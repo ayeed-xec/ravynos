@@ -243,10 +243,12 @@ has since changed, the entry says so and points at the evidence.
   and CI calls cargo with `--locked`. Still open: the gates build with the gate image's
   pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is dynamically linked against glibc
   (no musl target); `.cargo/config.toml` forces `linker=clang` for every target.
-- GAP-09 Closed for licensing: the audit now walks the whole tree instead of only the
-  manifested directories. A file is accepted when it carries an SPDX header, sits in a
-  tree pinned by `VENDORS` (whose entry states the license), or is a generated or tool
-  build output. Still open: crate scanning and fingerprinting.
+- GAP-09 Closed for licensing and crate scanning: the audit now walks the whole tree
+  instead of only the manifested directories, and every tracked `Cargo.lock` goes
+  through `Tools/ci/check-crate-licenses.sh`. A file is accepted when it carries an
+  SPDX header, sits in a tree pinned by `VENDORS` (whose entry states the license), or
+  is a generated or tool build output. Still open: license fingerprinting of vendored
+  trees (GAP-65).
 - GAP-10 Closed. The gate scans every tracked `*.sh`, `*.yml` and `*.rs` plus
   `Makefile`, `Makefile.*`, `CMakeLists.txt` and `Containerfile` at any depth — the
   literal pathspecs it used before match only the repository root, so no build file was
@@ -705,7 +707,7 @@ that backs it:
 | W0: stage-1 toolchain builds and `--verify` reproduces it | closed for what exists (GAP-55: `rv bootstrap` and `--verify` green in CI, https://github.com/ayeed-xec/ravynos/actions/runs/46135178066); open: libclang and `llvm-readtapi` come with the next LLVM rebuild (GAP-61), and S02 done-when (a) asks for the run inside the gate image (GAP-40 step 2) |
 | W0: every merged component scores at least 8/10 in review | open (independent scores at the top of this file: rv 4, stage-1 5, loader 3, mig 6, xnuhook 7, CI 4) |
 | W0: negative tests fail as designed in CI | open (GAP-65: the four cases in `Tests/rv/negative/run.sh` run in CI, but only two of the twelve S01 lists exist) |
-| W0: audit and host-tool gate cover the tree | open (GAP-10: the deny list lacks flex, sed, awk and perl; GAP-09: no crate scanning or fingerprinting) |
+| W0: audit and host-tool gate cover the tree | open (GAP-09: license fingerprinting of vendored trees, GAP-65; the crate gate and GAP-10 are closed) |
 | W0: no GPL material in the repository | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration) |
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; xnu and migcom in `VENDORS`, mig `_PROVENANCE` paths repaired) |
