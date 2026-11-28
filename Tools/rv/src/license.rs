@@ -22,7 +22,10 @@ struct Policy {
 fn policy() -> &'static Policy {
     static PARSED: OnceLock<Policy> = OnceLock::new();
     PARSED.get_or_init(|| {
-        let mut policy = Policy { allow: Vec::new(), prohibit: Vec::new() };
+        let mut policy = Policy {
+            allow: Vec::new(),
+            prohibit: Vec::new(),
+        };
         for line in POLICY.lines() {
             match line.split_once(char::is_whitespace) {
                 Some(("allow", id)) => policy.allow.push(id.trim()),
@@ -202,12 +205,15 @@ fn prohibited_text(text: &str) -> Option<&'static str> {
 /// letters (`GPLish`) is another id and is judged as the id it is.
 pub(crate) fn prohibited(id: &str) -> bool {
     let id = id.trim().trim_end_matches('+');
-    policy().prohibit.iter().any(|family| match id.get(..family.len()) {
-        Some(head) if head.eq_ignore_ascii_case(family) => {
-            id.len() == family.len() || id.as_bytes()[family.len()] == b'-'
-        }
-        _ => false,
-    })
+    policy()
+        .prohibit
+        .iter()
+        .any(|family| match id.get(..family.len()) {
+            Some(head) if head.eq_ignore_ascii_case(family) => {
+                id.len() == family.len() || id.as_bytes()[family.len()] == b'-'
+            }
+            _ => false,
+        })
 }
 
 pub(crate) fn allowed(id: &str) -> bool {
@@ -488,10 +494,7 @@ mod tests {
             verdict("MIT OR GPL-2.0-or-later"),
             Err(String::from("GPL-2.0-or-later"))
         );
-        assert_eq!(
-            verdict("(MIT OR Apache-2.0) WITH LLVM-exception"),
-            Ok(())
-        );
+        assert_eq!(verdict("(MIT OR Apache-2.0) WITH LLVM-exception"), Ok(()));
         assert_eq!(
             verdict("LGPL-2.1-or-later"),
             Err(String::from("LGPL-2.1-or-later"))

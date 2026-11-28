@@ -134,7 +134,13 @@ mod tests {
 
     #[test]
     fn copyleft_ids_are_refused_by_exact_id() {
-        for id in ["GPL-2.0-only", "LGPL-2.1-or-later", "AGPL-3.0", "gpl-3.0", "GPL-2.0+"] {
+        for id in [
+            "GPL-2.0-only",
+            "LGPL-2.1-or-later",
+            "AGPL-3.0",
+            "gpl-3.0",
+            "GPL-2.0+",
+        ] {
             assert_eq!(verdict(id), Err("is prohibited"), "{id} must be refused");
         }
     }
