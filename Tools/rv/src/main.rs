@@ -6,6 +6,7 @@ mod graph;
 mod image;
 mod manifest;
 mod ninja;
+mod scan;
 mod testrun;
 mod vendors;
 
@@ -181,6 +182,8 @@ fn run(
         Cmd::Build => build(tree, &manifests, &deps, target, names),
         Cmd::Bootstrap => bootstrap::run(tree, args),
         Cmd::Graph => {
+            let all: Vec<String> = manifests.keys().cloned().collect();
+            scan::check(tree, &manifests, &all)?;
             print_graph(&manifests, &deps, reverse);
             Ok(())
         }
@@ -315,6 +318,7 @@ fn build(
     }
     audit::license(tree, manifests)?;
     let order = select_for_target(manifests, deps, names, target)?;
+    scan::check(tree, manifests, &order)?;
     let build_dir = tree.join("build").join(target);
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
     let ninja_file = build_dir.join("build.ninja");

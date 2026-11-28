@@ -23,12 +23,9 @@ bad() {
     failed=$((failed + 1))
 }
 
-# case <name> <expected code> <component dir> <manifest body>
-case_expect_failure() {
-    local name=$1 code=$2 dir=$3 body=$4
-    local tree="$WORK/$name"
-    mkdir -p "$tree/$dir"
-    printf '%s\n' "$body" >"$tree/$dir/manifest.toml"
+# case_with_tree <name> <expected code> <tree>
+case_expect_tree_failure() {
+    local name=$1 code=$2 tree=$3
     if (cd "$tree" && "$RV" graph) >"$WORK/out" 2>&1; then
         bad "$name: rv graph accepted an invalid tree"
         return
@@ -38,6 +35,15 @@ case_expect_failure() {
     else
         bad "$name: expected $code, got: $(head -1 "$WORK/out")"
     fi
+}
+
+# case <name> <expected code> <component dir> <manifest body>
+case_expect_failure() {
+    local name=$1 code=$2 dir=$3 body=$4
+    local tree="$WORK/$name"
+    mkdir -p "$tree/$dir"
+    printf '%s\n' "$body" >"$tree/$dir/manifest.toml"
+    case_expect_tree_failure "$name" "$code" "$tree"
 }
 
 # Two components claim the same name; the second must not silently replace the first.
@@ -126,6 +132,44 @@ elif ! grep -q -- "E-NOT-BUILT S09" "$WORK/out"; then
 else
     ok
 fi
+
+# A Darwin target must never see a header that exists only on the build host:
+# the include path is the target sysroot, not /usr/include (S01, GAP-06).
+mkdir -p "$WORK/host-header-leak/apps/leak/src"
+printf '%s\n' 'name = "leak"
+layer = "apps"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = ["src/**.c"]
+deps.internal = []' >"$WORK/host-header-leak/apps/leak/manifest.toml"
+printf '%s\n' '#include <linux/types.h>' >"$WORK/host-header-leak/apps/leak/src/main.c"
+case_expect_tree_failure host-header-leak E-HOST-HEADER "$WORK/host-header-leak"
+
+# A component may include only its own headers and those exported by the
+# dependencies it declares (S01 include scan, GAP-06).
+mkdir -p "$WORK/undeclared-include/foundation/liba/include" \
+    "$WORK/undeclared-include/apps/app"
+printf '%s\n' 'name = "liba"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["include/**.h"]
+deps.internal = []
+
+[exports]
+headers = ["include/**.h"]' >"$WORK/undeclared-include/foundation/liba/manifest.toml"
+printf '%s\n' '#define A 1' >"$WORK/undeclared-include/foundation/liba/include/a.h"
+printf '%s\n' 'name = "app"
+layer = "apps"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = ["main.c"]
+deps.internal = []' >"$WORK/undeclared-include/apps/app/manifest.toml"
+printf '%s\n' '#include <a.h>' >"$WORK/undeclared-include/apps/app/main.c"
+case_expect_tree_failure undeclared-include E-UNDECLARED-DEP "$WORK/undeclared-include"
 
 echo "rv negative tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
