@@ -15,10 +15,11 @@ cd "$root" || exit 1
 
 # ADR-24, with the list SYSTEM-DESIGN.md 2.1 spells out: permissive licences
 # plus the component ones (FreeType, libpng, bzip2, IJG, libtiff, zsh, curl,
-# Less, SCOWL, OpenSSL). SPDX has no bare "BSD", so the clauses are named.
+# Less, SCOWL, OpenSSL) and APSL-1.x, which ADR-22 accepts for Apple's own
+# releases alongside APSL-2.0. SPDX has no bare "BSD", so the clauses are named.
 # Unlicense and LicenseRef-PublicDomain are how crates spell "public domain",
 # which ADR-24 accepts.
-allow='0BSD APSL-2.0 BSD-2-Clause BSD-3-Clause BSD-4-Clause MIT Apache-2.0 Zlib ISC CC0-1.0 Unlicense LicenseRef-PublicDomain BSL-1.0 FTL libpng-2.0 X11 bzip2-1.0.6 IJG libtiff ZSH curl Less SCOWL OpenSSL Unicode-3.0'
+allow='0BSD APSL-1.0 APSL-1.1 APSL-1.2 APSL-2.0 BSD-2-Clause BSD-3-Clause BSD-4-Clause MIT Apache-2.0 Zlib ISC CC0-1.0 Unlicense LicenseRef-PublicDomain BSL-1.0 FTL libpng-2.0 X11 bzip2-1.0.6 IJG libtiff ZSH curl Less SCOWL OpenSSL Unicode-3.0'
 
 allowed() {
 	case " $allow " in
@@ -113,8 +114,8 @@ else
 	# found with glob magic.
 	locks=$(git ls-files -- ':(glob)**/Cargo.lock' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**')
 	if [ -z "$locks" ]; then
-		echo "crate licence gate: no Cargo.lock tracked"
-		exit 0
+		echo "error: no Cargo.lock is tracked; the gate can see no licences" >&2
+		exit 1
 	fi
 	listing=""
 	errlog=$(mktemp) || exit 1
@@ -144,14 +145,28 @@ while IFS= read -r line; do
 	line=${line// (\*)/}
 	pkg=${line%%|*}
 	lic=${line##*|}
+	if [ -z "$lic" ]; then
+		# A path crate is the workspace's own code and claims no third-party
+		# licence. A registry crate with no licence field is exactly what
+		# ADR-24 must stop, so it fails here instead of being skipped.
+		case "$pkg" in
+		*' ('*/*) continue ;;
+		esac
+		echo "error: $pkg has no licence field; the gate cannot judge it" >&2
+		status=1
+		continue
+	fi
 	case "$pkg" in
 	*'('*')') pkg=${pkg% (*} ;;
 	esac
-	[ -n "$lic" ] || continue # a workspace crate carries no third-party licence
 	checked=$((checked + 1))
 	verdict "$pkg" "$lic" || status=1
 done <<<"$listing"
 
+if [ "$checked" -eq 0 ]; then
+	echo "error: no third-party crate was seen; the gate checked nothing" >&2
+	exit 1
+fi
 if [ "$status" -ne 0 ]; then
 	echo "crate licence gate: FAILED" >&2
 	exit 1

@@ -180,7 +180,7 @@ What exists, and whether it is a real implementation:
   the hfs edit.
 - **BUG-30** Closed: `Boot/testkernel/kernel.c` reads NumberOfPages at offset 24, where
   `Boot/loader/efi.h:37-44` puts it, and the x86_64 Mach-O smoke now prints
-  `conventional_pages=0x0001d0ff` (it printed `0x00000000` when the field was read at
+  `conventional_pages=0x0001d0f0` (it printed `0x00000000` when the field was read at
   offset 16). Original report: the kernel read a memory descriptor's NumberOfPages from
   bytes 16–23, which is `VirtualStart`; nothing checked the result.
 - **BUG-31** `rv sdk` looks for `lib<name>.dylib`, so for component `libhello` it looks
@@ -257,8 +257,11 @@ has since changed, the entry says so and points at the evidence.
   stage-1 provisioning job by name, treats a `for … in` word list as data rather than
   commands, and confines `cmake` and `python3` to the LLVM and Swift components. The
   three stage-1 scripts that still use `sed` are a named GAP-63 exemption, not an
-  invisible pass. `Tests/gates/planted.sh` proves each rule can fail (13 cases: `gcc`,
-  `sed`, a `Tools/` Makefile, an unnamed `Containerfile`, plus the exemption itself).
+  invisible pass. `Tests/gates/planted.sh` proves each rule can fail: 17 cases, among them
+  a file that invokes every tool in the three deny lists (so a name dropped from a list
+  fails the suite) and a `Tools/` Makefile and an unnamed `Containerfile` beside the
+  exemption. The fixtures also create the generated lexer, because the gate fails on its
+  absence and that error used to stand in for a caught plant.
   Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
   `Tools/build.sh` and every Makefile; its deny list lacks `flex`, `grub`, `sed`, `awk`,
@@ -268,7 +271,11 @@ has since changed, the entry says so and points at the evidence.
 - GAP-56 Closed. Licence ids match exactly against the ADR-24 list (no bare `BSD`, no
   prefix match), the expression is evaluated as SPDX — OR passes on any branch, AND
   needs every branch, `WITH` is judged by its base licence and parentheses bind — and
-  cargo's progress lines and `(*)` marks no longer reach the verdict. `Tests/gates/planted.sh`
+  cargo's progress lines and `(*)` marks no longer reach the verdict. A registry crate
+  with no licence field fails by name instead of being skipped, a path crate is the only
+  thing excused for carrying none, an untracked `Cargo.lock` or a listing that names no
+  crate is an error rather than an empty pass, and APSL-1.0/1.1/1.2 are accepted as ADR-22
+  accepts them. `Tests/gates/planted.sh`
   replays a realistic `cargo tree` listing with those shapes. The format gate checks every
   C source we own (the vendored and generated trees are the only exclusions) and pins
   clang-format to the image's 18; it passes in the image. Original report: the license audit accepted `Unlicense`, matched license names by prefix (so

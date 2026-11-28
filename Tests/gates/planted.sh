@@ -33,8 +33,11 @@ note() {
 # fresh <name> <gate>: a git tree holding a copy of one gate.
 fresh() {
 	local d=$work/$1
-	mkdir -p "$d/Tools/ci"
+	mkdir -p "$d/Tools/ci" "$d/Tools/mig/generated" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
+	# The host-tool gate also fails when the generated lexer is gone, which
+	# would make every other plant pass on the wrong error.
+	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/generated/lexxer.c"
 	git init -q "$d"
 	git -C "$d" config user.email tests@ravynos.invalid
 	git -C "$d" config user.name tests
@@ -195,9 +198,79 @@ test_crate_licence_gate() {
 	else
 		ok "crate licence gate catches a GPL crate"
 	fi
+
+	# No licence field on a registry crate is the hole ADR-24 closed: it used
+	# to be skipped, which let an unjudged dependency through.
+	printf 'serde v1.0.229|MIT\nnolic v1.0.0|\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
+		bad "crate licence gate: a crate with no licence field was accepted"
+	elif ! grep -qF 'nolic v1.0.0' "$work/out"; then
+		bad "crate licence gate: failed on the empty licence but never named the crate"
+	else
+		ok "crate licence gate catches a registry crate with no licence"
+	fi
+
+	# A path crate is the workspace's own code and carries no licence field;
+	# it must not be reported as an unjudged dependency.
+	printf 'rv v0.1.0 (/src/Tools/rv)|\nserde v1.0.229|MIT\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
+		ok "crate licence gate lets a path crate through"
+	else
+		bad "crate licence gate: a path crate was reported as unlicensed"
+		cat "$work/out" >&2
+	fi
+
+	# A listing that names no crate proves nothing, and saying OK would be a
+	# vacuous pass.
+	printf '    Updating crates.io index\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+		bad "crate licence gate: reported OK over an empty listing"
+	else
+		ok "crate licence gate refuses a listing with no crate"
+	fi
+}
+
+test_host_tool_matrix() {
+	local d list tool missed
+	d=$(fresh matrix check-host-tools.sh)
+	# The tool lists are read from the gate itself, so dropping a name from the
+	# deny list makes this test fail instead of silently shrinking the proof.
+	list=$(
+		while IFS= read -r line; do
+			case $line in
+			legacy_deny=\'* | strict_deny=\'* | component_deny=\'*)
+				line=${line#*=\'}
+				printf '%s\n' "${line%\'}" | tr '|' '\n'
+				;;
+			esac
+		done <"$d/Tools/ci/check-host-tools.sh"
+	)
+	{
+		printf '#!/bin/bash\n'
+		while IFS= read -r tool; do
+			[ -n "$tool" ] || continue
+			printf '%s --version\n' "${tool//\\/}"
+		done <<<"$list"
+	} >"$d/Boot/planted.sh"
+	commit_all "$d"
+	if "$d/Tools/ci/check-host-tools.sh" >"$work/out" 2>&1; then
+		bad "host-tool gate: accepted a file that invokes every restricted tool"
+		return
+	fi
+	missed=""
+	while IFS= read -r tool; do
+		[ -n "$tool" ] || continue
+		grep -qF -- "${tool//\\/} " "$work/out" || missed+=" ${tool//\\/}"
+	done <<<"$list"
+	if [ -n "$missed" ]; then
+		bad "host-tool gate: never named$missed"
+	else
+		ok "host-tool gate names every restricted tool"
+	fi
 }
 
 test_host_tool_gate
+test_host_tool_matrix
 test_spdx_gate
 test_format_gate
 test_crate_licence_gate
