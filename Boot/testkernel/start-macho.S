@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
+	.set	RV_STACK_SIZE, 0x10000
 	.text
 	.code32
 	.globl	_start
@@ -35,7 +36,7 @@ _start:
 
 	.code64
 .Lrv_long:
-	leaq	rv_stack_top+0x10000(%rip), %rsp
+	leaq	rv_stack_top+RV_STACK_SIZE(%rip), %rsp
 	call	_kmain
 	cli
 	hlt
@@ -57,4 +58,4 @@ rv_pd:
 	i = i + 1
 	.endr
 
-	.zerofill __DATA,__stack,rv_stack_top,0x10000,3
+	.zerofill __DATA,__stack,rv_stack_top,RV_STACK_SIZE,3

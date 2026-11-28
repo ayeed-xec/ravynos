@@ -53,10 +53,10 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -67,6 +67,9 @@ Tools/ci/check-commit-subjects.sh "$RANGE"
 
 step "host-tool tests"
 Tests/tools/run.sh
+
+step "boot loader: malformed Mach-O is refused"
+Tests/boot/macho-parse.sh
 
 step "rv: build, tests, lints"
 cargo build --locked --manifest-path Tools/rv/Cargo.toml
@@ -110,6 +113,7 @@ step "mig from the pinned tree plus its patches"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 Tools/mig/build.sh --out "$out" --smoke
+Tools/mig/tests/arch.sh "$out/bin/mig"
 
 step "xnuhook plans the byacc parsers (S05)"
 cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml

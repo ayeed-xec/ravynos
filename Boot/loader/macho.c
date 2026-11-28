@@ -3,13 +3,6 @@
 #include "kernelimg.h"
 
 #define RV_MACHO_MAGIC64 0xfeedfacf
-#if defined(__x86_64__)
-#define RV_MACHO_CPU_HOST 0x01000007
-#elif defined(__riscv)
-#define RV_MACHO_CPU_HOST 0
-#else
-#define RV_MACHO_CPU_HOST 0x0100000c
-#endif
 #define RV_LC_SEGMENT64 0x19
 #define RV_LC_UNIXTHREAD 0x5
 #define RV_LC_MAIN 0x80000028
