@@ -214,17 +214,27 @@ has since changed, the entry says so and points at the evidence.
 - GAP-05 Closed. Every manifest table is `deny_unknown_fields`; `state` is checked
   against `working | incomplete | experimental` and `vendored` is parsed. The
   `unknown-key` case in `Tests/rv/negative/run.sh` fails with `E-UNKNOWN-KEY`.
-- GAP-06 Partly closed (see "Gap closure after P4"). Still open: `rv graph --forbid`
-  is accepted and ignored (`Tools/rv/src/main.rs`, `"--forbid" => {}`).
+- GAP-06 Closed. `rv graph --forbid` is live: `rejected_edges()` walks every manifest,
+  prints each fenced internal edge as `component (layer) -> dep (layer)` and exits 1
+  with `E-LAYER` after the whole list, and `Tests/rv/negative/run.sh` asserts the
+  printed edge and the exit code.
 - GAP-54 Closed (see "Gap closure after P4").
-- GAP-65 S01 is far from done (independent area review, `aba318d45b`). Missing: the
-  include scan (`E-HOST-HEADER`, `E-UNDECLARED-DEP`), the `E-LICENSE`, `E-NO-SPDX` and
-  `E-FORMAT` codes, license fingerprinting of vendored trees, the Mach-O assertion inside
-  rv after each link, hook execution (`E-HOOK-DETERMINISM`), `flags.rs` and the
-  per-target `flags` key, `source_root`, the `host` target and cargo host tools, `.defs`,
-  `.y` and `.iig` rules, staging into `build/<target>/sysroot/`, the commands
-  `rv build xnu`, `rv build sdk`, `rv vendors import` and `rv graph <name>`, and 10 of the
-  12 negative cases S01 lists (only `dup-name` and `unknown-key` exist).
+- GAP-65 Partly closed since the independent area review at `aba318d45b`. A clear
+  violation now stops `rv graph` with its own code: `E-HOST-HEADER` for an include that
+  only exists on the build host, `E-UNDECLARED-DEP` for a local header no declared
+  dependency exports (`Tools/rv/src/scan.rs`), `E-NO-SPDX` for a source file without a
+  licence header and `E-LICENSE` for an SPDX id outside the ADR-24 list
+  (`Tools/rv/src/license.rs`), the latter two skipping trees `VENDORS` pins.
+  `Tests/rv/negative/run.sh` is 12 cases and growing with each code: the cases for
+  `host-header-leak`, `undeclared-include`, `missing-spdx`, `gpl-header`, `name-traversal`,
+  `missing-license`, `layer-violation`, `same-layer-cycle`, `not-built` and `--forbid`
+  failed first, so a check that silently passes cannot look green. Still missing:
+  `E-FORMAT`, the Mach-O assertion inside rv after each link, hook execution
+  (`E-HOOK-DETERMINISM`), `flags.rs` and the per-target `flags` key, `source_root`, the
+  `host` target and cargo host tools, `.defs`, `.y` and `.iig` rules, staging into
+  `build/<target>/sysroot/`, the commands `rv build xnu`, `rv build sdk`,
+  `rv vendors import` and `rv graph <name>`, and the `elf-output` and
+  `hook-nondeterministic` negative lists.
 - S01 done-when 3 (no gap number; it was never filed): `rv build -t x86_64-ravynos libhello` and
   `-t arm64-ravynos` must produce `libhello.dylib` of file type `MH_DYLIB`.
   `Foundation/libhello` is now `kind = "dylib"` with install name
@@ -243,12 +253,14 @@ has since changed, the entry says so and points at the evidence.
   and CI calls cargo with `--locked`. Still open: the gates build with the gate image's
   pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is dynamically linked against glibc
   (no musl target); `.cargo/config.toml` forces `linker=clang` for every target.
-- GAP-09 Closed for licensing and crate scanning: the audit now walks the whole tree
-  instead of only the manifested directories, and every tracked `Cargo.lock` goes
-  through `Tools/ci/check-crate-licenses.sh`. A file is accepted when it carries an
-  SPDX header, sits in a tree pinned by `VENDORS` (whose entry states the license), or
-  is a generated or tool build output. Still open: license fingerprinting of vendored
-  trees (GAP-65).
+- GAP-09 Closed. The audit walks the whole tree instead of only the manifested
+  directories, every tracked `Cargo.lock` goes through
+  `Tools/ci/check-crate-licenses.sh`, and `Tools/ci/check-vendored-licenses.sh`
+  fingerprints every licence file and SPDX header inside the pinned vendored trees
+  against `Tools/ci/vendored-licenses.txt`, so a GPL header, a new licence file or a
+  rewritten licence text fails the gate while the pinned trees stay exempt from the
+  our-own-files rules. A file is accepted when it carries an SPDX header, sits in a tree
+  pinned by `VENDORS`, or is a generated or tool build output.
 - GAP-10 Closed. The gate scans every tracked `*.sh`, `*.yml` and `*.rs` plus
   `Makefile`, `Makefile.*`, `CMakeLists.txt` and `Containerfile` at any depth — the
   literal pathspecs it used before match only the repository root, so no build file was
@@ -256,8 +268,8 @@ has since changed, the entry says so and points at the evidence.
   counts `apt-get` (inside `RUN` too) and allows it only in the gate image recipe and the
   stage-1 provisioning job by name, treats a `for … in` word list as data rather than
   commands, and confines `cmake` and `python3` to the LLVM and Swift components. The
-  three stage-1 scripts that still use `sed` are a named GAP-63 exemption, not an
-  invisible pass. `Tests/gates/planted.sh` proves each rule can fail: 17 cases, among them
+  stage-1 scripts are scanned like any other file now that GAP-63's exemption is gone.
+  `Tests/gates/planted.sh` proves each rule can fail: 17 cases, among them
   a file that invokes every tool in the three deny lists (so a name dropped from a list
   fails the suite) and a `Tools/` Makefile and an unnamed `Containerfile` beside the
   exemption. The fixtures also create the generated lexer, because the gate fails on its
@@ -333,13 +345,13 @@ has since changed, the entry says so and points at the evidence.
 - GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`; rv
   does not build host tools from manifests yet, so `stage1.sh` and `buildtools.sh`
   stand in for it (S02 Location).
-- GAP-63 Partial: the host-tool gate now names the three files that still do this
-  (`Tools/toolchain/stage1.sh`, `llvm/key.sh`, `llvm/fetch.sh`) as an exemption that
-  cites this gap, so they can no longer hide in an unscanned directory, and `byacc`,
-  `unifdef`, `rvpatch` and `mkfat` read their pins without `sed`. Still open: `sed`,
-  `awk`, `find` and `xargs` in those three files; rewriting them changes files the
-  stage-1 cache key hashes, so the work belongs to the stage-1 lane and not to the
-  gates. Original report: the stage-1 scripts use host `sed`, `awk`, `find` and `xargs` to read pins
+- GAP-63 **closed**: `stage1.sh`, `llvm/key.sh` and `llvm/fetch.sh` read their pins
+  and compute their keys in bash alone — no `sed`, `awk`, `find` or `xargs` — and the
+  gate's exemption citing this gap is gone, so all three are scanned like any other
+  script (43 files, exit 0). `byacc`, `unifdef`, `rvpatch` and `mkfat` were already
+  pin-clean. The cache key moved to `5dbf7a40b1` because those files are hashed inputs;
+  job `stage1-key5dbf` builds and re-verifies the toolchain under the new key. Original
+  report: the stage-1 scripts used host `sed`, `awk`, `find` and `xargs` to read pins
   and compute keys. None of their output ships, but section 2.2 lists GNU `sed` and
   `awk` as not allowed in build tooling.
 - GAP-64 GitHub runs scheduled workflows only on the default branch, `darwin`, and
@@ -624,7 +636,9 @@ that backs it:
   `rv build` succeeds for x86_64 and arm64. `riscv64-ravynos` is refused with
   `E-NOT-BUILT S08` (exit 3) until the ADR-03 riscv64 Mach-O target exists; before
   that it built ELF for an unknown OS, which ADR-03 rejects.
-- GAP-06 **partly closed** (`rv graph --forbid` is still ignored; GAP-06 above): `rv test` runs every `Tests/**/test.toml` (`script`/`host` kinds;
+- GAP-06 **closed**: `rv graph --forbid` lists every fenced internal edge and exits 1
+  after the list (`rejected_edges()` in `Tools/rv/src/graph.rs`, pinned by a unit test
+  and a negative case). `rv test` runs every `Tests/**/test.toml` (`script`/`host` kinds;
   `qemu` skipped until S09; a file without `kind` is a schema fixture), and `rv image`
   validates `Tests/images/<name>` or `Images/<name>` before reporting E-NOT-BUILT S09.
   `kernelcache` (S09), `codesign` (S12) and `symbolicate` (S34) report E-NOT-BUILT and
@@ -737,8 +751,8 @@ that backs it:
 | W0: `libhello.dylib` is `MH_DYLIB` on both arches (S01 done-when 3) | closed (asserted in CI by `check-macho.sh`, https://github.com/ayeed-xec/ravynos/actions/runs/46139710547; the assertion runs in CI, not yet inside rv, GAP-65) |
 | W0: stage-1 toolchain builds and `--verify` reproduces it | closed for what exists (GAP-55: `rv bootstrap` and `--verify` green in CI, https://github.com/ayeed-xec/ravynos/actions/runs/46135178066); open: libclang and `llvm-readtapi` come with the next LLVM rebuild (GAP-61), and S02 done-when (a) asks for the run inside the gate image (GAP-40 step 2) |
 | W0: every merged component scores at least 8/10 in review | open (independent scores at the top of this file: rv 4, stage-1 5, loader 3, mig 6, xnuhook 7, CI 4) |
-| W0: negative tests fail as designed in CI | open (GAP-65: `Tests/rv/negative/run.sh` runs seven cases in CI — `dup-name`, `unknown-key`, `layer-violation`, `same-layer-cycle`, `not-built`, plus a path-escape and a missing-licence case that assert `E-SCHEMA`; the six S01 lists for undeclared-include, gpl-header, missing-spdx, host-header-leak, elf-output and hook-nondeterministic need checks `rv` does not have) |
-| W0: audit and host-tool gate cover the tree | open (GAP-09: license fingerprinting of vendored trees, GAP-65; the crate gate and GAP-10 are closed) |
+| W0: negative tests fail as designed in CI | open (GAP-65: `Tests/rv/negative/run.sh` runs twelve cases in CI — `dup-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`; the `elf-output` and `hook-nondeterministic` lists still need checks `rv` does not have) |
+| W0: audit and host-tool gate cover the tree | open (GAP-09 fingerprinting is in, and the crate gate and GAP-10 are closed, but six of the S01 negative lists in GAP-65 have no check yet and the review scores at the top of this file are unchanged) |
 | W0: no GPL material in the repository | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration) |
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; xnu and migcom in `VENDORS`, mig `_PROVENANCE` paths repaired) |
