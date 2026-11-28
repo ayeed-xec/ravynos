@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The licence policy of the tree, in one place: SYSTEM-DESIGN.md 2.1 with
+# ADR-24 (permissive first), ADR-17 (no GPL anywhere) and ADR-22 (APSL-1.x).
+# `rv audit license`, `rv audit manifest` (Tools/rv/src/license.rs) and the two
+# shell gates (Tools/ci/licence-policy.sh) read this file and spell no id of
+# their own, so the manifest, source, crate and vendored checks cannot drift.
+#
+#   allow <id>       accepted by exact SPDX id, compared case-insensitively.
+#                    Nothing else is accepted: adding an id needs an ADR.
+#   prohibit <name>  refused wherever the id appears in an expression, whatever
+#                    the operator - inside OR as well. The name matches the
+#                    family itself or the family followed by `-` and a version:
+#                    GPL, GPL-2.0, GPL-2.0-only, GPL-2.0-or-later, GPL-2.0+ and
+#                    LGPL-2.1 are all GPL-family, while an id that merely starts
+#                    with the letters (GPLish) is judged as the id it is.
+#
+# Section 2.1 refuses GPL, LGPL and AGPL outright and accepts MPL and CC BY-SA
+# only for trees it names separately (ADR-22 CDDL for DTrace), so they are
+# prohibited here too.
+
+allow 0BSD
+allow APSL-1.0
+allow APSL-1.1
+allow APSL-1.2
+allow APSL-2.0
+allow BSD-2-Clause
+allow BSD-3-Clause
+allow BSD-4-Clause
+allow MIT
+allow Apache-2.0
+allow Zlib
+allow ISC
+allow CC0-1.0
+allow LicenseRef-PublicDomain
+allow BSL-1.0
+allow FTL
+allow libpng-2.0
+allow X11
+allow bzip2-1.0.6
+allow IJG
+allow libtiff
+allow ZSH
+allow curl
+allow Less
+allow SCOWL
+allow OpenSSL
+allow Unicode-3.0
+
+prohibit MPL
+prohibit GPL
+prohibit LGPL
+prohibit AGPL
+prohibit CC-BY-SA

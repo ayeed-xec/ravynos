@@ -4,43 +4,40 @@ use crate::manifest::Manifest;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-/// ADR-24 and the ids SYSTEM-DESIGN.md 2.1 lists, matching the allowlist in
-/// Tools/ci/check-vendored-licenses.sh and check-crate-licenses.sh. The one
-/// policy for `rv audit license`, `rv graph` and the gates: audit.rs asks here
-/// instead of keeping a second, shorter list.
-pub(crate) const ALLOW: &[&str] = &[
-    "0BSD",
-    "APSL-1.0",
-    "APSL-1.1",
-    "APSL-1.2",
-    "APSL-2.0",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "BSD-4-Clause",
-    "MIT",
-    "Apache-2.0",
-    "Zlib",
-    "ISC",
-    "CC0-1.0",
-    "Unlicense",
-    "LicenseRef-PublicDomain",
-    "BSL-1.0",
-    "FTL",
-    "libpng-2.0",
-    "X11",
-    "bzip2-1.0.6",
-    "IJG",
-    "libtiff",
-    "ZSH",
-    "curl",
-    "Less",
-    "SCOWL",
-    "OpenSSL",
-    "Unicode-3.0",
-];
+/// The licence policy of the tree, in one place: SYSTEM-DESIGN.md 2.1 with
+/// ADR-24 (permissive first), ADR-17 (no GPL anywhere) and ADR-22 (APSL-1.x).
+/// The shell gates read the same file, so `rv audit license`, `rv audit
+/// manifest` and the gates cannot drift about what is acceptable (GAP-56).
+const POLICY: &str = include_str!("../../ci/licence-policy.txt");
 
-pub(crate) const PROHIBITED: &[&str] = &["MPL", "GPL", "LGPL", "AGPL", "CC-BY-SA"];
+struct Policy {
+    allow: Vec<&'static str>,
+    prohibit: Vec<&'static str>,
+}
+
+/// `POLICY` parsed once: an `allow <id>` or a `prohibit <name>` line, every
+/// other line a comment.
+fn policy() -> &'static Policy {
+    static PARSED: OnceLock<Policy> = OnceLock::new();
+    PARSED.get_or_init(|| {
+        let mut policy = Policy { allow: Vec::new(), prohibit: Vec::new() };
+        for line in POLICY.lines() {
+            match line.split_once(char::is_whitespace) {
+                Some(("allow", id)) => policy.allow.push(id.trim()),
+                Some(("prohibit", id)) => policy.prohibit.push(id.trim()),
+                _ => {}
+            }
+        }
+        policy
+    })
+}
+
+/// The accepted ids, for the error message that lists them.
+pub(crate) fn allowed_ids() -> &'static [&'static str] {
+    &policy().allow
+}
 
 const PROHIBITED_TEXT: &[(&str, &str)] = &[
     ("GNU AFFERO GENERAL PUBLIC LICENSE", "AGPL"),
@@ -199,24 +196,36 @@ fn prohibited_text(text: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
+/// A prohibited family id: the family itself, or the family followed by `-` and
+/// a version, so `GPL`, `GPL-2.0`, `GPL-2.0-only`, `GPL-2.0-or-later`,
+/// `GPL-2.0+` and `LGPL-2.1` all match. An id that merely starts with the same
+/// letters (`GPLish`) is another id and is judged as the id it is.
 pub(crate) fn prohibited(id: &str) -> bool {
-    let upper = id.to_ascii_uppercase();
-    PROHIBITED.iter().any(|p| {
-        upper == *p || upper.starts_with(p) && upper.as_bytes().get(p.len()) == Some(&b'-')
+    let id = id.trim().trim_end_matches('+');
+    policy().prohibit.iter().any(|family| match id.get(..family.len()) {
+        Some(head) if head.eq_ignore_ascii_case(family) => {
+            id.len() == family.len() || id.as_bytes()[family.len()] == b'-'
+        }
+        _ => false,
     })
 }
 
 pub(crate) fn allowed(id: &str) -> bool {
-    ALLOW.iter().any(|a| a.eq_ignore_ascii_case(id))
+    policy().allow.iter().any(|a| a.eq_ignore_ascii_case(id))
 }
 
-/// Evaluate an SPDX expression like the shell gates do: OR passes on any
-/// branch, AND needs every branch, WITH is judged by its base licence, and
-/// parentheses bind. Err names the first rejected token.
+/// Evaluate an SPDX expression like the shell gates do: a prohibited id refuses
+/// the whole expression before the operators are considered, so `MIT OR
+/// GPL-2.0` fails like `GPL-2.0`; otherwise OR passes on any branch, AND needs
+/// every branch, WITH is judged by its base licence, and parentheses bind. Err
+/// names the first rejected token.
 pub(crate) fn verdict(expr: &str) -> Result<(), String> {
     let toks = tokenize(expr);
     if toks.is_empty() {
         return Ok(());
+    }
+    if let Some(id) = toks.iter().find(|t| prohibited(t)) {
+        return Err(id.clone());
     }
     let mut parser = Parser {
         toks,
@@ -463,7 +472,21 @@ mod tests {
             verdict("MIT AND GPL-2.0-only"),
             Err(String::from("GPL-2.0-only"))
         );
-        assert_eq!(verdict("GPL-2.0-only OR MIT"), Ok(()));
+        // The owner's rule (SYSTEM-DESIGN.md 2.1): a copyleft term refuses the
+        // expression however it is combined, so OR does not rescue it. This
+        // reverses the earlier "OR passes on any branch" for copyleft (GAP-56).
+        assert_eq!(
+            verdict("GPL-2.0-only OR MIT"),
+            Err(String::from("GPL-2.0-only"))
+        );
+        assert_eq!(
+            verdict("MIT OR GPL-2.0-or-later"),
+            Err(String::from("GPL-2.0-or-later"))
+        );
+        assert_eq!(
+            verdict("(MIT OR Apache-2.0) WITH LLVM-exception"),
+            Ok(())
+        );
         assert_eq!(
             verdict("LGPL-2.1-or-later"),
             Err(String::from("LGPL-2.1-or-later"))
@@ -484,6 +507,9 @@ mod tests {
         assert!(prohibited("MPL-2.0"));
         assert!(prohibited("CC-BY-SA-4.0"));
         assert!(prohibited("GPL"));
+        assert!(prohibited("GPL-2.0+"));
+        // A family matches its own id or `-` and a version, never a bare prefix.
+        assert!(!prohibited("GPLish"));
         assert!(!prohibited("MIT"));
         assert!(!prohibited("BSD-2-Clause"));
         assert!(!prohibited("Apache-2.0"));

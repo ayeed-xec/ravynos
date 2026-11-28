@@ -30,11 +30,13 @@ note() {
 	echo "notice: $1"
 }
 
-# fresh <name> <gate>: a git tree holding a copy of one gate.
+# fresh <name> <gate>: a git tree holding a copy of one gate and of the licence
+# policy it sources.
 fresh() {
 	local d=$work/$1
 	mkdir -p "$d/Tools/ci" "$d/Tools/mig/generated" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
+	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" "$d/Tools/ci/"
 	# The host-tool gate also fails when the generated lexer is gone, which
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/generated/lexxer.c"
@@ -171,7 +173,6 @@ test_crate_licence_gate() {
 			    Updating crates.io index
 			proc-macro2 v1.0.101 (*)|MIT OR Apache-2.0
 			quote v1.0.40|MIT OR Apache-2.0
-			dual v1.0.0|MIT OR GPL-3.0-only
 			nested v1.0.0|(MIT OR Apache-2.0) AND BSD-3-Clause
 			exc v1.0.0|Apache-2.0 WITH LLVM-exception
 		EOF
@@ -184,13 +185,16 @@ test_crate_licence_gate() {
 		cat "$work/out" >&2
 	fi
 
-	printf 'serde v1.0.229|MIT AND GPL-3.0-only\n' >"$work/crates.txt"
+	# GAP-56: a copyleft term refuses the crate whatever the operator, so a
+	# dual licence with a GPL branch fails like a GPL-only one. This line used
+	# to sit in the passing listing above.
+	printf 'serde v1.0.229|MIT OR GPL-2.0\n' >"$work/crates.txt"
 	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
-		bad "crate licence gate: an AND with GPL was accepted"
+		bad "crate licence gate: an OR with GPL was accepted"
 	elif ! grep -qF 'serde v1.0.229' "$work/out"; then
 		bad "crate licence gate: failed but never named the crate"
 	else
-		ok "crate licence gate catches GPL inside an AND"
+		ok "crate licence gate catches GPL inside an OR"
 	fi
 
 	printf 'gpl v1.0.0|GPL-2.0-only\n' >"$work/crates.txt"

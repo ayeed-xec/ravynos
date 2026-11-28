@@ -4,33 +4,14 @@ use crate::manifest::Manifest;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The one licence policy lives in `license.rs`; this module asks it so the
-/// audit and the graph check cannot disagree about what is acceptable.
-/// The licence expression without trailing comments, compared case-insensitively.
-fn normalize(license: &str) -> String {
-    license.trim().to_lowercase()
-}
-
+/// The one licence policy lives in `license.rs`; the manifest check asks the
+/// same judge a source header goes through, so the two cannot drift (GAP-56).
 fn verdict(license: &str) -> Result<(), &'static str> {
-    let raw = license.trim();
-    let upper = raw.to_ascii_uppercase();
-    if upper.contains(" OR ") || upper.contains(" AND ") || upper.contains(" WITH ") {
-        let names_copyleft = raw
-            .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-            .any(crate::license::prohibited);
-        if names_copyleft {
-            return Err("is not on the accept list");
-        }
-        return crate::license::verdict(raw).map_err(|_| "is not on the accept list");
+    match crate::license::verdict(license.trim()) {
+        Ok(()) => Ok(()),
+        Err(id) if crate::license::prohibited(&id) => Err("is prohibited"),
+        Err(_) => Err("is not on the accept list"),
     }
-    let id = normalize(raw);
-    if crate::license::prohibited(&id) {
-        return Err("is prohibited");
-    }
-    if crate::license::allowed(&id) {
-        return Ok(());
-    }
-    Err("is not on the accept list")
 }
 
 pub fn license(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<(), String> {
@@ -56,7 +37,7 @@ pub fn license(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<()
         .collect();
     lines.push(format!(
         "       (Docs/design/05-build-system.md license audit gate; accepted: {})",
-        crate::license::ALLOW.join(", ")
+        crate::license::allowed_ids().join(", ")
     ));
     Err(lines.join("\n"))
 }
@@ -139,8 +120,11 @@ fn check(rel: &str, text: &str, failures: &mut Vec<String>) {
         failures.push(format!("{rel}: no SPDX-License-Identifier header"));
         return;
     }
-    if crate::license::verdict(header).is_err() {
-        failures.push(format!("{rel}: SPDX '{header}' is not acceptable"));
+    // The same judge as a component source header, so a file outside a
+    // component cannot slip a copyleft expression past the audit.
+    match verdict(header) {
+        Ok(()) => {}
+        Err(reason) => failures.push(format!("{rel}: SPDX '{header}' {reason}")),
     }
 }
 
@@ -150,22 +134,34 @@ mod tests {
 
     #[test]
     fn copyleft_ids_are_refused_by_exact_id() {
-        for id in ["GPL-2.0-only", "LGPL-2.1-or-later", "AGPL-3.0", "gpl-3.0"] {
-            assert!(verdict(id).is_err(), "{id} must be refused");
+        for id in ["GPL-2.0-only", "LGPL-2.1-or-later", "AGPL-3.0", "gpl-3.0", "GPL-2.0+"] {
+            assert_eq!(verdict(id), Err("is prohibited"), "{id} must be refused");
         }
     }
 
+    /// GAP-56: a copyleft branch refuses the expression whatever the operator,
+    /// and the message says so instead of blaming a permissive id.
+    #[test]
+    fn copyleft_under_or_is_refused_as_prohibited() {
+        assert_eq!(verdict("Apache-2.0 OR GPL-2.0"), Err("is prohibited"));
+    }
+
+    /// SYSTEM-DESIGN.md 2.1 lists neither `Unlicense` nor a bare `BSD`, so a
+    /// manifest holding either is refused; the SPDX clause ids are the names.
     #[test]
     fn lookalike_ids_are_not_accepted() {
-        for id in ["BSD", "MIT-0", "Apache-2.0 OR GPL-2.0"] {
+        for id in ["BSD", "MIT-0", "Unlicense"] {
             assert_eq!(verdict(id), Err("is not on the accept list"), "{id}");
         }
     }
 
     /// ADR-24 lists BSD-4-Clause, so the audit must not refuse what the gates
     /// allow: the two used to disagree (the audit kept its own shorter list).
+    /// The component licences SYSTEM-DESIGN.md 2.1 adds to the plain permissive
+    /// ones must stay accepted: rv and the shell gates read one policy file, so
+    /// this is a guard on that file, not a comparison of two copies.
     #[test]
-    fn accept_list_matches_the_gate_allowlist() {
+    fn component_licences_stay_accepted() {
         for id in ["BSD-4-Clause", "APSL-1.2", "Unicode-3.0", "OpenSSL"] {
             assert!(verdict(id).is_ok(), "{id} is on the ADR-24 list");
         }
@@ -175,7 +171,7 @@ mod tests {
 
     #[test]
     fn accept_list_matches_case_insensitively() {
-        for id in ["BSD-2-Clause", "bsd-3-clause", "0BSD", "ISC", "Unlicense"] {
+        for id in ["BSD-2-Clause", "bsd-3-clause", "0BSD", "ISC", "OPENSSL"] {
             assert!(verdict(id).is_ok(), "{id} must be accepted");
         }
     }

@@ -91,6 +91,12 @@ application. The SDK says ravynOS only in its name.
   MPL, LGPL, GPL, AGPL and CC BY-SA are not accepted. Apple's own releases under APSL-1.x are accepted
   (ADR-22). CDDL is accepted only for XNU's DTrace files (ADR-22). Fonts may also use
   the SIL Open Font License (ADR-16). Anything else needs a new ADR.
+- A licence *expression* follows the same rule: a GPL, LGPL or AGPL term refuses it
+  whatever the operator, so `MIT OR GPL-2.0` is refused like `GPL-2.0`. OR can only
+  choose between accepted ids. `Unlicense` and a bare `BSD` are not accepted: this
+  section lists neither, and neither SPDX id names the clauses it grants. The list and
+  the rule live in `Tools/ci/licence-policy.txt`, which `rv audit` and the shell gates
+  read, so the manifest, source, crate and vendored checks judge one policy (GAP-56).
 - Our code is BSD-2-Clause (ADR-26); the license text is the root `LICENSE` file. Every
   file carries `SPDX-License-Identifier`. Patches to a vendored file carry that file's
   license. Vendored files keep their upstream headers. Every vendored tree has a
