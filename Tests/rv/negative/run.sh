@@ -101,6 +101,15 @@ state = "working"
 sources = ["src/**.c"]
 deps.internal = []'
 
+# --forbid reports each fenced edge instead of stopping at the first one.
+status=0
+(cd "$WORK/layer-violation" && "$RV" graph --forbid) >"$WORK/out" 2>&1 || status=$?
+if [ "$status" -eq 1 ] && grep -q 'base (foundation) -> fw (frameworks)' "$WORK/out"; then
+    ok
+else
+    bad "--forbid: expected the rejected edge and exit 1, got: $(head -1 "$WORK/out")"
+fi
+
 # Two components in one layer that depend on each other are a cycle, not an order:
 # a same-layer edge is legal only while the graph stays acyclic.
 mkdir -p "$WORK/same-layer-cycle/foundation/a"

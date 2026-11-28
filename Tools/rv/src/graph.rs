@@ -78,6 +78,22 @@ pub fn resolve(
     Ok(graph)
 }
 
+pub fn rejected_edges(
+    manifests: &BTreeMap<String, crate::manifest::Manifest>,
+) -> Vec<(String, String)> {
+    let mut rejected = Vec::new();
+    for m in manifests.values() {
+        for dep in &m.deps.internal {
+            if let Some(dep_m) = manifests.get(dep) {
+                if !may_depend(&m.layer, &dep_m.layer) {
+                    rejected.push((m.name.clone(), dep.clone()));
+                }
+            }
+        }
+    }
+    rejected
+}
+
 fn visit(
     comp: &str,
     graph: &BTreeMap<String, Vec<String>>,
@@ -196,5 +212,30 @@ mod tests {
         assert!(may_depend("build-toolchain", "build-toolchain"));
         assert!(!may_depend("build-toolchain", "foundation"));
         assert!(!may_depend("apps", "build-toolchain"));
+    }
+
+    fn manifest(name: &str, layer: &str, internal: &[&str]) -> crate::manifest::Manifest {
+        let deps: Vec<String> = internal.iter().map(|dep| format!("\"{dep}\"")).collect();
+        let text = format!(
+            "name = \"{name}\"\nlayer = \"{layer}\"\nkind = \"dylib\"\nlicense = \"BSD-2-Clause\"\nstate = \"working\"\nsources = []\ndeps.internal = [{}]\n",
+            deps.join(", ")
+        );
+        toml::from_str(&text).expect("minimal manifest")
+    }
+
+    #[test]
+    fn rejected_edges_lists_only_fenced_internal_edges() {
+        let mut manifests = BTreeMap::new();
+        for m in [
+            manifest("base", "foundation", &["fw"]),
+            manifest("fw", "frameworks", &["base"]),
+            manifest("app", "apps", &["base"]),
+        ] {
+            manifests.insert(m.name.clone(), m);
+        }
+        assert_eq!(
+            rejected_edges(&manifests),
+            vec![("base".to_string(), "fw".to_string())]
+        );
     }
 }
