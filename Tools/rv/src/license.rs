@@ -467,8 +467,9 @@ mod tests {
         assert_eq!(header_expr(late), None);
     }
 
-    /// The case matrix the shell library runs too (Tests/gates/planted.sh): the
-    /// list lives once, and each language applies the same rule to it.
+    /// The expressions the shell library is held to as well
+    /// (Tests/gates/planted.sh): the list lives once, and each language applies
+    /// the same rule to it, so a case where the two disagree is a defect.
     #[test]
     fn expressions_follow_the_shared_rule() {
         assert_eq!(verdict("MIT"), Ok(()));

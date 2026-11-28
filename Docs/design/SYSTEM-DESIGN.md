@@ -96,8 +96,9 @@ application. The SDK says ravynOS only in its name.
   choose between accepted ids. `Unlicense` and a bare `BSD` are not accepted: this
   section lists neither, and neither SPDX id names the clauses it grants. The list lives
   once, in `Tools/ci/licence-policy.txt`, read by `rv audit` and by the gate library
-  `Tools/ci/licence-policy.sh`; each applies the same case matrix to it, so the manifest,
-  source, crate and vendored checks judge one policy (GAP-56).
+  `Tools/ci/licence-policy.sh`; each applies the same rule to it, and a case where the two
+  disagree is a defect, so the manifest, source, crate and vendored checks judge one policy
+  (GAP-56).
 - Our code is BSD-2-Clause (ADR-26); the license text is the root `LICENSE` file. Every
   file carries `SPDX-License-Identifier`. Patches to a vendored file carry that file's
   license. Vendored files keep their upstream headers. Every vendored tree has a

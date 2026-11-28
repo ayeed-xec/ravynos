@@ -300,7 +300,9 @@ for i in "${!tree_names[@]}"; do
 		"$root_real"/*) ;;
 		*) die "$name: $f resolves outside the repository" ;;
 		esac
-		hits=$(grep -o -- 'SPDX-License-Identifier:[[:space:]]*[A-Za-z0-9.+:_() -]*' "$f") ||
+		# `/` is part of an id here: the extractor must not turn `MIT/GPL-2.0`
+		# into `MIT` and so keep the copyleft term out of the verdict.
+		hits=$(grep -o -- 'SPDX-License-Identifier:[[:space:]]*[A-Za-z0-9.+:_()/ -]*' "$f") ||
 			die "$name: cannot read an SPDX header from $f"
 		[ -n "$hits" ] || die "$name: no readable SPDX id in $f"
 		declare -A got=()

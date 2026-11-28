@@ -204,6 +204,15 @@ test_crate_licence_gate() {
 		ok "crate licence gate catches a GPL crate"
 	fi
 
+	# A trailing operator leaves a branch that names no licence; it must not be
+	# read as an empty id matching the allow list.
+	printf 'dangle v1.0.0|MIT AND\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+		bad "crate licence gate: a dangling AND was accepted"
+	else
+		ok "crate licence gate rejects a dangling operator"
+	fi
+
 	# No licence field on a registry crate is the hole ADR-24 closed: it used
 	# to be skipped, which let an unjudged dependency through.
 	printf 'serde v1.0.229|MIT\nnolic v1.0.0|\n' >"$work/crates.txt"

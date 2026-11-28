@@ -297,8 +297,10 @@ has since changed, the entry says so and points at the evidence.
   every list because SYSTEM-DESIGN.md 2.1 names neither. The list exists once, in
   `Tools/ci/licence-policy.txt`; the rule that reads it exists once per language, in
   `Tools/ci/licence-policy.sh` for the gates and in `license.rs` for `rv audit license`
-  and `rv audit manifest` (both through `license.rs`, so they cannot drift), and the same
-  case matrix runs on both sides. No gate spells an id of its own. cargo's progress lines
+  and `rv audit manifest` (both through `license.rs`, so they cannot drift), and the two
+  are held to the same expressions: OR, AND, WITH, a parenthesised one and an empty one
+  each have a case on both sides, which must agree. No gate spells an id of its own.
+  cargo's progress lines
   and `(*)` marks no longer reach the verdict. A
   registry crate with no licence field fails by name instead of being skipped, a path
   crate is the only thing excused for carrying none, an untracked `Cargo.lock` or a

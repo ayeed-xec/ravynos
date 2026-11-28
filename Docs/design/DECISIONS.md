@@ -339,7 +339,9 @@ checkers disagree: the manifest check refused `Apache-2.0 OR GPL-2.0` while the 
 and crate checks passed it (GAP-56). (2) Refuse only when every branch is prohibited.
 Same defect, one operator narrower. (3) Keep the list in each checker and compare copies.
 Rejected because the copies had already drifted; `Tools/ci/licence-policy.txt` is now the
-single list, and the rv side and the shell side are pinned by the same case matrix.
+single list, and both sides are held to the same expressions: the rv unit test and the
+planted crate replay each cover OR, AND, WITH, a parenthesised expression and one that
+names no licence, and they must agree case for case.
 
 Consequences: a crate, header, manifest or vendored tree that offers a copyleft branch is
 refused until it is replaced or pruned through VENDORS; `Unlicense` and a bare `BSD` are

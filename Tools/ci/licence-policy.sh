@@ -30,9 +30,12 @@ if [ -z "$licence_policy_allow" ] || [ -z "$licence_policy_prohibit" ]; then
 	exit 1
 fi
 
-# allowed <id>: an exact SPDX id from the allow list, either case.
+# allowed <id>: an exact SPDX id from the allow list, either case. An empty id
+# grants nothing: the pattern below would otherwise match the two spaces around
+# the list and accept a dangling operator such as `MIT AND`.
 allowed() {
 	local id=${1,,}
+	[ -n "$id" ] || return 1
 	case " ${licence_policy_allow,,} " in
 	*" $id "*) return 0 ;;
 	esac
