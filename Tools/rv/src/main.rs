@@ -7,6 +7,7 @@ mod image;
 mod license;
 mod manifest;
 mod ninja;
+mod scan;
 mod testrun;
 mod vendors;
 
@@ -82,6 +83,7 @@ fn main() {
     let mut target = String::from("x86_64-ravynos");
     let mut names: Vec<String> = Vec::new();
     let mut reverse = false;
+    let mut forbid = false;
 
     let cmd = match cmd_arg.as_str() {
         "build" => {
@@ -101,7 +103,7 @@ fn main() {
             for arg in &args {
                 match arg.as_str() {
                     "--reverse" => reverse = true,
-                    "--forbid" => {}
+                    "--forbid" => forbid = true,
                     _ => usage(),
                 }
             }
@@ -159,7 +161,7 @@ fn main() {
         _ => usage(),
     };
 
-    report(run(cmd, &tree, &args, &target, &names, reverse));
+    report(run(cmd, &tree, &args, &target, &names, reverse, forbid));
 }
 
 fn run(
@@ -169,6 +171,7 @@ fn run(
     target: &str,
     names: &[String],
     reverse: bool,
+    forbid: bool,
 ) -> Result<(), String> {
     if !tree.is_dir() {
         return Err(format!(
@@ -177,12 +180,29 @@ fn run(
         ));
     }
     let manifests = manifest::load_all(tree)?;
+    if forbid && cmd == Cmd::Graph {
+        let rejected = graph::rejected_edges(&manifests);
+        if !rejected.is_empty() {
+            for (component, dep) in &rejected {
+                println!(
+                    "{component} ({}) -> {dep} ({})",
+                    manifests[component].layer, manifests[dep].layer
+                );
+            }
+            return Err(format!(
+                "error: E-LAYER: {} declared dependency edge(s) violate the layer table",
+                rejected.len()
+            ));
+        }
+    }
     let deps = graph::resolve(&manifests)?;
     license::check(tree, &manifests)?;
     match cmd {
         Cmd::Build => build(tree, &manifests, &deps, target, names),
         Cmd::Bootstrap => bootstrap::run(tree, args),
         Cmd::Graph => {
+            let all: Vec<String> = manifests.keys().cloned().collect();
+            scan::check(tree, &manifests, &all)?;
             print_graph(&manifests, &deps, reverse);
             Ok(())
         }
@@ -317,6 +337,7 @@ fn build(
     }
     audit::license(tree, manifests)?;
     let order = select_for_target(manifests, deps, names, target)?;
+    scan::check(tree, manifests, &order)?;
     let build_dir = tree.join("build").join(target);
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
     let ninja_file = build_dir.join("build.ninja");
