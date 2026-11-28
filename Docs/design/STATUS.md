@@ -640,8 +640,13 @@ that backs it:
   builds from `ubuntu:24.04` and every gate passes inside it: `check-format.sh`,
   `check-spdx.sh`, `check-host-tools.sh` and `Tests/tools/run.sh` (78 passed, 0 failed,
   three consecutive runs). The new `gates-image` CI job builds the same image and runs
-  the same gates in it. This sandbox needed two local accommodations, both outside the
-  Containerfile: its containers filter plain HTTP and proxy TLS, so the base image was
+  the same gates in it. The current Containerfile was also built here and the whole
+  suite ran in that image over this branch: `check-format.sh && Tools/ci/gates.sh
+  origin/darwin-clean..HEAD` printed `all gates passed` (exit 0, 91 s), after one real
+  catch — the new Mach-O host test was not Stroustrup-formatted, which the format gate
+  refused until the file went through the image's `clang-format` 18.1.3. This sandbox
+  needed two local accommodations, both outside the Containerfile: its containers filter
+  plain HTTP and proxy TLS, so the base image was
   built with `https` sources and the host trust store (`ubuntu:24.04-sandbox`, passed as
   `--build-arg BASE`), and the bind-mounted repo needed `safe.directory`. A CI runner
   with an open network needs neither. Found on the way: the gate scripts treat a
