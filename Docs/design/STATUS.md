@@ -22,7 +22,7 @@ each area below 8 is listed in its row.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
-| `Tools/rv` (WP0.1–WP0.3) | 4/10 | independent reviewer agent, at `aba318d45b` | Mach-O for both arches, schema, layer and cycle checks work; missing: the include scan, `E-LICENSE`/`E-NO-SPDX`/`E-FORMAT`, hook execution, sysroot staging, per-target `flags`, `source_root`, four S01 commands, and 10 of the 12 S01 negative cases (GAP-65); `rv shell` (BUG-10) and `rv sdk` (BUG-31) are broken |
+| `Tools/rv` (WP0.1–WP0.3) | 6/10 | independent reviewer agent, at `458be953bb` | Mach-O for both arches, schema, layer and cycle checks, the include and licence scans (`E-HOST-HEADER`, `E-UNDECLARED-DEP`, `E-NO-SPDX`, `E-LICENSE`) and 12 negative cases work, `--forbid` lists fenced edges, `rv sdk` stages the artifact the linker writes and `rv shell` spawns a shell; missing: `E-FORMAT`, the Mach-O assertion inside rv, hook execution, per-target `flags`, `source_root`, `rv build xnu`/`rv build sdk`/`rv vendors import`, `elf-output` and `hook-nondeterministic` cases (GAP-65) |
 | Stage-1 bootstrap (WP0.4) | 5/10 | independent reviewer agent, at `aba318d45b` | the build tools build and `--verify` reproduces them in CI; the LLVM component has no completed CI run, lacks libclang and `llvm-readtapi` (GAP-61), does not run in the gate image, and CI does not build with stage 1 (GAP-40); since that review, `rv bootstrap` and `--verify` for both components went green in CI (https://github.com/ayeed-xec/ravynos/actions/runs/46135178066) |
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
 | `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32) |
@@ -106,8 +106,11 @@ What exists, and whether it is a real implementation:
   live in `Tests/apps/`, each manifest carries its own name, and their layer is
   `test` per the section 3.2 layer table. `rv graph` and `rv build` pass on the
   moved tree.
-- **BUG-10** `rv shell` prints an environment bash rejects and points at a directory with
-  no `build.ninja`.
+- **BUG-10** Closed: `rv shell` spawns `$SHELL` (default `/bin/sh`) in the component
+  directory with `CC`, `CFLAGS` and `RV_BUILD_DIR` set to the real build root, and
+  `--print` emits the same values as `export` lines for scripts. Original report:
+  `rv shell` printed an environment bash rejects and pointed at a directory with no
+  `build.ninja`.
 - **BUG-11** `Kernel/Extensions/FreeBSDPort/shim` calls `ifnet_allocate_extended` with
   the wrong arguments for XNU's declaration.
 - **BUG-12** Closed. `Boot/build.sh:113` names `loader/aarch64/efi-objlst.ld`, which does not
@@ -183,8 +186,12 @@ What exists, and whether it is a real implementation:
   `conventional_pages=0x0001d0f0` (it printed `0x00000000` when the field was read at
   offset 16). Original report: the kernel read a memory descriptor's NumberOfPages from
   bytes 16–23, which is `VirtualStart`; nothing checked the result.
-- **BUG-31** `rv sdk` looks for `lib<name>.dylib`, so for component `libhello` it looks
-  for `liblibhello.dylib` and installs no library (`Tools/rv/src/main.rs:430`;
+- **BUG-31** Closed: `rv sdk` stages the path `ninja::output_path` returns, so
+  `libhello` installs `libhello.dylib`, headers keep their nested path under
+  `usr/include`, `exports.headers` is honoured and executables stay out of `usr/lib`;
+  the sysroot moved to S01's `build/<target>/sysroot/`. Original report: `rv sdk`
+  looked for `lib<name>.dylib`, so for component `libhello` it looked for
+  `liblibhello.dylib` and installed no library (`Tools/rv/src/main.rs:430`;
   independent area review, `aba318d45b`).
 - **BUG-32** Closed: `Tools/mig/patches/03-mig-sh-linux-port.patch` turns an explicit
   `-arch` into `--target=<arch>-apple-macosx27.2` and never passes Apple clang's `-arch`
