@@ -77,5 +77,55 @@ kind = "executable"
 state = "experimental"
 sources = ["main.c"]'
 
+# A foundation component may not depend on a framework (02-architecture.md, layer table).
+mkdir -p "$WORK/layer-violation/foundation/base"
+printf '%s\n' 'name = "base"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["src/**.c"]
+deps.internal = ["fw"]' >"$WORK/layer-violation/foundation/base/manifest.toml"
+
+case_expect_failure layer-violation E-LAYER frameworks/fw 'name = "fw"
+layer = "frameworks"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["src/**.c"]
+deps.internal = []'
+
+# Two components in one layer that depend on each other are a cycle, not an order:
+# a same-layer edge is legal only while the graph stays acyclic.
+mkdir -p "$WORK/same-layer-cycle/foundation/a"
+printf '%s\n' 'name = "a"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["src/**.c"]
+deps.internal = ["b"]' >"$WORK/same-layer-cycle/foundation/a/manifest.toml"
+
+case_expect_failure same-layer-cycle E-CYCLE foundation/b 'name = "b"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["src/**.c"]
+deps.internal = ["a"]'
+
+# A command whose tool is not built yet must exit 3 with E-NOT-BUILT <Sxx>, which
+# callers can tell from an ordinary failure (S01 done-when 1).
+mkdir -p "$WORK/not-built"
+status=0
+(cd "$WORK/not-built" && "$RV" kernelcache) >"$WORK/out" 2>&1 || status=$?
+if [ "$status" -ne 3 ]; then
+    bad "not-built: rv kernelcache exited $status, expected 3"
+elif ! grep -q -- "E-NOT-BUILT S09" "$WORK/out"; then
+    bad "not-built: expected E-NOT-BUILT S09, got: $(head -1 "$WORK/out")"
+else
+    ok
+fi
+
 echo "rv negative tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

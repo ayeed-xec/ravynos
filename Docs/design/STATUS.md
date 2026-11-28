@@ -17,7 +17,8 @@ No area passes the gate. The tree builds Mach-O for x86_64 and arm64 with the ma
 target, `libhello` links as `MH_DYLIB`, the build tools are a reproducible stage-1
 component, and CI runs every gate that exists, the four boot smokes and the Mach-O
 assertion, all inside the pinned gate image. Some section 5.6 checks do not exist yet
-(10 of the 12 S01 negative cases, GAP-65; the mig golden-output comparison). What keeps
+(the six S01 negative lists `rv` has no check for, GAP-65; the mig golden-output
+comparison). What keeps
 each area below 8 is listed in its row.
 
 | Area | Score | Reviewed by | Verdict |
@@ -731,7 +732,7 @@ that backs it:
 | W0: `libhello.dylib` is `MH_DYLIB` on both arches (S01 done-when 3) | closed (asserted in CI by `check-macho.sh`, https://github.com/ayeed-xec/ravynos/actions/runs/46139710547; the assertion runs in CI, not yet inside rv, GAP-65) |
 | W0: stage-1 toolchain builds and `--verify` reproduces it | closed for what exists (GAP-55: `rv bootstrap` and `--verify` green in CI, https://github.com/ayeed-xec/ravynos/actions/runs/46135178066); open: libclang and `llvm-readtapi` come with the next LLVM rebuild (GAP-61), and S02 done-when (a) asks for the run inside the gate image (GAP-40 step 2) |
 | W0: every merged component scores at least 8/10 in review | open (independent scores at the top of this file: rv 4, stage-1 5, loader 3, mig 6, xnuhook 7, CI 4) |
-| W0: negative tests fail as designed in CI | open (GAP-65: the four cases in `Tests/rv/negative/run.sh` run in CI, but only two of the twelve S01 lists exist) |
+| W0: negative tests fail as designed in CI | open (GAP-65: `Tests/rv/negative/run.sh` runs seven cases in CI — `dup-name`, `unknown-key`, `layer-violation`, `same-layer-cycle`, `not-built`, plus a path-escape and a missing-licence case that assert `E-SCHEMA`; the six S01 lists for undeclared-include, gpl-header, missing-spdx, host-header-leak, elf-output and hook-nondeterministic need checks `rv` does not have) |
 | W0: audit and host-tool gate cover the tree | open (GAP-09: license fingerprinting of vendored trees, GAP-65; the crate gate and GAP-10 are closed) |
 | W0: no GPL material in the repository | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration) |
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
