@@ -30,6 +30,24 @@ enum Cmd {
     Symbolicate,
 }
 
+fn help() -> ! {
+    println!(
+        "rv — the ravynOS build tool\n\
+         \n\
+         usage: rv [--root <tree>] <command>\n\
+         usage: rv build [-t <target>] [<component>|<layer>...]\n\
+         usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]\n\
+         usage: rv graph [--reverse] [--forbid] [<component>...]\n\
+         usage: rv shell [-t <target>] [--print] [<component>]\n\
+         usage: rv sdk [-t <target>]\n\
+         usage: rv test [<name>...]\n\
+         usage: rv image [-t <target>] <name>\n\
+         usage: rv vendors check\n\
+         usage: rv audit [license|size] [-t <target>]"
+    );
+    exit(0);
+}
+
 fn usage() -> ! {
     eprintln!(
         "usage: rv [--root <tree>] <command>\n\
@@ -67,6 +85,13 @@ fn main() {
     let Some(cmd_arg) = (!args.is_empty()).then(|| args.remove(0)) else {
         usage();
     };
+    if cmd_arg == "help" || cmd_arg == "--help" || args.iter().any(|a| a == "--help" || a == "-h") {
+        help();
+    }
+    if cmd_arg == "--version" {
+        println!("rv {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let tree = match root {
         Some(dir) => dir,
         None => std::env::current_dir().expect("rv must run from the tree root"),
@@ -84,6 +109,7 @@ fn main() {
     let mut names: Vec<String> = Vec::new();
     let mut reverse = false;
     let mut forbid = false;
+    let mut print_only = false;
 
     let cmd = match cmd_arg.as_str() {
         "build" => {
@@ -104,7 +130,8 @@ fn main() {
                 match arg.as_str() {
                     "--reverse" => reverse = true,
                     "--forbid" => forbid = true,
-                    _ => usage(),
+                    other if other.starts_with('-') => usage(),
+                    other => names.push(other.to_string()),
                 }
             }
             Cmd::Graph
@@ -122,7 +149,15 @@ fn main() {
             Cmd::Sdk
         }
         "shell" => {
-            names = args.clone();
+            let mut rest = args.iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "--print" => print_only = true,
+                    "-t" => target = rest.next().cloned().unwrap_or_else(|| usage()),
+                    other if other.starts_with('-') => usage(),
+                    other => names.push(other.to_string()),
+                }
+            }
             Cmd::Shell
         }
         "audit" => {
@@ -161,7 +196,19 @@ fn main() {
         _ => usage(),
     };
 
-    report(run(cmd, &tree, &args, &target, &names, reverse, forbid));
+    let flags = Flags {
+        reverse,
+        forbid,
+        print_only,
+    };
+    report(run(cmd, &tree, &args, &target, &names, &flags));
+}
+
+/// Command-line switches that change what a read-only command prints.
+struct Flags {
+    reverse: bool,
+    forbid: bool,
+    print_only: bool,
 }
 
 fn run(
@@ -170,8 +217,7 @@ fn run(
     args: &[String],
     target: &str,
     names: &[String],
-    reverse: bool,
-    forbid: bool,
+    flags: &Flags,
 ) -> Result<(), String> {
     if !tree.is_dir() {
         return Err(format!(
@@ -180,7 +226,7 @@ fn run(
         ));
     }
     let manifests = manifest::load_all(tree)?;
-    if forbid && cmd == Cmd::Graph {
+    if flags.forbid && cmd == Cmd::Graph {
         let rejected = graph::rejected_edges(&manifests);
         if !rejected.is_empty() {
             for (component, dep) in &rejected {
@@ -203,10 +249,16 @@ fn run(
         Cmd::Graph => {
             let all: Vec<String> = manifests.keys().cloned().collect();
             scan::check(tree, &manifests, &all)?;
-            print_graph(&manifests, &deps, reverse);
-            Ok(())
+            print_graph(&manifests, &deps, flags.reverse, names)
         }
-        Cmd::Shell => shell(tree, &manifests, &deps, target, names.first()),
+        Cmd::Shell => shell(
+            tree,
+            &manifests,
+            &deps,
+            target,
+            names.first(),
+            flags.print_only,
+        ),
         Cmd::Audit => audit::license(tree, &manifests),
         Cmd::AuditSize => audit_size(tree, target),
         Cmd::Sdk => sdk(tree, &manifests, target),
@@ -373,7 +425,9 @@ fn print_graph(
     manifests: &BTreeMap<String, manifest::Manifest>,
     deps: &BTreeMap<String, Vec<String>>,
     reverse: bool,
-) {
+    only: &[String],
+) -> Result<(), String> {
+    let wanted = |comp: &str| only.is_empty() || only.iter().any(|n| n == comp);
     if reverse {
         let mut rdeps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (comp, ds) in deps {
@@ -382,10 +436,15 @@ fn print_graph(
             }
         }
         for (comp, ds) in &rdeps {
-            println!("{comp} <- {}", ds.join(" "));
+            if wanted(comp) {
+                println!("{comp} <- {}", ds.join(" "));
+            }
         }
     } else {
         for (comp, ds) in deps {
+            if !wanted(comp) {
+                continue;
+            }
             let layer = &manifests[comp].layer;
             if ds.is_empty() {
                 println!("{comp} ({layer})");
@@ -394,6 +453,12 @@ fn print_graph(
             }
         }
     }
+    for name in only {
+        if !manifests.contains_key(name) {
+            return Err(format!("error: E-SCHEMA: no component named '{name}'"));
+        }
+    }
+    Ok(())
 }
 
 fn shell(
@@ -402,20 +467,41 @@ fn shell(
     deps: &BTreeMap<String, Vec<String>>,
     target: &str,
     name: Option<&String>,
+    print_only: bool,
 ) -> Result<(), String> {
     let comp = name.cloned().unwrap_or_else(|| "hello".to_string());
     if !manifests.contains_key(&comp) {
         return Err(format!("error: no component named '{comp}'"));
     }
+    let build_dir = tree.join("build").join(target);
+    let sysroot = build_dir.join("sysroot");
+    let env = [
+        ("CC", String::from("clang")),
+        (
+            "CFLAGS",
+            format!("--target={target} --sysroot={}", sysroot.display()),
+        ),
+        ("RV_BUILD_DIR", build_dir.display().to_string()),
+    ];
     let _ = deps;
-    let sysroot = tree.join("build").join("sysroot").join(target);
-    println!(
-        "export CC=clang\nexport CFLAGS=--target={target} --sysroot={}\nexport RV_BUILD_DIR={}\n[{} {target}] $ ninja -C $RV_BUILD_DIR",
-        sysroot.display(),
-        tree.join("build").join(target).join(&comp).display(),
-        comp
-    );
-    Ok(())
+    if print_only {
+        for (k, v) in &env {
+            println!("export {k}={v}");
+        }
+        return Ok(());
+    }
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| String::from("/bin/sh"));
+    println!("[{} {target}] $ ninja -C $RV_BUILD_DIR", comp);
+    let status = std::process::Command::new(&shell)
+        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+        .current_dir(tree.join(&manifests[&comp].dir))
+        .status()
+        .map_err(|e| format!("error: run {shell}: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("error: {shell} exited with {status}"))
+    }
 }
 
 /// Assembles `build/sysroot/<target>` from what the build produced: every
@@ -426,7 +512,8 @@ fn sdk(
     manifests: &BTreeMap<String, manifest::Manifest>,
     target: &str,
 ) -> Result<(), String> {
-    let sysroot = tree.join("build").join("sysroot").join(target);
+    let build_dir = tree.join("build").join(target);
+    let sysroot = build_dir.join("sysroot");
     let include = sysroot.join("usr").join("include");
     let lib = sysroot.join("usr").join("lib");
     for dir in [&include, &lib] {
@@ -435,31 +522,27 @@ fn sdk(
     }
     let mut headers = 0;
     let mut libs = 0;
-    let build_dir = tree.join("build").join(target);
     for m in manifests.values() {
-        let headers_dir = tree.join(&m.dir).join("include");
-        if headers_dir.is_dir() {
-            for entry in std::fs::read_dir(&headers_dir)
-                .map_err(|e| format!("error: read {}: {e}", headers_dir.display()))?
-                .flatten()
-            {
-                let path = entry.path();
-                if path.extension().map(|e| e == "h").unwrap_or(false) {
-                    let name = path.file_name().unwrap_or_default();
-                    std::fs::copy(&path, include.join(name))
-                        .map_err(|e| format!("error: install {}: {e}", path.display()))?;
-                    headers += 1;
-                }
-            }
+        if !matches!(m.kind.as_str(), "static-lib" | "dylib") {
+            continue;
         }
-        let artifact = build_dir.join(&m.name);
-        let candidates: Vec<String> = match m.kind.as_str() {
-            "static-lib" => vec![format!("{}.a", m.name)],
-            "dylib" => vec![format!("lib{}.dylib", m.name)],
-            _ => Vec::new(),
-        };
-        for file in candidates {
-            let src = artifact.join(&file);
+        for rel in exported_headers(m, tree)? {
+            let installed = rel.strip_prefix("include/").unwrap_or(&rel);
+            let dst = include.join(installed);
+            if let Some(parent) = dst.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("error: create {}: {e}", parent.display()))?;
+            }
+            std::fs::copy(tree.join(&m.dir).join(&rel), &dst).map_err(|e| {
+                format!(
+                    "error: install {}: {e}",
+                    tree.join(&m.dir).join(&rel).display()
+                )
+            })?;
+            headers += 1;
+        }
+        if let Some(rel) = ninja::output_path(m, target) {
+            let src = build_dir.join(&rel);
             if src.is_file() {
                 let dst = lib.join(src.file_name().unwrap_or_default());
                 std::fs::copy(&src, &dst)
@@ -472,6 +555,51 @@ fn sdk(
         "sdk: {headers} headers and {libs} libraries in {}",
         sysroot.display()
     );
+    Ok(())
+}
+
+/// The component-relative paths of the headers a component exports: the
+/// `exports.headers` patterns when it declares them, every `.h` under
+/// `include/` otherwise. Nested directories keep their path in the sysroot.
+fn exported_headers(m: &manifest::Manifest, tree: &std::path::Path) -> Result<Vec<String>, String> {
+    let dir = tree.join(&m.dir);
+    let mut found = Vec::new();
+    collect_headers(&dir, &dir, &mut found)?;
+    found.sort();
+    if m.exports.headers.is_empty() {
+        return Ok(found
+            .into_iter()
+            .filter(|rel| rel.starts_with("include/"))
+            .collect());
+    }
+    Ok(found
+        .into_iter()
+        .filter(|rel| {
+            m.exports
+                .headers
+                .iter()
+                .any(|p| ninja::pattern_matches(p, rel))
+        })
+        .collect())
+}
+
+fn collect_headers(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    out: &mut Vec<String>,
+) -> Result<(), String> {
+    let entries =
+        std::fs::read_dir(dir).map_err(|e| format!("error: read {}: {e}", dir.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_headers(root, &path, out)?;
+        } else if path.extension().map(|e| e == "h").unwrap_or(false) {
+            if let Ok(rel) = path.strip_prefix(root) {
+                out.push(rel.display().to_string());
+            }
+        }
+    }
     Ok(())
 }
 

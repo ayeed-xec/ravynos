@@ -21,7 +21,7 @@ const BUNDLES: &[(&str, &str, &str)] = &[
 const DEPLOYMENT: &str = "27.2";
 
 pub fn emit(manifests: &BTreeMap<String, Manifest>, order: &[String], target: &str) -> String {
-    let sysroot = format!("../sysroot/{target}");
+    let sysroot = String::from("sysroot");
     let mut out = String::new();
     out.push_str(&format!("target = {target}\n"));
     if is_macho_target(target) {
@@ -165,6 +165,14 @@ fn link_flags(m: &Manifest, manifests: &BTreeMap<String, Manifest>) -> Vec<Strin
 
 /// Where a component's output lands (S01 output kinds, S03 bundle layout), or
 /// None for a component that produces no file of its own.
+/// Where a component's artifact lands under `build/<target>/`, relative to the
+/// build root; `None` for a kind that produces no artifact. `rv sdk` and
+/// `rv shell` ask here instead of re-deriving names, so a component whose
+/// `exports.libs` renames its output cannot land under a guessed name.
+pub(crate) fn output_path(m: &Manifest, target: &str) -> Option<String> {
+    artifact(m, target).map(|a| a.path)
+}
+
 fn artifact(m: &Manifest, target: &str) -> Option<Artifact> {
     let kind = m.kind.as_str();
     let exported = || m.exports.libs.first().cloned();
@@ -349,6 +357,12 @@ fn segs_match(pat: &[&str], path: &[&str]) -> bool {
             !path.is_empty() && wildcard(seg, path[0]) && segs_match(rest, &path[1..])
         }
     }
+}
+
+/// A component-relative path matched against a manifest pattern, for callers
+/// outside this module that must honour `exports.headers` (rv sdk).
+pub(crate) fn pattern_matches(pattern: &str, path: &str) -> bool {
+    glob(pattern, path)
 }
 
 fn wildcard(pat: &str, s: &str) -> bool {
@@ -598,21 +612,15 @@ mod tests {
         );
     }
 
+    /// S01 puts the sysroot at `build/<target>/sysroot/`, which is what the
+    /// ninja file's own directory is, so the flags name it without `..`.
     #[test]
     fn every_compile_and_link_sees_the_sysroot() {
         let ninja = build_ninja(&[manifest(DYLIB)], "arm64-ravynos");
-        assert!(
-            ninja.contains("-isysroot ../sysroot/arm64-ravynos"),
-            "{ninja}"
-        );
-        assert!(
-            ninja.contains("-I../sysroot/arm64-ravynos/usr/include"),
-            "{ninja}"
-        );
-        assert!(
-            ninja.contains("-L ../sysroot/arm64-ravynos/usr/lib"),
-            "{ninja}"
-        );
+        assert!(ninja.contains("-isysroot sysroot"), "{ninja}");
+        assert!(ninja.contains("-Isysroot/usr/include"), "{ninja}");
+        assert!(ninja.contains("-L sysroot/usr/lib"), "{ninja}");
+        assert!(!ninja.contains("../sysroot"), "{ninja}");
     }
 
     #[test]
@@ -749,6 +757,23 @@ mod tests {
         assert!(
             ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
             "{ninja}"
+        );
+    }
+
+    /// `rv sdk` stages whatever this returns, so the name here is the one that
+    /// lands in the sysroot: `libhello/libhello.dylib`, never `liblibhello`.
+    #[test]
+    fn output_path_names_the_artifact_the_linker_writes() {
+        let m = manifest(DYLIB);
+        assert_eq!(
+            output_path(&m, "x86_64-ravynos").as_deref(),
+            Some("libhello/libhello.dylib")
+        );
+        let mut exe = manifest(DYLIB);
+        exe.kind = String::from("executable");
+        assert_eq!(
+            output_path(&exe, "x86_64-ravynos").as_deref(),
+            Some("libhello/libhello")
         );
     }
 }

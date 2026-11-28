@@ -6,8 +6,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// ADR-24 and the ids SYSTEM-DESIGN.md 2.1 lists, matching the allowlist in
-/// Tools/ci/check-vendored-licenses.sh and check-crate-licenses.sh.
-const ALLOW: &[&str] = &[
+/// Tools/ci/check-vendored-licenses.sh and check-crate-licenses.sh. The one
+/// policy for `rv audit license`, `rv graph` and the gates: audit.rs asks here
+/// instead of keeping a second, shorter list.
+pub(crate) const ALLOW: &[&str] = &[
     "0BSD",
     "APSL-1.0",
     "APSL-1.1",
@@ -38,7 +40,7 @@ const ALLOW: &[&str] = &[
     "Unicode-3.0",
 ];
 
-const PROHIBITED: &[&str] = &["MPL", "GPL", "LGPL", "AGPL", "CC-BY-SA"];
+pub(crate) const PROHIBITED: &[&str] = &["MPL", "GPL", "LGPL", "AGPL", "CC-BY-SA"];
 
 const PROHIBITED_TEXT: &[(&str, &str)] = &[
     ("GNU AFFERO GENERAL PUBLIC LICENSE", "AGPL"),
@@ -197,21 +199,21 @@ fn prohibited_text(text: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-fn prohibited(id: &str) -> bool {
+pub(crate) fn prohibited(id: &str) -> bool {
     let upper = id.to_ascii_uppercase();
     PROHIBITED.iter().any(|p| {
         upper == *p || upper.starts_with(p) && upper.as_bytes().get(p.len()) == Some(&b'-')
     })
 }
 
-fn allowed(id: &str) -> bool {
+pub(crate) fn allowed(id: &str) -> bool {
     ALLOW.iter().any(|a| a.eq_ignore_ascii_case(id))
 }
 
 /// Evaluate an SPDX expression like the shell gates do: OR passes on any
 /// branch, AND needs every branch, WITH is judged by its base licence, and
 /// parentheses bind. Err names the first rejected token.
-fn verdict(expr: &str) -> Result<(), String> {
+pub(crate) fn verdict(expr: &str) -> Result<(), String> {
     let toks = tokenize(expr);
     if toks.is_empty() {
         return Ok(());
