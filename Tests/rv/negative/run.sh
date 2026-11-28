@@ -127,5 +127,42 @@ else
     ok
 fi
 
+# case_with_source <name> <expected code> <component dir> <manifest body>
+#                   <source path> <source text>
+case_with_source() {
+    local name=$1 code=$2 dir=$3 body=$4 src=$5 text=$6
+    local tree="$WORK/$name"
+    mkdir -p "$tree/$dir" "$tree/$(dirname "$src")"
+    printf '%s\n' "$body" >"$tree/$dir/manifest.toml"
+    printf '%s\n' "$text" >"$tree/$src"
+    if (cd "$tree" && "$RV" graph) >"$WORK/out" 2>&1; then
+        bad "$name: rv graph accepted an invalid tree"
+        return
+    fi
+    if grep -q -- "$code" "$WORK/out"; then
+        ok
+    else
+        bad "$name: expected $code, got: $(head -1 "$WORK/out")"
+    fi
+}
+
+# A file we write must carry its SPDX licence in a header (SYSTEM-DESIGN.md S01).
+case_with_source missing-spdx E-NO-SPDX apps/bare 'name = "bare"
+layer = "apps"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = ["main.c"]' apps/bare/main.c '/* no licence header here */
+int main(void) { return 0; }'
+
+# A copyleft identifier is not on the ADR-24 allowlist.
+case_with_source gpl-header E-LICENSE apps/copyleft 'name = "copyleft"
+layer = "apps"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = ["main.c"]' apps/copyleft/main.c '// SPDX-License-Identifier: GPL-2.0-or-later
+int main(void) { return 0; }'
+
 echo "rv negative tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
