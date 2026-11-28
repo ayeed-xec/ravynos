@@ -81,13 +81,7 @@ while IFS= read -r f; do
         *) append_hits "$f" "${start}apt-get([[:space:]]|$)" ;;
     esac
 
-    # GAP-63: these three stage-1 scripts still read their pins with sed/awk.
-    # Rewriting them changes a file the stage-1 cache key hashes, so it moves
-    # the toolchain key that GAP-55 just proved, and the work is tracked there.
-    case "$f" in
-        Tools/toolchain/llvm/fetch.sh|Tools/toolchain/llvm/key.sh|Tools/toolchain/stage1.sh) ;;
-        *) append_hits "$f" "${start}(${strict_deny})([[:space:]]|$)" ;;
-    esac
+    append_hits "$f" "${start}(${strict_deny})([[:space:]]|$)"
 
     case "$f" in
         Tools/toolchain/llvm/*|Tools/toolchain/swift/*|.github/workflows/stage1-llvm.yml) ;;

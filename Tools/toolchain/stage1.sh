@@ -48,7 +48,16 @@ HASH=$(bash "$SCRIPT_DIR/llvm/key.sh" "$SCRIPT_DIR")
 CACHE="$TREE/build/toolchain/$HASH"
 STAMP="$CACHE/.stage1-ok"
 BIN="$CACHE/bin"
-PROVENANCE="$CACHE/provenance"
+# pin_summary: the Tag and Commit lines of the pin, re-indented for the stamp.
+pin_summary() {
+    local line
+    while IFS= read -r line; do
+        case $line in
+            "* Tag: "*) printf '  Tag: %s\n' "${line#"* Tag: "}" ;;
+            "* Commit: "*) printf '  Commit: %s\n' "${line#"* Commit: "}" ;;
+        esac
+    done <"$SCRIPT_DIR/llvm/_PROVENANCE"
+}
 
 verify() {
     if [ ! -f "$STAMP" ]; then
@@ -129,7 +138,7 @@ fi
     echo "stage1 $HASH"
     echo "commit: $(git -C "$TREE" rev-parse HEAD 2>/dev/null || echo none)"
     echo "date:   $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "pin:    $(sed -n 's/^\* \(Tag\|Commit\): /  \1: /p' "$SCRIPT_DIR/llvm/_PROVENANCE")"
+    echo "pin:    $(pin_summary)"
 } >"$STAMP"
 
 verify

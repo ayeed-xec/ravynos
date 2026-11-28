@@ -105,13 +105,14 @@ test_host_tool_gate() {
 	expect_caught "$d/Tools/ci/check-host-tools.sh" "host-tool gate catches apt-get in an unnamed Containerfile" Tools/sub/Containerfile
 	rm -f "$d/Tools/sub/Containerfile"
 
-	# The named exemptions are narrow: the three GAP-63 stage-1 scripts may use
-	# sed, and nothing beside them may.
+	# The GAP-63 exemption is gone with the sed: a stage-1 script that reaches
+	# for it is caught like any other.
 	mkdir -p "$d/Tools/toolchain/llvm"
 	# shellcheck disable=SC2016 # the planted file needs a literal $(...) body
 	printf '#!/bin/bash\npin=$(%s -n 1p in.txt)\n' sed >"$d/Tools/toolchain/llvm/key.sh"
 	commit_all "$d"
-	expect_clean "$d/Tools/ci/check-host-tools.sh" "host-tool gate allows sed in the named GAP-63 script"
+	expect_caught "$d/Tools/ci/check-host-tools.sh" \
+		"host-tool gate catches sed in a stage-1 script" Tools/toolchain/llvm/key.sh
 	# shellcheck disable=SC2016 # the planted file needs a literal $(...) body
 	printf '#!/bin/bash\nout=$(%s -n 1p in.txt)\n' sed >"$d/Tools/toolchain/planted.sh"
 	commit_all "$d"

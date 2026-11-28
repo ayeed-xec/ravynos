@@ -19,18 +19,26 @@ inputs=(stage1.sh llvm/_PROVENANCE llvm/fetch.sh llvm/build.sh llvm/hash-tools.s
 host_tools=(cmake ninja clang clang++)
 
 host_version() {
+    local out
     if command -v "$1" >/dev/null 2>&1; then
-        # sed, not head: head exits early and pipefail turns the SIGPIPE into a
+        # Capture the whole output: a consumer that stops after the first line
+        # (head) gives the producer SIGPIPE, and pipefail would turn that into a
         # failed key computation.
-        "$1" --version 2>/dev/null | sed -n '1p'
+        out=$("$1" --version 2>/dev/null) || out=""
+        if [ -n "$out" ]; then
+            printf '%s\n' "${out%%$'\n'*}"
+        fi
     else
         printf 'missing\n'
     fi
 }
 
-{
-    (cd "$STAGE1_DIR" && sha256sum "${inputs[@]}")
-    for tool in "${host_tools[@]}"; do
-        printf '%s %s\n' "$tool" "$(host_version "$tool")"
-    done
-} | sha256sum | awk '{print $1}'
+key=$(
+    {
+        (cd "$STAGE1_DIR" && sha256sum "${inputs[@]}")
+        for tool in "${host_tools[@]}"; do
+            printf '%s %s\n' "$tool" "$(host_version "$tool")"
+        done
+    } | sha256sum
+)
+printf '%s\n' "${key%% *}"

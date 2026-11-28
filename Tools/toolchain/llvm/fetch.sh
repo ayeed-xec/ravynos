@@ -24,8 +24,17 @@ fi
 
 pin_line() {
     # pin_line <label>: read the value of a "* <label>: ..." line from _PROVENANCE
-    local label=$1
-    sed -n "s/^\\* ${label}: //p" "$PIN"
+    local label=$1 line
+    local prefix="* $label: "
+    while IFS= read -r line; do
+        case $line in
+            "$prefix"*)
+                printf '%s\n' "${line#"$prefix"}"
+                return 0
+                ;;
+        esac
+    done <"$PIN"
+    return 0
 }
 
 URL="$(pin_line 'Upstream URL')"
@@ -41,10 +50,26 @@ done
 verify_tag_against_commit() {
     # The peeled tag object must resolve to the pinned commit, so the tag in the
     # provenance file cannot silently drift from the commit it claims to name.
-    local peeled
-    peeled=$(git ls-remote "$URL" "refs/tags/${TAG}^{}" | awk '/\^\{\}$/ {print $1; exit}')
+    local peeled="" line sha ref
+    # The peeled tag line is "<sha>\t<ref>^{}"; match the suffix as data rather
+    # than running a text-processing host tool.
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        read -r sha ref <<<"$line" || true
+        case $ref in
+            *"^{}")
+                peeled=$sha
+                break
+                ;;
+        esac
+    done <<<"$(git ls-remote "$URL" "refs/tags/${TAG}^{}")"
     if [ -z "$peeled" ]; then
-        peeled=$(git ls-remote --tags --refs "$URL" "refs/tags/${TAG}" | awk '{print $1}')
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            read -r sha ref <<<"$line" || true
+            peeled=$sha
+            break
+        done <<<"$(git ls-remote --tags --refs "$URL" "refs/tags/${TAG}")"
     fi
     if [ "$peeled" != "$COMMIT" ]; then
         echo "error: tag ${TAG} resolves to ${peeled:-<nothing>} upstream, not the pinned commit ${COMMIT}" >&2
@@ -69,7 +94,7 @@ if [ "${1:-}" = "--refetch" ]; then
 fi
 
 if verify_fetched; then
-    echo "llvm fetch: already at pinned commit ${COMMIT:0:12} in ${DEST#$TREE/}"
+    echo "llvm fetch: already at pinned commit ${COMMIT:0:12} in ${DEST#"$TREE"/}"
     exit 0
 fi
 
@@ -79,7 +104,7 @@ mkdir -p "$(dirname "$DEST")"
 echo "llvm fetch: verifying tag ${TAG} against pinned commit"
 verify_tag_against_commit
 
-echo "llvm fetch: shallow-cloning ${URL} at ${COMMIT:0:12} into ${DEST#$TREE/}"
+echo "llvm fetch: shallow-cloning ${URL} at ${COMMIT:0:12} into ${DEST#"$TREE"/}"
 git init -q "$DEST"
 git -C "$DEST" remote add origin "$URL"
 git -C "$DEST" fetch -q --depth 1 origin "$COMMIT"
