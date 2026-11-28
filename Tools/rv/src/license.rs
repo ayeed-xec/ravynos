@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 The ravynOS Authors
+use crate::manifest::Manifest;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+/// ADR-24 and the ids SYSTEM-DESIGN.md 2.1 lists, matching the allowlist in
+/// Tools/ci/check-vendored-licenses.sh and check-crate-licenses.sh.
+const ALLOW: &[&str] = &[
+    "0BSD",
+    "APSL-1.0",
+    "APSL-1.1",
+    "APSL-1.2",
+    "APSL-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSD-4-Clause",
+    "MIT",
+    "Apache-2.0",
+    "Zlib",
+    "ISC",
+    "CC0-1.0",
+    "Unlicense",
+    "LicenseRef-PublicDomain",
+    "BSL-1.0",
+    "FTL",
+    "libpng-2.0",
+    "X11",
+    "bzip2-1.0.6",
+    "IJG",
+    "libtiff",
+    "ZSH",
+    "curl",
+    "Less",
+    "SCOWL",
+    "OpenSSL",
+    "Unicode-3.0",
+];
+
+const PROHIBITED: &[&str] = &["MPL", "GPL", "LGPL", "AGPL", "CC-BY-SA"];
+
+const PROHIBITED_TEXT: &[(&str, &str)] = &[
+    ("GNU AFFERO GENERAL PUBLIC LICENSE", "AGPL"),
+    ("GNU LESSER GENERAL PUBLIC LICENSE", "LGPL"),
+    ("GNU GENERAL PUBLIC LICENSE", "GPL"),
+    ("MOZILLA PUBLIC LICENSE", "MPL"),
+    ("CREATIVE COMMONS ATTRIBUTION-SHAREAALIKE", "CC BY-SA"),
+];
+
+const SPDX_TAG: &str = "SPDX-License-Identifier:";
+const HEADER_LINES: usize = 5;
+const LICENCE_TEXT_LINES: usize = 40;
+const HEADER_BYTES: u64 = 8192;
+const MAX_FILES: usize = 20_000;
+const SKIP_DIRS: &[&str] = &["build", "target"];
+
+/// Check every source file a component owns for a header and an allowed
+/// licence (SYSTEM-DESIGN.md S01, ADR-22, ADR-24).
+pub fn check(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<(), String> {
+    let root = std::fs::canonicalize(tree).unwrap_or_else(|_| tree.to_path_buf());
+    let vendored = vendored_paths(tree)?;
+    let mut checked: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut failures = Vec::new();
+
+    for m in manifests.values() {
+        if !m.vendored.upstream.is_empty() {
+            continue;
+        }
+        let dir = tree.join(&m.dir);
+        let mut found = Vec::new();
+        walk(&root, &dir, &mut found);
+        let mut matches: Vec<PathBuf> = found
+            .into_iter()
+            .filter(|rel| m.sources.iter().any(|p| glob(p, rel)))
+            .map(|rel| dir.join(rel))
+            .collect();
+        matches.sort();
+
+        for path in matches {
+            let Ok(real) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            if !real.starts_with(&root) || !real.is_file() {
+                continue;
+            }
+            if !checked.insert(real) {
+                continue;
+            }
+            let shown = path.strip_prefix(tree).unwrap_or(&path);
+            let shown = shown.to_string_lossy();
+            if is_vendored(&shown, &vendored) {
+                continue;
+            }
+            match judge_file(&path) {
+                Verdict::Ok => {}
+                verdict => failures.push(failure(&m.name, &shown, verdict)),
+            }
+        }
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures
+            .iter()
+            .map(|f| format!("error: {f}"))
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+}
+
+fn failure(component: &str, file: &str, verdict: Verdict) -> String {
+    match verdict {
+        Verdict::Missing => {
+            format!("E-NO-SPDX: {file} ({component}): no SPDX-License-Identifier header")
+        }
+        Verdict::Prohibited(id) => {
+            format!("E-LICENSE: {file} ({component}): licence '{id}' is prohibited (ADR-24)")
+        }
+        Verdict::NotAllowed(id) => format!(
+            "E-LICENSE: {file} ({component}): licence '{id}' is not on the ADR-24 allowlist"
+        ),
+        Verdict::Text(name) => {
+            format!("E-LICENSE: {file} ({component}): licence text names {name} (ADR-24)")
+        }
+        Verdict::Ok => String::new(),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    Ok,
+    Missing,
+    Prohibited(String),
+    NotAllowed(String),
+    Text(&'static str),
+}
+
+fn judge_file(path: &Path) -> Verdict {
+    let Ok(text) = read_header(path) else {
+        return Verdict::Missing;
+    };
+    judge_text(&text)
+}
+
+fn judge_text(text: &str) -> Verdict {
+    if let Some(expr) = header_expr(text) {
+        return match verdict(expr) {
+            Ok(()) => Verdict::Ok,
+            Err(id) if prohibited(&id) => Verdict::Prohibited(id),
+            Err(id) => Verdict::NotAllowed(id),
+        };
+    }
+    match prohibited_text(text) {
+        Some(name) => Verdict::Text(name),
+        None => Verdict::Missing,
+    }
+}
+
+fn read_header(path: &Path) -> std::io::Result<String> {
+    let file = std::fs::File::open(path)?;
+    let mut buf = Vec::new();
+    file.take(HEADER_BYTES).read_to_end(&mut buf)?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+fn header_expr(text: &str) -> Option<&str> {
+    text.lines().take(HEADER_LINES).find_map(spdx_in_line)
+}
+
+fn spdx_in_line(line: &str) -> Option<&str> {
+    let at = line
+        .to_ascii_lowercase()
+        .find(&SPDX_TAG.to_ascii_lowercase())?;
+    let value = line[at + SPDX_TAG.len()..].trim();
+    let value = value.trim_end_matches("*/").trim();
+    let value = value.trim_end_matches("-->").trim();
+    let value = value.trim_matches(|c: char| c.is_whitespace() || c == '*' || c == '/');
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn prohibited_text(text: &str) -> Option<&'static str> {
+    let head = text
+        .lines()
+        .take(LICENCE_TEXT_LINES)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_ascii_uppercase();
+    PROHIBITED_TEXT
+        .iter()
+        .find(|(phrase, _)| head.contains(phrase))
+        .map(|(_, name)| *name)
+}
+
+fn prohibited(id: &str) -> bool {
+    let upper = id.to_ascii_uppercase();
+    PROHIBITED.iter().any(|p| {
+        upper == *p || upper.starts_with(p) && upper.as_bytes().get(p.len()) == Some(&b'-')
+    })
+}
+
+fn allowed(id: &str) -> bool {
+    ALLOW.iter().any(|a| a.eq_ignore_ascii_case(id))
+}
+
+/// Evaluate an SPDX expression like the shell gates do: OR passes on any
+/// branch, AND needs every branch, WITH is judged by its base licence, and
+/// parentheses bind. Err names the first rejected token.
+fn verdict(expr: &str) -> Result<(), String> {
+    let toks = tokenize(expr);
+    if toks.is_empty() {
+        return Ok(());
+    }
+    let mut parser = Parser {
+        toks,
+        pos: 0,
+        bad: None,
+    };
+    if parser.or() {
+        Ok(())
+    } else {
+        Err(parser.bad.unwrap_or_else(|| expr.trim().to_string()))
+    }
+}
+
+fn tokenize(expr: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for ch in expr.chars() {
+        match ch {
+            '/' => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                out.push(String::from("OR"));
+            }
+            '(' | ')' => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                out.push(ch.to_string());
+            }
+            c if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+struct Parser {
+    toks: Vec<String>,
+    pos: usize,
+    bad: Option<String>,
+}
+
+impl Parser {
+    fn peek(&self) -> Option<&str> {
+        self.toks.get(self.pos).map(String::as_str)
+    }
+
+    fn atom(&mut self) -> bool {
+        if self.peek() == Some("(") {
+            self.pos += 1;
+            let value = self.or();
+            if self.peek() == Some(")") {
+                self.pos += 1;
+            }
+            return value;
+        }
+        let token = match self.toks.get(self.pos) {
+            Some(t) => t.clone(),
+            None => return false,
+        };
+        self.pos += 1;
+        if self.peek() == Some("WITH") {
+            self.pos = (self.pos + 2).min(self.toks.len());
+        }
+        let ok = allowed(&token);
+        if !ok && self.bad.is_none() {
+            self.bad = Some(token);
+        }
+        ok
+    }
+
+    fn and(&mut self) -> bool {
+        let mut all = self.atom();
+        while self.peek() == Some("AND") {
+            self.pos += 1;
+            let value = self.atom();
+            all = all && value;
+        }
+        all
+    }
+
+    fn or(&mut self) -> bool {
+        let mut any = self.and();
+        while self.peek() == Some("OR") {
+            self.pos += 1;
+            let value = self.and();
+            any = any || value;
+        }
+        any
+    }
+}
+
+fn vendored_paths(tree: &Path) -> Result<Vec<String>, String> {
+    if !tree.join("VENDORS").is_file() {
+        return Ok(Vec::new());
+    }
+    crate::vendors::paths(tree).map_err(|e| format!("error: E-VENDORS: {e}"))
+}
+
+fn is_vendored(rel: &str, vendored: &[String]) -> bool {
+    vendored.iter().any(|v| {
+        rel == v
+            || rel
+                .strip_prefix(v.as_str())
+                .is_some_and(|r| r.starts_with('/'))
+    })
+}
+
+fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(dir) = dir.canonicalize() else {
+        return;
+    };
+    if !dir.starts_with(root) {
+        return;
+    }
+    collect(&dir, &dir, out);
+}
+
+fn collect(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    if out.len() >= MAX_FILES {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if out.len() >= MAX_FILES {
+            return;
+        }
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') || SKIP_DIRS.contains(&name.as_ref()) {
+            continue;
+        }
+        let path = entry.path();
+        if kind.is_dir() {
+            collect(root, &path, out);
+        } else if kind.is_file() {
+            if let Ok(rel) = path.strip_prefix(root) {
+                out.push(
+                    rel.to_string_lossy()
+                        .replace(std::path::MAIN_SEPARATOR, "/"),
+                );
+            }
+        }
+    }
+}
+
+fn glob(pattern: &str, path: &str) -> bool {
+    let p: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let f: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    segs_match(&p, &f)
+}
+
+fn segs_match(pat: &[&str], path: &[&str]) -> bool {
+    match pat.split_first() {
+        None => path.is_empty(),
+        Some((seg, rest)) if *seg == "**" => (0..=path.len()).any(|n| segs_match(rest, &path[n..])),
+        Some((seg, rest)) if seg.starts_with("**") => {
+            let tail = format!("*{}", &seg[2..]);
+            (1..=path.len()).any(|n| wildcard(&tail, path[n - 1]) && segs_match(rest, &path[n..]))
+        }
+        Some((seg, rest)) => {
+            !path.is_empty() && wildcard(seg, path[0]) && segs_match(rest, &path[1..])
+        }
+    }
+}
+
+fn wildcard(pat: &str, s: &str) -> bool {
+    let (p, s) = (pat.as_bytes(), s.as_bytes());
+    let (mut pi, mut si) = (0usize, 0usize);
+    let (mut star, mut mark) = (None, 0usize);
+    while si < s.len() {
+        if pi < p.len() && (p[pi] == b'?' || p[pi] == s[si]) {
+            pi += 1;
+            si += 1;
+        } else if pi < p.len() && p[pi] == b'*' {
+            star = Some(pi);
+            pi += 1;
+            mark = si;
+        } else if let Some(st) = star {
+            pi = st + 1;
+            mark += 1;
+            si = mark;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == b'*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_identifier_is_read_after_the_tag() {
+        assert_eq!(spdx_in_line("// SPDX-License-Identifier: MIT"), Some("MIT"));
+        assert_eq!(
+            spdx_in_line("/* SPDX-License-Identifier: BSD-2-Clause */"),
+            Some("BSD-2-Clause")
+        );
+        assert_eq!(spdx_in_line("# spdx-license-identifier: ISC"), Some("ISC"));
+        assert_eq!(spdx_in_line("/* no licence */"), None);
+    }
+
+    #[test]
+    fn the_header_window_is_a_few_lines() {
+        let text = "/*\n * copyright\n * SPDX-License-Identifier: MIT\n */\nint x;\n";
+        assert_eq!(header_expr(text), Some("MIT"));
+        let late = "\n\n\n\n\nSPDX-License-Identifier: MIT\n";
+        assert_eq!(header_expr(late), None);
+    }
+
+    #[test]
+    fn expressions_follow_the_shell_gate() {
+        assert_eq!(verdict("MIT"), Ok(()));
+        assert_eq!(verdict("MIT OR Apache-2.0"), Ok(()));
+        assert_eq!(verdict("MIT AND Apache-2.0"), Ok(()));
+        assert_eq!(verdict("MIT/Apache-2.0"), Ok(()));
+        assert_eq!(verdict("(MIT OR Apache-2.0)"), Ok(()));
+        assert_eq!(verdict("Apache-2.0 WITH LLVM-exception"), Ok(()));
+        assert_eq!(verdict(""), Ok(()));
+        assert_eq!(
+            verdict("MIT AND GPL-2.0-only"),
+            Err(String::from("GPL-2.0-only"))
+        );
+        assert_eq!(verdict("GPL-2.0-only OR MIT"), Ok(()));
+        assert_eq!(
+            verdict("LGPL-2.1-or-later"),
+            Err(String::from("LGPL-2.1-or-later"))
+        );
+        assert_eq!(
+            verdict("(MIT OR ISC) AND MPL-2.0"),
+            Err(String::from("MPL-2.0"))
+        );
+        assert_eq!(verdict("Foo-1.0"), Err(String::from("Foo-1.0")));
+    }
+
+    #[test]
+    fn the_prohibited_list_matches_families() {
+        assert!(prohibited("GPL-2.0-only"));
+        assert!(prohibited("gpl-3.0-or-later"));
+        assert!(prohibited("LGPL-2.1-only"));
+        assert!(prohibited("AGPL-3.0-only"));
+        assert!(prohibited("MPL-2.0"));
+        assert!(prohibited("CC-BY-SA-4.0"));
+        assert!(prohibited("GPL"));
+        assert!(!prohibited("MIT"));
+        assert!(!prohibited("BSD-2-Clause"));
+        assert!(!prohibited("Apache-2.0"));
+        assert!(!prohibited("CC0-1.0"));
+    }
+
+    #[test]
+    fn prohibited_text_is_reported_without_a_header() {
+        let text = "Copyright (c) 2026\n\nGNU General Public License version 2\n";
+        assert_eq!(judge_text(text), Verdict::Text("GPL"));
+        let lesser = "GNU Lesser General Public License version 2.1\n";
+        assert_eq!(judge_text(lesser), Verdict::Text("LGPL"));
+        assert_eq!(judge_text("int x;\n"), Verdict::Missing);
+    }
+
+    #[test]
+    fn a_header_decides_before_the_text() {
+        assert_eq!(
+            judge_text("// SPDX-License-Identifier: MIT\nGPL mention is prose\n"),
+            Verdict::Ok
+        );
+        assert_eq!(
+            judge_text("// SPDX-License-Identifier: MPL-2.0\n"),
+            Verdict::Prohibited(String::from("MPL-2.0"))
+        );
+        assert_eq!(
+            judge_text("// SPDX-License-Identifier: Foo-1.0\n"),
+            Verdict::NotAllowed(String::from("Foo-1.0"))
+        );
+    }
+
+    #[test]
+    fn source_patterns_match_like_ninja() {
+        assert!(glob("src/**.c", "src/a.c"));
+        assert!(glob("src/**.c", "src/x/y.c"));
+        assert!(glob("**.c", "a.c"));
+        assert!(glob("*.c", "a.c"));
+        assert!(!glob("*.c", "src/a.c"));
+        assert!(!glob("src/**.c", "src/a.h"));
+        assert!(glob("include/**.h", "include/hello.h"));
+        assert!(glob("main.c", "main.c"));
+    }
+
+    #[test]
+    fn vendored_paths_are_prefix_matched() {
+        let vendored = vec![String::from("Kernel/xnu")];
+        assert!(is_vendored("Kernel/xnu/bsd/kern.c", &vendored));
+        assert!(is_vendored("Kernel/xnu", &vendored));
+        assert!(!is_vendored("Kernel/xnu2/kern.c", &vendored));
+        assert!(!is_vendored("Kernel/xnuhook/src/main.rs", &vendored));
+    }
+}

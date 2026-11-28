@@ -4,6 +4,7 @@ mod audit;
 mod bootstrap;
 mod graph;
 mod image;
+mod license;
 mod manifest;
 mod ninja;
 mod testrun;
@@ -177,6 +178,7 @@ fn run(
     }
     let manifests = manifest::load_all(tree)?;
     let deps = graph::resolve(&manifests)?;
+    license::check(tree, &manifests)?;
     match cmd {
         Cmd::Build => build(tree, &manifests, &deps, target, names),
         Cmd::Bootstrap => bootstrap::run(tree, args),
