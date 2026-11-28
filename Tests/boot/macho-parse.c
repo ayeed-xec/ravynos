@@ -85,7 +85,8 @@ static void check(int cond, const char *name)
     if (cond) {
         passed++;
         printf("ok: %s\n", name);
-    } else {
+    }
+    else {
         failed++;
         printf("FAIL: %s\n", name);
     }
@@ -110,7 +111,8 @@ int main(void)
 
     // filesize > vmsize: the segment would claim bytes outside its mapping.
     build(RV_MACHO_FILETYPE_EXEC, 1, 0x1000, 0x2000);
-    check(rv_parse_macho(buf, sizeof(buf), &image) < 0, "a segment larger on disk than in memory is refused");
+    check(rv_parse_macho(buf, sizeof(buf), &image) < 0,
+          "a segment larger on disk than in memory is refused");
 
     // One segment past the fixed table must be refused, not written past it.
     build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS + 1, 0x1000, 0);
