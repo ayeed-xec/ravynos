@@ -269,11 +269,77 @@ test_host_tool_matrix() {
 	fi
 }
 
+test_vendored_licence_gate() {
+	local d gate
+	d=$(fresh vlic check-vendored-licenses.sh)
+	gate=$d/Tools/ci/check-vendored-licenses.sh
+	mkdir -p "$d/Vendored/thing/src" "$d/Vendored/thing/gen"
+	cat >"$d/VENDORS" <<-'EOF'
+		[[vendor]]
+		name     = "thing"
+		path     = "Vendored/thing"
+		tag      = "v1"
+		commit   = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+		tree     = "c35cb043fc736ee3b03605433566b0008fb4d067"
+		license  = "BSD-2-Clause"
+		prune    = ["gen/lexer.c"]
+	EOF
+	printf 'Apple licence text\n' >"$d/Vendored/thing/APPLE_LICENSE"
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */\nint a(void) { return 0; }\n' \
+		>"$d/Vendored/thing/src/a.c"
+	commit_all "$d"
+	if ! "$gate" --write >"$work/out" 2>&1; then
+		bad "vendored licence gate: could not write an expectation for a clean tree"
+		cat "$work/out" >&2
+		return
+	fi
+	commit_all "$d"
+	vlic_clean() {
+		if "$gate" >"$work/out" 2>&1; then ok "$1"; else
+			bad "$1: clean tree rejected"
+			cat "$work/out" >&2
+		fi
+	}
+	vlic_clean "vendored licence gate passes a fingerprinted tree"
+
+	# Copyleft inside a vendored tree is the defect GAP-65 names: no other gate
+	# looks there, so the header has to be caught by name.
+	printf '/* SPDX-License-Identifier: GPL-2.0-only */\nint b(void) { return 1; }\n' \
+		>"$d/Vendored/thing/src/bad.c"
+	commit_all "$d"
+	expect_caught "$gate" "vendored licence gate catches a GPL header in a vendored tree" \
+		Vendored/thing/src/bad.c
+	# --write must not launder it into the expectation.
+	if "$gate" --write >"$work/out" 2>&1; then
+		bad "vendored licence gate: --write blessed a GPL header"
+	else
+		ok "vendored licence gate refuses to write an expectation holding GPL"
+	fi
+	rm -f "$d/Vendored/thing/src/bad.c"
+	commit_all "$d"
+
+	# A rewritten licence text keeps its id but changes what was agreed to.
+	printf 'Apple licence text, silently relicensed\n' >"$d/Vendored/thing/APPLE_LICENSE"
+	commit_all "$d"
+	expect_caught "$gate" "vendored licence gate catches a rewritten licence text" \
+		Vendored/thing/APPLE_LICENSE
+	printf 'Apple licence text\n' >"$d/Vendored/thing/APPLE_LICENSE"
+	commit_all "$d"
+
+	# A pruned path is generator output that is deliberately absent, so a copy
+	# left behind must not be reported as a new licence source.
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */\nint l(void) { return 0; }\n' \
+		>"$d/Vendored/thing/gen/lexer.c"
+	commit_all "$d"
+	vlic_clean "vendored licence gate ignores a pruned path"
+}
+
 test_host_tool_gate
 test_host_tool_matrix
 test_spdx_gate
 test_format_gate
 test_crate_licence_gate
+test_vendored_licence_gate
 
 echo "planted gate tests: $passed passed, $failed failed, $notice notice"
 [[ $failed -eq 0 ]]

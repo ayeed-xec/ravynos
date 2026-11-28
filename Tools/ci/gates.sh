@@ -63,6 +63,7 @@ Tools/ci/check-host-tools.sh
 Tools/ci/check-spdx.sh
 Tools/ci/check-format.sh
 Tools/ci/check-crate-licenses.sh
+Tools/ci/check-vendored-licenses.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
 
 step "host-tool tests"
