@@ -94,9 +94,10 @@ application. The SDK says ravynOS only in its name.
 - A licence *expression* follows the same rule: a GPL, LGPL or AGPL term refuses it
   whatever the operator, so `MIT OR GPL-2.0` is refused like `GPL-2.0`. OR can only
   choose between accepted ids. `Unlicense` and a bare `BSD` are not accepted: this
-  section lists neither, and neither SPDX id names the clauses it grants. The list and
-  the rule live in `Tools/ci/licence-policy.txt`, which `rv audit` and the shell gates
-  read, so the manifest, source, crate and vendored checks judge one policy (GAP-56).
+  section lists neither, and neither SPDX id names the clauses it grants. The list lives
+  once, in `Tools/ci/licence-policy.txt`, read by `rv audit` and by the gate library
+  `Tools/ci/licence-policy.sh`; each applies the same case matrix to it, so the manifest,
+  source, crate and vendored checks judge one policy (GAP-56).
 - Our code is BSD-2-Clause (ADR-26); the license text is the root `LICENSE` file. Every
   file carries `SPDX-License-Identifier`. Patches to a vendored file carry that file's
   license. Vendored files keep their upstream headers. Every vendored tree has a

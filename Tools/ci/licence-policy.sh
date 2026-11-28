@@ -117,8 +117,12 @@ licence_verdict() {
 	expr=${expr//\// OR }
 	expr=${expr//\(/ ( }
 	expr=${expr//\)/ ) }
+	licence_toks=()
 	builtin read -r -a licence_toks <<<"$expr"
-	[ "${#licence_toks[@]}" -gt 0 ] || return 0
+	if [ "${#licence_toks[@]}" -eq 0 ]; then
+		echo "error: $who '$2'; the expression names no licence" >&2
+		return 1
+	fi
 	for tok in "${licence_toks[@]}"; do
 		if copyleft "$tok"; then
 			echo "error: $who '$2'; '$tok' is prohibited (SYSTEM-DESIGN.md 2.1)" >&2

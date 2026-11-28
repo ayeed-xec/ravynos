@@ -320,3 +320,30 @@ tree for compiler and linker, fetched by pin, never committed (ADR-10).
 `Tools/ci/check-commit-subjects.sh` checks every commit after `5112c72bc`: a subject of
 72 characters or fewer with a lowercase scope. Commits up to `5112c72bc` predate the
 check and are not checked. GAP-59 is closed on that basis.
+
+### ADR-33 — A copyleft term refuses the whole licence expression
+
+`license = "MIT OR GPL-2.0"` is refused exactly like `license = "GPL-2.0"`. Where
+SYSTEM-DESIGN.md 2.1 refuses GPL, LGPL, AGPL, MPL and CC BY-SA, the refusal is a property
+of the expression, not of one branch of it: a prohibited family id anywhere in the
+expression refuses it, before OR, AND or WITH is evaluated. OR only chooses between ids
+section 2.1 accepts, so `MIT OR Apache-2.0` passes and `(MIT OR ISC) AND MPL-2.0` fails
+on MPL. A family matches its own id or the family followed by `-` and a version (`GPL`,
+`GPL-2.0`, `GPL-2.0-only`, `GPL-2.0-or-later`, `GPL-2.0+`, `LGPL-2.1`), never a bare
+prefix, so an id that merely starts with the letters is judged as the id it is.
+
+Alternatives. (1) OR passes if any branch is acceptable — the reading this replaces. It
+let a dual-licence dependency in under the permissive branch while shipping copyleft code
+on the other, which is the outcome ADR-17 exists to prevent, and it made the four
+checkers disagree: the manifest check refused `Apache-2.0 OR GPL-2.0` while the source
+and crate checks passed it (GAP-56). (2) Refuse only when every branch is prohibited.
+Same defect, one operator narrower. (3) Keep the list in each checker and compare copies.
+Rejected because the copies had already drifted; `Tools/ci/licence-policy.txt` is now the
+single list, and the rv side and the shell side are pinned by the same case matrix.
+
+Consequences: a crate, header, manifest or vendored tree that offers a copyleft branch is
+refused until it is replaced or pruned through VENDORS; `Unlicense` and a bare `BSD` are
+refused because section 2.1 names neither and adding one needs its own ADR. Nothing in
+the tree is affected today: the two manifests are `BSD-2-Clause`, the `rv` and `xnuhook`
+crates resolve only `MIT OR Apache-2.0` (memchr passes through MIT), our sources are
+`BSD-2-Clause` or `APSL-2.0`, and no vendored tree carries a copyleft term.

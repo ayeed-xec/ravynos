@@ -222,7 +222,9 @@ pub(crate) fn allowed(id: &str) -> bool {
 pub(crate) fn verdict(expr: &str) -> Result<(), String> {
     let toks = tokenize(expr);
     if toks.is_empty() {
-        return Ok(());
+        // An expression that names nothing grants nothing: a manifest with an
+        // empty licence is refused here, as it was before the policy moved.
+        return Err(String::new());
     }
     if let Some(id) = toks.iter().find(|t| prohibited(t)) {
         return Err(id.clone());
@@ -459,15 +461,18 @@ mod tests {
         assert_eq!(header_expr(late), None);
     }
 
+    /// The case matrix the shell library runs too (Tests/gates/planted.sh): the
+    /// list lives once, and each language applies the same rule to it.
     #[test]
-    fn expressions_follow_the_shell_gate() {
+    fn expressions_follow_the_shared_rule() {
         assert_eq!(verdict("MIT"), Ok(()));
         assert_eq!(verdict("MIT OR Apache-2.0"), Ok(()));
         assert_eq!(verdict("MIT AND Apache-2.0"), Ok(()));
         assert_eq!(verdict("MIT/Apache-2.0"), Ok(()));
         assert_eq!(verdict("(MIT OR Apache-2.0)"), Ok(()));
         assert_eq!(verdict("Apache-2.0 WITH LLVM-exception"), Ok(()));
-        assert_eq!(verdict(""), Ok(()));
+        // An expression that names no licence grants none.
+        assert_eq!(verdict(""), Err(String::new()));
         assert_eq!(
             verdict("MIT AND GPL-2.0-only"),
             Err(String::from("GPL-2.0-only"))

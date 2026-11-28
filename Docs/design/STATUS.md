@@ -294,11 +294,12 @@ has since changed, the entry says so and points at the evidence.
   whatever the operator, so `MIT OR GPL-2.0` fails like `GPL-2.0`. That reverses the
   earlier "OR passes on any branch" for copyleft terms, which is how a dual licence such
   as `BSD-3-Clause OR GPL-2.0` got through. `Unlicense` and a bare `BSD` are gone from
-  every list because SYSTEM-DESIGN.md 2.1 names neither. The rule and the list exist once,
-  in `Tools/ci/licence-policy.sh` and `Tools/ci/licence-policy.txt`: `rv audit license`
-  and `rv audit manifest` (both through `license.rs`, so they cannot drift) and
-  `check-crate-licenses.sh` and `check-vendored-licenses.sh` read them, and no gate spells
-  an id of its own. cargo's progress lines and `(*)` marks no longer reach the verdict. A
+  every list because SYSTEM-DESIGN.md 2.1 names neither. The list exists once, in
+  `Tools/ci/licence-policy.txt`; the rule that reads it exists once per language, in
+  `Tools/ci/licence-policy.sh` for the gates and in `license.rs` for `rv audit license`
+  and `rv audit manifest` (both through `license.rs`, so they cannot drift), and the same
+  case matrix runs on both sides. No gate spells an id of its own. cargo's progress lines
+  and `(*)` marks no longer reach the verdict. A
   registry crate with no licence field fails by name instead of being skipped, a path
   crate is the only thing excused for carrying none, an untracked `Cargo.lock` or a
   listing that names no crate is an error rather than an empty pass, and
