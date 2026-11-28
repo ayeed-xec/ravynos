@@ -7,25 +7,33 @@
 
 #define RV_MAX_SEGMENTS 32
 
-enum rv_kernel_kind {
-	RV_KERNEL_ELF = 1,
-	RV_KERNEL_MACHO = 2
-};
+// mach-o/loader.h: the header fields this loader checks and the cputype of the
+// image it can run. The host-side parser test uses the same constants.
+#define RV_MACHO_FILETYPE_EXEC 2u
+#if defined(__x86_64__)
+#define RV_MACHO_CPU_HOST 0x01000007u
+#elif defined(__riscv)
+#define RV_MACHO_CPU_HOST 0u
+#else
+#define RV_MACHO_CPU_HOST 0x0100000cu
+#endif
+
+enum rv_kernel_kind { RV_KERNEL_ELF = 1, RV_KERNEL_MACHO = 2 };
 
 struct rv_segment {
-	uint64_t paddr;
-	uint64_t file_offset;
-	uint64_t file_size;
-	uint64_t mem_size;
+    uint64_t paddr;
+    uint64_t file_offset;
+    uint64_t file_size;
+    uint64_t mem_size;
 };
 
 struct rv_kernel_image {
-	int kind;
-	uint64_t entry_paddr;
-	uint64_t base_paddr;
-	uint64_t end_paddr;
-	uint32_t segment_count;
-	struct rv_segment segments[RV_MAX_SEGMENTS];
+    int kind;
+    uint64_t entry_paddr;
+    uint64_t base_paddr;
+    uint64_t end_paddr;
+    uint32_t segment_count;
+    struct rv_segment segments[RV_MAX_SEGMENTS];
 };
 
 int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);

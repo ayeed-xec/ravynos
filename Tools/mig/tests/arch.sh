@@ -1,0 +1,67 @@
+#!/bin/bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# `mig -arch arm64` on an x86_64 host must preprocess for arm64 (BUG-32): the
+# driver turns -arch into a target triple, and never passes Apple clang's -arch
+# flags, which Linux clang rejects. A clang that records its arguments replaces
+# the real one, so the check reads exactly what mig would have run.
+#
+# usage: arch.sh [path/to/mig]
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+MIG=${1:-$ROOT/Tools/mig/bin/mig}
+DEFS=$ROOT/Tools/mig/tests/trivial.defs
+
+[ -x "$MIG" ] || {
+	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
+	exit 1
+}
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/shim"
+cat >"$WORK/shim/clang" <<'SHIM'
+#!/bin/sh
+printf '%s\n' "$*" >>"${CLANG_LOG:?CLANG_LOG is not set}"
+exit 1
+SHIM
+chmod 0755 "$WORK/shim/clang"
+
+# The shim fails, so mig stops at the preprocessor; that is the call we judge.
+CLANG_LOG=$WORK/clang.log
+if (cd "$WORK" && CLANG_LOG=$CLANG_LOG PATH="$WORK/shim:$PATH" "$MIG" -arch arm64 "$DEFS" \
+	>"$WORK/out" 2>"$WORK/err"); then
+	echo "error: mig succeeded with a failing preprocessor" >&2
+	exit 1
+fi
+
+[ -s "$CLANG_LOG" ] || {
+	echo "error: mig never ran clang; cannot judge the target" >&2
+	cat "$WORK/err" >&2
+	exit 1
+}
+
+args=$(cat "$CLANG_LOG")
+case $args in
+*"--target=arm64-apple-macosx27.2"*) ;;
+*)
+	echo "error: mig did not preprocess for arm64: $args" >&2
+	exit 1
+	;;
+esac
+case $args in
+*" -arch "*)
+	echo "error: mig passed -arch to clang, which Linux clang rejects: $args" >&2
+	exit 1
+	;;
+esac
+case $args in
+*x86_64*)
+	echo "error: mig used the host arch instead of -arch arm64: $args" >&2
+	exit 1
+	;;
+esac
+
+echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx27.2"

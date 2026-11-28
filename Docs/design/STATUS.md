@@ -69,9 +69,14 @@ What exists, and whether it is a real implementation:
 - **BUG-01** Closed. `Boot/loader/macho.c` read `LC_SEGMENT_64` fields at wrong offsets: vmaddr
   at 16 (should be 24), file offset from the vmsize field, file size from the file-offset
   field, memory size from the file-size field.
-- **BUG-02** Partly fixed: the entry point and `LC_MAIN` are corrected; still open:
-  `macho_phys` hard-codes the x86 base, `filesize <= vmsize` is not checked, and segments
-  beyond the 32nd are dropped without an error. Original report: `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20
+- **BUG-02** Closed for the parser, open only for arm64 bases: the entry point and
+  `LC_MAIN` are corrected, the segment fields are read at their real offsets, and the
+  header is checked before use — a non-`MH_EXECUTE` filetype, a segment whose
+  `filesize` exceeds its `vmsize`, a 33rd segment and a `sizeofcmds` past the end are
+  all refused. `Tests/boot/macho-parse.sh` runs six cases against `macho.c` on the host;
+  compiled against the pre-fix parser, three of them are accepted. Still open:
+  `macho_phys` hard-codes the x86 kernel base, which is wrong for arm64 kernels
+  (BUG-06). Original report: `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20
   (`gs`) instead of 16 (`rip`); `LC_MAIN` is defined as `0x28` instead of `0x80000028`
   and its `entryoff` (a file offset) is used as a virtual address; no bounds checks on
   segment offsets and sizes; `macho_phys` hard-codes the x86 kernel base, which is wrong
@@ -131,12 +136,14 @@ What exists, and whether it is a real implementation:
   whatever is on `PATH`.
 - BUG-23 Fixed: the pin extraction is `sed -n 's/^\* \(Tag\|Commit\): /  \1: /p'`
   (`Tools/toolchain/stage1.sh:111`), which now yields both lines of `_PROVENANCE`.
-- **BUG-24** `Boot/testkernel`: the stack pointer is set to the bottom of `__stack`
-  instead of the top. Fixed in the three ELF start files; still open in the Mach-O one:
-  `start-macho.S:60` defines `rv_stack_top` with `.zerofill __DATA,__stack,rv_stack_top,…`,
-  which names the section start, so `%rsp` starts at `0x406000` and the stack grows down
-  into `__TEXT`. The smoke passes only because the call chain is shallow (independent
-  Boot/ review, `darwin-clean` at `5b77e75b04`).
+- **BUG-24** Closed: the stack pointer is set to the top of `__stack` in all four start
+  files. `Boot/testkernel/start-macho.S` now defines `RV_STACK_SIZE` once and uses it
+  both for `%rsp` and for the `.zerofill` that reserves the section, so the two cannot
+  drift; the built Mach-O kernel's entry sets `%rsp` to `0x416000`, the end of the
+  section (before the fix it was `0x406000`, its start), and `Tests/boot/smoke-macho.sh`
+  passes. Original report: `start-macho.S:60` defined `rv_stack_top` with
+  `.zerofill __DATA,__stack,rv_stack_top,…`, which names the section start, so `%rsp`
+  started at `0x406000` and the stack grew down into `__TEXT`.
 - **BUG-25** `Boot/loader`: loader data the kernel reads is allocated as
   `EfiRuntimeServicesData` outside the range `ksize` covers; `SetVirtualAddressMap` is
   never called; `boot_args` `Revision` is 0 and the command line is the placeholder
@@ -171,16 +178,22 @@ What exists, and whether it is a real implementation:
   ravynOS target; fixed by ADR-31 (details under "Gap closure after P4"). This
   entry was also numbered BUG-28 until the numbers were made unique; BUG-28 is
   the hfs edit.
-- **BUG-30** `Boot/testkernel/kernel.c:51-53` reads a memory descriptor's
-  NumberOfPages from bytes 16–23, which is `VirtualStart`; the field is at offset 24
-  (`Boot/loader/efi.h:37-44`). Every smoke log prints `conventional_pages=0x00000000`
-  and nothing checks it (independent Boot/ review, `5b77e75b04`).
+- **BUG-30** Closed: `Boot/testkernel/kernel.c` reads NumberOfPages at offset 24, where
+  `Boot/loader/efi.h:37-44` puts it, and the x86_64 Mach-O smoke now prints
+  `conventional_pages=0x0001d0ff` (it printed `0x00000000` when the field was read at
+  offset 16). Original report: the kernel read a memory descriptor's NumberOfPages from
+  bytes 16–23, which is `VirtualStart`; nothing checked the result.
 - **BUG-31** `rv sdk` looks for `lib<name>.dylib`, so for component `libhello` it looks
   for `liblibhello.dylib` and installs no library (`Tools/rv/src/main.rs:430`;
   independent area review, `aba318d45b`).
-- **BUG-32** `Tools/mig/patches/03-mig-sh-linux-port.patch` drops `-arch` from the
-  preprocessor line and takes the arch from `uname -m`, so `mig -arch arm64` on an x86_64
-  host silently generates host-arch stubs (independent area review, `aba318d45b`).
+- **BUG-32** Closed: `Tools/mig/patches/03-mig-sh-linux-port.patch` turns an explicit
+  `-arch` into `--target=<arch>-apple-macosx27.2` and never passes Apple clang's `-arch`
+  to Linux clang. `Tools/mig/tests/arch.sh` proves it with a `clang` that records its
+  arguments: `mig -arch arm64` runs `--target=arm64-apple-macosx27.2`, with no `-arch`
+  and no `x86_64` in the call; the pre-fix driver produced no target at all, so the
+  check fails there. Original report: the patch dropped `-arch` from the preprocessor
+  line and took the arch from `uname -m`, so `mig -arch arm64` on an x86_64 host
+  silently generated host-arch stubs (independent area review, `aba318d45b`).
 
 ## Gaps by subsystem
 
@@ -230,22 +243,35 @@ has since changed, the entry says so and points at the evidence.
   and CI calls cargo with `--locked`. Still open: the gates build with the gate image's
   pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is dynamically linked against glibc
   (no musl target); `.cargo/config.toml` forces `linker=clang` for every target.
-- GAP-09 Closed for licensing: the audit now walks the whole tree instead of only the
-  manifested directories. A file is accepted when it carries an SPDX header, sits in a
-  tree pinned by `VENDORS` (whose entry states the license), or is a generated or tool
-  build output. Still open: crate scanning and fingerprinting.
-- GAP-10 Partly closed: the gate now scans every tracked `*.sh`, `*.yml` and `*.rs`
-  file. Still open (independent area review, `aba318d45b`): the deny list lacks `flex`,
-  `lex`, `sed`, `awk` and `perl`, so the stage-1 key scripts' `awk` passes (GAP-63);
-  the Containerfile and other build files are not scanned; `cmake` and `python3` are not
-  confined to the llvm and swift components; there are no planted-failure tests.
-  Original report: the host-tool gate scans only some directories: it skips `Tools/toolchain/`,
+- GAP-09 Closed for licensing and crate scanning: the audit now walks the whole tree
+  instead of only the manifested directories, and every tracked `Cargo.lock` goes
+  through `Tools/ci/check-crate-licenses.sh`. A file is accepted when it carries an
+  SPDX header, sits in a tree pinned by `VENDORS` (whose entry states the license), or
+  is a generated or tool build output. Still open: license fingerprinting of vendored
+  trees (GAP-65).
+- GAP-10 Closed. The gate scans every tracked `*.sh`, `*.yml` and `*.rs` plus
+  `Makefile`, `Makefile.*`, `CMakeLists.txt` and `Containerfile` at any depth — the
+  literal pathspecs it used before match only the repository root, so no build file was
+  ever scanned. It denies `flex`, `lex`, `perl`, `sed` and `awk` in command position,
+  counts `apt-get` (inside `RUN` too) and allows it only in the gate image recipe and the
+  stage-1 provisioning job by name, treats a `for … in` word list as data rather than
+  commands, and confines `cmake` and `python3` to the LLVM and Swift components. The
+  three stage-1 scripts that still use `sed` are a named GAP-63 exemption, not an
+  invisible pass. `Tests/gates/planted.sh` proves each rule can fail (13 cases: `gcc`,
+  `sed`, a `Tools/` Makefile, an unnamed `Containerfile`, plus the exemption itself).
+  Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
   `Tools/build.sh` and every Makefile; its deny list lacks `flex`, `grub`, `sed`, `awk`,
   `perl` and `apt-get`, and has no rule confining `cmake` and `python3` to the llvm and
   swift components. With the full list, 26 files fail. In Rust it catches only a bare
   `Command::new("x")` literal.
-- GAP-56 The license audit accepts `Unlicense`, matches license names by prefix (so
+- GAP-56 Closed. Licence ids match exactly against the ADR-24 list (no bare `BSD`, no
+  prefix match), the expression is evaluated as SPDX — OR passes on any branch, AND
+  needs every branch, `WITH` is judged by its base licence and parentheses bind — and
+  cargo's progress lines and `(*)` marks no longer reach the verdict. `Tests/gates/planted.sh`
+  replays a realistic `cargo tree` listing with those shapes. The format gate checks every
+  C source we own (the vendored and generated trees are the only exclusions) and pins
+  clang-format to the image's 18; it passes in the image. Original report: the license audit accepted `Unlicense`, matched license names by prefix (so
   `BSD-3-Clause OR GPL-2.0` passes) and lacks most ADR-24 licenses. The format gate skips
   `Boot/` though its message claims it, the Ravyn kexts, `Kernel/build` and `Tests`;
   clang-format is unpinned.
@@ -300,7 +326,13 @@ has since changed, the entry says so and points at the evidence.
 - GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`; rv
   does not build host tools from manifests yet, so `stage1.sh` and `buildtools.sh`
   stand in for it (S02 Location).
-- GAP-63 The stage-1 scripts use host `sed`, `awk`, `find` and `xargs` to read pins
+- GAP-63 Partial: the host-tool gate now names the three files that still do this
+  (`Tools/toolchain/stage1.sh`, `llvm/key.sh`, `llvm/fetch.sh`) as an exemption that
+  cites this gap, so they can no longer hide in an unscanned directory, and `byacc`,
+  `unifdef`, `rvpatch` and `mkfat` read their pins without `sed`. Still open: `sed`,
+  `awk`, `find` and `xargs` in those three files; rewriting them changes files the
+  stage-1 cache key hashes, so the work belongs to the stage-1 lane and not to the
+  gates. Original report: the stage-1 scripts use host `sed`, `awk`, `find` and `xargs` to read pins
   and compute keys. None of their output ships, but section 2.2 lists GNU `sed` and
   `awk` as not allowed in build tooling.
 - GAP-64 GitHub runs scheduled workflows only on the default branch, `darwin`, and
@@ -608,8 +640,13 @@ that backs it:
   builds from `ubuntu:24.04` and every gate passes inside it: `check-format.sh`,
   `check-spdx.sh`, `check-host-tools.sh` and `Tests/tools/run.sh` (78 passed, 0 failed,
   three consecutive runs). The new `gates-image` CI job builds the same image and runs
-  the same gates in it. This sandbox needed two local accommodations, both outside the
-  Containerfile: its containers filter plain HTTP and proxy TLS, so the base image was
+  the same gates in it. The current Containerfile was also built here and the whole
+  suite ran in that image over this branch: `check-format.sh && Tools/ci/gates.sh
+  origin/darwin-clean..HEAD` printed `all gates passed` (exit 0, 91 s), after one real
+  catch — the new Mach-O host test was not Stroustrup-formatted, which the format gate
+  refused until the file went through the image's `clang-format` 18.1.3. This sandbox
+  needed two local accommodations, both outside the Containerfile: its containers filter
+  plain HTTP and proxy TLS, so the base image was
   built with `https` sources and the host trust store (`ubuntu:24.04-sandbox`, passed as
   `--build-arg BASE`), and the bind-mounted repo needed `safe.directory`. A CI runner
   with an open network needs neither. Found on the way: the gate scripts treat a
@@ -675,7 +712,7 @@ that backs it:
 | W0: stage-1 toolchain builds and `--verify` reproduces it | closed for what exists (GAP-55: `rv bootstrap` and `--verify` green in CI, https://github.com/ayeed-xec/ravynos/actions/runs/46135178066); open: libclang and `llvm-readtapi` come with the next LLVM rebuild (GAP-61), and S02 done-when (a) asks for the run inside the gate image (GAP-40 step 2) |
 | W0: every merged component scores at least 8/10 in review | open (independent scores at the top of this file: rv 4, stage-1 5, loader 3, mig 6, xnuhook 7, CI 4) |
 | W0: negative tests fail as designed in CI | open (GAP-65: the four cases in `Tests/rv/negative/run.sh` run in CI, but only two of the twelve S01 lists exist) |
-| W0: audit and host-tool gate cover the tree | open (GAP-10: the deny list lacks flex, sed, awk and perl; GAP-09: no crate scanning or fingerprinting) |
+| W0: audit and host-tool gate cover the tree | open (GAP-09: license fingerprinting of vendored trees, GAP-65; the crate gate and GAP-10 are closed) |
 | W0: no GPL material in the repository | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration) |
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; xnu and migcom in `VENDORS`, mig `_PROVENANCE` paths repaired) |

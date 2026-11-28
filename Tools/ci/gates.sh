@@ -23,7 +23,15 @@ cd "$ROOT"
 step() { printf '\n== %s\n' "$*"; }
 
 step "Rust is the version rust-toolchain.toml names"
-want=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+want=$(while IFS= read -r line; do
+    case "$line" in
+        'channel = "'*)
+            line=${line#channel = \"}
+            printf '%s\n' "${line%\"}"
+            break
+            ;;
+    esac
+done <rust-toolchain.toml)
 have=$(rustc --version)
 case "$have" in
     "rustc $want "*) echo "$have" ;;
@@ -45,19 +53,23 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
 Tools/ci/check-spdx.sh
 Tools/ci/check-format.sh
+Tools/ci/check-crate-licenses.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
 
 step "host-tool tests"
 Tests/tools/run.sh
+
+step "boot loader: malformed Mach-O is refused"
+Tests/boot/macho-parse.sh
 
 step "rv: build, tests, lints"
 cargo build --locked --manifest-path Tools/rv/Cargo.toml
@@ -101,6 +113,7 @@ step "mig from the pinned tree plus its patches"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 Tools/mig/build.sh --out "$out" --smoke
+Tools/mig/tests/arch.sh "$out/bin/mig"
 
 step "xnuhook plans the byacc parsers (S05)"
 cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml
