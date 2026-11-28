@@ -27,7 +27,7 @@ each area below 8 is listed in its row.
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
 | `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
-| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), 10 of the 12 S01 negative cases and the mig golden test do not exist, and nothing builds with stage 1 |
+| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), 10 of the 12 S01 negative cases and the mig golden test do not exist, and nothing builds with stage 1 |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -709,6 +709,19 @@ that backs it:
   `Docs/design/DECISIONS.md`, `Tools/ci/check-spdx.sh`, `rv audit licenses`); four
   host-tool cases fail if a retired path returns. `Tests/perf/` and `Tests/kpi/` are
   marked planned-W2 where they appear.
+- GAP-40 **CI evidence**: run 46171816559 (workflow `ci`, head `dc9c4350f6`) is green.
+  Its `gates in the pinned image` job built `Tools/ci/Containerfile` on the runner and
+  ran `Tools/ci/gates.sh` over the push, printing its twenty-one gate headings —
+  "Rust is the version rust-toolchain.toml names", stage-1 build tools, script lint,
+  host-tool/SPDX/format/commit-subject, host-tool tests, the malformed-Mach-O loader
+  case, `rv` build and lints, the exit-3 checks, `rv vendors check`, the S02 Mach-O
+  assertion, the licence audit and negative fixtures, and the mig patch series plus its
+  smoke and the xnuhook plan — then `all gates passed`. Its `boot smokes in the pinned
+  image (QEMU TCG)` job ran `smoke.sh`, `smoke-macho.sh`, `smoke-arm64.sh` and
+  `smoke-riscv64.sh` under `bash -eu` and exited success, so all four booted. The merge
+  that put the gates there, `343c99a766`, passed `ci` (46171113753) and
+  `stage1-buildtools` (46171113751). What the run does not cover is still open above:
+  step 1 (GNU binutils in the image) and step 2 (stage-1 builds in CI, GAP-64/GAP-61).
 
 | Criterion (SYSTEM-DESIGN section 6) | State |
 |---|---|
