@@ -16,9 +16,8 @@ this file were given by the agents that wrote the code; they are withdrawn. The
 No area passes the gate. The tree builds Mach-O for x86_64 and arm64 with the macOS 27.2
 target, `libhello` links as `MH_DYLIB`, the build tools are a reproducible stage-1
 component, and CI runs every gate that exists, the four boot smokes and the Mach-O
-assertion, all inside the pinned gate image. Some section 5.6 checks do not exist yet
-(the six S01 negative lists `rv` has no check for, GAP-65; the mig golden-output
-comparison). What keeps
+assertion, all inside the pinned gate image. One section 5.6 check is still missing: the
+six S01 negative lists `rv` has no check for (GAP-65). What keeps
 each area below 8 is listed in its row.
 
 | Area | Score | Reviewed by | Verdict |
@@ -28,7 +27,7 @@ each area below 8 is listed in its row.
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
 | `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
-| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), 10 of the 12 S01 negative cases and the mig golden test do not exist, and nothing builds with stage 1 |
+| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists and the mig golden test have no check, and nothing builds with stage 1 |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -723,6 +722,12 @@ that backs it:
   that put the gates there, `343c99a766`, passed `ci` (46171113753) and
   `stage1-buildtools` (46171113751). What the run does not cover is still open above:
   step 1 (GNU binutils in the image) and step 2 (stage-1 builds in CI, GAP-64/GAP-61).
+- The mig golden-output comparison now exists: `Tools/mig/tests/golden.sh` runs the
+  build smoke's own invocation over `trivial.defs` and diffs the header, user and
+  server sources against `Tools/mig/tests/golden/`, so a changed stub or reply
+  descriptor fails the gate instead of passing a check that only wants a non-empty
+  file. `gates.sh` runs it on the mig it has just built; a line planted in a golden
+  makes it exit 1 with the diff.
 
 | Criterion (SYSTEM-DESIGN section 6) | State |
 |---|---|
@@ -738,7 +743,7 @@ that backs it:
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; xnu and migcom in `VENDORS`, mig `_PROVENANCE` paths repaired) |
 | W0: SPDX on every file we own | closed (GAP-45, GAP-57; 15 remaining files fixed, `Tools/ci/check-spdx.sh` in CI) |
-| W0: every section 5.6 gate runs in CI | open (GAP-40: every gate that exists runs inside the pinned image, but nothing builds with stage 1 yet; GAP-65: 10 of the 12 S01 negative cases do not exist; no mig golden-output comparison) |
+| W0: every section 5.6 gate runs in CI | open (GAP-40: every gate that exists runs inside the pinned image, but nothing builds with stage 1 yet; GAP-65: six of the S01 negative lists have no check) |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02–BUG-06, BUG-24, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
