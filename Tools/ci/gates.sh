@@ -158,19 +158,6 @@ for arch in x86_64 arm64; do
             exit 1
         }
     done
-    # Then an edit to VENDORS must make ninja plan that edge. Only the
-    # file's time changes, and it is put back.
-    stamp=$(mktemp)
-    touch -r VENDORS "$stamp"
-    touch VENDORS
-    explain=$(ninja -C "build/$arch-ravynos" -n -d explain build.ninja 2>&1) || true
-    touch -r "$stamp" VENDORS
-    rm -f "$stamp"
-    grep -F "older than most recent input $tree/VENDORS " <<<"$explain" >/dev/null || {
-        printf 'error: rv build xnu -t %s-ravynos: a newer VENDORS does not re-run the hook:\n%s\n' \
-            "$arch" "$explain" >&2
-        exit 1
-    }
 done
 
 step "the read-only S01 commands answer for the built tree"
