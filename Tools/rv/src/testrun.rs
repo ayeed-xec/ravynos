@@ -33,17 +33,28 @@ struct Found {
 /// `host` test runs.
 pub type BuildHost<'a> = &'a dyn Fn(&str) -> Result<PathBuf, String>;
 
+/// Builds a component for a Darwin target, with the S02 Mach-O assertion
+/// after every link: what a `build` test runs.
+pub type BuildTarget<'a> = &'a dyn Fn(&str, &str) -> Result<(), String>;
+
 /// Runs the selected tests. The kinds (S01):
 ///
 /// - `script`: `run` is a shell command, run in the test's directory;
 /// - `host`: `run` names a component that rv builds for target `host`; its
 ///   program runs in the test's directory;
+/// - `build`: `run` names a component that rv builds, with the Mach-O
+///   assertion, for `<arch>-ravynos` for each entry of `arches`;
 /// - `qemu`: `run` boots QEMU, once per entry of `arches` with `RV_ARCH` set,
 ///   after rv has found `qemu-system-<arch>`. Until S09 builds images it is a
 ///   boot script, not an image name.
 ///
 /// Each must exit 0 within `timeout` and, when `expect` is set, print it.
-pub fn run(tree: &Path, names: &[String], build_host: BuildHost) -> Result<(), String> {
+pub fn run(
+    tree: &Path,
+    names: &[String],
+    build_host: BuildHost,
+    build_target: BuildTarget,
+) -> Result<(), String> {
     let found = discover(&tree.join("Tests"))?;
     if found.is_empty() {
         return Err(String::from("error: E-NO-TEST: no test.toml under Tests/"));
@@ -76,6 +87,7 @@ pub fn run(tree: &Path, names: &[String], build_host: BuildHost) -> Result<(), S
                 command.current_dir(&f.dir);
                 execute(command, &f.spec)
             }),
+            "build" => build(&f.spec, build_target),
             "qemu" => qemu(
                 &f.dir,
                 &f.spec,
@@ -116,6 +128,18 @@ fn shell(dir: &Path, spec: &Spec, arch: Option<&str>) -> Result<(), String> {
         command.env("RV_ARCH", arch);
     }
     execute(command, spec)
+}
+
+fn build(spec: &Spec, build_target: BuildTarget) -> Result<(), String> {
+    if spec.run.is_empty() || spec.arches.is_empty() {
+        return Err(String::from(
+            "error: E-SCHEMA: a build test names its component in `run` and its `arches`",
+        ));
+    }
+    for arch in &spec.arches {
+        build_target(&spec.run, &format!("{arch}-ravynos"))?;
+    }
+    Ok(())
 }
 
 fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
@@ -264,6 +288,10 @@ mod tests {
         Err(format!("no host build of {name} in this test"))
     }
 
+    fn no_target(name: &str, target: &str) -> Result<(), String> {
+        Err(format!("no build of {name} for {target} in this test"))
+    }
+
     fn tree(label: &str, body: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("rv-test-{}-{label}", std::process::id()));
         std::fs::create_dir_all(dir.join("Tests/demo")).unwrap();
@@ -277,7 +305,7 @@ mod tests {
             "pass",
             "name = \"demo\"\nkind = \"script\"\nrun = \"echo hello\"\nexpect = \"hello\"\n",
         );
-        assert!(run(&dir, &[], &no_host).is_ok());
+        assert!(run(&dir, &[], &no_host, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -287,7 +315,7 @@ mod tests {
             "expect",
             "name = \"demo\"\nkind = \"script\"\nrun = \"echo hello\"\nexpect = \"goodbye\"\n",
         );
-        let err = run(&dir, &[], &no_host).unwrap_err();
+        let err = run(&dir, &[], &no_host, &no_target).unwrap_err();
         assert!(err.contains("E-TEST-FAIL"), "{err}");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -298,7 +326,7 @@ mod tests {
             "status",
             "name = \"demo\"\nkind = \"script\"\nrun = \"exit 4\"\n",
         );
-        assert!(run(&dir, &[], &no_host).is_err());
+        assert!(run(&dir, &[], &no_host, &no_target).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -308,16 +336,16 @@ mod tests {
             "name",
             "name = \"demo\"\nkind = \"script\"\nrun = \"true\"\n",
         );
-        let err = run(&dir, &[String::from("other")], &no_host).unwrap_err();
+        let err = run(&dir, &[String::from("other")], &no_host, &no_target).unwrap_err();
         assert!(err.contains("E-NO-TEST"), "{err}");
-        assert!(run(&dir, &[String::from("demo")], &no_host).is_ok());
+        assert!(run(&dir, &[String::from("demo")], &no_host, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn a_schema_fixture_without_kind_is_skipped() {
         let dir = tree("fixture", "name = \"demo\"\nmatch = \"liba -> libb\"\n");
-        assert!(run(&dir, &[], &no_host).is_ok());
+        assert!(run(&dir, &[], &no_host, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -335,7 +363,7 @@ mod tests {
                 &format!("name = \"demo\"\nkind = \"script\"\nrun = \"{command}\"\ntimeout = 1\n"),
             );
             let started = Instant::now();
-            let err = run(&dir, &[], &no_host).unwrap_err();
+            let err = run(&dir, &[], &no_host, &no_target).unwrap_err();
             assert!(err.contains("E-TEST-FAIL"), "{command}: {err}");
             assert!(
                 started.elapsed() < Duration::from_secs(10),
@@ -368,8 +396,36 @@ mod tests {
             assert_eq!(name, "tool");
             Ok(program.clone())
         };
-        assert!(run(&dir, &[], &built).is_ok());
+        assert!(run(&dir, &[], &built, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// S02 `rv test toolchain`: the fixture is built for each named Darwin
+    /// target, and a failed build or Mach-O assertion fails the test.
+    #[test]
+    fn a_build_test_builds_its_component_for_each_arch() {
+        let dir = tree(
+            "build",
+            "name = \"demo\"\nkind = \"build\"\nrun = \"fixture\"\narches = [\"x86_64\", \"arm64\"]\n",
+        );
+        let built = std::cell::RefCell::new(Vec::new());
+        let record = |name: &str, target: &str| {
+            built.borrow_mut().push(format!("{name} {target}"));
+            Ok(())
+        };
+        run(&dir, &[], &no_host, &record).expect("both builds pass");
+        assert_eq!(
+            *built.borrow(),
+            ["fixture x86_64-ravynos", "fixture arm64-ravynos"]
+        );
+        let err = run(&dir, &[], &no_host, &no_target).unwrap_err();
+        assert!(err.contains("E-TEST-FAIL"), "{err}");
+        std::fs::remove_dir_all(&dir).ok();
+
+        let spec: Spec =
+            toml::from_str("name = \"demo\"\nkind = \"build\"\nrun = \"fixture\"\n").unwrap();
+        let err = build(&spec, &record).unwrap_err();
+        assert!(err.contains("arches"), "{err}");
     }
 
     #[test]

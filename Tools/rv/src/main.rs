@@ -288,7 +288,10 @@ fn run(
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
                 host_program(tree, &manifests[name])
             };
-            testrun::run(tree, names, &build_host)
+            let build_target = |name: &str, target: &str| {
+                build(tree, &manifests, &deps, target, &[name.to_string()], flags)
+            };
+            testrun::run(tree, names, &build_host, &build_target)
         }
         Cmd::Image => {
             let name = names.first().map(String::as_str).unwrap_or("");
