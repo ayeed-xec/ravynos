@@ -689,7 +689,8 @@ that backs it:
   the two byacc edges and exit 3 with `E-NOT-BUILT S05`, the gate checks both and
   that `VENDORS` is an input of the generator edge, and the hook reads the pruned
   list from `VENDORS` instead of repeating it (`a_file_vendors_prunes_is_refused_in_src`
-  failed on the code before).
+  failed on the code before); both CI jobs passed at `5b08230002`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46285782408).
 - GAP-02 **closed**: compile rules carry `-MMD -MF $out.d` with `depfile`/`deps = gcc`;
   touching `Foundation/libhello/include/hello.h` recompiles and relinks.
 - GAP-03 **closed**: `.c`, `.m`, `.mm`, `.cpp`/`.cc`/`.cxx` and `.S`/`.s` have rules,
