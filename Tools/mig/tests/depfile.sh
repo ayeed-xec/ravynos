@@ -42,30 +42,42 @@ mig() {
 		"$MIG" -MD -I"$ROOT/Tools/mig/include" -I"$OSFMK" "$@")
 }
 
+# spelled <path>: <path> as make reads it: "\ " for a blank, "\#" for #, "$$"
+# for $.
+spelled() {
+	local s=${1//\$/\$\$}
+	s=${s//#/\\#}
+	printf '%s' "${s// /\\ }"
+}
+
 # check_rule <output> <defs>: <output>.d is one rule, for <output>, whose first
-# prerequisite is <defs> and whose others are files that exist, among them
-# XNU's std_types.defs and mach_types.defs.
+# prerequisite is <defs>, both spelled for make, and whose others are files
+# that exist, among them XNU's std_types.defs and mach_types.defs.
 check_rule() {
-	local out=$1 defs=$2 rule word words=()
+	local out=$1 defs=$2 rule word words=() paths=()
 	[ -s "$out.d" ] || fail "mig -MD wrote no $out.d; $(dirname "$out") holds $(ls -m "$(dirname "$out")")"
 	rule=$(<"$out.d")
-	# Join continuation lines, split on blanks that are not escaped, and undo
-	# make's escapes: "\ " for a blank, "\#" for #, "$$" for $.
+	# Join continuation lines and split on blanks that are not escaped.
 	rule=${rule//$'\\\n'/ }
 	rule=${rule//\\ /$'\x1f'}
 	# shellcheck disable=SC2086 # split the rule into its words
 	for word in $rule; do
-		word=${word//$'\x1f'/ }
-		word=${word//\\#/#}
-		words+=("${word//\$\$/\$}")
+		words+=("${word//$'\x1f'/\\ }")
 	done
-	[ "${words[0]}" = "$out:" ] || fail "$out.d is not a rule for $out: $(<"$out.d")"
-	[ "${words[1]}" = "$defs" ] || fail "the first prerequisite in $out.d is not $defs: $(<"$out.d")"
+	[ "${words[0]}" = "$(spelled "$out"):" ] ||
+		fail "$out.d is not a rule for $(spelled "$out"): $(<"$out.d")"
+	[ "${words[1]}" = "$(spelled "$defs")" ] ||
+		fail "the first prerequisite in $out.d is not $(spelled "$defs"): $(<"$out.d")"
 	for word in "${words[@]:1}"; do
+		word=${word//\\ / }
+		word=${word//\\#/#}
+		paths+=("${word//\$\$/\$}")
+	done
+	for word in "${paths[@]}"; do
 		[ -f "$word" ] || fail "$out.d names $word, which does not exist: $(<"$out.d")"
 	done
 	for word in mach/std_types.defs mach/mach_types.defs; do
-		printf '%s\n' "${words[@]}" | grep -qxF "$OSFMK/$word" ||
+		printf '%s\n' "${paths[@]}" | grep -qxF "$OSFMK/$word" ||
 			fail "$out.d does not name $OSFMK/$word: $(<"$out.d")"
 	done
 }
@@ -103,6 +115,15 @@ cp "$DEFS" "$ODD/trivial.defs"
 TMPDIR="$WORK/tmp\\dir" mig -header /dev/null -user "$ODD/trivialUser.c" -server /dev/null \
 	"$ODD/trivial.defs" || fail "mig -MD with \$, # and blanks in its paths failed"
 check_rule "$ODD/trivialUser.c" "$ODD/trivial.defs"
+
+# A backslash in the user's own path has no faithful spelling in the rule
+# (clang writes it as /), so mig refuses the rule instead of naming another file.
+mkdir -p "$WORK/o\\ut"
+if mig -header /dev/null -user "$WORK/o\\ut/trivialUser.c" -server /dev/null "$DEFS" 2>"$WORK/backslash.err"; then
+	fail "mig -MD exited 0 with a backslash in an output path"
+fi
+grep -qF "a backslash in a path is not supported" "$WORK/backslash.err" ||
+	fail "mig -MD did not refuse a backslash in an output path: $(cat "$WORK/backslash.err")"
 
 # No output, no rule: nothing may land in the working directory.
 mig -header /dev/null -user /dev/null -server /dev/null "$DEFS" 2>"$WORK/null.err" ||

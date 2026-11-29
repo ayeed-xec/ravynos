@@ -5,7 +5,9 @@
 # `mig -arch arm64` on an x86_64 host must preprocess for arm64 (BUG-32): the
 # driver turns -arch into a target triple, and never passes Apple clang's -arch
 # flags, which Linux clang rejects. A clang that records its arguments replaces
-# the real one, so the check reads exactly what mig would have run.
+# the real one, so the check reads exactly what mig would have run. With the
+# real clang, a preprocessor error must fail mig even though clang still writes
+# output that migcom accepts.
 #
 # usage: arch.sh [path/to/mig]
 set -euo pipefail
@@ -66,4 +68,14 @@ case $args in
 	;;
 esac
 
-echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx27.2"
+{
+	cat "$DEFS"
+	printf '#error planted\n'
+} >"$WORK/error.defs"
+if (cd "$WORK" && "$MIG" -I"$ROOT/Tools/mig/include" -I"$ROOT/Kernel/xnu/osfmk" \
+	-header /dev/null -user /dev/null -server /dev/null error.defs >"$WORK/error.out" 2>&1); then
+	echo "error: mig exited 0 although the preprocessor failed: $(cat "$WORK/error.out")" >&2
+	exit 1
+fi
+
+echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx27.2; a preprocessor error fails mig"

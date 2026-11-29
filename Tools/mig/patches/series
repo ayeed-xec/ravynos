@@ -8,3 +8,4 @@
 03-mig-sh-linux-port.patch
 04-mig-sh-depfile-without-sed.patch
 05-migcom-clang-warnings.patch
+06-mig-sh-preprocessor-status.patch

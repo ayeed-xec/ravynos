@@ -10,23 +10,22 @@
 #        which fails for outputs in other directories, and to ./.d when every
 #        output is /dev/null. mig(1) documents no name; write <output>.d
 #        beside each output this run wrote, spell names as clang does, warn
-#        when no rule is written, and stop on a failed write.
+#        when no rule is written, and stop on a failed write or on a .defs
+#        or output path with a backslash, which clang's rule would spell as /.
 #      - the rewrite looped with "target" as its variable, which overwrote
 #        the -target array the next .defs file was preprocessed with.
 # fate: permanent
 diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 --- a/migcom.tproj/mig.sh
 +++ b/migcom.tproj/mig.sh
-@@ -63,6 +63,16 @@
+@@ -63,6 +63,14 @@
  	return 1
  }
  
-+# A path as clang spells it in a make rule: \ turned into /, $ doubled,
-+# # and blanks escaped.
++# A path as clang spells it in a make rule: $ doubled, # and blanks escaped.
 +depquote()
 +{
-+	local s="${1//\\//}"
-+	s="${s//\$/\$\$}"
++	local s="${1//\$/\$\$}"
 +	s="${s//#/\\#}"
 +	printf '%s' "${s// /\\ }"
 +}
@@ -34,7 +33,7 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
  scriptPath=$(realpath "$0")
  scriptRoot=$(dirname "$scriptPath")
  migcomPath=$(realpath "${scriptRoot}/../libexec/migcom")
-@@ -181,59 +191,73 @@
+@@ -181,59 +189,81 @@
        exit 1
      fi
      rm -f "${temp}.c" "${temp}.d"
@@ -43,7 +42,7 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 +    then
 +      # clang -E writes the -MD rule to ./<input>.d unless -MF names a file.
 +      depflags=( -MT "${temp}.o" -MF "${temp}.d" )
-+      # Outputs not older than this were written by this run.
++      # Outputs not older than this are this run's (or dated in the future).
 +      : > "${temp}.stamp"
 +    fi
      (echo '#line 1 '\"${file}\" ; cat "${file}" ) > "${temp}.c"
@@ -104,13 +103,15 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 +	rule=${rule//$'\\\n'/ }
 +	includes=${rule#"${temp}.o:"}
 +	includes=${includes#"${includes%%[! ]*}"}
-+	if [ "${includes#"$(depquote "${temp}.c")"}" = "${includes}" ]
++	# clang writes a backslash in a path it read as /.
++	tempsrc=$(depquote "${temp//\\//}.c")
++	if [ "${includes#"${tempsrc}"}" = "${includes}" ]
 +	then
 +	  echo "error: unexpected dependency rule from ${C}: ${rule}" >&2
 +	  rm -rf "${WORKTMP}"
 +	  exit 1
 +	fi
-+	includes=${includes#"$(depquote "${temp}.c")"}
++	includes=${includes#"${tempsrc}"}
 +	rules=0
 +	for out in "${header-${base}.h}" "${user-${base}User.c}" "${server-${base}Server.c}" \
 +	    "${sheader-/dev/null}" "${iheader-/dev/null}" "${dheader-/dev/null}"
@@ -119,6 +120,12 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 -		    -e 's;: '"${temp}"'.c;: '"$file"';' \
 -		< "${temp}.d" > "${target}.d"
 +	  [ "${out}" != /dev/null ] && [ -e "${out}" ] && [ ! "${out}" -ot "${temp}.stamp" ] || continue
++	  case "${file}${out}" in
++	    *\\*)
++	      echo "error: -MD cannot write a rule for ${out} from ${file}: a backslash in a path is not supported" >&2
++	      rm -rf "${WORKTMP}"
++	      exit 1;;
++	  esac
 +	  if ! printf '%s: %s%s\n' "$(depquote "${out}")" "$(depquote "${file}")" "${includes}" > "${out}.d"
 +	  then
 +	    echo "error: cannot write ${out}.d" >&2
