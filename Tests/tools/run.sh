@@ -168,26 +168,26 @@ test_elf2pe() {
 
 test_hash_tools() {
 	local d=$WORK/t-hash
-	mkdir -p "$d/bin"
+	mkdir -p "$d/bin" "$d/lib"
 	local tool
 	while read -r tool; do
-		printf 'tool %s\n' "$tool" >"$d/bin/$tool"
+		printf 'tool %s\n' "$tool" >"$d/$tool"
 	done < <(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
 	# Files outside the tool list must not enter the hash: an earlier verify
 	# hashed `bin/*` and could never match the recorded list.
 	printf 'extra\n' >"$d/bin/clang-21"
 	printf 'extra\n' >"$d/bin/llvm-objcopy"
 
-	if bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/bin" >"$d/a" 2>&1; then ok; else bad "hash-tools: hashed a complete bin dir"; fi
+	if bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d" >"$d/a" 2>&1; then ok; else bad "hash-tools: hashed a complete install dir"; fi
 	# Same output regardless of the caller's working directory: the recorded
-	# file says "clang", never "./clang".
-	if ( cd "$d/bin" && bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" . ) >"$d/b" 2>&1; then ok; else bad "hash-tools: ran from another cwd"; fi
+	# file says "bin/clang", never "./bin/clang".
+	if ( cd "$d" && bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" . ) >"$d/b" 2>&1; then ok; else bad "hash-tools: ran from another cwd"; fi
 	if cmp -s "$d/a" "$d/b"; then ok; else bad "hash-tools: output depends on cwd"; fi
 	if grep -q 'clang-21\|llvm-objcopy' "$d/a"; then bad "hash-tools: hashed a tool outside the list"; else ok; fi
 	if [[ $(wc -l <"$d/a") -eq $(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list | wc -l) ]]; then ok; else bad "hash-tools: line count differs from the tool list"; fi
 
 	rm -f "$d/bin/ld64.lld"
-	expect_fail "hash-tools reports a missing tool" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/bin"
+	expect_fail "hash-tools reports a missing tool" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d"
 	expect_fail "hash-tools rejects a non-directory" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/nope"
 }
 
@@ -217,13 +217,14 @@ test_stage1_key() {
 	k2=$(PATH="$d/bin:$PATH" bash "$ROOT/Tools/toolchain/llvm/key.sh")
 	if [ "$k1" != "$k2" ]; then ok; else bad "stage1 key ignores the host cmake version"; fi
 
-	# GAP-55: the stage-1 set carries the Mach-O inspection tools stage 2 needs.
+	# GAP-55, GAP-61: the stage-1 set carries the Mach-O and TAPI tools and the
+	# library that stage 2 needs.
 	# The list goes into a variable first: piping printf into `grep -q` lets
 	# grep exit early, and pipefail then reports the writer's SIGPIPE as a
 	# failure even though the tool was found.
 	local list
 	list=$(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
-	for t in llvm-objdump llvm-lipo dsymutil; do
+	for t in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi lib/libclang.so; do
 		if grep -qx "$t" <<<"$list"; then ok; else bad "hash-tools: $t is not in the stage-1 list"; fi
 	done
 
