@@ -434,6 +434,11 @@ and S13.
 - Rust host tools (`rv` excepted: stage 0 builds it) are `kind = "host-tool"` with
   `cargo = "Cargo.toml"`. `rv` builds them with `cargo build --locked --release` for
   target `host` before any hook runs.
+- Stage-1 tools that `rv` does not compile itself (LLVM, byacc, unifdef; S02) are
+  `kind = "host-tool"` with `recipe`, the tree-relative script that builds them and
+  owns their cache key. `rv build -t host <name>` runs each distinct recipe once,
+  before the cargo tools and the ninja graph; without names it leaves the recipes out
+  and says so, and `rv bootstrap` runs the same scripts (ADR-36).
 - Depfile rule: every C-family and assembler compile runs with `-MD -MF $out.d` and
   ninja `deps = gcc`. Editing a header rebuilds exactly the objects that included it.
   Swift compiles use `-emit-dependencies`. Hook plans declare their own inputs, and
@@ -468,6 +473,7 @@ umbrella  = "System"          # -umbrella; libSystem pieces name "System"
 targets  = ["x86_64-ravynos", "arm64-ravynos"]
 hook     = ""                 # repo path of a build-hook component (host-tool)
 cargo    = ""                 # host-tool only: path of Cargo.toml
+recipe   = ""                 # host-tool only: repo path of the script that builds it
 
 [exports]
 headers = ["dispatch/**.h", "os/**.h"]  # staged to sysroot and SDK
@@ -525,6 +531,8 @@ Key reference:
 - `targets`: subset of the target table. `flags`: per-target `cflags`, `ldflags`.
 - `vendored`: upstream, tag, license, patches. `hook`: path of the hook component;
   `sources` must then be empty. `cargo`: required for Rust `host-tool` components.
+  `recipe`: a `host-tool` built by a script (ADR-36); `sources`, `cargo` and `hook`
+  must then be empty.
 - Bundle keys: `info_plist`, `bundle_id` (`CFBundleIdentifier`), `resources`,
   `entitlements` (S12), `sign`, `embed` (each named component is copied to its
   standard place: `Frameworks/`, `XPCServices/`, `PlugIns/`, `Library/LoginItems/`),
@@ -591,14 +599,18 @@ Tests: every test is a directory `Tests/<path>/` with a `test.toml`:
 
 ```toml
 name    = "boot-smoke"          # unique; `rv test boot-smoke` runs it
-kind    = "qemu"                # host | qemu | script
-run     = "smoke.sh"            # program, image name or script, by kind
-arches  = ["x86_64", "arm64"]
+kind    = "qemu"                # host | build | qemu | script
+run     = "smoke.sh"            # program, component, image name or script, by kind
+arches  = ["x86_64", "arm64"]   # qemu: one run each; build: <arch>-ravynos targets
 timeout = 120                   # seconds
 expect  = "TK-OK"               # line that must appear (qemu, script)
 ```
 
-Tier tests are named `t0`, `t1`, `t2`, `t3`, `t4-<app>`, `t5-<app>`.
+A `host` test builds its component for `host` and runs the program; a `build` test
+builds its component for each Darwin target in `arches`, with the Mach-O assertion
+after every link; a `script` test runs `run` with `sh -c` in the test's directory, with
+`RV` set to the running `rv`. Tier tests are named `t0`, `t1`, `t2`, `t3`,
+`t4-<app>`, `t5-<app>`.
 
 Images: test images are `Tests/images/<name>/image.toml`; OS images are
 `Images/<name>/image.toml`. `rv image -t <target> <name>` builds one; `-t` names the

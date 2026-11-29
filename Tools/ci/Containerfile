@@ -92,9 +92,10 @@ ARG SNAPSHOT
 
 # The stage-0 compiler. clang-18 depends on GNU binutils, which therefore is in
 # this target (ADR-35). The LLVM build links with lld and archives with llvm-ar
-# (Tools/toolchain/llvm/build.sh); GNU ld runs only for cmake's compiler
-# identification links, whose output is discarded (ADR-35). The host-tool gate
-# keeps every script from calling binutils.
+# (Tools/toolchain/llvm/build.sh); GNU ld runs only in cmake's configure step,
+# for two compiler-identification links and five --help probes whose output is
+# discarded (ADR-35). The host-tool gate keeps every script from calling
+# binutils.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 cmake \
  && apt-get -y --allow-downgrades dist-upgrade \

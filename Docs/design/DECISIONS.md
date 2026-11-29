@@ -403,9 +403,10 @@ lld. `stage0` is `gates` plus `clang-18`, `lld-18`, `llvm-18` and `cmake`, and w
 binutils; it only computes the LLVM key and builds and verifies the LLVM component
 (`stage1-llvm.yml`). That build passes `-fuse-ld=lld` and `llvm-ar` to cmake, and the
 host-tool gate keeps every script from calling a binutils program. GNU `ld` still runs
-in one place: cmake's compiler identification links a few test programs before it
-reads the linker flags (7 links in the configure of the pinned tree), and discards
-them. Nothing GNU `ld` links ships or is hashed. Moving `-fuse-ld=lld` into the
+7 times, all in cmake's configure step, before cmake applies the linker flags: two
+compiler-identification links (`CompilerIdC`, `CompilerIdCXX`) and five probes that
+pass `--help` to the linker to see which options it has. Their output is discarded;
+nothing GNU `ld` links ships or is hashed. Moving `-fuse-ld=lld` into the
 initial C, C++ and assembler flags, or into a clang configuration file, ends that; it
 changes the LLVM key, so it goes in with the next change to an LLVM input. The deviation ends when the
 LLVM component is built by an earlier stage-1 toolchain or by a stage 0 that does not
