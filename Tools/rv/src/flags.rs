@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 The ravynOS Authors
+
+//! The flag table (S01): every compile and link command rv writes into a ninja
+//! file comes from here, keyed by target and component kind. A component adds
+//! flags only through its manifest's `[flags.<target>]`, which the ninja file
+//! appends as `$cflags` and `$ldflags`.
+
+/// The OS version Darwin-target components are built for (ADR-01): the
+/// `macosx<v>` of the ADR-03 triple and the minos and SDK of
+/// `LC_BUILD_VERSION`. `Tools/rv/deployment-version` is the one copy; shell
+/// consumers read the same file.
+pub const DEPLOYMENT: &str = include_str!("../deployment-version").trim_ascii_end();
+
+/// The per-build sysroot, relative to `build/<target>/`, which is where ninja
+/// runs (S01).
+pub const SYSROOT: &str = "sysroot";
+
+/// The archiver for static libraries, the same for every target.
+pub const ARCHIVE: &str = "llvm-ar rcs $out $in";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    MachO,
+    Pe,
+    Elf,
+    Host,
+}
+
+#[derive(Clone, Copy)]
+enum Triple {
+    /// `<arch>-apple-macosx<DEPLOYMENT>` (ADR-03).
+    Darwin,
+    Fixed(&'static str),
+    /// Clang's default, the build host's own triple.
+    Host,
+}
+
+pub struct Target {
+    pub name: &'static str,
+    /// The architecture as ld64 and mig spell it; empty for `host`.
+    pub arch: &'static str,
+    pub format: Format,
+    triple: Triple,
+}
+
+/// The S01 target table.
+pub const TARGETS: &[Target] = &[
+    Target {
+        name: "x86_64-ravynos",
+        arch: "x86_64",
+        format: Format::MachO,
+        triple: Triple::Darwin,
+    },
+    Target {
+        name: "arm64-ravynos",
+        arch: "arm64",
+        format: Format::MachO,
+        triple: Triple::Darwin,
+    },
+    Target {
+        name: "riscv64-ravynos",
+        arch: "riscv64",
+        format: Format::MachO,
+        triple: Triple::Darwin,
+    },
+    Target {
+        name: "x86_64-uefi",
+        arch: "x86_64",
+        format: Format::Pe,
+        triple: Triple::Fixed("x86_64-pc-windows-gnu"),
+    },
+    Target {
+        name: "arm64-uefi",
+        arch: "arm64",
+        format: Format::Pe,
+        triple: Triple::Fixed("aarch64-pc-windows-gnu"),
+    },
+    Target {
+        name: "riscv64-uefi",
+        arch: "riscv64",
+        format: Format::Pe,
+        triple: Triple::Fixed("riscv64-unknown-elf"),
+    },
+    Target {
+        name: "x86_64-testkernel",
+        arch: "x86_64",
+        format: Format::MachO,
+        triple: Triple::Darwin,
+    },
+    Target {
+        name: "arm64-testkernel",
+        arch: "arm64",
+        format: Format::MachO,
+        triple: Triple::Darwin,
+    },
+    Target {
+        name: "riscv64-testkernel",
+        arch: "riscv64",
+        format: Format::Elf,
+        triple: Triple::Fixed("riscv64-unknown-elf"),
+    },
+    Target {
+        name: "host",
+        arch: "",
+        format: Format::Host,
+        triple: Triple::Host,
+    },
+];
+
+pub fn target(name: &str) -> Option<&'static Target> {
+    TARGETS.iter().find(|t| t.name == name)
+}
+
+impl Target {
+    /// The clang `--target`, or None for the host.
+    pub fn triple(&self) -> Option<String> {
+        match self.triple {
+            Triple::Darwin => Some(format!("{}-apple-macosx{DEPLOYMENT}", self.arch)),
+            Triple::Fixed(t) => Some(t.to_string()),
+            Triple::Host => None,
+        }
+    }
+
+    /// What every C-family and assembler compile for this target starts with.
+    /// Only the host sees host headers; every other target sees its sysroot.
+    pub fn compile_flags(&self, sysroot: &str) -> String {
+        match self.triple() {
+            Some(triple) => format!(
+                "--target={triple} -ffreestanding -fno-builtin -nostdinc -isysroot {sysroot}"
+            ),
+            None => String::new(),
+        }
+    }
+
+    /// The link command for a component of `kind`, or None when no linker in
+    /// the table produces that kind for this target (ADR-04 picks the linker).
+    pub fn link(&self, kind: &str) -> Option<String> {
+        let tail = format!("$link_flags $ldflags -L {SYSROOT}/usr/lib $in -o $out");
+        match self.format {
+            Format::MachO => {
+                // Chained fixups are what Apple's linker emits for this
+                // deployment target, and binding through them needs no
+                // dyld_stub_binder from a libSystem that does not exist yet.
+                let ld = format!(
+                    "ld64.lld -arch {} -platform_version macos {DEPLOYMENT} {DEPLOYMENT} -fixup_chains",
+                    self.arch
+                );
+                let testkernel = self.name.ends_with("-testkernel");
+                match kind {
+                    "executable" if !testkernel => Some(format!("{ld} -e __start {tail}")),
+                    "app" if !testkernel => Some(format!("{ld} {tail}")),
+                    "dylib" | "framework" if !testkernel => {
+                        Some(format!("{ld} -dylib -install_name $install_name {tail}"))
+                    }
+                    "bundle" | "plugin" | "xpc-service" | "dext" if !testkernel => {
+                        Some(format!("{ld} -bundle {tail}"))
+                    }
+                    // ld64.lld has no -kext; Apple ld64 arrives in stage 1 (W1).
+                    "kext" if !testkernel => Some(format!(
+                        "ld64 -arch {} -kext $link_flags $ldflags $in -o $out",
+                        self.arch
+                    )),
+                    // S02: the loader enters at __TEXT.vmaddr + entryoff.
+                    "test-kernel" if testkernel => {
+                        let base = if self.arch == "arm64" {
+                            "0xfffffe0007004000"
+                        } else {
+                            "0xffffff8000200000"
+                        };
+                        Some(format!(
+                            "{ld} -e __start -pagezero_size 0 -image_base {base} {tail}"
+                        ))
+                    }
+                    _ => None,
+                }
+            }
+            // riscv64-uefi links with ld.lld and converts with elf2pe; that
+            // pair is Boot/build.sh's until rv builds the loader.
+            Format::Pe if kind == "uefi-app" && self.arch != "riscv64" => Some(String::from(
+                "lld-link -subsystem:efi_application -entry:efi_main -nodefaultlib \
+                 -align:4096 -filealign:4096 $ldflags -out:$out $in",
+            )),
+            Format::Elf if kind == "test-kernel" => Some(String::from(
+                "ld.lld -m elf64lriscv -nostdlib -static $ldflags $in -o $out",
+            )),
+            Format::Host if matches!(kind, "executable" | "host-tool") => {
+                Some(String::from("clang -fuse-ld=lld $ldflags $in -o $out"))
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_deployment_version_is_the_file_without_its_newline() {
+        assert_eq!(DEPLOYMENT, "27.2");
+    }
+
+    #[test]
+    fn darwin_targets_use_the_adr03_triple_and_os_version() {
+        for (name, arch) in [("x86_64-ravynos", "x86_64"), ("arm64-ravynos", "arm64")] {
+            let t = target(name).unwrap();
+            assert!(
+                t.compile_flags(SYSROOT)
+                    .starts_with(&format!("--target={arch}-apple-macosx27.2 ")),
+                "{name}"
+            );
+            let link = t.link("dylib").unwrap();
+            assert!(
+                link.contains("-platform_version macos 27.2 27.2 -fixup_chains"),
+                "{link}"
+            );
+        }
+    }
+
+    /// The uefi targets share an arch prefix with the Darwin ones; the table,
+    /// not the name, says they link PE with lld-link.
+    #[test]
+    fn uefi_targets_are_pe_not_macho() {
+        let t = target("x86_64-uefi").unwrap();
+        assert_eq!(t.format, Format::Pe);
+        assert!(t.compile_flags(SYSROOT).contains("x86_64-pc-windows-gnu"));
+        assert!(t.link("uefi-app").unwrap().starts_with("lld-link"));
+        assert!(t.link("dylib").is_none());
+    }
+
+    #[test]
+    fn test_kernels_link_at_the_s02_image_base() {
+        let x86 = target("x86_64-testkernel")
+            .unwrap()
+            .link("test-kernel")
+            .unwrap();
+        assert!(
+            x86.contains("-pagezero_size 0 -image_base 0xffffff8000200000"),
+            "{x86}"
+        );
+        let arm = target("arm64-testkernel")
+            .unwrap()
+            .link("test-kernel")
+            .unwrap();
+        assert!(arm.contains("-image_base 0xfffffe0007004000"), "{arm}");
+        assert!(target("x86_64-ravynos")
+            .unwrap()
+            .link("test-kernel")
+            .is_none());
+    }
+
+    #[test]
+    fn host_builds_see_host_headers_and_no_darwin_flags() {
+        let host = target("host").unwrap();
+        assert_eq!(host.compile_flags(SYSROOT), "");
+        let link = host.link("host-tool").unwrap();
+        assert!(!link.contains("platform_version"), "{link}");
+    }
+
+    #[test]
+    fn a_kext_needs_apple_ld64() {
+        let link = target("x86_64-ravynos").unwrap().link("kext").unwrap();
+        assert!(link.starts_with("ld64 -arch x86_64 -kext"), "{link}");
+    }
+}

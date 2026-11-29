@@ -93,7 +93,7 @@ pub fn check(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<(), 
         if !m.vendored.upstream.is_empty() {
             continue;
         }
-        let dir = tree.join(&m.dir);
+        let dir = tree.join(m.source_dir());
         let mut found = Vec::new();
         walk(&root, &dir, &mut found);
         let mut matches: Vec<PathBuf> = found
@@ -416,9 +416,6 @@ impl Parser {
 }
 
 fn vendored_paths(tree: &Path) -> Result<Vec<String>, String> {
-    if !tree.join("VENDORS").is_file() {
-        return Ok(Vec::new());
-    }
     crate::vendors::paths(tree).map_err(|e| format!("error: E-VENDORS: {e}"))
 }
 

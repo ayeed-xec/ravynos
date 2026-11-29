@@ -220,5 +220,90 @@ printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
 #include <a.h>' >"$WORK/undeclared-include/apps/app/main.c"
 case_expect_tree_failure undeclared-include E-UNDECLARED-DEP "$WORK/undeclared-include"
 
+# A Darwin-target link that emits ELF must fail the build with E-FORMAT (S02
+# Mach-O assertion). The manifest's per-target cflags compile ELF objects and
+# a fixture ld64.lld first on PATH links them with ld.lld, as a misconfigured
+# toolchain would; nothing writes the output but the link.
+tree="$WORK/elf-output"
+mkdir -p "$tree/foundation/elf" "$tree/bin"
+printf '%s\n' 'name = "elf"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["lib.c"]
+
+[flags.x86_64-ravynos]
+cflags = ["--target=x86_64-unknown-linux-gnu"]' >"$tree/foundation/elf/manifest.toml"
+printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
+int elf_output(void) { return 0; }' >"$tree/foundation/elf/lib.c"
+cat >"$tree/bin/ld64.lld" <<'LINKER'
+#!/bin/sh
+out= objs=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+    -o) out=$2; shift ;;
+    *.o) objs="$objs $1" ;;
+    esac
+    shift
+done
+exec ld.lld -shared -o "$out" $objs
+LINKER
+chmod +x "$tree/bin/ld64.lld"
+if PATH="$tree/bin:$PATH" "$RV" --root "$tree" build -t x86_64-ravynos >"$WORK/out" 2>&1; then
+    bad "elf-output: rv build accepted an ELF dylib for x86_64-ravynos"
+elif grep -q -- "E-FORMAT" "$WORK/out" && [ -f "$tree/build/x86_64-ravynos/elf/libelf.dylib" ]; then
+    ok
+else
+    bad "elf-output: expected E-FORMAT after the link, got: $(tail -1 "$WORK/out")"
+fi
+
+# A hook must write the same plan for the same request (S01 hook contract);
+# rv runs it twice and compares the bytes. This hook is a real host-tool crate
+# that rv builds with cargo, and it stamps the time into its plan.
+tree="$WORK/hook-nondeterministic"
+mkdir -p "$tree/tools/flaky/src" "$tree/kernel/k"
+cp -R "$ROOT/.cargo" "$tree/.cargo"
+printf '%s\n' 'name = "flaky"
+layer = "build-toolchain"
+kind = "host-tool"
+license = "BSD-2-Clause"
+state = "experimental"
+cargo = "Cargo.toml"
+sources = ["src/**.rs"]' >"$tree/tools/flaky/manifest.toml"
+printf '%s\n' '[package]
+name = "flaky"
+version = "0.1.0"
+edition = "2021"' >"$tree/tools/flaky/Cargo.toml"
+printf '%s\n' 'version = 4
+
+[[package]]
+name = "flaky"
+version = "0.1.0"' >"$tree/tools/flaky/Cargo.lock"
+printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() {
+    let request = std::env::args().nth(2).expect("--request <path>");
+    let out = std::path::Path::new(&request).parent().unwrap();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let plan = format!("{{\"version\": 1, \"inputs\": [\"/{now}\"], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}}\n");
+    std::fs::write(out.join("plan.json"), plan).unwrap();
+}' >"$tree/tools/flaky/src/main.rs"
+printf '%s\n' 'name = "k"
+layer = "kernel"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = []
+hook = "tools/flaky"' >"$tree/kernel/k/manifest.toml"
+if "$RV" --root "$tree" build -t x86_64-ravynos k >"$WORK/out" 2>&1; then
+    bad "hook-nondeterministic: rv build accepted a hook whose plan changes"
+elif grep -q -- "E-HOOK-DETERMINISM" "$WORK/out"; then
+    ok
+else
+    bad "hook-nondeterministic: expected E-HOOK-DETERMINISM, got: $(tail -1 "$WORK/out")"
+fi
+
 echo "rv negative tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
