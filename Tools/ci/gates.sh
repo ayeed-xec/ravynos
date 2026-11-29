@@ -129,7 +129,9 @@ for arch in x86_64 arm64; do
     unlinked=$(comm -13 <(printf '%s\n' "$linked") <(printf '%s\n' "$checked"))
     [ -z "$unlinked" ] || problems+=("checked but not a link edge: ${unlinked//$'\n'/ }")
     if [ "${#problems[@]}" -ne 0 ]; then
-        printf 'error: rv build -t %s-ravynos: %s\n' "$arch" "${problems[@]}" >&2
+        for problem in "${problems[@]}"; do
+            printf 'error: rv build -t %s-ravynos: %s\n' "$arch" "$problem" >&2
+        done
         exit 1
     fi
 done
