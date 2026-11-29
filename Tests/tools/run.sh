@@ -459,6 +459,77 @@ test_expect_probe() {
 	expect_fail "expect-probe needs two arguments" bash "$check" "$d/good"
 }
 
+test_probe_runner() {
+	# Tests/probes/run.sh runs only on a Mac, so run a copy against stand-ins for
+	# the macOS commands: an Apple silicon machine whose bash runs under Rosetta.
+	# Its results file is committed, so a build failure must not leave the
+	# checkout's absolute path (which holds the user name) in it.
+	local d="$WORK/probe-runner"
+	local tree="$d/tree" fake="$d/fake"
+	mkdir -p "$fake" "$tree/Tests/probes/fake/ok" "$tree/Tests/probes/fake/bad" "$d/vol"
+	cp "$ROOT/Tests/probes/run.sh" "$tree/Tests/probes/run.sh"
+	printf 'int main(void) { return 0; }\n' >"$tree/Tests/probes/fake/ok/main.c"
+	printf 'int main(void) { return }\n' >"$tree/Tests/probes/fake/bad/main.c"
+
+	cat >"$fake/uname" <<-'EOF'
+		#!/bin/bash
+		case "$1" in -s) echo Darwin ;; -m) echo x86_64 ;; *) echo Darwin 25.0.0 test x86_64 ;; esac
+	EOF
+	cat >"$fake/id" <<-'EOF'
+		#!/bin/bash
+		echo 501
+	EOF
+	cat >"$fake/sysctl" <<-'EOF'
+		#!/bin/bash
+		case "$2" in
+		hw.optional.arm64 | sysctl.proc_translated) echo 1 ;;
+		hw.model) echo Mac99,1 ;;
+		*) exit 1 ;;
+		esac
+	EOF
+	cat >"$fake/sw_vers" <<-'EOF'
+		#!/bin/bash
+		case "$1" in -buildVersion) echo 27C00 ;; *) echo test ;; esac
+	EOF
+	cat >"$fake/arch" <<-'EOF'
+		#!/bin/bash
+		shift
+		exec "$@"
+	EOF
+	# xcrun clang -arch <a> ...: the host clang, without the Darwin-only -arch.
+	cat >"$fake/xcrun" <<-'EOF'
+		#!/bin/bash
+		case "$1" in --find) exit 0 ;; --show-*) echo test; exit 0 ;; esac
+		shift
+		args=()
+		while [ "$#" -gt 0 ]; do
+			if [ "$1" = -arch ]; then shift 2; continue; fi
+			args+=("$1")
+			shift
+		done
+		exec clang -fuse-ld=lld "${args[@]}"
+	EOF
+	chmod +x "$fake"/*
+
+	PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/one" >"$d/log-one" 2>&1
+	PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/two" --workdir "$d/vol" >"$d/log-two" 2>&1
+	local one two
+	one=$(find "$d/one" -maxdepth 1 -name '*.txt')
+	two=$(find "$d/two" -maxdepth 1 -name '*.txt')
+	if [ -f "$one" ] && [ -f "$two" ]; then ok; else
+		bad "probe runner: no results file ($(cat "$d/log-one"))"
+		return
+	fi
+	if grep -qx '== probe fake/ok arch=arm64 translated=0' "$one"; then ok; else bad "probe runner: arm64 run not labelled native"; fi
+	if grep -qx '== probe fake/ok arch=x86_64 translated=1' "$one"; then ok; else bad "probe runner: x86_64 run not labelled translated"; fi
+	if grep -qx 'runner.translated: 1' "$one"; then ok; else bad "probe runner: its own translation is not recorded"; fi
+	if grep -qx 'build-failed' "$one"; then ok; else bad "probe runner: the broken probe did not fail to build"; fi
+	if grep -qF "$d" "$one"; then bad "probe runner: results file names an absolute path"; else ok; fi
+	if [ "$(basename "$one")" != "$(basename "$two")" ]; then ok; else bad "probe runner: two runs share the name $(basename "$one")"; fi
+	expect_fail "probe runner refuses a missing --workdir" env PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/three" --workdir "$d/none"
+	if [ -e "$d/three" ]; then bad "probe runner: a refused --workdir left $d/three"; else ok; fi
+}
+
 test_rvpatch
 test_mkfat
 test_elf2pe
@@ -472,6 +543,7 @@ test_llvm_pin_agrees
 test_commit_subjects
 test_expect_probe
 test_check_macho
+test_probe_runner
 
 if bash "$ROOT/Tests/gates/planted.sh"; then ok "planted gate tests"; else bad "planted gate tests"; fi
 

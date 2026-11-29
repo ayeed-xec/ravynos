@@ -51,17 +51,29 @@ command -v xcrun >/dev/null 2>&1 ||
 xcrun --find clang >/dev/null 2>&1 ||
     die "xcrun finds no clang; install the Command Line Tools: xcode-select --install"
 
-native=$(uname -m)
+# sysctl_or <name> <fallback>: the value, or the fallback when the key is absent.
+sysctl_or() {
+    sysctl -n "$1" 2>/dev/null || echo "$2"
+}
+
+# The hardware decides which runs are translated, not `uname -m`: a bash running
+# under Rosetta reports x86_64 on Apple silicon.
+if [ "$(sysctl_or hw.optional.arm64 0)" = 1 ]; then
+    hardware=arm64
+else
+    hardware=x86_64
+fi
+runner_translated=$(sysctl_or sysctl.proc_translated 0)
 if [ "${#arches[@]}" -eq 0 ]; then
-    arches=("$native")
-    if [ "$native" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
+    arches=("$hardware")
+    if [ "$hardware" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
         arches+=(x86_64)
     fi
 fi
 for a in "${arches[@]}"; do
-    case "$a" in
-        arm64 | x86_64) ;;
-        *) die "unsupported arch $a" ;;
+    case "$hardware/$a" in
+        arm64/arm64 | arm64/x86_64 | x86_64/x86_64) ;;
+        *) die "cannot run $a probes on $hardware hardware" ;;
     esac
 done
 
@@ -77,26 +89,43 @@ for p in "${probes[@]}"; do
     [ -f "$ROOT/Tests/probes/$p/main.c" ] || die "no probe $p (expected Tests/probes/$p/main.c)"
 done
 
+if [ -n "$workdir" ]; then
+    [ -d "$workdir" ] || die "--workdir $workdir is not a directory"
+fi
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 [ -n "$out" ] || out="$ROOT/.scratch/probes/$stamp"
 [ ! -e "$out" ] || die "$out exists; every run writes a new directory"
 mkdir -p "$out/bin" || die "cannot create $out"
 if [ -n "$workdir" ]; then
-    [ -d "$workdir" ] || die "--workdir $workdir is not a directory"
     work="$workdir/rvprobe-$stamp"
+    volume=workdir
 else
     work="$out/work"
+    volume=disk
 fi
 mkdir "$work" || die "cannot create $work"
 
-# sysctl_or <name>: the value, or "unavailable" so a missing key is recorded too.
-sysctl_or() {
-    sysctl -n "$1" 2>/dev/null || echo unavailable
-}
-
-model=$(sysctl_or hw.model)
+model=$(sysctl_or hw.model unavailable)
 build=$(sw_vers -buildVersion)
-results="$out/$(date -u +%Y-%m-%d)-$model-$build.txt"
+# The time and the volume tell apart the runs of one machine, such as the run on
+# the Mac's disk and the one with --workdir on an HFS+ image.
+results="$out/$stamp-$model-$build-$volume.txt"
+
+# scrub: copy stdin to stdout with the checkout, the output directory and the
+# home directory replaced by placeholders. Compiler messages name absolute
+# paths, which carry the user name, and the results file is committed.
+scrub() {
+    local line
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line//"$ROOT"\//}
+        line=${line//"$ROOT"/.}
+        line=${line//"$out"/<out>}
+        if [ -n "${HOME:-}" ]; then
+            line=${line//"$HOME"/<home>}
+        fi
+        printf '%s\n' "$line"
+    done
+}
 
 commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) || commit=unknown
 changed=$(git -C "$ROOT" status --porcelain -- Tests/probes 2>/dev/null) || changed=""
@@ -120,10 +149,12 @@ read -r clang_first <<<"$clang_version"
     echo "macos.build: $build"
     echo "uname: $(uname -s -r -v -m)"
     echo "hw.model: $model"
-    echo "cpu: $(sysctl_or machdep.cpu.brand_string)"
-    echo "hw.ncpu: $(sysctl_or hw.ncpu)"
-    echo "hw.memsize: $(sysctl_or hw.memsize)"
-    echo "hw.pagesize: $(sysctl_or hw.pagesize)"
+    echo "hardware.arch: $hardware"
+    echo "runner.translated: $runner_translated"
+    echo "cpu: $(sysctl_or machdep.cpu.brand_string unavailable)"
+    echo "hw.ncpu: $(sysctl_or hw.ncpu unavailable)"
+    echo "hw.memsize: $(sysctl_or hw.memsize unavailable)"
+    echo "hw.pagesize: $(sysctl_or hw.pagesize unavailable)"
     echo "sdk.version: $(xcrun --show-sdk-version 2>/dev/null || echo unknown)"
     echo "sdk.build: $(xcrun --show-sdk-build-version 2>/dev/null || echo unknown)"
     echo "clang: $clang_first"
@@ -135,28 +166,33 @@ read -r clang_first <<<"$clang_version"
 failed=0
 for a in "${arches[@]}"; do
     translated=0
-    if [ "$a" != "$native" ]; then
+    if [ "$a" != "$hardware" ]; then
         translated=1
     fi
     for p in "${probes[@]}"; do
         name="${p//\//-}-$a"
         bin="$out/bin/$name"
         echo "== probe $p arch=$a translated=$translated" >>"$results"
-        if ! xcrun clang -arch "$a" -std=gnu11 -O1 -Wall -Wextra -Werror \
-            -o "$bin" "$ROOT/Tests/probes/$p/main.c" >"$out/bin/$name.log" 2>&1; then
+        # Built from the checkout with a relative source path, so the compiler's
+        # messages name the file the way the tree does.
+        if ! (cd "$ROOT" && xcrun clang -arch "$a" -std=gnu11 -O1 -Wall -Wextra -Werror \
+            -o "$bin" "Tests/probes/$p/main.c") >"$out/bin/$name.log" 2>&1; then
             echo "build-failed" >>"$results"
-            cat "$out/bin/$name.log" >>"$results"
+            scrub <"$out/bin/$name.log" >>"$results"
             echo "run.sh: $p ($a) did not build; see $results" >&2
             failed=$((failed + 1))
             continue
         fi
         mkdir "$work/$name" || die "cannot create $work/$name"
         status=0
-        if [ "$translated" -eq 1 ]; then
-            arch "-$a" "$bin" "$work/$name" </dev/null >>"$results" 2>&1 || status=$?
+        # On Apple silicon `arch` picks the slice explicitly, so an arm64 probe runs
+        # natively even when this bash itself runs under Rosetta.
+        if [ "$hardware" = arm64 ]; then
+            arch "-$a" "$bin" "$work/$name" </dev/null >"$out/bin/$name.out" 2>&1 || status=$?
         else
-            "$bin" "$work/$name" </dev/null >>"$results" 2>&1 || status=$?
+            "$bin" "$work/$name" </dev/null >"$out/bin/$name.out" 2>&1 || status=$?
         fi
+        scrub <"$out/bin/$name.out" >>"$results"
         echo "== exit $status" >>"$results"
         if [ "$status" -ne 0 ]; then
             echo "run.sh: $p ($a) exited $status" >&2
