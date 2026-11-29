@@ -326,11 +326,14 @@ check and are not checked. GAP-59 is closed on that basis.
 `license = "MIT OR GPL-2.0"` is refused exactly like `license = "GPL-2.0"`. Where
 SYSTEM-DESIGN.md 2.1 refuses GPL, LGPL, AGPL, MPL and CC BY-SA, the refusal is a property
 of the expression, not of one branch of it: a prohibited family id anywhere in the
-expression refuses it, before OR, AND or WITH is evaluated. OR only chooses between ids
-section 2.1 accepts, so `MIT OR Apache-2.0` passes and `(MIT OR ISC) AND MPL-2.0` fails
-on MPL. A family matches its own id or the family followed by `-` and a version (`GPL`,
-`GPL-2.0`, `GPL-2.0-only`, `GPL-2.0-or-later`, `GPL-2.0+`, `LGPL-2.1`), never a bare
-prefix, so an id that merely starts with the letters is judged as the id it is.
+expression refuses it, before OR, AND or WITH is evaluated. Past that, OR passes on one
+accepted branch and the tree takes the code under that branch, so `MIT OR Apache-2.0`
+and `Unlicense OR MIT` pass while `(MIT OR ISC) AND MPL-2.0` fails on MPL. A family
+matches its own id, with or without a `LicenseRef-` prefix, followed by the end, `-`,
+`+`, `v` or a digit (`GPL`, `GPL-2.0-only`, `GPL-2.0+`, `GPLv2`, `GPL2`, `LGPLv2.1+`,
+`LicenseRef-GPL-2.0`), so an id that merely starts with the letters (`GPLish`) is judged
+as the id it is. WITH takes only an exception the policy lists, and an expression that
+does not parse to its last token is refused whole.
 
 Alternatives. (1) OR passes if any branch is acceptable — the reading this replaces. It
 let a dual-licence dependency in under the permissive branch while shipping copyleft code

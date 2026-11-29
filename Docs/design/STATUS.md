@@ -288,33 +288,30 @@ has since changed, the entry says so and points at the evidence.
   swift components. With the full list, 26 files fail. In Rust it catches only a bare
   `Command::new("x")` literal.
 - GAP-56 Closed. Licence ids match exactly against the ADR-24 list (no bare `BSD`, no
-  prefix match), and the expression is evaluated as SPDX — AND needs every branch,
-  `WITH` is judged by its base licence and parentheses bind — while OR only chooses
-  between accepted ids: a GPL, LGPL, AGPL, MPL or CC BY-SA term refuses the expression
-  whatever the operator, so `MIT OR GPL-2.0` fails like `GPL-2.0`. That reverses the
-  earlier "OR passes on any branch" for copyleft terms, which is how a dual licence such
-  as `BSD-3-Clause OR GPL-2.0` got through. `Unlicense` and a bare `BSD` are gone from
-  every list because SYSTEM-DESIGN.md 2.1 names neither. The list exists once, in
-  `Tools/ci/licence-policy.txt`; the rule that reads it exists once per language, in
-  `Tools/ci/licence-policy.sh` for the gates and in `license.rs` for `rv audit license`
-  and `rv audit manifest` (both through `license.rs`, so they cannot drift), and the two
-  are held to the same expressions: OR, AND, WITH, a parenthesised one and an empty one
-  each have a case on both sides, which must agree. No gate spells an id of its own.
-  An expression must parse to its last token, or it is refused whole: before
-  `d52f2e7720` both readers stopped early and passed `MIT SSPL-1.0`,
-  `MIT or SSPL-1.0` and `MIT OR` on MIT alone.
-  cargo's progress lines
-  and `(*)` marks no longer reach the verdict. A
-  registry crate with no licence field fails by name instead of being skipped, a path
-  crate is the only thing excused for carrying none, an untracked `Cargo.lock` or a
-  listing that names no crate is an error rather than an empty pass, and
-  APSL-1.0/1.1/1.2 are accepted as ADR-22 accepts them. `Tests/gates/planted.sh` replays
-  a realistic `cargo tree` listing with those shapes and now fails an `MIT OR GPL-2.0`
-  crate. The format gate checks every C source we own (the vendored and generated trees
-  are the only exclusions) and pins clang-format to the image's 18; it passes in the
-  image, and CI run https://github.com/ayeed-xec/ravynos/actions/runs/46206477464
-  passed both jobs at `fb365e51d0` with `all gates passed`, the crate licence gate
-  over 38 crates and the vendored licence gate over 2 trees and 5 files.
+  prefix match), case folded in ASCII only, and the expression is evaluated as SPDX
+  (ADR-33). A GPL, LGPL, AGPL, MPL or CC BY-SA term refuses the expression whatever the
+  operator, so `MIT OR GPL-2.0` fails like `GPL-2.0`; legacy spellings (`GPLv2`, `GPL2`,
+  `LGPLv2.1+`) and `LicenseRef-GPL-2.0` count as the family. Past that, AND needs every
+  branch, OR needs one accepted branch (`Unlicense OR MIT`, memchr, is taken as MIT),
+  WITH needs a listed exception, parentheses bind, and an expression that does not
+  parse to its last token (`MIT SSPL-1.0`, `MIT or SSPL-1.0`, `MIT OR`) is refused
+  whole. `Unlicense` and a bare `BSD` are gone from every list because SYSTEM-DESIGN.md
+  2.1 names neither. The list exists once, in `Tools/ci/licence-policy.txt`, which both
+  readers parse the same strict way; the rule exists once per language, in
+  `Tools/ci/licence-policy.sh` for the crate and vendored gates and in `license.rs` for
+  `rv audit license` and rv's manifest and source checks. The rv unit test and
+  `Tests/gates/planted.sh` carry the same expressions, which must agree. The vendored
+  gate reads an SPDX header to the end of the line and the tag in any case, as
+  `license.rs` does, so `MIT, GPL-2.0-only` is no longer recorded as `MIT`.
+  cargo's progress lines and `(*)` marks no longer reach the verdict. A registry crate
+  with no licence field fails by name instead of being skipped, a path crate is the only
+  thing excused for carrying none, an untracked `Cargo.lock` or a listing that names no
+  crate is an error rather than an empty pass, and APSL-1.0/1.1/1.2 are accepted as
+  ADR-22 accepts them. The format gate checks every C source we own (the vendored and
+  generated trees are the only exclusions) and pins clang-format to the image's 18.
+  Evidence: CI run https://github.com/ayeed-xec/ravynos/actions/runs/46206477464
+  passed both jobs at `fb365e51d0` with `all gates passed`; the run for the stricter
+  reading is recorded with the merge.
   Original report: the license audit accepted `Unlicense`, matched license names by prefix (so
   `BSD-3-Clause OR GPL-2.0` passes) and lacks most ADR-24 licenses. The format gate skips
   `Boot/` though its message claims it, the Ravyn kexts, `Kernel/build` and `Tests`;
