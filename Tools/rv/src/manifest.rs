@@ -23,19 +23,39 @@ pub const KINDS: &[&str] = &[
 
 pub const STATES: &[&str] = &["working", "incomplete", "experimental"];
 
-pub const TARGETS: &[&str] = &[
-    "x86_64-ravynos",
-    "arm64-ravynos",
-    "riscv64-ravynos",
-    "x86_64-uefi",
-    "arm64-uefi",
-    "riscv64-uefi",
-    "x86_64-testkernel",
-    "arm64-testkernel",
-    "riscv64-testkernel",
-];
-
 const SIGNS: &[&str] = &["adhoc", "none"];
+
+impl Manifest {
+    /// Where `sources` are matched, relative to the tree: `source_root`, or
+    /// the component's own directory.
+    pub fn source_dir(&self) -> PathBuf {
+        if self.source_root.is_empty() {
+            self.dir.clone()
+        } else {
+            PathBuf::from(&self.source_root)
+        }
+    }
+
+    /// A program for the build host: a host tool, or anything whose only
+    /// target is `host`. It may include host headers.
+    pub fn is_host(&self) -> bool {
+        self.kind == "host-tool"
+            || (!self.targets.is_empty() && self.targets.iter().all(|t| t == "host"))
+    }
+
+    /// Whether `rv build -t <target>` builds this component. An empty
+    /// `targets` means every target but `host`, which a component names to
+    /// build there; a host tool builds for `host` only (S01).
+    pub fn supports(&self, target: &str) -> bool {
+        if self.kind == "host-tool" {
+            return target == "host";
+        }
+        if self.targets.is_empty() {
+            return target != "host";
+        }
+        self.targets.iter().any(|t| t == target)
+    }
+}
 
 #[allow(dead_code)]
 #[derive(Debug, Deserialize, Clone)]
@@ -203,12 +223,18 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
         ));
     }
     for t in &m.targets {
-        if !TARGETS.contains(&t.as_str()) {
+        if crate::flags::target(t).is_none() {
             return Err(format!("E-SCHEMA: unknown target '{t}' in targets"));
+        }
+        if m.kind == "host-tool" && t != "host" {
+            return Err(format!(
+                "E-SCHEMA: component '{}' is a host-tool, which builds for target host only, not '{t}'",
+                m.name
+            ));
         }
     }
     for t in m.flags.keys() {
-        if !TARGETS.contains(&t.as_str()) {
+        if crate::flags::target(t).is_none() {
             return Err(format!("E-SCHEMA: unknown target '{t}' in flags"));
         }
     }
@@ -535,8 +561,24 @@ sources = []
         assert!(err.contains("deps.system"), "got: {err}");
         let ok = GOOD
             .replace("kind = \"dylib\"", "kind = \"host-tool\"")
-            .replace("system = []", "system = [\"libz\"]");
+            .replace("system = []", "system = [\"libz\"]")
+            .replace(
+                "targets = [\"x86_64-ravynos\", \"arm64-ravynos\"]",
+                "targets = [\"host\"]",
+            );
         parse(&ok).expect("host-tool may use deps.system");
+    }
+
+    /// S01: host tools build for target `host` before any hook runs; a Darwin
+    /// target in their list would be silently ignored, so it is refused.
+    #[test]
+    fn a_host_tool_builds_for_host_only() {
+        let text = GOOD.replace("kind = \"dylib\"", "kind = \"host-tool\"");
+        let err = parse(&text).unwrap_err();
+        assert!(err.contains("builds for target host only"), "{err}");
+        let m =
+            parse(&text.replace("targets = [\"x86_64-ravynos\", \"arm64-ravynos\"]", "")).unwrap();
+        assert!(m.supports("host") && !m.supports("x86_64-ravynos"));
     }
 
     #[test]
@@ -594,7 +636,7 @@ sources = []
 
     #[test]
     fn every_target_is_accepted() {
-        for t in TARGETS {
+        for t in crate::flags::TARGETS.iter().map(|t| t.name) {
             let text = format!(
                 "name = \"t\"\nlayer = \"foundation\"\nlicense = \"MIT\"\nstate = \"experimental\"\nkind = \"data\"\nsources = []\ntargets = [\"{t}\"]\n"
             );

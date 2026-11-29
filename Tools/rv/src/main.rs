@@ -2,7 +2,9 @@
 // Copyright (c) 2026 The ravynOS Authors
 mod audit;
 mod bootstrap;
+mod flags;
 mod graph;
+mod host;
 mod image;
 mod license;
 mod manifest;
@@ -335,10 +337,6 @@ fn select(
     Ok(order)
 }
 
-fn supports(m: &manifest::Manifest, target: &str) -> bool {
-    m.targets.is_empty() || m.targets.iter().any(|t| t == target)
-}
-
 /// The build order for `target` (S01: `targets` is checked only for what the
 /// command selects). With no names, every component that supports the target
 /// is selected; a named component, or anything it depends on, that does not
@@ -352,7 +350,7 @@ fn select_for_target(
     let names: Vec<String> = if names.is_empty() {
         manifests
             .values()
-            .filter(|m| supports(m, target))
+            .filter(|m| m.supports(target))
             .map(|m| m.name.clone())
             .collect()
     } else {
@@ -364,7 +362,7 @@ fn select_for_target(
     let order = select(manifests, deps, &names)?;
     for name in &order {
         let m = &manifests[name];
-        if !supports(m, target) {
+        if !m.supports(target) {
             return Err(format!(
                 "error: {} does not support target {target}\n       targets: {}",
                 m.name,
@@ -382,6 +380,11 @@ fn build(
     target: &str,
     names: &[String],
 ) -> Result<(), String> {
+    let Some(table) = flags::target(target) else {
+        return Err(format!(
+            "error: E-SCHEMA: unknown target '{target}' (S01 target table)"
+        ));
+    };
     if target == "riscv64-ravynos" {
         // ADR-03: riscv64 user space needs the LLVM patch that adds a Mach-O
         // riscv64 target; clang would otherwise emit ELF for an unknown OS.
@@ -390,11 +393,32 @@ fn build(
     audit::license(tree, manifests)?;
     let order = select_for_target(manifests, deps, names, target)?;
     scan::check(tree, manifests, &order)?;
+    let (cargo, order): (Vec<String>, Vec<String>) = order
+        .into_iter()
+        .partition(|name| !manifests[name].cargo.is_empty());
+    for name in &cargo {
+        host::cargo_build(tree, &manifests[name])?;
+    }
+    if order.is_empty() {
+        return Ok(());
+    }
     let build_dir = tree.join("build").join(target);
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
-    let ninja_file = build_dir.join("build.ninja");
-    std::fs::write(&ninja_file, ninja::emit(manifests, &order, target))
-        .map_err(|e| format!("error: write build.ninja: {e}"))?;
+    let emitted = ninja::emit(tree, manifests, &order, table, &BTreeMap::new())?;
+    write_if_changed(&build_dir.join("build.ninja"), &emitted.text)?;
+    run_ninja(&build_dir)
+}
+
+/// Rewrites a generated file only when its bytes change, so ninja's view of
+/// what is up to date survives a run that changed nothing.
+fn write_if_changed(path: &std::path::Path, text: &str) -> Result<(), String> {
+    if std::fs::read(path).ok().as_deref() == Some(text.as_bytes()) {
+        return Ok(());
+    }
+    std::fs::write(path, text).map_err(|e| format!("error: write {}: {e}", path.display()))
+}
+
+fn run_ninja(build_dir: &std::path::Path) -> Result<(), String> {
     for tool in ["ninja", "clang", "llvm-ar", "ld.lld"] {
         if std::process::Command::new(tool)
             .arg("--version")
@@ -408,7 +432,7 @@ fn build(
     }
     let status = std::process::Command::new("ninja")
         .arg("-C")
-        .arg(&build_dir)
+        .arg(build_dir)
         .status()
         .map_err(|e| format!("error: cannot run ninja: {e}"))?;
     if !status.success() {
@@ -473,13 +497,18 @@ fn shell(
     if !manifests.contains_key(&comp) {
         return Err(format!("error: no component named '{comp}'"));
     }
+    let Some(table) = flags::target(target) else {
+        return Err(format!(
+            "error: E-SCHEMA: unknown target '{target}' (S01 target table)"
+        ));
+    };
     let build_dir = tree.join("build").join(target);
-    let sysroot = build_dir.join("sysroot");
+    let sysroot = build_dir.join(flags::SYSROOT);
     let env = [
         ("CC", String::from("clang")),
         (
             "CFLAGS",
-            format!("--target={target} --sysroot={}", sysroot.display()),
+            table.compile_flags(&sysroot.display().to_string()),
         ),
         ("RV_BUILD_DIR", build_dir.display().to_string()),
     ];
@@ -512,8 +541,13 @@ fn sdk(
     manifests: &BTreeMap<String, manifest::Manifest>,
     target: &str,
 ) -> Result<(), String> {
+    let Some(table) = flags::target(target) else {
+        return Err(format!(
+            "error: E-SCHEMA: unknown target '{target}' (S01 target table)"
+        ));
+    };
     let build_dir = tree.join("build").join(target);
-    let sysroot = build_dir.join("sysroot");
+    let sysroot = build_dir.join(flags::SYSROOT);
     let include = sysroot.join("usr").join("include");
     let lib = sysroot.join("usr").join("lib");
     for dir in [&include, &lib] {
@@ -533,15 +567,12 @@ fn sdk(
                 std::fs::create_dir_all(parent)
                     .map_err(|e| format!("error: create {}: {e}", parent.display()))?;
             }
-            std::fs::copy(tree.join(&m.dir).join(&rel), &dst).map_err(|e| {
-                format!(
-                    "error: install {}: {e}",
-                    tree.join(&m.dir).join(&rel).display()
-                )
-            })?;
+            let src = tree.join(m.source_dir()).join(&rel);
+            std::fs::copy(&src, &dst)
+                .map_err(|e| format!("error: install {}: {e}", src.display()))?;
             headers += 1;
         }
-        if let Some(rel) = ninja::output_path(m, target) {
+        if let Some(rel) = ninja::output_path(m, table) {
             let src = build_dir.join(&rel);
             if src.is_file() {
                 let dst = lib.join(src.file_name().unwrap_or_default());
@@ -562,7 +593,7 @@ fn sdk(
 /// `exports.headers` patterns when it declares them, every `.h` under
 /// `include/` otherwise. Nested directories keep their path in the sysroot.
 fn exported_headers(m: &manifest::Manifest, tree: &std::path::Path) -> Result<Vec<String>, String> {
-    let dir = tree.join(&m.dir);
+    let dir = tree.join(m.source_dir());
     let mut found = Vec::new();
     collect_headers(&dir, &dir, &mut found)?;
     found.sort();
