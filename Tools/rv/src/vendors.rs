@@ -99,7 +99,11 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
 }
 
 /// Prefixes of the trees pinned in VENDORS, for callers that must skip them.
+/// A tree without a VENDORS file (an `rv --root` fixture) pins nothing.
 pub fn paths(tree_root: &Path) -> Result<Vec<String>, String> {
+    if !tree_root.join("VENDORS").is_file() {
+        return Ok(Vec::new());
+    }
     let text = std::fs::read_to_string(tree_root.join("VENDORS"))
         .map_err(|e| format!("cannot read VENDORS: {e}"))?;
     let parsed = parse(&text)?;

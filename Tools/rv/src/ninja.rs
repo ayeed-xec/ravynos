@@ -15,9 +15,11 @@ const BUNDLES: &[(&str, &str)] = &[
     ("kext", ".kext"),
 ];
 
-/// What `rv build` hands ninja.
+/// What `rv build` hands ninja, and the links it checks afterwards.
 pub struct Emitted {
     pub text: String,
+    /// (component, output relative to `build/<target>/`) for every link edge.
+    pub links: Vec<(String, String)>,
 }
 
 /// The ninja file for `order` on `target`. `source_dirs` overrides where a
@@ -31,6 +33,7 @@ pub fn emit(
     source_dirs: &BTreeMap<String, PathBuf>,
 ) -> Result<Emitted, String> {
     let mut out = String::new();
+    let mut links = Vec::new();
     out.push_str(&format!("target = {}\n", target.name));
     let base = target.compile_flags(SYSROOT);
     let base = if base.is_empty() {
@@ -86,6 +89,7 @@ pub fn emit(
             if rules.insert(artifact.rule.clone()) {
                 out.push_str(&format!("rule {}\n  command = {command}\n", artifact.rule));
             }
+            links.push((m.name.clone(), artifact.path.clone()));
         }
         artifact.flags = link_flags(m, manifests);
         artifact.ldflags = m
@@ -103,7 +107,7 @@ pub fn emit(
     }
     out.push('\n');
     out.push_str(&edges);
-    Ok(Emitted { text: out })
+    Ok(Emitted { text: out, links })
 }
 
 /// The language a source file is built as, by extension (S01).

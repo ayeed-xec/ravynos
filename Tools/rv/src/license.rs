@@ -416,9 +416,6 @@ impl Parser {
 }
 
 fn vendored_paths(tree: &Path) -> Result<Vec<String>, String> {
-    if !tree.join("VENDORS").is_file() {
-        return Ok(Vec::new());
-    }
     crate::vendors::paths(tree).map_err(|e| format!("error: E-VENDORS: {e}"))
 }
 

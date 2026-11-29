@@ -220,5 +220,43 @@ printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
 #include <a.h>' >"$WORK/undeclared-include/apps/app/main.c"
 case_expect_tree_failure undeclared-include E-UNDECLARED-DEP "$WORK/undeclared-include"
 
+# A Darwin-target link that emits ELF must fail the build with E-FORMAT (S02
+# Mach-O assertion). The manifest's per-target cflags compile ELF objects and
+# a fixture ld64.lld first on PATH links them with ld.lld, as a misconfigured
+# toolchain would; nothing writes the output but the link.
+tree="$WORK/elf-output"
+mkdir -p "$tree/foundation/elf" "$tree/bin"
+printf '%s\n' 'name = "elf"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["lib.c"]
+
+[flags.x86_64-ravynos]
+cflags = ["--target=x86_64-unknown-linux-gnu"]' >"$tree/foundation/elf/manifest.toml"
+printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
+int elf_output(void) { return 0; }' >"$tree/foundation/elf/lib.c"
+cat >"$tree/bin/ld64.lld" <<'LINKER'
+#!/bin/sh
+out= objs=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+    -o) out=$2; shift ;;
+    *.o) objs="$objs $1" ;;
+    esac
+    shift
+done
+exec ld.lld -shared -o "$out" $objs
+LINKER
+chmod +x "$tree/bin/ld64.lld"
+if PATH="$tree/bin:$PATH" "$RV" --root "$tree" build -t x86_64-ravynos >"$WORK/out" 2>&1; then
+    bad "elf-output: rv build accepted an ELF dylib for x86_64-ravynos"
+elif grep -q -- "E-FORMAT" "$WORK/out" && [ -f "$tree/build/x86_64-ravynos/elf/libelf.dylib" ]; then
+    ok
+else
+    bad "elf-output: expected E-FORMAT after the link, got: $(tail -1 "$WORK/out")"
+fi
+
 echo "rv negative tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

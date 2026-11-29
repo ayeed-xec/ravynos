@@ -96,14 +96,11 @@ not_built build -t riscv64-ravynos
 step "vendored trees match their pins"
 "$RV" vendors check
 
-step "rv build and the S02 Mach-O assertion"
+step "rv build, which runs the S02 Mach-O assertion after every link"
 # hello and hello-cli are Mach-O files that make Linux system calls, not
-# Darwin programs (GAP-07); this checks their format only.
+# Darwin programs (GAP-07); the assertion checks their format only.
 for arch in x86_64 arm64; do
     "$RV" build -t "$arch-ravynos"
-    Tools/ci/check-macho.sh "build/$arch-ravynos/libhello/libhello.dylib" "$arch" DYLIB
-    Tools/ci/check-macho.sh "build/$arch-ravynos/hello/hello" "$arch" EXECUTE
-    Tools/ci/check-macho.sh "build/$arch-ravynos/hello-cli/hello-cli" "$arch" EXECUTE
 done
 
 step "license audit and negative fixtures"

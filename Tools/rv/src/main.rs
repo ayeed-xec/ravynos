@@ -7,6 +7,7 @@ mod graph;
 mod host;
 mod image;
 mod license;
+mod macho;
 mod manifest;
 mod ninja;
 mod scan;
@@ -406,7 +407,37 @@ fn build(
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
     let emitted = ninja::emit(tree, manifests, &order, table, &BTreeMap::new())?;
     write_if_changed(&build_dir.join("build.ninja"), &emitted.text)?;
-    run_ninja(&build_dir)
+    run_ninja(&build_dir)?;
+    check_links(manifests, table, &build_dir, &emitted.links)
+}
+
+/// The S02 Mach-O assertion over every link output of a Darwin target, run
+/// each build, so an output left by an earlier run is judged again too.
+fn check_links(
+    manifests: &BTreeMap<String, manifest::Manifest>,
+    target: &flags::Target,
+    build_dir: &std::path::Path,
+    links: &[(String, String)],
+) -> Result<(), String> {
+    if target.format != flags::Format::MachO {
+        return Ok(());
+    }
+    let Some(cpu) = macho::cpu(target.arch) else {
+        return Ok(());
+    };
+    for (name, path) in links {
+        let m = &manifests[name];
+        let Some(filetype) = macho::filetype(&m.kind) else {
+            continue;
+        };
+        let expect = macho::Expect {
+            cpu,
+            filetype,
+            build_version: m.kind != "kext" && m.layer != "kernel",
+        };
+        macho::check(&build_dir.join(path), &expect)?;
+    }
+    Ok(())
 }
 
 /// Rewrites a generated file only when its bytes change, so ninja's view of
