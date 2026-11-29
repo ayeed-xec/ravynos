@@ -11,6 +11,7 @@
 //! `state = "incomplete"`.
 
 mod parsers;
+mod vendors;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -19,16 +20,15 @@ use std::process::ExitCode;
 
 const CONTRACT: u32 = 1;
 
-#[allow(dead_code)] // target, config and board select steps not planned yet
+/// The request, field for field as S01 lists it; rv writes every field.
+#[allow(dead_code)] // config and board select steps not planned yet
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
     version: u32,
     component: String,
     target: String,
-    #[serde(default)]
     config: String,
-    #[serde(default)]
     board: String,
     src: PathBuf,
     out: PathBuf,
@@ -70,8 +70,12 @@ fn plan(req: &Request) -> Result<Plan, String> {
         .tools
         .get("byacc")
         .ok_or("E-HOOK-TOOL: the request names no byacc")?;
-    let generate = parsers::plan(&req.src, &req.out, byacc)?;
-    let inputs = generate.iter().flat_map(|g| g.inputs.clone()).collect();
+    let vendors = vendors::path(&req.out, &req.target, &req.component)?;
+    let pruned = vendors::pruned(&vendors, &req.component)?;
+    let generate = parsers::plan(&req.src, &req.out, byacc, &pruned)?;
+    let inputs = std::iter::once(vendors)
+        .chain(generate.iter().flat_map(|g| g.inputs.clone()))
+        .collect();
     Ok(Plan {
         version: CONTRACT,
         inputs,
