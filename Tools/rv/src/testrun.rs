@@ -39,7 +39,8 @@ pub type BuildTarget<'a> = &'a dyn Fn(&str, &str) -> Result<(), String>;
 
 /// Runs the selected tests. The kinds (S01):
 ///
-/// - `script`: `run` is a shell command, run in the test's directory;
+/// - `script`: `run` is a shell command, run in the test's directory, with
+///   `RV` set to this rv so the script can drive it;
 /// - `host`: `run` names a component that rv builds for target `host`; its
 ///   program runs in the test's directory;
 /// - `build`: `run` names a component that rv builds, with the Mach-O
@@ -122,8 +123,13 @@ fn shell(dir: &Path, spec: &Spec, arch: Option<&str>) -> Result<(), String> {
     if spec.run.is_empty() {
         return Err(String::from("error: E-SCHEMA: missing `run`"));
     }
+    let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
     let mut command = Command::new("sh");
-    command.arg("-c").arg(&spec.run).current_dir(dir);
+    command
+        .arg("-c")
+        .arg(&spec.run)
+        .current_dir(dir)
+        .env("RV", rv);
     if let Some(arch) = arch {
         command.env("RV_ARCH", arch);
     }
@@ -304,6 +310,21 @@ mod tests {
         let dir = tree(
             "pass",
             "name = \"demo\"\nkind = \"script\"\nrun = \"echo hello\"\nexpect = \"hello\"\n",
+        );
+        assert!(run(&dir, &[], &no_host, &no_target).is_ok());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A script test drives the rv that runs it, not whichever rv is on PATH.
+    #[test]
+    fn a_script_test_gets_this_rv() {
+        let exe = std::env::current_exe().unwrap();
+        let dir = tree(
+            "rv-env",
+            &format!(
+                "name = \"demo\"\nkind = \"script\"\nrun = \"test \\\"$RV\\\" = '{}'\"\n",
+                exe.display()
+            ),
         );
         assert!(run(&dir, &[], &no_host, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();

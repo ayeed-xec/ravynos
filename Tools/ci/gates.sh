@@ -65,10 +65,10 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -170,6 +170,7 @@ for arch in x86_64 arm64; do
 done
 
 step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
+# rv test byacc-grammars, above, checks the parsers the plan writes.
 # The hook reads the pruned list from VENDORS through the xnu manifest, so
 # build.ninja's generator edge must re-run it when either changes. ninja
 # itself lists the edge's inputs, unescaped; rv names them from the tree's
@@ -177,12 +178,6 @@ step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
 tree=$(pwd -P)
 for arch in x86_64 arm64; do
     not_built build xnu -t "$arch-ravynos"
-    for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
-        [ -s "build/$arch-ravynos/xnu/parsers/$f" ] || {
-            echo "error: rv build xnu -t $arch-ravynos did not generate parsers/$f" >&2
-            exit 1
-        }
-    done
     regen=$(ninja -C "build/$arch-ravynos" -t query build.ninja)
     for input in VENDORS Kernel/manifest.toml; do
         grep -Fx "    $tree/$input" <<<"$regen" >/dev/null || {
