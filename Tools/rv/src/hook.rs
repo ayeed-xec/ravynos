@@ -101,15 +101,17 @@ pub fn tools() -> BTreeMap<String, PathBuf> {
     tools_on(&std::env::var_os("PATH").unwrap_or_default())
 }
 
-/// Each tool found on `path`, as an absolute path without symlinks or `..`
-/// (S01: the request holds absolute paths), whatever form the PATH entry had.
+/// Each tool found on `path`, as an absolute path without `..` (S01: the
+/// request holds absolute paths), whatever form the PATH entry had. Only the
+/// directory is resolved: the file keeps the name it was found under, because
+/// `ld64.lld` picks its flavour from that name and is a link to `lld`.
 fn tools_on(path: &std::ffi::OsStr) -> BTreeMap<String, PathBuf> {
     let mut found = BTreeMap::new();
     for (name, program) in TOOLS {
         let hit = std::env::split_paths(path)
-            .map(|dir| dir.join(program))
-            .find(|p| is_executable(p))
-            .and_then(|p| std::fs::canonicalize(p).ok());
+            .find(|dir| is_executable(&dir.join(program)))
+            .and_then(|dir| std::fs::canonicalize(dir).ok())
+            .map(|dir| dir.join(program));
         // Deviation from S01, which lists all seven: a tool that is not built
         // yet (ld64 and xnu-config before W1) is left out rather than given a
         // path that does not run, and a hook that needs it says so.
@@ -586,6 +588,23 @@ mod tests {
         );
         assert!(found["cc"].is_absolute() && !found["cc"].to_string_lossy().contains(".."));
         assert!(!found.contains_key("ld64"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_tool_keeps_the_name_it_was_found_under() {
+        let dir = std::env::temp_dir().join(format!("rv-hook-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lld = dir.join("lld");
+        std::fs::write(&lld, "").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&lld, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("lld", dir.join("ld64.lld")).unwrap();
+        let found = tools_on(dir.as_os_str());
+        assert_eq!(
+            found.get("ld"),
+            Some(&std::fs::canonicalize(&dir).unwrap().join("ld64.lld"))
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
