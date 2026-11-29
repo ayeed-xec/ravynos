@@ -26,13 +26,19 @@ fn byacc() -> PathBuf {
         .expect("byacc not found: build the stage-1 tools (rv bootstrap buildtools) and put their bin on PATH")
 }
 
-/// A tree root as rv lays it out: `VENDORS` at the top, and the request and
-/// its `out` at `build/<target>/xnu` below it. `vendors` is that file's text.
+/// A tree root as rv lays it out: `VENDORS` and the xnu manifest from the
+/// real tree, and the request and its `out` at `build/<target>/xnu`.
+/// `vendors` is the text of `VENDORS`.
 fn scratch(name: &str, vendors: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("xnuhook-it").join(name);
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(dir.join("Kernel")).unwrap();
     std::fs::write(dir.join("VENDORS"), vendors).unwrap();
+    std::fs::copy(
+        root().join("Kernel/manifest.toml"),
+        dir.join("Kernel/manifest.toml"),
+    )
+    .unwrap();
     dir
 }
 
@@ -83,9 +89,13 @@ fn plan_regenerates_both_parsers_with_byacc() {
     let plan: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out_dir(&dir).join("plan.json")).unwrap()).unwrap();
     assert_eq!(plan["version"], 1);
-    // The pruned list comes from VENDORS, so a change to it must re-run the
-    // hook.
+    // The pruned list comes from VENDORS, through the manifest's
+    // source_root, so a change to either must re-run the hook.
     assert_eq!(plan["inputs"][0], dir.join("VENDORS").to_str().unwrap());
+    assert_eq!(
+        plan["inputs"][1],
+        dir.join("Kernel/manifest.toml").to_str().unwrap()
+    );
     let edges = plan["generate"].as_array().unwrap();
     assert_eq!(edges.len(), 2);
     for edge in edges {
@@ -158,14 +168,18 @@ fn a_request_outside_the_contract_is_rejected() {
 }
 
 /// The hook refuses a source tree holding a file that VENDORS prunes for
-/// xnu, whatever VENDORS lists: here a file the real tree does hold.
+/// xnu, whatever VENDORS lists: here a file the real tree does hold. The
+/// entry is the one whose path holds the manifest's source_root, as rv
+/// picks it, whatever its name.
 #[test]
 fn a_file_vendors_prunes_is_refused_in_src() {
-    let text = vendors().replacen(
-        "prune    = [",
-        r#"prune    = ["libkern/c++/OSUnserializeXML.cpp", "#,
-        1,
-    );
+    let text = vendors()
+        .replacen(
+            "prune    = [",
+            r#"prune    = ["libkern/c++/OSUnserializeXML.cpp", "#,
+            1,
+        )
+        .replacen(r#"name     = "xnu""#, r#"name     = "kernel""#, 1);
     let dir = scratch("vendors-prune", &text);
     let out = hook(&request(&dir, &root().join("Kernel/xnu"), FIELDS));
     assert!(!out.status.success());

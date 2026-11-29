@@ -18,12 +18,15 @@ State: incomplete. The plan holds one step today:
   `-p OSUnserializeXML`), into `<out>/parsers/`.
 
 The Bison copies upstream ships are pruned from `Kernel/xnu` (`VENDORS`
-`prune`). The hook reads that list from `VENDORS` and refuses to plan if one
-of its files is in `src`, which starts from the pruned tree, so a patch
-brought it back. The request has no field for the tree root, but S01 runs
-the hook on `build/<target>/<name>/request.json` under it; the hook requires
-that path, takes `VENDORS` from the root it gives, and lists `VENDORS` first
-in the plan's `inputs`, so a change to it re-runs the hook.
+`prune`). The hook reads that list and refuses to plan if one of its files
+is in the tree `src` belongs to, which starts from the pruned tree, so a
+patch brought it back. The request has no field for the tree root, but S01
+runs the hook on `build/<target>/<name>/request.json` under it; the hook
+requires that path and reads `Kernel/manifest.toml` and `VENDORS` from the
+root it gives. Like rv, it takes the `VENDORS` entry whose `path` holds the
+manifest's `source_root`, and its `prune` paths are relative to that `path`.
+Both files are the first `inputs` of the plan, so a change to either re-runs
+the hook.
 
 The parser output is not compiled yet. Both files include
 `<libkern/c++/OSContainers.h>` and so `<libkern/c++/OSObject.h>`; checked

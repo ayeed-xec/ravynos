@@ -71,10 +71,15 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
         .tools
         .get("byacc")
         .ok_or("E-HOOK-TOOL: the request names no byacc")?;
-    let vendors = vendors::path(request, &req.target, &req.component)?;
-    let pruned = vendors::pruned(&vendors, &req.component)?;
+    let root = vendors::root(request, &req.target, &req.component)?;
+    let manifest = root.join(vendors::MANIFEST);
+    let source_root = vendors::source_root(&manifest, &req.component)?;
+    let vendors = root.join("VENDORS");
+    let vendor = vendors::entry(&vendors, &source_root)?;
+    let pruned = vendors::pruned(&req.src, &source_root, &vendor)?;
     let generate = parsers::plan(&req.src, &req.out, byacc, &pruned)?;
-    let inputs = std::iter::once(vendors)
+    let inputs = [vendors, manifest]
+        .into_iter()
         .chain(generate.iter().flat_map(|g| g.inputs.clone()))
         .collect();
     Ok(Plan {

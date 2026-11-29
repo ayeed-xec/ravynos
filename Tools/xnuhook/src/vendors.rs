@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 
-//! The pruned list of the component's `VENDORS` entry (ADR-17). The request
-//! carries no tree root, but S01 fixes where the request itself lies:
-//! `build/<target>/<name>/request.json` under the root. `VENDORS` is found
-//! from that path; the plan names it as an input, so a change to the list
-//! re-runs the hook.
+//! The pruned list of the `VENDORS` entry the component builds from
+//! (ADR-17). The request carries no tree root, but S01 fixes where the
+//! request itself lies: `build/<target>/<name>/request.json` under the root.
+//! `VENDORS` and the component's manifest are found from that path; the plan
+//! names both as inputs, so a change to the list or to `source_root` re-runs
+//! the hook.
 
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+
+/// The `xnu` manifest, at the place S05 gives it.
+pub const MANIFEST: &str = "Kernel/manifest.toml";
+
+#[derive(Deserialize)]
+struct Manifest {
+    name: String,
+    #[serde(default)]
+    source_root: String,
+}
 
 #[derive(Deserialize)]
 struct Vendors {
@@ -17,15 +28,17 @@ struct Vendors {
 }
 
 #[derive(Deserialize)]
-struct Vendor {
-    name: String,
+pub struct Vendor {
+    path: String,
     #[serde(default)]
     prune: Vec<String>,
+    #[serde(default)]
+    fetch: bool,
 }
 
-/// `<root>/VENDORS`, where `request` is the absolute
+/// The tree root, where `request` is the absolute
 /// `<root>/build/<target>/<component>/request.json` S01 runs the hook on.
-pub fn path(request: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
+pub fn root<'a>(request: &'a Path, target: &str, component: &str) -> Result<&'a Path, String> {
     let names: Vec<_> = request.iter().rev().take(4).collect();
     match (names.as_slice(), request.ancestors().nth(4)) {
         ([r, c, t, b], Some(root))
@@ -35,7 +48,7 @@ pub fn path(request: &Path, target: &str, component: &str) -> Result<PathBuf, St
                 && *t == target
                 && *b == "build" =>
         {
-            Ok(root.join("VENDORS"))
+            Ok(root)
         }
         _ => Err(format!(
             "E-HOOK-REQUEST: {} is not an absolute path ending in build/{target}/{component}/request.json",
@@ -44,24 +57,62 @@ pub fn path(request: &Path, target: &str, component: &str) -> Result<PathBuf, St
     }
 }
 
-/// The paths, relative to the vendored tree, that `VENDORS` prunes for
-/// `component`.
-pub fn pruned(vendors: &Path, component: &str) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(vendors)
-        .map_err(|e| format!("E-HOOK-VENDORS: cannot read {}: {e}", vendors.display()))?;
-    let parsed: Vendors =
-        toml::from_str(&text).map_err(|e| format!("E-HOOK-VENDORS: {}: {e}", vendors.display()))?;
+fn read<T: serde::de::DeserializeOwned>(path: &Path, code: &str) -> Result<T, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("{code}: cannot read {}: {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{code}: {}: {e}", path.display()))
+}
+
+/// The `source_root` of `component`'s manifest.
+pub fn source_root(manifest: &Path, component: &str) -> Result<String, String> {
+    let m: Manifest = read(manifest, "E-HOOK-MANIFEST")?;
+    if m.name != component || m.source_root.is_empty() {
+        return Err(format!(
+            "E-HOOK-MANIFEST: {} has no source_root for component {component}",
+            manifest.display()
+        ));
+    }
+    Ok(m.source_root)
+}
+
+/// The entry rv pins `source_root` with (rv's `vendors::pin_for`): the first
+/// one not fetched whose `path` is `source_root` or a directory above it.
+pub fn entry(vendors: &Path, source_root: &str) -> Result<Vendor, String> {
+    let parsed: Vendors = read(vendors, "E-HOOK-VENDORS")?;
     parsed
         .vendor
         .into_iter()
-        .find(|v| v.name == component)
-        .map(|v| v.prune)
+        .filter(|v| !v.fetch)
+        .find(|v| source_root == v.path || source_root.starts_with(&format!("{}/", v.path)))
         .ok_or_else(|| {
             format!(
-                "E-HOOK-VENDORS: {} has no entry named {component}",
+                "E-HOOK-VENDORS: {} has no entry for {source_root}",
                 vendors.display()
             )
         })
+}
+
+/// Where `vendor`'s pruned files would lie in the tree `src` belongs to.
+/// `src` is `source_root` in the vendored tree or in rv's copy of it, so
+/// the vendored tree's top is `src` less the part of `source_root` below
+/// `vendor.path`.
+pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<PathBuf>, String> {
+    let below = Path::new(source_root)
+        .strip_prefix(&vendor.path)
+        .unwrap_or(Path::new(""));
+    let top = src
+        .ancestors()
+        .nth(below.iter().count())
+        .filter(|_| src.ends_with(below))
+        .ok_or_else(|| {
+            format!(
+                "E-HOOK-REQUEST: src {} does not end in {}, the part of {source_root} below {}",
+                src.display(),
+                below.display(),
+                vendor.path
+            )
+        })?;
+    Ok(vendor.prune.iter().map(|p| top.join(p)).collect())
 }
 
 #[cfg(test)]
@@ -70,12 +121,12 @@ mod tests {
 
     #[test]
     fn the_request_must_lie_where_s01_runs_it() {
-        let ok = path(
+        let ok = root(
             Path::new("/r/build/x86_64-ravynos/xnu/request.json"),
             "x86_64-ravynos",
             "xnu",
         );
-        assert_eq!(ok, Ok(PathBuf::from("/r/VENDORS")));
+        assert_eq!(ok, Ok(Path::new("/r")));
         for request in [
             "/r/build/arm64-ravynos/xnu/request.json",
             "/r/obj/x86_64-ravynos/xnu/request.json",
@@ -84,8 +135,34 @@ mod tests {
             "build/x86_64-ravynos/xnu/request.json",
             "/tmp/request.json",
         ] {
-            let err = path(Path::new(request), "x86_64-ravynos", "xnu").unwrap_err();
+            let err = root(Path::new(request), "x86_64-ravynos", "xnu").unwrap_err();
             assert!(err.starts_with("E-HOOK-REQUEST"), "{request}: {err}");
         }
+    }
+
+    /// A `source_root` below the vendored path still finds the pruned files
+    /// at the top of the vendored tree, in rv's copy as in the tree itself.
+    #[test]
+    fn pruned_files_are_relative_to_the_vendored_path() {
+        let vendor = Vendor {
+            path: String::from("Kernel/xnu"),
+            prune: vec![String::from("libkern/c++/OSUnserialize.cpp")],
+            fetch: false,
+        };
+        for (src, top) in [
+            (
+                "/b/x86_64-ravynos/xnu/src/libkern",
+                "/b/x86_64-ravynos/xnu/src",
+            ),
+            ("/r/Kernel/xnu/libkern", "/r/Kernel/xnu"),
+        ] {
+            let files = pruned(Path::new(src), "Kernel/xnu/libkern", &vendor).unwrap();
+            assert_eq!(
+                files,
+                [Path::new(top).join("libkern/c++/OSUnserialize.cpp")]
+            );
+        }
+        let err = pruned(Path::new("/r/Kernel/xnu"), "Kernel/xnu/libkern", &vendor).unwrap_err();
+        assert!(err.starts_with("E-HOOK-REQUEST"), "{err}");
     }
 }

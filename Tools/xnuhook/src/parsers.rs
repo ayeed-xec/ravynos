@@ -6,7 +6,7 @@
 //! with byacc from the grammars, and only that output may be compiled.
 
 use crate::Generate;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// (grammar, symbol prefix, output). Each grammar's header comment names its
 /// prefix (`bison -p OSUnserialize`, `bison -p OSUnserializeXML`): both
@@ -25,21 +25,19 @@ const GRAMMARS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The byacc edges, refused if `src` holds a file of `pruned`: rv's copy
-/// starts from the pruned tree, so such a file came back through a patch.
+/// The byacc edges, refused if a `pruned` file exists: rv's copy starts
+/// from the pruned tree, so such a file came back through a patch.
 pub fn plan(
     src: &Path,
     out: &Path,
     byacc: &Path,
-    pruned: &[String],
+    pruned: &[PathBuf],
 ) -> Result<Vec<Generate>, String> {
-    for stale in pruned {
-        if src.join(stale).exists() {
-            return Err(format!(
-                "E-PRUNED: {} is pruned in VENDORS and must stay out of the tree (ADR-17)",
-                src.join(stale).display()
-            ));
-        }
+    if let Some(stale) = pruned.iter().find(|p| p.exists()) {
+        return Err(format!(
+            "E-PRUNED: {} is pruned in VENDORS and must stay out of the tree (ADR-17)",
+            stale.display()
+        ));
     }
     let mut edges = Vec::new();
     for (grammar, prefix, output) in GRAMMARS {
@@ -68,7 +66,6 @@ pub fn plan(
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
 
     fn fake_xnu(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join("xnuhook-unit").join(name);
@@ -104,10 +101,7 @@ mod tests {
         let path = src.join(stale);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, "bison output").unwrap();
-        let pruned = [
-            "libkern/c++/OSUnserialize.cpp".to_string(),
-            stale.to_string(),
-        ];
+        let pruned = [src.join("libkern/c++/OSUnserialize.cpp"), src.join(stale)];
         let err = plan(&src, Path::new("/o"), Path::new("byacc"), &pruned).unwrap_err();
         assert!(err.starts_with("E-PRUNED"), "{err}");
         assert!(plan(&src, Path::new("/o"), Path::new("byacc"), &pruned[..1]).is_ok());
