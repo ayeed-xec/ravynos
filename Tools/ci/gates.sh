@@ -137,10 +137,19 @@ for arch in x86_64 arm64; do
 done
 
 step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
-not_built build xnu -t x86_64-ravynos
-for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
-    [ -s "build/x86_64-ravynos/xnu/parsers/$f" ] || {
-        echo "error: rv build xnu did not generate parsers/$f" >&2
+# The hook reads the pruned list from VENDORS, so build.ninja's generator
+# edge must re-run it when VENDORS changes.
+for arch in x86_64 arm64; do
+    not_built build xnu -t "$arch-ravynos"
+    for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
+        [ -s "build/$arch-ravynos/xnu/parsers/$f" ] || {
+            echo "error: rv build xnu -t $arch-ravynos did not generate parsers/$f" >&2
+            exit 1
+        }
+    done
+    regen=$(grep '^build build.ninja: rv_regen ' "build/$arch-ravynos/build.ninja")
+    [[ " ${regen%% | *} " == *" $ROOT/VENDORS "* ]] || {
+        echo "error: rv build xnu -t $arch-ravynos: VENDORS is not an input of: $regen" >&2
         exit 1
     }
 done
