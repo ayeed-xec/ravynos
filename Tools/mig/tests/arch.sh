@@ -5,7 +5,9 @@
 # `mig -arch arm64` on an x86_64 host must preprocess for arm64 (BUG-32): the
 # driver turns -arch into a target triple, and never passes Apple clang's -arch
 # flags, which Linux clang rejects. A clang that records its arguments replaces
-# the real one, so the check reads exactly what mig would have run.
+# the real one, so the check reads exactly what mig would have run. With the
+# real clang, a preprocessor error must fail mig even though clang still writes
+# output that migcom accepts.
 #
 # usage: arch.sh [path/to/mig]
 set -euo pipefail
@@ -13,14 +15,22 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 MIG=${1:-$ROOT/Tools/mig/bin/mig}
 DEFS=$ROOT/Tools/mig/tests/trivial.defs
+DEPLOYMENT=""
+read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
+[ -n "$DEPLOYMENT" ] || {
+	echo "error: Tools/rv/deployment-version holds no version" >&2
+	exit 1
+}
 
 [ -x "$MIG" ] || {
 	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
 	exit 1
 }
+# mig runs from the work directory below, so a relative path is made absolute.
+MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 
+# Left in place for inspection; nothing here deletes files (AGENTS.md).
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/shim"
 cat >"$WORK/shim/clang" <<'SHIM'
 #!/bin/sh
@@ -45,9 +55,9 @@ fi
 
 args=$(cat "$CLANG_LOG")
 case $args in
-*"--target=arm64-apple-macosx27.2"*) ;;
+*"--target=arm64-apple-macosx$DEPLOYMENT "*) ;;
 *)
-	echo "error: mig did not preprocess for arm64: $args" >&2
+	echo "error: mig did not preprocess for arm64-apple-macosx$DEPLOYMENT: $args" >&2
 	exit 1
 	;;
 esac
@@ -64,4 +74,14 @@ case $args in
 	;;
 esac
 
-echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx27.2"
+{
+	cat "$DEFS"
+	printf '#error planted\n'
+} >"$WORK/error.defs"
+if (cd "$WORK" && "$MIG" -I"$ROOT/Tools/mig/include" -I"$ROOT/Kernel/xnu/osfmk" \
+	-header /dev/null -user /dev/null -server /dev/null error.defs >"$WORK/error.out" 2>&1); then
+	echo "error: mig exited 0 although the preprocessor failed: $(cat "$WORK/error.out")" >&2
+	exit 1
+fi
+
+echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx$DEPLOYMENT; a preprocessor error fails mig"

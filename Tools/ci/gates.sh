@@ -163,6 +163,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 Tools/mig/build.sh --out "$out" --smoke
 Tools/mig/tests/arch.sh "$out/bin/mig"
+Tools/mig/tests/depfile.sh "$out/bin/mig"
 Tools/mig/tests/golden.sh "$out/bin/mig"
 
 step "xnuhook plans the byacc parsers (S05)"

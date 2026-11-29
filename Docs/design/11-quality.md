@@ -323,7 +323,7 @@ them are checked by `Tools/ci/check-host-tools.sh`, which fails when any script 
 `Boot/`, `Tools/`, `Tests/` or `.github/`, or the harness source, invokes a GPL program: `gcc`,
 `bison`, GNU `patch`, GNU `m4`, `make`, `objcopy`, `nm`, `readelf`, `ar`, `ld`. What
 replaces them is ours or LLVM's: `rvpatch` applies the patch series, byacc builds the
-parser, the lexer ships pregenerated, clang compiles, `ld.lld` links, `llvm-ar` archives.
+parser, the lexer is hand-written (`Tools/mig/scanner/`), clang compiles, `ld.lld` links, `llvm-ar` archives.
 QEMU is the one GPL program left in the loop, and it lives only in the test harness.
 
 Reviewers do not adjudicate licenses in PRs; the gate does it faster and
