@@ -95,6 +95,18 @@ cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --all-targets -- -D wa
 RV="$ROOT/Tools/rv/target/debug/rv"
 "$RV" test
 
+step "rv links statically against musl (S02, GAP-08)"
+cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml
+static_rv=Tools/rv/target/x86_64-unknown-linux-musl/release/rv
+kind=$(file -b "$static_rv")
+case "$kind" in
+    *"static-pie linked"* | *"statically linked"*) echo "$static_rv: $kind" ;;
+    *)
+        echo "error: $static_rv is not static: $kind" >&2
+        exit 1
+        ;;
+esac
+
 step "commands whose tool is not built yet exit 3"
 not_built() {
     local code=0
