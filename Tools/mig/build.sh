@@ -72,8 +72,8 @@ if [ -z "$TAG" ]; then
 fi
 DEPLOYMENT=""
 read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
-if [ -z "$DEPLOYMENT" ]; then
-    echo "error: Tools/rv/deployment-version holds no version" >&2
+if ! [[ $DEPLOYMENT =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+    echo "error: Tools/rv/deployment-version holds '$DEPLOYMENT', not a version such as 27.2" >&2
     exit 1
 fi
 
@@ -105,6 +105,14 @@ done <"$PATCHES/series"
     exit 1
 }
 
+# The installed mig carries the version, so it needs nothing from the tree.
+driver=$(<"$WORK/migcom.tproj/mig.sh")
+[[ $driver == *'-apple-macosx@RV_DEPLOYMENT@"'* ]] || {
+    echo "error: mig.sh builds its target triple without @RV_DEPLOYMENT@ (03-mig-sh-linux-port.patch)" >&2
+    exit 1
+}
+driver=${driver//'macosx@RV_DEPLOYMENT@'/macosx$DEPLOYMENT}
+
 cd "$WORK/migcom.tproj"
 "$BYACC" -d -b y parser.y
 cp "$SCRIPT_DIR/scanner/lexxer.c" lexxer.c
@@ -119,13 +127,7 @@ clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall -Werror "${EXTRA_CFLAGS[@]}" \
     statement.c string.c type.c user.c utils.c
 
 install -m 0755 "$WORK/migcom" "$OUT/libexec/migcom"
-# The installed mig carries the version, so it needs nothing from the tree.
-driver=$(<"$WORK/migcom.tproj/mig.sh")
-[[ $driver == *@RV_DEPLOYMENT@* ]] || {
-    echo "error: mig.sh has no @RV_DEPLOYMENT@ placeholder (03-mig-sh-linux-port.patch)" >&2
-    exit 1
-}
-printf '%s\n' "${driver//@RV_DEPLOYMENT@/$DEPLOYMENT}" >"$WORK/mig"
+printf '%s\n' "$driver" >"$WORK/mig"
 install -m 0755 "$WORK/mig" "$OUT/bin/mig"
 echo "== installed: $OUT/bin/mig, $OUT/libexec/migcom"
 

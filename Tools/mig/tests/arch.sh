@@ -15,7 +15,12 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 MIG=${1:-$ROOT/Tools/mig/bin/mig}
 DEFS=$ROOT/Tools/mig/tests/trivial.defs
-read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version"
+DEPLOYMENT=""
+read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
+[ -n "$DEPLOYMENT" ] || {
+	echo "error: Tools/rv/deployment-version holds no version" >&2
+	exit 1
+}
 
 [ -x "$MIG" ] || {
 	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2

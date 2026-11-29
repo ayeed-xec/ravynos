@@ -317,6 +317,31 @@ test_buildtools_verify() {
 	expect_fail "fetch refuses a pinned tree with an untracked file" bash "$t/Tools/toolchain/buildtools/fetch.sh" byacc
 }
 
+test_mig_deployment() {
+	# Tools/mig/build.sh writes Tools/rv/deployment-version into the mig it
+	# installs. A target line in patch 03 that names its own version, or a file
+	# that holds no version, stops it before anything compiles; byacc is `true`,
+	# so a clean tree goes on to fail later, at the compile.
+	local t="$WORK/mig-deploy" port03
+	mkdir -p "$t/Tools/rv"
+	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	port03=$t/Tools/mig/patches/03-mig-sh-linux-port.patch
+	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out-$1"; }
+
+	mig_build clean >"$WORK/out" 2>&1
+	if ! grep -q 'deployment' "$WORK/out"; then ok; else bad "mig build refused a clean deployment version: $(cat "$WORK/out")"; fi
+
+	rewrite "$port03" 'macosx@RV_DEPLOYMENT@"' 'macosx27.2"'
+	expect_fail "mig build takes a hard-coded target version" mig_build hardcoded
+	if grep -q 'without @RV_DEPLOYMENT@' "$WORK/out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$WORK/out")"; fi
+	cp "$ROOT/Tools/mig/patches/03-mig-sh-linux-port.patch" "$port03"
+
+	printf '27.2&x\n' >"$t/Tools/rv/deployment-version"
+	expect_fail "mig build takes a deployment version that is not one" mig_build bad-version
+	if grep -q 'not a version' "$WORK/out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$WORK/out")"; fi
+}
+
 test_fetch_pin() {
 	# fetch.sh must refuse a tag that no longer names the pinned commit.
 	local up="$WORK/upstream" t="$WORK/fetch-tree" first second
@@ -436,6 +461,7 @@ test_doc_paths
 test_stage1_key
 test_buildtools_key
 test_buildtools_verify
+test_mig_deployment
 test_fetch_pin
 test_llvm_pin_agrees
 test_commit_subjects
