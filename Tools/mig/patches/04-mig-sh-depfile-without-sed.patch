@@ -9,22 +9,24 @@
 #      - the rule went to one file named after all outputs joined by blanks,
 #        which fails for outputs in other directories, and to ./.d when every
 #        output is /dev/null. mig(1) documents no name; write <output>.d
-#        beside each output mig wrote, escape names as clang does, and stop
-#        on a failed write.
+#        beside each output this run wrote, spell names as clang does, warn
+#        when no rule is written, and stop on a failed write.
 #      - the rewrite looped with "target" as its variable, which overwrote
 #        the -target array the next .defs file was preprocessed with.
 # fate: permanent
 diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 --- a/migcom.tproj/mig.sh
 +++ b/migcom.tproj/mig.sh
-@@ -63,6 +63,14 @@
+@@ -63,6 +63,16 @@
  	return 1
  }
  
-+# A path as clang spells it in a make rule: $ doubled, # and blanks escaped.
++# A path as clang spells it in a make rule: \ turned into /, $ doubled,
++# # and blanks escaped.
 +depquote()
 +{
-+	local s="${1//\$/\$\$}"
++	local s="${1//\\//}"
++	s="${s//\$/\$\$}"
 +	s="${s//#/\\#}"
 +	printf '%s' "${s// /\\ }"
 +}
@@ -32,7 +34,7 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
  scriptPath=$(realpath "$0")
  scriptRoot=$(dirname "$scriptPath")
  migcomPath=$(realpath "${scriptRoot}/../libexec/migcom")
-@@ -181,59 +189,63 @@
+@@ -181,59 +191,73 @@
        exit 1
      fi
      rm -f "${temp}.c" "${temp}.d"
@@ -41,6 +43,8 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 +    then
 +      # clang -E writes the -MD rule to ./<input>.d unless -MF names a file.
 +      depflags=( -MT "${temp}.o" -MF "${temp}.d" )
++      # Outputs not older than this were written by this run.
++      : > "${temp}.stamp"
 +    fi
      (echo '#line 1 '\"${file}\" ; cat "${file}" ) > "${temp}.c"
      if [ -n "$MIG_TRACE_HEADERS" ]
@@ -89,10 +93,12 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 -	fi
 -	for target in "${deps}"
 +	# clang wrote "<temp>.o: <temp>.c <includes>", the target as -MT gave
-+	# it, the rest escaped and wrapped at about 75 columns. Each output mig
-+	# wrote gets <output>.d beside it, naming the output, the .defs file and
-+	# the includes. A default output name is a guess (migcom names it after
-+	# the subsystem), so one that does not exist gets no rule.
++	# it, the rest escaped and wrapped at about 75 columns. Each output this
++	# run wrote gets <output>.d beside it, naming the output, the .defs file
++	# and the includes; a build edge with several outputs (rv's .defs rule)
++	# takes the header's .d as its depfile. A default output name is only a
++	# guess, since migcom names it after the subsystem, so a missing or stale
++	# file under that name gets no rule.
 +	rule=$(<"${temp}.d") || { rm -rf "${WORKTMP}"; exit 1; }
 +	rule=${rule//$' \\\n  '/ }
 +	rule=${rule//$'\\\n'/ }
@@ -105,21 +111,28 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 +	  exit 1
 +	fi
 +	includes=${includes#"$(depquote "${temp}.c")"}
++	rules=0
 +	for out in "${header-${base}.h}" "${user-${base}User.c}" "${server-${base}Server.c}" \
 +	    "${sheader-/dev/null}" "${iheader-/dev/null}" "${dheader-/dev/null}"
  	do
 -		sed -e 's;^'"${temp}"'.o[ 	]*:;'"${target}"':;' \
 -		    -e 's;: '"${temp}"'.c;: '"$file"';' \
 -		< "${temp}.d" > "${target}.d"
-+	  [ "${out}" != /dev/null ] && [ -e "${out}" ] || continue
++	  [ "${out}" != /dev/null ] && [ -e "${out}" ] && [ ! "${out}" -ot "${temp}.stamp" ] || continue
 +	  if ! printf '%s: %s%s\n' "$(depquote "${out}")" "$(depquote "${file}")" "${includes}" > "${out}.d"
 +	  then
 +	    echo "error: cannot write ${out}.d" >&2
 +	    rm -rf "${WORKTMP}"
 +	    exit 1
 +	  fi
++	  rules=$((rules + 1))
  	done
- 	rm -f "${temp}.d"
+-	rm -f "${temp}.d"
++	if [ "${rules}" -eq 0 ]
++	then
++	  echo "warning: -MD wrote no rule for ${file}; name its outputs with -header, -user and -server" >&2
++	fi
++	rm -f "${temp}.d" "${temp}.stamp"
      fi
      if [ -n "$MIG_TRACE_HEADERS" ]
      then

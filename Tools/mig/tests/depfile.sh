@@ -49,12 +49,15 @@ check_rule() {
 	local out=$1 defs=$2 rule word words=()
 	[ -s "$out.d" ] || fail "mig -MD wrote no $out.d; $(dirname "$out") holds $(ls -m "$(dirname "$out")")"
 	rule=$(<"$out.d")
-	# Join continuation lines, then split on blanks that are not escaped.
+	# Join continuation lines, split on blanks that are not escaped, and undo
+	# make's escapes: "\ " for a blank, "\#" for #, "$$" for $.
 	rule=${rule//$'\\\n'/ }
 	rule=${rule//\\ /$'\x1f'}
 	# shellcheck disable=SC2086 # split the rule into its words
 	for word in $rule; do
-		words+=("${word//$'\x1f'/ }")
+		word=${word//$'\x1f'/ }
+		word=${word//\\#/#}
+		words+=("${word//\$\$/\$}")
 	done
 	[ "${words[0]}" = "$out:" ] || fail "$out.d is not a rule for $out: $(<"$out.d")"
 	[ "${words[1]}" = "$defs" ] || fail "the first prerequisite in $out.d is not $defs: $(<"$out.d")"
@@ -92,12 +95,30 @@ mig -header "$WORK/hdr dir/trivial.h" -user "$WORK/src/trivialUser.c" -server /d
 check_rule "$WORK/hdr dir/trivial.h" "$DEFS"
 check_rule "$WORK/src/trivialUser.c" "$DEFS"
 
+# make needs $, # and blanks escaped in the output and the .defs file; clang
+# writes a backslash in the temporary copy's path (from TMPDIR) as /.
+ODD="$WORK/odd \$x#y"
+mkdir -p "$ODD" "$WORK/tmp\\dir"
+cp "$DEFS" "$ODD/trivial.defs"
+TMPDIR="$WORK/tmp\\dir" mig -header /dev/null -user "$ODD/trivialUser.c" -server /dev/null \
+	"$ODD/trivial.defs" || fail "mig -MD with \$, # and blanks in its paths failed"
+check_rule "$ODD/trivialUser.c" "$ODD/trivial.defs"
+
 # No output, no rule: nothing may land in the working directory.
-mig -header /dev/null -user /dev/null -server /dev/null "$DEFS" ||
+mig -header /dev/null -user /dev/null -server /dev/null "$DEFS" 2>"$WORK/null.err" ||
 	fail "mig -MD with every output on /dev/null failed"
 for stray in "$WORK"/*.d "$WORK"/.d; do
 	[ ! -e "$stray" ] || fail "mig -MD left $stray in the working directory"
 done
+
+# Without -header, mig.sh can only guess the header's name (migcom names it
+# after the subsystem, mig_trivial.h); a stale file under the guessed name
+# gets no rule, and mig says that it wrote none.
+touch "$WORK/trivial.h"
+mig "$DEFS" 2>"$WORK/default.err" || fail "mig -MD with default outputs failed"
+[ ! -e "$WORK/trivial.h.d" ] || fail "mig -MD wrote a rule for $WORK/trivial.h, which this run did not write"
+grep -qF "wrote no rule for $DEFS" "$WORK/default.err" ||
+	fail "mig -MD wrote no rule and did not say so: $(cat "$WORK/default.err")"
 
 # A rule that cannot be written is an error, not a silent success.
 mkdir "$WORK/out/blocked.c.d"
