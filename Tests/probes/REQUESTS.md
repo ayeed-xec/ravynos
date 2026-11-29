@@ -106,8 +106,9 @@ status.
   `svc #0x80` with the number in `x16` on arm64).
 - Spec: `Docs/spec/syscall/trap.md`
 - Probe: `Tests/probes/syscall/trap`
-- Asks: `write-ok`, `write-ok-bytes`, `pread-4-args`, `pread-4-args-bytes`,
-  `write-ebadf`, `write-efault`, `absent`, `absent-sigsys`.
+- Asks: `write-ok`, `write-ok-bytes`, `pipe-two-results`,
+  `pipe-two-results-connected`, `pread-4-args`, `pread-4-args-bytes`, `write-ebadf`,
+  `write-efault`, `absent`, `absent-sigsys`.
 - State: open
 
 ### R2 syscall/exit: exit status as the parent sees it

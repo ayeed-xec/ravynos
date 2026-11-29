@@ -23,7 +23,7 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 | S3 | `bsd/dev/arm/systemcalls.c:103,112,468-483,503-531` (arm64 dispatch and return) |
 | S4 | `libsyscall/custom/SYS.h:130-132` (x86_64 stub: fourth argument in `r10`) |
 | S5 | `bsd/kern/subr_xxx.c:181-186`, `bsd/sys/signalvar.h:179-185` (`nosys`) |
-| S6 | `bsd/kern/syscalls.master` (numbers: `write` 4, line 49; `pread` 153, line 237) |
+| S6 | `bsd/kern/syscalls.master` (numbers: `write` 4, line 49; `pipe` 42, line 96; `pread` 153, line 237) |
 | O | none yet: probe [`syscall/trap`](../../../Tests/probes/syscall/trap/main.c) |
 
 ## Behavior
@@ -39,13 +39,16 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
    upward. (S3; pending-probe `syscall/trap:write-ok`, `syscall/trap:pread-4-args`,
    `pread-4-args-bytes`)
 4. On success the carry flag is clear and the result is in `rax` (`x0`); a second
-   result, where a call has one, is in `rdx` (`x1`). (S2, S3; pending-probe
+   result, where a call has one, is in `rdx` (`x1`): `pipe` returns its read end in
+   the first and its write end in the second. (S2, S3, S6; pending-probe
    [`syscall/trap:write-ok`](../../../Tests/probes/syscall/trap/main.c),
-   `write-ok-bytes`)
+   `write-ok-bytes`, `pipe-two-results`, `pipe-two-results-connected`)
 5. On failure the carry flag is set and `rax` (`x0`) holds the errno value as a
-   positive number, not negated; on arm64 `x1` is set to 0. For `write` on fd -1 the
-   value is `EBADF` (9); for a buffer at an unmapped address it is `EFAULT` (14).
-   (S2, S3, S6; pending-probe `syscall/trap:write-ebadf`, `syscall/trap:write-efault`)
+   positive number, not negated; on arm64 `x1` is set to 0, where it held the second
+   argument before the call. For `write` on fd -1 the value is `EBADF` (9); for a
+   buffer at an unmapped address it is `EFAULT` (14). (S2, S3, S6; pending-probe
+   `syscall/trap:write-ebadf`, `syscall/trap:write-efault`, the `second=` field on
+   arm64)
 6. A number past the end of the call table runs `nosys`, which posts `SIGSYS` to the
    calling thread and fails with `ENOSYS` (78). Release kernels always post the signal;
    only DEVELOPMENT and DEBUG kernels can turn it off with the `-no_sigsys` boot-arg.
@@ -62,9 +65,10 @@ None beyond the registers above.
 `Tests/probes/syscall/trap` runs on ravynOS as a test once the early-tier harness can
 run a dynamic program (S13 stage a). It will assert the lines the macOS run shows. If
 the run confirms the claims above, those are `write-ok carry=0 value=2`, `pread-4-args
-carry=0 value=2` with `match=1`, `write-ebadf carry=1 value=9`, `write-efault carry=1
-value=14`, and `absent carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1, 3, 4
-and 5 on every boot.
+carry=0 value=2` with `match=1`, `pipe-two-results carry=0` with `match=1`,
+`write-ebadf carry=1 value=9` and `write-efault carry=1 value=14` (each with `second=0`
+on arm64), and `absent carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1, 3
+and 5 and the first half of claim 4 on every boot.
 
 ## Open points
 
@@ -77,5 +81,7 @@ and 5 on every boot.
   indirect `syscall(2)` form), and it truncates the number to 16 bits. How the x86_64
   kernel treats bits outside the class and number fields (S1, S2) is likewise not
   probed.
-- Whether the arguments past the third and the second result register behave as in
-  claims 2-4 is not probed; T0 needs neither.
+- Arguments past the fourth (`r8`, `r9`; `x4` upward) are not probed; T0 makes no
+  call with more than three.
+- What `rdx` holds after a failed call on x86_64 is not claimed: S2 leaves it as it
+  was, and no caller reads it.
