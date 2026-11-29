@@ -97,13 +97,29 @@ not_built build sdk
 step "vendored trees match their pins"
 "$RV" vendors check
 
-step "rv build, which runs the S02 Mach-O assertion after every link"
+step "rv build of the whole tree, which runs the S02 Mach-O assertion after every link"
 # hello and hello-cli are Mach-O files that make Linux system calls, not
-# Darwin programs (GAP-07); the assertion checks their format only. They are
-# named because the whole-tree build includes xnu, which stops at
-# E-NOT-BUILT S05 (next step).
+# Darwin programs (GAP-07); the assertion checks their format only. xnu's
+# hook plan links nothing yet, so the whole-tree build ends with exactly one
+# error, E-NOT-BUILT S05 for xnu (exit 3). rv reports that only after ninja
+# built everything else and each link output passed the assertion, which rv
+# prints as a "mach-o ok" line.
 for arch in x86_64 arm64; do
-    "$RV" build -t "$arch-ravynos" libhello hello hello-cli
+    code=0
+    out=$("$RV" build -t "$arch-ravynos" 2>&1) || code=$?
+    printf '%s\n' "$out"
+    errors=$(grep '^error' <<<"$out" || true)
+    checked=$(grep '^mach-o ok: ' <<<"$out" | sort || true)
+    want=$(printf 'mach-o ok: %s\n' \
+        "hello-cli/hello-cli (MH_EXECUTE, ${arch^^})" \
+        "hello/hello (MH_EXECUTE, ${arch^^})" \
+        "libhello/libhello.dylib (MH_DYLIB, ${arch^^})" | sort)
+    if [ "$code" -ne 3 ] || [[ $errors != "error: E-NOT-BUILT S05: xnu is not built yet: "* ]] ||
+        [ "$(wc -l <<<"$errors")" -ne 1 ] || [ "$checked" != "$want" ]; then
+        echo "error: rv build -t $arch-ravynos exited $code; expected 3, one E-NOT-BUILT S05 for xnu and these outputs checked:" >&2
+        printf '%s\n' "$want" >&2
+        exit 1
+    fi
 done
 
 step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
@@ -118,7 +134,8 @@ done
 step "the read-only S01 commands answer for the built tree"
 # grep reads to the end (no -q), so rv never writes into a closed pipe.
 "$RV" graph libhello | grep -x 'libhello (foundation)' >/dev/null
-"$RV" shell -t arm64-ravynos --print libhello | grep -- '--target=arm64-apple-macosx' >/dev/null
+read -r deployment <Tools/rv/deployment-version
+"$RV" shell -t arm64-ravynos --print libhello | grep -- "--target=arm64-apple-macosx$deployment " >/dev/null
 "$RV" sdk -t x86_64-ravynos
 [ -f build/x86_64-ravynos/sysroot/usr/lib/libhello.dylib ]
 "$RV" audit size -t x86_64-ravynos | grep 'total (x86_64-ravynos)' >/dev/null
