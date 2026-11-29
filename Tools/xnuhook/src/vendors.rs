@@ -112,7 +112,21 @@ pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<Path
                 vendor.path
             )
         })?;
-    Ok(vendor.prune.iter().map(|p| top.join(p)).collect())
+    vendor
+        .prune
+        .iter()
+        .map(|p| {
+            // rv vendors check refuses the same paths.
+            if p.is_empty() || p.starts_with('/') || p.split('/').any(|c| c == "..") {
+                Err(format!(
+                    "E-HOOK-VENDORS: prune path '{p}' must stay inside '{}'",
+                    vendor.path
+                ))
+            } else {
+                Ok(top.join(p))
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -164,5 +178,20 @@ mod tests {
         }
         let err = pruned(Path::new("/r/Kernel/xnu"), "Kernel/xnu/libkern", &vendor).unwrap_err();
         assert!(err.starts_with("E-HOOK-REQUEST"), "{err}");
+    }
+
+    /// A prune path outside the vendored tree names some other file, which
+    /// would turn the pruned check into a false E-PRUNED or a false pass.
+    #[test]
+    fn a_prune_path_outside_the_vendored_tree_is_refused() {
+        for bad in ["/etc/passwd", "../VENDORS", "libkern/../../x", ""] {
+            let vendor = Vendor {
+                path: String::from("Kernel/xnu"),
+                prune: vec![String::from(bad)],
+                fetch: false,
+            };
+            let err = pruned(Path::new("/r/Kernel/xnu"), "Kernel/xnu", &vendor).unwrap_err();
+            assert!(err.starts_with("E-HOOK-VENDORS"), "{bad:?}: {err}");
+        }
     }
 }
