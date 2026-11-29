@@ -3,24 +3,40 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes, in one place,
-# meant to run inside the image built from Tools/ci/Containerfile. CI runs this
-# script; so can anyone with the image:
+# meant to run inside the gates target of Tools/ci/Containerfile. Everything is
+# compiled and linked by the stage-1 LLVM component, which `rv bootstrap llvm`
+# builds into build/toolchain/<key>/ (CI restores it from the cache). CI runs
+# this script; so can anyone with the image and that directory:
 #
-#   docker run --rm -v "$PWD:/src" -w /src ravynos-gates Tools/ci/gates.sh <range>
+#   docker run --rm -v "$PWD:/src" -w /src ravynos-gates \
+#       Tools/ci/gates.sh build/toolchain/<key> <range>
 #
-# usage: gates.sh <commit-range>   (the commits whose subjects are checked)
+# usage: gates.sh <stage-1 LLVM directory> <commit-range>
+#        (the range holds the commits whose subjects are checked)
 
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-    echo "usage: $0 <commit-range>" >&2
+if [ "$#" -ne 2 ]; then
+    echo "usage: $0 <stage-1 LLVM directory> <commit-range>" >&2
     exit 2
 fi
-RANGE=$1
+LLVM=$1
+RANGE=$2
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 step() { printf '\n== %s\n' "$*"; }
+
+step "stage-1 LLVM ($LLVM)"
+llvm_bin=$(Tools/ci/stage1-llvm-bin.sh "$LLVM")
+PATH="$llvm_bin:$PATH"
+for tool in clang clang++ ld.lld ld64.lld lld-link llvm-ar llvm-nm llvm-objdump llvm-lipo dsymutil; do
+    [ "$(command -v "$tool")" = "$llvm_bin/$tool" ] || {
+        echo "error: $tool resolves to $(command -v "$tool"), not stage 1" >&2
+        exit 1
+    }
+done
+clang --version
 
 step "Rust is the version rust-toolchain.toml names"
 want=$(while IFS= read -r line; do
