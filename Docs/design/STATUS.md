@@ -490,11 +490,30 @@ has since changed, the entry says so and points at the evidence.
   `stage1-llvm-X64-384bd5bd…`); its verify job (job 141419068179) rebuilt it and printed
   `stage1 verify OK: 384bd5bd…` over the 16 listed files. The same rebuild links LLVM
   with lld and archives with llvm-ar rather than the host's GNU ld and ar, and makes lld
-  the stage-1 clang's default linker.
-- GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`. rv
-  builds Rust host tools from their manifests (`kind = "host-tool"`, `cargo`), but not
-  LLVM or the C build tools, so `stage1.sh` and `buildtools.sh` stand in for those
-  (S02 Location).
+  the stage-1 clang's default linker. Passing `-fuse-ld=lld` to cmake's own link checks
+  as well moved the key to
+  `76b9aace97237a13478d5a86768d606f5e1e3b658993856e6f22b34742e7c698`: run
+  https://github.com/ayeed-xec/ravynos/actions/runs/46303103684 built it, and its verify
+  job (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354)
+  printed `stage1 verify OK: 76b9aace…`.
+- GAP-62 Partly closed. `Tools/toolchain/{llvm,byacc,unifdef}/manifest.toml` exist:
+  `kind = "host-tool"` with a `recipe` that names the script that builds them,
+  `stage1.sh` and `buildtools.sh` (ADR-36); `rv build -t host <name>` runs the recipe,
+  and the gates run `rv build -t host byacc unifdef`. `rv build -t host` without names
+  leaves the recipes out and says so, since LLVM's needs the stage0 image; `rv
+  bootstrap` checks in a unit test that it runs the scripts the manifests name. Still
+  open: rvpatch, mkfat, elf2pe and mig are built by `buildtools.sh` without manifests of
+  their own, and swift, ld64 and cctools (W1, W2) have none yet.
+- S02 done-when (b): `rv test toolchain` builds `Tests/fixtures/toolchain` (C,
+  Objective-C, assembler) for both Darwin targets with the stage-1 clang and `ld64.lld`,
+  and rv's Mach-O assertion passes after each link; `rv test byacc-grammars` runs the
+  xnu hook plan for both targets and checks that byacc wrote the two libkern parsers and
+  that they are current with their grammars. Compiling them is part of the S05 compile
+  plan, and SETUP/config's `parser.c` waits for `Tools/config`; both are W1. Both tests
+  run in the gates' `rv test` and pass in
+  https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
+  in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
+  X86_64)` and `(MH_EXECUTE, ARM64)`, `ok toolchain`, `ok byacc-grammars`).
 - GAP-63 **closed**: `stage1.sh`, `llvm/key.sh` and `llvm/fetch.sh` read their pins
   and compute their keys in bash alone — no `sed`, `awk`, `find` or `xargs` — and the
   gate's exemption citing this gap is gone, so all three are scanned like any other
@@ -719,10 +738,11 @@ no code at all.)
   `InstalledDir: /src/build/toolchain/384bd5bd…/bin`, all gates and the smokes pass);
   `stage1-buildtools.yml` builds and verifies the build tools the same way
   (https://github.com/ayeed-xec/ravynos/actions/runs/46297549077). No CI job installs
-  from the runner's apt. ADR-35 records why `stage0` keeps binutils. Its cmake still
-  runs its compiler checks with clang-18's default linker, GNU ld, before
-  `LLVM_USE_LINKER` applies; passing `-fuse-ld=lld` to those as well moves the LLVM key
-  and goes into the next LLVM build.
+  from the runner's apt. ADR-35 records why `stage0` keeps binutils and the one place
+  GNU ld still runs there: 7 times in the LLVM configure, for two cmake
+  compiler-identification links and five `--help` probes, whose output is discarded. The
+  LLVM build itself passes `-fuse-ld=lld` to every link since key `76b9aace…`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684).
 - GAP-45 Files with no license header beyond GAP-42: the keyboard files of
   `ApplePS2Controller` (PureDarwin), all 95 files of FreeBSDPort. Without a stated
   license they are not used; they are rewritten (ADR-27).
