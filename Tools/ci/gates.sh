@@ -103,21 +103,33 @@ step "rv build of the whole tree, which runs the S02 Mach-O assertion after ever
 # hook plan links nothing yet, so the whole-tree build ends with exactly one
 # error, E-NOT-BUILT S05 for xnu (exit 3). rv reports that only after ninja
 # built everything else and each link output passed the assertion, which rv
-# prints as a "mach-o ok" line.
+# prints as a "mach-o ok" line. The outputs expected are the link edges rv
+# wrote into build.ninja, so a new component needs no change here.
 for arch in x86_64 arm64; do
     code=0
     out=$("$RV" build -t "$arch-ravynos" 2>&1) || code=$?
     printf '%s\n' "$out"
     errors=$(grep '^error' <<<"$out" || true)
-    checked=$(grep '^mach-o ok: ' <<<"$out" | sort || true)
-    want=$(printf 'mach-o ok: %s\n' \
-        "hello-cli/hello-cli (MH_EXECUTE, ${arch^^})" \
-        "hello/hello (MH_EXECUTE, ${arch^^})" \
-        "libhello/libhello.dylib (MH_DYLIB, ${arch^^})" | sort)
-    if [ "$code" -ne 3 ] || [[ $errors != "error: E-NOT-BUILT S05: xnu is not built yet: "* ]] ||
-        [ "$(wc -l <<<"$errors")" -ne 1 ] || [ "$checked" != "$want" ]; then
-        echo "error: rv build -t $arch-ravynos exited $code; expected 3, one E-NOT-BUILT S05 for xnu and these outputs checked:" >&2
-        printf '%s\n' "$want" >&2
+    linked=$(while read -r word path rule _; do
+        if [ "$word" = build ] && [[ $rule == link_* ]]; then
+            printf '%s\n' "${path%:}"
+        fi
+    done <"build/$arch-ravynos/build.ninja" | sort)
+    checked=$(grep '^mach-o ok: ' <<<"$out" | while read -r _ _ path _; do
+        printf '%s\n' "$path"
+    done | sort)
+    problems=()
+    [ "$code" -eq 3 ] || problems+=("exit status $code, expected 3")
+    if [[ $errors != "error: E-NOT-BUILT S05: xnu is not built yet: "* ]] || [ "$(wc -l <<<"$errors")" -ne 1 ]; then
+        problems+=("errors were: ${errors:-none}; expected only E-NOT-BUILT S05 for xnu")
+    fi
+    [ -n "$linked" ] || problems+=("build.ninja has no link edge")
+    unchecked=$(comm -23 <(printf '%s\n' "$linked") <(printf '%s\n' "$checked"))
+    [ -z "$unchecked" ] || problems+=("linked but not checked: ${unchecked//$'\n'/ }")
+    unlinked=$(comm -13 <(printf '%s\n' "$linked") <(printf '%s\n' "$checked"))
+    [ -z "$unlinked" ] || problems+=("checked but not a link edge: ${unlinked//$'\n'/ }")
+    if [ "${#problems[@]}" -ne 0 ]; then
+        printf 'error: rv build -t %s-ravynos: %s\n' "$arch" "${problems[@]}" >&2
         exit 1
     fi
 done
