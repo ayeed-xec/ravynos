@@ -148,6 +148,26 @@ mod tests {
         }
     }
 
+    /// The manifest must be the component's own and name its source.
+    #[test]
+    fn a_manifest_without_the_components_source_root_is_refused() {
+        let dir = std::env::temp_dir().join(format!("xnuhook-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("manifest.toml");
+        for (case, text) in [
+            (
+                "other name",
+                "name = \"libhello\"\nsource_root = \"Kernel/xnu\"\n",
+            ),
+            ("no source_root", "name = \"xnu\"\n"),
+        ] {
+            std::fs::write(&file, text).unwrap();
+            let err = source_root(&file, "xnu").unwrap_err();
+            assert!(err.starts_with("E-HOOK-MANIFEST"), "{case}: {err}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn a_source_root_below_the_vendored_path_is_refused() {
         let vendor = Vendor {
@@ -180,6 +200,7 @@ mod tests {
                 "other path",
                 Some("[[vendor]]\npath = \"Kernel/xnu-old\"\n"),
             ),
+            ("name prefix", Some("[[vendor]]\npath = \"Kernel/xn\"\n")),
             (
                 "fetched",
                 Some("[[vendor]]\npath = \"Kernel\"\nfetch = true\n"),
