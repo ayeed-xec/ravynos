@@ -16,6 +16,7 @@ on:
       - 'Tools/toolchain/buildtools.sh'
       - 'Tools/toolchain/buildtools/**'
       - 'Tools/mig/**'
+      - 'Tools/rv/deployment-version'
       - 'Boot/mkfat/**'
       - 'Boot/elf2pe/**'
       - 'Tools/rv/src/bootstrap.rs'

@@ -100,8 +100,8 @@ if [ -n "$hits" ]; then
     status=1
 fi
 
-if [ ! -s Tools/mig/generated/lexxer.c ]; then
-    echo "error: Tools/mig/generated/lexxer.c is missing; the mig build would need flex and m4, which are not allowed" >&2
+if [ ! -s Tools/mig/scanner/lexxer.c ]; then
+    echo "error: Tools/mig/scanner/lexxer.c is missing; the mig build would need flex and m4, which are not allowed" >&2
     status=1
 fi
 

@@ -25,9 +25,9 @@ each area below 8 is listed in its row.
 | `Tools/rv` (WP0.1–WP0.3) | 6/10 | independent reviewer agent, at `458be953bb` | Mach-O for both arches, schema, layer and cycle checks, the include and licence scans (`E-HOST-HEADER`, `E-UNDECLARED-DEP`, `E-NO-SPDX`, `E-LICENSE`) and 12 negative cases work, `--forbid` lists fenced edges, `rv sdk` stages the artifact the linker writes and `rv shell` spawns a shell; missing: `E-FORMAT`, the Mach-O assertion inside rv, hook execution, per-target `flags`, `source_root`, `rv build xnu`/`rv build sdk`/`rv vendors import`, `elf-output` and `hook-nondeterministic` cases (GAP-65) |
 | Stage-1 bootstrap (WP0.4) | 5/10 | independent reviewer agent, at `aba318d45b` | the build tools build and `--verify` reproduces them in CI; the LLVM component has no completed CI run, lacks libclang and `llvm-readtapi` (GAP-61), does not run in the gate image, and CI does not build with stage 1 (GAP-40); since that review, `rv bootstrap` and `--verify` for both components went green in CI (https://github.com/ayeed-xec/ravynos/actions/runs/46135178066) |
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
-| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32) |
+| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32); since that review, the golden test and the BUG-32 fix are in, `mig -MD` writes its rule in bash (BUG-33), migcom compiles with no warnings under `-Werror`, the unused `tests/mach` headers are gone and the lexer moved to `scanner/` (https://github.com/ayeed-xec/ravynos/actions/runs/46278541384) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
-| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists and the mig golden test have no check, and nothing builds with stage 1 |
+| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists have no check, and nothing builds with stage 1; the mig golden test has run in `gates.sh` since |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -55,7 +55,7 @@ What exists, and whether it is a real implementation:
   and a Mach-O test kernel on x86_64; the XNU hand-off is not there (BUG-02 to BUG-06).
 - `Boot/mkfat/`, `Boot/elf2pe/`, `Tools/mig/rvpatch.c` — real, with unit tests, built as
   stage-1 tools.
-- `Tools/mig/` — Apple's migcom, pristine, with three patches, built with the stage-1
+- `Tools/mig/` — Apple's migcom, pristine, with six patches, built with the stage-1
   byacc.
 - `Tools/ci/` — the gates, the Mach-O assertion and the pinned gate image
   (`Containerfile`); coverage gaps in GAP-10 and GAP-40.
@@ -233,13 +233,48 @@ What exists, and whether it is a real implementation:
   `liblibhello.dylib` and installed no library (`Tools/rv/src/main.rs:430`;
   independent area review, `aba318d45b`).
 - **BUG-32** Closed: `Tools/mig/patches/03-mig-sh-linux-port.patch` turns an explicit
-  `-arch` into `--target=<arch>-apple-macosx27.2` and never passes Apple clang's `-arch`
-  to Linux clang. `Tools/mig/tests/arch.sh` proves it with a `clang` that records its
-  arguments: `mig -arch arm64` runs `--target=arm64-apple-macosx27.2`, with no `-arch`
-  and no `x86_64` in the call; the pre-fix driver produced no target at all, so the
-  check fails there. Original report: the patch dropped `-arch` from the preprocessor
-  line and took the arch from `uname -m`, so `mig -arch arm64` on an x86_64 host
-  silently generated host-arch stubs (independent area review, `aba318d45b`).
+  `-arch` into `--target=<arch>-apple-macosx<v>`, `<v>` being the line of
+  `Tools/rv/deployment-version` that `Tools/mig/build.sh` writes into mig, and never
+  passes Apple clang's `-arch` to Linux clang. `Tools/mig/tests/arch.sh` proves it with
+  a `clang` that records its arguments: `mig -arch arm64` runs
+  `--target=arm64-apple-macosx27.2`, with no `-arch` and no `x86_64` in the call; the
+  pre-fix driver produced no target at all, so the check fails there. Original report:
+  the patch dropped `-arch` from the preprocessor line and took the arch from `uname
+  -m`, so `mig -arch arm64` on an x86_64 host silently generated host-arch stubs
+  (independent area review, `aba318d45b`).
+- **BUG-33** Fixed on `wp/mig-w0`, open until that branch passes review: `mig -MD`
+  writes `<output>.d` beside each output it wrote, without sed.
+  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so
+  clang writes the rule beside mig's temporary copy, joins clang's wrapped lines before
+  it replaces the temporary target and source, spells names as clang does (a backslash
+  becomes /), skips an output this run did not write (a stale file under a guessed
+  default name), warns when it writes no rule, stops with an error when a rule cannot be
+  written or when a `.defs` or output path has a backslash (clang would spell it as /,
+  naming another file), does the same rewrite for the `MIG_TRACE_HEADERS` record, and no
+  longer reuses the name of the `-target` array as a loop variable.
+  `Tools/mig/tests/depfile.sh`, with a `sed` that fails first on PATH, covers two
+  `.defs` files in one run, a 39-character basename, outputs in two directories (one
+  with a blank), `$`, `#` and a blank in the `.defs` and output paths with a backslash
+  in `TMPDIR`, every output on `/dev/null`, a stale file under the default header name,
+  a rule that cannot be written, and a backslash in an output path; it compares the
+  target and the `.defs` prerequisite with their make spelling, so it fails if `$` or
+  `#` goes unescaped. `Tools/mig/patches/06-mig-sh-preprocessor-status.patch` makes mig
+  fail when the preprocessor fails, which `Tools/mig/tests/arch.sh` checks with an
+  `#error`; on `dad9175279` mig exited 0 there and with the backslash output path. On
+  `29e2f7038c` the backslash case fails with `error: unexpected dependency rule from
+  clang` and the stale header gets a rule. Long name, two directories, `/dev/null` and
+  the unwritable rule fail on `b6e6333626`, whose patch rewrote the rule line by line
+  and named it after all outputs joined by blanks: the long name leaves
+  `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as the first
+  prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and mig exits
+  0 although `blocked.c.d` is a directory. Original report: mig.sh ran host sed, which
+  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was never
+  where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file in the
+  caller's directory and wrote no rule for the stubs; review of `b6e6333626` found the
+  wrapping, naming and `/dev/null` defects, and review of `29e2f7038c` the backslash and
+  stale-default ones. CI at `db4d978218`:
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541384, gates job, "mig depfile
+  test OK".
 
 ## Gaps by subsystem
 
@@ -289,9 +324,10 @@ has since changed, the entry says so and points at the evidence.
   build stops at `E-NOT-BUILT S02` until stage 1 has Apple `ld64`. The patched copy is
   keyed on the `VENDORS` tree id, so an uncommitted edit under `Kernel/xnu` does not
   reach it. The deployment version is the one line of `Tools/rv/deployment-version`,
-  which rv, `Tools/ci/gates.sh` and `Boot/build.sh` (for the Mach-O test kernel) read;
-  `Tools/mig/tests/arch.sh` and `Tools/mig/patches/03-mig-sh-linux-port.patch` (line
-  39) still hold their own `27.2`; they switch to the file once it is on darwin-clean. The gate builds the whole tree for both arches and requires
+  which rv, `Tools/ci/gates.sh`, `Boot/build.sh` (for the Mach-O test kernel and its
+  mkkernel fixtures in `Tests/tools/run.sh`) and mig read (`Tools/mig/build.sh` writes
+  it into the installed mig, and `Tools/mig/tests/arch.sh` expects it); no copy of
+  `27.2` is left in Boot or mig. The gate builds the whole tree for both arches and requires
   exit 3 with exactly one error, `E-NOT-BUILT S05` for xnu, after every other output
   passed the Mach-O assertion. Still open: staging into `build/<target>/sysroot/` as
   producers finish (`rv sdk` stages after the build), `rv image` beyond its unit tests (no image exists), and the
@@ -347,7 +383,7 @@ has since changed, the entry says so and points at the evidence.
   `Tests/gates/planted.sh` proves each rule can fail: 17 cases, among them
   a file that invokes every tool in the three deny lists (so a name dropped from a list
   fails the suite) and a `Tools/` Makefile and an unnamed `Containerfile` beside the
-  exemption. The fixtures also create the generated lexer, because the gate fails on its
+  exemption. The fixtures also create the hand-written lexer, because the gate fails on its
   absence and that error used to stand in for a caught plant.
   Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
@@ -457,7 +493,8 @@ has since changed, the entry says so and points at the evidence.
   done-when a), so a runner-image update that changes one of them moves the LLVM key
   and costs a full rebuild. It moves into the image with the next LLVM build (GAP-40
   step 3).
-- GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/generated/lexxer.c`; GAP-46),
+- GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/scanner/lexxer.c`; it was in
+  `Tools/mig/generated/`, a name that called it generated output; GAP-46),
   and `Tools/mig/build.sh` no longer installs anything: it takes byacc and rvpatch
   from the stage-1 build tools and stops with "build the stage-1 tools" without
   them. CI builds mig and runs its smoke that way
@@ -538,7 +575,7 @@ uses `cortex-a57`, which cannot run the RVVIRT target.
   were removed from `Tools/mig/upstream/migcom.tproj/`; `VENDORS` lists both
   under `prune`, so `rv vendors check` fails if either reappears. The build
   parses with byacc and uses the hand-written scanner at
-  `Tools/mig/generated/lexxer.c`; no flex or bison output remains in mig.
+  `Tools/mig/scanner/lexxer.c`; no flex or bison output remains in mig.
   Closed for XNU the same way: the three Bison-generated files
   (`libkern/c++/OSUnserialize.cpp` and both
   `OSUnserializeXMLSharedImplementation.h` copies) are removed from the tree,
@@ -611,8 +648,9 @@ no code at all.)
   output kind, versions, re-exports, install path, external source roots, build hooks or
   upward links (SYSTEM-DESIGN S01).
 - GAP-37 Closed. `Kernel/build/mig/bin/migcom` was removed with `Kernel/build/` in
-  WP0.0; `Tools/mig/_PROVENANCE` was removed with WP0.0 and provenance moves to
-  VENDORS (GAP-58); the patches live in `Tools/mig/patches`.
+  WP0.0. Provenance for migcom is in `VENDORS` (GAP-58), and `Tools/mig/_PROVENANCE`
+  stays beside it: `Tools/mig/build.sh` reads its `Tag:` line for `MIG_VERSION`. The
+  patches live in `Tools/mig/patches`.
 - GAP-40 Partly closed. GitHub's runner image ships bison, flex and m4, so CI needs its
   own container (SYSTEM-DESIGN 2.2, 5.6). `Tools/ci/Containerfile` is that container:
   base `ubuntu:24.04` pinned by digest; apt reads only the 2026-11-27 archive snapshot,
@@ -650,9 +688,12 @@ no code at all.)
   `AppleI386GenericPlatform` and `AppleIOACPIFamily`, which are not in the tree, and
   omits IOHIDFamily, IOUSBFamily, hfs, msdosfs, AppleFileSystemDriver, AppleI386PCI,
   IOACPIFamily and IOKitUser. No vendored kext uses the `upstream/` plus `patches/`
-  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (22 files, including
-  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) are copied Apple trees with no
-  provenance.
+  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (21 files, including
+  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) were copied Apple trees with no
+  provenance. Both are gone: `Kernel/build/mig` with WP0.0 (GAP-13), and
+  `Tools/mig/tests/mach` because nothing read it. The mig tests take `mach/*.defs` from
+  `Kernel/xnu/osfmk`, which comes first on their include path, and the smoke, golden and
+  arch tests pass with the directory removed.
 - GAP-59 Commit hygiene: no merge carries a review score (section 2.7); most subjects
   exceed 50 characters; scope prefixes mix `Docs:` and `docs:`. Stray files: `Tools/mig-mvtmp/.gitignore`,
   `Apps/.tmp_bad_manifest`.
@@ -848,6 +889,13 @@ that backs it:
   descriptor fails the gate instead of passing a check that only wants a non-empty
   file. `gates.sh` runs it on the mig it has just built; a line planted in a golden
   makes it exit 1 with the diff.
+- migcom compiles without warnings. CI printed six for every mig build (a blank after a
+  line continuation in `server.c`, and five variables set and never read in `server.c`
+  and `user.c`); `Tools/mig/patches/05-migcom-clang-warnings.patch` removes them and
+  `Tools/mig/build.sh` compiles with `-Werror`. The mig step of
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541384 applies all six patches
+  and prints no compiler warning, and the build-tools build and `--verify` in
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541439 print none either.
 
 | Criterion (SYSTEM-DESIGN section 6) | State |
 |---|---|
