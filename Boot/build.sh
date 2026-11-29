@@ -97,7 +97,7 @@ fi
 # The x86_64 Mach-O test kernel is linked like XNU (S02, S04): high half at
 # 0xffffff8000200000, entered through LC_UNIXTHREAD. ld64.lld can do neither,
 # so it links at 0 and mkkernel moves the image (Boot/mkkernel/mkkernel.c).
-MACHO_VERSION=27.2
+read -r MACHO_VERSION <"$ROOT/../Tools/rv/deployment-version"
 MACHO_TARGET=x86_64-apple-macosx$MACHO_VERSION
 TK_KERNEL_BASE=0xffffff8000000000
 TK_IMAGE_BASE=0xffffff8000200000

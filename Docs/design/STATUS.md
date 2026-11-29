@@ -289,7 +289,7 @@ has since changed, the entry says so and points at the evidence.
   build stops at `E-NOT-BUILT S02` until stage 1 has Apple `ld64`. The patched copy is
   keyed on the `VENDORS` tree id, so an uncommitted edit under `Kernel/xnu` does not
   reach it. The deployment version is the one line of `Tools/rv/deployment-version`,
-  which rv and `Tools/ci/gates.sh` read; `Tests/boot/smoke-macho.sh`,
+  which rv, `Tools/ci/gates.sh` and `Boot/build.sh` (for the Mach-O test kernel) read;
   `Tools/mig/tests/arch.sh` and `Tools/mig/patches/03-mig-sh-linux-port.patch` (line
   39) still hold their own `27.2`; they switch to the file once it is on darwin-clean. The gate builds the whole tree for both arches and requires
   exit 3 with exactly one error, `E-NOT-BUILT S05` for xnu, after every other output
