@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-1.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: mig.sh judged the preprocessor-to-migcom pipeline by migcom's status
 #      alone, so a preprocessor error (a missing include, an #error) still
 #      exited 0 whenever migcom accepted the output clang managed to write.

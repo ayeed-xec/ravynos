@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: clang -Wall reports six warnings in migcom: blanks after the line
 #      continuation in server.c's __KernelServer_unreachable(), a subindex
 #      that WriteInitKPD_port never prints, a counter CheckRPCCall never
