@@ -414,7 +414,7 @@ fn build(
     if names == ["sdk"] && !manifests.contains_key("sdk") {
         return not_built(
             "S03",
-            "the SDK assembler (Tools/rv/src/sdk.rs; its .tbd stubs need llvm-readtapi from stage 1, GAP-61)",
+            "the SDK assembler (Tools/rv/src/sdk.rs; S03, GAP-29)",
         );
     }
     if target == "riscv64-ravynos" {
