@@ -11,6 +11,7 @@
 //! `state = "incomplete"`.
 
 mod parsers;
+mod vendors;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -19,16 +20,15 @@ use std::process::ExitCode;
 
 const CONTRACT: u32 = 1;
 
-#[allow(dead_code)] // target, config and board select steps not planned yet
+/// The request, field for field as S01 lists it; rv writes every field.
+#[allow(dead_code)] // config and board select steps not planned yet
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
     version: u32,
     component: String,
     target: String,
-    #[serde(default)]
     config: String,
-    #[serde(default)]
     board: String,
     src: PathBuf,
     out: PathBuf,
@@ -53,7 +53,8 @@ struct Plan {
     install: Vec<serde_json::Value>,
 }
 
-fn plan(req: &Request) -> Result<Plan, String> {
+/// The plan for `req`, read from the file `request`.
+fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     if req.version != CONTRACT {
         return Err(format!(
             "E-HOOK-VERSION: request version {} is not contract version {CONTRACT}",
@@ -70,8 +71,17 @@ fn plan(req: &Request) -> Result<Plan, String> {
         .tools
         .get("byacc")
         .ok_or("E-HOOK-TOOL: the request names no byacc")?;
-    let generate = parsers::plan(&req.src, &req.out, byacc)?;
-    let inputs = generate.iter().flat_map(|g| g.inputs.clone()).collect();
+    let root = vendors::root(request, &req.target, &req.component)?;
+    let manifest = root.join(vendors::MANIFEST);
+    let source_root = vendors::source_root(&manifest, &req.component)?;
+    let vendors = root.join("VENDORS");
+    let vendor = vendors::entry(&vendors, &source_root)?;
+    let pruned = vendors::pruned(&req.src, &source_root, &vendor)?;
+    let generate = parsers::plan(&req.src, &req.out, byacc, &pruned)?;
+    let inputs = [vendors, manifest]
+        .into_iter()
+        .chain(generate.iter().flat_map(|g| g.inputs.clone()))
+        .collect();
     Ok(Plan {
         version: CONTRACT,
         inputs,
@@ -87,7 +97,7 @@ fn run(request: &Path) -> Result<PathBuf, String> {
         .map_err(|e| format!("cannot read {}: {e}", request.display()))?;
     let req: Request = serde_json::from_str(&text)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
-    let plan = plan(&req)?;
+    let plan = plan(&req, request)?;
     std::fs::create_dir_all(&req.out)
         .map_err(|e| format!("cannot create {}: {e}", req.out.display()))?;
     let path = req.out.join("plan.json");
@@ -115,5 +125,30 @@ fn main() -> ExitCode {
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hook answers only a contract-v1 request for xnu.
+    #[test]
+    fn another_version_or_component_is_refused() {
+        let request = |version, component: &str| Request {
+            version,
+            component: component.to_string(),
+            target: String::from("x86_64-ravynos"),
+            config: String::from("RELEASE"),
+            board: String::from("none"),
+            src: PathBuf::from("/r/Kernel/xnu"),
+            out: PathBuf::from("/r/build/x86_64-ravynos/xnu"),
+            tools: BTreeMap::new(),
+        };
+        let path = Path::new("/r/build/x86_64-ravynos/xnu/request.json");
+        let err = plan(&request(2, "xnu"), path).unwrap_err();
+        assert!(err.starts_with("E-HOOK-VERSION"), "{err}");
+        let err = plan(&request(CONTRACT, "libhello"), path).unwrap_err();
+        assert!(err.starts_with("E-HOOK-COMPONENT"), "{err}");
     }
 }

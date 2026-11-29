@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 //! Runs xnuhook on the vendored `Kernel/xnu`, then executes the plan's
-//! generate edges with a real byacc, the way rv will. byacc comes from
+//! generate edges with a real byacc, as rv's ninja edges do. byacc comes from
 //! `BYACC` or from PATH (the stage-1 build tools); without one the test fails
 //! rather than skipping.
 
@@ -26,26 +26,46 @@ fn byacc() -> PathBuf {
         .expect("byacc not found: build the stage-1 tools (rv bootstrap buildtools) and put their bin on PATH")
 }
 
-fn scratch(name: &str) -> PathBuf {
+/// A tree root as rv lays it out: `VENDORS` and the xnu manifest from the
+/// real tree, and the request and its `out` at `build/<target>/xnu`.
+/// `vendors` is the text of `VENDORS`.
+fn scratch(name: &str, vendors: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("xnuhook-it").join(name);
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(dir.join("Kernel")).unwrap();
+    std::fs::write(dir.join("VENDORS"), vendors).unwrap();
+    std::fs::copy(
+        root().join("Kernel/manifest.toml"),
+        dir.join("Kernel/manifest.toml"),
+    )
+    .unwrap();
     dir
 }
 
-fn request(dir: &Path, src: &Path, extra: &str) -> PathBuf {
-    let req = dir.join("request.json");
+fn vendors() -> String {
+    std::fs::read_to_string(root().join("VENDORS")).unwrap()
+}
+
+fn out_dir(dir: &Path) -> PathBuf {
+    dir.join("build/x86_64-ravynos/xnu")
+}
+
+fn request(dir: &Path, src: &Path, fields: &str) -> PathBuf {
+    std::fs::create_dir_all(out_dir(dir)).unwrap();
+    let req = out_dir(dir).join("request.json");
     let text = format!(
         r#"{{"version": 1, "component": "xnu", "target": "x86_64-ravynos",
-            "config": "RELEASE", "board": "none", "src": "{}", "out": "{}",
-            "tools": {{"byacc": "{}"}}{extra}}}"#,
+            {fields} "src": "{}", "out": "{}",
+            "tools": {{"byacc": "{}"}}}}"#,
         src.display(),
-        dir.join("out").display(),
+        out_dir(dir).display(),
         byacc().display()
     );
     std::fs::write(&req, text).unwrap();
     req
 }
+
+const FIELDS: &str = r#""config": "RELEASE", "board": "none","#;
 
 fn hook(req: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_xnuhook"))
@@ -57,8 +77,8 @@ fn hook(req: &Path) -> std::process::Output {
 
 #[test]
 fn plan_regenerates_both_parsers_with_byacc() {
-    let dir = scratch("regen");
-    let req = request(&dir, &root().join("Kernel/xnu"), "");
+    let dir = scratch("regen", &vendors());
+    let req = request(&dir, &root().join("Kernel/xnu"), FIELDS);
     let out = hook(&req);
     assert!(
         out.status.success(),
@@ -67,8 +87,15 @@ fn plan_regenerates_both_parsers_with_byacc() {
     );
 
     let plan: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(dir.join("out/plan.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(out_dir(&dir).join("plan.json")).unwrap()).unwrap();
     assert_eq!(plan["version"], 1);
+    // The pruned list comes from VENDORS, through the manifest's
+    // source_root, so a change to either must re-run the hook.
+    assert_eq!(plan["inputs"][0], dir.join("VENDORS").to_str().unwrap());
+    assert_eq!(
+        plan["inputs"][1],
+        dir.join("Kernel/manifest.toml").to_str().unwrap()
+    );
     let edges = plan["generate"].as_array().unwrap();
     assert_eq!(edges.len(), 2);
     for edge in edges {
@@ -91,7 +118,7 @@ fn plan_regenerates_both_parsers_with_byacc() {
         );
     }
 
-    let parsers = dir.join("out/parsers");
+    let parsers = out_dir(&dir).join("parsers");
     let classic = std::fs::read_to_string(parsers.join("OSUnserialize.cpp")).unwrap();
     let xml =
         std::fs::read_to_string(parsers.join("OSUnserializeXMLSharedImplementation.h")).unwrap();
@@ -110,21 +137,57 @@ fn plan_regenerates_both_parsers_with_byacc() {
 
 #[test]
 fn same_request_same_plan() {
-    let dir = scratch("determinism");
-    let req = request(&dir, &root().join("Kernel/xnu"), "");
+    let dir = scratch("determinism", &vendors());
+    let req = request(&dir, &root().join("Kernel/xnu"), FIELDS);
     assert!(hook(&req).status.success());
-    let first = std::fs::read(dir.join("out/plan.json")).unwrap();
+    let first = std::fs::read(out_dir(&dir).join("plan.json")).unwrap();
     assert!(hook(&req).status.success());
-    assert_eq!(first, std::fs::read(dir.join("out/plan.json")).unwrap());
+    assert_eq!(
+        first,
+        std::fs::read(out_dir(&dir).join("plan.json")).unwrap()
+    );
 }
 
+/// The request holds exactly the S01 fields: an extra key and a missing one
+/// are both refused.
 #[test]
-fn unknown_request_key_is_rejected() {
-    let dir = scratch("unknown-key");
-    let req = request(&dir, &root().join("Kernel/xnu"), r#", "jobs": 8"#);
-    let out = hook(&req);
+fn a_request_outside_the_contract_is_rejected() {
+    for (case, fields) in [
+        (
+            "extra",
+            r#""config": "RELEASE", "board": "none", "jobs": 8,"#,
+        ),
+        ("missing", r#""config": "RELEASE","#),
+    ] {
+        let dir = scratch(&format!("request-{case}"), &vendors());
+        let out = hook(&request(&dir, &root().join("Kernel/xnu"), fields));
+        assert!(!out.status.success(), "{case}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("E-HOOK-REQUEST"), "{case}: {stderr}");
+    }
+}
+
+/// The hook refuses a source tree holding a file that VENDORS prunes for
+/// xnu, whatever VENDORS lists: here a file the real tree does hold. The
+/// entry is the one whose path holds the manifest's source_root, as rv
+/// picks it, whatever its name.
+#[test]
+fn a_file_vendors_prunes_is_refused_in_src() {
+    let text = vendors()
+        .replacen(
+            "prune    = [",
+            r#"prune    = ["libkern/c++/OSUnserializeXML.cpp", "#,
+            1,
+        )
+        .replacen(r#"name     = "xnu""#, r#"name     = "kernel""#, 1);
+    let dir = scratch("vendors-prune", &text);
+    let out = hook(&request(&dir, &root().join("Kernel/xnu"), FIELDS));
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("E-HOOK-REQUEST"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("E-PRUNED") && stderr.contains("OSUnserializeXML.cpp is"),
+        "{stderr}"
+    );
 }
 
 #[test]
