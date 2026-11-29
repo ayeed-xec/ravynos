@@ -11,6 +11,7 @@ CFLAGS=(-O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld)
 clang "${CFLAGS[@]}" -o "$WORK/rvpatch" "$ROOT/Tools/mig/rvpatch.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/mkfat" "$ROOT/Boot/mkfat/mkfat.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c" || exit 1
+clang "${CFLAGS[@]}" -o "$WORK/mkkernel" "$ROOT/Boot/mkkernel/mkkernel.c" || exit 1
 
 passed=0
 failed=0
@@ -164,6 +165,64 @@ test_elf2pe() {
 	cp "$d/k-x86_64.elf" "$d/badmach.elf"
 	printf '\x03\x00' | dd of="$d/badmach.elf" bs=1 seek=18 conv=notrunc 2>/dev/null
 	expect_fail "elf2pe rejects unknown machine" "$WORK/elf2pe" "$d/badmach.elf" "$d/x.efi"
+}
+
+# put32 <file> <offset> <value>: overwrite a little-endian 32-bit word.
+put32() {
+	local v=$3
+	printf '%b' "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x' $((v & 255)) $((v >> 8 & 255)) $((v >> 16 & 255)) $((v >> 24 & 255)))" |
+		dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+
+test_mkkernel() {
+	local d=$WORK/t-mkkernel base=0xffffff8000200000
+	local -a ld=(ld64.lld -arch x86_64 -e _start -headerpad 0x400 -platform_version macos 27.2 27.2)
+	mkdir -p "$d"
+	printf '\t.text\n\t.globl _start\n_start:\n\thlt\n\t.data\nv:\t.quad 0\n' >"$d/k.S"
+	# Comparing with an external function's address reads it from a GOT slot,
+	# which the linker fills with the link address.
+	printf 'extern void h(void);\n__attribute__((noinline)) int k(void (*p)(void)) { return p == h; }\nint start(void) { return k(0); }\n' >"$d/got.c"
+	printf 'void h(void) {}\n' >"$d/h.c"
+	if ! {
+		clang --target=x86_64-apple-macosx27.2 -c -o "$d/k.o" "$d/k.S" &&
+			clang --target=x86_64-apple-macosx27.2 -O2 -c -o "$d/got.o" "$d/got.c" &&
+			clang --target=x86_64-apple-macosx27.2 -O2 -c -o "$d/h.o" "$d/h.c" &&
+			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/good" "$d/k.o" &&
+			"${ld[@]}" -pagezero_size 0 -pie -no_fixup_chains -o "$d/pie" "$d/k.o" &&
+			"${ld[@]}" -pagezero_size 0 -pie -fixup_chains -o "$d/chained" "$d/k.o" &&
+			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/got" "$d/got.o" "$d/h.o" &&
+			"${ld[@]}" -no_pie -no_fixup_chains -o "$d/pagezero" "$d/k.o"
+	}; then
+		bad "mkkernel: build the fixtures"
+		return
+	fi
+
+	expect_ok "mkkernel moves a static link" "$WORK/mkkernel" "$d/good" "$d/out" "$base"
+	llvm-objdump --macho --private-headers "$d/out" >"$d/headers"
+	if grep -q 'vmaddr 0xffffff8000200000' "$d/headers"; then ok; else bad "mkkernel: __TEXT not at the base"; fi
+	if grep -q 'cmd LC_UNIXTHREAD' "$d/headers" && grep -q 'rip  *0xffffff80002' "$d/headers"; then ok; else bad "mkkernel: no LC_UNIXTHREAD with a high rip"; fi
+	if grep -qE 'cmd (LC_MAIN|LC_LOAD_DYLINKER|LC_DYLD_INFO_ONLY)$' "$d/headers"; then bad "mkkernel: dyld commands left"; else ok; fi
+	if grep -q 'DYLDLINK' "$d/headers"; then bad "mkkernel: MH_DYLDLINK left set"; else ok; fi
+	if llvm-nm "$d/out" | grep -q '^ffffff8000200000 A __mh_execute_header$'; then ok; else bad "mkkernel: __mh_execute_header not moved"; fi
+
+	expect_fail "mkkernel refuses a PIE" "$WORK/mkkernel" "$d/pie" "$d/x" "$base"
+	# Chained fixups only come with a PIE; clear the flag to reach their check.
+	put32 "$d/chained" 24 $(($(le32 "$d/chained" 24) & ~0x200000))
+	expect_fail "mkkernel refuses chained fixups" "$WORK/mkkernel" "$d/chained" "$d/x" "$base"
+	expect_fail "mkkernel refuses a __got slot" "$WORK/mkkernel" "$d/got" "$d/x" "$base"
+	expect_fail "mkkernel refuses __PAGEZERO" "$WORK/mkkernel" "$d/pagezero" "$d/x" "$base"
+	head -c 64 "$d/good" >"$d/trunc"
+	expect_fail "mkkernel refuses truncated load commands" "$WORK/mkkernel" "$d/trunc" "$d/x" "$base"
+	cp "$d/good" "$d/shortsym"
+	local off=32 i cmd
+	for ((i = 0; i < $(le32 "$d/good" 16); i++)); do
+		cmd=$(le32 "$d/good" "$off")
+		[[ $cmd -eq 2 ]] && put32 "$d/shortsym" $((off + 4)) 16
+		off=$((off + $(le32 "$d/good" $((off + 4)))))
+	done
+	expect_fail "mkkernel refuses a short LC_SYMTAB" "$WORK/mkkernel" "$d/shortsym" "$d/x" "$base"
+	if grep -q 'short LC_SYMTAB' "$WORK/out"; then ok; else bad "mkkernel: a short LC_SYMTAB was not named: $(cat "$WORK/out")"; fi
+	expect_fail "mkkernel refuses an unaligned base" "$WORK/mkkernel" "$d/good" "$d/x" 0xffffff8000200010
 }
 
 test_hash_tools() {
@@ -462,6 +521,7 @@ test_expect_probe() {
 test_rvpatch
 test_mkfat
 test_elf2pe
+test_mkkernel
 test_hash_tools
 test_doc_paths
 test_stage1_key

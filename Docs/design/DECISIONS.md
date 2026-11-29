@@ -373,7 +373,9 @@ with `-no_pie`, and `Boot/mkkernel` moves every segment, section and symbol to
 `0xffffff8000200000` and replaces `LC_MAIN` with an `x86_THREAD_STATE64`
 `LC_UNIXTHREAD` whose `rip` is the old entry. Moving is sound only for code that holds no
 absolute address of its own: `Boot/build.sh` refuses the kernel's C objects if they carry
-an `X86_64_RELOC_UNSIGNED` relocation, and the 32-bit entry code uses its absolute
+an absolute (`X86_64_RELOC_UNSIGNED`), GOT or TLV relocation, `mkkernel` refuses a PIE,
+dyld fixups, linker-filled pointer sections such as `__got`, `__PAGEZERO` and debug
+stabs, and drops the dyld commands; the 32-bit entry code uses its absolute
 references as physical addresses (link offset plus the load address), which do not move.
 With the test kernel in the high half, the loader's x86_64 rule refuses a segment below
 `0xffffff8000000000` instead of loading it at its VA; `LC_MAIN` stays accepted for the

@@ -2,16 +2,19 @@
 // Copyright (c) 2026 The ravynOS Authors
 //
 // mkkernel: give an x86_64 test kernel linked by ld64.lld the shape of an XNU
-// kernel link (S04): every segment moved to a fixed image base in the high
-// half, and an LC_UNIXTHREAD entry in place of LC_MAIN. ld64.lld (18 and 21)
-// accepts -image_base and -static but implements neither, and Apple ld64 only
-// arrives with WP1.4a.
+// kernel link (S04, ADR-34): every segment moved to a fixed image base in the
+// high half, an LC_UNIXTHREAD entry in place of LC_MAIN, and none of the
+// dynamic-linker commands ld64.lld adds to every executable. ld64.lld accepts
+// -image_base and -static but implements neither, and Apple ld64 only arrives
+// with WP1.4a.
 //
 // Moving segments is sound only for code that holds no absolute address of
-// its own: Boot/build.sh refuses C objects with an absolute relocation, and
-// the 32-bit entry code uses its absolute references as physical addresses,
-// which do not move. A linked image no longer records either, so mkkernel
-// cannot check this itself.
+// its own. A non-PIE link records no relocations, so mkkernel cannot see such
+// an address in code: Boot/build.sh refuses C objects with an absolute or GOT
+// relocation, and the 32-bit entry code uses its absolute references as
+// physical addresses, which do not move. What a linked image does show is
+// refused here: a PIE, dyld fixups, sections of pointers the linker filled in
+// (__got and the like), __PAGEZERO and debug stabs.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,22 +23,41 @@
 #define MH_MAGIC_64 0xfeedfacfu
 #define CPU_TYPE_X86_64 0x01000007u
 #define MH_EXECUTE 2u
+#define MH_DYLDLINK 0x4u
+#define MH_PIE 0x200000u
 #define MACH_HEADER_SIZE 32u
 
 #define LC_SEGMENT_64 0x19u
 #define LC_SYMTAB 0x2u
 #define LC_UNIXTHREAD 0x5u
+#define LC_LOAD_DYLINKER 0xeu
 #define LC_DYLD_INFO 0x22u
 #define LC_DYLD_INFO_ONLY 0x80000022u
 #define LC_DYLD_CHAINED_FIXUPS 0x80000034u
+#define LC_DYLD_EXPORTS_TRIE 0x80000033u
 #define LC_MAIN 0x80000028u
 
 #define SEGMENT_CMD_SIZE 72u
 #define SECTION_SIZE 80u
+#define SYMTAB_CMD_SIZE 24u
+#define DYLD_INFO_CMD_SIZE 48u
+#define MAIN_CMD_SIZE 24u
 #define NLIST_SIZE 16u
 #define N_STAB 0xe0u
 #define N_TYPE 0x0eu
+#define N_ABS 0x02u
 #define N_SECT 0x0eu
+
+// Section types whose contents are addresses the linker or dyld fills in.
+#define SECTION_TYPE 0xffu
+#define S_NON_LAZY_SYMBOL_POINTERS 0x6u
+#define S_LAZY_SYMBOL_POINTERS 0x7u
+#define S_SYMBOL_STUBS 0x8u
+#define S_MOD_INIT_FUNC_POINTERS 0x9u
+#define S_MOD_TERM_FUNC_POINTERS 0xau
+#define S_INTERPOSING 0xdu
+#define S_THREAD_LOCAL_VARIABLE_POINTERS 0x14u
+#define S_THREAD_LOCAL_INIT_FUNCTION_POINTERS 0x15u
 
 #define X86_THREAD_STATE64 4u
 #define X86_THREAD_STATE64_COUNT 42u
@@ -96,6 +118,41 @@ static void read_input(void)
     fclose(f);
 }
 
+static void check_sections(const uint8_t *seg, uint32_t nsects)
+{
+    for (uint32_t s = 0; s < nsects; s++) {
+        uint32_t type = rd32(seg + SEGMENT_CMD_SIZE + s * SECTION_SIZE + 64) & SECTION_TYPE;
+        switch (type) {
+        case S_NON_LAZY_SYMBOL_POINTERS:
+        case S_LAZY_SYMBOL_POINTERS:
+        case S_SYMBOL_STUBS:
+        case S_MOD_INIT_FUNC_POINTERS:
+        case S_MOD_TERM_FUNC_POINTERS:
+        case S_INTERPOSING:
+        case S_THREAD_LOCAL_VARIABLE_POINTERS:
+        case S_THREAD_LOCAL_INIT_FUNCTION_POINTERS:
+            die("a section holds linker-filled pointers (__got or the like) that would keep "
+                "the link address");
+        default:
+            break;
+        }
+    }
+}
+
+static int names_header(const uint8_t *strtab, uint32_t strsize, uint32_t strx)
+{
+    static const char header[] = "__mh_execute_header";
+    return strsize - strx >= sizeof(header) && memcmp(strtab + strx, header, sizeof(header)) == 0;
+}
+
+// The commands a static kernel has no use for: the entry is replaced, and
+// nothing loads the image through dyld.
+static int dropped(uint32_t cmd)
+{
+    return cmd == LC_MAIN || cmd == LC_LOAD_DYLINKER || cmd == LC_DYLD_INFO ||
+           cmd == LC_DYLD_INFO_ONLY || cmd == LC_DYLD_EXPORTS_TRIE;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4) {
@@ -113,36 +170,45 @@ int main(int argc, char **argv)
         die("not a 64-bit Mach-O file");
     if (rd32(img + 4) != CPU_TYPE_X86_64 || rd32(img + 12) != MH_EXECUTE)
         die("not an x86_64 MH_EXECUTE image");
+    if (rd32(img + 24) & MH_PIE)
+        die("a position-independent image is rebased by dyld, not moved; link with -no_pie");
     uint32_t ncmds = rd32(img + 16);
     uint32_t sizeofcmds = rd32(img + 20);
     if (!range_ok(MACH_HEADER_SIZE, sizeofcmds))
         die("load commands run past the end");
+    const uint64_t cmds_end = MACH_HEADER_SIZE + (uint64_t)sizeofcmds;
 
     uint64_t text_vmaddr = 0;
     int have_text = 0;
     uint64_t first_section_off = UINT64_MAX;
-    uint64_t main_off = 0;
-    uint32_t main_size = 0;
+    uint64_t entryoff = 0;
+    int have_main = 0;
     uint64_t symtab_off = 0;
     uint64_t off = MACH_HEADER_SIZE;
     for (uint32_t i = 0; i < ncmds; i++) {
-        if (off + 8 > MACH_HEADER_SIZE + (uint64_t)sizeofcmds)
+        if (off + 8 > cmds_end)
             die("load command past sizeofcmds");
-        uint32_t cmd = rd32(img + off);
-        uint32_t cmdsize = rd32(img + off + 4);
-        if (cmdsize < 8 || off + cmdsize > MACH_HEADER_SIZE + (uint64_t)sizeofcmds)
+        const uint8_t *lc = img + off;
+        uint32_t cmd = rd32(lc);
+        uint32_t cmdsize = rd32(lc + 4);
+        if (cmdsize < 8 || off + cmdsize > cmds_end)
             die("bad load command size");
         if (cmd == LC_SEGMENT_64) {
             if (cmdsize < SEGMENT_CMD_SIZE)
                 die("short LC_SEGMENT_64");
-            uint32_t nsects = rd32(img + off + 64);
+            uint32_t nsects = rd32(lc + 64);
             if ((uint64_t)nsects * SECTION_SIZE > cmdsize - SEGMENT_CMD_SIZE)
                 die("LC_SEGMENT_64 sections past the command");
-            if (memcmp(img + off + 8, "__TEXT\0", 7) == 0) {
-                text_vmaddr = rd64(img + off + 24);
+            if (memcmp(lc + 8, "__PAGEZERO\0", 11) == 0)
+                die("__PAGEZERO would move into the kernel's range; link with -pagezero_size 0");
+            check_sections(lc, nsects);
+            if (memcmp(lc + 8, "__TEXT\0", 7) == 0) {
+                if (rd64(lc + 40) != 0)
+                    die("__TEXT does not start at the header");
+                text_vmaddr = rd64(lc + 24);
                 have_text = 1;
                 for (uint32_t s = 0; s < nsects; s++) {
-                    const uint8_t *sect = img + off + SEGMENT_CMD_SIZE + s * SECTION_SIZE;
+                    const uint8_t *sect = lc + SEGMENT_CMD_SIZE + s * SECTION_SIZE;
                     uint32_t sect_off = rd32(sect + 48);
                     if (rd64(sect + 40) != 0 && sect_off != 0 && sect_off < first_section_off)
                         first_section_off = sect_off;
@@ -150,76 +216,105 @@ int main(int argc, char **argv)
             }
         }
         else if (cmd == LC_MAIN) {
-            main_off = off;
-            main_size = cmdsize;
+            if (cmdsize < MAIN_CMD_SIZE)
+                die("short LC_MAIN");
+            entryoff = rd64(lc + 8);
+            have_main = 1;
         }
         else if (cmd == LC_SYMTAB) {
+            if (cmdsize < SYMTAB_CMD_SIZE)
+                die("short LC_SYMTAB");
+            if (!range_ok(rd32(lc + 8), (uint64_t)rd32(lc + 12) * NLIST_SIZE) ||
+                !range_ok(rd32(lc + 16), rd32(lc + 20)))
+                die("symbol table outside the file");
             symtab_off = off;
         }
         else if (cmd == LC_DYLD_CHAINED_FIXUPS) {
             die("chained fixups cannot be moved; link with -no_fixup_chains");
         }
         else if (cmd == LC_DYLD_INFO || cmd == LC_DYLD_INFO_ONLY) {
-            if (rd32(img + off + 12) || rd32(img + off + 20) || rd32(img + off + 28) ||
-                rd32(img + off + 36))
-                die("the image needs dyld rebases or binds; link with -no_pie");
+            if (cmdsize < DYLD_INFO_CMD_SIZE)
+                die("short LC_DYLD_INFO");
+            if (rd32(lc + 12) || rd32(lc + 20) || rd32(lc + 28) || rd32(lc + 36))
+                die("the image needs dyld rebases or binds; a kernel has no dyld");
         }
         off += cmdsize;
     }
-    if (!have_text || !main_off || main_size < 24)
+    if (!have_text || !have_main)
         die("needs __TEXT and LC_MAIN");
     uint64_t delta = base - text_vmaddr;
-    uint64_t entry = base + rd64(img + main_off + 8);
+    uint64_t entry = base + entryoff;
 
-    // The command area grows by the difference between the two entry
-    // commands; it has to fit in the header padding before the first section.
-    uint32_t new_sizeofcmds = sizeofcmds - main_size + UNIXTHREAD_CMD_SIZE;
-    if (first_section_off == UINT64_MAX ||
-        MACH_HEADER_SIZE + (uint64_t)new_sizeofcmds > first_section_off)
-        die("no header room for LC_UNIXTHREAD; link with a larger -headerpad");
+    // Symbols are checked before anything is written. __mh_execute_header is
+    // the address of the header, which moves; ld64.lld emits it as N_ABS, like
+    // the assembler's .set constants, which do not.
+    uint8_t *symbols = 0;
+    uint32_t nsyms = 0;
+    const uint8_t *strtab = 0;
+    uint32_t strsize = 0;
+    if (symtab_off) {
+        symbols = img + rd32(img + symtab_off + 8);
+        nsyms = rd32(img + symtab_off + 12);
+        strtab = img + rd32(img + symtab_off + 16);
+        strsize = rd32(img + symtab_off + 20);
+        for (uint32_t i = 0; i < nsyms; i++) {
+            const uint8_t *sym = symbols + (uint64_t)i * NLIST_SIZE;
+            if (sym[4] & N_STAB)
+                die("debug stabs cannot be moved; link the test kernel without them");
+            if (rd32(sym) >= strsize)
+                die("symbol name outside the string table");
+        }
+    }
 
-    uint8_t *cmds = calloc(1, new_sizeofcmds);
+    uint8_t *cmds = calloc(1, sizeofcmds + UNIXTHREAD_CMD_SIZE);
     if (!cmds)
         die("out of memory");
-    uint64_t main_rel = main_off - MACH_HEADER_SIZE;
-    memcpy(cmds, img + MACH_HEADER_SIZE, main_rel);
-    memcpy(cmds + main_rel, img + main_off + main_size, sizeofcmds - main_rel - main_size);
-    uint8_t *thread = cmds + sizeofcmds - main_size;
+    uint32_t new_ncmds = 0;
+    uint32_t new_size = 0;
+    off = MACH_HEADER_SIZE;
+    for (uint32_t i = 0; i < ncmds; i++) {
+        const uint8_t *lc = img + off;
+        uint32_t cmdsize = rd32(lc + 4);
+        off += cmdsize;
+        if (dropped(rd32(lc)))
+            continue;
+        uint8_t *copy = cmds + new_size;
+        memcpy(copy, lc, cmdsize);
+        new_size += cmdsize;
+        new_ncmds++;
+        if (rd32(copy) != LC_SEGMENT_64)
+            continue;
+        wr64(copy + 24, rd64(copy + 24) + delta);
+        uint32_t nsects = rd32(copy + 64);
+        for (uint32_t s = 0; s < nsects; s++) {
+            uint8_t *sect = copy + SEGMENT_CMD_SIZE + s * SECTION_SIZE;
+            wr64(sect + 32, rd64(sect + 32) + delta);
+        }
+    }
+    uint8_t *thread = cmds + new_size;
     wr32(thread, LC_UNIXTHREAD);
     wr32(thread + 4, UNIXTHREAD_CMD_SIZE);
     wr32(thread + 8, X86_THREAD_STATE64);
     wr32(thread + 12, X86_THREAD_STATE64_COUNT);
     wr64(thread + 16 + X86_THREAD_STATE64_RIP * 8, entry);
-    memcpy(img + MACH_HEADER_SIZE, cmds, new_sizeofcmds);
+    new_size += UNIXTHREAD_CMD_SIZE;
+    new_ncmds++;
+
+    if (first_section_off == UINT64_MAX ||
+        MACH_HEADER_SIZE + (uint64_t)new_size > first_section_off)
+        die("no header room for LC_UNIXTHREAD; link with a larger -headerpad");
+    memset(img + MACH_HEADER_SIZE, 0, sizeofcmds);
+    memcpy(img + MACH_HEADER_SIZE, cmds, new_size);
     free(cmds);
-    wr32(img + 20, new_sizeofcmds);
-    if (symtab_off > main_off)
-        symtab_off -= main_size;
+    wr32(img + 16, new_ncmds);
+    wr32(img + 20, new_size);
+    wr32(img + 24, rd32(img + 24) & ~MH_DYLDLINK);
 
-    off = MACH_HEADER_SIZE;
-    for (uint32_t i = 0; i < ncmds; i++) {
-        uint8_t *lc = img + off;
-        if (rd32(lc) == LC_SEGMENT_64) {
-            wr64(lc + 24, rd64(lc + 24) + delta);
-            uint32_t nsects = rd32(lc + 64);
-            for (uint32_t s = 0; s < nsects; s++) {
-                uint8_t *sect = lc + SEGMENT_CMD_SIZE + s * SECTION_SIZE;
-                wr64(sect + 32, rd64(sect + 32) + delta);
-            }
-        }
-        off += rd32(lc + 4);
-    }
-
-    if (symtab_off) {
-        uint32_t symoff = rd32(img + symtab_off + 8);
-        uint32_t nsyms = rd32(img + symtab_off + 12);
-        if (!range_ok(symoff, (uint64_t)nsyms * NLIST_SIZE))
-            die("symbol table outside the file");
-        for (uint32_t i = 0; i < nsyms; i++) {
-            uint8_t *sym = img + symoff + (uint64_t)i * NLIST_SIZE;
-            if ((sym[4] & N_STAB) == 0 && (sym[4] & N_TYPE) == N_SECT)
-                wr64(sym + 8, rd64(sym + 8) + delta);
-        }
+    for (uint32_t i = 0; i < nsyms; i++) {
+        uint8_t *sym = symbols + (uint64_t)i * NLIST_SIZE;
+        uint32_t type = sym[4] & N_TYPE;
+        if (type == N_SECT || (type == N_ABS && names_header(strtab, strsize, rd32(sym))))
+            wr64(sym + 8, rd64(sym + 8) + delta);
     }
 
     FILE *out = fopen(argv[2], "wb");

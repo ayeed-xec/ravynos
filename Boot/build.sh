@@ -117,18 +117,28 @@ M64_CFLAGS=(--target="$MACHO_TARGET"
 clang "${M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-macho-kernel.o"
 clang "${M64_CFLAGS[@]}" -c "$ROOT/loader/util.c" -o "$BUILD/tk-macho-util.o"
 # Moving the image is sound only if the C code reaches every address
-# relative to %rip; an absolute relocation would keep the link address.
-if llvm-objdump -r "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o" | grep -w X86_64_RELOC_UNSIGNED; then
-	echo "build.sh: the Mach-O test kernel's C code holds absolute relocations (above)" >&2
+# relative to %rip: an absolute relocation, or a GOT or TLV slot the linker
+# fills in, would keep the link address.
+if llvm-objdump -r "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o" |
+	grep -wE 'X86_64_RELOC_(UNSIGNED|GOT|GOT_LOAD|TLV)'; then
+	echo "build.sh: the Mach-O test kernel's C code holds absolute or GOT relocations (above)" >&2
 	exit 1
 fi
 clang --target="$MACHO_TARGET" -DRV_IMAGE_PA="$TK_IMAGE_PA" \
 	-c "$ROOT/testkernel/start-macho.S" -o "$BUILD/tk-macho-start.o"
-ld64.lld -arch x86_64 -e _start -pagezero_size 0 -no_pie -headerpad 0x400 \
-	-platform_version macos "$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
-	-o "$BUILD/testkernel-macho.linked" \
-	"$BUILD/tk-macho-start.o" "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o"
-"$BUILD/mkkernel" "$BUILD/testkernel-macho.linked" "$BUILD/testkernel-macho" "$TK_IMAGE_BASE"
+
+macho_needs_link=0
+[[ ! -f "$BUILD/testkernel-macho" ]] && macho_needs_link=1
+for input in "$BUILD"/tk-macho-*.o "$BUILD/mkkernel"; do
+	[[ "$input" -nt "$BUILD/testkernel-macho" ]] && macho_needs_link=1
+done
+if [[ "$macho_needs_link" == 1 ]]; then
+	ld64.lld -arch x86_64 -e _start -pagezero_size 0 -no_pie -headerpad 0x400 \
+		-platform_version macos "$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
+		-o "$BUILD/testkernel-macho.linked" \
+		"$BUILD/tk-macho-start.o" "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o"
+	"$BUILD/mkkernel" "$BUILD/testkernel-macho.linked" "$BUILD/testkernel-macho" "$TK_IMAGE_BASE"
+fi
 
 A64_UEFI_TARGET=aarch64-pc-windows-gnu
 A64_UEFI_CFLAGS=(
