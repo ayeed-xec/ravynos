@@ -67,7 +67,7 @@ fn walk(dir: &Path, root: &Path, vendored: &[String], failures: &mut Vec<String>
         }
         if path.is_dir() {
             walk(&path, root, vendored, failures);
-        } else if is_source(&name) && !is_generated(&rel) {
+        } else if is_source(&name) && !is_fixture(&rel) {
             let Ok(text) = std::fs::read_to_string(&path) else {
                 failures.push(format!("{rel}: unreadable as UTF-8"));
                 continue;
@@ -83,18 +83,18 @@ fn is_vendored(rel: &str, vendored: &[String]) -> bool {
         .any(|v| rel == v || rel.starts_with(&format!("{v}/")))
 }
 
-/// Trees that are inputs to a tool's own tests: Apple-derived fixture headers the
-/// mig harness compiles. They are never linked into a product, so their licence comes
-/// from upstream, not from an SPDX line we would be inventing (GAP-11 tracks moving
-/// them under `upstream/`).
-const FIXTURES: &[&str] = &["Tools/mig/tests"];
+/// The golden stubs mig writes for `trivial.defs`: they are compared byte for byte
+/// with mig's output, which carries no SPDX line, so they cannot carry one either.
+const FIXTURES: &[&str] = &["Tools/mig/tests/golden"];
 
 /// Working copies and install prefixes the tool builds create; they are derived from
 /// the vendored tree and never shipped.
 const BUILD_OUTPUTS: &[&str] = &["Tools/mig/work", "Tools/mig/bin", "Tools/mig/libexec"];
 
-fn is_generated(rel: &str) -> bool {
-    rel.split('/').any(|c| c == "generated") || FIXTURES.iter().any(|f| rel.starts_with(f))
+fn is_fixture(rel: &str) -> bool {
+    FIXTURES
+        .iter()
+        .any(|f| rel == *f || rel.starts_with(&format!("{f}/")))
 }
 
 fn is_source(name: &str) -> bool {
@@ -173,6 +173,13 @@ mod tests {
         }
         assert!(verdict("MIT OR Apache-2.0").is_ok());
         assert!(verdict("MIT AND GPL-2.0-only").is_err());
+    }
+
+    #[test]
+    fn only_the_golden_stubs_skip_the_spdx_check() {
+        assert!(is_fixture("Tools/mig/tests/golden/trivialUser.c"));
+        assert!(!is_fixture("Tools/mig/tests/goldenx/stub.c"));
+        assert!(!is_fixture("Tools/mig/testsuite/stub.c"));
     }
 
     #[test]

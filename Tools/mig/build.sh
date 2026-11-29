@@ -70,6 +70,12 @@ if [ -z "$TAG" ]; then
     echo "error: no 'Tag:' line in Tools/mig/_PROVENANCE" >&2
     exit 1
 fi
+DEPLOYMENT=""
+read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
+if ! [[ $DEPLOYMENT =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+    echo "error: Tools/rv/deployment-version holds '$DEPLOYMENT', not a version such as 27.2" >&2
+    exit 1
+fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$OUT/bin" "$OUT/libexec"
@@ -99,11 +105,20 @@ done <"$PATCHES/series"
     exit 1
 }
 
+# The installed mig carries the version, so it needs nothing from the tree.
+driver=$(<"$WORK/migcom.tproj/mig.sh")
+[[ $driver == *'-apple-macosx@RV_DEPLOYMENT@"'* ]] || {
+    echo "error: mig.sh builds its target triple without @RV_DEPLOYMENT@ (03-mig-sh-linux-port.patch)" >&2
+    exit 1
+}
+driver=${driver//'macosx@RV_DEPLOYMENT@'/macosx$DEPLOYMENT}
+
 cd "$WORK/migcom.tproj"
 "$BYACC" -d -b y parser.y
-cp "$SCRIPT_DIR/generated/lexxer.c" lexxer.c
+cp "$SCRIPT_DIR/scanner/lexxer.c" lexxer.c
 
-clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall "${EXTRA_CFLAGS[@]}" \
+# -Werror is safe because the image pins clang; a bump clears new warnings by patch.
+clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall -Werror "${EXTRA_CFLAGS[@]}" \
     -I"$SHIM" \
     -DMIG_VERSION="\"$TAG\"" \
     -o "$WORK/migcom" \
@@ -112,21 +127,20 @@ clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall "${EXTRA_CFLAGS[@]}" \
     statement.c string.c type.c user.c utils.c
 
 install -m 0755 "$WORK/migcom" "$OUT/libexec/migcom"
-install -m 0755 "$WORK/migcom.tproj/mig.sh" "$OUT/bin/mig"
+printf '%s\n' "$driver" >"$WORK/mig"
+install -m 0755 "$WORK/mig" "$OUT/bin/mig"
 echo "== installed: $OUT/bin/mig, $OUT/libexec/migcom"
 
 if [ "$SMOKE" -eq 1 ]; then
     mkdir -p "$WORK/smoke"
-    # mig.sh pipes the preprocessor into migcom without pipefail, so a
-    # preprocessor error still yields output; its diagnostics are the signal.
-    "$OUT/bin/mig" \
+    if ! "$OUT/bin/mig" \
         -I"$SHIM" \
         -I"$ROOT/Kernel/xnu/osfmk" \
         -header "$WORK/smoke/trivial.h" \
         -user "$WORK/smoke/trivialUser.c" \
         -server "$WORK/smoke/trivialServer.c" \
-        "$SCRIPT_DIR/tests/trivial.defs" 2>"$WORK/smoke/stderr"
-    if grep -qE '(^|: )(fatal )?error:' "$WORK/smoke/stderr"; then
+        "$SCRIPT_DIR/tests/trivial.defs" 2>"$WORK/smoke/stderr" ||
+        grep -qE '(^|: )(fatal )?error:' "$WORK/smoke/stderr"; then
         cat "$WORK/smoke/stderr" >&2
         echo "error: mig smoke: the preprocessor or migcom reported an error" >&2
         exit 1

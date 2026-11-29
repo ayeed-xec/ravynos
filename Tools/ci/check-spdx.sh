@@ -4,7 +4,8 @@
 #
 # Every file we own carries an SPDX licence identifier in its first two lines
 # (GAP-45, GAP-57). Vendored trees keep their upstream headers and are checked by
-# 'rv vendors check' instead, so they are out of scope here.
+# 'rv vendors check' instead, so they are out of scope here, as are mig's golden
+# stubs, which must equal mig's output byte for byte.
 set -uo pipefail
 
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -20,7 +21,7 @@ missing=0
 
 while IFS= read -r file; do
     case "$file" in
-        Kernel/xnu/*|Tools/mig/upstream/*|Tools/mig/tests/*|build/*) continue ;;
+        Kernel/xnu/*|Tools/mig/upstream/*|Tools/mig/tests/golden/*|build/*) continue ;;
         *.c|*.h|*.cpp|*.rs|*.sh|*.bash|*.toml|*.yml|*.yaml|VENDORS) ;;
         *) continue ;;
     esac

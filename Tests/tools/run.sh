@@ -238,8 +238,9 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools" "$t/Boot"
+	mkdir -p "$t/Tools/rv" "$t/Boot"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 
@@ -254,7 +255,8 @@ test_buildtools_key() {
 	llvm=$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$t/Tools/toolchain")
 
 	local input
-	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c VENDORS; do
+	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c \
+		Tools/rv/deployment-version VENDORS; do
 		if [ "$input" = VENDORS ]; then
 			rewrite "$t/VENDORS" '"t20260126"' '"t20251214"'
 		else
@@ -281,8 +283,9 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Boot" "$t/build/vendor"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 	# Reuse the checkout's fetched trees when it has them; fetch.sh checks the pin.
@@ -312,6 +315,31 @@ test_buildtools_verify() {
 
 	touch "$t/build/vendor/byacc/stray.h"
 	expect_fail "fetch refuses a pinned tree with an untracked file" bash "$t/Tools/toolchain/buildtools/fetch.sh" byacc
+}
+
+test_mig_deployment() {
+	# Tools/mig/build.sh writes Tools/rv/deployment-version into the mig it
+	# installs. A target line in patch 03 that names its own version, or a file
+	# that holds no version, stops it before anything compiles; byacc is `true`,
+	# so a clean tree goes on to fail later, at the compile.
+	local t="$WORK/mig-deploy" port03
+	mkdir -p "$t/Tools/rv"
+	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	port03=$t/Tools/mig/patches/03-mig-sh-linux-port.patch
+	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out-$1"; }
+
+	mig_build clean >"$WORK/out" 2>&1
+	if ! grep -q 'deployment' "$WORK/out"; then ok; else bad "mig build refused a clean deployment version: $(cat "$WORK/out")"; fi
+
+	rewrite "$port03" 'macosx@RV_DEPLOYMENT@"' 'macosx27.2"'
+	expect_fail "mig build takes a hard-coded target version" mig_build hardcoded
+	if grep -q 'without @RV_DEPLOYMENT@' "$WORK/out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$WORK/out")"; fi
+	cp "$ROOT/Tools/mig/patches/03-mig-sh-linux-port.patch" "$port03"
+
+	printf '27.2&x\n' >"$t/Tools/rv/deployment-version"
+	expect_fail "mig build takes a deployment version that is not one" mig_build bad-version
+	if grep -q 'not a version' "$WORK/out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$WORK/out")"; fi
 }
 
 test_fetch_pin() {
@@ -433,6 +461,7 @@ test_doc_paths
 test_stage1_key
 test_buildtools_key
 test_buildtools_verify
+test_mig_deployment
 test_fetch_pin
 test_llvm_pin_agrees
 test_commit_subjects
