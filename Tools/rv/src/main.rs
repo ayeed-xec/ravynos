@@ -40,14 +40,14 @@ fn help() -> ! {
         "rv — the ravynOS build tool\n\
          \n\
          usage: rv [--root <tree>] <command>\n\
-         usage: rv build [-t <target>] [<component>|<layer>...]\n\
+         usage: rv build [-t <target>] [--config RELEASE|DEVELOPMENT] [--ninja-only] [<component>|<layer>|sdk...]\n\
          usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]\n\
          usage: rv graph [--reverse] [--forbid] [<component>...]\n\
          usage: rv shell [-t <target>] [--print] [<component>]\n\
          usage: rv sdk [-t <target>]\n\
          usage: rv test [<name>...]\n\
          usage: rv image [-t <target>] <name>\n\
-         usage: rv vendors check\n\
+         usage: rv vendors check | import <name> --tag <tag>\n\
          usage: rv audit [license|size] [-t <target>]"
     );
     exit(0);
@@ -56,14 +56,14 @@ fn help() -> ! {
 fn usage() -> ! {
     eprintln!(
         "usage: rv [--root <tree>] <command>\n\
-         usage: rv build [-t <target>] [<component>|<layer>...]\n\
+         usage: rv build [-t <target>] [--config RELEASE|DEVELOPMENT] [--ninja-only] [<component>|<layer>|sdk...]\n\
          usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]\n\
          usage: rv graph [--reverse] [--forbid]\n\
          usage: rv shell [<component>]\n\
          usage: rv sdk [-t <target>]\n\
          usage: rv test [<name>...]\n\
          usage: rv image [-t <target>] <name>\n\
-         usage: rv vendors check\n\
+         usage: rv vendors check | import <name> --tag <tag>\n\
          usage: rv audit [license|size] [-t <target>]"
     );
     exit(2);
@@ -105,6 +105,10 @@ fn main() {
     if cmd_arg == "vendors" {
         match args.first().map(String::as_str) {
             None | Some("check") => report(vendors::check(&tree)),
+            Some("import") => match &args[1..] {
+                [name, flag, tag] if flag == "--tag" => report(vendors::import(&tree, name, tag)),
+                _ => usage(),
+            },
             _ => usage(),
         }
         return;
@@ -401,6 +405,12 @@ fn build(
             "error: E-SCHEMA: unknown target '{target}' (S01 target table)"
         ));
     };
+    if names == ["sdk"] && !manifests.contains_key("sdk") {
+        return not_built(
+            "S03",
+            "the SDK assembler (Tools/rv/src/sdk.rs; its .tbd stubs need llvm-readtapi from stage 1, GAP-61)",
+        );
+    }
     if target == "riscv64-ravynos" {
         // ADR-03: riscv64 user space needs the LLVM patch that adds a Mach-O
         // riscv64 target; clang would otherwise emit ELF for an unknown OS.

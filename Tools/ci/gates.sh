@@ -92,6 +92,7 @@ not_built kernelcache
 not_built codesign
 not_built symbolicate
 not_built build -t riscv64-ravynos
+not_built build sdk
 
 step "vendored trees match their pins"
 "$RV" vendors check
@@ -113,6 +114,14 @@ for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
         exit 1
     }
 done
+
+step "the read-only S01 commands answer for the built tree"
+# grep reads to the end (no -q), so rv never writes into a closed pipe.
+"$RV" graph libhello | grep -x 'libhello (foundation)' >/dev/null
+"$RV" shell -t arm64-ravynos --print libhello | grep -- '--target=arm64-apple-macosx' >/dev/null
+"$RV" sdk -t x86_64-ravynos
+[ -f build/x86_64-ravynos/sysroot/usr/lib/libhello.dylib ]
+"$RV" audit size -t x86_64-ravynos | grep 'total (x86_64-ravynos)' >/dev/null
 
 step "license audit and negative fixtures"
 "$RV" audit license
