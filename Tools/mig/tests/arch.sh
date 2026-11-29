@@ -18,9 +18,11 @@ DEFS=$ROOT/Tools/mig/tests/trivial.defs
 	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
 	exit 1
 }
+# mig runs from the work directory below, so a relative path is made absolute.
+MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 
+# Left in place for inspection; nothing here deletes files (AGENTS.md).
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/shim"
 cat >"$WORK/shim/clang" <<'SHIM'
 #!/bin/sh
