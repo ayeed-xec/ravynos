@@ -218,7 +218,8 @@ test_crate_licence_gate() {
 	# still copyleft, WITH takes only a listed exception, and case folds in
 	# ASCII only (LC_ALL is set here to prove the gate does not inherit it).
 	for expr in 'MIT SSPL-1.0' 'MIT or SSPL-1.0' 'MIT OR' '(MIT' 'MIT WITH' \
-		'MIT OR GPLv2' 'MIT OR LicenseRef-GPL-2.0' 'MIT WITH SSPL-1.0' 'MİT'; do
+		'MIT OR GPLv2' 'MIT OR LicenseRef-GPL-2.0' 'MIT OR GNU-GPL-2.0' 'MIT OR GPL_2.0' \
+		'MIT WITH SSPL-1.0' 'MİT'; do
 		printf 'tail v1.0.0|%s\n' "$expr" >"$work/crates.txt"
 		if LC_ALL=C.UTF-8 CRATE_LICENSES_FILE="$work/crates.txt" \
 			"$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
@@ -238,6 +239,21 @@ test_crate_licence_gate() {
 		ok "crate licence gate refuses a policy line rv cannot read"
 	fi
 	cp "$work/policy.txt" "$d/Tools/ci/licence-policy.txt"
+
+	# A CRLF listing leaves `\r` on the licence, which separates tokens on both
+	# sides; and called directly, the rule judges every line of an expression.
+	printf 'crlf v1.0.0|MIT\r\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
+		ok "crate licence gate reads a CRLF listing"
+	else
+		bad "crate licence gate: refused 'MIT' with a carriage return"
+		cat "$work/out" >&2
+	fi
+	if (root=$d && . "$d/Tools/ci/licence-policy.sh" && licence_verdict x $'MIT\nGPL-2.0') 2>/dev/null; then
+		bad "licence rule: judged only the first line of 'MIT<newline>GPL-2.0'"
+	else
+		ok "licence rule judges every line of an expression"
+	fi
 
 	# No licence field on a registry crate is the hole ADR-24 closed: it used
 	# to be skipped, which let an unjudged dependency through.
@@ -387,6 +403,18 @@ test_vendored_licence_gate() {
 		>"$d/Vendored/thing/gen/lexer.c"
 	commit_all "$d"
 	vlic_clean "vendored licence gate ignores a pruned path"
+
+	# Comment markers are dropped from both ends until none is left, so an HTML
+	# header and a doubled closer read as the licence they name.
+	printf '<!-- SPDX-License-Identifier: BSD-2-Clause -->-->\n' >"$d/Vendored/thing/src/b.html"
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */*/\nint e(void);\n' >"$d/Vendored/thing/src/e.c"
+	commit_all "$d"
+	if "$gate" --write >"$work/out" 2>&1; then
+		ok "vendored licence gate reads headers behind comment closers"
+	else
+		bad "vendored licence gate: refused a BSD-2-Clause header behind closers"
+		cat "$work/out" >&2
+	fi
 }
 
 test_host_tool_gate

@@ -35,9 +35,9 @@ fn parse_policy(text: &'static str) -> Result<Policy, String> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let entry = line.split_once(' ').filter(|(_, id)| {
-            !id.is_empty() && !id.contains(|c: char| c.is_ascii_whitespace() || c == '#')
-        });
+        let entry = line
+            .split_once(' ')
+            .filter(|(_, id)| !id.is_empty() && !id.contains(|c: char| is_space(c) || c == '#'));
         let list = match entry {
             Some(("allow", id)) => (&mut policy.allow, id),
             Some(("exception", id)) => (&mut policy.exception, id),
@@ -195,14 +195,27 @@ fn header_expr(text: &str) -> Option<&str> {
     text.lines().take(HEADER_LINES).find_map(spdx_in_line)
 }
 
+/// The whitespace of bash's `[[:space:]]` under LC_ALL=C, which the shell
+/// readers use: `char::is_ascii_whitespace` leaves out the vertical tab.
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
+}
+
+/// The expression after the tag, with whitespace, `*` and `/` dropped from both
+/// ends and a closing `-->` removed until neither is left. The vendored gate
+/// reads a header with the same loop.
 fn spdx_in_line(line: &str) -> Option<&str> {
     let at = line
         .to_ascii_lowercase()
         .find(&SPDX_TAG.to_ascii_lowercase())?;
-    let value = line[at + SPDX_TAG.len()..].trim();
-    let value = value.trim_end_matches("*/").trim();
-    let value = value.trim_end_matches("-->").trim();
-    let value = value.trim_matches(|c: char| c.is_whitespace() || c == '*' || c == '/');
+    let mut value = &line[at + SPDX_TAG.len()..];
+    loop {
+        value = value.trim_matches(|c: char| is_space(c) || c == '*' || c == '/');
+        match value.strip_suffix("-->") {
+            Some(rest) => value = rest,
+            None => break,
+        }
+    }
     if value.is_empty() {
         None
     } else {
@@ -223,30 +236,28 @@ fn prohibited_text(text: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// A prohibited family id, whatever case, version or `+` it carries, with or
-/// without a LicenseRef- prefix: GPL, GPL-2.0-only, GPLv2, GPL2, LGPLv2.1+ and
-/// LicenseRef-GPL-2.0 are all GPL-family. The family must be followed by the
-/// end, `-`, `+`, `v` or a digit, so an id that only starts with its letters
-/// (GPLish) is another id.
+/// Whether the id names a prohibited family, matched as the shell gates'
+/// copyleft() matches it. Case is ignored. A family counts where it starts the
+/// id or follows a character that is not a letter, and is followed by the end, a
+/// character that is not a letter, or a `v` not followed by a letter:
+/// GPL-2.0-only, GPL_2.0, GPLv2, GPL2, LGPLv2.1+, GNU-GPL-2.0 and
+/// LicenseRef-GPL-2.0 are GPL-family; GPLish, GPLvanity and xGPL are not.
 pub(crate) fn prohibited(id: &str) -> bool {
-    let id = match id.get(..11) {
-        Some(head) if head.eq_ignore_ascii_case("LicenseRef-") => &id[11..],
-        _ => id,
-    };
-    policy()
-        .prohibit
-        .iter()
-        .any(|family| match id.get(..family.len()) {
-            Some(head) if head.eq_ignore_ascii_case(family) => {
-                match id.as_bytes().get(family.len()) {
-                    None => true,
-                    Some(&b) => {
-                        b == b'-' || b == b'+' || b == b'v' || b == b'V' || b.is_ascii_digit()
-                    }
-                }
-            }
-            _ => false,
+    let id = id.to_ascii_lowercase();
+    let bytes = id.as_bytes();
+    let letter = |b: Option<&u8>| b.is_some_and(u8::is_ascii_lowercase);
+    policy().prohibit.iter().any(|family| {
+        let family = family.to_ascii_lowercase();
+        id.match_indices(family.as_str()).any(|(at, _)| {
+            let before = at.checked_sub(1).and_then(|i| bytes.get(i));
+            let rest = &bytes[at + family.len()..];
+            let ends = match rest.first() {
+                Some(b'v') => !letter(rest.get(1)),
+                first => !letter(first),
+            };
+            !letter(before) && ends
         })
+    })
 }
 
 pub(crate) fn allowed(id: &str) -> bool {
@@ -527,6 +538,16 @@ mod tests {
         );
         assert_eq!(spdx_in_line("# spdx-license-identifier: ISC"), Some("ISC"));
         assert_eq!(spdx_in_line("/* no licence */"), None);
+        // The same loop as the vendored gate: closers until none is left, and
+        // ASCII whitespace only.
+        assert_eq!(
+            spdx_in_line("<!-- SPDX-License-Identifier: MIT -->-->"),
+            Some("MIT")
+        );
+        assert_eq!(
+            spdx_in_line("// SPDX-License-Identifier: MIT\u{a0}"),
+            Some("MIT\u{a0}")
+        );
     }
 
     #[test]
@@ -597,6 +618,8 @@ mod tests {
         assert_eq!(verdict("MIT WITH SSPL-1.0"), Err(String::from("SSPL-1.0")));
         // Case folds in ASCII only, and only ASCII whitespace separates tokens.
         assert_eq!(verdict("M\u{130}T"), Err(String::from("M\u{130}T")));
+        assert_eq!(verdict("MIT\r"), Ok(()));
+        assert_eq!(verdict("MIT\nGPL-2.0"), Err(String::from("GPL-2.0")));
         assert_eq!(
             verdict("MIT\u{a0}OR\u{a0}ISC"),
             Err(String::from("MIT\u{a0}OR\u{a0}ISC"))
@@ -610,6 +633,7 @@ mod tests {
             "allow MIT\n  allow SSPL-1.0\nprohibit GPL\n",
             "allow MIT # pending ADR\nprohibit GPL\n",
             "allow MIT\r\nprohibit GPL\n",
+            "allow MIT\x0b\nprohibit GPL\n",
         ] {
             assert!(parse_policy(bad).is_err(), "read {bad:?}");
         }
@@ -629,7 +653,13 @@ mod tests {
         assert!(prohibited("GPLv2"));
         assert!(prohibited("GPL2"));
         assert!(prohibited("LGPLv2.1+"));
+        assert!(prohibited("GPL_2.0"));
+        assert!(prohibited("GNU-GPL-2.0"));
+        assert!(prohibited("DocumentRef-spdx:LicenseRef-LicenseRef-GPL-2.0"));
         // A family followed by other letters is another id.
+        assert!(!prohibited("GPLvanity"));
+        assert!(!prohibited("xGPL-2.0"));
+        assert!(prohibited("-GPL-2.0"));
         assert!(!prohibited("GPLish"));
         assert!(!prohibited("MIT"));
         assert!(!prohibited("BSD-2-Clause"));

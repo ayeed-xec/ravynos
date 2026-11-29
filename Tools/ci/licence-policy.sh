@@ -58,19 +58,27 @@ listed() {
 	return 1
 }
 
-# copyleft <id>: a prohibited family id, whatever case, version or `+` it
-# carries, with or without a LicenseRef- prefix: GPL, GPL-2.0-only, GPLv2, GPL2,
-# LGPLv2.1+ and LicenseRef-GPL-2.0 are all GPL-family. The family must be
-# followed by the end, `-`, `+`, `v` or a digit, so an id that only starts with
-# its letters (GPLish) is another id.
+# copyleft <id>: whether the id names a prohibited family, matched as
+# license.rs's prohibited() matches it. Case is ignored. A family counts where
+# it starts the id or follows a character that is not a letter, and is followed
+# by the end, a character that is not a letter, or a `v` not followed by a
+# letter: GPL-2.0-only, GPL_2.0, GPLv2, GPL2, LGPLv2.1+, GNU-GPL-2.0 and
+# LicenseRef-GPL-2.0 are GPL-family; GPLish, GPLvanity and xGPL are not.
 copyleft() {
 	local id=${1,,}
-	local family
-	id=${id#licenseref-}
+	local family rest head after
 	for family in ${licence_policy_prohibit,,}; do
-		case $id in
-		"$family" | "$family"[-+v0-9]*) return 0 ;;
-		esac
+		rest=$id
+		while [[ $rest == *"$family"* ]]; do
+			head=${rest%%"$family"*}
+			after=${rest#*"$family"}
+			if [ -z "$head" ] || [[ $head == *[!a-z] ]]; then
+				case $after in
+				'' | [!a-z]* | v | v[!a-z]*) return 0 ;;
+				esac
+			fi
+			rest=$after
+		done
 	done
 	return 1
 }
@@ -166,6 +174,9 @@ licence_or() {
 licence_verdict() {
 	local who=$1 expr=$2 tok
 	# Legacy `MIT/Apache-2.0` is an OR, and parentheses get their own tokens.
+	# A newline separates tokens as it does in license.rs; `read` would stop
+	# at it and judge the first line alone.
+	expr=${expr//$'\n'/ }
 	expr=${expr//\// OR }
 	expr=${expr//\(/ ( }
 	expr=${expr//\)/ ) }

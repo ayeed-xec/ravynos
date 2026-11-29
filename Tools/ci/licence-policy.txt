@@ -17,10 +17,9 @@
 #                     Adding an id needs an ADR.
 #   exception <id>    an accepted WITH exception, matched the same way.
 #   prohibit <name>   a copyleft family, refused anywhere in an expression,
-#                     inside OR as well (ADR-33). It matches the family, with or
-#                     without LicenseRef-, followed by the end, `-`, `+`, `v` or
-#                     a digit: GPL, GPL-2.0-only, GPLv2, GPL2, LGPLv2.1+ and
-#                     LicenseRef-GPL-2.0. GPLish is another id.
+#                     inside OR as well. It is matched as ADR-33 says: GPL,
+#                     GPL-2.0-only, GPL_2.0, GPLv2, GPL2, LGPLv2.1+, GNU-GPL-2.0
+#                     and LicenseRef-GPL-2.0 are GPL-family; GPLish is another id.
 #
 # Section 2.1 refuses MPL, LGPL, GPL, AGPL and CC BY-SA. It accepts CDDL for
 # XNU's DTrace files only (ADR-22); no tree here carries them, so CDDL is not

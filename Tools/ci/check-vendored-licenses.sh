@@ -302,20 +302,23 @@ for i in "${!tree_names[@]}"; do
 		*) die "$name: $f resolves outside the repository" ;;
 		esac
 		# The whole rest of the line is the expression, read as spdx_in_line in
-		# license.rs reads it: the tag in any case, then the comment closers
+		# license.rs reads it: the tag in any case, then the comment markers
 		# stripped. A narrower reader judged `MIT, GPL-2.0-only` as `MIT`.
 		hits=$(grep -io -- 'SPDX-License-Identifier:.*' "$f") ||
 			die "$name: cannot read an SPDX header from $f"
 		declare -A got=()
 		while IFS= read -r hit; do
+			# Drop whitespace, `*` and `/` from both ends and a closing `-->`,
+			# until neither is left: the loop in spdx_in_line.
 			id=${hit:${#spdx_tag}}
-			id=${id#"${id%%[![:space:]]*}"}
-			id=${id%"${id##*[![:space:]]}"}
-			id=${id%'*/'}
-			id=${id%"${id##*[![:space:]]}"}
-			id=${id%'-->'}
-			id=${id#"${id%%[!*/[:space:]]*}"}
-			id=${id%"${id##*[!*/[:space:]]}"}
+			while :; do
+				id=${id#"${id%%[!*/[:space:]]*}"}
+				id=${id%"${id##*[!*/[:space:]]}"}
+				case $id in
+				*'-->') id=${id%'-->'} ;;
+				*) break ;;
+				esac
+			done
 			[ -n "$id" ] || die "$name: empty SPDX id in $f"
 			got[$id]=1
 		done <<<"$hits"
