@@ -55,7 +55,7 @@ What exists, and whether it is a real implementation:
   and a Mach-O test kernel on x86_64; the XNU hand-off is not there (BUG-02 to BUG-06).
 - `Boot/mkfat/`, `Boot/elf2pe/`, `Tools/mig/rvpatch.c` — real, with unit tests, built as
   stage-1 tools.
-- `Tools/mig/` — Apple's migcom, pristine, with three patches, built with the stage-1
+- `Tools/mig/` — Apple's migcom, pristine, with five patches, built with the stage-1
   byacc.
 - `Tools/ci/` — the gates, the Mach-O assertion and the pinned gate image
   (`Containerfile`); coverage gaps in GAP-10 and GAP-40.

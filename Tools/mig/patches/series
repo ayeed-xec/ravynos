@@ -7,3 +7,4 @@
 02-strdefs-h-bool-keyword.patch
 03-mig-sh-linux-port.patch
 04-mig-sh-depfile-without-sed.patch
+05-migcom-clang-warnings.patch
