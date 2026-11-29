@@ -4,6 +4,8 @@
 # Every gate runs inside the image built from Tools/ci/Containerfile
 # (SYSTEM-DESIGN.md 2.2, 5.6): its base, packages and Rust are pinned, and it
 # holds no bison, flex or m4. Nothing here installs from the runner's apt.
+# The gates use the stage0 target, whose clang-18 compiles rv, the loader and
+# the test kernels, until they take clang from the cached stage-1 component.
 name: ci
 
 on:
@@ -22,7 +24,7 @@ jobs:
           fetch-depth: 0
 
       - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile -t ravynos-gates Tools/ci
+        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-gates Tools/ci
 
       # Every commit the push brings is checked, not only the last one. A new
       # branch has no "before"; its commits are the ones darwin-clean lacks.
@@ -58,7 +60,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile -t ravynos-gates Tools/ci
+        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-gates Tools/ci
 
       - name: x86_64, Mach-O, arm64 and riscv64 smokes
         run: |

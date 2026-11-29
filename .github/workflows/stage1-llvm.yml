@@ -9,10 +9,11 @@
 # takes hours. Tools/rv/src/bootstrap.rs is an input because it drives the LLVM
 # build, so an edit there also costs a full build and verify.
 #
-# Both jobs build Tools/ci/Containerfile and run rv inside it, like ci.yml
-# (GAP-40). cmake, ninja and clang are then the image's pins: the cache key
-# hashes their versions, so a runner image change cannot move the key or hand
-# back binaries built by a different compiler.
+# Both jobs build the stage0 target of Tools/ci/Containerfile and run rv inside
+# it (GAP-40): the gate image plus the stage-0 clang, lld and cmake. Those are
+# then the image's pins: the cache key hashes their versions, so a runner image
+# change cannot move the key or hand back binaries built by a different
+# compiler.
 #
 # Actions caches are branch-scoped: a branch reads its own entries and those
 # of the default branch (darwin). The weekly schedule also runs only on the
@@ -47,15 +48,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile -t ravynos-gates Tools/ci
+      - name: Build the stage-0 image
+        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
 
       - name: Cache key
         id: key
         run: |
           key=$(docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-gates bash Tools/toolchain/llvm/key.sh)
+            ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore the LLVM component
@@ -72,7 +73,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-gates cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap llvm
+            ravynos-stage0 cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap llvm
 
       - name: LLVM build log
         if: failure()
@@ -96,14 +97,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile -t ravynos-gates Tools/ci
+      - name: Build the stage-0 image
+        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
 
       - name: The key matches the bootstrap job
         run: |
           key=$(docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-gates bash Tools/toolchain/llvm/key.sh)
+            ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
           test "$key" = "${{ needs.bootstrap.outputs.key }}"
 
       - name: Restore the LLVM component
@@ -117,7 +118,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-gates cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap --verify llvm
+            ravynos-stage0 cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap --verify llvm
 
       - name: LLVM rebuild log
         if: failure()
