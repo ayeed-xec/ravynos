@@ -14,6 +14,9 @@ fi
 if [[ ! -x "$BUILD/elf2pe" || "$ROOT/elf2pe/elf2pe.c" -nt "$BUILD/elf2pe" ]]; then
 	clang "${HOST_CFLAGS[@]}" -o "$BUILD/elf2pe" "$ROOT/elf2pe/elf2pe.c"
 fi
+if [[ ! -x "$BUILD/mkkernel" || "$ROOT/mkkernel/mkkernel.c" -nt "$BUILD/mkkernel" ]]; then
+	clang "${HOST_CFLAGS[@]}" -o "$BUILD/mkkernel" "$ROOT/mkkernel/mkkernel.c"
+fi
 
 UEFI_TARGET=x86_64-pc-windows-gnu
 UEFI_CFLAGS=(
@@ -48,7 +51,6 @@ if [[ "$needs_link" == 1 ]]; then
 		-subsystem:efi_application \
 		-entry:efi_main \
 		-nodefaultlib \
-		-align:4096 \
 		-filealign:4096 \
 		"$BUILD"/loader-*.obj
 fi
@@ -85,6 +87,42 @@ if [[ "$kernel_needs_link" == 1 ]]; then
 		-o "$BUILD/testkernel.elf" "$BUILD/tk-start.o" "$BUILD/tk-kernel.o" "$BUILD/tk-util.o"
 fi
 
+# The x86_64 Mach-O test kernel is linked like XNU (S02, S04): high half at
+# 0xffffff8000200000, entered through LC_UNIXTHREAD. ld64.lld can do neither,
+# so it links at 0 and mkkernel moves the image (Boot/mkkernel/mkkernel.c).
+MACHO_VERSION=27.2
+MACHO_TARGET=x86_64-apple-macosx$MACHO_VERSION
+TK_KERNEL_BASE=0xffffff8000000000
+TK_IMAGE_BASE=0xffffff8000200000
+TK_IMAGE_PA=$(printf '0x%x' $((TK_IMAGE_BASE - TK_KERNEL_BASE)))
+M64_CFLAGS=(--target="$MACHO_TARGET"
+	-ffreestanding
+	-fno-builtin
+	-mgeneral-regs-only
+	-O2
+	-Wall
+	-Wextra
+	-I"$ROOT/include"
+	-I"$ROOT/loader"
+	-DRV_KERNEL_VBASE="${TK_KERNEL_BASE}ull"
+)
+
+clang "${M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-macho-kernel.o"
+clang "${M64_CFLAGS[@]}" -c "$ROOT/loader/util.c" -o "$BUILD/tk-macho-util.o"
+# Moving the image is sound only if the C code reaches every address
+# relative to %rip; an absolute relocation would keep the link address.
+if llvm-objdump -r "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o" | grep -w X86_64_RELOC_UNSIGNED; then
+	echo "build.sh: the Mach-O test kernel's C code holds absolute relocations (above)" >&2
+	exit 1
+fi
+clang --target="$MACHO_TARGET" -DRV_IMAGE_PA="$TK_IMAGE_PA" \
+	-c "$ROOT/testkernel/start-macho.S" -o "$BUILD/tk-macho-start.o"
+ld64.lld -arch x86_64 -e _start -pagezero_size 0 -no_pie -headerpad 0x400 \
+	-platform_version macos "$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
+	-o "$BUILD/testkernel-macho.linked" \
+	"$BUILD/tk-macho-start.o" "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o"
+"$BUILD/mkkernel" "$BUILD/testkernel-macho.linked" "$BUILD/testkernel-macho" "$TK_IMAGE_BASE"
+
 A64_UEFI_TARGET=aarch64-pc-windows-gnu
 A64_UEFI_CFLAGS=(
 	--target="$A64_UEFI_TARGET"
@@ -115,7 +153,6 @@ if [[ "$a64_needs_link" == 1 ]]; then
 		-subsystem:efi_application \
 		-entry:efi_main \
 		-nodefaultlib \
-		-align:4096 \
 		-filealign:4096 \
 		"$BUILD"/a64-loader-*.o
 fi
@@ -148,11 +185,6 @@ if [[ "$a64_kernel_needs_link" == 1 ]]; then
 	ld.lld -T "$ROOT/testkernel/kernel-arm64.ld" -nostdlib -static \
 		-o "$BUILD/testkernel-a64.elf" "$BUILD/a64-tk-start.o" "$BUILD/a64-tk-kernel.o" "$BUILD/a64-tk-util-arm64.o"
 fi
-
-printf 'mkfat=%s\nloader=%s\ntestkernel=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
-	"$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" \
-	"$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
-	"$BUILD/BOOTRISCV64.EFI" "$BUILD/testkernel-riscv64.elf"
 
 R64_TARGET=riscv64-efi
 R64_UEFI_CFLAGS=(
@@ -221,3 +253,8 @@ if [[ "$r64_kernel_needs_link" == 1 ]]; then
 	ld.lld -T "$ROOT/testkernel/kernel-riscv64.ld" -nostdlib -static \
 		-o "$BUILD/testkernel-riscv64.elf" "$BUILD/r64-tk-start.o" "$BUILD/r64-tk-kernel.o" "$BUILD/r64-tk-util-riscv64.o"
 fi
+
+printf 'mkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
+	"$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" "$BUILD/testkernel-macho" \
+	"$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
+	"$BUILD/BOOTRISCV64.EFI" "$BUILD/testkernel-riscv64.elf"

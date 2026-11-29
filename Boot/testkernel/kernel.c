@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 #include "boot_args.h"
+#include "efi.h"
 #include "util.h"
 #include <stdint.h>
 
@@ -13,6 +14,34 @@ static void rv_print(const char *s)
 {
     rv_serial_puts(s);
     rv_serial_puts("\n");
+}
+
+static const struct efi_memory_descriptor *rv_descriptor(const struct rv_boot_args *ba, uint32_t i)
+{
+    const uint8_t *base = (const uint8_t *)(uintptr_t)ba->MemoryMap;
+    return (const void *)(base + (uint64_t)i * ba->MemoryMapDescriptorSize);
+}
+
+// XNU allocates from kaddr + ksize on and trusts the map for the rest, so the
+// map must show the kernel's pages as the loader's, not as free memory.
+static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t end)
+{
+    uint32_t entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
+    while (start < end) {
+        uint32_t i = 0;
+        for (; i < entries; i++) {
+            const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
+            uint64_t d_end = d->physical_start + d->number_of_pages * EFI_PAGE_SIZE;
+            if ((d->type == EfiLoaderCode || d->type == EfiLoaderData) &&
+                d->physical_start <= start && start < d_end) {
+                start = d_end;
+                break;
+            }
+        }
+        if (i == entries)
+            return 0;
+    }
+    return 1;
 }
 
 __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boot_args *ba)
@@ -44,17 +73,10 @@ __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boo
     uint64_t conventional_pages = 0;
     if (ba->MemoryMapDescriptorSize && ba->MemoryMap) {
         entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
-        const uint8_t *base = (const uint8_t *)(uint64_t)ba->MemoryMap;
         for (uint32_t i = 0; i < entries; i++) {
-            const uint8_t *d = base + (uint64_t)i * ba->MemoryMapDescriptorSize;
-            uint32_t type = (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) |
-                            ((uint32_t)d[3] << 24);
-            uint64_t pages = (uint64_t)d[24] | ((uint64_t)d[25] << 8) | ((uint64_t)d[26] << 16) |
-                             ((uint64_t)d[27] << 24) | ((uint64_t)d[28] << 32) |
-                             ((uint64_t)d[29] << 40) | ((uint64_t)d[30] << 48) |
-                             ((uint64_t)d[31] << 56);
-            if (type == 7)
-                conventional_pages += pages;
+            const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
+            if (d->type == EfiConventionalMemory)
+                conventional_pages += d->number_of_pages;
         }
     }
     rv_serial_puts("RVMEM entries=");
@@ -112,6 +134,12 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("bootargs-mmap-empty", ba);
     if (ba->kaddr == 0 || ba->ksize == 0)
         rv_panic("bootargs-kaddr-empty", ba);
+    if (!rv_map_covers(ba, ba->kaddr, (uint64_t)ba->kaddr + ba->ksize))
+        rv_panic("bootargs-mmap-misses-kernel", ba);
+#if defined(RV_KERNEL_VBASE)
+    if ((uintptr_t)&kmain < RV_KERNEL_VBASE)
+        rv_panic("kernel-not-high-half", ba);
+#endif
     rv_print("RVTEST handoff-ok");
     probe_layer1(ba);
     rv_panic("fell-off-end", ba);
