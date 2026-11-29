@@ -91,26 +91,16 @@ pub fn entry(vendors: &Path, source_root: &str) -> Result<Vendor, String> {
         })
 }
 
-/// Where `vendor`'s pruned files would lie in the tree `src` belongs to.
-/// `src` is `source_root` in the vendored tree or in rv's copy of it, so
-/// the vendored tree's top is `src` less the part of `source_root` below
-/// `vendor.path`.
+/// Where `vendor`'s pruned files would lie in `src`, which is the vendored
+/// tree or rv's copy of it: the grammars' paths are relative to its top, so
+/// `source_root` must be the vendored path itself.
 pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<PathBuf>, String> {
-    let below = Path::new(source_root)
-        .strip_prefix(&vendor.path)
-        .unwrap_or(Path::new(""));
-    let top = src
-        .ancestors()
-        .nth(below.iter().count())
-        .filter(|_| src.ends_with(below))
-        .ok_or_else(|| {
-            format!(
-                "E-HOOK-REQUEST: src {} does not end in {}, the part of {source_root} below {}",
-                src.display(),
-                below.display(),
-                vendor.path
-            )
-        })?;
+    if source_root != vendor.path {
+        return Err(format!(
+            "E-HOOK-MANIFEST: source_root {source_root} is not the vendored path {}",
+            vendor.path
+        ));
+    }
     vendor
         .prune
         .iter()
@@ -122,7 +112,7 @@ pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<Path
                     vendor.path
                 ))
             } else {
-                Ok(top.join(p))
+                Ok(src.join(p))
             }
         })
         .collect()
@@ -158,30 +148,21 @@ mod tests {
         }
     }
 
-    /// A `source_root` below the vendored path still finds the pruned files
-    /// at the top of the vendored tree, in rv's copy as in the tree itself.
     #[test]
-    fn pruned_files_are_relative_to_the_vendored_path() {
+    fn a_source_root_below_the_vendored_path_is_refused() {
         let vendor = Vendor {
             path: String::from("Kernel/xnu"),
-            prune: vec![String::from("libkern/c++/OSUnserialize.cpp")],
+            prune: Vec::new(),
             fetch: false,
         };
-        for (src, top) in [
-            (
-                "/b/x86_64-ravynos/xnu/src/libkern",
-                "/b/x86_64-ravynos/xnu/src",
-            ),
-            ("/r/Kernel/xnu/libkern", "/r/Kernel/xnu"),
-        ] {
-            let files = pruned(Path::new(src), "Kernel/xnu/libkern", &vendor).unwrap();
-            assert_eq!(
-                files,
-                [Path::new(top).join("libkern/c++/OSUnserialize.cpp")]
-            );
-        }
-        let err = pruned(Path::new("/r/Kernel/xnu"), "Kernel/xnu/libkern", &vendor).unwrap_err();
-        assert!(err.starts_with("E-HOOK-REQUEST"), "{err}");
+        let err = pruned(
+            Path::new("/r/Kernel/xnu/libkern"),
+            "Kernel/xnu/libkern",
+            &vendor,
+        )
+        .err()
+        .unwrap();
+        assert!(err.starts_with("E-HOOK-MANIFEST"), "{err}");
     }
 
     /// rv builds from the entry this one names, so a VENDORS the hook cannot

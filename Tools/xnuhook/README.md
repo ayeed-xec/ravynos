@@ -24,7 +24,8 @@ patch brought it back. The request has no field for the tree root, but S01
 runs the hook on `build/<target>/<name>/request.json` under it; the hook
 requires that path and reads `Kernel/manifest.toml` and `VENDORS` from the
 root it gives. Like rv, it takes the `VENDORS` entry whose `path` holds the
-manifest's `source_root`, and its `prune` paths are relative to that `path`.
+manifest's `source_root`; the grammars are planned from the top of the
+vendored tree, so `source_root` must be that `path`.
 Both files are the first `inputs` of the plan, so a change to either re-runs
 the hook.
 
