@@ -183,12 +183,12 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     int rule = macho_phys(entry_vaddr, 1, &entry_paddr);
     if (rule != 0)
         return rule;
-    // The entry must be in a loaded segment, not in a gap the loader only
-    // zeroes.
+    // The entry must be in bytes the file provides, not in a gap between
+    // segments or a segment's zero-filled tail, which the loader only zeroes.
     int entry_loaded = 0;
     for (uint32_t i = 0; i < image->segment_count; i++) {
         const struct rv_segment *seg = &image->segments[i];
-        if (entry_paddr >= seg->paddr && entry_paddr - seg->paddr < seg->mem_size)
+        if (entry_paddr >= seg->paddr && entry_paddr - seg->paddr < seg->file_size)
             entry_loaded = 1;
     }
     if (!entry_loaded)
