@@ -229,6 +229,17 @@ test_crate_licence_gate() {
 		fi
 	done
 
+	# A family followed or preceded by letters is another id, so these pass on
+	# their MIT branch, as they do in license.rs.
+	printf 'other v1.0.0|%s\n' 'MIT OR GPLish' 'GPLvanity OR MIT' 'MIT OR xGPL-2.0' \
+		'MIT OR GPLGPL-2.0' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
+		ok "crate licence gate judges GPLish, GPLvanity, xGPL and GPLGPL as other ids"
+	else
+		bad "crate licence gate: took an id with letters around a family for the family"
+		cat "$work/out" >&2
+	fi
+
 	# The policy file has one reading: a line rv would skip must not count here.
 	cp "$d/Tools/ci/licence-policy.txt" "$work/policy.txt"
 	printf '  allow SSPL-1.0\n' >>"$d/Tools/ci/licence-policy.txt"

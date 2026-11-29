@@ -68,15 +68,19 @@ copyleft() {
 	local id=${1,,}
 	local family rest head after
 	for family in ${licence_policy_prohibit,,}; do
+		# `head` is all of the id before this occurrence, not just what follows
+		# the last one, so GPLGPL-2.0 sees the letter before its second GPL.
 		rest=$id
+		head=''
 		while [[ $rest == *"$family"* ]]; do
-			head=${rest%%"$family"*}
+			head+=${rest%%"$family"*}
 			after=${rest#*"$family"}
 			if [ -z "$head" ] || [[ $head == *[!a-z] ]]; then
 				case $after in
 				'' | [!a-z]* | v | v[!a-z]*) return 0 ;;
 				esac
 			fi
+			head+=$family
 			rest=$after
 		done
 	done

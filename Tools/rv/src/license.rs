@@ -659,6 +659,7 @@ mod tests {
         // A family followed by other letters is another id.
         assert!(!prohibited("GPLvanity"));
         assert!(!prohibited("xGPL-2.0"));
+        assert!(!prohibited("GPLGPL-2.0"));
         assert!(prohibited("-GPL-2.0"));
         assert!(!prohibited("GPLish"));
         assert!(!prohibited("MIT"));
