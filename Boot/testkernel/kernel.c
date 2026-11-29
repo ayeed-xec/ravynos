@@ -44,6 +44,18 @@ static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t
     return 1;
 }
 
+#if defined(RV_KERNEL_VBASE)
+#define RV_CR0_PG 0x80000000u
+#define RV_CR4_PAE 0x00000020u
+#define RV_CR4_PCIDE 0x00020000u
+#define RV_EFER_LME 0x00000100u
+
+// Control registers as the loader left them, saved by start-macho.S.
+extern __attribute__((visibility("hidden"))) uint32_t rv_entry_cr0;
+extern __attribute__((visibility("hidden"))) uint32_t rv_entry_cr4;
+extern __attribute__((visibility("hidden"))) uint32_t rv_entry_efer;
+#endif
+
 __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boot_args *ba)
 {
     rv_frames[rv_frame_count++] = __builtin_return_address(0);
@@ -137,6 +149,12 @@ void kmain(struct rv_boot_args *ba)
     if (!rv_map_covers(ba, ba->kaddr, (uint64_t)ba->kaddr + ba->ksize))
         rv_panic("bootargs-mmap-misses-kernel", ba);
 #if defined(RV_KERNEL_VBASE)
+    if (rv_entry_cr0 & RV_CR0_PG)
+        rv_panic("entry-paging-on", ba);
+    if (rv_entry_efer & RV_EFER_LME)
+        rv_panic("entry-efer-lme-set", ba);
+    if (rv_entry_cr4 & (RV_CR4_PAE | RV_CR4_PCIDE))
+        rv_panic("entry-cr4-pae-or-pcide-set", ba);
     if ((uintptr_t)&kmain < RV_KERNEL_VBASE)
         rv_panic("kernel-not-high-half", ba);
 #endif

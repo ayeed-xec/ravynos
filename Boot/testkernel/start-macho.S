@@ -18,6 +18,16 @@ _start:
 	cli
 	movl	%eax, %edi
 
+	// Keep the state the loader entered in for kmain to check (S04: paging
+	// off, EFER.LME, CR4.PAE and CR4.PCIDE clear); the code below sets them.
+	movl	%cr0, %eax
+	movl	%eax, _rv_entry_cr0 + RV_IMAGE_PA
+	movl	%cr4, %eax
+	movl	%eax, _rv_entry_cr4 + RV_IMAGE_PA
+	movl	$0xc0000080, %ecx
+	rdmsr
+	movl	%eax, _rv_entry_efer + RV_IMAGE_PA
+
 	movl	$(rv_gdt + RV_IMAGE_PA), %eax
 	movl	%eax, rv_gdtr + 2 + RV_IMAGE_PA
 	lgdt	rv_gdtr + RV_IMAGE_PA
@@ -76,6 +86,20 @@ _start:
 	jmp	1b
 
 	.data
+	.p2align 2
+	.globl	_rv_entry_cr0
+	.globl	_rv_entry_cr4
+	.globl	_rv_entry_efer
+	.private_extern	_rv_entry_cr0
+	.private_extern	_rv_entry_cr4
+	.private_extern	_rv_entry_efer
+_rv_entry_cr0:
+	.long	0
+_rv_entry_cr4:
+	.long	0
+_rv_entry_efer:
+	.long	0
+
 	.p2align 3
 rv_gdt:
 	.quad	0
