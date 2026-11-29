@@ -103,6 +103,7 @@ cd "$WORK/migcom.tproj"
 "$BYACC" -d -b y parser.y
 cp "$SCRIPT_DIR/scanner/lexxer.c" lexxer.c
 
+# -Werror is safe because the image pins clang; a bump clears new warnings by patch.
 clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall -Werror "${EXTRA_CFLAGS[@]}" \
     -I"$SHIM" \
     -DMIG_VERSION="\"$TAG\"" \
