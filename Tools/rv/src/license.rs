@@ -7,34 +7,58 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The licence policy of the tree, in one place: SYSTEM-DESIGN.md 2.1 with
-/// ADR-24 (permissive first), ADR-17 (no GPL anywhere) and ADR-22 (APSL-1.x).
-/// The shell gates read the same file, so `rv audit license`, `rv audit
-/// manifest` and the gates cannot drift about what is acceptable (GAP-56).
+/// ADR-24 (permissive first), ADR-17 (no GPL anywhere), ADR-22 (APSL-1.x) and
+/// ADR-33. The shell gates read the same file, so `rv audit license`, the
+/// manifest and source checks and the gates cannot drift (GAP-56).
 const POLICY: &str = include_str!("../../ci/licence-policy.txt");
 
+#[derive(Debug)]
 struct Policy {
     allow: Vec<&'static str>,
+    exception: Vec<&'static str>,
     prohibit: Vec<&'static str>,
 }
 
-/// `POLICY` parsed once: an `allow <id>` or a `prohibit <name>` line, every
-/// other line a comment.
+/// Read the policy file exactly as licence-policy.sh does: a line is blank, a
+/// comment starting in column one, or `<kind> <id>` with one space and nothing
+/// after it. Any other line is an error, so an indented or annotated line
+/// cannot mean one thing to rv and another to the gates.
+fn parse_policy(text: &'static str) -> Result<Policy, String> {
+    let mut policy = Policy {
+        allow: Vec::new(),
+        exception: Vec::new(),
+        prohibit: Vec::new(),
+    };
+    // Split on \n only: a CRLF line keeps its \r and is refused, as the
+    // shell reader refuses it.
+    for (n, line) in text.split('\n').enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let entry = line.split_once(' ').filter(|(_, id)| {
+            !id.is_empty() && !id.contains(|c: char| c.is_ascii_whitespace() || c == '#')
+        });
+        let list = match entry {
+            Some(("allow", id)) => (&mut policy.allow, id),
+            Some(("exception", id)) => (&mut policy.exception, id),
+            Some(("prohibit", id)) => (&mut policy.prohibit, id),
+            _ => return Err(format!("licence-policy.txt:{}: cannot read: {line}", n + 1)),
+        };
+        list.0.push(list.1);
+    }
+    if policy.allow.is_empty() || policy.prohibit.is_empty() {
+        return Err(String::from(
+            "licence-policy.txt lists no allow or no prohibit id",
+        ));
+    }
+    Ok(policy)
+}
+
+/// `POLICY` parsed once. It is compiled in, so a line it cannot read fails
+/// every test that judges a licence.
 fn policy() -> &'static Policy {
     static PARSED: OnceLock<Policy> = OnceLock::new();
-    PARSED.get_or_init(|| {
-        let mut policy = Policy {
-            allow: Vec::new(),
-            prohibit: Vec::new(),
-        };
-        for line in POLICY.lines() {
-            match line.split_once(char::is_whitespace) {
-                Some(("allow", id)) => policy.allow.push(id.trim()),
-                Some(("prohibit", id)) => policy.prohibit.push(id.trim()),
-                _ => {}
-            }
-        }
-        policy
-    })
+    PARSED.get_or_init(|| parse_policy(POLICY).unwrap_or_else(|e| panic!("{e}")))
 }
 
 /// The accepted ids, for the error message that lists them.
@@ -199,18 +223,27 @@ fn prohibited_text(text: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// A prohibited family id: the family itself, or the family followed by `-` and
-/// a version, so `GPL`, `GPL-2.0`, `GPL-2.0-only`, `GPL-2.0-or-later`,
-/// `GPL-2.0+` and `LGPL-2.1` all match. An id that merely starts with the same
-/// letters (`GPLish`) is another id and is judged as the id it is.
+/// A prohibited family id, whatever case, version or `+` it carries, with or
+/// without a LicenseRef- prefix: GPL, GPL-2.0-only, GPLv2, GPL2, LGPLv2.1+ and
+/// LicenseRef-GPL-2.0 are all GPL-family. The family must be followed by the
+/// end, `-`, `+`, `v` or a digit, so an id that only starts with its letters
+/// (GPLish) is another id.
 pub(crate) fn prohibited(id: &str) -> bool {
-    let id = id.trim().trim_end_matches('+');
+    let id = match id.get(..11) {
+        Some(head) if head.eq_ignore_ascii_case("LicenseRef-") => &id[11..],
+        _ => id,
+    };
     policy()
         .prohibit
         .iter()
         .any(|family| match id.get(..family.len()) {
             Some(head) if head.eq_ignore_ascii_case(family) => {
-                id.len() == family.len() || id.as_bytes()[family.len()] == b'-'
+                match id.as_bytes().get(family.len()) {
+                    None => true,
+                    Some(&b) => {
+                        b == b'-' || b == b'+' || b == b'v' || b == b'V' || b.is_ascii_digit()
+                    }
+                }
             }
             _ => false,
         })
@@ -220,13 +253,21 @@ pub(crate) fn allowed(id: &str) -> bool {
     policy().allow.iter().any(|a| a.eq_ignore_ascii_case(id))
 }
 
-/// Evaluate an SPDX expression like the shell gates do: a prohibited id refuses
-/// the whole expression before the operators are considered, so `MIT OR
-/// GPL-2.0` fails like `GPL-2.0`; otherwise OR passes on any branch, AND needs
-/// every branch, WITH is judged by its base licence, and parentheses bind. Err
-/// names the first rejected token, or the whole expression when it does not
-/// parse to its last token: a reader that stopped early would judge
-/// `MIT SSPL-1.0` or `MIT or SSPL-1.0` by its first id alone.
+fn allowed_exception(id: &str) -> bool {
+    policy()
+        .exception
+        .iter()
+        .any(|a| a.eq_ignore_ascii_case(id))
+}
+
+/// Evaluate an SPDX expression like the shell gates do. A prohibited id
+/// refuses the whole expression before the operators are read, so `MIT OR
+/// GPL-2.0` fails like `GPL-2.0` (ADR-33). Otherwise OR passes on one accepted
+/// branch, AND needs every branch, WITH needs its base licence and a listed
+/// exception, and parentheses bind. An expression that does not parse to its
+/// last token is refused whole: a reader that stopped early would judge
+/// `MIT SSPL-1.0` or `MIT or SSPL-1.0` by its first id alone. Err names the
+/// prohibited id, else the first refused id, else the malformed expression.
 pub(crate) fn verdict(expr: &str) -> Result<(), String> {
     let toks = tokenize(expr);
     if toks.is_empty() {
@@ -271,7 +312,7 @@ fn tokenize(expr: &str) -> Vec<String> {
                 }
                 out.push(ch.to_string());
             }
-            c if c.is_whitespace() => {
+            ' ' | '\t' | '\r' | '\n' => {
                 if !cur.is_empty() {
                     out.push(std::mem::take(&mut cur));
                 }
@@ -302,8 +343,15 @@ impl Parser {
         self.toks.get(self.pos).map(String::as_str)
     }
 
+    fn refuse(&mut self, id: &str) -> bool {
+        if self.bad.is_none() {
+            self.bad = Some(id.to_string());
+        }
+        false
+    }
+
     fn atom(&mut self) -> bool {
-        let value = if self.peek() == Some("(") {
+        let mut value = if self.peek() == Some("(") {
             self.pos += 1;
             let value = self.or();
             if self.peek() == Some(")") {
@@ -315,20 +363,22 @@ impl Parser {
         } else if is_id(self.peek()) {
             let token = self.toks[self.pos].clone();
             self.pos += 1;
-            let ok = allowed(&token);
-            if !ok && self.bad.is_none() {
-                self.bad = Some(token);
-            }
-            ok
+            allowed(&token) || self.refuse(&token)
         } else {
             self.malformed = true;
             return false;
         };
-        // The exception adds permission, so the base licence decides; it must
-        // still name an exception.
+        // The exception adds permission, so the base licence decides, but only
+        // an exception the policy lists is read.
         if self.peek() == Some("WITH") {
-            self.malformed |= !is_id(self.toks.get(self.pos + 1).map(String::as_str));
+            let exception = self.toks.get(self.pos + 1).cloned();
             self.pos = (self.pos + 2).min(self.toks.len());
+            match exception {
+                Some(e) if is_id(Some(&e)) => {
+                    value = (allowed_exception(&e) || self.refuse(&e)) && value;
+                }
+                _ => self.malformed = true,
+            }
         }
         value
     }
@@ -537,6 +587,32 @@ mod tests {
         ] {
             assert_eq!(verdict(malformed), Err(malformed.to_string()));
         }
+        // A legacy copyleft spelling is still copyleft inside OR, and WITH
+        // takes only a listed exception.
+        assert_eq!(verdict("MIT OR GPLv2"), Err(String::from("GPLv2")));
+        assert_eq!(
+            verdict("MIT OR LicenseRef-GPL-2.0"),
+            Err(String::from("LicenseRef-GPL-2.0"))
+        );
+        assert_eq!(verdict("MIT WITH SSPL-1.0"), Err(String::from("SSPL-1.0")));
+        // Case folds in ASCII only, and only ASCII whitespace separates tokens.
+        assert_eq!(verdict("M\u{130}T"), Err(String::from("M\u{130}T")));
+        assert_eq!(
+            verdict("MIT\u{a0}OR\u{a0}ISC"),
+            Err(String::from("MIT\u{a0}OR\u{a0}ISC"))
+        );
+    }
+
+    #[test]
+    fn the_policy_file_has_one_reading() {
+        assert!(parse_policy(POLICY).is_ok());
+        for bad in [
+            "allow MIT\n  allow SSPL-1.0\nprohibit GPL\n",
+            "allow MIT # pending ADR\nprohibit GPL\n",
+            "allow MIT\r\nprohibit GPL\n",
+        ] {
+            assert!(parse_policy(bad).is_err(), "read {bad:?}");
+        }
     }
 
     #[test]
@@ -549,7 +625,11 @@ mod tests {
         assert!(prohibited("CC-BY-SA-4.0"));
         assert!(prohibited("GPL"));
         assert!(prohibited("GPL-2.0+"));
-        // A family matches its own id or `-` and a version, never a bare prefix.
+        // Legacy spellings carry no `-` before the version.
+        assert!(prohibited("GPLv2"));
+        assert!(prohibited("GPL2"));
+        assert!(prohibited("LGPLv2.1+"));
+        // A family followed by other letters is another id.
         assert!(!prohibited("GPLish"));
         assert!(!prohibited("MIT"));
         assert!(!prohibited("BSD-2-Clause"));

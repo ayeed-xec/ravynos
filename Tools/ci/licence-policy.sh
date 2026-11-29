@@ -12,17 +12,36 @@
 # what is acceptable (GAP-56). The caller sets `root` before sourcing this file.
 # shellcheck disable=SC2154 # `root` comes from the gate that sources this file.
 
+# Case folding below must be ASCII, as it is in license.rs: under a UTF-8
+# locale `${x,,}` folds `İ` to `i`, and `MİT` would pass as MIT.
+export LC_ALL=C
+
 licence_policy_txt="$root/Tools/ci/licence-policy.txt"
 licence_policy_allow=''
 licence_policy_prohibit=''
+licence_policy_exception=''
 if [ ! -r "$licence_policy_txt" ]; then
 	echo "error: cannot read $licence_policy_txt; the gate cannot judge a licence" >&2
 	exit 1
 fi
-while read -r kind id _; do
-	case $kind in
-	allow) licence_policy_allow+=" $id" ;;
-	prohibit) licence_policy_prohibit+=" $id" ;;
+# The file is read exactly as license.rs reads it: a line is blank, a comment
+# starting in column one, or `<kind> <id>` with one space and nothing after.
+# Anything else is an error, so an indented or annotated line cannot mean one
+# thing here and another in rv.
+licence_lineno=0
+while IFS= read -r line || [ -n "$line" ]; do
+	licence_lineno=$((licence_lineno + 1))
+	case $line in
+	'' | '#'*) continue ;;
+	esac
+	if ! [[ $line =~ ^(allow|prohibit|exception)\ ([^[:space:]#]+)$ ]]; then
+		echo "error: $licence_policy_txt:$licence_lineno: cannot read: $line" >&2
+		exit 1
+	fi
+	case ${BASH_REMATCH[1]} in
+	allow) licence_policy_allow+=" ${BASH_REMATCH[2]}" ;;
+	prohibit) licence_policy_prohibit+=" ${BASH_REMATCH[2]}" ;;
+	exception) licence_policy_exception+=" ${BASH_REMATCH[2]}" ;;
 	esac
 done <"$licence_policy_txt"
 if [ -z "$licence_policy_allow" ] || [ -z "$licence_policy_prohibit" ]; then
@@ -30,46 +49,47 @@ if [ -z "$licence_policy_allow" ] || [ -z "$licence_policy_prohibit" ]; then
 	exit 1
 fi
 
-# allowed <id>: an exact SPDX id from the allow list, either case. An empty id
-# grants nothing: the pattern below would otherwise match the two spaces around
-# the list and accept a dangling operator such as `MIT AND`.
-allowed() {
-	local id=${1,,}
-	[ -n "$id" ] || return 1
-	case " ${licence_policy_allow,,} " in
-	*" $id "*) return 0 ;;
+# listed <list> <id>: an exact id from one list, either case. Callers pass only
+# tokens that passed licence_id, so the id is never empty.
+listed() {
+	case " ${1,,} " in
+	*" ${2,,} "*) return 0 ;;
 	esac
 	return 1
 }
 
-# copyleft <id>: a prohibited family id, whatever case, version suffix or `+`
-# it carries. The family must end at the id or at a `-`, so an id that only
-# starts with the letters of a family (GPLish) is judged as the id it is.
+# copyleft <id>: a prohibited family id, whatever case, version or `+` it
+# carries, with or without a LicenseRef- prefix: GPL, GPL-2.0-only, GPLv2, GPL2,
+# LGPLv2.1+ and LicenseRef-GPL-2.0 are all GPL-family. The family must be
+# followed by the end, `-`, `+`, `v` or a digit, so an id that only starts with
+# its letters (GPLish) is another id.
 copyleft() {
-	local id=${1%%+*}
+	local id=${1,,}
 	local family
-	for family in $licence_policy_prohibit; do
-		case ${id,,} in
-		"${family,,}" | "${family,,}"-*) return 0 ;;
+	id=${id#licenseref-}
+	for family in ${licence_policy_prohibit,,}; do
+		case $id in
+		"$family" | "$family"[-+v0-9]*) return 0 ;;
 		esac
 	done
 	return 1
 }
 
-# SPDX expression evaluation. OR passes on one branch, AND needs all of them,
-# WITH is judged by its base licence and parentheses bind. The tokens and the
-# cursor are global because the three levels of the grammar call each other;
-# `licence_val` carries the answer up and `licence_bad` names the first
-# rejected token. An expression that does not parse to its last token is
-# refused whole (`licence_malformed`): a reader that stopped early would judge
-# `MIT SSPL-1.0` or `MIT or SSPL-1.0` by its first id alone.
+# SPDX expression evaluation, after the copyleft scan has passed: OR passes on
+# one accepted branch, AND needs all of them, WITH needs its base licence and
+# a listed exception, and parentheses bind. An expression that does not parse
+# to its last token is refused whole (`licence_malformed`): a reader that
+# stopped early would judge `MIT SSPL-1.0` or `MIT or SSPL-1.0` by its first id
+# alone. The tokens and the cursor are global because the levels of the
+# grammar call each other; `licence_val` carries the answer up and
+# `licence_bad` names the first refused id.
 licence_toks=()
 licence_pos=0
 licence_val=0
 licence_bad=''
 licence_malformed=0
 
-# licence_id <token>: whether the token can stand where a licence id goes.
+# licence_id <token>: whether the token can stand where an id goes.
 licence_id() {
 	case $1 in
 	'' | AND | OR | WITH | '(' | ')') return 1 ;;
@@ -77,8 +97,14 @@ licence_id() {
 	return 0
 }
 
+licence_refuse() {
+	licence_val=0
+	[ -n "$licence_bad" ] || licence_bad=$1
+}
+
 licence_atom() {
 	local tok=${licence_toks[licence_pos]:-}
+	licence_val=1
 	if [ "$tok" = '(' ]; then
 		licence_pos=$((licence_pos + 1))
 		licence_or
@@ -89,22 +115,22 @@ licence_atom() {
 		fi
 	elif licence_id "$tok"; then
 		licence_pos=$((licence_pos + 1))
-		if allowed "$tok"; then
-			licence_val=1
-		else
-			licence_val=0
-			[ -n "$licence_bad" ] || licence_bad=$tok
-		fi
+		listed "$licence_policy_allow" "$tok" || licence_refuse "$tok"
 	else
 		licence_malformed=1
 		licence_val=0
 		return 0
 	fi
 	# `Apache-2.0 WITH LLVM-exception`: the exception adds permission, so the
-	# base licence decides. It must still name an exception.
+	# base licence decides, but only an exception the policy lists is read.
 	if [ "${licence_toks[licence_pos]:-}" = WITH ]; then
-		licence_id "${licence_toks[licence_pos + 1]:-}" || licence_malformed=1
+		tok=${licence_toks[licence_pos + 1]:-}
 		licence_pos=$((licence_pos + 2))
+		if ! licence_id "$tok"; then
+			licence_malformed=1
+		elif ! listed "$licence_policy_exception" "$tok"; then
+			licence_refuse "$tok"
+		fi
 	fi
 }
 
@@ -112,7 +138,7 @@ licence_and() {
 	local all=1
 	licence_atom
 	[ "$licence_val" -eq 1 ] || all=0
-	while [ "$licence_pos" -lt "${#licence_toks[@]}" ] && [ "${licence_toks[licence_pos]}" = AND ]; do
+	while [ "${licence_toks[licence_pos]:-}" = AND ]; do
 		licence_pos=$((licence_pos + 1))
 		licence_atom
 		[ "$licence_val" -eq 1 ] || all=0
@@ -124,7 +150,7 @@ licence_or() {
 	local any=0
 	licence_and
 	[ "$licence_val" -eq 0 ] || any=1
-	while [ "$licence_pos" -lt "${#licence_toks[@]}" ] && [ "${licence_toks[licence_pos]}" = OR ]; do
+	while [ "${licence_toks[licence_pos]:-}" = OR ]; do
 		licence_pos=$((licence_pos + 1))
 		licence_and
 		[ "$licence_val" -eq 0 ] || any=1
@@ -134,8 +160,9 @@ licence_or() {
 
 # licence_verdict <who> <expression>: judge an SPDX expression and report on
 # stderr. <who> is the subject of the sentence, e.g. "serde v1.0.229 is
-# licensed" or "Kernel/xnu: licence". A prohibited id refuses the expression
-# before the operators are considered, so `MIT OR GPL-2.0` fails like `GPL-2.0`.
+# licensed" or "Kernel/xnu: licence". A copyleft id refuses the expression
+# before the operators are read, so `MIT OR GPL-2.0` fails like `GPL-2.0`
+# (ADR-33); OR otherwise only lets the reader take an accepted branch.
 licence_verdict() {
 	local who=$1 expr=$2 tok
 	# Legacy `MIT/Apache-2.0` is an OR, and parentheses get their own tokens.
@@ -143,7 +170,7 @@ licence_verdict() {
 	expr=${expr//\(/ ( }
 	expr=${expr//\)/ ) }
 	licence_toks=()
-	builtin read -r -a licence_toks <<<"$expr"
+	IFS=$' \t\r\n' builtin read -r -a licence_toks <<<"$expr"
 	if [ "${#licence_toks[@]}" -eq 0 ]; then
 		echo "error: $who '$2'; the expression names no licence" >&2
 		return 1

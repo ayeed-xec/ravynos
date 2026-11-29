@@ -54,6 +54,7 @@ die() {
 # is judged exactly as a crate or a source header is.
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
+spdx_tag='SPDX-License-Identifier:'
 
 declare -A reported_lic
 check_licence() {
@@ -282,7 +283,7 @@ for i in "${!tree_names[@]}"; do
 		add_line licence-file "$f" "$sha" "$lic"
 	done
 
-	hdr_list=$(grep -rIl --exclude-dir=.git -- 'SPDX-License-Identifier:' "$path")
+	hdr_list=$(grep -rIil --exclude-dir=.git -- 'SPDX-License-Identifier:' "$path")
 	grep_status=$?
 	[ "$grep_status" -le 1 ] || die "$name: cannot scan $path for SPDX headers"
 	hdrs=()
@@ -300,16 +301,21 @@ for i in "${!tree_names[@]}"; do
 		"$root_real"/*) ;;
 		*) die "$name: $f resolves outside the repository" ;;
 		esac
-		# `/` is part of an id here: the extractor must not turn `MIT/GPL-2.0`
-		# into `MIT` and so keep the copyleft term out of the verdict.
-		hits=$(grep -o -- 'SPDX-License-Identifier:[[:space:]]*[A-Za-z0-9.+:_()/ -]*' "$f") ||
+		# The whole rest of the line is the expression, read as spdx_in_line in
+		# license.rs reads it: the tag in any case, then the comment closers
+		# stripped. A narrower reader judged `MIT, GPL-2.0-only` as `MIT`.
+		hits=$(grep -io -- 'SPDX-License-Identifier:.*' "$f") ||
 			die "$name: cannot read an SPDX header from $f"
-		[ -n "$hits" ] || die "$name: no readable SPDX id in $f"
 		declare -A got=()
 		while IFS= read -r hit; do
-			id=${hit#*SPDX-License-Identifier:}
+			id=${hit:${#spdx_tag}}
 			id=${id#"${id%%[![:space:]]*}"}
 			id=${id%"${id##*[![:space:]]}"}
+			id=${id%'*/'}
+			id=${id%"${id##*[![:space:]]}"}
+			id=${id%'-->'}
+			id=${id#"${id%%[!*/[:space:]]*}"}
+			id=${id%"${id##*[!*/[:space:]]}"}
 			[ -n "$id" ] || die "$name: empty SPDX id in $f"
 			got[$id]=1
 		done <<<"$hits"

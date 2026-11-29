@@ -2,23 +2,29 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # The licence policy of the tree, in one place: SYSTEM-DESIGN.md 2.1 with
-# ADR-24 (permissive first), ADR-17 (no GPL anywhere) and ADR-22 (APSL-1.x).
-# `rv audit license`, `rv audit manifest` (Tools/rv/src/license.rs) and the two
-# shell gates (Tools/ci/licence-policy.sh) read this file and spell no id of
-# their own, so the manifest, source, crate and vendored checks cannot drift.
+# ADR-24 (permissive first), ADR-17 (no GPL anywhere), ADR-22 (APSL-1.x) and
+# ADR-33 (the expression rule). `rv audit license` and rv's manifest and source
+# checks (Tools/rv/src/license.rs) and the two shell gates
+# (Tools/ci/licence-policy.sh) read this file and spell no id of their own, so
+# the manifest, source, crate and vendored checks cannot drift.
 #
-#   allow <id>       accepted by exact SPDX id, compared case-insensitively.
-#                    Nothing else is accepted: adding an id needs an ADR.
-#   prohibit <name>  refused wherever the id appears in an expression, whatever
-#                    the operator - inside OR as well. The name matches the
-#                    family itself or the family followed by `-` and a version:
-#                    GPL, GPL-2.0, GPL-2.0-only, GPL-2.0-or-later, GPL-2.0+ and
-#                    LGPL-2.1 are all GPL-family, while an id that merely starts
-#                    with the letters (GPLish) is judged as the id it is.
+# A line is blank, a comment starting in column one, or `<kind> <id>` with one
+# space and nothing after it. Both readers refuse any other line.
 #
-# Section 2.1 refuses GPL, LGPL and AGPL outright and accepts MPL and CC BY-SA
-# only for trees it names separately (ADR-22 CDDL for DTrace), so they are
-# prohibited here too.
+#   allow <id>        an accepted licence, by exact SPDX id compared without
+#                     regard to ASCII case. AND needs every branch accepted; OR
+#                     needs one, and the tree takes the code under that one.
+#                     Adding an id needs an ADR.
+#   exception <id>    an accepted WITH exception, matched the same way.
+#   prohibit <name>   a copyleft family, refused anywhere in an expression,
+#                     inside OR as well (ADR-33). It matches the family, with or
+#                     without LicenseRef-, followed by the end, `-`, `+`, `v` or
+#                     a digit: GPL, GPL-2.0-only, GPLv2, GPL2, LGPLv2.1+ and
+#                     LicenseRef-GPL-2.0. GPLish is another id.
+#
+# Section 2.1 refuses MPL, LGPL, GPL, AGPL and CC BY-SA. It accepts CDDL for
+# XNU's DTrace files only (ADR-22); no tree here carries them, so CDDL is not
+# listed and needs an entry when DTrace is vendored.
 
 allow 0BSD
 allow APSL-1.0
@@ -53,3 +59,5 @@ prohibit GPL
 prohibit LGPL
 prohibit AGPL
 prohibit CC-BY-SA
+
+exception LLVM-exception

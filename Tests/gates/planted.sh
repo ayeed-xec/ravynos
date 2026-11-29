@@ -213,16 +213,31 @@ test_crate_licence_gate() {
 		ok "crate licence gate rejects a dangling operator"
 	fi
 
-	# The rv audit refuses the same shapes (license.rs): an expression must parse
-	# to its last token, or the id after the first is never judged.
-	for expr in 'MIT SSPL-1.0' 'MIT or SSPL-1.0' 'MIT OR' '(MIT' 'MIT WITH'; do
+	# The same cases as license.rs's unit test, so the two readers agree: an
+	# expression must parse to its last token, a legacy copyleft spelling is
+	# still copyleft, WITH takes only a listed exception, and case folds in
+	# ASCII only (LC_ALL is set here to prove the gate does not inherit it).
+	for expr in 'MIT SSPL-1.0' 'MIT or SSPL-1.0' 'MIT OR' '(MIT' 'MIT WITH' \
+		'MIT OR GPLv2' 'MIT OR LicenseRef-GPL-2.0' 'MIT WITH SSPL-1.0' 'MİT'; do
 		printf 'tail v1.0.0|%s\n' "$expr" >"$work/crates.txt"
-		if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
-			bad "crate licence gate: accepted the malformed '$expr'"
+		if LC_ALL=C.UTF-8 CRATE_LICENSES_FILE="$work/crates.txt" \
+			"$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+			bad "crate licence gate: accepted '$expr'"
 		else
-			ok "crate licence gate rejects the malformed '$expr'"
+			ok "crate licence gate refuses '$expr'"
 		fi
 	done
+
+	# The policy file has one reading: a line rv would skip must not count here.
+	cp "$d/Tools/ci/licence-policy.txt" "$work/policy.txt"
+	printf '  allow SSPL-1.0\n' >>"$d/Tools/ci/licence-policy.txt"
+	printf 'tail v1.0.0|SSPL-1.0\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+		bad "crate licence gate: read an indented policy line"
+	else
+		ok "crate licence gate refuses a policy line rv cannot read"
+	fi
+	cp "$work/policy.txt" "$d/Tools/ci/licence-policy.txt"
 
 	# No licence field on a registry crate is the hole ADR-24 closed: it used
 	# to be skipped, which let an unjudged dependency through.
@@ -342,6 +357,21 @@ test_vendored_licence_gate() {
 	fi
 	rm -f "$d/Vendored/thing/src/bad.c"
 	commit_all "$d"
+
+	# The header is read to the end of the line and the tag in any case, as rv
+	# reads it; a narrower reader recorded these as MIT or never saw the file.
+	local hdr
+	for hdr in 'SPDX-License-Identifier: MIT, GPL-2.0-only' \
+		'SPDX-License-Identifier: MIT/GPL-2.0' \
+		'spdx-license-identifier: GPL-2.0-only'; do
+		printf '/* %s */\nint c(void) { return 2; }\n' "$hdr" >"$d/Vendored/thing/src/odd.c"
+		commit_all "$d"
+		# A new file fails the fingerprint whatever it says, so the copyleft
+		# verdict is what has to show.
+		expect_caught "$gate" "vendored licence gate reads '$hdr'" "is prohibited"
+		rm -f "$d/Vendored/thing/src/odd.c"
+		commit_all "$d"
+	done
 
 	# A rewritten licence text keeps its id but changes what was agreed to.
 	printf 'Apple licence text, silently relicensed\n' >"$d/Vendored/thing/APPLE_LICENSE"
