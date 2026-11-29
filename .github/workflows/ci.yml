@@ -8,7 +8,8 @@
 # the test kernels are built with the stage-1 clang and lld from the cached LLVM
 # component (WP0.4). Its key is computed in the stage0 target, which holds the
 # compiler that builds the entry, so the gates get exactly the entry
-# stage1-llvm.yml saves and verifies for this tree.
+# stage1-llvm.yml saves and verifies for this tree. A push that changes an LLVM
+# input fails here until that workflow has saved the new entry.
 name: ci
 
 on:
@@ -21,7 +22,6 @@ jobs:
   llvm:
     name: stage-1 LLVM component
     runs-on: ubuntu-latest
-    timeout-minutes: 350
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
@@ -36,25 +36,22 @@ jobs:
           key=$(docker run --rm -v "$PWD:/src" -w /src ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      - name: Restore the LLVM component
-        id: cache
-        uses: actions/cache@v4
+      # stage1-llvm.yml builds and verifies the entry; the gates only use it.
+      # Looking it up here turns a missing entry into one clear failure.
+      - name: The LLVM component is cached
+        uses: actions/cache/restore@v4
         with:
           path: build/toolchain/${{ steps.key.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ steps.key.outputs.key }}
+          lookup-only: true
+          fail-on-cache-miss: true
 
-      # Normally stage1-llvm.yml has built this entry. When the push that
-      # changes an LLVM input is the same push the gates run for, the entry is
-      # not there yet; building it here, as stage1-llvm.yml's bootstrap job
-      # does, keeps the gates from failing on a cache that is only late.
-      - name: rv bootstrap llvm
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Say where a missing entry comes from
+        if: failure()
         run: |
-          docker run --rm -v "$PWD:/src" -w /src \
-            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-stage0 cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap llvm
-          sudo chown -R "$(id -u):$(id -g)" build
-          rm -rf "build/toolchain/${{ steps.key.outputs.key }}/obj"
+          echo "error: no stage-1 LLVM entry for key ${{ steps.key.outputs.key }} on this branch." >&2
+          echo "       stage1-llvm.yml builds it when an LLVM input changes; run it by hand (workflow_dispatch)" >&2
+          echo "       if it did not run, then re-run this workflow once it has saved the entry." >&2
 
   gates:
     name: gates in the pinned image
