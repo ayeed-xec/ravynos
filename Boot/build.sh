@@ -41,6 +41,13 @@ for src in main elf macho memmap util; do
 done
 clang --target="$UEFI_TARGET" -c "$ROOT/loader/handoff.S" -o "$BUILD/loader-handoff.obj"
 
+# OVMF loads the loader at its preferred base, 0x140000000, when there is RAM
+# above 4 GB; a 32-bit absolute relocation would be truncated there (BUG-13).
+if llvm-objdump -r "$BUILD"/loader-*.obj | grep -w IMAGE_REL_AMD64_ADDR32; then
+	echo "build.sh: the x86_64 loader holds 32-bit absolute relocations (above)" >&2
+	exit 1
+fi
+
 needs_link=0
 [[ ! -f "$BUILD/BOOTX64.EFI" ]] && needs_link=1
 for obj in "$BUILD"/loader-*.obj; do

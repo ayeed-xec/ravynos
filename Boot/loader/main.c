@@ -155,6 +155,29 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     return EFI_SUCCESS;
 }
 
+#if defined(__x86_64__)
+extern const uint8_t rv_handoff32[];
+extern const uint8_t rv_handoff32_end[];
+typedef void (*rv_handoff32_fn)(uint64_t entry, uint64_t bootargs, uint64_t base);
+
+// The 64-to-32-bit switch runs in compatibility mode, where only the low
+// 32 bits of an address exist, and the firmware may have loaded this image
+// above 4 GB; so the switch runs from its own copy on a page below 4 GB.
+static efi_status rv_place_handoff32(uint64_t *page_out)
+{
+    uint64_t size = (uint64_t)(rv_handoff32_end - rv_handoff32);
+    if (size > EFI_PAGE_SIZE)
+        return EFI_BAD_BUFFER_SIZE;
+    uint64_t page = RV_BELOW_4G;
+    efi_status status = gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiLoaderCode, 1, &page);
+    if (status != EFI_SUCCESS)
+        return status;
+    rv_memcpy((void *)page, rv_handoff32, size);
+    *page_out = page;
+    return EFI_SUCCESS;
+}
+#endif
+
 static int rv_parse_any(const uint8_t *data, uint64_t size, struct rv_kernel_image *image)
 {
     if (rv_parse_elf(data, size, image) == 0)
@@ -231,6 +254,22 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return status;
     }
 
+#if defined(__x86_64__)
+    uint64_t handoff32 = 0;
+    if (image.kind == RV_KERNEL_MACHO) {
+        status = rv_place_handoff32(&handoff32);
+        if (status != EFI_SUCCESS) {
+            rv_fail("handoff32", status);
+            return status;
+        }
+        rv_serial_puts("RVLOADER image=");
+        rv_serial_hex64((uint64_t)(uintptr_t)loaded->image_base);
+        rv_serial_puts(" handoff32=");
+        rv_serial_hex64(handoff32);
+        rv_serial_puts("\n");
+    }
+#endif
+
     uint64_t bootargs = 0;
     status = rv_build_boot_args(&image, &bootargs);
     if (status != EFI_SUCCESS) {
@@ -260,8 +299,13 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_serial_hex64(bootargs);
     rv_serial_puts("\n");
 
+#if defined(__x86_64__)
+    if (image.kind == RV_KERNEL_MACHO)
+        ((rv_handoff32_fn)handoff32)(image.entry_paddr, bootargs, handoff32);
+#else
     if (image.kind == RV_KERNEL_MACHO)
         rv_macho_handoff(image.entry_paddr, bootargs);
+#endif
     rv_elf_handoff(image.entry_paddr, bootargs);
     rv_halt();
 }
