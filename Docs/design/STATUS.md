@@ -25,9 +25,9 @@ each area below 8 is listed in its row.
 | `Tools/rv` (WP0.1–WP0.3) | 6/10 | independent reviewer agent, at `458be953bb` | Mach-O for both arches, schema, layer and cycle checks, the include and licence scans (`E-HOST-HEADER`, `E-UNDECLARED-DEP`, `E-NO-SPDX`, `E-LICENSE`) and 12 negative cases work, `--forbid` lists fenced edges, `rv sdk` stages the artifact the linker writes and `rv shell` spawns a shell; missing: `E-FORMAT`, the Mach-O assertion inside rv, hook execution, per-target `flags`, `source_root`, `rv build xnu`/`rv build sdk`/`rv vendors import`, `elf-output` and `hook-nondeterministic` cases (GAP-65) |
 | Stage-1 bootstrap (WP0.4) | 5/10 | independent reviewer agent, at `aba318d45b` | the build tools build and `--verify` reproduces them in CI; the LLVM component has no completed CI run, lacks libclang and `llvm-readtapi` (GAP-61), does not run in the gate image, and CI does not build with stage 1 (GAP-40); since that review, `rv bootstrap` and `--verify` for both components went green in CI (https://github.com/ayeed-xec/ravynos/actions/runs/46135178066) |
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
-| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32) |
+| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32); since that review, the golden test and the BUG-32 fix are in, `mig -MD` writes its rule in bash (BUG-33), migcom compiles with no warnings under `-Werror`, the unused `tests/mach` headers are gone and the lexer moved to `scanner/` (https://github.com/ayeed-xec/ravynos/actions/runs/46278541384) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
-| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists and the mig golden test have no check, and nothing builds with stage 1 |
+| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists have no check, and nothing builds with stage 1; the mig golden test has run in `gates.sh` since |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -50,12 +50,16 @@ What exists, and whether it is a real implementation:
   not implemented yet (see its row above and GAP-65).
 - `Tools/toolchain/` — the two stage-1 components, LLVM and the build tools, each with
   its own cache key and a rebuild-and-compare `--verify` (GAP-55).
-- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers so far.
+- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers so far; `rv build
+  xnu` runs it for both targets. The parser output is not compiled yet: the compile
+  needs configure and `xnu-config` output (`meta_features.h`, the arm64 CPU and
+  board defines), iig and mig headers, the exported header layout, and clang's own
+  headers ahead of the user sysroot in rv's compile rule (`Tools/xnuhook/README.md`).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a Mach-O test kernel on x86_64; the XNU hand-off is not there (BUG-02 to BUG-06).
 - `Boot/mkfat/`, `Boot/elf2pe/`, `Tools/mig/rvpatch.c` — real, with unit tests, built as
   stage-1 tools.
-- `Tools/mig/` — Apple's migcom, pristine, with three patches, built with the stage-1
+- `Tools/mig/` — Apple's migcom, pristine, with six patches, built with the stage-1
   byacc.
 - `Tools/ci/` — the gates, the Mach-O assertion and the pinned gate image
   (`Containerfile`); coverage gaps in GAP-10 and GAP-40.
@@ -73,29 +77,59 @@ What exists, and whether it is a real implementation:
   field, memory size from the file-size field.
 - **BUG-02** Closed for the parser, open only for arm64 bases: the entry point and
   `LC_MAIN` are corrected, the segment fields are read at their real offsets, and the
-  header is checked before use — a non-`MH_EXECUTE` filetype, a segment whose
-  `filesize` exceeds its `vmsize`, a 33rd segment and a `sizeofcmds` past the end are
-  all refused. `Tests/boot/macho-parse.sh` runs six cases against `macho.c` on the host;
-  compiled against the pre-fix parser, three of them are accepted. Still open:
-  `macho_phys` hard-codes the x86 kernel base, which is wrong for arm64 kernels
-  (BUG-06). Original report: `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20
-  (`gs`) instead of 16 (`rip`); `LC_MAIN` is defined as `0x28` instead of `0x80000028`
-  and its `entryoff` (a file offset) is used as a virtual address; no bounds checks on
-  segment offsets and sizes; `macho_phys` hard-codes the x86 kernel base, which is wrong
-  for arm64 kernels.
-- **BUG-03** Mostly fixed: the jump target and segment reloads are corrected; still open:
-  `EFER.LME` and `CR4.PAE` are not cleared before entering 32-bit protected mode without
-  paging, and the trampoline is not placed below 4 GB. Original report: `Boot/loader/handoff.S`: after the 64→32 switch it jumps to `eax`, which
-  holds the `boot_args` address, not the kernel entry; data segments are not reloaded.
-- **BUG-04** Mostly fixed. Original report: `Boot/loader/main.c`: the memory map in `boot_args` is captured before the
-  final allocations; the map used for `ExitBootServices` never reaches the kernel.
+  header is checked before use — a non-`MH_EXECUTE` filetype, a segment whose `filesize`
+  exceeds its `vmsize`, a 33rd segment and a `sizeofcmds` past the end are all refused;
+  compiled against the pre-fix parser, three of those first six cases were accepted. The
+  x86_64 rule is now S04's exactly: a segment below `0xffffff8000000000` or ending above
+  4 GB physical is refused, the LC_UNIXTHREAD entry is read from `rip` only of an
+  `x86_THREAD_STATE64` (flavor 4, count 42), and overlapping segments and an entry
+  outside the file-backed part of every segment are refused. `Tests/boot/macho-parse.sh`
+  now runs thirteen cases; against the parser at `a13f04b593` six of them fail. Still
+  open, W1 work (WP1.2): `macho_phys` has no arm64 rule (BUG-06). Original report:
+  `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20 (`gs`)
+  instead of 16 (`rip`); `LC_MAIN` is defined as `0x28` instead of `0x80000028` and its
+  `entryoff` (a file offset) is used as a virtual address; no bounds checks on segment
+  offsets and sizes; `macho_phys` hard-codes the x86 kernel base, which is wrong for
+  arm64 kernels.
+- BUG-03 Closed. The 64-to-32-bit hand-off now runs from a copy of `rv_handoff32` on an
+  `EfiLoaderCode` page the loader allocates below 4 GB (`AllocateMaxAddress`). In
+  compatibility mode it clears `CR4.PCIDE`, turns paging off, clears `EFER.LME`, then
+  `CR4.PAE` and `CR4.LA57`, loads the flat data selectors (S04 step 5) and jumps to the
+  entry with `eax` = `boot_args`. The x86_64 test kernel saves CR0, CR4 and EFER before
+  touching them and panics if paging, `EFER.LME`, `CR4.PAE` or `CR4.PCIDE` was left on.
+  Evidence: `Tests/boot/smoke-macho.sh` gives the guest 6 GB so that OVMF loads the
+  loader at its preferred base, checks the loader's report (`RVLOADER
+  image=0x0000000140000000 handoff32=0x000000007e1d8000`) and passes
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes"). It
+  fails with the previous `handoff.S` and `main.c` (stops after `RVLOADER ebs-ok`), with
+  the LME/PAE/PCIDE clearing removed (panic `entry-efer-lme-set`) and with only the PAE
+  clearing removed (panic `entry-cr4-pae-or-pcide-set`). Not exercised: OVMF enters the
+  loader with `CR4.PCIDE` and `CR4.LA57` clear, so their clearing is run but never
+  changes anything in a smoke. Open, W1: the IDTR still points at the firmware's 64-bit
+  IDT from `cli` to the kernel's own IDT, so an NMI in that window would fault. Original
+  report: after the 64→32 switch it jumped to `eax`, which held the `boot_args` address,
+  not the kernel entry; data segments were not reloaded; `EFER.LME` and `CR4.PAE` stayed
+  set and the trampoline ran wherever the image was.
+- BUG-04 Closed. `rv_exit_boot_services()` (`Boot/loader/memmap.c`) reads the map
+  straight into the below-4 GB buffer `boot_args` points at, sized with slack; before
+  the first `ExitBootServices` a map that does not fit is regrown, after it the loop
+  only calls `GetMemoryMap` and retries, a map that no longer fits is reported, and once
+  `ExitBootServices` has been called a failure halts instead of returning into the
+  firmware. `Tests/boot/exit-boot.sh` (gate job) runs six cases against a scripted
+  firmware; the previous loop, moved unchanged into the same signature, fails two (it
+  allocates pool memory after a failed exit, and returns an error after a successful
+  one). The test kernel now checks that the map covers `[kaddr, kaddr + ksize)` with
+  loader memory (`bootargs-mmap-misses-kernel`; a loader that adds 256 MiB to `ksize`
+  makes the Mach-O smoke fail with that reason). Original report: `Boot/loader/main.c`:
+  the memory map in `boot_args` was captured before the final allocations; the map used
+  for `ExitBootServices` never reached the kernel.
 - **BUG-05** `Boot/loader/main.c`: `deviceTreeP` is zero; XNU then parses physical
   address 0 as a device tree. No device tree is built at all, so the required
   `/chosen/random-seed`, `/chosen/memory-map` and `/efi/platform` properties are absent.
   Video, runtime-services fields and `Revision` 1 (needed for a kernelcache) are unset;
-  the command line is a placeholder.
+  the command line is a placeholder. W1 work (WP1.1), outside the W0 scope of WP0.9.
 - **BUG-06** The arm64 loader path passes the x86 `boot_args` and leaves the MMU and
-  caches on at hand-off.
+  caches on at hand-off. W1 work (WP1.2), outside the W0 scope of WP0.9.
 - **BUG-07** Moot in the tree: `Kernel/port/arm64/` was removed with WP0.0, and the
   rule stands for its rewrite (S07). `Kernel/port/arm64/pmap.c` consisted of functions
   that ignored their arguments and returned success — stubs, which the design forbids.
@@ -117,8 +151,17 @@ What exists, and whether it is a real implementation:
   the wrong arguments for XNU's declaration.
 - **BUG-12** Closed. `Boot/build.sh:113` names `loader/aarch64/efi-objlst.ld`, which does not
   exist, in a freshness test; harmless today, but a dead reference.
-- **BUG-13** `Boot/loader/handoff.S` uses absolute 32-bit relocations, so the loader works
-  only when the firmware places it below 4 GB; nothing checks this.
+- BUG-13 Closed. `rv_handoff32` computes every address from the page it is copied to,
+  and its GDT base at run time, so `handoff.S` has no absolute 32-bit relocation:
+  `llvm-objdump -r loader-handoff.obj` lists no relocation (before:
+  `IMAGE_REL_AMD64_ADDR32 .text` and `IMAGE_REL_AMD64_ADDR64 rv_gdt`), and
+  `llvm-readobj-18 --coff-basereloc BOOTX64.EFI` shows two `DIR64` entries, the 64-bit
+  pointers `main.c` holds to `rv_handoff32`, and no `HIGHLOW` (one before).
+  `Boot/build.sh` fails if a loader object carries `IMAGE_REL_AMD64_ADDR32` (it does on
+  the old `handoff.S`), and the Mach-O smoke boots a loader OVMF placed at `0x140000000`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501). Original report:
+  `Boot/loader/handoff.S` used absolute 32-bit relocations, so the loader worked only
+  when the firmware placed it below 4 GB; nothing checked this.
 - **BUG-14** `IOACPIFamily`: the two `evaluateObject` overloads call each other with no
   base case; the first `_STA` evaluation overflows the kernel stack.
 - **BUG-15** Moot in the tree: `Kernel/port/riscv64/` was removed with WP0.0; it applies
@@ -152,7 +195,7 @@ What exists, and whether it is a real implementation:
 - **BUG-25** `Boot/loader`: loader data the kernel reads is allocated as
   `EfiRuntimeServicesData` outside the range `ksize` covers; `SetVirtualAddressMap` is
   never called; `boot_args` `Revision` is 0 and the command line is the placeholder
-  `rvynos`.
+  `rvynos`. W1 work (WP1.1), outside the W0 scope of WP0.9.
 - BUG-26 Closed. The boot smokes passed on any panic block, so a test kernel that
   panicked on bad `boot_args` was reported as a success: with the version check
   forced to fail, `Boot/run.sh` printed "structured panic block captured" and
@@ -196,13 +239,48 @@ What exists, and whether it is a real implementation:
   `liblibhello.dylib` and installed no library (`Tools/rv/src/main.rs:430`;
   independent area review, `aba318d45b`).
 - **BUG-32** Closed: `Tools/mig/patches/03-mig-sh-linux-port.patch` turns an explicit
-  `-arch` into `--target=<arch>-apple-macosx27.2` and never passes Apple clang's `-arch`
-  to Linux clang. `Tools/mig/tests/arch.sh` proves it with a `clang` that records its
-  arguments: `mig -arch arm64` runs `--target=arm64-apple-macosx27.2`, with no `-arch`
-  and no `x86_64` in the call; the pre-fix driver produced no target at all, so the
-  check fails there. Original report: the patch dropped `-arch` from the preprocessor
-  line and took the arch from `uname -m`, so `mig -arch arm64` on an x86_64 host
-  silently generated host-arch stubs (independent area review, `aba318d45b`).
+  `-arch` into `--target=<arch>-apple-macosx<v>`, `<v>` being the line of
+  `Tools/rv/deployment-version` that `Tools/mig/build.sh` writes into mig, and never
+  passes Apple clang's `-arch` to Linux clang. `Tools/mig/tests/arch.sh` proves it with
+  a `clang` that records its arguments: `mig -arch arm64` runs
+  `--target=arm64-apple-macosx27.2`, with no `-arch` and no `x86_64` in the call; the
+  pre-fix driver produced no target at all, so the check fails there. Original report:
+  the patch dropped `-arch` from the preprocessor line and took the arch from `uname
+  -m`, so `mig -arch arm64` on an x86_64 host silently generated host-arch stubs
+  (independent area review, `aba318d45b`).
+- **BUG-33** Fixed on `wp/mig-w0`, open until that branch passes review: `mig -MD`
+  writes `<output>.d` beside each output it wrote, without sed.
+  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so
+  clang writes the rule beside mig's temporary copy, joins clang's wrapped lines before
+  it replaces the temporary target and source, spells names as clang does (a backslash
+  becomes /), skips an output this run did not write (a stale file under a guessed
+  default name), warns when it writes no rule, stops with an error when a rule cannot be
+  written or when a `.defs` or output path has a backslash (clang would spell it as /,
+  naming another file), does the same rewrite for the `MIG_TRACE_HEADERS` record, and no
+  longer reuses the name of the `-target` array as a loop variable.
+  `Tools/mig/tests/depfile.sh`, with a `sed` that fails first on PATH, covers two
+  `.defs` files in one run, a 39-character basename, outputs in two directories (one
+  with a blank), `$`, `#` and a blank in the `.defs` and output paths with a backslash
+  in `TMPDIR`, every output on `/dev/null`, a stale file under the default header name,
+  a rule that cannot be written, and a backslash in an output path; it compares the
+  target and the `.defs` prerequisite with their make spelling, so it fails if `$` or
+  `#` goes unescaped. `Tools/mig/patches/06-mig-sh-preprocessor-status.patch` makes mig
+  fail when the preprocessor fails, which `Tools/mig/tests/arch.sh` checks with an
+  `#error`; on `dad9175279` mig exited 0 there and with the backslash output path. On
+  `29e2f7038c` the backslash case fails with `error: unexpected dependency rule from
+  clang` and the stale header gets a rule. Long name, two directories, `/dev/null` and
+  the unwritable rule fail on `b6e6333626`, whose patch rewrote the rule line by line
+  and named it after all outputs joined by blanks: the long name leaves
+  `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as the first
+  prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and mig exits
+  0 although `blocked.c.d` is a directory. Original report: mig.sh ran host sed, which
+  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was never
+  where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file in the
+  caller's directory and wrote no rule for the stubs; review of `b6e6333626` found the
+  wrapping, naming and `/dev/null` defects, and review of `29e2f7038c` the backslash and
+  stale-default ones. CI at `db4d978218`:
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541384, gates job, "mig depfile
+  test OK".
 
 ## Gaps by subsystem
 
@@ -210,13 +288,16 @@ What exists, and whether it is a real implementation:
 has since changed, the entry says so and points at the evidence.
 - GAP-01 Closed. rv emits Mach-O for `x86_64-ravynos` and `arm64-ravynos` with the
   ADR-03 triple `<arch>-apple-macosx27.2`, `-platform_version macos 27.2 27.2` and
-  chained fixups (`Tools/rv/src/ninja.rs`, unit test
-  `darwin_targets_use_the_adr03_triple_and_os_version`); CI checks every linked
-  output with `Tools/ci/check-macho.sh` (magic, CPU, file type, `LC_BUILD_VERSION`
-  platform macos, minos 27.2). It emitted `--target=<arch>-apple-macos11` and
-  `macos 11.0 11.0` until this change, against ADR-01 and the S01 target table.
-  Evidence: https://github.com/ayeed-xec/ravynos/actions/runs/46139710547, step "Linked outputs pass the S02 Mach-O
-  assertion" in "rv gates" and the same check inside the pinned image.
+  chained fixups, from the S01 flag table (`Tools/rv/src/flags.rs`, unit test
+  `darwin_targets_use_the_adr03_triple_and_os_version`; the version is the one line of
+  `Tools/rv/deployment-version`). `rv build` itself runs the S02 Mach-O assertion after
+  every link (`Tools/rv/src/macho.rs`: magic, CPU, file type, `LC_BUILD_VERSION`
+  platform macos, minos 27.2; `E-FORMAT` otherwise), which replaced the CI-only
+  `Tools/ci` script. It emitted `--target=<arch>-apple-macos11` and
+  `macos 11.0 11.0` until the first change, against ADR-01 and the S01 target table.
+  A universal file is refused by its magic. Evidence: https://github.com/ayeed-xec/ravynos/actions/runs/46278804779, gates job, step "rv build
+  of the whole tree, which runs the S02 Mach-O assertion after every link", on both
+  arches.
 - GAP-02 Closed (see "Gap closure after P4").
 - GAP-03 Closed (see "Gap closure after P4").
 - GAP-04 Closed (see "Gap closure after P4").
@@ -228,7 +309,36 @@ has since changed, the entry says so and points at the evidence.
   with `E-LAYER` after the whole list, and `Tests/rv/negative/run.sh` asserts the
   printed edge and the exit code.
 - GAP-54 Closed (see "Gap closure after P4").
-- GAP-65 Partly closed since the independent area review at `aba318d45b`. A clear
+- GAP-65 Mostly closed (https://github.com/ayeed-xec/ravynos/actions/runs/46278804779, gates job). Closed: `flags.rs` holds the S01 target
+  table, `host` included, and every compile and link command, and the manifest's
+  `[flags.<target>]` reach that target's edges;
+  `sources` are read under `source_root` (a patched copy under
+  `build/<target>/<name>/src/` when it points into a `VENDORS` tree with a series);
+  `.defs` build through mig and `.y` through byacc, while `.iig` and `.swift` stop at
+  `E-NOT-BUILT S10` and `S02`; Rust host tools build with `cargo build --locked
+  --release` for target `host`; the S02 Mach-O assertion runs inside `rv build` after
+  every link (`E-FORMAT`); hooks run under contract v1 with the determinism check
+  (`E-HOOK-DETERMINISM`) and a `restat` generator edge, and `Kernel/manifest.toml`
+  builds what the xnuhook plan holds, then exits `E-NOT-BUILT S05`; `rv build sdk`
+  exits `E-NOT-BUILT S03`; `rv vendors import` works for whole and `subdirs` entries
+  (unit tests against a local upstream); the gate exercises `rv graph <name>`, `rv shell`, `rv sdk` and
+  `rv audit size`; `rv test` runs one test of each kind (`host-build`, `boot-smoke`,
+  `host-tools`). The `elf-output` and `hook-nondeterministic` cases make
+  `Tests/rv/negative/run.sh` 14 cases; both failed on the code before them. Hook plans
+  may write only under `out` (no `..`, no symlink on the way) and install only from
+  `src` or `out`, each hook run must write its own `plan.json`, the request's tool paths are absolute, and a kext
+  build stops at `E-NOT-BUILT S02` until stage 1 has Apple `ld64`. The patched copy is
+  keyed on the `VENDORS` tree id, so an uncommitted edit under `Kernel/xnu` does not
+  reach it. The deployment version is the one line of `Tools/rv/deployment-version`,
+  which rv, `Tools/ci/gates.sh`, `Boot/build.sh` (for the Mach-O test kernel and its
+  mkkernel fixtures in `Tests/tools/run.sh`) and mig read (`Tools/mig/build.sh` writes
+  it into the installed mig, and `Tools/mig/tests/arch.sh` expects it); no copy of
+  `27.2` is left in Boot or mig. The gate builds the whole tree for both arches and requires
+  exit 3 with exactly one error, `E-NOT-BUILT S05` for xnu, after every other output
+  passed the Mach-O assertion. Still open: staging into `build/<target>/sysroot/` as
+  producers finish (`rv sdk` stages after the build), `rv image` beyond its unit tests (no image exists), and the
+  riscv64-uefi link (ld.lld plus `elf2pe`) in the flag table.
+  History: partly closed since the independent area review at `aba318d45b`. A clear
   violation now stops `rv graph` with its own code: `E-HOST-HEADER` for an include that
   only exists on the build host, `E-UNDECLARED-DEP` for a local header no declared
   dependency exports (`Tools/rv/src/scan.rs`), `E-NO-SPDX` for a source file without a
@@ -237,18 +347,12 @@ has since changed, the entry says so and points at the evidence.
   `Tests/rv/negative/run.sh` is 12 cases and growing with each code: the cases for
   `host-header-leak`, `undeclared-include`, `missing-spdx`, `gpl-header`, `name-traversal`,
   `missing-license`, `layer-violation`, `same-layer-cycle`, `not-built` and `--forbid`
-  failed first, so a check that silently passes cannot look green. Still missing:
-  `E-FORMAT`, the Mach-O assertion inside rv after each link, hook execution
-  (`E-HOOK-DETERMINISM`), `flags.rs` and the per-target `flags` key, `source_root`, the
-  `host` target and cargo host tools, `.defs`, `.y` and `.iig` rules, staging into
-  `build/<target>/sysroot/`, the commands `rv build xnu`, `rv build sdk`,
-  `rv vendors import` and `rv graph <name>`, and the `elf-output` and
-  `hook-nondeterministic` negative lists.
+  failed first, so a check that silently passes cannot look green.
 - S01 done-when 3 (no gap number; it was never filed): `rv build -t x86_64-ravynos libhello` and
   `-t arm64-ravynos` must produce `libhello.dylib` of file type `MH_DYLIB`.
   `Foundation/libhello` is now `kind = "dylib"` with install name
-  `/usr/lib/libhello.dylib`, `hello-cli` links it, and CI asserts `MH_DYLIB` on both
-  arches (https://github.com/ayeed-xec/ravynos/actions/runs/46139710547). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
+  `/usr/lib/libhello.dylib`, `hello-cli` links it, and `rv build` asserts `MH_DYLIB`
+  on both arches itself (GAP-01; https://github.com/ayeed-xec/ravynos/actions/runs/46278804779). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
   the Mach-O target of ADR-03. Also fixed: `rv build` checked `targets` on every
   manifest instead of the selected ones (S01); unit tests in `Tools/rv/src/main.rs`.
 
@@ -260,8 +364,12 @@ has since changed, the entry says so and points at the evidence.
   Darwin program is the T0 program of W1.
 - GAP-08 Partly closed. `rust-toolchain.toml` pins Rust 1.97.0 with rustfmt and clippy,
   and CI calls cargo with `--locked`. Still open: the gates build with the gate image's
-  pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is dynamically linked against glibc
-  (no musl target); `.cargo/config.toml` forces `linker=clang` for every target.
+  pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is still dynamically linked
+  against glibc in the gates: `rust-toolchain.toml` lists `x86_64-unknown-linux-musl`
+  and `aarch64-unknown-linux-musl`, but the gate image installs no musl target, so the
+  musl build of rv waits for the Containerfile to add the target to `rustup-init`. With the target added by hand in a throwaway
+  container of the gate image, a test program built for it with `.cargo/config.toml`'s
+  `linker=clang` links `static-pie` and runs.
 - GAP-09 Closed. The audit walks the whole tree instead of only the manifested
   directories, every tracked `Cargo.lock` goes through
   `Tools/ci/check-crate-licenses.sh`, and `Tools/ci/check-vendored-licenses.sh`
@@ -281,7 +389,7 @@ has since changed, the entry says so and points at the evidence.
   `Tests/gates/planted.sh` proves each rule can fail: 17 cases, among them
   a file that invokes every tool in the three deny lists (so a name dropped from a list
   fails the suite) and a `Tools/` Makefile and an unnamed `Containerfile` beside the
-  exemption. The fixtures also create the generated lexer, because the gate fails on its
+  exemption. The fixtures also create the hand-written lexer, because the gate fails on its
   absence and that error used to stand in for a caught plant.
   Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
@@ -369,9 +477,10 @@ has since changed, the entry says so and points at the evidence.
 - GAP-61 libclang and `llvm-readtapi` are not in the LLVM component. They are added
   at the component's next rebuild, before W1; the owner decided not to rebuild LLVM
   for them alone.
-- GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`; rv
-  does not build host tools from manifests yet, so `stage1.sh` and `buildtools.sh`
-  stand in for it (S02 Location).
+- GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`. rv
+  builds Rust host tools from their manifests (`kind = "host-tool"`, `cargo`), but not
+  LLVM or the C build tools, so `stage1.sh` and `buildtools.sh` stand in for those
+  (S02 Location).
 - GAP-63 **closed**: `stage1.sh`, `llvm/key.sh` and `llvm/fetch.sh` read their pins
   and compute their keys in bash alone — no `sed`, `awk`, `find` or `xargs` — and the
   gate's exemption citing this gap is gone, so all three are scanned like any other
@@ -390,7 +499,8 @@ has since changed, the entry says so and points at the evidence.
   done-when a), so a runner-image update that changes one of them moves the LLVM key
   and costs a full rebuild. It moves into the image with the next LLVM build (GAP-40
   step 3).
-- GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/generated/lexxer.c`; GAP-46),
+- GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/scanner/lexxer.c`; it was in
+  `Tools/mig/generated/`, a name that called it generated output; GAP-46),
   and `Tools/mig/build.sh` no longer installs anything: it takes byacc and rvpatch
   from the stage-1 build tools and stops with "build the stage-1 tools" without
   them. CI builds mig and runs its smoke that way
@@ -402,11 +512,22 @@ has since changed, the entry says so and points at the evidence.
 **S03 SDK** — GAP-29: not started. (`VENDORS` exists at the root and pins xnu; see
 GAP-31.)
 
-**S04 bootloader** — BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25. The source uses tabs
-against `.clang-format`. CI builds the loader and runs the x86_64, Mach-O, arm64 and
-riscv64 smokes inside the pinned gate image
-(https://github.com/ayeed-xec/ravynos/actions/runs/46141609223, job "boot smokes"). The arm64 smoke uses
-`cortex-a57`, which cannot run the RVVIRT target.
+**S04 bootloader** — W0 (WP0.9): BUG-01, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30 are
+closed and BUG-02 is closed for x86_64. The x86_64 Mach-O test kernel is linked like
+XNU's: high half at `0xffffff8000200000`, `LC_UNIXTHREAD` entry, no `__PAGEZERO` and no
+dyld commands, built by `Boot/build.sh` through `Boot/mkkernel` because `ld64.lld`
+implements neither `-image_base` nor `LC_UNIXTHREAD` (ADR-34); mkkernel's refusals are
+tested in `Tests/tools/run.sh`. The kernel checks its entry state, that it runs in the
+high half and that the memory map covers its pages. The loader sources pass the format
+gate (clang-format 18, `Boot/` included). CI builds the loader and runs the x86_64,
+Mach-O (6 GB guest, loader above 4 GB), arm64 and riscv64 smokes in the pinned gate
+image (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot
+smokes"); `Tests/boot/macho-parse.sh` and `Tests/boot/exit-boot.sh` run in the gate job.
+Open, W1 work (WP1.1, WP1.2) and not part of the W0 scope: the device tree, `Revision`
+1, the command line, `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05,
+BUG-25), the arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64,
+BUG-06), and the firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke
+uses `cortex-a57`, which cannot run the RVVIRT target.
 
 **S05 kernel build**
 - GAP-12 Closed: `Kernel/build/` was removed with WP0.0; the kernel build outside
@@ -460,14 +581,20 @@ riscv64 smokes inside the pinned gate image
   were removed from `Tools/mig/upstream/migcom.tproj/`; `VENDORS` lists both
   under `prune`, so `rv vendors check` fails if either reappears. The build
   parses with byacc and uses the hand-written scanner at
-  `Tools/mig/generated/lexxer.c`; no flex or bison output remains in mig.
+  `Tools/mig/scanner/lexxer.c`; no flex or bison output remains in mig.
   Closed for XNU the same way: the three Bison-generated files
   (`libkern/c++/OSUnserialize.cpp` and both
   `OSUnserializeXMLSharedImplementation.h` copies) are removed from the tree,
   listed under `VENDORS.prune`, and the pin is updated to the pruned tree
   (`c35cb043…`). The `xnu` build hook, `Tools/xnuhook`, plans their regeneration
-  with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`) and refuses to plan if a
-  pruned copy is back; the W1 kernel build compiles that output. An earlier
+  with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`), reads the pruned list
+  from the `VENDORS` entry rv pins the manifest's `source_root` with (both files
+  are plan inputs, so a change re-runs the hook) and refuses to plan if a listed
+  file is back in the patched copy; the W1 kernel build compiles that
+  output. It cannot compile it before W1: both parsers include
+  `DriverKit/OSObject.h` (iig, S10) and the mig headers of `osfmk/mach/*.defs`,
+  and byacc's two-argument `realloc` clashes with the grammars' three-argument
+  macro (`Tools/xnuhook/README.md` lists each blocker). An earlier
   `Kernel/build/gen-parsers.sh` ran `byacc -P` on both grammars with no prefix,
   which made `OSUnserialize.y` reentrant against its own `yylex()` and gave both
   parsers the same `yyparse`; it is gone. The `IOPCIFamily` pciutils patches
@@ -551,8 +678,9 @@ no code at all.)
   output kind, versions, re-exports, install path, external source roots, build hooks or
   upward links (SYSTEM-DESIGN S01).
 - GAP-37 Closed. `Kernel/build/mig/bin/migcom` was removed with `Kernel/build/` in
-  WP0.0; `Tools/mig/_PROVENANCE` was removed with WP0.0 and provenance moves to
-  VENDORS (GAP-58); the patches live in `Tools/mig/patches`.
+  WP0.0. Provenance for migcom is in `VENDORS` (GAP-58), and `Tools/mig/_PROVENANCE`
+  stays beside it: `Tools/mig/build.sh` reads its `Tag:` line for `MIG_VERSION`. The
+  patches live in `Tools/mig/patches`.
 - GAP-40 Partly closed. GitHub's runner image ships bison, flex and m4, so CI needs its
   own container (SYSTEM-DESIGN 2.2, 5.6). `Tools/ci/Containerfile` is that container:
   base `ubuntu:24.04` pinned by digest; apt reads only the 2026-11-27 archive snapshot,
@@ -590,9 +718,12 @@ no code at all.)
   `AppleI386GenericPlatform` and `AppleIOACPIFamily`, which are not in the tree, and
   omits IOHIDFamily, IOUSBFamily, hfs, msdosfs, AppleFileSystemDriver, AppleI386PCI,
   IOACPIFamily and IOKitUser. No vendored kext uses the `upstream/` plus `patches/`
-  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (22 files, including
-  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) are copied Apple trees with no
-  provenance.
+  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (21 files, including
+  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) were copied Apple trees with no
+  provenance. Both are gone: `Kernel/build/mig` with WP0.0 (GAP-13), and
+  `Tools/mig/tests/mach` because nothing read it. The mig tests take `mach/*.defs` from
+  `Kernel/xnu/osfmk`, which comes first on their include path, and the smoke, golden and
+  arch tests pass with the directory removed.
 - GAP-59 Commit hygiene: no merge carries a review score (section 2.7); most subjects
   exceed 50 characters; scope prefixes mix `Docs:` and `docs:`. Stray files: `Tools/mig-mvtmp/.gitignore`,
   `Apps/.tmp_bad_manifest`.
@@ -666,7 +797,15 @@ that backs it:
   `OSUnserializeXMLSharedImplementation.h` copies are removed and listed under
   `VENDORS.prune`; the pin is the pruned tree `c35cb043…`; `Tools/xnuhook` plans
   their byacc regeneration and its `cargo test` runs the plan with the stage-1 byacc
-  (prefixes, which parser is reentrant, determinism, refused requests).
+  (prefixes, which parser is reentrant, determinism, refused requests). Since W0
+  lane E, `rv build xnu -t x86_64-ravynos` and `-t arm64-ravynos` run the hook and
+  the two byacc edges and exit 3 with `E-NOT-BUILT S05`; the gate checks both, and
+  for each `ninja -t query build.ninja` must list `VENDORS` and
+  `Kernel/manifest.toml` as inputs of the generator edge. The hook reads the
+  pruned list from the `VENDORS` entry rv pins the manifest's `source_root` with,
+  instead of repeating it (`a_file_vendors_prunes_is_refused_in_src` failed on the
+  code before); both CI jobs passed at `79ca0278cd`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46291807169).
 - GAP-02 **closed**: compile rules carry `-MMD -MF $out.d` with `depfile`/`deps = gcc`;
   touching `Foundation/libhello/include/hello.h` recompiles and relinks.
 - GAP-03 **closed**: `.c`, `.m`, `.mm`, `.cpp`/`.cc`/`.cxx` and `.S`/`.s` have rules,
@@ -683,8 +822,9 @@ that backs it:
   that it built ELF for an unknown OS, which ADR-03 rejects.
 - GAP-06 **closed**: `rv graph --forbid` lists every fenced internal edge and exits 1
   after the list (`rejected_edges()` in `Tools/rv/src/graph.rs`, pinned by a unit test
-  and a negative case). `rv test` runs every `Tests/**/test.toml` (`script`/`host` kinds;
-  `qemu` skipped until S09; a file without `kind` is a schema fixture), and `rv image`
+  and a negative case). `rv test` runs every `Tests/**/test.toml` of kind `script`,
+  `host` or `qemu` (a qemu test runs a boot script until S09 builds images; a file
+  without `kind` is a schema fixture), and `rv image`
   validates `Tests/images/<name>` or `Images/<name>` before reporting E-NOT-BUILT S09.
   `kernelcache` (S09), `codesign` (S12) and `symbolicate` (S34) report E-NOT-BUILT and
   exit 3, which CI asserts.
@@ -787,6 +927,13 @@ that backs it:
   descriptor fails the gate instead of passing a check that only wants a non-empty
   file. `gates.sh` runs it on the mig it has just built; a line planted in a golden
   makes it exit 1 with the diff.
+- migcom compiles without warnings. CI printed six for every mig build (a blank after a
+  line continuation in `server.c`, and five variables set and never read in `server.c`
+  and `user.c`); `Tools/mig/patches/05-migcom-clang-warnings.patch` removes them and
+  `Tools/mig/build.sh` compiles with `-Werror`. The mig step of
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541384 applies all six patches
+  and prints no compiler warning, and the build-tools build and `--verify` in
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541439 print none either.
 
 | Criterion (SYSTEM-DESIGN section 6) | State |
 |---|---|

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD="$ROOT/build"
+BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
 LOADER="$BUILD/BOOTX64.EFI"
 KERNEL=""
 TEST_KERNEL=""

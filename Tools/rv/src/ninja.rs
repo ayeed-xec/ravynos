@@ -1,111 +1,271 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
+use crate::flags::{self, Format, Target, SYSROOT};
 use crate::manifest::Manifest;
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
-/// Bundle kinds: `kind`, its extension and the linker rule that produces it
-/// (S01, S03). A kext links with Apple `ld64 -kext`; `ld64.lld` has no such mode.
-const BUNDLES: &[(&str, &str, &str)] = &[
-    ("app", ".app", "app"),
-    ("xpc-service", ".xpc", "bundle"),
-    ("dext", ".dext", "bundle"),
-    ("plugin", ".plugin", "bundle"),
-    ("bundle", ".bundle", "bundle"),
-    ("kext", ".kext", "kext"),
+/// Bundle kinds and their extension (S01, S03).
+const BUNDLES: &[(&str, &str)] = &[
+    ("app", ".app"),
+    ("xpc-service", ".xpc"),
+    ("dext", ".dext"),
+    ("plugin", ".plugin"),
+    ("bundle", ".bundle"),
+    ("kext", ".kext"),
 ];
 
-/// The OS version Darwin-target components are built for (ADR-01: macOS
-/// 27.2.1): the `macosx<v>` triple of ADR-03 and the minos and SDK version in
-/// `LC_BUILD_VERSION` (S01 target table).
-const DEPLOYMENT: &str = "27.2";
+/// What `rv build` hands ninja, and the links it checks afterwards.
+pub struct Emitted {
+    pub text: String,
+    /// (component, output relative to `build/<target>/`) for every link edge.
+    pub links: Vec<(String, String)>,
+}
 
-pub fn emit(manifests: &BTreeMap<String, Manifest>, order: &[String], target: &str) -> String {
-    let sysroot = String::from("sysroot");
+/// The ninja file for `order` on `target`. `source_dirs` overrides where a
+/// component's sources are read from (a patched copy of a vendored tree);
+/// everything else reads `source_root`, or the component directory.
+pub fn emit(
+    tree: &Path,
+    manifests: &BTreeMap<String, Manifest>,
+    order: &[String],
+    target: &Target,
+    source_dirs: &BTreeMap<String, PathBuf>,
+) -> Result<Emitted, String> {
     let mut out = String::new();
-    out.push_str(&format!("target = {target}\n"));
-    if is_macho_target(target) {
-        out.push_str(&format!("arch = {}\n", macho_arch(target)));
-    }
-    out.push_str("rule lib\n  command = llvm-ar rcs $out $in\n");
-    let (cc_flags, rules) = compile_and_link_rules(target, &sysroot);
+    let mut links = Vec::new();
+    out.push_str(&format!("target = {}\n", target.name));
+    let base = target.compile_flags(SYSROOT);
+    let base = if base.is_empty() {
+        base
+    } else {
+        format!("{base} ")
+    };
+    out.push_str(&format!("rule lib\n  command = {}\n", flags::ARCHIVE));
     for (rule, dialect) in [
         ("cc", ""),
         ("cxx", "-x c++ "),
         ("objc", "-x objective-c "),
         ("objcxx", "-x objective-c++ "),
+        ("as", ""),
     ] {
         out.push_str(&format!(
-            "rule {rule}\n  command = clang {cc_flags}{dialect}-I{sysroot}/usr/include -MMD -MF $out.d -c $in -o $out $includes\n  depfile = $out.d\n  deps = gcc\n"
+            "rule {rule}\n  command = clang {base}{dialect}-I{SYSROOT}/usr/include -MD -MF $out.d $includes $cflags -c $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
         ));
     }
+    let arch = if target.format == Format::MachO {
+        format!("-arch {} ", target.arch)
+    } else {
+        String::new()
+    };
     out.push_str(&format!(
-        "rule as\n  command = clang {cc_flags}-c $in -o $out $includes\n"
+        "rule mig\n  command = mig {arch}$includes -header $header -user $user -server $server $in\n\
+         rule byacc\n  command = byacc -d -o $out $in\n\
+         rule plist\n  command = cp $in $out\n\
+         rule symlink\n  command = ln -sfn $link $out\n"
     ));
-    out.push_str(&rules);
-    out.push('\n');
+    let mut rules = BTreeSet::new();
+    let mut edges = String::new();
     for name in order {
         let m = &manifests[name];
-        let comp_dir = &m.name;
-        let includes = include_flags(manifests, m);
-        let files = list_files(&m.dir);
-        let mut srcs = Vec::new();
-        for pattern in &m.sources {
-            for file in files.iter().filter(|f| glob(pattern, f)) {
-                if !srcs.contains(file) {
-                    srcs.push(file.clone());
-                }
-            }
-        }
-        let mut objs = Vec::new();
-        for src in &srcs {
-            let Some(rule) = compile_rule(src) else {
-                continue;
-            };
-            let obj = src.replace('/', "_");
-            out.push_str(&format!(
-                "build {comp_dir}/{obj}.o: {rule} ../../{}/{src}\n  includes = {includes}\n",
-                m.dir.display()
-            ));
-            objs.push(format!("{comp_dir}/{obj}.o"));
-        }
+        let src_dir = source_dirs
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| m.source_dir());
+        let objs = compile_edges(tree, manifests, m, &src_dir, target, &mut edges)?;
         if objs.is_empty() {
             continue;
         }
         let Some(mut artifact) = artifact(m, target) else {
             continue;
         };
+        if artifact.rule != "lib" {
+            let command = target.link(&m.kind).ok_or_else(|| {
+                format!(
+                    "error: E-FLAGS: {}: the flag table has no link for kind '{}' on {}",
+                    m.name, m.kind, target.name
+                )
+            })?;
+            if rules.insert(artifact.rule.clone()) {
+                out.push_str(&format!("rule {}\n  command = {command}\n", artifact.rule));
+            }
+            links.push((m.name.clone(), artifact.path.clone()));
+        }
         artifact.flags = link_flags(m, manifests);
+        artifact.ldflags = m
+            .flags
+            .get(target.name)
+            .map(|f| shell_words(&f.ldflags))
+            .unwrap_or_default();
         let libs: Vec<String> = m
             .deps
             .internal
             .iter()
             .map(|d| link_input(&manifests[d]))
             .collect();
-        out.push_str(&artifact.build(&objs, &libs));
+        edges.push_str(&artifact.build(&objs, &libs));
     }
-    out
+    out.push('\n');
+    out.push_str(&edges);
+    Ok(Emitted { text: out, links })
+}
+
+/// The language a source file is built as, by extension (S01).
+enum Lang {
+    Compile(&'static str),
+    Mig,
+    Byacc,
+    NotBuilt(&'static str, &'static str),
+}
+
+fn language(src: &str) -> Option<Lang> {
+    Some(match src.rsplit('.').next()? {
+        "c" => Lang::Compile("cc"),
+        "m" => Lang::Compile("objc"),
+        "mm" => Lang::Compile("objcxx"),
+        "cc" | "cpp" | "cxx" => Lang::Compile("cxx"),
+        "S" | "s" => Lang::Compile("as"),
+        "defs" => Lang::Mig,
+        "y" => Lang::Byacc,
+        "iig" => Lang::NotBuilt("S10", "iig, the DriverKit interface generator"),
+        "swift" => Lang::NotBuilt("S02", "the stage-1 Swift compiler (W2)"),
+        _ => return None,
+    })
+}
+
+/// Writes one component's compile edges (and the mig and byacc edges whose
+/// output they compile) and returns its objects. Every compile of the
+/// component waits for the headers those generators write, since any of its
+/// sources may include one.
+fn compile_edges(
+    tree: &Path,
+    manifests: &BTreeMap<String, Manifest>,
+    m: &Manifest,
+    src_dir: &Path,
+    target: &Target,
+    edges: &mut String,
+) -> Result<Vec<String>, String> {
+    let comp = &m.name;
+    let files = list_files(&tree.join(src_dir));
+    let mut srcs: Vec<&String> = Vec::new();
+    for pattern in &m.sources {
+        for file in files.iter().filter(|f| glob(pattern, f)) {
+            if !srcs.contains(&file) {
+                srcs.push(file);
+            }
+        }
+    }
+    let gen = format!("{comp}/gen");
+    let mut compiles: Vec<(String, &'static str, String)> = Vec::new();
+    // (rule, outputs, implicit header output, input)
+    let mut generators: Vec<(&'static str, Vec<String>, String, String)> = Vec::new();
+    for src in srcs {
+        let Some(lang) = language(src) else {
+            continue;
+        };
+        let input = from_build(&src_dir.join(src));
+        let stem = Path::new(src)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match lang {
+            Lang::Compile(rule) => {
+                compiles.push((format!("{comp}/{}.o", src.replace('/', "_")), rule, input));
+            }
+            Lang::Mig => {
+                // mig writes both sides; a component compiles both until a
+                // manifest key chooses one.
+                let sides = vec![
+                    format!("{gen}/{stem}User.c"),
+                    format!("{gen}/{stem}Server.c"),
+                ];
+                for c in &sides {
+                    compiles.push((format!("{c}.o"), "cc", c.clone()));
+                }
+                generators.push(("mig", sides, format!("{gen}/{stem}.h"), input));
+            }
+            Lang::Byacc => {
+                let c = format!("{gen}/{stem}.c");
+                compiles.push((format!("{c}.o"), "cc", c.clone()));
+                generators.push(("byacc", vec![c], format!("{gen}/{stem}.h"), input));
+            }
+            Lang::NotBuilt(stage, what) => {
+                return Err(format!(
+                    "error: E-NOT-BUILT {stage}: {comp}: {src} needs {what}, which is not built yet"
+                ));
+            }
+        }
+    }
+    let mut includes = include_flags(manifests, m, src_dir);
+    if !generators.is_empty() {
+        includes.push_str(&format!(" -I{gen}"));
+    }
+    let includes = value(&includes);
+    for (rule, outputs, header, input) in &generators {
+        let outs: Vec<String> = outputs.iter().map(|o| esc(o)).collect();
+        edges.push_str(&format!(
+            "build {} | {}: {rule} {}\n",
+            outs.join(" "),
+            esc(header),
+            esc(input)
+        ));
+        if *rule == "mig" {
+            edges.push_str(&format!(
+                "  header = {}\n  user = {}\n  server = {}\n  includes = {includes}\n",
+                value(header),
+                value(&outputs[0]),
+                value(&outputs[1])
+            ));
+        }
+    }
+    let order_only = if generators.is_empty() {
+        String::new()
+    } else {
+        let headers: Vec<String> = generators.iter().map(|g| esc(&g.2)).collect();
+        format!(" || {}", headers.join(" "))
+    };
+    let cflags = m
+        .flags
+        .get(target.name)
+        .map(|f| shell_words(&f.cflags))
+        .unwrap_or_default();
+    let mut objs = Vec::new();
+    for (obj, rule, input) in compiles {
+        edges.push_str(&format!(
+            "build {}: {rule} {}{order_only}\n  includes = {includes}\n",
+            esc(&obj),
+            esc(&input)
+        ));
+        if !cflags.is_empty() {
+            edges.push_str(&format!("  cflags = {cflags}\n"));
+        }
+        objs.push(obj);
+    }
+    Ok(objs)
 }
 
 /// One component's link: which rule runs, where the output lands and what else
 /// has to exist beside it (framework symlinks, `Info.plist`).
 struct Artifact {
-    rule: &'static str,
+    rule: String,
     path: String,
     install_name: Option<String>,
     /// Linker options this component adds: versions, re-exports, umbrella.
     flags: Vec<String>,
+    /// The manifest's `[flags.<target>] ldflags`, shell-quoted.
+    ldflags: String,
     extras: String,
     implicit: Vec<String>,
 }
 
 impl Artifact {
-    fn plain(rule: &'static str, path: String) -> Self {
+    fn plain(rule: String, path: String) -> Self {
         Artifact {
             rule,
             path,
             install_name: None,
             flags: Vec::new(),
+            ldflags: String::new(),
             extras: String::new(),
             implicit: Vec::new(),
         }
@@ -128,6 +288,9 @@ impl Artifact {
         }
         if !self.flags.is_empty() {
             line.push_str(&format!("  link_flags = {}\n", self.flags.join(" ")));
+        }
+        if !self.ldflags.is_empty() {
+            line.push_str(&format!("  ldflags = {}\n", self.ldflags));
         }
         if !self.implicit.is_empty() {
             let note = format!("  | {}\n", self.implicit.join(" "));
@@ -163,58 +326,53 @@ fn link_flags(m: &Manifest, manifests: &BTreeMap<String, Manifest>) -> Vec<Strin
     flags
 }
 
-/// Where a component's output lands (S01 output kinds, S03 bundle layout), or
-/// None for a component that produces no file of its own.
 /// Where a component's artifact lands under `build/<target>/`, relative to the
 /// build root; `None` for a kind that produces no artifact. `rv sdk` and
 /// `rv shell` ask here instead of re-deriving names, so a component whose
 /// `exports.libs` renames its output cannot land under a guessed name.
-pub(crate) fn output_path(m: &Manifest, target: &str) -> Option<String> {
+pub(crate) fn output_path(m: &Manifest, target: &Target) -> Option<String> {
     artifact(m, target).map(|a| a.path)
 }
 
-fn artifact(m: &Manifest, target: &str) -> Option<Artifact> {
+fn artifact(m: &Manifest, target: &Target) -> Option<Artifact> {
     let kind = m.kind.as_str();
+    let rule = format!("link_{kind}");
     let exported = || m.exports.libs.first().cloned();
     match kind {
         "static-lib" | "data" => {
-            exported().map(|lib| Artifact::plain("lib", format!("{}/{lib}", m.name)))
+            exported().map(|lib| Artifact::plain(String::from("lib"), format!("{}/{lib}", m.name)))
         }
         "dylib" => {
             let lib = exported().unwrap_or_else(|| format!("lib{}.dylib", m.name));
-            let mut a = Artifact::plain("dylib", format!("{}/{lib}", m.name));
+            let mut a = Artifact::plain(rule, format!("{}/{lib}", m.name));
             a.install_name = Some(install_name(m, &lib));
             Some(a)
         }
-        "framework" => Some(framework(m, target)),
-        _ => BUNDLES
+        "framework" if target.format == Format::MachO => Some(framework(m, rule)),
+        _ if target.format == Format::MachO => BUNDLES
             .iter()
-            .find(|(k, _, _)| *k == kind)
-            .and_then(|(_, ext, rule)| bundle(m, ext, rule, target)),
+            .find(|(k, _)| *k == kind)
+            .map(|(_, ext)| bundle(m, ext, rule)),
+        _ => None,
     }
     .or_else(|| {
-        // executable, test-kernel, host-tool and anything without a bundle layout
-        // link to a plain file beside the component's build directory.
-        let plain = matches!(
-            kind,
-            "executable" | "test-kernel" | "host-tool" | "uefi-app"
-        );
-        plain.then(|| Artifact::plain("link", format!("{}/{}", m.name, m.name)))
+        // Everything else, and a bundle kind on a target without bundles,
+        // links to a plain file beside the component's build directory; the
+        // flag table says whether that kind links on this target at all.
+        (!matches!(kind, "static-lib" | "data"))
+            .then(|| Artifact::plain(format!("link_{kind}"), format!("{}/{}", m.name, m.name)))
     })
 }
 
-fn framework(m: &Manifest, target: &str) -> Artifact {
+fn framework(m: &Manifest, rule: String) -> Artifact {
     let version = if m.framework_version.is_empty() {
         "A"
     } else {
         m.framework_version.as_str()
     };
-    if !is_macho_target(target) {
-        return Artifact::plain("link", format!("{}/{}", m.name, m.name));
-    }
     let base = format!("{}/{}.framework", m.name, m.name);
     let path = format!("{base}/Versions/{version}/{}", m.name);
-    let mut a = Artifact::plain("dylib", path);
+    let mut a = Artifact::plain(rule, path);
     a.install_name = Some(install_name(
         m,
         &format!("{}.framework/Versions/{version}/{}", m.name, m.name),
@@ -229,15 +387,9 @@ fn framework(m: &Manifest, target: &str) -> Artifact {
 
 /// An app, xpc-service, dext, plugin, bundle or kext: the binary goes to
 /// `Contents/MacOS/` and the plist template is copied beside it.
-fn bundle(m: &Manifest, ext: &str, rule: &'static str, target: &str) -> Option<Artifact> {
-    if !is_macho_target(target) {
-        return Some(Artifact::plain("link", format!("{}/{}", m.name, m.name)));
-    }
+fn bundle(m: &Manifest, ext: &str, rule: String) -> Artifact {
     let base = format!("{}/{}{ext}", m.name, m.name);
     let mut a = Artifact::plain(rule, format!("{base}/Contents/MacOS/{}", m.name));
-    if rule == "kext" {
-        a.install_name = None;
-    }
     if !m.info_plist.is_empty() {
         let plist = format!("{base}/Contents/Info.plist");
         a.extras = format!(
@@ -247,7 +399,7 @@ fn bundle(m: &Manifest, ext: &str, rule: &'static str, target: &str) -> Option<A
         );
         a.implicit.push(plist);
     }
-    Some(a)
+    a
 }
 
 /// The `-install_name` a dylib or framework carries (S03): the manifest's value
@@ -279,27 +431,28 @@ fn lib_output(m: &Manifest) -> String {
     }
 }
 
-fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest) -> String {
+/// `-I` for the component's own exported header directories and those of its
+/// declared deps; `exports.headers` patterns are relative to where each
+/// component's sources live.
+fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: &Path) -> String {
     let mut flags = Vec::new();
     for pattern in &m.exports.headers {
-        let dir = include_dir(pattern);
-        flags.push(inc_flag(&m.dir.display().to_string(), &dir));
+        flags.push(inc_flag(src_dir, &include_dir(pattern)));
     }
     for dep in &m.deps.internal {
         let dep_m = &manifests[dep];
         for pattern in &dep_m.exports.headers {
-            let dir = include_dir(pattern);
-            flags.push(inc_flag(&dep_m.dir.display().to_string(), &dir));
+            flags.push(inc_flag(&dep_m.source_dir(), &include_dir(pattern)));
         }
     }
     flags.join(" ")
 }
 
-fn inc_flag(comp_dir: &str, dir: &str) -> String {
+fn inc_flag(base: &Path, dir: &str) -> String {
     if dir == "." {
-        format!("-I ../../{comp_dir}")
+        format!("-I{}", from_build(base))
     } else {
-        format!("-I ../../{comp_dir}/{dir}")
+        format!("-I{}", from_build(&base.join(dir)))
     }
 }
 
@@ -391,86 +544,45 @@ fn wildcard(pat: &str, s: &str) -> bool {
     pi == p.len()
 }
 
-fn compile_and_link_rules(target: &str, sysroot: &str) -> (String, String) {
-    if target.ends_with("-linux-gnu") {
-        return (
-            String::new(),
-            format!(
-                "rule link\n  command = clang -fuse-ld=lld -L {sysroot}/usr/lib $in -o $out\n\
-                 rule plist\n  command = cp $in $out\n"
-            ),
-        );
-    }
-    if is_macho_target(target) {
-        // Chained fixups are what Apple's linker emits for this deployment
-        // target, and binding through them needs no dyld_stub_binder from a
-        // libSystem that does not exist yet.
-        let platform =
-            format!("-arch $arch -platform_version macos {DEPLOYMENT} {DEPLOYMENT} -fixup_chains");
-        return (
-            format!(
-                "--target={}-apple-macosx{DEPLOYMENT} -ffreestanding -fno-builtin -nostdinc -isysroot {sysroot} ",
-                macho_arch(target)
-            ),
-            format!(
-                "rule link\n  command = ld64.lld {platform} -e __start $link_flags -L {sysroot}/usr/lib $in -o $out\n\
-                 rule dylib\n  command = ld64.lld {platform} -dylib -install_name $install_name $link_flags -L {sysroot}/usr/lib $in -o $out\n\
-                 rule app\n  command = ld64.lld {platform} $link_flags -L {sysroot}/usr/lib $in -o $out\n\
-                 rule bundle\n  command = ld64.lld {platform} -bundle $link_flags -L {sysroot}/usr/lib $in -o $out\n\
-                 rule kext\n  command = ld64 -arch $arch -kext $link_flags $in -o $out\n\
-                 rule plist\n  command = cp $in $out\n\
-                 rule symlink\n  command = ln -sfn $link $out\n"
-            ),
-        );
-    }
-    (
-        format!("--target={target} -ffreestanding -fno-builtin -nostdinc -isysroot {sysroot} "),
-        format!(
-            "rule link\n  command = ld.lld {} -static -L {sysroot}/usr/lib $in -o $out\n\
-             rule plist\n  command = cp $in $out\n",
-            ld_emulation(target)
-        ),
-    )
-}
-
-/// The ninja rule that compiles a source file, or None for a file we do not
-/// compile (headers, data). Extensions decide the language the way clang does.
-fn compile_rule(src: &str) -> Option<&'static str> {
-    match src.rsplit('.').next()? {
-        "c" => Some("cc"),
-        "m" => Some("objc"),
-        "mm" => Some("objcxx"),
-        "cc" | "cpp" | "cxx" => Some("cxx"),
-        "S" | "s" => Some("as"),
-        _ => None,
-    }
-}
-
-fn ld_emulation(target: &str) -> &'static str {
-    if target.starts_with("x86_64") {
-        "-m elf_x86_64"
-    } else if target.starts_with("arm64") || target.starts_with("aarch64") {
-        "-m aarch64elf"
-    } else if target.starts_with("riscv64") {
-        "-m elf64lriscv"
+/// A tree path as ninja, running in `build/<target>/`, reaches it.
+fn from_build(path: &Path) -> String {
+    if path.is_absolute() {
+        path.display().to_string()
     } else {
-        ""
+        format!("../../{}", path.display())
     }
 }
 
-/// A Mach-O target gets clang as the linker driver so it picks lld with the
-/// right emulation; ld.lld's bare `-m` flags are ELF-only.
-fn is_macho_target(target: &str) -> bool {
-    target.starts_with("x86_64") || target.starts_with("arm64") || target.starts_with("aarch64")
+/// A path in a `build` line: ninja splits on spaces and colons there.
+pub(crate) fn esc(path: &str) -> String {
+    path.replace('$', "$$")
+        .replace(' ', "$ ")
+        .replace(':', "$:")
 }
 
-/// ld64.lld's -arch spelling for the target triple.
-fn macho_arch(target: &str) -> &'static str {
-    if target.starts_with("arm64") || target.starts_with("aarch64") {
-        "arm64"
-    } else {
-        "x86_64"
-    }
+/// A variable value: only `$` is special to ninja there.
+pub(crate) fn value(text: &str) -> String {
+    text.replace('$', "$$")
+}
+
+/// Arguments as one shell command line inside a ninja value: each word is
+/// single-quoted unless it is plainly safe, so a manifest flag or a hook's
+/// argv reaches the tool as the one argument it was.
+pub(crate) fn shell_words(args: &[String]) -> String {
+    let words: Vec<String> = args
+        .iter()
+        .map(|a| {
+            let safe = !a.is_empty()
+                && a.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_./=:,+@%".contains(&b));
+            if safe {
+                a.clone()
+            } else {
+                format!("'{}'", a.replace('\'', r"'\''"))
+            }
+        })
+        .collect();
+    value(&words.join(" "))
 }
 
 #[cfg(test)]
@@ -500,7 +612,14 @@ mod tests {
             manifests.insert(m.name.clone(), m.clone());
         }
         let order: Vec<String> = manifests.keys().cloned().collect();
-        emit(&manifests, &order, target)
+        emit_for(&manifests, &order, target)
+    }
+
+    fn emit_for(manifests: &BTreeMap<String, Manifest>, order: &[String], target: &str) -> String {
+        let target = flags::target(target).expect("a table target");
+        emit(Path::new("/"), manifests, order, target, &BTreeMap::new())
+            .expect("emits")
+            .text
     }
 
     const DYLIB: &str = "name = \"libhello\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
@@ -549,7 +668,7 @@ mod tests {
         ));
         let ninja = build_ninja(&[m], "x86_64-ravynos");
         assert!(
-            ninja.contains("build Example/Example.framework/Versions/A/Example: dylib"),
+            ninja.contains("build Example/Example.framework/Versions/A/Example: link_framework"),
             "{ninja}"
         );
         assert!(
@@ -569,7 +688,10 @@ mod tests {
             "kind = \"framework\"\n",
         );
         let ninja = build_ninja(&[manifest(&text)], "arm64-ravynos");
-        assert!(ninja.contains("Versions/A/Example: dylib"), "{ninja}");
+        assert!(
+            ninja.contains("Versions/A/Example: link_framework"),
+            "{ninja}"
+        );
     }
 
     #[test]
@@ -584,14 +706,14 @@ mod tests {
         ));
         let ninja = build_ninja(&[app, kext], "x86_64-ravynos");
         assert!(
-            ninja.contains("build prefs/prefs.app/Contents/MacOS/prefs: app"),
+            ninja.contains("build prefs/prefs.app/Contents/MacOS/prefs: link_app"),
             "{ninja}"
         );
         assert!(
-            ninja.contains("build hfs/hfs.kext/Contents/MacOS/hfs: kext"),
+            ninja.contains("build hfs/hfs.kext/Contents/MacOS/hfs: link_kext"),
             "{ninja}"
         );
-        assert!(ninja.contains("ld64 -arch $arch -kext"), "{ninja}");
+        assert!(ninja.contains("ld64 -arch x86_64 -kext"), "{ninja}");
     }
 
     #[test]
@@ -646,55 +768,143 @@ mod tests {
         stub.dir = PathBuf::from("Foundation/libhello");
         stub.exports.libs = vec![String::from("libhello.tbd")];
         manifests.insert(String::from("libhello"), stub);
-        let ninja = emit(
+        let ninja = emit_for(
             &manifests,
             &[String::from("libhello"), String::from("hello")],
             "x86_64-ravynos",
         );
         assert!(
-            ninja.contains("build hello/hello: link hello/src_main.c.o -lhello"),
+            ninja.contains("build hello/hello: link_executable hello/src_main.c.o -lhello"),
             "{ninja}"
         );
     }
 
     #[test]
-    fn darwin_targets_use_the_adr03_triple_and_os_version() {
-        let lib = manifest(
-            "name = \"tri\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
-             state = \"working\"\nkind = \"dylib\"\nsources = [\"src/**.c\"]\n",
+    fn host_executables_link_with_the_host_driver() {
+        let mut tool = manifest(&DYLIB.replace("libhello", "prefs"));
+        tool.kind = String::from("executable");
+        let ninja = build_ninja(&[tool], "host");
+        assert!(
+            ninja.contains("build prefs/prefs: link_executable"),
+            "{ninja}"
         );
-        for (target, arch) in [("x86_64-ravynos", "x86_64"), ("arm64-ravynos", "arm64")] {
-            let ninja = build_ninja(std::slice::from_ref(&lib), target);
-            assert!(
-                ninja.contains(&format!("--target={arch}-apple-macosx27.2 ")),
-                "{target}: {ninja}"
-            );
-            assert!(
-                ninja.contains("-platform_version macos 27.2 27.2 -fixup_chains"),
-                "{target}: {ninja}"
-            );
-            assert!(!ninja.contains("macos11"), "{target} still names macOS 11");
+        assert!(ninja.contains("command = clang -fuse-ld=lld"), "{ninja}");
+        assert!(!ninja.contains("-nostdinc"), "{ninja}");
+    }
+
+    /// `[flags.<target>]` reaches only that target's edges, each flag as one
+    /// shell word.
+    #[test]
+    fn per_target_flags_are_appended_to_their_target_only() {
+        let mut m = manifest(DYLIB);
+        m.flags.insert(
+            String::from("x86_64-ravynos"),
+            crate::manifest::Flags {
+                cflags: vec![String::from("-DX=1"), String::from("-DMSG=a b")],
+                ldflags: vec![String::from("-dead_strip")],
+            },
+        );
+        let x86 = build_ninja(std::slice::from_ref(&m), "x86_64-ravynos");
+        assert!(x86.contains("  cflags = -DX=1 '-DMSG=a b'\n"), "{x86}");
+        assert!(x86.contains("  ldflags = -dead_strip\n"), "{x86}");
+        assert!(x86.contains("$includes $cflags -c $in"), "{x86}");
+        assert!(x86.contains("$link_flags $ldflags"), "{x86}");
+        let arm = build_ninja(&[m], "arm64-ravynos");
+        assert!(
+            !arm.contains("-DX=1") && !arm.contains("-dead_strip"),
+            "{arm}"
+        );
+    }
+
+    /// `sources` are globs under `source_root` when it is set, and the
+    /// component's exported headers are found there too.
+    #[test]
+    fn sources_are_read_under_source_root() {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-root-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Kernel/libx")).unwrap();
+        fs::create_dir_all(tree.join("Kernel/upstream/src")).unwrap();
+        fs::create_dir_all(tree.join("Kernel/upstream/include")).unwrap();
+        fs::write(tree.join("Kernel/upstream/src/x.c"), "int x;\n").unwrap();
+        let mut m = crate::manifest::parse(
+            &DYLIB.replace("[exports]", "source_root = \"Kernel/upstream\"\n[exports]"),
+        )
+        .unwrap();
+        m.dir = PathBuf::from("Kernel/libx");
+        m.sources = vec![String::from("src/*.c")];
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        let target = flags::target("x86_64-ravynos").unwrap();
+        let ninja = emit(
+            &tree,
+            &manifests,
+            &[String::from("libhello")],
+            target,
+            &BTreeMap::new(),
+        )
+        .unwrap()
+        .text;
+        assert!(
+            ninja.contains("build libhello/src_x.c.o: cc ../../Kernel/upstream/src/x.c"),
+            "{ninja}"
+        );
+        assert!(ninja.contains("-I../../Kernel/upstream/include"), "{ninja}");
+        fs::remove_dir_all(&tree).ok();
+    }
+
+    /// `.defs` go through mig and `.y` through byacc; their output is compiled
+    /// and every compile of the component waits for the generated headers.
+    #[test]
+    fn mig_and_byacc_outputs_are_compiled() {
+        let dir = std::env::temp_dir().join(format!("rv-ninja-gen-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        for file in ["src/main.c", "src/notify.defs", "src/parse.y"] {
+            fs::write(dir.join(file), "\n").unwrap();
         }
+        let mut m = manifest(DYLIB);
+        m.dir = dir.clone();
+        m.sources = vec![String::from("src/*")];
+        let ninja = build_ninja(&[m], "arm64-ravynos");
+        for line in [
+            "build libhello/gen/notifyUser.c libhello/gen/notifyServer.c | libhello/gen/notify.h: mig ",
+            "command = mig -arch arm64 $includes -header $header",
+            "build libhello/gen/notifyServer.c.o: cc libhello/gen/notifyServer.c || libhello/gen/notify.h libhello/gen/parse.h",
+            "build libhello/gen/parse.c | libhello/gen/parse.h: byacc ",
+            "build libhello/src_main.c.o: cc ",
+            " -Ilibhello/gen\n",
+        ] {
+            assert!(ninja.contains(line), "missing {line:?} in {ninja}");
+        }
+        fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn kext_needs_apple_ld64_and_says_so() {
-        let kext = manifest(&with(
-            &DYLIB.replace("libhello", "hfs"),
-            "kind = \"kext\"\n",
-        ));
-        let ninja = build_ninja(&[kext], "x86_64-ravynos");
-        assert!(!ninja.contains("ld64.lld -arch $arch -kext"), "{ninja}");
-    }
-
-    #[test]
-    fn elf_targets_still_link_plain_files() {
-        let m = manifest(&DYLIB.replace("libhello", "prefs"));
-        let mut tool = m.clone();
-        tool.kind = String::from("host-tool");
-        tool.name = String::from("prefs");
-        let ninja = build_ninja(&[tool], "x86_64-linux-gnu");
-        assert!(ninja.contains("build prefs/prefs: link"), "{ninja}");
+    fn iig_and_swift_wait_for_their_subsystems() {
+        for (file, stage) in [
+            ("src/Driver.iig", "E-NOT-BUILT S10"),
+            ("src/App.swift", "E-NOT-BUILT S02"),
+        ] {
+            let dir =
+                std::env::temp_dir().join(format!("rv-ninja-nb-{}-{stage}", std::process::id()));
+            fs::create_dir_all(dir.join("src")).unwrap();
+            fs::write(dir.join(file), "\n").unwrap();
+            let mut m = manifest(DYLIB);
+            m.dir = dir.clone();
+            m.sources = vec![String::from("src/*")];
+            let mut manifests = BTreeMap::new();
+            manifests.insert(m.name.clone(), m);
+            let target = flags::target("x86_64-ravynos").unwrap();
+            let err = emit(
+                Path::new("/"),
+                &manifests,
+                &[String::from("libhello")],
+                target,
+                &BTreeMap::new(),
+            )
+            .err()
+            .expect("not built");
+            assert!(err.contains(stage), "{err}");
+            fs::remove_dir_all(&dir).ok();
+        }
     }
 
     #[test]
@@ -765,15 +975,13 @@ mod tests {
     #[test]
     fn output_path_names_the_artifact_the_linker_writes() {
         let m = manifest(DYLIB);
+        let x86 = flags::target("x86_64-ravynos").unwrap();
         assert_eq!(
-            output_path(&m, "x86_64-ravynos").as_deref(),
+            output_path(&m, x86).as_deref(),
             Some("libhello/libhello.dylib")
         );
         let mut exe = manifest(DYLIB);
         exe.kind = String::from("executable");
-        assert_eq!(
-            output_path(&exe, "x86_64-ravynos").as_deref(),
-            Some("libhello/libhello")
-        );
+        assert_eq!(output_path(&exe, x86).as_deref(), Some("libhello/libhello"));
     }
 }

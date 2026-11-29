@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 The ravynOS Authors
+
+//! The pruned list of the `VENDORS` entry the component builds from
+//! (ADR-17). The request carries no tree root, but S01 fixes where the
+//! request itself lies: `build/<target>/<name>/request.json` under the root.
+//! `VENDORS` and the component's manifest are found from that path; the plan
+//! names both as inputs, so a change to the list or to `source_root` re-runs
+//! the hook.
+
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+
+/// The `xnu` manifest, at the place S05 gives it.
+pub const MANIFEST: &str = "Kernel/manifest.toml";
+
+#[derive(Deserialize)]
+struct Manifest {
+    name: String,
+    #[serde(default)]
+    source_root: String,
+}
+
+#[derive(Deserialize)]
+struct Vendors {
+    #[serde(default)]
+    vendor: Vec<Vendor>,
+}
+
+#[derive(Deserialize)]
+pub struct Vendor {
+    path: String,
+    #[serde(default)]
+    prune: Vec<String>,
+    #[serde(default)]
+    fetch: bool,
+}
+
+/// The tree root, where `request` is `<root>/build/<target>/<component>/
+/// request.json`, the path S01 runs the hook on; a relative one is taken
+/// from the current directory, as the shell that ran the hook would.
+pub fn root(request: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
+    let request = std::path::absolute(request)
+        .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
+    let names: Vec<_> = request.iter().rev().take(4).collect();
+    match (names.as_slice(), request.ancestors().nth(4)) {
+        ([r, c, t, b], Some(root))
+            if *r == "request.json" && *c == component && *t == target && *b == "build" =>
+        {
+            Ok(root.to_path_buf())
+        }
+        _ => Err(format!(
+            "E-HOOK-REQUEST: {} does not end in build/{target}/{component}/request.json",
+            request.display()
+        )),
+    }
+}
+
+fn read<T: serde::de::DeserializeOwned>(path: &Path, code: &str) -> Result<T, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("{code}: cannot read {}: {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{code}: {}: {e}", path.display()))
+}
+
+/// The `source_root` of `component`'s manifest.
+pub fn source_root(manifest: &Path, component: &str) -> Result<String, String> {
+    let m: Manifest = read(manifest, "E-HOOK-MANIFEST")?;
+    if m.name != component || m.source_root.is_empty() {
+        return Err(format!(
+            "E-HOOK-MANIFEST: {} has no source_root for component {component}",
+            manifest.display()
+        ));
+    }
+    Ok(m.source_root)
+}
+
+/// The entry rv pins `source_root` with (rv's `vendors::pin_for`): the first
+/// one not fetched whose `path` is `source_root` or a directory above it.
+pub fn entry(vendors: &Path, source_root: &str) -> Result<Vendor, String> {
+    let parsed: Vendors = read(vendors, "E-HOOK-VENDORS")?;
+    parsed
+        .vendor
+        .into_iter()
+        .filter(|v| !v.fetch)
+        .find(|v| source_root == v.path || source_root.starts_with(&format!("{}/", v.path)))
+        .ok_or_else(|| {
+            format!(
+                "E-HOOK-VENDORS: {} has no entry for {source_root}",
+                vendors.display()
+            )
+        })
+}
+
+/// Where `vendor`'s pruned files would lie in `src`, which is the vendored
+/// tree or rv's copy of it: the grammars' paths are relative to its top, so
+/// `source_root` must be the vendored path itself.
+pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<PathBuf>, String> {
+    if source_root != vendor.path {
+        return Err(format!(
+            "E-HOOK-MANIFEST: source_root {source_root} is not the vendored path {}",
+            vendor.path
+        ));
+    }
+    vendor
+        .prune
+        .iter()
+        .map(|p| {
+            // rv vendors check refuses the same paths.
+            if p.is_empty() || p.starts_with('/') || p.split('/').any(|c| c == "..") {
+                Err(format!(
+                    "E-HOOK-VENDORS: prune path '{p}' must stay inside '{}'",
+                    vendor.path
+                ))
+            } else {
+                Ok(src.join(p))
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_request_must_lie_where_s01_runs_it() {
+        let ok = root(
+            Path::new("/r/build/x86_64-ravynos/xnu/request.json"),
+            "x86_64-ravynos",
+            "xnu",
+        );
+        assert_eq!(ok, Ok(PathBuf::from("/r")));
+        let relative = root(
+            Path::new("build/x86_64-ravynos/xnu/request.json"),
+            "x86_64-ravynos",
+            "xnu",
+        );
+        assert_eq!(relative, Ok(std::env::current_dir().unwrap()));
+        for request in [
+            "/r/build/arm64-ravynos/xnu/request.json",
+            "/r/obj/x86_64-ravynos/xnu/request.json",
+            "/r/build/x86_64-ravynos/xnu/sub/request.json",
+            "/r/build/x86_64-ravynos/xnu/req.json",
+            "/tmp/request.json",
+        ] {
+            let err = root(Path::new(request), "x86_64-ravynos", "xnu").unwrap_err();
+            assert!(err.starts_with("E-HOOK-REQUEST"), "{request}: {err}");
+        }
+    }
+
+    /// The manifest must be the component's own and name its source.
+    #[test]
+    fn a_manifest_without_the_components_source_root_is_refused() {
+        let dir = std::env::temp_dir().join(format!("xnuhook-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("manifest.toml");
+        for (case, text) in [
+            (
+                "other name",
+                "name = \"libhello\"\nsource_root = \"Kernel/xnu\"\n",
+            ),
+            ("no source_root", "name = \"xnu\"\n"),
+        ] {
+            std::fs::write(&file, text).unwrap();
+            let err = source_root(&file, "xnu").unwrap_err();
+            assert!(err.starts_with("E-HOOK-MANIFEST"), "{case}: {err}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_source_root_below_the_vendored_path_is_refused() {
+        let vendor = Vendor {
+            path: String::from("Kernel/xnu"),
+            prune: Vec::new(),
+            fetch: false,
+        };
+        let err = pruned(
+            Path::new("/r/Kernel/xnu/libkern"),
+            "Kernel/xnu/libkern",
+            &vendor,
+        )
+        .err()
+        .unwrap();
+        assert!(err.starts_with("E-HOOK-MANIFEST"), "{err}");
+    }
+
+    /// rv builds from the entry this one names, so a VENDORS the hook cannot
+    /// read, or one without that entry, stops the plan. A fetched tree is
+    /// never a component's source, as in rv.
+    #[test]
+    fn vendors_without_the_entry_is_refused() {
+        let dir = std::env::temp_dir().join(format!("xnuhook-vendors-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("VENDORS");
+        for (case, text) in [
+            ("unreadable", None),
+            ("not TOML", Some("[[vendor]\n")),
+            (
+                "other path",
+                Some("[[vendor]]\npath = \"Kernel/xnu-old\"\n"),
+            ),
+            ("name prefix", Some("[[vendor]]\npath = \"Kernel/xn\"\n")),
+            (
+                "fetched",
+                Some("[[vendor]]\npath = \"Kernel\"\nfetch = true\n"),
+            ),
+        ] {
+            match text {
+                Some(text) => std::fs::write(&file, text).unwrap(),
+                None => {
+                    let _ = std::fs::remove_file(&file);
+                }
+            }
+            let err = entry(&file, "Kernel/xnu").err().unwrap();
+            assert!(err.starts_with("E-HOOK-VENDORS"), "{case}: {err}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A prune path outside the vendored tree names some other file, which
+    /// would turn the pruned check into a false E-PRUNED or a false pass.
+    #[test]
+    fn a_prune_path_outside_the_vendored_tree_is_refused() {
+        for bad in ["/etc/passwd", "../VENDORS", "libkern/../../x", ""] {
+            let vendor = Vendor {
+                path: String::from("Kernel/xnu"),
+                prune: vec![String::from(bad)],
+                fetch: false,
+            };
+            let err = pruned(Path::new("/r/Kernel/xnu"), "Kernel/xnu", &vendor).unwrap_err();
+            assert!(err.starts_with("E-HOOK-VENDORS"), "{bad:?}: {err}");
+        }
+    }
+}

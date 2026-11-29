@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# The kernel (S05). Its build is a plan from Tools/xnuhook, run on the
+# patched copy of Kernel/xnu. The plan holds the byacc parsers (ADR-17) and
+# nothing else yet, so `rv build xnu` runs those and exits E-NOT-BUILT S05.
+name    = "xnu"
+layer   = "kernel"
+license = "APSL-2.0"
+state   = "incomplete"
+kind    = "executable"
+sources = []
+source_root = "Kernel/xnu"
+hook    = "Tools/xnuhook"
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+[vendored]
+upstream = "https://github.com/apple-oss-distributions/xnu"
+tag      = "xnu-12377.121.6"
+license  = "APSL-2.0"
+patches  = "Kernel/patches"

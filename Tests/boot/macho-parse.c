@@ -35,14 +35,20 @@ static void put_name(size_t off, const char *name)
     memcpy(buf + off, name, strlen(name));
 }
 
+#define KERNEL_BASE 0xffffff8000000000ull
+#define LC_MAIN_SIZE 24u
+#define LC_UNIXTHREAD_SIZE 184u
+
 // build() lays out a 64-bit little-endian Mach-O executable: seg_count
-// __TEXT-shaped segments, then LC_MAIN. Every segment carries the same vmsize
-// and filesize so a case can bend one field and leave the rest valid.
-static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmsize, uint64_t filesize)
+// __TEXT-shaped segments from vmaddr on, then LC_MAIN, or LC_UNIXTHREAD when
+// rip is nonzero. Every segment carries the same vmsize and filesize so a case
+// can bend one field and leave the rest valid.
+static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmaddr, uint64_t vmsize,
+                  uint64_t filesize, uint64_t rip)
 {
     const size_t hdr = 32;
     const size_t seg_cmd = 72;
-    const size_t main_cmd = 24;
+    const size_t entry_cmd = rip ? LC_UNIXTHREAD_SIZE : LC_MAIN_SIZE;
     size_t off;
 
     memset(buf, 0, sizeof(buf));
@@ -51,7 +57,7 @@ static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmsize, uint64
     put32(8, 3);
     put32(12, filetype);
     put32(16, seg_count + 1);
-    put32(20, (uint32_t)(seg_count * seg_cmd + main_cmd));
+    put32(20, (uint32_t)(seg_count * seg_cmd + entry_cmd));
     put32(24, 0);
     put32(28, 0);
 
@@ -60,7 +66,7 @@ static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmsize, uint64
         put32(off + 0, 0x19);
         put32(off + 4, (uint32_t)seg_cmd);
         put_name(off + 8, "__TEXT");
-        put64(off + 24, 0xffffff8000000000ull + (uint64_t)i * 0x1000ull);
+        put64(off + 24, vmaddr + (uint64_t)i * 0x1000ull);
         put64(off + 32, vmsize);
         put64(off + 40, 0);
         put64(off + 48, filesize);
@@ -71,10 +77,30 @@ static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmsize, uint64
         off += seg_cmd;
     }
 
+    if (rip) {
+        // x86_THREAD_STATE64: flavor 4, 42 words; rip is register 16, and gs
+        // (register 20, where the parser read the entry until BUG-02 was
+        // fixed) holds another in-image address, so a wrong index shows.
+        put32(off + 0, 0x5);
+        put32(off + 4, LC_UNIXTHREAD_SIZE);
+        put32(off + 8, 4);
+        put32(off + 12, 42);
+        put64(off + 16 + 16 * 8, rip);
+        put64(off + 16 + 20 * 8, vmaddr);
+        return;
+    }
     put32(off + 0, 0x80000028u);
-    put32(off + 4, (uint32_t)main_cmd);
+    put32(off + 4, LC_MAIN_SIZE);
     put64(off + 8, 0);
     put64(off + 16, 0);
+}
+
+// Each case parses into a cleared image, so segments left by an earlier
+// case cannot make a later one fail.
+static int parse(struct rv_kernel_image *image)
+{
+    memset(image, 0, sizeof(*image));
+    return rv_parse_macho(buf, sizeof(buf), image);
 }
 
 static int passed;
@@ -98,30 +124,70 @@ int main(void)
 
     // The control: one segment and LC_MAIN, which the parser must accept and
     // turn into the physical range the loader maps.
-    build(RV_MACHO_FILETYPE_EXEC, 1, 0x1000, 0x1000);
-    memset(&image, 0, sizeof(image));
-    check(rv_parse_macho(buf, sizeof(buf), &image) == 0, "a valid Mach-O is accepted");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    check(parse(&image) == 0, "a valid Mach-O is accepted");
     check(image.segment_count == 1 && image.entry_paddr == 0 && image.base_paddr == 0 &&
               image.end_paddr == 0x1000,
           "the valid image maps one segment and enters at its base");
 
     // MH_OBJECT is not something a boot loader can read in place.
-    build(1, 1, 0x1000, 0x1000);
-    check(rv_parse_macho(buf, sizeof(buf), &image) < 0, "a non-executable filetype is refused");
+    build(1, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    check(parse(&image) < 0, "a non-executable filetype is refused");
 
     // filesize > vmsize: the segment would claim bytes outside its mapping.
-    build(RV_MACHO_FILETYPE_EXEC, 1, 0x1000, 0x2000);
-    check(rv_parse_macho(buf, sizeof(buf), &image) < 0,
-          "a segment larger on disk than in memory is refused");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x2000, 0);
+    check(parse(&image) < 0, "a segment larger on disk than in memory is refused");
 
-    // One segment past the fixed table must be refused, not written past it.
-    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS + 1, 0x1000, 0);
-    check(rv_parse_macho(buf, sizeof(buf), &image) < 0, "a 33rd segment is refused");
+    // A full segment table is accepted; one segment past it must be refused,
+    // not written past the table.
+    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS, KERNEL_BASE, 0x1000, 0x1000, 0);
+    check(parse(&image) == 0 && image.segment_count == RV_MAX_SEGMENTS, "32 segments are accepted");
+    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS + 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    check(parse(&image) < 0, "a 33rd segment is refused");
 
     // A truncated command area: sizeofcmds would run past the buffer.
-    build(RV_MACHO_FILETYPE_EXEC, 1, 0x1000, 0x1000);
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put32(20, 0xffffu);
-    check(rv_parse_macho(buf, sizeof(buf), &image) < 0, "a sizeofcmds past the end is refused");
+    check(parse(&image) < 0, "a sizeofcmds past the end is refused");
+
+    // The kernel's own contract (S04): LC_UNIXTHREAD, linked in the high half
+    // at 0xffffff8000200000, loaded at PA = VA - 0xffffff8000000000.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
+          KERNEL_BASE + 0x201010);
+    check(parse(&image) == 0 && image.entry_paddr == 0x201010 && image.base_paddr == 0x200000 &&
+              image.end_paddr == 0x202000,
+          "a high-half LC_UNIXTHREAD kernel enters at rip, at its physical address");
+
+    // Below the kernel base the S04 rule gives no physical address; the old
+    // parser loaded such a segment identity-mapped.
+    build(RV_MACHO_FILETYPE_EXEC, 1, 0x400000, 0x1000, 0x1000, 0);
+    check(parse(&image) < 0, "a segment below the x86_64 kernel base is refused");
+
+    // kaddr, ksize and the 32-bit entry cannot reach past 4 GB.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0xfffff800ull, 0x1000, 0x1000, 0);
+    check(parse(&image) < 0, "a segment that ends above 4 GB physical is refused");
+
+    // Only x86_THREAD_STATE64 carries rip at register 16; any other count
+    // means another layout.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    put32(32 + 72 + 12, 41);
+    check(parse(&image) < 0, "an LC_UNIXTHREAD that is not x86_THREAD_STATE64 is refused");
+
+    // Segments 0x1000 apart but 0x2000 long: the copy of one would land on
+    // the other.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x2000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    check(parse(&image) < 0, "overlapping segments are refused");
+
+    // Segments 0x800 long, 0x1000 apart: rip in the gap between them.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x800, 0x800, KERNEL_BASE + 0x200c00);
+    check(parse(&image) < 0, "an entry point between segments is refused");
+
+    // rip in the second half of a segment that the file fills only halfway.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x2000, 0x1000,
+          KERNEL_BASE + 0x201800);
+    check(parse(&image) < 0, "an entry point in a segment's zero-filled tail is refused");
 
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
