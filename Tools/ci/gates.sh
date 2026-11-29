@@ -98,9 +98,20 @@ step "vendored trees match their pins"
 
 step "rv build, which runs the S02 Mach-O assertion after every link"
 # hello and hello-cli are Mach-O files that make Linux system calls, not
-# Darwin programs (GAP-07); the assertion checks their format only.
+# Darwin programs (GAP-07); the assertion checks their format only. They are
+# named because the whole-tree build includes xnu, which stops at
+# E-NOT-BUILT S05 (next step).
 for arch in x86_64 arm64; do
-    "$RV" build -t "$arch-ravynos"
+    "$RV" build -t "$arch-ravynos" libhello hello hello-cli
+done
+
+step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
+not_built build xnu -t x86_64-ravynos
+for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
+    [ -s "build/x86_64-ravynos/xnu/parsers/$f" ] || {
+        echo "error: rv build xnu did not generate parsers/$f" >&2
+        exit 1
+    }
 done
 
 step "license audit and negative fixtures"

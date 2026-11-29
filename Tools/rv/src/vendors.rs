@@ -110,6 +110,33 @@ pub fn paths(tree_root: &Path) -> Result<Vec<String>, String> {
     Ok(parsed.vendor.into_iter().map(|v| v.path).collect())
 }
 
+/// A committed vendored tree and the patch series applied to its build copy.
+pub struct Pin {
+    pub path: String,
+    pub tree: String,
+    pub patches: String,
+}
+
+/// The committed pin whose tree holds the tree-relative path `rel`, if any.
+pub fn pin_for(tree_root: &Path, rel: &str) -> Result<Option<Pin>, String> {
+    if !tree_root.join("VENDORS").is_file() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(tree_root.join("VENDORS"))
+        .map_err(|e| format!("error: cannot read VENDORS: {e}"))?;
+    let parsed = parse(&text).map_err(|e| format!("error: VENDORS: {e}"))?;
+    Ok(parsed
+        .vendor
+        .into_iter()
+        .filter(|v| !v.fetch)
+        .find(|v| rel == v.path || rel.starts_with(&format!("{}/", v.path)))
+        .map(|v| Pin {
+            path: v.path,
+            tree: v.tree,
+            patches: v.patches,
+        }))
+}
+
 fn parse(text: &str) -> Result<Vendors, String> {
     let vendors: Vendors = toml::from_str(text).map_err(|e| e.to_string())?;
     if vendors.vendor.is_empty() {

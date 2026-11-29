@@ -4,12 +4,14 @@ mod audit;
 mod bootstrap;
 mod flags;
 mod graph;
+mod hook;
 mod host;
 mod image;
 mod license;
 mod macho;
 mod manifest;
 mod ninja;
+mod patch;
 mod scan;
 mod testrun;
 mod vendors;
@@ -113,19 +115,24 @@ fn main() {
     let mut reverse = false;
     let mut forbid = false;
     let mut print_only = false;
+    let mut config = String::from("RELEASE");
+    let mut ninja_only = false;
 
     let cmd = match cmd_arg.as_str() {
         "build" => {
-            let mut rest = args.iter().peekable();
-            while let Some(arg) = rest.peek() {
-                if arg.as_str() == "-t" {
-                    rest.next();
-                    target = rest.next().cloned().unwrap_or_else(|| usage());
-                } else {
-                    break;
+            let mut rest = args.iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "-t" => target = rest.next().cloned().unwrap_or_else(|| usage()),
+                    "--config" => match rest.next().map(String::as_str) {
+                        Some(c @ ("RELEASE" | "DEVELOPMENT")) => config = c.to_string(),
+                        _ => usage(),
+                    },
+                    "--ninja-only" => ninja_only = true,
+                    other if other.starts_with('-') => usage(),
+                    other => names.push(other.to_string()),
                 }
             }
-            names = rest.cloned().collect();
             Cmd::Build
         }
         "graph" => {
@@ -203,6 +210,8 @@ fn main() {
         reverse,
         forbid,
         print_only,
+        config,
+        ninja_only,
     };
     report(run(cmd, &tree, &args, &target, &names, &flags));
 }
@@ -212,6 +221,11 @@ struct Flags {
     reverse: bool,
     forbid: bool,
     print_only: bool,
+    /// `rv build --config`: RELEASE or DEVELOPMENT, passed to hooks (S05).
+    config: String,
+    /// `rv build --ninja-only`: write build.ninja and stop; the hook
+    /// generator edge runs this.
+    ninja_only: bool,
 }
 
 fn run(
@@ -247,7 +261,7 @@ fn run(
     let deps = graph::resolve(&manifests)?;
     license::check(tree, &manifests)?;
     match cmd {
-        Cmd::Build => build(tree, &manifests, &deps, target, names),
+        Cmd::Build => build(tree, &manifests, &deps, target, names, flags),
         Cmd::Bootstrap => bootstrap::run(tree, args),
         Cmd::Graph => {
             let all: Vec<String> = manifests.keys().cloned().collect();
@@ -380,6 +394,7 @@ fn build(
     deps: &BTreeMap<String, Vec<String>>,
     target: &str,
     names: &[String],
+    flags: &Flags,
 ) -> Result<(), String> {
     let Some(table) = flags::target(target) else {
         return Err(format!(
@@ -391,6 +406,10 @@ fn build(
         // riscv64 target; clang would otherwise emit ELF for an unknown OS.
         return not_built("S08", "the riscv64 Mach-O target (ADR-03)");
     }
+    // Hooks and the generator edge get absolute paths, which stay right
+    // whatever directory ninja or a hook runs from.
+    let tree = &std::fs::canonicalize(tree)
+        .map_err(|e| format!("error: E-ROOT: {}: {e}", tree.display()))?;
     audit::license(tree, manifests)?;
     let order = select_for_target(manifests, deps, names, target)?;
     scan::check(tree, manifests, &order)?;
@@ -405,10 +424,169 @@ fn build(
     }
     let build_dir = tree.join("build").join(target);
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
-    let emitted = ninja::emit(tree, manifests, &order, table, &BTreeMap::new())?;
+    let mut source_dirs = BTreeMap::new();
+    for name in &order {
+        if let Some(dir) = patched_source(tree, &build_dir, &manifests[name])? {
+            source_dirs.insert(name.clone(), dir);
+        }
+    }
+    let planned = run_hooks(
+        tree,
+        manifests,
+        &order,
+        table,
+        &build_dir,
+        &source_dirs,
+        flags,
+    )?;
+    let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs)?;
+    if !planned.is_empty() {
+        emitted.text.push_str(hook::RULES);
+        let mut inputs = Vec::new();
+        let mut hooks = Vec::new();
+        for p in &planned {
+            let cflags = manifests[&p.name]
+                .flags
+                .get(target)
+                .map(|f| ninja::shell_words(&f.cflags))
+                .unwrap_or_default();
+            emitted
+                .text
+                .push_str(&hook::edges(&p.name, &p.plan, &p.src, &p.out, &cflags)?);
+            inputs.extend(p.plan.inputs.iter().cloned());
+            hooks.push(p.hook.clone());
+            for l in &p.plan.link {
+                emitted
+                    .links
+                    .push((p.name.clone(), l.output.display().to_string()));
+            }
+        }
+        let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
+        let mut command = vec![
+            rv.display().to_string(),
+            String::from("--root"),
+            tree.display().to_string(),
+            String::from("build"),
+            String::from("-t"),
+            target.to_string(),
+            String::from("--config"),
+            flags.config.clone(),
+            String::from("--ninja-only"),
+        ];
+        command.extend(names.iter().cloned());
+        emitted
+            .text
+            .push_str(&hook::regen(&command, &inputs, &hooks));
+    }
     write_if_changed(&build_dir.join("build.ninja"), &emitted.text)?;
+    if flags.ninja_only {
+        return Ok(());
+    }
     run_ninja(&build_dir)?;
-    check_links(manifests, table, &build_dir, &emitted.links)
+    check_links(manifests, table, &build_dir, &emitted.links)?;
+    // A hook plan that links nothing has not built its component (S05: the
+    // xnu plan grows with W1); what it did plan has been built above.
+    if let Some(p) = planned.iter().find(|p| p.plan.link.is_empty()) {
+        let steps = p.plan.generate.len() + p.plan.compile.len() + p.plan.install.len();
+        let what = format!(
+            "{}, whose hook plan ran {steps} step(s) but links nothing (state = \"{}\"),",
+            p.name, manifests[&p.name].state
+        );
+        return match p.name.as_str() {
+            "xnu" => not_built("S05", &what),
+            _ => Err(format!("error: E-HOOK-PLAN: {what}")),
+        };
+    }
+    Ok(())
+}
+
+/// A hooked component after its hook ran.
+struct Planned {
+    name: String,
+    hook: std::path::PathBuf,
+    src: std::path::PathBuf,
+    out: std::path::PathBuf,
+    plan: hook::Plan,
+}
+
+/// Builds each selected component's hook for target `host` and runs it
+/// (S01: host tools build before any hook runs).
+fn run_hooks(
+    tree: &std::path::Path,
+    manifests: &BTreeMap<String, manifest::Manifest>,
+    order: &[String],
+    target: &flags::Target,
+    build_dir: &std::path::Path,
+    source_dirs: &BTreeMap<String, std::path::PathBuf>,
+    flags: &Flags,
+) -> Result<Vec<Planned>, String> {
+    let mut planned = Vec::new();
+    for name in order {
+        let m = &manifests[name];
+        if m.hook.is_empty() {
+            continue;
+        }
+        let tool = manifests
+            .values()
+            .find(|h| h.dir == std::path::Path::new(&m.hook))
+            .filter(|h| h.kind == "host-tool" && !h.cargo.is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "error: E-HOOK: {name}: hook '{}' is not the directory of a host-tool component with cargo",
+                    m.hook
+                )
+            })?;
+        let hook_bin = host::cargo_build(tree, tool)?;
+        let src = source_dirs
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| tree.join(m.source_dir()));
+        let out = build_dir.join(name);
+        let request = hook::Request {
+            version: hook::CONTRACT,
+            component: name.clone(),
+            target: target.name.to_string(),
+            config: flags.config.clone(),
+            board: hook::board(target).to_string(),
+            src: src.clone(),
+            out: out.clone(),
+            tools: hook::tools(),
+        };
+        let plan = hook::run(name, &hook_bin, &request)?;
+        planned.push(Planned {
+            name: name.clone(),
+            hook: hook_bin,
+            src,
+            out,
+            plan,
+        });
+    }
+    Ok(planned)
+}
+
+/// The patched copy a component builds from when its `source_root` lies in a
+/// vendored tree with a patch series (S01): `build/<target>/<name>/src/`, or
+/// the matching subdirectory of it.
+fn patched_source(
+    tree: &std::path::Path,
+    build_dir: &std::path::Path,
+    m: &manifest::Manifest,
+) -> Result<Option<std::path::PathBuf>, String> {
+    if m.source_root.is_empty() {
+        return Ok(None);
+    }
+    let Some(pin) = vendors::pin_for(tree, &m.source_root)? else {
+        return Ok(None);
+    };
+    if pin.patches.is_empty() {
+        return Ok(None);
+    }
+    let dest = build_dir.join(&m.name).join("src");
+    patch::copy(tree, &pin, &dest)?;
+    match std::path::Path::new(&m.source_root).strip_prefix(&pin.path) {
+        Ok(sub) if !sub.as_os_str().is_empty() => Ok(Some(dest.join(sub))),
+        _ => Ok(Some(dest)),
+    }
 }
 
 /// The S02 Mach-O assertion over every link output of a Darwin target, run

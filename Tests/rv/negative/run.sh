@@ -258,5 +258,52 @@ else
     bad "elf-output: expected E-FORMAT after the link, got: $(tail -1 "$WORK/out")"
 fi
 
+# A hook must write the same plan for the same request (S01 hook contract);
+# rv runs it twice and compares the bytes. This hook is a real host-tool crate
+# that rv builds with cargo, and it stamps the time into its plan.
+tree="$WORK/hook-nondeterministic"
+mkdir -p "$tree/tools/flaky/src" "$tree/kernel/k"
+cp -R "$ROOT/.cargo" "$tree/.cargo"
+printf '%s\n' 'name = "flaky"
+layer = "build-toolchain"
+kind = "host-tool"
+license = "BSD-2-Clause"
+state = "experimental"
+cargo = "Cargo.toml"
+sources = ["src/**.rs"]' >"$tree/tools/flaky/manifest.toml"
+printf '%s\n' '[package]
+name = "flaky"
+version = "0.1.0"
+edition = "2021"' >"$tree/tools/flaky/Cargo.toml"
+printf '%s\n' 'version = 4
+
+[[package]]
+name = "flaky"
+version = "0.1.0"' >"$tree/tools/flaky/Cargo.lock"
+printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn main() {
+    let request = std::env::args().nth(2).expect("--request <path>");
+    let out = std::path::Path::new(&request).parent().unwrap();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let plan = format!("{{\"version\": 1, \"inputs\": [\"/{now}\"], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}}\n");
+    std::fs::write(out.join("plan.json"), plan).unwrap();
+}' >"$tree/tools/flaky/src/main.rs"
+printf '%s\n' 'name = "k"
+layer = "kernel"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = []
+hook = "tools/flaky"' >"$tree/kernel/k/manifest.toml"
+if "$RV" --root "$tree" build -t x86_64-ravynos k >"$WORK/out" 2>&1; then
+    bad "hook-nondeterministic: rv build accepted a hook whose plan changes"
+elif grep -q -- "E-HOOK-DETERMINISM" "$WORK/out"; then
+    ok
+else
+    bad "hook-nondeterministic: expected E-HOOK-DETERMINISM, got: $(tail -1 "$WORK/out")"
+fi
+
 echo "rv negative tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
