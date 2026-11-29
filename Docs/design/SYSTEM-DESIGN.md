@@ -795,7 +795,9 @@ Rust: `rust-toolchain.toml` at the repository root pins the channel and adds the
 targets. Every cargo call uses `--locked`. CI fails if `Cargo.lock` changes.
 
 CI runs in a container built from `Tools/ci/Containerfile`. The image contains no
-bison, flex or m4; a CI step asserts their absence before the build.
+bison, flex or m4; a CI step asserts their absence before the build. Its `gates` target
+also holds no GNU binutils; the `stage0` target that builds the LLVM component does,
+as a dependency of clang 18 (ADR-35).
 
 **Contracts.**
 
@@ -876,9 +878,10 @@ bison, flex or m4; a CI step asserts their absence before the build.
 4. Build `SETUP/config` with byacc and the scanner patch.
 5. Add the Mach-O assertion to the ninja link rule.
 
-Read GAP-08, GAP-10, GAP-11, GAP-13, BUG-08. Interim: host clang 18 until stage 1
-builds; `Tools/mig` built by its own script until it has a manifest; the pinned swift.org
-release toolchain until stage (e).
+Read GAP-08, GAP-10, GAP-11, GAP-13, BUG-08. Interim: host clang 18 builds only the
+LLVM component, in the image's `stage0` target (ADR-35), and CI builds everything else
+with stage 1; `Tools/mig` built by its own script until it has a manifest; the pinned
+swift.org release toolchain until stage (e).
 
 **Open questions.**
 

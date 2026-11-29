@@ -388,3 +388,28 @@ convert ELF to Mach-O: a second linker for a Mach-O target, against ADR-04. (3) 
 PIE and apply its rebases in `mkkernel`: `ld64.lld` records the entry code's 32-bit
 absolute references as pointer rebases too, so `mkkernel` could not tell them from the
 64-bit pointers it would have to move.
+
+### ADR-35 — The stage-0 image keeps GNU binutils to build stage-1 LLVM
+
+Section 2.2 and S02 keep GNU tools out of the build, and the gate image is to hold
+none of them. Stage 0 is the host clang 18, and in the pinned Ubuntu snapshot the
+`clang-18` package depends on `binutils`, so an image with stage 0 has GNU `ld`, `as`
+and `ar`.
+
+`Tools/ci/Containerfile` has two targets. `gates` holds no compiler and no binutils (its
+build fails if `ld`, `as`, `ar` or another binutils program is present); every gate, the
+boot smokes and the build-tools component run there with the cached stage-1 clang and
+lld. `stage0` is `gates` plus `clang-18`, `lld-18`, `llvm-18` and `cmake`, and with them
+binutils; it only computes the LLVM key and builds and verifies the LLVM component
+(`stage1-llvm.yml`). That build passes lld and `llvm-ar` to cmake, and the host-tool
+gate keeps every script from calling a binutils program. The deviation ends when the
+LLVM component is built by an earlier stage-1 toolchain or by a stage 0 that does not
+bring binutils.
+
+Alternatives. (1) Install `clang-18` without its `binutils` dependency (`dpkg
+--force-depends`): apt then reports a broken system, and the image check that every
+package matches the snapshot can no longer be trusted. (2) The apt.llvm.org packages:
+they depend on binutils too. (3) A prebuilt LLVM release from llvm.org, pinned by
+checksum, as stage 0: it needs no binutils, but it is a binary from outside the snapshot
+that builds every later stage, which is a larger trust change than this one; it stays
+the way out if the deviation has to go before stage 1 builds itself.
