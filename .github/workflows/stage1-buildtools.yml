@@ -89,7 +89,7 @@ jobs:
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
             ravynos-gates bash -ec '
               PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
-              cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap buildtools'
+              cargo run --locked --quiet --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml -- bootstrap buildtools'
 
       # The container runs as root; the cache step on the runner must be able
       # to read what it wrote.
@@ -135,4 +135,4 @@ jobs:
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
             ravynos-gates bash -ec '
               PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
-              cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap --verify buildtools'
+              cargo run --locked --quiet --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml -- bootstrap --verify buildtools'

@@ -4,6 +4,10 @@
 [target.'cfg(all())']
 rustflags = ["-C", "linker=clang", "-C", "link-arg=-fuse-ld=lld"]
 
+# A cross build (rv for musl) links build scripts and proc macros for the host
+# without the rustflags above: cargo applies only a host triple's `linker`, not
+# its rustflags, to those. So they link with clang's default linker, which for
+# the stage-1 clang is lld; the gate image has no other.
 [target.x86_64-unknown-linux-gnu]
 linker = "clang"
 

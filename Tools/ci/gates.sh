@@ -91,24 +91,24 @@ Tests/boot/macho-parse.sh
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
-step "rv: build, tests, lints"
-cargo build --locked --manifest-path Tools/rv/Cargo.toml
+step "rv: tests, lints"
 cargo test --locked --manifest-path Tools/rv/Cargo.toml
 cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --all-targets -- -D warnings
-RV="$ROOT/Tools/rv/target/debug/rv"
-"$RV" test
 
-step "rv links statically against musl (S02, GAP-08)"
+# S02: rv links statically against musl, so no glibc is linked into it
+# (GAP-08). Every gate below runs this binary, not a glibc build.
+step "rv is a static musl binary"
 cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml
-static_rv=Tools/rv/target/x86_64-unknown-linux-musl/release/rv
-kind=$(file -b "$static_rv")
+RV="$ROOT/Tools/rv/target/x86_64-unknown-linux-musl/release/rv"
+kind=$(file -b "$RV")
 case "$kind" in
-    *"static-pie linked"* | *"statically linked"*) echo "$static_rv: $kind" ;;
+    *"static-pie linked"* | *"statically linked"*) echo "$RV: $kind" ;;
     *)
-        echo "error: $static_rv is not static: $kind" >&2
+        echo "error: $RV is not static: $kind" >&2
         exit 1
         ;;
 esac
+"$RV" test
 
 step "commands whose tool is not built yet exit 3"
 not_built() {
