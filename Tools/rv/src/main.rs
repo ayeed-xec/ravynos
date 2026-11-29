@@ -438,6 +438,13 @@ fn build(
     if order.is_empty() {
         return Ok(());
     }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if let Some(m) = needs_unbuilt_ld64(manifests, &order, table, &path) {
+        return Err(format!(
+            "error: E-NOT-BUILT S02: Apple ld64 (stage 1, W1) is not built yet; {} (kind {}) links with it",
+            m.name, m.kind
+        ));
+    }
     let build_dir = tree.join("build").join(target);
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
     let mut source_dirs = BTreeMap::new();
@@ -504,16 +511,36 @@ fn build(
     // xnu plan grows with W1); what it did plan has been built above.
     if let Some(p) = planned.iter().find(|p| p.plan.link.is_empty()) {
         let steps = p.plan.generate.len() + p.plan.compile.len() + p.plan.install.len();
-        let what = format!(
-            "{}, whose hook plan ran {steps} step(s) but links nothing (state = \"{}\"),",
-            p.name, manifests[&p.name].state
+        let why = format!(
+            "its hook plan ran {steps} step(s) and links nothing (state = \"{}\")",
+            manifests[&p.name].state
         );
-        return match p.name.as_str() {
-            "xnu" => not_built("S05", &what),
-            _ => Err(format!("error: E-HOOK-PLAN: {what}")),
-        };
+        return Err(match p.name.as_str() {
+            "xnu" => format!("error: E-NOT-BUILT S05: xnu is not built yet: {why}"),
+            name => format!("error: E-HOOK-PLAN: {name}: {why}"),
+        });
     }
     Ok(())
+}
+
+/// The first selected component whose link needs Apple ld64 while no `ld64`
+/// is on `path`. ld64.lld has no `-kext` (ADR-04); ld64 is a stage-1 tool
+/// from W1 (S02), so until then such a build is E-NOT-BUILT, not a failure.
+fn needs_unbuilt_ld64<'a>(
+    manifests: &'a BTreeMap<String, manifest::Manifest>,
+    order: &[String],
+    target: &flags::Target,
+    path: &std::ffi::OsStr,
+) -> Option<&'a manifest::Manifest> {
+    if std::env::split_paths(path).any(|dir| dir.join("ld64").is_file()) {
+        return None;
+    }
+    order.iter().map(|name| &manifests[name]).find(|m| {
+        m.hook.is_empty()
+            && target
+                .link(&m.kind)
+                .is_some_and(|link| link.split_whitespace().next() == Some("ld64"))
+    })
 }
 
 /// A hooked component after its hook ran.
@@ -649,6 +676,7 @@ fn check_links(
             build_version: m.kind != "kext" && m.layer != "kernel",
         };
         macho::check(&build_dir.join(path), &expect)?;
+        println!("mach-o ok: {path} (MH_{filetype}, {cpu})");
     }
     Ok(())
 }
@@ -967,5 +995,28 @@ mod tests {
         let order = select_for_target(&m, &deps, &["app".to_string()], "x86_64-ravynos")
             .expect("both support x86_64");
         assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
+    }
+
+    #[test]
+    fn a_kext_without_ld64_is_not_built_yet() {
+        let mut m = tree(&[("lib", "", &[])]);
+        let kext = manifest::parse(
+            "name = \"kx\"\nlayer = \"kernel\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"kext\"\nsources = []\n",
+        )
+        .expect("kext manifest parses");
+        m.insert(kext.name.clone(), kext);
+        let x86 = flags::target("x86_64-ravynos").unwrap();
+        let order = [String::from("lib"), String::from("kx")];
+        let empty = std::ffi::OsStr::new("");
+        let hit = needs_unbuilt_ld64(&m, &order, x86, empty).map(|m| m.name.as_str());
+        assert_eq!(hit, Some("kx"));
+        assert!(needs_unbuilt_ld64(&m, &order[..1], x86, empty).is_none());
+
+        let dir = std::env::temp_dir().join(format!("rv-ld64-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ld64"), "").unwrap();
+        assert!(needs_unbuilt_ld64(&m, &order, x86, dir.as_os_str()).is_none());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
