@@ -140,57 +140,63 @@ fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
 }
 
 /// Runs the test program in its own process group, so a timeout stops QEMU
-/// and anything else it started, not only the shell.
+/// and anything else it started, not only the shell. The deadline covers the
+/// output as well: a process that left the group can hold the pipes open
+/// after the program exits, and rv does not wait for it.
 fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
     use std::os::unix::process::CommandExt;
+    use std::sync::mpsc::RecvTimeoutError;
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()
         .map_err(|e| format!("error: E-TEST-RUN: {e}"))?;
-    let readers = [
-        drain(
-            child
-                .stdout
-                .take()
-                .map(|p| Box::new(p) as Box<dyn Read + Send>),
-        ),
-        drain(
-            child
-                .stderr
-                .take()
-                .map(|p| Box::new(p) as Box<dyn Read + Send>),
-        ),
+    let (send, output) = std::sync::mpsc::channel();
+    let pipes: [Option<Box<dyn Read + Send>>; 2] = [
+        child.stdout.take().map(|p| Box::new(p) as _),
+        child.stderr.take().map(|p| Box::new(p) as _),
     ];
+    for pipe in pipes.into_iter().flatten() {
+        drain(pipe, send.clone());
+    }
+    drop(send);
     let limit = (spec.timeout > 0).then(|| Instant::now() + Duration::from_secs(spec.timeout));
+    let timed_out = |what: &str| {
+        Err(format!(
+            "error: E-TEST-TIMEOUT: {what} after {}s",
+            spec.timeout
+        ))
+    };
     let status = loop {
         if let Some(status) = child
             .try_wait()
             .map_err(|e| format!("error: E-TEST-RUN: {e}"))?
         {
-            break Some(status);
+            break status;
         }
         if limit.is_some_and(|l| Instant::now() >= l) {
-            let _ = Command::new("sh")
-                .arg("-c")
-                .arg(format!("kill -KILL -{}", child.id()))
-                .status();
+            kill_group(child.id());
             let _ = child.wait();
-            break None;
+            return timed_out("still running");
         }
         std::thread::sleep(Duration::from_millis(50));
     };
     let mut text = String::new();
-    for reader in readers {
-        text.push_str(&reader.join().unwrap_or_default());
+    for _ in 0..2 {
+        let part = match limit {
+            Some(l) => output.recv_timeout(l.saturating_duration_since(Instant::now())),
+            None => output.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match part {
+            Ok(part) => text.push_str(&part),
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => {
+                kill_group(child.id());
+                return timed_out("output still held open by a process the test started");
+            }
+        }
     }
-    let Some(status) = status else {
-        return Err(format!(
-            "error: E-TEST-TIMEOUT: still running after {}s",
-            spec.timeout
-        ));
-    };
     if !spec.expect.is_empty() && !text.contains(&spec.expect) {
         return Err(format!(
             "error: E-TEST-EXPECT: output lacks {:?}",
@@ -203,14 +209,20 @@ fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
     Ok(())
 }
 
-fn drain(pipe: Option<Box<dyn Read + Send>>) -> std::thread::JoinHandle<String> {
+fn kill_group(leader: u32) {
+    let _ = Command::new("sh")
+        .arg("-c")
+        .arg(format!("kill -KILL -{leader} 2>/dev/null"))
+        .status();
+}
+
+/// Reads a pipe to its end on a thread of its own and sends what it read.
+fn drain(mut pipe: Box<dyn Read + Send>, send: std::sync::mpsc::Sender<String>) {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
-        }
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
+        let _ = pipe.read_to_end(&mut bytes);
+        let _ = send.send(String::from_utf8_lossy(&bytes).into_owned());
+    });
 }
 
 fn discover(dir: &Path) -> Result<Vec<Found>, String> {
@@ -307,17 +319,29 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// The timeout holds even when a process that left the test's process
+    /// group keeps its output open: rv stops waiting for that output too.
     #[test]
     fn a_test_that_outlives_its_timeout_fails() {
-        let dir = tree(
-            "timeout",
-            "name = \"demo\"\nkind = \"script\"\nrun = \"sleep 30 & sleep 30\"\ntimeout = 1\n",
-        );
-        let started = Instant::now();
-        let err = run(&dir, &[], &no_host).unwrap_err();
-        assert!(err.contains("E-TEST-FAIL"), "{err}");
-        assert!(started.elapsed() < Duration::from_secs(10));
-        std::fs::remove_dir_all(&dir).ok();
+        for (label, command) in [
+            ("timeout", "sleep 20 & sleep 20"),
+            ("timeout-setsid", "setsid sleep 20 & sleep 20"),
+            ("timeout-held", "setsid sleep 20 & exit 0"),
+        ] {
+            let dir = tree(
+                label,
+                &format!("name = \"demo\"\nkind = \"script\"\nrun = \"{command}\"\ntimeout = 1\n"),
+            );
+            let started = Instant::now();
+            let err = run(&dir, &[], &no_host).unwrap_err();
+            assert!(err.contains("E-TEST-FAIL"), "{command}: {err}");
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "{command}: took {:?}",
+                started.elapsed()
+            );
+            std::fs::remove_dir_all(&dir).ok();
+        }
     }
 
     #[test]
