@@ -3,9 +3,9 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # Runs the xnu hook plan for each Darwin target through rv and checks that its
-# byacc steps wrote the two libkern parsers, and that byacc wrote them. The
-# plan links nothing yet, so rv ends with E-NOT-BUILT S05 (exit 3) once those
-# steps have run. Compiling the parsers is part of the kernel compile plan
+# byacc steps wrote the two libkern parsers, that byacc wrote them and that they
+# are current with their grammars. The plan links nothing yet, so rv ends with
+# E-NOT-BUILT S05 (exit 3) once those steps have run. Compiling the parsers is part of the kernel compile plan
 # (S05, W1); SETUP/config's parser.c waits for Tools/config.
 #
 # rv test sets RV to the rv that runs this script.
@@ -27,6 +27,14 @@ for arch in x86_64 arm64; do
         out="build/$arch-ravynos/xnu/parsers/$f"
         if ! grep -q '^#define YYBYACC 1' "$out" 2>/dev/null; then
             echo "byacc-grammars: $out is missing or was not written by byacc" >&2
+            exit 1
+        fi
+        # A parser left over from an earlier run must not pass for this one:
+        # ninja has nothing left to do only if it is current with its grammar.
+        plan=$(ninja -C "build/$arch-ravynos" -n "xnu/parsers/$f")
+        if [[ $plan != *"no work to do"* ]]; then
+            echo "byacc-grammars: $out is out of date with its grammar:" >&2
+            printf '%s\n' "$plan" >&2
             exit 1
         fi
         count=$((count + 1))
