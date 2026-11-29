@@ -15,11 +15,12 @@ static void observe(const char *check, int raw, long value)
     pid_t pid = fork();
     must(pid >= 0, "fork");
     if (pid == 0) {
-        if (raw)
-            unix_trap(SYS_exit_, value, 0, 0);
+        if (raw) {
+            unix_trap(SYS_exit_, value, 0, 0, 0);
+            probe_note(check, "trap-returned=1");
+        }
         else
             _exit((int)value);
-        // Reached only if the trap returned, which is itself the observation.
         _exit(200);
     }
     int status;

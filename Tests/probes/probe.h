@@ -117,18 +117,24 @@ struct trap_result {
     int carry;
 };
 
-static inline struct trap_result unix_trap(long number, long a0, long a1, long a2)
+static inline struct trap_result unix_trap(long number, long a0, long a1, long a2, long a3)
 {
     struct trap_result r;
+    // The kernel promises only the result registers back, so every register the
+    // calling convention lets a call change is declared changed.
 #if defined(__x86_64__)
-    // The class lives in bits 24-31; class 2 is BSD.
+    // The class lives in bits 24-31; class 2 is BSD. The fourth argument goes in
+    // r10 because the syscall instruction overwrites rcx.
     long rax = 0x2000000L | number;
+    register long rdi __asm__("rdi") = a0;
+    register long rsi __asm__("rsi") = a1;
     register long rdx __asm__("rdx") = a2;
+    register long r10 __asm__("r10") = a3;
     unsigned char carry;
     __asm__ volatile("syscall\n\tsetc %1"
-                     : "+a"(rax), "=qm"(carry), "+r"(rdx)
-                     : "D"(a0), "S"(a1)
-                     : "rcx", "r11", "memory", "cc");
+                     : "+a"(rax), "=qm"(carry), "+r"(rdi), "+r"(rsi), "+r"(rdx), "+r"(r10)
+                     :
+                     : "rcx", "r8", "r9", "r11", "memory", "cc");
     r.value = rax;
     r.carry = carry;
 #elif defined(__aarch64__)
@@ -136,11 +142,13 @@ static inline struct trap_result unix_trap(long number, long a0, long a1, long a
     register long x0 __asm__("x0") = a0;
     register long x1 __asm__("x1") = a1;
     register long x2 __asm__("x2") = a2;
+    register long x3 __asm__("x3") = a3;
     long carry;
-    __asm__ volatile("svc #0x80\n\tcset %4, cs"
-                     : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x16), "=r"(carry)
+    __asm__ volatile("svc #0x80\n\tcset %5, cs"
+                     : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3), "+r"(x16), "=r"(carry)
                      :
-                     : "memory", "cc");
+                     : "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15",
+                       "x17", "memory", "cc");
     r.value = x0;
     r.carry = (int)carry;
 #else

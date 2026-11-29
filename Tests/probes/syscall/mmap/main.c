@@ -44,10 +44,15 @@ int main(int argc, char **argv)
     CHECK("munmap-unaligned", munmap(a + 1, page));
     CHECK("munmap", munmap(a, page));
     // The range is free again; MAP_FIXED there must return exactly that address.
+    errno = 0;
     char *f = mmap(a, page, PROT_READ, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
-    probe_note("fixed", "same-address=%d", f == a);
-    if (f != MAP_FAILED)
+    if (f == MAP_FAILED) {
+        probe_ret("fixed", -1, errno);
+    }
+    else {
+        probe_note("fixed", "same-address=%d", f == a);
         munmap(f, page);
+    }
 
     MAP_CHECK("len-0", mmap(NULL, 0, PROT_READ, MAP_ANON | MAP_PRIVATE, -1, 0));
     MAP_CHECK("neither-private-nor-shared", mmap(NULL, page, PROT_READ, MAP_ANON, -1, 0));

@@ -19,6 +19,6 @@ int main(int argc, char **argv)
         printf("refused running-as-root\n");
         return 1;
     }
-    probe_trap("halt-as-user", unix_trap(SYS_reboot_, RB_HALT, 0, 0));
+    probe_trap("halt-as-user", unix_trap(SYS_reboot_, RB_HALT, 0, 0, 0));
     return 0;
 }
