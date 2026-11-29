@@ -6,13 +6,16 @@
 //! runs as `<hook> --request build/<target>/<name>/request.json`. The hook
 //! writes `<out>/plan.json` and runs nothing; rv turns the plan into ninja
 //! edges. The hook must be deterministic, so rv runs it twice and compares the
-//! plan bytes.
+//! plan bytes; each run starts with no plan.json, so each plan read is one
+//! that run wrote.
 //!
 //! What the contract leaves to rv: `out` is `build/<target>/<name>/`, and
 //! every path a plan writes lies under it; a `compile` step's object is
 //! `<out>/obj/<source relative to out>.o`, or `<out>/obj/src/<source relative
 //! to src>.o` for a source outside `out`, which is what `link` inputs name;
-//! `install.to` is relative to the per-build sysroot.
+//! `install.from` lies under `src` or `out`, and `install.to` is relative to
+//! the per-build sysroot. "Under" means the directory and then plain names:
+//! no `.`, `..` or empty component.
 
 use crate::flags::{Target, SYSROOT};
 use crate::ninja::{esc, shell_words};
@@ -79,8 +82,7 @@ pub struct Install {
 }
 
 /// The request's `tools`: contract name and the program rv resolves it to on
-/// PATH. A tool that is not on PATH is left out, and a hook that needs it says
-/// so; Apple ld64 and xnu-config do not exist before W1.
+/// PATH.
 const TOOLS: &[(&str, &str)] = &[
     ("cc", "clang"),
     ("ld", "ld64.lld"),
@@ -92,13 +94,22 @@ const TOOLS: &[(&str, &str)] = &[
 ];
 
 pub fn tools() -> BTreeMap<String, PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    tools_on(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+/// Each tool found on `path`, as an absolute path without symlinks or `..`
+/// (S01: the request holds absolute paths), whatever form the PATH entry had.
+fn tools_on(path: &std::ffi::OsStr) -> BTreeMap<String, PathBuf> {
     let mut found = BTreeMap::new();
     for (name, program) in TOOLS {
-        if let Some(hit) = std::env::split_paths(&path)
+        let hit = std::env::split_paths(path)
             .map(|dir| dir.join(program))
             .find(|p| is_executable(p))
-        {
+            .and_then(|p| std::fs::canonicalize(p).ok());
+        // Deviation from S01, which lists all seven: a tool that is not built
+        // yet (ld64 and xnu-config before W1) is left out rather than given a
+        // path that does not run, and a hook that needs it says so.
+        if let Some(hit) = hit {
             found.insert(name.to_string(), hit);
         }
     }
@@ -158,6 +169,7 @@ pub fn run(name: &str, hook: &Path, request: &Request) -> Result<Plan, String> {
 }
 
 fn invoke(name: &str, hook: &Path, request: &Path, plan: &Path) -> Result<Vec<u8>, String> {
+    set_aside(plan)?;
     let status = Command::new(hook)
         .arg("--request")
         .arg(request)
@@ -177,6 +189,23 @@ fn invoke(name: &str, hook: &Path, request: &Path, plan: &Path) -> Result<Vec<u8
     })
 }
 
+/// Moves a plan.json left by an earlier run to `plans/<n>.json` beside it,
+/// so the plan rv reads is one this run of the hook wrote. Build commands
+/// keep what they replace (AGENTS.md), hence a move and not a removal.
+fn set_aside(plan: &Path) -> Result<(), String> {
+    if !plan.exists() {
+        return Ok(());
+    }
+    let dir = plan.with_file_name("plans");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("error: create {}: {e}", dir.display()))?;
+    let old = (1..)
+        .map(|n| dir.join(format!("{n}.json")))
+        .find(|p| !p.exists())
+        .expect("an unused number");
+    std::fs::rename(plan, &old)
+        .map_err(|e| format!("error: move {} to {}: {e}", plan.display(), old.display()))
+}
+
 /// The ninja rules plan edges use; written once per file.
 pub const RULES: &str = "rule hook_step\n  command = $argv\n\
                          rule install\n  command = cp $in $out\n";
@@ -191,8 +220,8 @@ pub fn edges(
     cflags: &str,
 ) -> Result<String, String> {
     let bad = |why: String| format!("error: E-HOOK-PLAN: {name}: {why}");
-    let inside = |p: &Path, what: &str| {
-        if p.is_absolute() && p.starts_with(out) {
+    let written = |p: &Path, what: &str| {
+        if inside(p, out) {
             Ok(())
         } else {
             Err(bad(format!(
@@ -202,10 +231,36 @@ pub fn edges(
             )))
         }
     };
+    // Every word and path lands in build.ninja, where a newline would start
+    // a statement of the hook's choosing.
+    let words = plan
+        .inputs
+        .iter()
+        .chain(
+            plan.generate
+                .iter()
+                .flat_map(|g| g.outputs.iter().chain(&g.inputs)),
+        )
+        .chain(plan.compile.iter().map(|c| &c.source))
+        .chain(
+            plan.link
+                .iter()
+                .flat_map(|l| l.inputs.iter().chain([&l.output])),
+        )
+        .chain(plan.install.iter().flat_map(|i| [&i.from, &i.to]))
+        .map(|p| p.to_string_lossy().into_owned())
+        .chain(plan.generate.iter().flat_map(|g| g.argv.iter().cloned()))
+        .chain(plan.compile.iter().flat_map(|c| c.flags.iter().cloned()))
+        .chain(plan.link.iter().flat_map(|l| l.argv.iter().cloned()));
+    for word in words {
+        if word.chars().any(char::is_control) {
+            return Err(bad(format!("{word:?} holds a control character")));
+        }
+    }
     let mut text = String::new();
     for g in &plan.generate {
         for o in &g.outputs {
-            inside(o, "generate output")?;
+            written(o, "generate output")?;
         }
         text.push_str(&format!(
             "build {}: hook_step {}\n  argv = {}\n",
@@ -246,7 +301,7 @@ pub fn edges(
         ));
     }
     for l in &plan.link {
-        inside(&l.output, "link output")?;
+        written(&l.output, "link output")?;
         text.push_str(&format!(
             "build {}: hook_step {}\n  argv = {}\n",
             esc(&l.output.display().to_string()),
@@ -255,6 +310,12 @@ pub fn edges(
         ));
     }
     for i in &plan.install {
+        if !inside(&i.from, src) && !inside(&i.from, out) {
+            return Err(bad(format!(
+                "install source {} is under neither src nor out",
+                i.from.display()
+            )));
+        }
         let safe = i.to.is_relative()
             && i.to
                 .components()
@@ -288,13 +349,28 @@ pub fn regen(command: &[String], inputs: &[PathBuf], hooks: &[PathBuf]) -> Strin
 }
 
 fn object(source: &Path, src: &Path, out: &Path) -> Option<PathBuf> {
-    let rel = match source.strip_prefix(out) {
-        Ok(rel) => rel.to_path_buf(),
-        Err(_) => Path::new("src").join(source.strip_prefix(src).ok()?),
+    let rel = if inside(source, out) {
+        source.strip_prefix(out).ok()?.to_path_buf()
+    } else if inside(source, src) {
+        Path::new("src").join(source.strip_prefix(src).ok()?)
+    } else {
+        return None;
     };
     let mut obj = out.join("obj").join(rel).into_os_string();
     obj.push(".o");
     Some(PathBuf::from(obj))
+}
+
+/// Whether `path` is `base` followed by plain names only. `starts_with`
+/// accepts `<base>/../..`, and `components()` hides a `.`, so the text is
+/// read.
+fn inside(path: &Path, base: &Path) -> bool {
+    let (Some(path), Some(base)) = (path.to_str(), base.to_str()) else {
+        return false;
+    };
+    path.strip_prefix(base)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|rest| rest.split('/').all(|name| !matches!(name, "" | "." | "..")))
 }
 
 fn paths(list: &[PathBuf]) -> String {
@@ -342,25 +418,73 @@ mod tests {
     }
 
     /// A hook plans; it may not aim a step at a file outside its own `out`,
-    /// or install outside the sysroot.
+    /// install from outside `src` or `out`, or install outside the sysroot.
+    /// `starts_with` alone would let `<out>/../..` through.
     #[test]
     fn a_plan_that_writes_outside_out_is_refused() {
         let out = Path::new(OUT);
-        let escape = plan(
-            r#"{"version": 1, "inputs": [], "compile": [], "link": [], "install": [],
-                "generate": [{"outputs": ["/etc/passwd"], "inputs": [], "argv": ["true"]}]}"#,
-        );
-        let err = edges("xnu", &escape, out, out, "").unwrap_err();
-        assert!(
-            err.contains("E-HOOK-PLAN") && err.contains("/etc/passwd"),
-            "{err}"
-        );
-        let up = plan(
-            r#"{"version": 1, "inputs": [], "generate": [], "compile": [], "link": [],
-                "install": [{"from": "/b/x.h", "to": "../../x.h"}]}"#,
-        );
-        let err = edges("xnu", &up, out, out, "").unwrap_err();
-        assert!(err.contains("relative to the sysroot"), "{err}");
+        let step = |key: &str, body: &str| {
+            let mut steps = BTreeMap::from([
+                ("generate", String::from("[]")),
+                ("compile", String::from("[]")),
+                ("link", String::from("[]")),
+                ("install", String::from("[]")),
+            ]);
+            steps.insert(key, format!("[{body}]"));
+            let steps: Vec<String> = steps.iter().map(|(k, v)| format!("\"{k}\": {v}")).collect();
+            plan(&format!(
+                "{{\"version\": 1, \"inputs\": [], {}}}",
+                steps.join(", ")
+            ))
+        };
+        for (key, body, why) in [
+            (
+                "generate",
+                r#"{"outputs": ["/etc/passwd"], "inputs": [], "argv": ["true"]}"#,
+                "/etc/passwd is not under",
+            ),
+            (
+                "generate",
+                r#"{"outputs": ["/b/x86_64-ravynos/xnu/../../../escaped"], "inputs": [], "argv": ["true"]}"#,
+                "xnu/../../../escaped is not under",
+            ),
+            (
+                "link",
+                r#"{"output": "/b/x86_64-ravynos/xnu/./k", "inputs": [], "argv": ["true"]}"#,
+                "xnu/./k is not under",
+            ),
+            (
+                "compile",
+                r#"{"source": "/b/x86_64-ravynos/xnu/../../../x.c", "lang": "c", "flags": []}"#,
+                "under neither src nor out",
+            ),
+            (
+                "install",
+                r#"{"from": "/etc/hostname", "to": "usr/include/h"}"#,
+                "install source /etc/hostname",
+            ),
+            (
+                "install",
+                r#"{"from": "/b/x86_64-ravynos/xnu/../../h", "to": "usr/include/h"}"#,
+                "install source /b/x86_64-ravynos/xnu/../../h",
+            ),
+            (
+                "install",
+                r#"{"from": "/b/x86_64-ravynos/xnu/x.h", "to": "../../x.h"}"#,
+                "relative to the sysroot",
+            ),
+            (
+                "generate",
+                r#"{"outputs": ["/b/x86_64-ravynos/xnu/g"], "inputs": [], "argv": ["true\nbuild evil: phony"]}"#,
+                "control character",
+            ),
+        ] {
+            let err = edges("xnu", &step(key, body), out, out, "").unwrap_err();
+            assert!(
+                err.contains("E-HOOK-PLAN") && err.contains(why),
+                "{why}: {err}"
+            );
+        }
     }
 
     #[test]
@@ -371,6 +495,68 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("unknown field"), "{err}");
+    }
+
+    /// Each run of the hook must write its own plan: a plan.json left by an
+    /// earlier run is not the hook's answer, and a second run that writes
+    /// nothing must not compare equal to the first.
+    #[test]
+    fn a_hook_that_writes_no_plan_is_refused() {
+        let dir = std::env::temp_dir().join(format!("rv-hook-stale-{}", std::process::id()));
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let hook = dir.join("hook");
+        // Writes a plan on its first run only.
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\nd=$(dirname \"$2\")\n[ -e \"$d/ran\" ] && exit 0\n: >\"$d/ran\"\nprintf '{\"version\": 1, \"inputs\": [], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}' >\"$d/plan.json\"\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let request = Request {
+            version: CONTRACT,
+            component: String::from("xnu"),
+            target: String::from("x86_64-ravynos"),
+            config: String::from("RELEASE"),
+            board: String::from("none"),
+            src: dir.join("src"),
+            out: out.clone(),
+            tools: BTreeMap::new(),
+        };
+        let err = run("xnu", &hook, &request).unwrap_err();
+        assert!(err.contains("wrote no"), "second run: {err}");
+        // A plan.json from an earlier build, and a hook that writes nothing.
+        std::fs::write(
+            out.join("plan.json"),
+            r#"{"version": 1, "inputs": [], "generate": [], "compile": [], "link": [], "install": []}"#,
+        )
+        .unwrap();
+        let err = run("xnu", &hook, &request).unwrap_err();
+        assert!(err.contains("wrote no"), "stale plan: {err}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The request's tool paths are absolute even when PATH is not.
+    #[test]
+    fn tool_paths_are_absolute() {
+        let dir = std::env::temp_dir().join(format!("rv-hook-tools-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let clang = dir.join("clang");
+        std::fs::write(&clang, "").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&clang, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cwd = std::env::current_dir().unwrap();
+        let up = "../".repeat(cwd.components().count() - 1);
+        let relative = format!("{up}{}", dir.strip_prefix("/").unwrap().display());
+        let found = tools_on(std::ffi::OsStr::new(&relative));
+        assert_eq!(
+            found.get("cc"),
+            Some(&std::fs::canonicalize(&clang).unwrap())
+        );
+        assert!(found["cc"].is_absolute() && !found["cc"].to_string_lossy().contains(".."));
+        assert!(!found.contains_key("ld64"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// The request carries exactly the contract's fields, and a hook that
