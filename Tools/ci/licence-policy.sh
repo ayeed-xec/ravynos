@@ -211,3 +211,25 @@ licence_verdict() {
 	fi
 	return 0
 }
+
+# spdx_value <line>: whether the line holds an SPDX tag, in any case, and if so
+# sets `spdx_expr` to the rest of the line as spdx_in_line in license.rs reads
+# it: whitespace, `*` and `/` dropped from both ends and a closing `-->`
+# removed, until neither is left. An empty rest is no header.
+spdx_tag='SPDX-License-Identifier:'
+spdx_expr=''
+spdx_value() {
+	local lower=${1,,} head
+	[[ $lower == *"${spdx_tag,,}"* ]] || return 1
+	head=${lower%%"${spdx_tag,,}"*}
+	spdx_expr=${1:${#head}+${#spdx_tag}}
+	while :; do
+		spdx_expr=${spdx_expr#"${spdx_expr%%[!*/[:space:]]*}"}
+		spdx_expr=${spdx_expr%"${spdx_expr##*[!*/[:space:]]}"}
+		case $spdx_expr in
+		*'-->') spdx_expr=${spdx_expr%'-->'} ;;
+		*) break ;;
+		esac
+	done
+	[ -n "$spdx_expr" ]
+}

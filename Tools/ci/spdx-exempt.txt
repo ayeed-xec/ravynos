@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The tracked files outside the VENDORS trees that carry no SPDX header, each
+# for the reason ADR-37 gives. Every other tracked file names its licence in
+# its first two lines (SYSTEM-DESIGN.md 2.1). Tools/ci/check-spdx.sh and
+# `rv audit license` (Tools/rv/src/audit.rs) both read this file, so the two
+# judge the same files.
+#
+# A line is blank, a comment starting in column one, or one tree-relative path:
+# a file, or a directory ending in `/` that covers everything below it. Both
+# readers refuse any other line and an entry that matches no tracked file.
+
+# Licence texts: the file is the licence, and its first line names it.
+LICENSE
+Foundation/libhello/LICENSE
+
+# The Contributor Covenant 2.1, CC-BY-4.0, which the licence policy does not
+# list.
+Docs/CODE_OF_CONDUCT.md
+
+# Written by cargo, which drops anything it did not write.
+Tools/rv/Cargo.lock
+Tools/xnuhook/Cargo.lock
+
+# One value, read verbatim: by rv with include_str!, by the shell scripts
+# with `read -r`.
+Tools/rv/deployment-version
+
+# mig's output for trivial.defs, compared byte for byte.
+Tools/mig/tests/golden/
+
+# An LLVM cache key input: a header moves the key and rebuilds stage 1. It
+# gets one with the next change to an LLVM input.
+Tools/toolchain/llvm/_PROVENANCE

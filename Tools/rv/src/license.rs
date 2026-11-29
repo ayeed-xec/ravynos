@@ -184,7 +184,7 @@ fn judge_text(text: &str) -> Verdict {
     }
 }
 
-fn read_header(path: &Path) -> std::io::Result<String> {
+pub(crate) fn read_header(path: &Path) -> std::io::Result<String> {
     let file = std::fs::File::open(path)?;
     let mut buf = Vec::new();
     file.take(HEADER_BYTES).read_to_end(&mut buf)?;
@@ -197,14 +197,14 @@ fn header_expr(text: &str) -> Option<&str> {
 
 /// The whitespace of bash's `[[:space:]]` under LC_ALL=C, which the shell
 /// readers use: `char::is_ascii_whitespace` leaves out the vertical tab.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }
 
 /// The expression after the tag, with whitespace, `*` and `/` dropped from both
 /// ends and a closing `-->` removed until neither is left. The vendored gate
 /// reads a header with the same loop.
-fn spdx_in_line(line: &str) -> Option<&str> {
+pub(crate) fn spdx_in_line(line: &str) -> Option<&str> {
     let at = line
         .to_ascii_lowercase()
         .find(&SPDX_TAG.to_ascii_lowercase())?;

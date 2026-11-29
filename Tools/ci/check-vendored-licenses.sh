@@ -54,7 +54,6 @@ die() {
 # is judged exactly as a crate or a source header is.
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
-spdx_tag='SPDX-License-Identifier:'
 
 declare -A reported_lic
 check_licence() {
@@ -308,19 +307,8 @@ for i in "${!tree_names[@]}"; do
 			die "$name: cannot read an SPDX header from $f"
 		declare -A got=()
 		while IFS= read -r hit; do
-			# Drop whitespace, `*` and `/` from both ends and a closing `-->`,
-			# until neither is left: the loop in spdx_in_line.
-			id=${hit:${#spdx_tag}}
-			while :; do
-				id=${id#"${id%%[!*/[:space:]]*}"}
-				id=${id%"${id##*[!*/[:space:]]}"}
-				case $id in
-				*'-->') id=${id%'-->'} ;;
-				*) break ;;
-				esac
-			done
-			[ -n "$id" ] || die "$name: empty SPDX id in $f"
-			got[$id]=1
+			spdx_value "$hit" || die "$name: empty SPDX id in $f"
+			got[$spdx_expr]=1
 		done <<<"$hits"
 		sha=$(sha256sum -- "$f") || die "$name: cannot hash $f"
 		sha=${sha%% *}
