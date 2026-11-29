@@ -32,7 +32,7 @@ have=${have##*version }
 have=${have%%.*}
 if [ -z "$pin" ] || [ "$pin" != "$have" ]; then
     echo "error: clang-format major $have, but Tools/ci/Containerfile pins $pin." >&2
-    echo "       run the gate in the image: docker build -f Tools/ci/Containerfile \\" >&2
+    echo "       run the gate in the image: docker build -f Tools/ci/Containerfile --target gates \\" >&2
     echo "       -t ravynos-gates Tools/ci && docker run --rm -v \"\$PWD:/src\" -w /src \\" >&2
     echo "       ravynos-gates Tools/ci/check-format.sh" >&2
     exit 1
