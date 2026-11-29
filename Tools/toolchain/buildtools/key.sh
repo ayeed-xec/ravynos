@@ -6,8 +6,10 @@
 # decides what build.sh produces, the byacc and unifdef pins, and the host
 # compiler that builds them. The two keys share no repository input, so a
 # change to these tools never moves the LLVM key and an LLVM change never
-# rebuilds these; both include the stage-0 compiler version, so upgrading the
-# host clang moves both.
+# rebuilds these. The key includes the content hash of the clang and ld.lld
+# that build them (in CI the stage-1 ones): every stage-1 LLVM build reports
+# the same "clang version 21.1.6", so a version line alone would hand back
+# tools built by a different compiler.
 #
 # usage: key.sh
 
@@ -27,6 +29,13 @@ first_line() {
     printf '%s\n' "$line"
 }
 
+# content_hash <file>: the sha256 alone, since the path differs per checkout.
+content_hash() {
+    local hash
+    read -r hash _ < <(sha256sum "$1")
+    printf '%s\n' "$hash"
+}
+
 {
     # Whole directories, so a new patch or header cannot slip past the key.
     find Tools/toolchain/buildtools Tools/toolchain/buildtools.sh \
@@ -42,7 +51,7 @@ first_line() {
     printf 'host %s %s\n' "$(uname -sm)" "$(clang -dumpmachine 2>/dev/null || echo none)"
     for tool in clang ld.lld; do
         if command -v "$tool" >/dev/null 2>&1; then
-            printf '%s %s\n' "$tool" "$(first_line "$tool")"
+            printf '%s %s %s\n' "$tool" "$(first_line "$tool")" "$(content_hash "$(command -v "$tool")")"
         else
             printf '%s missing\n' "$tool"
         fi

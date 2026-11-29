@@ -5,8 +5,8 @@
 # Build the stage-1 build tools that are not LLVM: byacc and unifdef from their
 # fetched pins, rvpatch, mkfat and elf2pe from our sources, and mig/migcom from
 # Tools/mig with the byacc and rvpatch built here (SYSTEM-DESIGN.md S02).
-# Stage 0 (the host clang and lld) compiles them; nothing runs configure, make,
-# bison or flex.
+# The clang and lld on PATH compile them (in CI, the cached stage-1 LLVM
+# component); nothing runs configure, make, bison or flex.
 #
 # usage: build.sh <install-dir>
 #
@@ -29,7 +29,7 @@ UNIFDEF_SRC="$ROOT/build/vendor/unifdef"
 
 for tool in clang ld.lld; do
     command -v "$tool" >/dev/null 2>&1 || {
-        echo "error: $tool (stage 0) is required to build the stage-1 build tools" >&2
+        echo "error: $tool is required to build the stage-1 build tools" >&2
         exit 1
     }
 done

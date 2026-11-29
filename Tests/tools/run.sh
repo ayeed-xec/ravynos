@@ -236,27 +236,70 @@ test_mkkernel() {
 
 test_hash_tools() {
 	local d=$WORK/t-hash
-	mkdir -p "$d/bin"
+	mkdir -p "$d/bin" "$d/lib"
 	local tool
 	while read -r tool; do
-		printf 'tool %s\n' "$tool" >"$d/bin/$tool"
+		printf 'tool %s\n' "$tool" >"$d/$tool"
 	done < <(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
 	# Files outside the tool list must not enter the hash: an earlier verify
 	# hashed `bin/*` and could never match the recorded list.
 	printf 'extra\n' >"$d/bin/clang-21"
 	printf 'extra\n' >"$d/bin/llvm-objcopy"
 
-	if bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/bin" >"$d/a" 2>&1; then ok; else bad "hash-tools: hashed a complete bin dir"; fi
+	if bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d" >"$d/a" 2>&1; then ok; else bad "hash-tools: hashed a complete install dir"; fi
 	# Same output regardless of the caller's working directory: the recorded
-	# file says "clang", never "./clang".
-	if ( cd "$d/bin" && bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" . ) >"$d/b" 2>&1; then ok; else bad "hash-tools: ran from another cwd"; fi
+	# file says "bin/clang", never "./bin/clang".
+	if ( cd "$d" && bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" . ) >"$d/b" 2>&1; then ok; else bad "hash-tools: ran from another cwd"; fi
 	if cmp -s "$d/a" "$d/b"; then ok; else bad "hash-tools: output depends on cwd"; fi
 	if grep -q 'clang-21\|llvm-objcopy' "$d/a"; then bad "hash-tools: hashed a tool outside the list"; else ok; fi
 	if [[ $(wc -l <"$d/a") -eq $(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list | wc -l) ]]; then ok; else bad "hash-tools: line count differs from the tool list"; fi
 
 	rm -f "$d/bin/ld64.lld"
-	expect_fail "hash-tools reports a missing tool" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/bin"
+	expect_fail "hash-tools reports a missing tool" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d"
 	expect_fail "hash-tools rejects a non-directory" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/nope"
+}
+
+test_stage1_llvm_bin() {
+	# The gates take clang and lld from a restored cache entry; an entry that is
+	# incomplete or tampered with must be refused before anything is built.
+	local key=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+	local good="$WORK/llvm-bin/good/$key" d name check="$ROOT/Tools/ci/stage1-llvm-bin.sh"
+	mkdir -p "$good/bin" "$good/lib"
+	while read -r name; do
+		printf 'file %s\n' "$name" >"$good/$name"
+		chmod +x "$good/$name"
+	done < <(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
+	chmod -x "$good/lib/libclang.so"
+	bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$good" >"$good/tools.sha256"
+	printf 'stage1 %s\n' "$key" >"$good/.stage1-ok"
+
+	expect_ok "stage1-llvm-bin accepts a complete entry" bash "$check" "$good"
+	if [ "$(cat "$WORK/out")" = "$good/bin" ]; then ok; else bad "stage1-llvm-bin printed $(cat "$WORK/out")"; fi
+
+	# fresh <case>: a copy of the good entry under the same key.
+	fresh() {
+		d="$WORK/llvm-bin/$1/$key"
+		mkdir -p "${d%/*}"
+		cp -a "$good" "$d"
+	}
+	fresh truncated
+	head -n 3 "$good/tools.sha256" >"$d/tools.sha256"
+	expect_fail "stage1-llvm-bin refuses a truncated tools.sha256" bash "$check" "$d"
+	fresh tampered
+	printf 'other\n' >"$d/bin/ld64.lld"
+	expect_fail "stage1-llvm-bin refuses a changed tool" bash "$check" "$d"
+	fresh noexec
+	chmod -x "$d/bin/clang"
+	expect_fail "stage1-llvm-bin refuses a tool that cannot run" bash "$check" "$d"
+	fresh stamp
+	printf 'stage1 %s\n' "${key%?}0" >"$d/.stage1-ok"
+	expect_fail "stage1-llvm-bin refuses another key's stamp" bash "$check" "$d"
+	expect_fail "stage1-llvm-bin refuses a missing entry" bash "$check" "$WORK/llvm-bin/none/$key"
+
+	# gates.sh checks the entry before any other gate runs.
+	expect_fail "gates.sh needs the LLVM directory and the range" bash "$ROOT/Tools/ci/gates.sh" HEAD
+	expect_fail "gates.sh refuses a missing LLVM entry" bash "$ROOT/Tools/ci/gates.sh" "$WORK/llvm-bin/none/$key" HEAD
+	if grep -q '== Rust' "$WORK/out"; then bad "gates.sh ran other gates before checking the LLVM entry"; else ok; fi
 }
 
 test_doc_paths() {
@@ -285,13 +328,14 @@ test_stage1_key() {
 	k2=$(PATH="$d/bin:$PATH" bash "$ROOT/Tools/toolchain/llvm/key.sh")
 	if [ "$k1" != "$k2" ]; then ok; else bad "stage1 key ignores the host cmake version"; fi
 
-	# GAP-55: the stage-1 set carries the Mach-O inspection tools stage 2 needs.
+	# GAP-55, GAP-61: the stage-1 set carries the Mach-O and TAPI tools and the
+	# library that stage 2 needs.
 	# The list goes into a variable first: piping printf into `grep -q` lets
 	# grep exit early, and pipefail then reports the writer's SIGPIPE as a
 	# failure even though the tool was found.
 	local list
 	list=$(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
-	for t in llvm-objdump llvm-lipo dsymutil; do
+	for t in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi lib/libclang.so; do
 		if grep -qx "$t" <<<"$list"; then ok; else bad "hash-tools: $t is not in the stage-1 list"; fi
 	done
 
@@ -334,6 +378,16 @@ test_buildtools_key() {
 		bt=$(bash "$t/Tools/toolchain/buildtools/key.sh")
 		if [ "$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$t/Tools/toolchain")" = "$llvm" ]; then ok; else bad "a change to $input moved the llvm key"; fi
 	done
+	# Every stage-1 LLVM build says "clang version 21.1.6"; a rebuilt clang with
+	# that same version line must still move the key.
+	local cc="$WORK/bt-cc"
+	mkdir -p "$cc/a" "$cc/b"
+	for v in a b; do
+		printf '#!/bin/sh\n# build %s\necho "clang version 21.1.6"\n' "$v" >"$cc/$v/clang"
+		chmod +x "$cc/$v/clang"
+	done
+	if [ "$(PATH="$cc/a:$PATH" bash "$t/Tools/toolchain/buildtools/key.sh")" != "$(PATH="$cc/b:$PATH" bash "$t/Tools/toolchain/buildtools/key.sh")" ]; then ok; else bad "buildtools key ignores which clang binary builds them"; fi
+
 	# Only the byacc and unifdef pins are keyed, not the rest of VENDORS.
 	printf '\n# unrelated\n' >>"$t/VENDORS"
 	if [ "$(bash "$t/Tools/toolchain/buildtools/key.sh")" = "$bt" ]; then ok; else bad "an unrelated VENDORS edit moved the buildtools key"; fi
@@ -614,6 +668,7 @@ test_mkfat
 test_elf2pe
 test_mkkernel
 test_hash_tools
+test_stage1_llvm_bin
 test_doc_paths
 test_stage1_key
 test_buildtools_key

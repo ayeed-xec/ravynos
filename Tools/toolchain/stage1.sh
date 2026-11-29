@@ -72,11 +72,11 @@ verify() {
         echo "error: $CACHE/tools.sha256 is missing; the cache entry is incomplete, rebuild" >&2
         return 1
     fi
-    ( cd "$BIN" && sha256sum -c "$CACHE/tools.sha256" --quiet ) || {
-        echo "error: stage-1 binaries in $BIN do not match tools.sha256; rebuild" >&2
+    ( cd "$CACHE" && sha256sum -c tools.sha256 --quiet ) || {
+        echo "error: stage-1 files in $CACHE do not match tools.sha256; rebuild" >&2
         return 1
     }
-    for tool in clang ld.lld ld64.lld llvm-ar llvm-nm llvm-symbolizer; do
+    for tool in clang ld.lld ld64.lld llvm-ar llvm-nm llvm-symbolizer llvm-readtapi; do
         "$BIN/$tool" --version >/dev/null || {
             echo "error: $tool does not run; rebuild" >&2
             return 1
@@ -99,9 +99,8 @@ if [ "$VERIFY" -eq 1 ]; then
         exit 1
     fi
     VERIFY_TMP="$CACHE/.verify.$$"
-    bash "$SCRIPT_DIR/llvm/build.sh" build/vendor/llvm-project "$VERIFY_TMP" ${JOBS:+"$JOBS"} \
+    bash "$SCRIPT_DIR/llvm/build.sh" "$TREE/build/vendor/llvm-project" "$VERIFY_TMP" ${JOBS:+"$JOBS"} \
         || { echo "error: verify rebuild failed" >&2; exit 1; }
-    bash "$SCRIPT_DIR/llvm/hash-tools.sh" "$VERIFY_TMP/bin" >"$VERIFY_TMP/tools.sha256"
     if ! diff -q "$VERIFY_TMP/tools.sha256" "$CACHE/tools.sha256" >/dev/null; then
         echo "error: verify: fresh build hash differs from the recorded tools.sha256" >&2
         diff "$CACHE/tools.sha256" "$VERIFY_TMP/tools.sha256" | head -10 >&2

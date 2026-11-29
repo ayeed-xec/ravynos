@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 
-//! Rust host tools (S01, S02): `kind = "host-tool"` with `cargo = "Cargo.toml"`,
-//! built for target `host` with `cargo build --locked --release`.
+//! Host tools that rv does not compile through ninja (S01, S02): Rust tools,
+//! `kind = "host-tool"` with `cargo = "Cargo.toml"`, built for target `host`
+//! with `cargo build --locked --release`; and stage-1 tools whose `recipe`
+//! script builds them (ADR-36).
 
 use crate::manifest::Manifest;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -48,4 +51,40 @@ fn target_dir(tree: &Path, m: &Manifest) -> PathBuf {
 /// Where `cargo_build` leaves the tool.
 pub fn binary(tree: &Path, m: &Manifest) -> PathBuf {
     target_dir(tree, m).join("release").join(&m.name)
+}
+
+/// Runs each distinct recipe once, as `bash <recipe>` from the tree root, the
+/// way `rv bootstrap` runs it: byacc and unifdef share one recipe, which
+/// builds both. A recipe caches its output under its own key, so a second run
+/// is a cache hit.
+pub fn recipe_build<'a>(
+    tree: &Path,
+    tools: impl Iterator<Item = &'a Manifest>,
+) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for m in tools {
+        if !seen.insert(m.recipe.as_str()) {
+            continue;
+        }
+        let script = tree.join(&m.recipe);
+        if !script.is_file() {
+            return Err(format!(
+                "error: {}: recipe {} does not exist",
+                m.name,
+                script.display()
+            ));
+        }
+        let status = Command::new("bash")
+            .arg(&script)
+            .current_dir(tree)
+            .status()
+            .map_err(|e| format!("error: {}: cannot run bash: {e}", m.name))?;
+        if !status.success() {
+            return Err(format!(
+                "error: {}: recipe {} failed with {status}",
+                m.name, m.recipe
+            ));
+        }
+    }
+    Ok(())
 }

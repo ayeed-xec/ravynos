@@ -434,6 +434,11 @@ and S13.
 - Rust host tools (`rv` excepted: stage 0 builds it) are `kind = "host-tool"` with
   `cargo = "Cargo.toml"`. `rv` builds them with `cargo build --locked --release` for
   target `host` before any hook runs.
+- Stage-1 tools that `rv` does not compile itself (LLVM, byacc, unifdef; S02) are
+  `kind = "host-tool"` with `recipe`, the tree-relative script that builds them and
+  owns their cache key. `rv build -t host <name>` runs each distinct recipe once,
+  before the cargo tools and the ninja graph; without names it leaves the recipes out
+  and says so, and `rv bootstrap` runs the same scripts (ADR-36).
 - Depfile rule: every C-family and assembler compile runs with `-MD -MF $out.d` and
   ninja `deps = gcc`. Editing a header rebuilds exactly the objects that included it.
   Swift compiles use `-emit-dependencies`. Hook plans declare their own inputs, and
@@ -468,6 +473,7 @@ umbrella  = "System"          # -umbrella; libSystem pieces name "System"
 targets  = ["x86_64-ravynos", "arm64-ravynos"]
 hook     = ""                 # repo path of a build-hook component (host-tool)
 cargo    = ""                 # host-tool only: path of Cargo.toml
+recipe   = ""                 # host-tool only: repo path of the script that builds it
 
 [exports]
 headers = ["dispatch/**.h", "os/**.h"]  # staged to sysroot and SDK
@@ -525,6 +531,8 @@ Key reference:
 - `targets`: subset of the target table. `flags`: per-target `cflags`, `ldflags`.
 - `vendored`: upstream, tag, license, patches. `hook`: path of the hook component;
   `sources` must then be empty. `cargo`: required for Rust `host-tool` components.
+  `recipe`: a `host-tool` built by a script (ADR-36); `sources`, `cargo` and `hook`
+  must then be empty.
 - Bundle keys: `info_plist`, `bundle_id` (`CFBundleIdentifier`), `resources`,
   `entitlements` (S12), `sign`, `embed` (each named component is copied to its
   standard place: `Frameworks/`, `XPCServices/`, `PlugIns/`, `Library/LoginItems/`),
@@ -591,14 +599,18 @@ Tests: every test is a directory `Tests/<path>/` with a `test.toml`:
 
 ```toml
 name    = "boot-smoke"          # unique; `rv test boot-smoke` runs it
-kind    = "qemu"                # host | qemu | script
-run     = "smoke.sh"            # program, image name or script, by kind
-arches  = ["x86_64", "arm64"]
+kind    = "qemu"                # host | build | qemu | script
+run     = "smoke.sh"            # program, component, image name or script, by kind
+arches  = ["x86_64", "arm64"]   # qemu: one run each; build: <arch>-ravynos targets
 timeout = 120                   # seconds
 expect  = "TK-OK"               # line that must appear (qemu, script)
 ```
 
-Tier tests are named `t0`, `t1`, `t2`, `t3`, `t4-<app>`, `t5-<app>`.
+A `host` test builds its component for `host` and runs the program; a `build` test
+builds its component for each Darwin target in `arches`, with the Mach-O assertion
+after every link; a `script` test runs `run` with `sh -c` in the test's directory, with
+`RV` set to the running `rv`. Tier tests are named `t0`, `t1`, `t2`, `t3`,
+`t4-<app>`, `t5-<app>`.
 
 Images: test images are `Tests/images/<name>/image.toml`; OS images are
 `Images/<name>/image.toml`. `rv image -t <target> <name>` builds one; `-t` names the
@@ -795,7 +807,9 @@ Rust: `rust-toolchain.toml` at the repository root pins the channel and adds the
 targets. Every cargo call uses `--locked`. CI fails if `Cargo.lock` changes.
 
 CI runs in a container built from `Tools/ci/Containerfile`. The image contains no
-bison, flex or m4; a CI step asserts their absence before the build.
+bison, flex or m4; a CI step asserts their absence before the build. Its `gates` target
+also holds no GNU binutils; the `stage0` target that builds the LLVM component does,
+as a dependency of clang 18 (ADR-35).
 
 **Contracts.**
 
@@ -876,9 +890,10 @@ bison, flex or m4; a CI step asserts their absence before the build.
 4. Build `SETUP/config` with byacc and the scanner patch.
 5. Add the Mach-O assertion to the ninja link rule.
 
-Read GAP-08, GAP-10, GAP-11, GAP-13, BUG-08. Interim: host clang 18 until stage 1
-builds; `Tools/mig` built by its own script until it has a manifest; the pinned swift.org
-release toolchain until stage (e).
+Read GAP-08, GAP-10, GAP-11, GAP-13, BUG-08. Interim: host clang 18 builds only the
+LLVM component, in the image's `stage0` target (ADR-35), and CI builds everything else
+with stage 1; `Tools/mig` built by its own script until it has a manifest; the pinned
+swift.org release toolchain until stage (e).
 
 **Open questions.**
 

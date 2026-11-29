@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# Every gate runs inside the image built from Tools/ci/Containerfile
+# Every gate runs inside the gates target of Tools/ci/Containerfile
 # (SYSTEM-DESIGN.md 2.2, 5.6): its base, packages and Rust are pinned, and it
-# holds no bison, flex or m4. Nothing here installs from the runner's apt.
+# holds no bison, flex, m4 or GNU binutils. Nothing here installs from the
+# runner's apt. The image has no compiler: rv, the build tools, the loader and
+# the test kernels are built with the stage-1 clang and lld from the cached LLVM
+# component (WP0.4). Its key is computed in the stage0 target, which holds the
+# compiler that builds the entry, so the gates get exactly the entry
+# stage1-llvm.yml saves and verifies for this tree. A push that changes an LLVM
+# input fails here until that workflow has saved the new entry.
 name: ci
 
 on:
@@ -13,8 +19,43 @@ on:
     branches: [main, darwin-clean]
 
 jobs:
+  llvm:
+    name: stage-1 LLVM component
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the stage-0 image
+        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
+
+      - name: Cache key
+        id: key
+        run: |
+          key=$(docker run --rm -v "$PWD:/src" -w /src ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # stage1-llvm.yml builds and verifies the entry; the gates only use it.
+      # Looking it up here turns a missing entry into one clear failure.
+      - name: The LLVM component is cached
+        uses: actions/cache/restore@v4
+        with:
+          path: build/toolchain/${{ steps.key.outputs.key }}
+          key: stage1-llvm-${{ runner.arch }}-${{ steps.key.outputs.key }}
+          lookup-only: true
+          fail-on-cache-miss: true
+
+      - name: Say where a missing entry comes from
+        if: failure()
+        run: |
+          echo "error: no stage-1 LLVM entry for key ${{ steps.key.outputs.key }} on this branch." >&2
+          echo "       stage1-llvm.yml builds it when an LLVM input changes; run it by hand (workflow_dispatch)" >&2
+          echo "       if it did not run, then re-run this workflow once it has saved the entry." >&2
+
   gates:
     name: gates in the pinned image
+    needs: llvm
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +63,14 @@ jobs:
           fetch-depth: 0
 
       - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile -t ravynos-gates Tools/ci
+        run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
+
+      - name: Restore the stage-1 LLVM component
+        uses: actions/cache/restore@v4
+        with:
+          path: build/toolchain/${{ needs.llvm.outputs.key }}
+          key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}
+          fail-on-cache-miss: true
 
       # Every commit the push brings is checked, not only the last one. A new
       # branch has no "before"; its commits are the ones darwin-clean lacks.
@@ -49,20 +97,32 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-gates Tools/ci/gates.sh "${{ steps.range.outputs.range }}"
+            ravynos-gates Tools/ci/gates.sh "build/toolchain/${{ needs.llvm.outputs.key }}" \
+            "${{ steps.range.outputs.range }}"
 
   boot:
     name: boot smokes in the pinned image (QEMU TCG)
+    needs: llvm
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile -t ravynos-gates Tools/ci
+        run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
+
+      - name: Restore the stage-1 LLVM component
+        uses: actions/cache/restore@v4
+        with:
+          path: build/toolchain/${{ needs.llvm.outputs.key }}
+          key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}
+          fail-on-cache-miss: true
 
       - name: x86_64, Mach-O, arm64 and riscv64 smokes
+        env:
+          LLVM: build/toolchain/${{ needs.llvm.outputs.key }}
         run: |
-          docker run --rm -v "$PWD:/src" -w /src ravynos-gates bash -eu -c '
+          docker run --rm -v "$PWD:/src" -w /src -e LLVM ravynos-gates bash -eu -c '
+            PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
             Tests/boot/smoke-arm64.sh

@@ -388,3 +388,59 @@ convert ELF to Mach-O: a second linker for a Mach-O target, against ADR-04. (3) 
 PIE and apply its rebases in `mkkernel`: `ld64.lld` records the entry code's 32-bit
 absolute references as pointer rebases too, so `mkkernel` could not tell them from the
 64-bit pointers it would have to move.
+
+### ADR-35 — The stage-0 image keeps GNU binutils to build stage-1 LLVM
+
+Section 2.2 and S02 keep GNU tools out of the build, and the gate image is to hold
+none of them. Stage 0 is the host clang 18, and in the pinned Ubuntu snapshot the
+`clang-18` package depends on `binutils`, so an image with stage 0 has GNU `ld`, `as`
+and `ar`.
+
+`Tools/ci/Containerfile` has two targets. `gates` holds no compiler and no binutils (its
+build fails if `ld`, `as`, `ar` or another binutils program is present); every gate, the
+boot smokes and the build-tools component run there with the cached stage-1 clang and
+lld. `stage0` is `gates` plus `clang-18`, `lld-18`, `llvm-18` and `cmake`, and with them
+binutils; it only computes the LLVM key and builds and verifies the LLVM component
+(`stage1-llvm.yml`). That build passes `-fuse-ld=lld` and `llvm-ar` to cmake, and the
+host-tool gate keeps every script from calling a binutils program. GNU `ld` still runs
+7 times, all in cmake's configure step, before cmake applies the linker flags: two
+compiler-identification links (`CompilerIdC`, `CompilerIdCXX`) and five probes that
+pass `--help` to the linker to see which options it has. Their output is discarded;
+nothing GNU `ld` links ships or is hashed. Moving `-fuse-ld=lld` into the
+initial C, C++ and assembler flags, or into a clang configuration file, ends that; it
+changes the LLVM key, so it goes in with the next change to an LLVM input. The deviation ends when the
+LLVM component is built by an earlier stage-1 toolchain or by a stage 0 that does not
+bring binutils.
+
+Alternatives. (1) Install `clang-18` without its `binutils` dependency (`dpkg
+--force-depends`): apt then reports a broken system, and the image check that every
+package matches the snapshot can no longer be trusted. (2) The apt.llvm.org packages:
+they depend on binutils too. (3) A prebuilt LLVM release from llvm.org, pinned by
+checksum, as stage 0: it needs no binutils, but it is a binary from outside the snapshot
+that builds every later stage, which is a larger trust change than this one; it stays
+the way out if the deviation has to go before stage 1 builds itself.
+
+### ADR-36 — Stage-1 tools name the script that builds them
+
+S02 puts a manifest at `Tools/toolchain/<tool>/manifest.toml` for each fetched or
+vendored tool (layer `build-toolchain`, kind `host-tool`), but rv compiles only
+components with `sources` (through ninja) or a `cargo` crate. LLVM is a cmake build
+that takes about an hour, and byacc and unifdef are compiled by
+`Tools/toolchain/buildtools.sh` together with rvpatch, mkfat, elf2pe and mig, under one
+cache key; neither fits either way.
+
+A `host-tool` manifest may set `recipe`, a tree-relative script that builds it, and
+then lists no `sources`, `cargo` or `hook`. `rv build -t host <name>` runs each distinct
+recipe once, as `bash <recipe>` from the tree root, before the cargo tools and the ninja
+graph; `rv bootstrap llvm` and `rv bootstrap buildtools` run the same scripts, with
+`--verify` for the rebuild-and-compare. The recipe owns its cache key and its output
+directory under `build/toolchain/`. `llvm` names `Tools/toolchain/stage1.sh`; `byacc`
+and `unifdef` name `Tools/toolchain/buildtools.sh`. The manifest is not a key input:
+the key covers what decides the build, and the manifest only names the component and
+its licence for rv's graph and licence audit.
+
+Alternatives. (1) Teach rv the LLVM cmake build and the build-tools compile steps: it
+would duplicate the scripts that the cache keys and `--verify` are built around. (2) A
+`hook` that plans the build: hooks plan compile steps for one target's ninja graph,
+not a cached host toolchain. (3) No manifests until rv builds these itself: the
+components would stay outside the graph and the licence audit.

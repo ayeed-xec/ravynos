@@ -288,7 +288,10 @@ fn run(
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
                 host_program(tree, &manifests[name])
             };
-            testrun::run(tree, names, &build_host)
+            let build_target = |name: &str, target: &str| {
+                build(tree, &manifests, &deps, target, &[name.to_string()], flags)
+            };
+            testrun::run(tree, names, &build_host, &build_target)
         }
         Cmd::Image => {
             let name = names.first().map(String::as_str).unwrap_or("");
@@ -373,9 +376,23 @@ fn select_for_target(
     target: &str,
 ) -> Result<Vec<String>, String> {
     let names: Vec<String> = if names.is_empty() {
+        // ADR-36: a recipe builds its stage-1 tool where its cache key was made
+        // (LLVM's needs the stage0 image), so building everything leaves the
+        // recipes out and says so; naming one, or `rv bootstrap`, runs it.
+        let recipes: Vec<&str> = manifests
+            .values()
+            .filter(|m| m.supports(target) && !m.recipe.is_empty())
+            .map(|m| m.name.as_str())
+            .collect();
+        if !recipes.is_empty() {
+            eprintln!(
+                "rv: not running the stage-1 recipes of {}; name them or use rv bootstrap",
+                recipes.join(", ")
+            );
+        }
         manifests
             .values()
-            .filter(|m| m.supports(target))
+            .filter(|m| m.supports(target) && m.recipe.is_empty())
             .map(|m| m.name.clone())
             .collect()
     } else {
@@ -414,7 +431,7 @@ fn build(
     if names == ["sdk"] && !manifests.contains_key("sdk") {
         return not_built(
             "S03",
-            "the SDK assembler (Tools/rv/src/sdk.rs; its .tbd stubs need llvm-readtapi from stage 1, GAP-61)",
+            "the SDK assembler (Tools/rv/src/sdk.rs; S03, GAP-29)",
         );
     }
     if target == "riscv64-ravynos" {
@@ -429,6 +446,10 @@ fn build(
     audit::license(tree, manifests)?;
     let order = select_for_target(manifests, deps, names, target)?;
     scan::check(tree, manifests, &order)?;
+    let (recipes, order): (Vec<String>, Vec<String>) = order
+        .into_iter()
+        .partition(|name| !manifests[name].recipe.is_empty());
+    host::recipe_build(tree, recipes.iter().map(|name| &manifests[name]))?;
     let (cargo, order): (Vec<String>, Vec<String>) = order
         .into_iter()
         .partition(|name| !manifests[name].cargo.is_empty());
@@ -977,6 +998,27 @@ mod tests {
         let deps = graph::resolve(&m).expect("graph resolves");
         let order = select_for_target(&m, &deps, &[], "riscv64-ravynos").expect("selects");
         assert_eq!(order, vec!["any".to_string(), "both".to_string()]);
+    }
+
+    /// ADR-36: `rv build -t host` with no names must not start LLVM's recipe,
+    /// which cannot run outside the stage0 image; a named recipe runs.
+    #[test]
+    fn unnamed_host_build_leaves_the_recipes_out() {
+        let mut m = BTreeMap::new();
+        for text in [
+            "name = \"llvm\"\nlayer = \"build-toolchain\"\nlicense = \"Apache-2.0\"\nstate = \"working\"\n\
+             kind = \"host-tool\"\nsources = []\nrecipe = \"Tools/toolchain/stage1.sh\"\n",
+            "name = \"tool\"\nlayer = \"build-toolchain\"\nlicense = \"BSD-2-Clause\"\nstate = \"working\"\n\
+             kind = \"host-tool\"\nsources = []\ncargo = \"Cargo.toml\"\n",
+        ] {
+            let parsed = manifest::parse(text).expect("fixture manifest parses");
+            m.insert(parsed.name.clone(), parsed);
+        }
+        let deps = graph::resolve(&m).expect("graph resolves");
+        let order = select_for_target(&m, &deps, &[], "host").expect("selects");
+        assert_eq!(order, vec!["tool".to_string()]);
+        let order = select_for_target(&m, &deps, &["llvm".to_string()], "host").expect("selects");
+        assert_eq!(order, vec!["llvm".to_string()]);
     }
 
     #[test]

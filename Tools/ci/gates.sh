@@ -3,24 +3,36 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes, in one place,
-# meant to run inside the image built from Tools/ci/Containerfile. CI runs this
-# script; so can anyone with the image:
+# meant to run inside the gates target of Tools/ci/Containerfile. Everything is
+# compiled and linked by the stage-1 LLVM component, which `rv bootstrap llvm`
+# builds into build/toolchain/<key>/ (CI restores it from the cache). CI runs
+# this script; so can anyone with the image and that directory:
 #
-#   docker run --rm -v "$PWD:/src" -w /src ravynos-gates Tools/ci/gates.sh <range>
+#   docker run --rm -v "$PWD:/src" -w /src ravynos-gates \
+#       Tools/ci/gates.sh build/toolchain/<key> <range>
 #
-# usage: gates.sh <commit-range>   (the commits whose subjects are checked)
+# usage: gates.sh <stage-1 LLVM directory> <commit-range>
+#        (the range holds the commits whose subjects are checked)
 
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-    echo "usage: $0 <commit-range>" >&2
+if [ "$#" -ne 2 ]; then
+    echo "usage: $0 <stage-1 LLVM directory> <commit-range>" >&2
     exit 2
 fi
-RANGE=$1
+LLVM=$1
+RANGE=$2
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 step() { printf '\n== %s\n' "$*"; }
+
+step "stage-1 LLVM ($LLVM)"
+# stage1-llvm-bin.sh checks that every stage-1 tool is there and executable,
+# so with its bin first on PATH each one resolves to stage 1.
+llvm_bin=$(Tools/ci/stage1-llvm-bin.sh "$LLVM")
+PATH="$llvm_bin:$PATH"
+clang --version
 
 step "Rust is the version rust-toolchain.toml names"
 want=$(while IFS= read -r line; do
@@ -53,10 +65,10 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/probes/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/probes/run.sh Tests/boot/*.sh Tools/mig/tests/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -75,12 +87,30 @@ Tests/boot/macho-parse.sh
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
-step "rv: build, tests, lints"
-cargo build --locked --manifest-path Tools/rv/Cargo.toml
+step "rv: tests, lints"
 cargo test --locked --manifest-path Tools/rv/Cargo.toml
 cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --all-targets -- -D warnings
-RV="$ROOT/Tools/rv/target/debug/rv"
+
+# S02: rv links statically against musl, so no glibc is linked into it
+# (GAP-08). Every gate below runs this binary, not a glibc build.
+step "rv is a static musl binary"
+cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml
+RV="$ROOT/Tools/rv/target/x86_64-unknown-linux-musl/release/rv"
+kind=$(file -b "$RV")
+case "$kind" in
+    *"static-pie linked"* | *"statically linked"*) echo "$RV: $kind" ;;
+    *)
+        echo "error: $RV is not static: $kind" >&2
+        exit 1
+        ;;
+esac
 "$RV" test
+
+# ADR-36: the build tools' manifests name buildtools.sh as their recipe; rv
+# runs it (a cache hit after the build-tools step). LLVM's recipe needs the stage0
+# image, so the gates do not run it.
+step "rv builds the stage-1 build tools from their manifests"
+"$RV" build -t host byacc unifdef
 
 step "commands whose tool is not built yet exit 3"
 not_built() {
@@ -140,6 +170,7 @@ for arch in x86_64 arm64; do
 done
 
 step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
+# rv test byacc-grammars, above, checks the parsers the plan writes.
 # The hook reads the pruned list from VENDORS through the xnu manifest, so
 # build.ninja's generator edge must re-run it when either changes. ninja
 # itself lists the edge's inputs, unescaped; rv names them from the tree's
@@ -147,12 +178,6 @@ step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
 tree=$(pwd -P)
 for arch in x86_64 arm64; do
     not_built build xnu -t "$arch-ravynos"
-    for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
-        [ -s "build/$arch-ravynos/xnu/parsers/$f" ] || {
-            echo "error: rv build xnu -t $arch-ravynos did not generate parsers/$f" >&2
-            exit 1
-        }
-    done
     regen=$(ninja -C "build/$arch-ravynos" -t query build.ninja)
     for input in VENDORS Kernel/manifest.toml; do
         grep -Fx "    $tree/$input" <<<"$regen" >/dev/null || {

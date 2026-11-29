@@ -184,6 +184,29 @@ mod tests {
         assert_eq!(steps(&plan, Component::Llvm)[0].1, args(&["-j", "4"]));
     }
 
+    /// ADR-36: the manifests of the stage-1 tools name the scripts this
+    /// command runs; the two lists must not drift apart.
+    #[test]
+    fn each_component_runs_its_manifests_recipe() {
+        let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let plan = parse(&[]).expect("no arguments is valid");
+        for (component, tools) in [
+            (Component::Llvm, &["llvm"][..]),
+            (Component::BuildTools, &["byacc", "unifdef"]),
+        ] {
+            let (script, _) = steps(&plan, component).pop().expect("a step");
+            for tool in tools {
+                let path = tree
+                    .join("Tools/toolchain")
+                    .join(tool)
+                    .join("manifest.toml");
+                let text = std::fs::read_to_string(&path).expect("manifest exists");
+                let m = crate::manifest::parse(&text).expect("manifest parses");
+                assert_eq!(m.recipe, script, "{}", path.display());
+            }
+        }
+    }
+
     #[test]
     fn rejects_bad_arguments() {
         for bad in [
