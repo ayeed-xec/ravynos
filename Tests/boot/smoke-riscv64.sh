@@ -4,7 +4,7 @@
 set -euo pipefail
 
 BOOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../Boot" && pwd)
-BUILD="$BOOT/build"
+BUILD=${BOOT_BUILD_DIR:-$BOOT/build}
 
 command -v qemu-system-riscv64 >/dev/null || {
 	echo "smoke: qemu-system-riscv64 not installed (apt-get install qemu-system-misc qemu-efi-riscv64 opensbi)" >&2

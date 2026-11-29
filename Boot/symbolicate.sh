@@ -4,7 +4,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-LOG="$ROOT/build/serial.log"
+BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+LOG="$BUILD/serial.log"
 ELF=""
 OUT=""
 
@@ -31,7 +32,7 @@ done
 
 [[ -f "$LOG" ]]
 if [[ -z "$ELF" ]]; then
-	for candidate in "$ROOT/build/testkernel.elf" "$ROOT/build/kernel.elf"; do
+	for candidate in "$BUILD/testkernel.elf" "$BUILD/kernel.elf"; do
 		if [[ -f "$candidate" ]]; then
 			ELF="$candidate"
 			break
@@ -52,7 +53,7 @@ llvm-nm -n "$ELF" | while read -r addr type name; do
 	esac
 	[[ -n $name && $name != .L* ]] || continue
 	printf '%s %s\n' "$addr" "$name"
-done | sort -u >"$ROOT/build/symbols.sorted"
+done | sort -u >"$BUILD/symbols.sorted"
 
 symbolicate() {
 	local addr=$1
@@ -63,7 +64,7 @@ symbolicate() {
 		local a=$((16#${symaddr#0x}))
 		[[ $a -le $dec ]] || break
 		line="$sym $a"
-	done <"$ROOT/build/symbols.sorted"
+	done <"$BUILD/symbols.sorted"
 	local base
 	sym=${line%% *}
 	base=${line##* }
@@ -79,7 +80,7 @@ symbolicate() {
 	fi
 }
 
-SYMBOLICATED="$ROOT/build/symbolicated.txt"
+SYMBOLICATED="$BUILD/symbolicated.txt"
 : > "$SYMBOLICATED"
 
 while IFS= read -r line; do

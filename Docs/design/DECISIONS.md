@@ -357,3 +357,34 @@ refused because section 2.1 names neither and adding one needs its own ADR. Noth
 the tree is affected today: the two manifests are `BSD-2-Clause`, the `rv` and `xnuhook`
 crates resolve only `MIT OR Apache-2.0` (memchr passes through MIT), our sources are
 `BSD-2-Clause` or `APSL-2.0`, and no vendored tree carries a copyleft term.
+
+### ADR-34 — The x86_64 test kernel is moved to its image base after ld64.lld
+
+S02 links test kernels with `ld64.lld -pagezero_size 0 -image_base 0xffffff8000200000`
+and gives them `LC_MAIN`. `ld64.lld` cannot produce that link. Version 18 (the gate
+image) answers `-image_base`, `-segaddr` and `-static` with "Option ... is not yet
+implemented" and links at 0; the `llvmorg-21.1.6` driver (stage 1) marks the same flags
+unimplemented with the same warning; a `-pagezero_size` of `0xffffff8000200000` is refused
+as not a number; and neither version writes `LC_UNIXTHREAD`. A test kernel linked that
+way exercises neither the S04 VA→PA rule nor the entry command XNU's kernel carries.
+
+Until Apple `ld64` links kernels (WP1.4a), `ld64.lld` links the x86_64 test kernel at 0
+with `-no_pie`, and `Boot/mkkernel` moves every segment, section and symbol to
+`0xffffff8000200000` and replaces `LC_MAIN` with an `x86_THREAD_STATE64`
+`LC_UNIXTHREAD` whose `rip` is the old entry. Moving is sound only for code that holds no
+absolute address of its own: `Boot/build.sh` refuses the kernel's C objects if they carry
+an absolute (`X86_64_RELOC_UNSIGNED`), GOT or TLV relocation, `mkkernel` refuses a PIE,
+dyld fixups, linker-filled pointer sections such as `__got`, `__PAGEZERO` and debug
+stabs, and drops the dyld commands; the 32-bit entry code uses its absolute
+references as physical addresses (link offset plus the load address), which do not move.
+With the test kernel in the high half, the loader's x86_64 rule refuses a segment below
+`0xffffff8000000000` instead of loading it at its VA; `LC_MAIN` stays accepted for the
+entry. The arm64 test kernel keeps the ELF path until WP1.2. `mkkernel` is removed when
+Apple `ld64` links the test kernels with `-static -image_base`.
+
+Alternatives. (1) Keep the identity-linked `LC_MAIN` kernel: the smoke would keep
+passing on a loader that gets the kernel's own contract wrong. (2) Link with `ld.lld` and
+convert ELF to Mach-O: a second linker for a Mach-O target, against ADR-04. (3) Link a
+PIE and apply its rebases in `mkkernel`: `ld64.lld` records the entry code's 32-bit
+absolute references as pointer rebases too, so `mkkernel` could not tell them from the
+64-bit pointers it would have to move.
