@@ -52,8 +52,9 @@ What exists, and whether it is a real implementation:
   its own cache key and a rebuild-and-compare `--verify` (GAP-55).
 - `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers so far; `rv build
   xnu` runs it for both targets. The parser output is not compiled yet: the compile
-  needs iig and mig headers, the exported header layout and clang's own headers
-  (`Tools/xnuhook/README.md`).
+  needs configure and `xnu-config` output (`meta_features.h`, the arm64 CPU and
+  board defines), iig and mig headers, the exported header layout, and clang's own
+  headers ahead of the user sysroot in rv's compile rule (`Tools/xnuhook/README.md`).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a Mach-O test kernel on x86_64; the XNU hand-off is not there (BUG-02 to BUG-06).
 - `Boot/mkfat/`, `Boot/elf2pe/`, `Tools/mig/rvpatch.c` — real, with unit tests, built as
@@ -498,8 +499,9 @@ riscv64 smokes inside the pinned gate image
   listed under `VENDORS.prune`, and the pin is updated to the pruned tree
   (`c35cb043…`). The `xnu` build hook, `Tools/xnuhook`, plans their regeneration
   with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`), reads the pruned list
-  from `VENDORS` (a plan input, so a change re-runs the hook) and refuses to plan
-  if a listed file is back in the patched copy; the W1 kernel build compiles that
+  from the `VENDORS` entry rv pins the manifest's `source_root` with (both files
+  are plan inputs, so a change re-runs the hook) and refuses to plan if a listed
+  file is back in the patched copy; the W1 kernel build compiles that
   output. It cannot compile it before W1: both parsers include
   `DriverKit/OSObject.h` (iig, S10) and the mig headers of `osfmk/mach/*.defs`,
   and byacc's two-argument `realloc` clashes with the grammars' three-argument
