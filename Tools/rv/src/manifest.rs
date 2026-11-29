@@ -258,6 +258,20 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     }
     check_rel(&m.source_root, "source_root")?;
     check_rel(&m.vendored.patches, "vendored.patches")?;
+    check_rel(&m.cargo, "cargo")?;
+    // Flags are written into build.ninja, where a newline starts a statement.
+    for (target, f) in &m.flags {
+        if let Some(flag) = f
+            .cflags
+            .iter()
+            .chain(&f.ldflags)
+            .find(|flag| flag.chars().any(char::is_control))
+        {
+            return Err(format!(
+                "E-SCHEMA: flag {flag:?} for {target} holds a control character"
+            ));
+        }
+    }
     if !m.install_path.is_empty() && !Path::new(&m.install_path).is_absolute() {
         return Err(format!(
             "E-SCHEMA: install_path '{}' must be absolute",
@@ -282,7 +296,7 @@ fn check_rel(p: &str, what: &str) -> Result<(), String> {
     let path = Path::new(p);
     if path.is_absolute() {
         return Err(format!(
-            "E-SCHEMA: {what} must be a tree-relative path, got '{p}'"
+            "E-SCHEMA: {what} must be a relative path, got '{p}'"
         ));
     }
     if path.components().any(|c| c == Component::ParentDir) {
@@ -608,6 +622,31 @@ sources = []
             "source_root = \"Kernel/xnu/libsyscall\"",
         );
         parse(&text).expect("external tree-relative source_root is accepted");
+    }
+
+    /// The cargo manifest is read from the component directory; it may not
+    /// name a file elsewhere.
+    #[test]
+    fn cargo_must_stay_inside_the_component() {
+        for cargo in ["../../../outside/Cargo.toml", "/etc/Cargo.toml"] {
+            let text = format!("{BASE}cargo = \"{cargo}\"\n").replace("dylib", "host-tool");
+            let err = parse(&text).unwrap_err();
+            assert!(err.contains("E-SCHEMA: cargo"), "{cargo}: {err}");
+        }
+    }
+
+    /// A flag becomes text in build.ninja, where a newline would start a
+    /// new statement.
+    #[test]
+    fn a_flag_with_a_control_character_is_refused() {
+        for (key, flag) in [("cflags", "-O0\\nbuild evil: phony"), ("ldflags", "-x\\r")] {
+            let text = format!("{BASE}[flags.x86_64-ravynos]\n{key} = [\"{flag}\"]\n");
+            let err = parse(&text).unwrap_err();
+            assert!(
+                err.contains("E-SCHEMA") && err.contains("control character"),
+                "{err}"
+            );
+        }
     }
 
     #[test]
