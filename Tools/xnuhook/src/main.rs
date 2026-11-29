@@ -53,7 +53,8 @@ struct Plan {
     install: Vec<serde_json::Value>,
 }
 
-fn plan(req: &Request) -> Result<Plan, String> {
+/// The plan for `req`, read from the file `request`.
+fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     if req.version != CONTRACT {
         return Err(format!(
             "E-HOOK-VERSION: request version {} is not contract version {CONTRACT}",
@@ -70,7 +71,7 @@ fn plan(req: &Request) -> Result<Plan, String> {
         .tools
         .get("byacc")
         .ok_or("E-HOOK-TOOL: the request names no byacc")?;
-    let vendors = vendors::path(&req.out, &req.target, &req.component)?;
+    let vendors = vendors::path(request, &req.target, &req.component)?;
     let pruned = vendors::pruned(&vendors, &req.component)?;
     let generate = parsers::plan(&req.src, &req.out, byacc, &pruned)?;
     let inputs = std::iter::once(vendors)
@@ -91,7 +92,7 @@ fn run(request: &Path) -> Result<PathBuf, String> {
         .map_err(|e| format!("cannot read {}: {e}", request.display()))?;
     let req: Request = serde_json::from_str(&text)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
-    let plan = plan(&req)?;
+    let plan = plan(&req, request)?;
     std::fs::create_dir_all(&req.out)
         .map_err(|e| format!("cannot create {}: {e}", req.out.display()))?;
     let path = req.out.join("plan.json");

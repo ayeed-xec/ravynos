@@ -2,9 +2,10 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 //! The pruned list of the component's `VENDORS` entry (ADR-17). The request
-//! carries no tree root, but S01 fixes `out` as `build/<target>/<name>` under
-//! it, so `VENDORS` is found from `out`; the plan names it as an input, so a
-//! change to the list re-runs the hook.
+//! carries no tree root, but S01 fixes where the request itself lies:
+//! `build/<target>/<name>/request.json` under the root. `VENDORS` is found
+//! from that path; the plan names it as an input, so a change to the list
+//! re-runs the hook.
 
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -22,19 +23,23 @@ struct Vendor {
     prune: Vec<String>,
 }
 
-/// `<root>/VENDORS`, where `out` is `<root>/build/<target>/<component>`
-/// and absolute, as every request path is (S01).
-pub fn path(out: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
-    let names: Vec<_> = out.iter().rev().take(3).collect();
-    match (names.as_slice(), out.ancestors().nth(3)) {
-        ([c, t, b], Some(root))
-            if out.is_absolute() && *c == component && *t == target && *b == "build" =>
+/// `<root>/VENDORS`, where `request` is the absolute
+/// `<root>/build/<target>/<component>/request.json` S01 runs the hook on.
+pub fn path(request: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
+    let names: Vec<_> = request.iter().rev().take(4).collect();
+    match (names.as_slice(), request.ancestors().nth(4)) {
+        ([r, c, t, b], Some(root))
+            if request.is_absolute()
+                && *r == "request.json"
+                && *c == component
+                && *t == target
+                && *b == "build" =>
         {
             Ok(root.join("VENDORS"))
         }
         _ => Err(format!(
-            "E-HOOK-REQUEST: out {} is not an absolute path ending in build/{target}/{component}",
-            out.display()
+            "E-HOOK-REQUEST: {} is not an absolute path ending in build/{target}/{component}/request.json",
+            request.display()
         )),
     }
 }
@@ -64,22 +69,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn out_must_be_the_build_dir_of_the_request() {
+    fn the_request_must_lie_where_s01_runs_it() {
         let ok = path(
-            Path::new("/r/build/x86_64-ravynos/xnu"),
+            Path::new("/r/build/x86_64-ravynos/xnu/request.json"),
             "x86_64-ravynos",
             "xnu",
         );
         assert_eq!(ok, Ok(PathBuf::from("/r/VENDORS")));
-        for out in [
-            "/r/build/arm64-ravynos/xnu",
-            "/r/obj/x86_64-ravynos/xnu",
-            "/r/build/x86_64-ravynos/xnu/sub",
-            "build/x86_64-ravynos/xnu",
-            "/tmp/out",
+        for request in [
+            "/r/build/arm64-ravynos/xnu/request.json",
+            "/r/obj/x86_64-ravynos/xnu/request.json",
+            "/r/build/x86_64-ravynos/xnu/sub/request.json",
+            "/r/build/x86_64-ravynos/xnu/req.json",
+            "build/x86_64-ravynos/xnu/request.json",
+            "/tmp/request.json",
         ] {
-            let err = path(Path::new(out), "x86_64-ravynos", "xnu").unwrap_err();
-            assert!(err.starts_with("E-HOOK-REQUEST"), "{out}: {err}");
+            let err = path(Path::new(request), "x86_64-ravynos", "xnu").unwrap_err();
+            assert!(err.starts_with("E-HOOK-REQUEST"), "{request}: {err}");
         }
     }
 }

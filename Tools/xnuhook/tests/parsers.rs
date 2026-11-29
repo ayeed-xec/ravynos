@@ -26,8 +26,8 @@ fn byacc() -> PathBuf {
         .expect("byacc not found: build the stage-1 tools (rv bootstrap buildtools) and put their bin on PATH")
 }
 
-/// A tree root as rv lays it out: `VENDORS` at the top, and the request's
-/// `out` at `build/<target>/xnu` below it. `vendors` is that file's text.
+/// A tree root as rv lays it out: `VENDORS` at the top, and the request and
+/// its `out` at `build/<target>/xnu` below it. `vendors` is that file's text.
 fn scratch(name: &str, vendors: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("xnuhook-it").join(name);
     let _ = std::fs::remove_dir_all(&dir);
@@ -45,7 +45,8 @@ fn out_dir(dir: &Path) -> PathBuf {
 }
 
 fn request(dir: &Path, src: &Path, fields: &str) -> PathBuf {
-    let req = dir.join("request.json");
+    std::fs::create_dir_all(out_dir(dir)).unwrap();
+    let req = out_dir(dir).join("request.json");
     let text = format!(
         r#"{{"version": 1, "component": "xnu", "target": "x86_64-ravynos",
             {fields} "src": "{}", "out": "{}",

@@ -20,10 +20,10 @@ State: incomplete. The plan holds one step today:
 The Bison copies upstream ships are pruned from `Kernel/xnu` (`VENDORS`
 `prune`). The hook reads that list from `VENDORS` and refuses to plan if one
 of its files is in `src`, which starts from the pruned tree, so a patch
-brought it back. The request has no field for the tree root, but S01 places
-`out` at `build/<target>/<name>/` under it; the hook requires that layout,
-takes `VENDORS` from the root it gives, and lists `VENDORS` first in the
-plan's `inputs`, so a change to it re-runs the hook.
+brought it back. The request has no field for the tree root, but S01 runs
+the hook on `build/<target>/<name>/request.json` under it; the hook requires
+that path, takes `VENDORS` from the root it gives, and lists `VENDORS` first
+in the plan's `inputs`, so a change to it re-runs the hook.
 
 The parser output is not compiled yet. Both files include
 `<libkern/c++/OSContainers.h>` and so `<libkern/c++/OSObject.h>`; checked
