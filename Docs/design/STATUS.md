@@ -25,7 +25,7 @@ each area below 8 is listed in its row.
 | `Tools/rv` (WP0.1–WP0.3) | 6/10 | independent reviewer agent, at `458be953bb` | Mach-O for both arches, schema, layer and cycle checks, the include and licence scans (`E-HOST-HEADER`, `E-UNDECLARED-DEP`, `E-NO-SPDX`, `E-LICENSE`) and 12 negative cases work, `--forbid` lists fenced edges, `rv sdk` stages the artifact the linker writes and `rv shell` spawns a shell; missing: `E-FORMAT`, the Mach-O assertion inside rv, hook execution, per-target `flags`, `source_root`, `rv build xnu`/`rv build sdk`/`rv vendors import`, `elf-output` and `hook-nondeterministic` cases (GAP-65) |
 | Stage-1 bootstrap (WP0.4) | 5/10 | independent reviewer agent, at `aba318d45b` | the build tools build and `--verify` reproduces them in CI; the LLVM component has no completed CI run, lacks libclang and `llvm-readtapi` (GAP-61), does not run in the gate image, and CI does not build with stage 1 (GAP-40); since that review, `rv bootstrap` and `--verify` for both components went green in CI (https://github.com/ayeed-xec/ravynos/actions/runs/46135178066) |
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
-| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32) |
+| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32); since that review, the golden test and the BUG-32 fix are in, `mig -MD` writes its rule in bash (BUG-33), migcom compiles with no warnings under `-Werror`, the unused `tests/mach` headers are gone and the lexer moved to `scanner/` (https://github.com/ayeed-xec/ravynos/actions/runs/46270942982) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
 | CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists and the mig golden test have no check, and nothing builds with stage 1 |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
@@ -213,7 +213,8 @@ What exists, and whether it is a real implementation:
   patch it fails with `error: mig ran sed: -e s;"/tmp/mig.4trBES/trivial.15.c";...`;
   without `-MF` it fails with `mig -MD wrote no .../trivialUser.c.d` and a
   `trivial.15.d` in the working directory; with the old loop variable it fails with
-  `mig -MD over two .defs files failed`. Original report: mig.sh ran host sed, which
+  `mig -MD over two .defs files failed`. CI runs it in the gates job
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46270942982, "mig depfile test OK"). Original report: mig.sh ran host sed, which
   SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was
   never where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file
   in the caller's directory and wrote no rule for the stubs.
@@ -787,6 +788,13 @@ that backs it:
   descriptor fails the gate instead of passing a check that only wants a non-empty
   file. `gates.sh` runs it on the mig it has just built; a line planted in a golden
   makes it exit 1 with the diff.
+- migcom compiles without warnings. CI printed six for every mig build (a blank after a
+  line continuation in `server.c`, and five variables set and never read in `server.c`
+  and `user.c`); `Tools/mig/patches/05-migcom-clang-warnings.patch` removes them and
+  `Tools/mig/build.sh` compiles with `-Werror`. The mig step of
+  https://github.com/ayeed-xec/ravynos/actions/runs/46270942982 applies all five patches and prints no compiler warning, and the
+  build-tools build and `--verify` in https://github.com/ayeed-xec/ravynos/actions/runs/46270942986
+  print none either.
 
 | Criterion (SYSTEM-DESIGN section 6) | State |
 |---|---|
