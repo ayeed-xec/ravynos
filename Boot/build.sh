@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD="$ROOT/build"
+BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
 mkdir -p "$BUILD"
 
 HOST_CFLAGS=(-O2 -Wall -Wextra)

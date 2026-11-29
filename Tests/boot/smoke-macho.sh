@@ -4,7 +4,7 @@
 set -euo pipefail
 
 BOOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../Boot" && pwd)
-BUILD="$BOOT/build"
+BUILD=${BOOT_BUILD_DIR:-$BOOT/build}
 
 command -v qemu-system-x86_64 >/dev/null 2>&1 || {
 	echo "smoke-macho: qemu-system-x86_64 not installed" >&2
