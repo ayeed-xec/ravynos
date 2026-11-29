@@ -77,7 +77,9 @@ echo "llvm build: configuring (clang $(clang -dumpversion), ninja, $JOBS jobs)"
         -DCMAKE_CXX_COMPILER=clang++ \
         -DCMAKE_AR="$(command -v llvm-ar)" \
         -DCMAKE_RANLIB="$(command -v llvm-ranlib)" \
-        -DLLVM_USE_LINKER=lld \
+        -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
+        -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld \
+        -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld \
         -DCMAKE_C_FLAGS="-g0 $PREFIX_MAP" \
         -DCMAKE_CXX_FLAGS="-g0 $PREFIX_MAP" \
         -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
@@ -115,12 +117,22 @@ if [ -x "$INSTALL_DIR/bin/llvm-strip" ]; then
     "$INSTALL_DIR/bin/llvm-strip" "$INSTALL_DIR"/bin/clang "$INSTALL_DIR"/bin/clang++
 fi
 
-# hash-tools.sh fails on a file the build did not produce. libclang is
-# installed without the execute bit, so existence is what it checks.
+# hash-tools.sh fails on a file the build did not produce.
 echo "llvm build: hashing installed tools"
 bash "$SCRIPT_DIR/hash-tools.sh" "$INSTALL_DIR" >"$INSTALL_DIR/tools.sha256"
 
 # Prove the tools run and are the versions we just built.
 ( cd "$INSTALL_DIR/bin" && ./clang --version && ./ld.lld --version && ./llvm-ar --version && ./llvm-nm --version && ./llvm-symbolizer --version ) >>"$LOG" 2>&1
+
+for tool in "${INSTALLED[@]}"; do
+    case "$tool" in
+        bin/*)
+            [ -x "$INSTALL_DIR/$tool" ] || {
+                echo "error: stage-1 build installed $tool without the execute bit (see $LOG)" >&2
+                exit 1
+            }
+            ;;
+    esac
+done
 
 echo "llvm build: stage-1 tools built: ${INSTALLED[*]}"
