@@ -468,7 +468,16 @@ test_probe_runner() {
 	local tree="$d/tree" fake="$d/fake"
 	mkdir -p "$fake" "$tree/Tests/probes/fake/ok" "$tree/Tests/probes/fake/bad" "$d/vol"
 	cp "$ROOT/Tests/probes/run.sh" "$tree/Tests/probes/run.sh"
-	printf 'int main(void) { return 0; }\n' >"$tree/Tests/probes/fake/ok/main.c"
+	# The good probe prints its work directory and $HOME, both absolute paths under
+	# the scratch tree, so the results file shows whether they were replaced.
+	cat >"$tree/Tests/probes/fake/ok/main.c" <<-'EOF'
+		#include <stdio.h>
+		#include <stdlib.h>
+		int main(int argc, char **argv) {
+		    printf("where %s %s\n", argc > 1 ? argv[1] : "", getenv("HOME"));
+		    return 0;
+		}
+	EOF
 	printf 'int main(void) { return }\n' >"$tree/Tests/probes/fake/bad/main.c"
 
 	cat >"$fake/uname" <<-'EOF'
@@ -511,17 +520,25 @@ test_probe_runner() {
 	EOF
 	chmod +x "$fake"/*
 
-	PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/one" >"$d/log-one" 2>&1
-	PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/two" --workdir "$d/vol" >"$d/log-two" 2>&1
-	local one two
+	mkdir -p "$d/home"
+	HOME="$d/home" PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/one" >"$d/log-one" 2>&1
+	HOME="$d/home" PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out "$d/two" --workdir "$d/vol" >"$d/log-two" 2>&1
+	# A relative --out from another directory: the runner compiles from the
+	# checkout, so the path must be resolved against the caller's directory.
+	(cd "$d" && HOME="$d/home" PATH="$fake:$PATH" bash "$tree/Tests/probes/run.sh" --out rel fake/ok >"$d/log-rel" 2>&1)
+	local one two rel
 	one=$(find "$d/one" -maxdepth 1 -name '*.txt')
 	two=$(find "$d/two" -maxdepth 1 -name '*.txt')
-	if [ -f "$one" ] && [ -f "$two" ]; then ok; else
-		bad "probe runner: no results file ($(cat "$d/log-one"))"
+	rel=$(find "$d/rel" -maxdepth 1 -name '*.txt' 2>/dev/null)
+	if [ -f "$one" ] && [ -f "$two" ] && [ -f "$rel" ]; then ok; else
+		bad "probe runner: no results file ($(cat "$d/log-one" "$d/log-rel"))"
 		return
 	fi
-	if grep -qx '== probe fake/ok arch=arm64 translated=0' "$one"; then ok; else bad "probe runner: arm64 run not labelled native"; fi
-	if grep -qx '== probe fake/ok arch=x86_64 translated=1' "$one"; then ok; else bad "probe runner: x86_64 run not labelled translated"; fi
+	# The label, the probe's output and its exit status, in that order.
+	if grep -A2 -x '== probe fake/ok arch=arm64 translated=0' "$one" | grep -qx '== exit 0'; then ok; else bad "probe runner: native arm64 run missing or not run"; fi
+	if grep -A2 -x '== probe fake/ok arch=x86_64 translated=1' "$one" | grep -qx '== exit 0'; then ok; else bad "probe runner: translated x86_64 run missing or not run"; fi
+	if grep -A2 -x '== probe fake/ok arch=arm64 translated=0' "$rel" | grep -qx '== exit 0'; then ok; else bad "probe runner: a relative --out broke the build"; fi
+	if grep -qx 'where <out>/work/fake-ok-arm64 <home>' "$one"; then ok; else bad "probe runner: probe output paths not replaced"; fi
 	if grep -qx 'runner.translated: 1' "$one"; then ok; else bad "probe runner: its own translation is not recorded"; fi
 	if grep -qx 'build-failed' "$one"; then ok; else bad "probe runner: the broken probe did not fail to build"; fi
 	if grep -qF "$d" "$one"; then bad "probe runner: results file names an absolute path"; else ok; fi

@@ -42,6 +42,10 @@ while [ "$#" -gt 0 ]; do
         *) probes+=("$1"); shift ;;
     esac
 done
+# Probes are compiled from inside the checkout, so a relative path given here
+# must not be read against that directory.
+case "$out" in "" | /*) ;; *) out="$PWD/$out" ;; esac
+case "$workdir" in "" | /*) ;; *) workdir="$PWD/$workdir" ;; esac
 
 [ "$(uname -s)" = Darwin ] || die "probes observe macOS; run this on a Mac"
 # The reboot probe asks for a halt and expects EPERM; as root the Mac would halt.
