@@ -20,8 +20,8 @@ GOLDEN=$TESTS/golden
 	exit 1
 }
 
+# Left in place for inspection; nothing here deletes files (AGENTS.md).
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
 
 # The same invocation build.sh --smoke makes, so the two cannot drift apart.
 "$MIG" \

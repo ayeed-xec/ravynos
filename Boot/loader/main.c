@@ -3,6 +3,7 @@
 #include "boot_args.h"
 #include "efi.h"
 #include "kernelimg.h"
+#include "memmap.h"
 #include "util.h"
 
 struct efi_boot_services *gBS;
@@ -19,8 +20,16 @@ static void rv_fail(const char *where, efi_status status)
 
 #define RV_MAX_PATH 128
 #define RV_BELOW_4G 0xffffffffull
-#define RV_MEMORY_MAP_SLACK 8
-#define RV_EXIT_BOOT_ATTEMPTS 8
+
+__attribute__((noreturn)) static void rv_halt(void)
+{
+    for (;;)
+#if defined(__x86_64__)
+        __asm__ volatile("cli; hlt");
+#else
+        __asm__ volatile("wfi");
+#endif
+}
 
 static int rv_to_utf16(efi_char16 *dst, efi_uintn cap, const char *src)
 {
@@ -119,43 +128,14 @@ static efi_status rv_alloc_copy(struct rv_kernel_image *image, const uint8_t *da
     return EFI_SUCCESS;
 }
 
-static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bootargs_out,
-                                     uint64_t *map_buf_out, efi_uintn *map_cap_out)
+static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bootargs_out)
 {
-    efi_uintn map_key = 0;
-    efi_uintn descriptor_size = 0;
-    uint32_t descriptor_version = 0;
-    efi_uintn full_size = 0;
-
-    efi_status probe =
-        gBS->get_memory_map(&full_size, 0, &map_key, &descriptor_size, &descriptor_version);
-    if (probe != EFI_BUFFER_TOO_SMALL) {
-        rv_fail("get-memory-map-probe", probe);
-        return EFI_LOAD_ERROR;
-    }
-    if (descriptor_size == 0)
-        return EFI_LOAD_ERROR;
-    full_size += descriptor_size * RV_MEMORY_MAP_SLACK;
-
-    uint64_t map_pages = EFI_SIZE_TO_PAGES(full_size);
-    uint64_t map_addr = RV_BELOW_4G;
-    efi_status status =
-        gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiRuntimeServicesData, map_pages, &map_addr);
-    if (status != EFI_SUCCESS)
-        return status;
-    rv_memset((void *)map_addr, 0, map_pages * EFI_PAGE_SIZE);
-
     uint64_t ba_addr = RV_BELOW_4G;
-    status = gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiRuntimeServicesData, 1, &ba_addr);
+    efi_status status =
+        gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiRuntimeServicesData, 1, &ba_addr);
     if (status != EFI_SUCCESS)
         return status;
     rv_memset((void *)ba_addr, 0, EFI_PAGE_SIZE);
-
-    efi_uintn real_size = full_size;
-    status = gBS->get_memory_map(&real_size, (struct efi_memory_descriptor *)map_addr, &map_key,
-                                 &descriptor_size, &descriptor_version);
-    if (status != EFI_SUCCESS)
-        return status;
 
     struct rv_boot_args *ba = (struct rv_boot_args *)ba_addr;
     ba->Version = RV_BOOT_ARGS_VERSION;
@@ -166,20 +146,37 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     const char cmdline[] = "rvynos w1-harness debug=0x14e";
     for (uint32_t i = 0; i < sizeof(cmdline) && i < RV_BOOT_LINE_LENGTH; i++)
         ba->CommandLine[i] = cmdline[i];
-    ba->MemoryMap = (uint32_t)map_addr;
-    ba->MemoryMapSize = (uint32_t)real_size;
-    ba->MemoryMapDescriptorSize = (uint32_t)descriptor_size;
-    ba->MemoryMapDescriptorVersion = descriptor_version;
     ba->kaddr = (uint32_t)image->base_paddr;
     ba->ksize = (uint32_t)(image->end_paddr - image->base_paddr);
     ba->efiSystemTable = (uint32_t)(uint64_t)gST;
     ba->kslide = 0;
 
     *bootargs_out = ba_addr;
-    *map_buf_out = map_addr;
-    *map_cap_out = full_size;
     return EFI_SUCCESS;
 }
+
+#if defined(__x86_64__)
+extern const uint8_t rv_handoff32[];
+extern const uint8_t rv_handoff32_end[];
+typedef void (*rv_handoff32_fn)(uint64_t entry, uint64_t bootargs, uint64_t base);
+
+// The 64-to-32-bit switch runs in compatibility mode, where only the low
+// 32 bits of an address exist, and the firmware may have loaded this image
+// above 4 GB; so the switch runs from its own copy on a page below 4 GB.
+static efi_status rv_place_handoff32(uint64_t *page_out)
+{
+    uint64_t size = (uint64_t)(rv_handoff32_end - rv_handoff32);
+    if (size > EFI_PAGE_SIZE)
+        return EFI_BAD_BUFFER_SIZE;
+    uint64_t page = RV_BELOW_4G;
+    efi_status status = gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiLoaderCode, 1, &page);
+    if (status != EFI_SUCCESS)
+        return status;
+    rv_memcpy((void *)page, rv_handoff32, size);
+    *page_out = page;
+    return EFI_SUCCESS;
+}
+#endif
 
 static int rv_parse_any(const uint8_t *data, uint64_t size, struct rv_kernel_image *image)
 {
@@ -257,57 +254,44 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return status;
     }
 
+#if defined(__x86_64__)
+    uint64_t handoff32 = 0;
+    if (image.kind == RV_KERNEL_MACHO) {
+        status = rv_place_handoff32(&handoff32);
+        if (status != EFI_SUCCESS) {
+            rv_fail("handoff32", status);
+            return status;
+        }
+        rv_serial_puts("RVLOADER image=");
+        rv_serial_hex64((uint64_t)(uintptr_t)loaded->image_base);
+        rv_serial_puts(" handoff32=");
+        rv_serial_hex64(handoff32);
+        rv_serial_puts("\n");
+    }
+#endif
+
     uint64_t bootargs = 0;
-    uint64_t map_buf = 0;
-    efi_uintn map_cap = 0;
-    status = rv_build_boot_args(&image, &bootargs, &map_buf, &map_cap);
+    status = rv_build_boot_args(&image, &bootargs);
     if (status != EFI_SUCCESS) {
         rv_fail("boot-args", status);
         return status;
     }
 
-    efi_uintn map_key = 0;
-    efi_uintn descriptor_size = 0;
-    uint32_t descriptor_version = 0;
-    int exited = 0;
-    efi_uintn map_size = 0;
-    for (int attempt = 0; attempt < RV_EXIT_BOOT_ATTEMPTS; attempt++) {
-        map_size = 0;
-        if (gBS->get_memory_map(&map_size, 0, &map_key, &descriptor_size, &descriptor_version) !=
-            EFI_BUFFER_TOO_SMALL)
-            break;
-        map_size += descriptor_size * RV_MEMORY_MAP_SLACK;
-        uint8_t *stack_map = 0;
-        if (gBS->allocate_pool(EfiBootServicesData, map_size, (void **)&stack_map) != EFI_SUCCESS)
-            break;
-        efi_uintn key = 0;
-        if (gBS->get_memory_map(&map_size, (struct efi_memory_descriptor *)stack_map, &key,
-                                &descriptor_size, &descriptor_version) != EFI_SUCCESS) {
-            gBS->free_pool(stack_map);
-            continue;
-        }
-        if (gBS->exit_boot_services(image_handle, key) == EFI_SUCCESS) {
-            /* stack_map is boot-services memory that dies with the
-             * call; the kernel only sees the reserved runtime copy. */
-            if (map_size > map_cap) {
-                rv_fail("memory map outgrew reserved copy", 0);
-                return EFI_LOAD_ERROR;
-            }
-            rv_memcpy((void *)map_buf, stack_map, map_size);
-            struct rv_boot_args *ba = (struct rv_boot_args *)bootargs;
-            ba->MemoryMapSize = (uint32_t)map_size;
-            ba->MemoryMapDescriptorSize = (uint32_t)descriptor_size;
-            ba->MemoryMapDescriptorVersion = descriptor_version;
-            ba->MemoryMap = (uint32_t)map_buf;
-            exited = 1;
-            break;
-        }
-        gBS->free_pool(stack_map);
+    struct rv_memory_map map;
+    rv_memset(&map, 0, sizeof(map));
+    status = rv_exit_boot_services(gBS, image_handle, &map);
+    if (status != EFI_SUCCESS) {
+        rv_fail("exit-boot-services", status);
+        if (map.exit_called)
+            rv_halt();
+        return status;
     }
-    if (!exited) {
-        rv_fail("exit-boot-services", EFI_INVALID_PARAMETER);
-        return EFI_INVALID_PARAMETER;
-    }
+
+    struct rv_boot_args *ba = (struct rv_boot_args *)bootargs;
+    ba->MemoryMap = (uint32_t)(uintptr_t)map.buf;
+    ba->MemoryMapSize = (uint32_t)map.size;
+    ba->MemoryMapDescriptorSize = (uint32_t)map.descriptor_size;
+    ba->MemoryMapDescriptorVersion = map.descriptor_version;
 
     rv_serial_puts("RVLOADER ebs-ok entry=");
     rv_serial_hex64(image.entry_paddr);
@@ -315,17 +299,13 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_serial_hex64(bootargs);
     rv_serial_puts("\n");
 
+#if defined(__x86_64__)
+    if (image.kind == RV_KERNEL_MACHO)
+        ((rv_handoff32_fn)handoff32)(image.entry_paddr, bootargs, handoff32);
+#else
     if (image.kind == RV_KERNEL_MACHO)
         rv_macho_handoff(image.entry_paddr, bootargs);
-    rv_elf_handoff(image.entry_paddr, bootargs);
-
-    for (;;)
-#if defined(__x86_64__)
-        __asm__ volatile("cli; hlt");
-#elif defined(__riscv)
-        __asm__ volatile("wfi");
-#else
-        __asm__ volatile("wfi");
 #endif
-    return EFI_LOAD_ERROR;
+    rv_elf_handoff(image.entry_paddr, bootargs);
+    rv_halt();
 }

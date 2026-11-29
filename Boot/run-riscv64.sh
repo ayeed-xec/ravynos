@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD="$ROOT/build"
+BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
 
 RISCV_CODE=/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd
 RISCV_VARS=/usr/share/qemu-efi-riscv64/RISCV_VIRT_VARS.fd

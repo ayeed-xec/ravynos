@@ -11,6 +11,7 @@ CFLAGS=(-O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld)
 clang "${CFLAGS[@]}" -o "$WORK/rvpatch" "$ROOT/Tools/mig/rvpatch.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/mkfat" "$ROOT/Boot/mkfat/mkfat.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c" || exit 1
+clang "${CFLAGS[@]}" -o "$WORK/mkkernel" "$ROOT/Boot/mkkernel/mkkernel.c" || exit 1
 
 passed=0
 failed=0
@@ -166,6 +167,73 @@ test_elf2pe() {
 	expect_fail "elf2pe rejects unknown machine" "$WORK/elf2pe" "$d/badmach.elf" "$d/x.efi"
 }
 
+# put32 <file> <offset> <value>: overwrite a little-endian 32-bit word.
+put32() {
+	local v=$3
+	printf '%b' "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x' $((v & 255)) $((v >> 8 & 255)) $((v >> 16 & 255)) $((v >> 24 & 255)))" |
+		dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+
+test_mkkernel() {
+	local d=$WORK/t-mkkernel base=0xffffff8000200000
+	local version
+	read -r version <"$ROOT/Tools/rv/deployment-version"
+	local -a ld=(ld64.lld -arch x86_64 -e _start -headerpad 0x400 -platform_version macos "$version" "$version")
+	mkdir -p "$d"
+	printf '\t.text\n\t.globl _start\n_start:\n\thlt\n\t.data\nv:\t.quad 0\n' >"$d/k.S"
+	# Comparing with an external function's address reads it from a GOT slot,
+	# which the linker fills with the link address.
+	printf 'extern void h(void);\n__attribute__((noinline)) int k(void (*p)(void)) { return p == h; }\nint start(void) { return k(0); }\n' >"$d/got.c"
+	printf 'void h(void) {}\n' >"$d/h.c"
+	if ! {
+		clang --target="x86_64-apple-macosx$version" -c -o "$d/k.o" "$d/k.S" &&
+			clang --target="x86_64-apple-macosx$version" -O2 -c -o "$d/got.o" "$d/got.c" &&
+			clang --target="x86_64-apple-macosx$version" -O2 -c -o "$d/h.o" "$d/h.c" &&
+			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/good" "$d/k.o" &&
+			"${ld[@]}" -pagezero_size 0 -pie -no_fixup_chains -o "$d/pie" "$d/k.o" &&
+			"${ld[@]}" -pagezero_size 0 -pie -fixup_chains -o "$d/chained" "$d/k.o" &&
+			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/got" "$d/got.o" "$d/h.o" &&
+			"${ld[@]}" -no_pie -no_fixup_chains -o "$d/pagezero" "$d/k.o"
+	}; then
+		bad "mkkernel: build the fixtures"
+		return
+	fi
+
+	expect_ok "mkkernel moves a static link" "$WORK/mkkernel" "$d/good" "$d/out" "$base"
+	llvm-objdump --macho --private-headers "$d/out" >"$d/headers"
+	if grep -q 'vmaddr 0xffffff8000200000' "$d/headers"; then ok; else bad "mkkernel: __TEXT not at the base"; fi
+	if grep -q 'cmd LC_UNIXTHREAD' "$d/headers" && grep -q 'rip  *0xffffff80002' "$d/headers"; then ok; else bad "mkkernel: no LC_UNIXTHREAD with a high rip"; fi
+	if grep -qE 'cmd (LC_MAIN|LC_LOAD_DYLINKER|LC_DYLD_INFO_ONLY)$' "$d/headers"; then bad "mkkernel: dyld commands left"; else ok; fi
+	if grep -q 'DYLDLINK' "$d/headers"; then bad "mkkernel: MH_DYLDLINK left set"; else ok; fi
+	if llvm-nm "$d/out" | grep -q '^ffffff8000200000 A __mh_execute_header$'; then ok; else bad "mkkernel: __mh_execute_header not moved"; fi
+
+	# refuses <name> <message> <input> [base]: mkkernel fails, saying why.
+	refuses() {
+		expect_fail "mkkernel refuses $1" "$WORK/mkkernel" "$3" "$d/x" "${4:-$base}"
+		if grep -q -- "$2" "$WORK/out"; then ok; else bad "mkkernel refused $1 for another reason: $(cat "$WORK/out")"; fi
+	}
+	refuses "a PIE" "position-independent" "$d/pie"
+	# Chained fixups only come with a PIE; clear the flag to reach their check.
+	put32 "$d/chained" 24 $(($(le32 "$d/chained" 24) & ~0x200000))
+	refuses "chained fixups" "chained fixups" "$d/chained"
+	refuses "a __got slot" "linker-filled pointers" "$d/got"
+	refuses "__PAGEZERO" "__PAGEZERO" "$d/pagezero"
+	head -c 64 "$d/good" >"$d/trunc"
+	refuses "truncated load commands" "load commands run past the end" "$d/trunc"
+	cp "$d/good" "$d/shortsym"
+	cp "$d/good" "$d/locrel"
+	local off=32 i cmd
+	for ((i = 0; i < $(le32 "$d/good" 16); i++)); do
+		cmd=$(le32 "$d/good" "$off")
+		[[ $cmd -eq 2 ]] && put32 "$d/shortsym" $((off + 4)) 16
+		[[ $cmd -eq 11 ]] && put32 "$d/locrel" $((off + 76)) 1
+		off=$((off + $(le32 "$d/good" $((off + 4)))))
+	done
+	refuses "a short LC_SYMTAB" "short LC_SYMTAB" "$d/shortsym"
+	refuses "local relocation entries" "relocation entries" "$d/locrel"
+	refuses "an unaligned base" "page-aligned" "$d/good" 0xffffff8000200010
+}
+
 test_hash_tools() {
 	local d=$WORK/t-hash
 	mkdir -p "$d/bin" "$d/lib"
@@ -239,8 +307,9 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools" "$t/Boot"
+	mkdir -p "$t/Tools/rv" "$t/Boot"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 
@@ -255,7 +324,8 @@ test_buildtools_key() {
 	llvm=$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$t/Tools/toolchain")
 
 	local input
-	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c VENDORS; do
+	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c \
+		Tools/rv/deployment-version VENDORS; do
 		if [ "$input" = VENDORS ]; then
 			rewrite "$t/VENDORS" '"t20260126"' '"t20251214"'
 		else
@@ -282,8 +352,9 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Boot" "$t/build/vendor"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 	# Reuse the checkout's fetched trees when it has them; fetch.sh checks the pin.
@@ -313,6 +384,31 @@ test_buildtools_verify() {
 
 	touch "$t/build/vendor/byacc/stray.h"
 	expect_fail "fetch refuses a pinned tree with an untracked file" bash "$t/Tools/toolchain/buildtools/fetch.sh" byacc
+}
+
+test_mig_deployment() {
+	# Tools/mig/build.sh writes Tools/rv/deployment-version into the mig it
+	# installs. A target line in patch 03 that names its own version, or a file
+	# that holds no version, stops it before anything compiles; byacc is `true`,
+	# so a clean tree goes on to fail later, at the compile.
+	local t="$WORK/mig-deploy" port03
+	mkdir -p "$t/Tools/rv"
+	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	port03=$t/Tools/mig/patches/03-mig-sh-linux-port.patch
+	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out-$1"; }
+
+	mig_build clean >"$WORK/out" 2>&1
+	if ! grep -q 'deployment' "$WORK/out"; then ok; else bad "mig build refused a clean deployment version: $(cat "$WORK/out")"; fi
+
+	rewrite "$port03" 'macosx@RV_DEPLOYMENT@"' 'macosx27.2"'
+	expect_fail "mig build takes a hard-coded target version" mig_build hardcoded
+	if grep -q 'without @RV_DEPLOYMENT@' "$WORK/out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$WORK/out")"; fi
+	cp "$ROOT/Tools/mig/patches/03-mig-sh-linux-port.patch" "$port03"
+
+	printf '27.2&x\n' >"$t/Tools/rv/deployment-version"
+	expect_fail "mig build takes a deployment version that is not one" mig_build bad-version
+	if grep -q 'not a version' "$WORK/out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$WORK/out")"; fi
 }
 
 test_fetch_pin() {
@@ -429,11 +525,13 @@ test_expect_probe() {
 test_rvpatch
 test_mkfat
 test_elf2pe
+test_mkkernel
 test_hash_tools
 test_doc_paths
 test_stage1_key
 test_buildtools_key
 test_buildtools_verify
+test_mig_deployment
 test_fetch_pin
 test_llvm_pin_agrees
 test_commit_subjects
