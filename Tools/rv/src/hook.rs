@@ -108,7 +108,7 @@ pub fn tools() -> BTreeMap<String, PathBuf> {
 fn tools_on(path: &std::ffi::OsStr) -> BTreeMap<String, PathBuf> {
     let mut found = BTreeMap::new();
     for (name, program) in TOOLS {
-        let hit = std::env::split_paths(path)
+        let hit = path_dirs(path)
             .find(|dir| is_executable(&dir.join(program)))
             .and_then(|dir| std::fs::canonicalize(dir).ok())
             .map(|dir| dir.join(program));
@@ -120,6 +120,18 @@ fn tools_on(path: &std::ffi::OsStr) -> BTreeMap<String, PathBuf> {
         }
     }
     found
+}
+
+/// The directories of a PATH value; an empty entry is the current directory,
+/// as in a shell.
+fn path_dirs(path: &std::ffi::OsStr) -> impl Iterator<Item = PathBuf> + '_ {
+    std::env::split_paths(path).map(|dir| {
+        if dir.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            dir
+        }
+    })
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -589,6 +601,12 @@ mod tests {
         assert!(found["cc"].is_absolute() && !found["cc"].to_string_lossy().contains(".."));
         assert!(!found.contains_key("ld64"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_empty_path_entry_is_the_current_directory() {
+        let dirs: Vec<PathBuf> = path_dirs(std::ffi::OsStr::new(":/usr/bin")).collect();
+        assert_eq!(dirs, [PathBuf::from("."), PathBuf::from("/usr/bin")]);
     }
 
     #[test]
