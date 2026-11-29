@@ -175,11 +175,16 @@ fn a_request_outside_the_contract_is_rejected() {
 fn a_file_vendors_prunes_is_refused_in_src() {
     let text = vendors()
         .replacen(
-            "prune    = [",
-            r#"prune    = ["libkern/c++/OSUnserializeXML.cpp", "#,
+            "prune      = [",
+            r#"prune      = ["libkern/c++/OSUnserializeXML.cpp", "#,
             1,
         )
-        .replacen(r#"name     = "xnu""#, r#"name     = "kernel""#, 1);
+        .replacen(r#"name       = "xnu""#, r#"name       = "kernel""#, 1);
+    // The edits follow the real file's spacing; say so if it moved on.
+    assert!(
+        text.contains("OSUnserializeXML.cpp") && text.contains(r#""kernel""#),
+        "VENDORS no longer lines up with this test's edits"
+    );
     let dir = scratch("vendors-prune", &text);
     let out = hook(&request(&dir, &root().join("Kernel/xnu"), FIELDS));
     assert!(!out.status.success());
