@@ -33,8 +33,10 @@ https://github.com/ayeed-xec/ravynos/actions/runs/46316695970 (both jobs passed:
 `rv negative tests: 14 passed, 0 failed`, `all gates passed`, four smokes "hand-off
 validated"). `darwin-clean`'s own `ci` run at `028c8a4b25` fails on the LLVM cache
 miss until its `stage1-llvm` run saves the entry (GAP-64); it is cited here once it is
-re-run green. W0 is open on two items: the area re-score, and WP0.10, which waits for
-the owner's run on a Mac (see the criteria table at the end).
+re-run green. W0 is open on four items: the area re-score; WP0.10, which waits for
+the owner's run on a Mac; SPDX headers beyond the file types the gate checks (GAP-57);
+and `_PROVENANCE` files for xnu, byacc and unifdef (GAP-58). The criteria table at the
+end says what each needs.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
@@ -797,25 +799,44 @@ no code at all.)
   compiler-identification links and five `--help` probes, whose output is discarded. The
   LLVM build itself passes `-fuse-ld=lld` to every link since key `76b9aace…`
   (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684).
-- GAP-45 Files with no license header beyond GAP-42: the keyboard files of
-  `ApplePS2Controller` (PureDarwin), all 95 files of FreeBSDPort. Without a stated
-  license they are not used; they are rewritten (ADR-27).
+- GAP-45 Closed in the tree. The files with no licence header beyond GAP-42, the
+  keyboard files of `ApplePS2Controller` (PureDarwin) and all 95 files of FreeBSDPort,
+  left with WP0.0: `git ls-files Kernel/Extensions | wc -l` prints `0` at `028c8a4b25`.
+  The rule stays for whatever is re-imported: a file without a stated licence is not
+  used and is rewritten (ADR-27).
 - GAP-49 Closed. The `Legacy` kext build under `Kernel/Extensions` (Makefiles and
   scripts) was dead and built nothing; removed with WP0.0.
-- GAP-57 SPDX: 173 of our source and build files have none: `RavynAHCIPort` and
-  `RavynXHCIPort` (16 files, MIT text, not BSD-2-Clause), `Kernel/build` (22),
-  `Tools/mig/include/mach` (5), the old `Tools/` scripts and `Tests/*.m`, every
-  `manifest.toml`, the CI workflow, `.cargo/config.toml` and `Tools/rv/Cargo.toml`.
-- GAP-58 Provenance: `Kernel/_PROVENANCE` has no tags or commits, lists
-  `AppleI386GenericPlatform` and `AppleIOACPIFamily`, which are not in the tree, and
-  omits IOHIDFamily, IOUSBFamily, hfs, msdosfs, AppleFileSystemDriver, AppleI386PCI,
-  IOACPIFamily and IOKitUser. No vendored kext uses the `upstream/` plus `patches/`
-  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (21 files, including
-  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) were copied Apple trees with no
-  provenance. Both are gone: `Kernel/build/mig` with WP0.0 (GAP-13), and
-  `Tools/mig/tests/mach` because nothing read it. The mig tests take `mach/*.defs` from
-  `Kernel/xnu/osfmk`, which comes first on their include path, and the smoke, golden and
-  arch tests pass with the directory removed.
+- GAP-57 Partly closed. The 173 files of the first report are gone or fixed:
+  `RavynAHCIPort`, `RavynXHCIPort`, `Kernel/build`, the old `Tools/` scripts and
+  `Tests/*.m` left with WP0.0, and `Tools/mig/include/mach`, every `manifest.toml`,
+  workflow, `.cargo/config.toml` and `Cargo.toml` now carry a header. `Tools/ci/check-spdx.sh`
+  requires one in the first two lines of every tracked `*.c *.h *.cpp *.rs *.sh *.bash
+  *.toml *.yml *.yaml` and `VENDORS` outside the vendored trees and mig's golden stubs,
+  and prints `SPDX gate: OK` at `028c8a4b25` (https://github.com/ayeed-xec/ravynos/actions/runs/46316695970, gates job). Still open,
+  since SYSTEM-DESIGN 2.1 says every file carries `SPDX-License-Identifier`: the gate
+  does not look at `*.S`, `*.s`, `*.m`, `*.ld` or `Containerfile`, and one of those
+  lacks the header, `Boot/testkernel/kernel-riscv64.ld` (its x86_64 and arm64 siblings
+  have it). Outside source and build files, 71 more tracked files carry none: 35
+  Markdown documents, 18 SVG diagrams, the 7 patches under `Kernel/patches` and
+  `Tools/mig/patches`, the two `Cargo.lock` files, both `series` files, both
+  `_PROVENANCE` files, `Tools/rv/deployment-version`, the two `LICENSE` files,
+  `.gitignore` and `.clang-format`. Listed with `git ls-files`, minus `Kernel/xnu/`,
+  `Tools/mig/upstream/` and `Tools/mig/tests/golden/`, for each file whose first two
+  lines lack `SPDX-License-Identifier:`. Which of these the rule covers, and how a data
+  file or a patch to an APSL file carries it, is not decided yet.
+- GAP-58 Partly closed. What the first report found is gone with WP0.0:
+  `Kernel/_PROVENANCE` and the kexts it described or omitted, the copied
+  `Kernel/build/mig` (GAP-13); `Tools/mig/tests/mach` (21 files, one a CDDL `sdt.h`)
+  went because nothing read it, and the mig tests take `mach/*.defs` from
+  `Kernel/xnu/osfmk`. `VENDORS` now records upstream, tag, commit and licence for all
+  five vendored or fetched trees, xnu, migcom, llvm-project, byacc and unifdef, plus
+  tree, patches and prune lists for the two committed ones, and `rv vendors check`
+  holds those to their pins (`vendors gate OK: 2 vendored trees match their pins`,
+  https://github.com/ayeed-xec/ravynos/actions/runs/46316695970). Still open on the letter of SYSTEM-DESIGN 2.1, "every vendored tree
+  has a `_PROVENANCE` file": only migcom (`Tools/mig/_PROVENANCE`) and llvm-project
+  (`Tools/toolchain/llvm/_PROVENANCE`) have one (`git ls-files '*_PROVENANCE'`); xnu,
+  byacc and unifdef are recorded only in `VENDORS`. Either they get the file, or the
+  design accepts the `VENDORS` entry as their provenance record.
 - GAP-59 Commit hygiene: no merge carries a review score (section 2.7); most subjects
   exceed 50 characters; scope prefixes mix `Docs:` and `docs:`. Stray files: `Tools/mig-mvtmp/.gitignore`,
   `Apps/.tmp_bad_manifest`.
@@ -1073,8 +1094,8 @@ each is W1 work and stays open in its own entry until then.
 | W0: audit and host-tool gate cover the tree (WP0.5) | closed (GAP-09, GAP-10, GAP-56): https://github.com/ayeed-xec/ravynos/actions/runs/46316695970 prints `host tool gate OK: 47 files scanned, no GPL program is invoked by the build`, `crate licence gate OK: 52 crates`, `vendored licence gate OK: 2 trees, 5 files`, `planted gate tests: 45 passed, 0 failed` and runs `rv audit license` under `set -euo pipefail` |
 | W0: no GPL material in the repository (WP0.6) | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration; https://github.com/ayeed-xec/ravynos/actions/runs/46316695970 prints `vendors gate OK: 2 vendored trees match their pins`) |
 | W0: `VENDORS` at the root (WP0.7) | closed (GAP-14, GAP-31; `vendors gate OK: 2 vendored trees match their pins`, https://github.com/ayeed-xec/ravynos/actions/runs/46316695970) |
-| W0: correct `_PROVENANCE` everywhere (WP0.7) | closed (GAP-31, GAP-58): `VENDORS` pins xnu, migcom, llvm-project, byacc and unifdef; the only `_PROVENANCE` files are `Tools/mig/_PROVENANCE` and `Tools/toolchain/llvm/_PROVENANCE` (`git ls-files '*_PROVENANCE'`); the kexts GAP-58 names left with WP0.0 |
-| W0: SPDX on every file we own | closed (GAP-45, GAP-57; `SPDX gate: OK`, https://github.com/ayeed-xec/ravynos/actions/runs/46316695970) |
+| W0: correct `_PROVENANCE` everywhere (WP0.7) | open (GAP-58): `VENDORS` records all five trees and `vendors gate OK: 2 vendored trees match their pins` (https://github.com/ayeed-xec/ravynos/actions/runs/46316695970); missing: a `_PROVENANCE` file for xnu, byacc and unifdef, or a design decision that their `VENDORS` entry serves as one |
+| W0: SPDX on every file we own | open (GAP-45 closed, GAP-57): `SPDX gate: OK` over the file types it checks (https://github.com/ayeed-xec/ravynos/actions/runs/46316695970); missing: a header on `Boot/testkernel/kernel-riscv64.ld`, gate coverage of `*.S`, `*.s`, `*.m`, `*.ld` and `Containerfile`, and a decision on the 71 documents, diagrams, patches, lock and data files that carry none |
 | W0: every section 5.6 gate runs in CI (WP0.8) | closed (GAP-33, GAP-40): inside the pinned image https://github.com/ayeed-xec/ravynos/actions/runs/46316695970 runs `cargo test` and clippy, `rv build` for both arches with the Mach-O assertion, the licence audit and host-tool gate, the format gate, the negative tests, the mig golden comparison (`mig golden test OK`), `rv test byacc-grammars`, the vendored-tree check and the four boot smokes; no tier is reached yet, so the tier harness has nothing to run |
 | W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01 to BUG-04 and BUG-13 closed for x86_64; https://github.com/ayeed-xec/ravynos/actions/runs/46316695970, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | open: the runner, `REQUESTS.md` and seven probes with specs are merged (`e5736d8461`); waiting for the owner's run on a Mac (`Tests/probes/REQUESTS.md`, "Running the queue on a Mac") |
