@@ -27,6 +27,9 @@ on:
     paths:
       - 'Tools/toolchain/stage1.sh'
       - 'Tools/toolchain/llvm/**'
+      # The manifest names the component for rv; it is not a key input. If it
+      # ever becomes one (llvm/key.sh), this exclusion must go.
+      - '!Tools/toolchain/llvm/manifest.toml'
       - 'Tools/rv/src/bootstrap.rs'
       - 'Tools/ci/Containerfile'
       - '.github/workflows/stage1-llvm.yml'
@@ -45,6 +48,7 @@ jobs:
     timeout-minutes: 350
     outputs:
       key: ${{ steps.key.outputs.key }}
+      built: ${{ steps.cache.outputs.cache-hit != 'true' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -92,6 +96,11 @@ jobs:
   verify:
     name: rv bootstrap --verify llvm
     needs: bootstrap
+    # A push whose key already has an entry, verified by the run that built it
+    # (an edit to the image or to this file that leaves the key alone), skips
+    # the hours-long rebuild; a new entry, the weekly run and a run by hand
+    # always verify.
+    if: needs.bootstrap.outputs.built == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
