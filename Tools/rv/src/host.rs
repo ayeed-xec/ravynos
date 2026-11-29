@@ -14,7 +14,7 @@ use std::process::Command;
 /// the tree's `.cargo/config.toml` and `rust-toolchain.toml` apply.
 pub fn cargo_build(tree: &Path, m: &Manifest) -> Result<PathBuf, String> {
     let manifest_path = tree.join(&m.dir).join(&m.cargo);
-    let target_dir = tree.join("build").join("host").join(&m.name).join("cargo");
+    let target_dir = target_dir(tree, m);
     let status = Command::new("cargo")
         .current_dir(tree)
         .args(["build", "--locked", "--release", "--manifest-path"])
@@ -30,7 +30,7 @@ pub fn cargo_build(tree: &Path, m: &Manifest) -> Result<PathBuf, String> {
             manifest_path.display()
         ));
     }
-    let binary = target_dir.join("release").join(&m.name);
+    let binary = binary(tree, m);
     if !binary.is_file() {
         return Err(format!(
             "error: {}: cargo built no binary named {} (a host tool's binary is named after its component)",
@@ -39,4 +39,13 @@ pub fn cargo_build(tree: &Path, m: &Manifest) -> Result<PathBuf, String> {
         ));
     }
     Ok(binary)
+}
+
+fn target_dir(tree: &Path, m: &Manifest) -> PathBuf {
+    tree.join("build").join("host").join(&m.name).join("cargo")
+}
+
+/// Where `cargo_build` leaves the tool.
+pub fn binary(tree: &Path, m: &Manifest) -> PathBuf {
+    target_dir(tree, m).join("release").join(&m.name)
 }

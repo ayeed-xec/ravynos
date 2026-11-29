@@ -283,7 +283,13 @@ fn run(
         Cmd::Audit => audit::license(tree, &manifests),
         Cmd::AuditSize => audit_size(tree, target),
         Cmd::Sdk => sdk(tree, &manifests, target),
-        Cmd::Test => testrun::run(tree, names),
+        Cmd::Test => {
+            let build_host = |name: &str| {
+                build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
+                host_program(tree, &manifests[name])
+            };
+            testrun::run(tree, names, &build_host)
+        }
         Cmd::Image => {
             let name = names.first().map(String::as_str).unwrap_or("");
             let (path, spec) = image::load(tree, name)?;
@@ -597,6 +603,25 @@ fn patched_source(
         Ok(sub) if !sub.as_os_str().is_empty() => Ok(Some(dest.join(sub))),
         _ => Ok(Some(dest)),
     }
+}
+
+/// The program `rv build -t host` made for a component.
+fn host_program(
+    tree: &std::path::Path,
+    m: &manifest::Manifest,
+) -> Result<std::path::PathBuf, String> {
+    let host = flags::target("host").expect("the table has a host row");
+    if !m.cargo.is_empty() {
+        return Ok(host::binary(tree, m));
+    }
+    ninja::output_path(m, host)
+        .map(|rel| tree.join("build").join("host").join(rel))
+        .ok_or_else(|| {
+            format!(
+                "error: {}: kind '{}' builds no host program",
+                m.name, m.kind
+            )
+        })
 }
 
 /// The S02 Mach-O assertion over every link output of a Darwin target, run

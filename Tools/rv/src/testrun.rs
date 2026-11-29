@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 use serde::Deserialize;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// One `test.toml` (S01, S09). A file without `kind` is a schema fixture rather
 /// than a test, so discovery keeps it but `rv test` does not run it.
@@ -14,13 +16,12 @@ pub struct Spec {
     #[serde(default)]
     run: String,
     #[serde(default)]
+    arches: Vec<String>,
+    /// Seconds; 0 is no limit.
+    #[serde(default)]
+    timeout: u64,
+    #[serde(default)]
     expect: String,
-}
-
-impl Spec {
-    fn runs() -> &'static [&'static str] {
-        &["script", "host"]
-    }
 }
 
 struct Found {
@@ -28,7 +29,21 @@ struct Found {
     spec: Spec,
 }
 
-pub fn run(tree: &Path, names: &[String]) -> Result<(), String> {
+/// Builds a component for target `host` and returns its program: what a
+/// `host` test runs.
+pub type BuildHost<'a> = &'a dyn Fn(&str) -> Result<PathBuf, String>;
+
+/// Runs the selected tests. The kinds (S01):
+///
+/// - `script`: `run` is a shell command, run in the test's directory;
+/// - `host`: `run` names a component that rv builds for target `host`; its
+///   program runs in the test's directory;
+/// - `qemu`: `run` boots QEMU, once per entry of `arches` with `RV_ARCH` set,
+///   after rv has found `qemu-system-<arch>`. Until S09 builds images it is a
+///   boot script, not an image name.
+///
+/// Each must exit 0 within `timeout` and, when `expect` is set, print it.
+pub fn run(tree: &Path, names: &[String], build_host: BuildHost) -> Result<(), String> {
     let found = discover(&tree.join("Tests"))?;
     if found.is_empty() {
         return Err(String::from("error: E-NO-TEST: no test.toml under Tests/"));
@@ -50,27 +65,37 @@ pub fn run(tree: &Path, names: &[String]) -> Result<(), String> {
     let mut failed = 0;
     let mut skipped = 0;
     for f in selected {
-        match f.spec.kind.as_str() {
-            "" => skipped += 1,
-            kind if Spec::runs().contains(&kind) => match execute(&f.dir, &f.spec) {
-                Ok(()) => {
-                    passed += 1;
-                    println!("ok   {}", f.spec.name);
-                }
-                Err(message) => {
-                    failed += 1;
-                    println!("FAIL {}: {message}", f.spec.name);
-                }
-            },
-            "qemu" => {
+        let result = match f.spec.kind.as_str() {
+            "" => {
                 skipped += 1;
-                println!("skip {}: E-NOT-BUILT S09 (needs an image)", f.spec.name);
+                continue;
             }
+            "script" => shell(&f.dir, &f.spec, None),
+            "host" => build_host(&f.spec.run).and_then(|program| {
+                let mut command = Command::new(program);
+                command.current_dir(&f.dir);
+                execute(command, &f.spec)
+            }),
+            "qemu" => qemu(
+                &f.dir,
+                &f.spec,
+                &std::env::var_os("PATH").unwrap_or_default(),
+            ),
             other => {
                 return Err(format!(
                     "error: E-TEST-KIND: {}: unknown kind '{other}'",
                     f.spec.name
                 ))
+            }
+        };
+        match result {
+            Ok(()) => {
+                passed += 1;
+                println!("ok   {}", f.spec.name);
+            }
+            Err(message) => {
+                failed += 1;
+                println!("FAIL {}: {message}", f.spec.name);
             }
         }
     }
@@ -81,28 +106,111 @@ pub fn run(tree: &Path, names: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn execute(dir: &Path, spec: &Spec) -> Result<(), String> {
+fn shell(dir: &Path, spec: &Spec, arch: Option<&str>) -> Result<(), String> {
     if spec.run.is_empty() {
         return Err(String::from("error: E-SCHEMA: missing `run`"));
     }
-    let out = Command::new("sh")
-        .arg("-c")
-        .arg(&spec.run)
-        .current_dir(dir)
-        .output()
+    let mut command = Command::new("sh");
+    command.arg("-c").arg(&spec.run).current_dir(dir);
+    if let Some(arch) = arch {
+        command.env("RV_ARCH", arch);
+    }
+    execute(command, spec)
+}
+
+fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
+    if spec.arches.is_empty() {
+        return Err(String::from(
+            "error: E-SCHEMA: a qemu test names its `arches`",
+        ));
+    }
+    for arch in &spec.arches {
+        let system = match arch.as_str() {
+            "arm64" => "qemu-system-aarch64",
+            "x86_64" => "qemu-system-x86_64",
+            "riscv64" => "qemu-system-riscv64",
+            other => return Err(format!("error: E-SCHEMA: unknown arch '{other}'")),
+        };
+        if !std::env::split_paths(path).any(|d| d.join(system).is_file()) {
+            return Err(format!("error: E-TEST-RUN: {system} is not on PATH"));
+        }
+        shell(dir, spec, Some(arch))?;
+    }
+    Ok(())
+}
+
+/// Runs the test program in its own process group, so a timeout stops QEMU
+/// and anything else it started, not only the shell.
+fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
         .map_err(|e| format!("error: E-TEST-RUN: {e}"))?;
-    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    let readers = [
+        drain(
+            child
+                .stdout
+                .take()
+                .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        ),
+        drain(
+            child
+                .stderr
+                .take()
+                .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        ),
+    ];
+    let limit = (spec.timeout > 0).then(|| Instant::now() + Duration::from_secs(spec.timeout));
+    let status = loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("error: E-TEST-RUN: {e}"))?
+        {
+            break Some(status);
+        }
+        if limit.is_some_and(|l| Instant::now() >= l) {
+            let _ = Command::new("sh")
+                .arg("-c")
+                .arg(format!("kill -KILL -{}", child.id()))
+                .status();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut text = String::new();
+    for reader in readers {
+        text.push_str(&reader.join().unwrap_or_default());
+    }
+    let Some(status) = status else {
+        return Err(format!(
+            "error: E-TEST-TIMEOUT: still running after {}s",
+            spec.timeout
+        ));
+    };
     if !spec.expect.is_empty() && !text.contains(&spec.expect) {
         return Err(format!(
             "error: E-TEST-EXPECT: output lacks {:?}",
             spec.expect
         ));
     }
-    if !out.status.success() {
-        return Err(format!("error: E-TEST-STATUS: exited {}", out.status));
+    if !status.success() {
+        return Err(format!("error: E-TEST-STATUS: exited {status}"));
     }
     Ok(())
+}
+
+fn drain(pipe: Option<Box<dyn Read + Send>>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
 }
 
 fn discover(dir: &Path) -> Result<Vec<Found>, String> {
@@ -138,6 +246,10 @@ fn walk(dir: &Path, found: &mut Vec<Found>) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn no_host(name: &str) -> Result<PathBuf, String> {
+        Err(format!("no host build of {name} in this test"))
+    }
+
     fn tree(label: &str, body: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("rv-test-{}-{label}", std::process::id()));
         std::fs::create_dir_all(dir.join("Tests/demo")).unwrap();
@@ -151,7 +263,7 @@ mod tests {
             "pass",
             "name = \"demo\"\nkind = \"script\"\nrun = \"echo hello\"\nexpect = \"hello\"\n",
         );
-        assert!(run(&dir, &[]).is_ok());
+        assert!(run(&dir, &[], &no_host).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -161,7 +273,7 @@ mod tests {
             "expect",
             "name = \"demo\"\nkind = \"script\"\nrun = \"echo hello\"\nexpect = \"goodbye\"\n",
         );
-        let err = run(&dir, &[]).unwrap_err();
+        let err = run(&dir, &[], &no_host).unwrap_err();
         assert!(err.contains("E-TEST-FAIL"), "{err}");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -172,7 +284,7 @@ mod tests {
             "status",
             "name = \"demo\"\nkind = \"script\"\nrun = \"exit 4\"\n",
         );
-        assert!(run(&dir, &[]).is_err());
+        assert!(run(&dir, &[], &no_host).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -182,26 +294,69 @@ mod tests {
             "name",
             "name = \"demo\"\nkind = \"script\"\nrun = \"true\"\n",
         );
-        let err = run(&dir, &[String::from("other")]).unwrap_err();
+        let err = run(&dir, &[String::from("other")], &no_host).unwrap_err();
         assert!(err.contains("E-NO-TEST"), "{err}");
-        assert!(run(&dir, &[String::from("demo")]).is_ok());
+        assert!(run(&dir, &[String::from("demo")], &no_host).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn a_schema_fixture_without_kind_is_skipped() {
         let dir = tree("fixture", "name = \"demo\"\nmatch = \"liba -> libb\"\n");
-        assert!(run(&dir, &[]).is_ok());
+        assert!(run(&dir, &[], &no_host).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn a_qemu_test_is_skipped_not_failed() {
+    fn a_test_that_outlives_its_timeout_fails() {
         let dir = tree(
-            "qemu",
-            "name = \"demo\"\nkind = \"qemu\"\nrun = \"qemu-system-x86_64\"\n",
+            "timeout",
+            "name = \"demo\"\nkind = \"script\"\nrun = \"sleep 30 & sleep 30\"\ntimeout = 1\n",
         );
-        assert!(run(&dir, &[]).is_ok());
+        let started = Instant::now();
+        let err = run(&dir, &[], &no_host).unwrap_err();
+        assert!(err.contains("E-TEST-FAIL"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_host_test_runs_the_program_rv_built() {
+        let dir = tree(
+            "host",
+            "name = \"demo\"\nkind = \"host\"\nrun = \"tool\"\nexpect = \"tool ran\"\n",
+        );
+        let program = dir.join("tool.sh");
+        std::fs::write(&program, "#!/bin/sh\necho tool ran\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let built = |name: &str| {
+            assert_eq!(name, "tool");
+            Ok(program.clone())
+        };
+        assert!(run(&dir, &[], &built).is_ok());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_qemu_test_runs_once_per_arch_with_its_qemu() {
+        let dir = std::env::temp_dir().join(format!("rv-test-{}-qemu", std::process::id()));
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let spec: Spec = toml::from_str(
+            "name = \"demo\"\nkind = \"qemu\"\nrun = \"echo $RV_ARCH >> log\"\narches = [\"x86_64\", \"arm64\"]\n",
+        )
+        .unwrap();
+        let err = qemu(&dir, &spec, bin.as_os_str()).unwrap_err();
+        assert!(err.contains("qemu-system-x86_64 is not on PATH"), "{err}");
+        for q in ["qemu-system-x86_64", "qemu-system-aarch64"] {
+            std::fs::write(bin.join(q), "").unwrap();
+        }
+        qemu(&dir, &spec, bin.as_os_str()).expect("both arches run");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("log")).unwrap(),
+            "x86_64\narm64\n"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }
