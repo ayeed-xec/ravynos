@@ -1,0 +1,73 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
+# System calls: the raw trap convention
+
+How a program enters a BSD system call without `libsystem_kernel`, and how the kernel
+reports success and failure. The freestanding T0 program makes every call this way
+(SYSTEM-DESIGN 5.2), and `libsystem_kernel`'s stubs rely on the same convention (S13).
+The kernel side is XNU's BSD layer (S05); the stubs are `Kernel/xnu/libsyscall` (S13).
+
+Claims marked `pending-probe` come from the sources below and wait for the probe run
+named next to them ([REQUESTS.md](../../../Tests/probes/REQUESTS.md), request R1).
+
+## Sources
+
+XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
+(APSL-2.0, `VENDORS`).
+
+| Id | Source |
+|---|---|
+| S1 | `osfmk/mach/i386/syscall_sw.h:135-137,149,158-160` (call classes, number mask) |
+| S2 | `bsd/dev/i386/systemcalls.c:309-310,412-439` (x86_64 dispatch and return) |
+| S3 | `bsd/dev/arm/systemcalls.c:103,112,468-483,503-531` (arm64 dispatch and return) |
+| S4 | `libsyscall/custom/SYS.h:130-132` (x86_64 stub: fourth argument in `r10`) |
+| S5 | `bsd/kern/subr_xxx.c:181-186`, `bsd/sys/signalvar.h:179-185` (`nosys`) |
+| S6 | `bsd/kern/syscalls.master` (numbers: `write` 4, line 49) |
+| O | none yet: probe [`syscall/trap`](../../../Tests/probes/syscall/trap/main.c) |
+
+## Behavior
+
+1. On x86_64 a BSD call is the `syscall` instruction with `rax` holding
+   `0x2000000 | n`: the call class sits in bits 24-31 and class 2 is BSD; the kernel
+   masks the class off to find `n`. (S1, S2)
+2. On x86_64 the arguments are in `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`; the stub
+   moves the fourth argument from `rcx` to `r10` because `syscall` overwrites `rcx`.
+   (S4)
+3. On arm64 a BSD call is `svc #0x80` with `n` in `x16` and the arguments in `x0`
+   upward. When `x16` is 0 the kernel takes the number from `x0` instead (the indirect
+   `syscall(2)` form). The number is truncated to 16 bits. (S3)
+4. On success the carry flag is clear and the result is in `rax` (`x0`); a second
+   result, where a call has one, is in `rdx` (`x1`). (S2, S3; pending-probe
+   [`syscall/trap:write-ok`](../../../Tests/probes/syscall/trap/main.c),
+   `write-ok-bytes`)
+5. On failure the carry flag is set and `rax` (`x0`) holds the errno value as a
+   positive number, not negated; on arm64 `x1` is set to 0. For `write` on fd -1 the
+   value is `EBADF` (9); for a buffer at an unmapped address it is `EFAULT` (14).
+   (S2, S3, S6; pending-probe `syscall/trap:write-ebadf`, `syscall/trap:write-efault`)
+6. A number past the end of the call table runs `nosys`, which posts `SIGSYS` to the
+   calling thread and fails with `ENOSYS` (78). Release kernels always post the signal;
+   only DEVELOPMENT and DEBUG kernels can turn it off with the `-no_sigsys` boot-arg.
+   (S5; pending-probe `syscall/trap:absent`, `syscall/trap:absent-sigsys`)
+7. A process may make these traps from its own code, not only from
+   `libsystem_kernel`. (pending-probe `syscall/trap:write-ok`)
+
+## State and formats
+
+None beyond the registers above.
+
+## Tests
+
+`Tests/probes/syscall/trap` runs on ravynOS as a test once the early-tier harness can
+run a dynamic program (S13 stage a), asserting the observed lines: `write-ok carry=0
+value=2`, `write-ebadf carry=1 value=9`, `write-efault carry=1 value=14`, `absent
+carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1-5 on every boot.
+
+## Open points
+
+- x86_64 claims need a run with `translated=0` (an Intel Mac); a run under Rosetta
+  shows what Rosetta emulates, which is recorded but does not settle them.
+- Mach traps (negative numbers on arm64, class 1 on x86_64) are not covered; T0 makes
+  none.
+- Whether the arguments past the third and the second result register behave as in
+  claims 2-4 is not probed; T0 needs neither.
