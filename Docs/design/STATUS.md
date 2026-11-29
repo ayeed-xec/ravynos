@@ -290,19 +290,22 @@ has since changed, the entry says so and points at the evidence.
 - GAP-56 Closed. Licence ids match exactly against the ADR-24 list (no bare `BSD`, no
   prefix match), case folded in ASCII only, and the expression is evaluated as SPDX
   (ADR-33). A GPL, LGPL, AGPL, MPL or CC BY-SA term refuses the expression whatever the
-  operator, so `MIT OR GPL-2.0` fails like `GPL-2.0`; legacy spellings (`GPLv2`, `GPL2`,
-  `LGPLv2.1+`) and `LicenseRef-GPL-2.0` count as the family. Past that, AND needs every
-  branch, OR needs one accepted branch (`Unlicense OR MIT`, memchr, is taken as MIT),
-  WITH needs a listed exception, parentheses bind, and an expression that does not
-  parse to its last token (`MIT SSPL-1.0`, `MIT or SSPL-1.0`, `MIT OR`) is refused
-  whole. `Unlicense` and a bare `BSD` are gone from every list because SYSTEM-DESIGN.md
+  operator, so `MIT OR GPL-2.0` fails like `GPL-2.0`; the spellings ADR-33 lists
+  (`GPLv2`, `GPL_2.0`, `LGPLv2.1+`, `GNU-GPL-2.0`, `LicenseRef-GPL-2.0`) count as the
+  family. Past that, AND needs every branch, OR needs one accepted branch
+  (`Unlicense OR MIT`, memchr, is taken as MIT), WITH needs a listed exception,
+  parentheses bind, and an expression that does not parse to its last token
+  (`MIT SSPL-1.0`, `MIT or SSPL-1.0`, `MIT OR`) is refused whole; a newline separates
+  tokens, as any ASCII space does. `Unlicense` and a bare `BSD` are gone from every list because SYSTEM-DESIGN.md
   2.1 names neither. The list exists once, in `Tools/ci/licence-policy.txt`, which both
   readers parse the same strict way; the rule exists once per language, in
   `Tools/ci/licence-policy.sh` for the crate and vendored gates and in `license.rs` for
   `rv audit license` and rv's manifest and source checks. The rv unit test and
   `Tests/gates/planted.sh` carry the same expressions, which must agree. The vendored
-  gate reads an SPDX header to the end of the line and the tag in any case, as
-  `license.rs` does, so `MIT, GPL-2.0-only` is no longer recorded as `MIT`.
+  gate reads an SPDX header as `license.rs` does: to the end of the line, the tag in
+  any case, and the same loop dropping whitespace (bash's `[[:space:]]` set),
+  `*`, `/` and `-->` from the ends, so `MIT, GPL-2.0-only` is no longer recorded as
+  `MIT`.
   cargo's progress lines and `(*)` marks no longer reach the verdict. A registry crate
   with no licence field fails by name instead of being skipped, a path crate is the only
   thing excused for carrying none, an untracked `Cargo.lock` or a listing that names no

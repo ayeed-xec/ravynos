@@ -92,8 +92,9 @@ application. The SDK says ravynOS only in its name.
   (ADR-22). CDDL is accepted only for XNU's DTrace files (ADR-22). Fonts may also use
   the SIL Open Font License (ADR-16). Anything else needs a new ADR.
 - A licence *expression* follows the same rule (ADR-33): an MPL, LGPL, GPL, AGPL or CC
-  BY-SA term refuses it whatever the operator, so `MIT OR GPL-2.0` is refused like
-  `GPL-2.0`. Otherwise AND needs every branch accepted and OR needs one, which is the
+  BY-SA id, spelled as ADR-33 lists, refuses it whatever the operator, so
+  `MIT OR GPL-2.0` is refused like `GPL-2.0`. Other copyleft licences are not on the
+  accept list and pass only as the unchosen side of an OR. Otherwise AND needs every branch accepted and OR needs one, which is the
   licence the tree takes the code under (`Unlicense OR MIT` is taken as MIT). WITH
   needs a listed exception, and an expression that does not parse to its end is
   refused. `Unlicense` and a bare `BSD` are not accepted: this
