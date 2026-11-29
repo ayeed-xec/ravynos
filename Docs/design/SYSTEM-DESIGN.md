@@ -755,12 +755,13 @@ Apple install names, ad hoc signatures on arm64.
 Linker selection (ADR-04):
 
 - `ld64.lld` links dylibs, frameworks, dynamic executables, bundles and test kernels
-  (`*-testkernel`). Test kernels link with `-pagezero_size 0` and `-image_base
-  0xffffff8000200000` (x86_64) or `-image_base 0xfffffe0007004000` (arm64), and carry
-  `LC_MAIN`; the loader enters at `__TEXT.vmaddr + entryoff` (S04). `ld64.lld`
-  implements neither `-image_base` nor `LC_UNIXTHREAD`, so until Apple `ld64` links
-  them the x86_64 test kernel links at 0 and `Boot/mkkernel` moves it to its image base
-  and gives it `LC_UNIXTHREAD` (ADR-34).
+  (`*-testkernel`). Test kernels link with `-pagezero_size 0` at the kernel's image
+  base, `0xffffff8000200000` (x86_64) or `0xfffffe0007004000` (arm64). The x86_64 test
+  kernel carries `LC_UNIXTHREAD`, like the kernel; `ld64.lld` implements neither
+  `-image_base` nor `LC_UNIXTHREAD`, so until Apple `ld64` links it (WP1.4a) it links at
+  0 and `Boot/mkkernel` moves it and gives it `LC_UNIXTHREAD` (ADR-34). The arm64 test
+  kernel stays ELF until WP1.2 and then carries `LC_MAIN`; the loader enters an
+  `LC_MAIN` image at `__TEXT.vmaddr + entryoff` (S04).
 - Apple `ld64` links fully static executables (`-static`, T0), kexts (`-kext`,
   `MH_KEXT_BUNDLE`), the kernel (`-kernel`, `-alias_list`), relocatable `-r` objects
   and the kernelcache. `ld64.lld` lacks `-static`, `-kernel`, `-alias_list` and `-r`.
@@ -1046,8 +1047,9 @@ holding `boot_args`. XNU relies only on these structures.
    Test kernels are `\ravynos\testkernel`.
 2. Parse Mach-O (`MH_EXECUTE` or `MH_FILESET`): `LC_SEGMENT_64` vmaddr at offset 24,
    vmsize 32, fileoff 40, filesize 48. Entry: from `LC_UNIXTHREAD` for the kernel
-   (`rip`, word 16 of the x86 thread state; `pc` for arm64); from `LC_MAIN` for test
-   kernels, entry = `__TEXT.vmaddr + entryoff`. Bounds-check every field. For
+   (`rip`, word 16 of the x86 thread state; `pc` for arm64), as the x86_64 test kernel
+   also does (ADR-34); from `LC_MAIN` for the arm64 test kernel, entry =
+   `__TEXT.vmaddr + entryoff`. Bounds-check every field. For
    `MH_FILESET`, walk `LC_FILESET_ENTRY` to find `com.apple.kernel` (verify the entry
    id).
 3. Copy segments to PA = VA − base (rules below); zero the vmsize−filesize tail.
@@ -1161,8 +1163,8 @@ PureDarwin seeds (xnu-loader as a reference): see [PUREDARWIN-SEEDS.md](PUREDARW
 
 **Location.** `Boot/loader/` (`loader`, kind `uefi-app`, targets `*-uefi`),
 `Boot/testkernel/` (`testkernel`, kind `test-kernel`), `Boot/mkfat/` (`mkfat`),
-`Boot/elf2pe/` (`elf2pe`), `Boot/mkkernel/` (`mkkernel`, ADR-34), `Boot/include/`. Layer `bootloader`. Tests in
-`Tests/boot/`; image `Tests/images/boot-smoke/image.toml`.
+`Boot/elf2pe/` (`elf2pe`), `Boot/mkkernel/` (`mkkernel`, ADR-34), `Boot/include/`.
+Layer `bootloader`. Tests in `Tests/boot/`; image `Tests/images/boot-smoke/image.toml`.
 
 **Build and test.**
 
@@ -1598,9 +1600,9 @@ policy, ACPI S3, CPU power management, battery reporting).
    `TSCFrequency` measurement (with S04).
 3. Split `IOACPIFamily` into family and `ACPIPlatform`; build both as kexts.
 4. Register the boot CPU through `ACPICPU`; confirm IOKit matching completes.
-5. Read GAP-18, GAP-12, GAP-21, BUG-05. Interim: ld64.lld test kernels (`LC_MAIN`,
-   `-pagezero_size 0 -image_base 0xffffff8000200000`) and a hand-made prelinked image
-   are allowed until `rv kernelcache` exists (ADR-04).
+5. Read GAP-18, GAP-12, GAP-21, BUG-05. Interim: ld64.lld test kernels (high half at
+   `0xffffff8000200000`, `LC_UNIXTHREAD` via `Boot/mkkernel`, ADR-34) and a hand-made
+   prelinked image are allowed until `rv kernelcache` exists (ADR-04).
 
 **Open questions.**
 
