@@ -309,7 +309,10 @@ has since changed, the entry says so and points at the evidence.
   a realistic `cargo tree` listing with those shapes and now fails an `MIT OR GPL-2.0`
   crate. The format gate checks every C source we own (the vendored and generated trees
   are the only exclusions) and pins clang-format to the image's 18; it passes in the
-  image. Original report: the license audit accepted `Unlicense`, matched license names by prefix (so
+  image, and CI run https://github.com/ayeed-xec/ravynos/actions/runs/46206477464
+  passed both jobs at `fb365e51d0` with `all gates passed`, the crate licence gate
+  over 38 crates and the vendored licence gate over 2 trees and 5 files.
+  Original report: the license audit accepted `Unlicense`, matched license names by prefix (so
   `BSD-3-Clause OR GPL-2.0` passes) and lacks most ADR-24 licenses. The format gate skips
   `Boot/` though its message claims it, the Ravyn kexts, `Kernel/build` and `Tests`;
   clang-format is unpinned.
