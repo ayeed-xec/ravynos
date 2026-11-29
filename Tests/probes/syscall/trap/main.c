@@ -40,11 +40,15 @@ int main(int argc, char **argv)
     struct trap_result pp = unix_trap(SYS_pipe_, 0, 0, 0, 0);
     probe_trap("pipe-two-results", pp);
     if (!pp.carry) {
-        // A second result that is not the write end is itself an answer, so it is
-        // reported rather than treated as a set-up failure.
+        // A wrong second result is itself an answer, so each step is reported
+        // rather than treated as a set-up failure. The read end is non-blocking so
+        // a write that went to another descriptor cannot stall the probe.
         char got = 0;
-        int connected = write((int)pp.second, "x", 1) == 1 && read((int)pp.value, &got, 1) == 1;
-        probe_note("pipe-two-results-connected", "match=%d", connected && got == 'x');
+        int nonblock = fcntl((int)pp.value, F_SETFL, O_NONBLOCK) == 0;
+        long wrote = write((int)pp.second, "x", 1);
+        long readn = nonblock ? read((int)pp.value, &got, 1) : -1;
+        probe_note("pipe-two-results-connected", "wrote=%ld read=%ld match=%d", wrote, readn,
+                   wrote == 1 && readn == 1 && got == 'x');
     }
 
     // Failure: the carry flag is set and the return register holds errno, positive.
