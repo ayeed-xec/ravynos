@@ -114,6 +114,7 @@ static inline void probe_enter(int argc, char **argv)
 // register.
 struct trap_result {
     long value;
+    long second;
     int carry;
 };
 
@@ -136,6 +137,7 @@ static inline struct trap_result unix_trap(long number, long a0, long a1, long a
                      :
                      : "rcx", "r8", "r9", "r11", "memory", "cc");
     r.value = rax;
+    r.second = rdx;
     r.carry = carry;
 #elif defined(__aarch64__)
     register long x16 __asm__("x16") = number;
@@ -150,6 +152,7 @@ static inline struct trap_result unix_trap(long number, long a0, long a1, long a
                      : "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15",
                        "x17", "memory", "cc");
     r.value = x0;
+    r.second = x1;
     r.carry = (int)carry;
 #else
 #error "unix_trap: no trap sequence for this architecture"
@@ -159,7 +162,7 @@ static inline struct trap_result unix_trap(long number, long a0, long a1, long a
 
 static inline void probe_trap(const char *check, struct trap_result r)
 {
-    printf("%s carry=%d value=%ld\n", check, r.carry, r.value);
+    printf("%s carry=%d value=%ld second=%ld\n", check, r.carry, r.value, r.second);
     fflush(stdout);
 }
 

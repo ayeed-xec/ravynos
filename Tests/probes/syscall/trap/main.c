@@ -9,7 +9,7 @@
 
 #include "../../probe.h"
 
-enum { SYS_write_ = 4, SYS_pread_ = 153, SYS_absent = 4000 };
+enum { SYS_write_ = 4, SYS_pipe_ = 42, SYS_pread_ = 153, SYS_absent = 4000 };
 
 static volatile sig_atomic_t sigsys_seen;
 
@@ -35,7 +35,20 @@ int main(int argc, char **argv)
         probe_note("write-ok-bytes", "match=%d", got[0] == 'r' && got[1] == 'v');
     }
 
+    // A call with two results: pipe returns the read end first and the write end
+    // in the second result register.
+    struct trap_result pp = unix_trap(SYS_pipe_, 0, 0, 0, 0);
+    probe_trap("pipe-two-results", pp);
+    if (!pp.carry) {
+        // A second result that is not the write end is itself an answer, so it is
+        // reported rather than treated as a set-up failure.
+        char got = 0;
+        int connected = write((int)pp.second, "x", 1) == 1 && read((int)pp.value, &got, 1) == 1;
+        probe_note("pipe-two-results-connected", "match=%d", connected && got == 'x');
+    }
+
     // Failure: the carry flag is set and the return register holds errno, positive.
+    // The second register is printed too: on arm64 it was the buffer before the call.
     probe_trap("write-ebadf", unix_trap(SYS_write_, -1, (long)"rv", 2, 0));
     probe_trap("write-efault", unix_trap(SYS_write_, p[1], 8, 2, 0));
 
