@@ -429,6 +429,10 @@ fn build(
     audit::license(tree, manifests)?;
     let order = select_for_target(manifests, deps, names, target)?;
     scan::check(tree, manifests, &order)?;
+    let (recipes, order): (Vec<String>, Vec<String>) = order
+        .into_iter()
+        .partition(|name| !manifests[name].recipe.is_empty());
+    host::recipe_build(tree, recipes.iter().map(|name| &manifests[name]))?;
     let (cargo, order): (Vec<String>, Vec<String>) = order
         .into_iter()
         .partition(|name| !manifests[name].cargo.is_empty());

@@ -106,6 +106,12 @@ case "$kind" in
 esac
 "$RV" test
 
+# ADR-36: the build tools' manifests name buildtools.sh as their recipe; rv
+# runs it (a cache hit after the build-tools step). LLVM's recipe needs the stage0
+# image, so the gates do not run it.
+step "rv builds the stage-1 build tools from their manifests"
+"$RV" build -t host byacc unifdef
+
 step "commands whose tool is not built yet exit 3"
 not_built() {
     local code=0

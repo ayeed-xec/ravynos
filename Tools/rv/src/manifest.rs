@@ -85,6 +85,10 @@ pub struct Manifest {
     pub hook: String,
     #[serde(default)]
     pub cargo: String,
+    /// A stage-1 tool that rv does not compile itself: the script, relative to
+    /// the tree, that builds it (S02, ADR-36).
+    #[serde(default)]
+    pub recipe: String,
     #[serde(default)]
     pub targets: Vec<String>,
     #[serde(default)]
@@ -250,6 +254,20 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
             m.name, m.hook
         ));
     }
+    if !m.recipe.is_empty() {
+        if m.kind != "host-tool" {
+            return Err(format!(
+                "E-SCHEMA: component '{}' sets recipe but kind is '{}'; a recipe builds a host-tool",
+                m.name, m.kind
+            ));
+        }
+        if !m.sources.is_empty() || !m.cargo.is_empty() || !m.hook.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' sets recipe '{}'; the recipe builds it, so it lists no sources, cargo or hook",
+                m.name, m.recipe
+            ));
+        }
+    }
     if !SIGNS.contains(&m.sign.as_str()) && !m.sign.is_empty() {
         return Err(format!(
             "E-SCHEMA: sign '{}' must be 'adhoc' or 'none'",
@@ -259,6 +277,7 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     check_rel(&m.source_root, "source_root")?;
     check_rel(&m.vendored.patches, "vendored.patches")?;
     check_rel(&m.cargo, "cargo")?;
+    check_rel(&m.recipe, "recipe")?;
     // Flags are written into build.ninja, where a newline starts a statement.
     for (target, f) in &m.flags {
         if let Some(flag) = f
@@ -593,6 +612,43 @@ sources = []
         let m =
             parse(&text.replace("targets = [\"x86_64-ravynos\", \"arm64-ravynos\"]", "")).unwrap();
         assert!(m.supports("host") && !m.supports("x86_64-ravynos"));
+    }
+
+    /// ADR-36: a recipe builds a stage-1 host tool on its own, so the
+    /// component cannot also hand rv sources, a crate or a hook.
+    #[test]
+    fn a_recipe_builds_a_host_tool_alone() {
+        let tool = |extra: &str| {
+            format!(
+                "name = \"llvm\"\nlayer = \"build-toolchain\"\nlicense = \"Apache-2.0 WITH LLVM-exception\"\n\
+                 state = \"working\"\nkind = \"host-tool\"\nsources = []\n\
+                 recipe = \"Tools/toolchain/stage1.sh\"\n{extra}"
+            )
+        };
+        let m = parse(&tool("")).expect("a recipe host-tool parses");
+        assert_eq!(m.recipe, "Tools/toolchain/stage1.sh");
+        assert!(m.supports("host") && !m.supports("x86_64-ravynos"));
+        for (extra, want) in [
+            (
+                "cargo = \"Cargo.toml\"\n",
+                "lists no sources, cargo or hook",
+            ),
+            (
+                "hook = \"Tools/xnuhook\"\n",
+                "lists no sources, cargo or hook",
+            ),
+        ] {
+            let err = parse(&tool(extra)).unwrap_err();
+            assert!(err.contains(want), "{extra}: {err}");
+        }
+        let err = parse(&tool("").replace("sources = []", "sources = [\"a.c\"]")).unwrap_err();
+        assert!(err.contains("lists no sources"), "{err}");
+        let err = parse(&tool("").replace("host-tool", "executable")).unwrap_err();
+        assert!(err.contains("a recipe builds a host-tool"), "{err}");
+        for bad in ["/etc/stage1.sh", "../stage1.sh"] {
+            let err = parse(&tool("").replace("Tools/toolchain/stage1.sh", bad)).unwrap_err();
+            assert!(err.contains("E-SCHEMA: recipe"), "{bad}: {err}");
+        }
     }
 
     #[test]

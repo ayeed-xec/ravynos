@@ -413,3 +413,28 @@ they depend on binutils too. (3) A prebuilt LLVM release from llvm.org, pinned b
 checksum, as stage 0: it needs no binutils, but it is a binary from outside the snapshot
 that builds every later stage, which is a larger trust change than this one; it stays
 the way out if the deviation has to go before stage 1 builds itself.
+
+### ADR-36 — Stage-1 tools name the script that builds them
+
+S02 puts a manifest at `Tools/toolchain/<tool>/manifest.toml` for each fetched or
+vendored tool (layer `build-toolchain`, kind `host-tool`), but rv compiles only
+components with `sources` (through ninja) or a `cargo` crate. LLVM is a cmake build
+that takes about an hour, and byacc and unifdef are compiled by
+`Tools/toolchain/buildtools.sh` together with rvpatch, mkfat, elf2pe and mig, under one
+cache key; neither fits either way.
+
+A `host-tool` manifest may set `recipe`, a tree-relative script that builds it, and
+then lists no `sources`, `cargo` or `hook`. `rv build -t host <name>` runs each distinct
+recipe once, as `bash <recipe>` from the tree root, before the cargo tools and the ninja
+graph; `rv bootstrap llvm` and `rv bootstrap buildtools` run the same scripts, with
+`--verify` for the rebuild-and-compare. The recipe owns its cache key and its output
+directory under `build/toolchain/`. `llvm` names `Tools/toolchain/stage1.sh`; `byacc`
+and `unifdef` name `Tools/toolchain/buildtools.sh`. The manifest is not a key input:
+the key covers what decides the build, and the manifest only names the component and
+its licence for rv's graph and licence audit.
+
+Alternatives. (1) Teach rv the LLVM cmake build and the build-tools compile steps: it
+would duplicate the scripts that the cache keys and `--verify` are built around. (2) A
+`hook` that plans the build: hooks plan compile steps for one target's ninja graph,
+not a cached host toolchain. (3) No manifests until rv builds these itself: the
+components would stay outside the graph and the licence audit.
