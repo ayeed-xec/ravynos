@@ -376,9 +376,23 @@ fn select_for_target(
     target: &str,
 ) -> Result<Vec<String>, String> {
     let names: Vec<String> = if names.is_empty() {
+        // ADR-36: a recipe builds its stage-1 tool where its cache key was made
+        // (LLVM's needs the stage0 image), so building everything leaves the
+        // recipes out and says so; naming one, or `rv bootstrap`, runs it.
+        let recipes: Vec<&str> = manifests
+            .values()
+            .filter(|m| m.supports(target) && !m.recipe.is_empty())
+            .map(|m| m.name.as_str())
+            .collect();
+        if !recipes.is_empty() {
+            eprintln!(
+                "rv: not running the stage-1 recipes of {}; name them or use rv bootstrap",
+                recipes.join(", ")
+            );
+        }
         manifests
             .values()
-            .filter(|m| m.supports(target))
+            .filter(|m| m.supports(target) && m.recipe.is_empty())
             .map(|m| m.name.clone())
             .collect()
     } else {
@@ -984,6 +998,27 @@ mod tests {
         let deps = graph::resolve(&m).expect("graph resolves");
         let order = select_for_target(&m, &deps, &[], "riscv64-ravynos").expect("selects");
         assert_eq!(order, vec!["any".to_string(), "both".to_string()]);
+    }
+
+    /// ADR-36: `rv build -t host` with no names must not start LLVM's recipe,
+    /// which cannot run outside the stage0 image; a named recipe runs.
+    #[test]
+    fn unnamed_host_build_leaves_the_recipes_out() {
+        let mut m = BTreeMap::new();
+        for text in [
+            "name = \"llvm\"\nlayer = \"build-toolchain\"\nlicense = \"Apache-2.0\"\nstate = \"working\"\n\
+             kind = \"host-tool\"\nsources = []\nrecipe = \"Tools/toolchain/stage1.sh\"\n",
+            "name = \"tool\"\nlayer = \"build-toolchain\"\nlicense = \"BSD-2-Clause\"\nstate = \"working\"\n\
+             kind = \"host-tool\"\nsources = []\ncargo = \"Cargo.toml\"\n",
+        ] {
+            let parsed = manifest::parse(text).expect("fixture manifest parses");
+            m.insert(parsed.name.clone(), parsed);
+        }
+        let deps = graph::resolve(&m).expect("graph resolves");
+        let order = select_for_target(&m, &deps, &[], "host").expect("selects");
+        assert_eq!(order, vec!["tool".to_string()]);
+        let order = select_for_target(&m, &deps, &["llvm".to_string()], "host").expect("selects");
+        assert_eq!(order, vec!["llvm".to_string()]);
     }
 
     #[test]
