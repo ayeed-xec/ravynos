@@ -73,12 +73,13 @@ What exists, and whether it is a real implementation:
   `LC_MAIN` are corrected, the segment fields are read at their real offsets, and the
   header is checked before use — a non-`MH_EXECUTE` filetype, a segment whose
   `filesize` exceeds its `vmsize`, a 33rd segment and a `sizeofcmds` past the end are
-  all refused. `Tests/boot/macho-parse.sh` runs six cases against `macho.c` on the host;
-  compiled against the pre-fix parser, three of them are accepted. The x86_64 rule is
-  now S04's exactly: a segment below `0xffffff8000000000` or ending above 4 GB physical
-  is refused, and the LC_UNIXTHREAD entry is read from `rip` of an
-  `x86_THREAD_STATE64` (three more cases, nine in all; the two refusals fail against
-  the previous parser). Still open, W1 work (WP1.2): `macho_phys` has no arm64 rule
+  all refused; compiled against the pre-fix parser, three of those first six cases
+  were accepted. The x86_64 rule is now S04's exactly: a segment below
+  `0xffffff8000000000` or ending above 4 GB physical is refused, the LC_UNIXTHREAD
+  entry is read from `rip` only of an `x86_THREAD_STATE64` (flavor 4, count 42), and
+  overlapping segments and an entry outside every segment are refused.
+  `Tests/boot/macho-parse.sh` now runs twelve cases; against the parser at
+  `a13f04b593` five of them fail. Still open, W1 work (WP1.2): `macho_phys` has no arm64 rule
   (BUG-06). Original report: `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20
   (`gs`) instead of 16 (`rip`); `LC_MAIN` is defined as `0x28` instead of `0x80000028`
   and its `entryoff` (a file offset) is used as a virtual address; no bounds checks on
@@ -86,17 +87,23 @@ What exists, and whether it is a real implementation:
   for arm64 kernels.
 - BUG-03 Closed. The 64-to-32-bit hand-off now runs from a copy of
   `rv_handoff32` on an `EfiLoaderCode` page the loader allocates below 4 GB
-  (`AllocateMaxAddress`), and in compatibility mode it turns paging off, then clears
-  `EFER.LME`, then `CR4.PAE` (and `CR4.PCIDE` before, `CR4.LA57` after, which the SDM
-  requires and XNU's own long-mode switch would trip on), before jumping to the entry
-  with `eax` = `boot_args`. Evidence: `Tests/boot/smoke-macho.sh` gives the guest 6 GB
-  so that OVMF loads the loader at its preferred base and checks the loader's report,
-  `RVLOADER image=0x0000000140000000 handoff32=0x000000007e1cb000`, before passing
-  (https://github.com/ayeed-xec/ravynos/actions/runs/46273556281, job "boot smokes"). With the previous `handoff.S` and `main.c` the same
-  smoke stops after `RVLOADER ebs-ok` and fails ("not a passing boot"). Original
-  report: after the 64→32 switch it jumped to `eax`, which held the `boot_args`
-  address, not the kernel entry; data segments were not reloaded; `EFER.LME` and
-  `CR4.PAE` stayed set and the trampoline ran wherever the image was.
+  (`AllocateMaxAddress`). In compatibility mode it clears `CR4.PCIDE`, turns paging
+  off, clears `EFER.LME`, then `CR4.PAE` and `CR4.LA57`, loads the flat data
+  selectors (S04 step 5) and jumps to the entry with `eax` = `boot_args`. The x86_64
+  test kernel saves CR0, CR4 and EFER before touching them and panics if paging,
+  `EFER.LME`, `CR4.PAE` or `CR4.PCIDE` was left on. Evidence:
+  `Tests/boot/smoke-macho.sh` gives the guest 6 GB so that OVMF loads the loader at its
+  preferred base, checks the loader's report (`RVLOADER image=0x0000000140000000
+  handoff32=0x000000007e1d8000`) and passes (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes"). It fails with
+  the previous `handoff.S` and `main.c` (stops after `RVLOADER ebs-ok`), with the
+  LME/PAE/PCIDE clearing removed (panic `entry-efer-lme-set`) and with only the PAE
+  clearing removed (panic `entry-cr4-pae-or-pcide-set`). Not exercised: OVMF enters
+  the loader with `CR4.PCIDE` and `CR4.LA57` clear, so their clearing is run but never
+  changes anything in a smoke. Open, W1: the IDTR still points at the firmware's
+  64-bit IDT from `cli` to the kernel's own IDT, so an NMI in that window would fault.
+  Original report: after the 64→32 switch it jumped to `eax`, which held the
+  `boot_args` address, not the kernel entry; data segments were not reloaded;
+  `EFER.LME` and `CR4.PAE` stayed set and the trampoline ran wherever the image was.
 - BUG-04 Closed. `rv_exit_boot_services()` (`Boot/loader/memmap.c`) reads the map
   straight into the below-4 GB buffer `boot_args` points at, sized with slack; before
   the first `ExitBootServices` a map that does not fit is regrown, after it the loop
@@ -147,7 +154,7 @@ What exists, and whether it is a real implementation:
   64-bit pointers `main.c` holds to `rv_handoff32`, and no `HIGHLOW` (one before). `Boot/build.sh`
   fails if a loader object carries `IMAGE_REL_AMD64_ADDR32` (it does on the old
   `handoff.S`), and the Mach-O smoke boots a loader OVMF placed at `0x140000000`
-  (https://github.com/ayeed-xec/ravynos/actions/runs/46273556281). Original report: `Boot/loader/handoff.S` used absolute 32-bit relocations,
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501). Original report: `Boot/loader/handoff.S` used absolute 32-bit relocations,
   so the loader worked only when the firmware placed it below 4 GB; nothing checked
   this.
 - **BUG-14** `IOACPIFamily`: the two `evaluateObject` overloads call each other with no
@@ -435,18 +442,20 @@ GAP-31.)
 
 **S04 bootloader** — W0 (WP0.9): BUG-01, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30
 are closed and BUG-02 is closed for x86_64. The x86_64 Mach-O test kernel is linked
-like XNU's: high half at `0xffffff8000200000`, `LC_UNIXTHREAD` entry, built by
-`Boot/build.sh` through `Boot/mkkernel` because `ld64.lld` implements neither
-`-image_base` nor `LC_UNIXTHREAD` (ADR-34). It checks that it runs in the high half and
-that the memory map covers its pages. The loader sources pass the format gate
-(clang-format 18, `Boot/` included). CI builds the loader and runs the x86_64, Mach-O
-(6 GB guest, loader above 4 GB), arm64 and riscv64 smokes in the pinned gate image
-(https://github.com/ayeed-xec/ravynos/actions/runs/46273556281, job "boot smokes"); `Tests/boot/macho-parse.sh` and
+like XNU's: high half at `0xffffff8000200000`, `LC_UNIXTHREAD` entry, no `__PAGEZERO`
+and no dyld commands, built by `Boot/build.sh` through `Boot/mkkernel` because
+`ld64.lld` implements neither `-image_base` nor `LC_UNIXTHREAD` (ADR-34); mkkernel's
+refusals are tested in `Tests/tools/run.sh`. The kernel checks its entry state, that
+it runs in the high half and that the memory map covers its pages. The loader sources
+pass the format gate (clang-format 18, `Boot/` included). CI builds the loader and runs
+the x86_64, Mach-O (6 GB guest, loader above 4 GB), arm64 and riscv64 smokes in the
+pinned gate image (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes"); `Tests/boot/macho-parse.sh` and
 `Tests/boot/exit-boot.sh` run in the gate job. Open, W1 work (WP1.1, WP1.2) and not
 part of the W0 scope: the device tree, `Revision` 1, the command line,
 `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25), the arm64
-`boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06). The arm64
-smoke uses `cortex-a57`, which cannot run the RVVIRT target.
+`boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06), and the
+firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
+`cortex-a57`, which cannot run the RVVIRT target.
 
 **S05 kernel build**
 - GAP-12 Closed: `Kernel/build/` was removed with WP0.0; the kernel build outside
