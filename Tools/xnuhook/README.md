@@ -37,7 +37,7 @@ iokit and `EXTERNAL_HEADERS` include directories, the compile needs, before
 any of the parser's own code:
 
 - `meta_features.h`, which every libkern file gets through `-include`
-  (`libkern/conf/Makefile.template:18`) and which `config` writes
+  (`libkern/conf/Makefile.template:19`) and which `config` writes
   (`SETUP/config/mkheaders.c:142`), so `xnu-config` must run first;
 - on arm64, the CPU and board defines configure derives: without them
   `osfmk/arm64/proc_reg.h:255` stops at `#error processor not supported`;
