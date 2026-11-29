@@ -12,12 +12,16 @@ use crate::vendors::Pin;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The key a copy was made from, kept inside the copy so a finished copy
+/// always carries it.
+const STAMP: &str = ".rv-copy-stamp";
+
 /// Makes the copy at `dest` unless one made from the same pin and patches is
 /// already there. A copy from other inputs is never overwritten: rv stops and
-/// names it. The copy is made and patched beside `dest` and renamed into place
-/// only once every patch applied, so `dest` is always a finished copy with its
-/// stamp. The key is the pinned tree id from VENDORS, not the files on disk:
-/// an uncommitted edit under the vendored path does not reach the copy.
+/// names it. The copy is made and patched in `<dest>.partial` and renamed into
+/// place, stamp included, only once every patch applied. The key is the pinned
+/// tree id from VENDORS, not the files on disk: an uncommitted edit under the
+/// vendored path does not reach the copy.
 pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
     let patches = series(tree, pin)?;
     let mut key = format!("tree {}\n", pin.tree);
@@ -30,14 +34,13 @@ pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
             display(tree, patch)
         ));
     }
-    let stamp = dest.with_extension("stamp");
     if dest.exists() {
-        let old = std::fs::read_to_string(&stamp).unwrap_or_default();
+        let old = std::fs::read_to_string(dest.join(STAMP)).unwrap_or_default();
         if old == key {
             return Ok(());
         }
         let why = if old.is_empty() {
-            format!("has no stamp {}, so rv did not make it", stamp.display())
+            format!("has no {STAMP}, so rv did not make it")
         } else if old.lines().next() != key.lines().next() {
             format!(
                 "was made from {}, and VENDORS now pins {}",
@@ -52,12 +55,14 @@ pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
             dest.display()
         ));
     }
-    // A fresh name per run: a copy left by a failed run is never reused.
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    let work = dest.with_extension(format!("partial-{}-{nanos}", std::process::id()));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if !patches.is_empty() && !std::env::split_paths(&path).any(|d| d.join("rvpatch").is_file()) {
+        return Err(String::from(
+            "error: E-PATCH: rvpatch is not on PATH (stage-1 build tools: rv bootstrap buildtools)",
+        ));
+    }
+    let work = dest.with_extension("partial");
+    set_aside_failed(&work)?;
     copy_tree(&tree.join(&pin.path), &work)?;
     for patch in &patches {
         let status = Command::new("rvpatch")
@@ -65,12 +70,7 @@ pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
             .arg(patch)
             .current_dir(&work)
             .status()
-            .map_err(|e| {
-                format!(
-                    "error: E-PATCH: cannot run rvpatch (stage-1 build tools, rv bootstrap buildtools): {e}; the unpatched copy is {}",
-                    work.display()
-                )
-            })?;
+            .map_err(|e| format!("error: E-PATCH: cannot run rvpatch: {e}"))?;
         if !status.success() {
             return Err(format!(
                 "error: E-PATCH: {} does not apply to {} ({status}); the partly patched copy is {}",
@@ -80,9 +80,32 @@ pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
             ));
         }
     }
+    let stamp = work.join(STAMP);
+    std::fs::write(&stamp, key).map_err(|e| format!("error: write {}: {e}", stamp.display()))?;
     std::fs::rename(&work, dest)
-        .map_err(|e| format!("error: move {} to {}: {e}", work.display(), dest.display()))?;
-    std::fs::write(&stamp, key).map_err(|e| format!("error: write {}: {e}", stamp.display()))
+        .map_err(|e| format!("error: move {} to {}: {e}", work.display(), dest.display()))
+}
+
+/// Keeps one failed attempt for inspection: a `<dest>.partial` left by the
+/// previous run becomes `<dest>.failed`, replacing the attempt before it, so
+/// failed runs hold at most two copies instead of one per run.
+fn set_aside_failed(work: &Path) -> Result<(), String> {
+    if !work.exists() {
+        return Ok(());
+    }
+    let failed = work.with_extension("failed");
+    if failed.exists() {
+        std::fs::remove_dir_all(&failed)
+            .map_err(|e| format!("error: remove {}: {e}", failed.display()))?;
+        println!("rv: removed {}, an older failed copy", failed.display());
+    }
+    std::fs::rename(work, &failed).map_err(|e| {
+        format!(
+            "error: move {} to {}: {e}",
+            work.display(),
+            failed.display()
+        )
+    })
 }
 
 /// The patch files the series names, in apply order.
@@ -208,6 +231,7 @@ mod tests {
         let dest = root.join("build/src");
         copy(&root, &pin, &dest).unwrap();
         assert_eq!(fs::read_to_string(dest.join("a.c")).unwrap(), "a\n");
+        assert!(dest.join(STAMP).is_file(), "the copy carries its stamp");
         copy(&root, &pin, &dest).expect("same inputs reuse the copy");
         pin.tree = String::from("t2");
         let err = copy(&root, &pin, &dest).unwrap_err();
@@ -221,7 +245,7 @@ mod tests {
 
     /// A patch that does not apply leaves nothing at the copy's place, so
     /// the next build fails on the patch again instead of calling a partial
-    /// copy stale.
+    /// copy stale, and repeated failures do not pile up copies.
     #[test]
     fn a_failed_patch_leaves_no_copy() {
         let root = std::env::temp_dir().join(format!("rv-patch-fail-{}", std::process::id()));
@@ -240,11 +264,14 @@ mod tests {
             patches: String::from("K/patches"),
         };
         let dest = root.join("build/src");
-        for _ in 0..2 {
+        for _ in 0..3 {
             let err = copy(&root, &pin, &dest).unwrap_err();
             assert!(err.contains("E-PATCH"), "{err}");
             assert!(!dest.exists(), "{err}");
         }
+        // At most the last attempt and the one before it are kept.
+        let left = fs::read_dir(root.join("build")).map_or(0, |d| d.count());
+        assert!(left <= 2, "{left} failed copies kept");
         fs::remove_dir_all(&root).ok();
     }
 }
