@@ -47,9 +47,16 @@ pub fn check(path: &Path, expect: &Expect) -> Result<(), String> {
     std::fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut magic))
         .map_err(|e| fail(format!("cannot read the header: {e}")))?;
+    // llvm-objdump prints each slice of a universal file in turn, so its text
+    // would pass a fat file whose first slice is right; the magic tells.
     match &magic {
         b"\x7fELF" => return Err(fail(String::from("is ELF, not Mach-O"))),
         [b'M', b'Z', ..] => return Err(fail(String::from("is PE, not Mach-O"))),
+        [0xca, 0xfe, 0xba, 0xbe | 0xbf] | [0xbe | 0xbf, 0xba, 0xfe, 0xca] => {
+            return Err(fail(String::from(
+                "is a universal (fat) file, expected MH_MAGIC_64",
+            )))
+        }
         _ => {}
     }
     let out = Command::new("llvm-objdump")
@@ -218,6 +225,27 @@ Load command 9
         std::fs::write(&path, b"\x7fELF\x02\x01\x01\0").unwrap();
         let err = check(&path, &X86_DYLIB).unwrap_err();
         assert!(err.contains("E-FORMAT") && err.contains("is ELF"), "{err}");
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// S02 asks for MH_MAGIC_64; a universal file is refused in either byte
+    /// order.
+    #[test]
+    fn a_universal_file_is_refused_by_its_magic() {
+        let path = std::env::temp_dir().join(format!("rv-macho-fat-{}", std::process::id()));
+        for magic in [
+            [0xca, 0xfe, 0xba, 0xbe],
+            [0xbe, 0xba, 0xfe, 0xca],
+            [0xca, 0xfe, 0xba, 0xbf],
+            [0xbf, 0xba, 0xfe, 0xca],
+        ] {
+            std::fs::write(&path, magic).unwrap();
+            let err = check(&path, &X86_DYLIB).unwrap_err();
+            assert!(
+                err.contains("E-FORMAT") && err.contains("universal"),
+                "{magic:x?}: {err}"
+            );
+        }
         std::fs::remove_file(&path).ok();
     }
 }
