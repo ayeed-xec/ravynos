@@ -5,7 +5,7 @@
 # Print the VENDORS pin of one fetched tree as three lines: upstream, tag and
 # commit. The build-tools fetch and cache key read their pins through this
 # script. (The LLVM pin is also written in Tools/toolchain/llvm/_PROVENANCE,
-# which llvm/fetch.sh reads; Tests/tools/run.sh checks that the two agree.)
+# which llvm/fetch.sh reads; `rv vendors check` checks that the two agree.)
 #
 # VENDORS is TOML, and rv parses it as such. This reader accepts only the
 # subset the file uses: comments, blank lines, [[vendor]] headers and one-line

@@ -23,6 +23,10 @@ pub struct Vendor {
     #[serde(default)]
     tree: String,
     #[serde(default)]
+    license: String,
+    #[serde(default)]
+    provenance: String,
+    #[serde(default)]
     patches: String,
     #[serde(default)]
     subdirs: Vec<String>,
@@ -49,6 +53,13 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
                 v.name, v.commit
             ));
         }
+        if let Err(id) = crate::license::verdict(&v.license) {
+            failures.push(format!(
+                "{}: license '{}' is not accepted ('{id}', SYSTEM-DESIGN.md 2.1)",
+                v.name, v.license
+            ));
+        }
+        failures.extend(provenance_failures(tree_root, v));
         if v.fetch {
             continue;
         }
@@ -94,7 +105,7 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
         .collect();
     lines.push(
         "       (SYSTEM-DESIGN.md S01 / ADR-10: vendored trees stay pristine; \
-         ADR-17: generated files stay pruned)"
+         ADR-17: generated files stay pruned; 2.1 / ADR-37: _PROVENANCE repeats the pin)"
             .to_string(),
     );
     Err(lines.join("\n"))
@@ -140,9 +151,13 @@ pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
         )
     };
     pin(tag, "", "")?;
-    // VENDORS is staged with the tree, so an unrelated edit to it would be
-    // staged too.
-    for path in [dest.as_str(), "VENDORS"] {
+    let provenance = tree_root.join(&v.provenance);
+    let record = std::fs::read_to_string(&provenance)
+        .map_err(|e| format!("error: E-VENDOR: cannot read {}: {e}", v.provenance))?;
+    set_provenance(&record, &v.provenance, tag, "")?;
+    // VENDORS and the provenance file are staged with the tree, so an
+    // unrelated edit to either would be staged too.
+    for path in [dest.as_str(), "VENDORS", v.provenance.as_str()] {
         let dirty = git(tree_root, &["status", "--porcelain", "--", path])?;
         if !dirty.is_empty() {
             return Err(format!(
@@ -196,7 +211,12 @@ pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
     let tree = git(tree_root, &["write-tree", &format!("--prefix={dest}/")])?;
     std::fs::write(&vendors_path, pin(tag, &commit, &tree)?)
         .map_err(|e| format!("error: write VENDORS: {e}"))?;
-    git(tree_root, &["add", "--", "VENDORS"])?;
+    std::fs::write(
+        &provenance,
+        set_provenance(&record, &v.provenance, tag, &commit)?,
+    )
+    .map_err(|e| format!("error: write {}: {e}", v.provenance))?;
+    git(tree_root, &["add", "--", "VENDORS", &v.provenance])?;
     let next = if v.patches.is_empty() {
         String::from("review and commit")
     } else {
@@ -206,7 +226,8 @@ pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
         )
     };
     println!(
-        "vendors: {name} is now {tag} (commit {commit}, tree {tree}); {dest} and VENDORS are staged; {next}."
+        "vendors: {name} is now {tag} (commit {commit}, tree {tree}); {dest}, VENDORS and {} are staged; {next}.",
+        v.provenance
     );
     Ok(())
 }
@@ -265,6 +286,31 @@ fn set_pin(text: &str, name: &str, values: &[(&str, &str)]) -> Result<String, St
                 .map(|(k, _)| *k)
                 .collect::<Vec<_>>()
                 .join(", ")
+        ));
+    }
+    Ok(out)
+}
+
+/// The provenance file with its tag and commit lines set to the new pin and
+/// every other line as it was.
+fn set_provenance(text: &str, file: &str, tag: &str, commit: &str) -> Result<String, String> {
+    let mut out = String::new();
+    let mut set = 0;
+    for line in text.lines() {
+        if line.starts_with("* Tag: ") {
+            out.push_str(&format!("* Tag: {tag}\n"));
+            set += 1;
+        } else if line.starts_with("* Commit: ") {
+            out.push_str(&format!("* Commit: {commit}\n"));
+            set += 1;
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if set != 2 {
+        return Err(format!(
+            "error: E-VENDOR: {file} needs exactly one '* Tag:' and one '* Commit:' line"
         ));
     }
     Ok(out)
@@ -356,6 +402,60 @@ fn prune_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
     failures
 }
 
+/// SYSTEM-DESIGN.md 2.1: every vendored tree has a `_PROVENANCE` file, and
+/// `provenance` names it. VENDORS stays the one record of the pin, so the file
+/// must repeat it, each as a `* <label>: <value>` line whose value ends where a
+/// ` (` note starts (ADR-37). A tree without patches may leave out the patch
+/// line; if it has one, it says `none`.
+fn provenance_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
+    let file = &v.provenance;
+    if file.is_empty() || file.starts_with('/') || file.split('/').any(|c| c == "..") {
+        return vec![format!(
+            "{}: provenance '{file}' must name a _PROVENANCE file in the tree",
+            v.name
+        )];
+    }
+    let text = match std::fs::read_to_string(tree_root.join(file)) {
+        Ok(text) => text,
+        Err(e) => return vec![format!("{}: cannot read {file}: {e}", v.name)],
+    };
+    let field = |label: &str| {
+        text.lines().find_map(|line| {
+            let value = line
+                .strip_prefix("* ")?
+                .strip_prefix(label)?
+                .strip_prefix(": ")?;
+            Some(value.split(" (").next().unwrap_or(value).trim())
+        })
+    };
+    let patches = if v.patches.is_empty() {
+        "none"
+    } else {
+        v.patches.as_str()
+    };
+    let mut failures = Vec::new();
+    for (label, want, required) in [
+        ("Upstream URL", v.upstream.as_str(), true),
+        ("Tag", v.tag.as_str(), true),
+        ("Commit", v.commit.as_str(), true),
+        ("License", v.license.as_str(), true),
+        ("Local patches", patches, !v.patches.is_empty()),
+    ] {
+        match field(label) {
+            Some(got) if got == want => {}
+            Some(got) => failures.push(format!(
+                "{}: {file} gives {label} '{got}', VENDORS '{want}'",
+                v.name
+            )),
+            None if required => {
+                failures.push(format!("{}: {file} has no '* {label}:' line", v.name))
+            }
+            None => {}
+        }
+    }
+    failures
+}
+
 fn git_tree(tree_root: &Path, spec: &str) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
@@ -419,6 +519,8 @@ tree   = "cba06fba7c9d041633c55cfa3e3130fc367a5a1b"
             patches: "Tools/mig/patches".to_string(),
             subdirs: vec!["migcom.tproj".to_string()],
             upstream: String::new(),
+            license: "APSL-2.0".to_string(),
+            provenance: "Tools/mig/_PROVENANCE".to_string(),
             prune,
             fetch: false,
         }
@@ -526,11 +628,18 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         };
         let vendors = format!(
             "# pins\n[[vendor]]\nname     = \"up\"\npath     = \"V/up\"\nupstream = \"file://{}\"\n\
-             tag      = \"v1\"\ncommit   = \"{}\"\ntree     = \"{tree}\"\n{subdirs}prune    = [\"{prune}\"]\n",
+             tag      = \"v1\"\ncommit   = \"{}\"\ntree     = \"{tree}\"\nlicense  = \"MIT\"\n\
+             provenance = \"V/_PROVENANCE\"\n{subdirs}prune    = [\"{prune}\"]\n",
             up.display(),
             "0".repeat(40)
         );
         std::fs::write(work.join("VENDORS"), vendors).unwrap();
+        let record = format!(
+            "* Upstream URL: file://{}\n* Tag: v1\n* Commit: {}\n* License: MIT\n",
+            up.display(),
+            "0".repeat(40)
+        );
+        std::fs::write(work.join("V/_PROVENANCE"), record).unwrap();
         run(&work, &["add", "."]);
         run(&work, &["commit", "-q", "-m", "pin"]);
         (work, v2)
@@ -558,10 +667,54 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         assert!(text.contains(&format!("commit   = \"{v2}\"\n")), "{text}");
         assert_eq!(
             run(&work, &["status", "--porcelain"]),
-            "M  V/up/lib/a.c\nM  VENDORS"
+            "M  V/_PROVENANCE\nM  V/up/lib/a.c\nM  VENDORS"
         );
         run(&work, &["commit", "-q", "-m", "import"]);
         check(&work).expect("the new pin matches the committed tree");
+        let _ = std::fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// SYSTEM-DESIGN.md 2.1: the provenance file repeats the VENDORS pin, and
+    /// a difference in any field fails the check (ADR-37).
+    #[test]
+    fn provenance_must_repeat_the_pin() {
+        let (work, _) = pinned("provenance", None);
+        check(&work).expect("the fixture's provenance matches its pin");
+        let record = std::fs::read_to_string(work.join("V/_PROVENANCE")).unwrap();
+        let plant = |from: &str, to: &str| {
+            std::fs::write(work.join("V/_PROVENANCE"), record.replace(from, to)).unwrap();
+            check(&work).unwrap_err()
+        };
+        let err = plant("* Tag: v1", "* Tag: v2");
+        assert!(err.contains("gives Tag 'v2', VENDORS 'v1'"), "{err}");
+        let err = plant("* License: MIT", "* License: BSD-3-Clause (COPYING)");
+        assert!(
+            err.contains("gives License 'BSD-3-Clause', VENDORS 'MIT'"),
+            "{err}"
+        );
+        let err = plant("* Commit: ", "* Commit was: ");
+        assert!(err.contains("has no '* Commit:' line"), "{err}");
+        let err = plant(
+            "* License: MIT",
+            "* License: MIT\n* Local patches: V/patches",
+        );
+        assert!(
+            err.contains("gives Local patches 'V/patches', VENDORS 'none'"),
+            "{err}"
+        );
+
+        std::fs::write(work.join("V/_PROVENANCE"), &record).unwrap();
+        let vendors = std::fs::read_to_string(work.join("VENDORS")).unwrap();
+        std::fs::write(
+            work.join("VENDORS"),
+            vendors.replace("\"MIT\"", "\"LicenseRef-public-domain\""),
+        )
+        .unwrap();
+        let err = check(&work).unwrap_err();
+        assert!(
+            err.contains("license 'LicenseRef-public-domain' is not accepted"),
+            "{err}"
+        );
         let _ = std::fs::remove_dir_all(work.parent().unwrap());
     }
 

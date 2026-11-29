@@ -486,27 +486,6 @@ test_fetch_pin() {
 	if [ "$(git -C "$t/build/vendor/demo" rev-parse HEAD)" = "$second" ]; then ok; else bad "fetch checked out the wrong commit"; fi
 }
 
-test_llvm_pin_agrees() {
-	# The LLVM pin is written twice until llvm/fetch.sh reads VENDORS (which
-	# would move the LLVM key): VENDORS and llvm/_PROVENANCE must agree.
-	local pin prov_url prov_tag prov_commit
-	mapfile -t pin < <(bash "$ROOT/Tools/toolchain/buildtools/vendor-pin.sh" llvm-project)
-	prov_url=""
-	prov_tag=""
-	prov_commit=""
-	while IFS= read -r line; do
-		case "$line" in
-		"* Upstream URL: "*) prov_url=${line#\* Upstream URL: } ;;
-		"* Tag: "*) prov_tag=${line#\* Tag: } ;;
-		"* Commit: "*) prov_commit=${line#\* Commit: } ;;
-		esac
-	done <"$ROOT/Tools/toolchain/llvm/_PROVENANCE"
-	if [ "${pin[0]:-}" = "$prov_url" ] && [ "${pin[1]:-}" = "$prov_tag" ] &&
-		[ "${pin[2]:-}" = "$prov_commit" ]; then ok; else
-		bad "VENDORS llvm-project (${pin[*]:-}) disagrees with llvm/_PROVENANCE ($prov_url $prov_tag $prov_commit)"
-	fi
-}
-
 test_commit_subjects() {
 	# GAP-59: subjects stay short and lowercase-scoped. The checker reads the
 	# repository it lives in, so run a copy inside a scratch repository.
@@ -675,7 +654,6 @@ test_buildtools_key
 test_buildtools_verify
 test_mig_deployment
 test_fetch_pin
-test_llvm_pin_agrees
 test_commit_subjects
 test_expect_probe
 test_probe_runner

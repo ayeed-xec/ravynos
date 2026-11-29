@@ -171,7 +171,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 			cur_prunes+="$item"$'\n'
 		done
 		;;
-	upstream | tag | commit | tree | patches | subdirs) ;;
+	upstream | tag | commit | tree | patches | subdirs | provenance) ;;
 	*) die "VENDORS:$lineno: unknown key $key" ;;
 	esac
 done <VENDORS
