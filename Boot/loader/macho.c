@@ -20,19 +20,35 @@ static uint64_t rd64(const uint8_t *p)
 }
 
 #define RV_KERNEL_BASE_X86_64 0xffffff8000000000ull
+#define RV_PHYS_LIMIT_X86_64 0x100000000ull
+#define RV_X86_THREAD_STATE64 4u
+#define RV_X86_THREAD_STATE64_COUNT 42u
+#define RV_X86_THREAD_STATE64_RIP 16
 
-static uint64_t macho_phys(uint64_t vaddr)
+// macho_phys() applies S04's VA-to-PA rule to [vaddr, vaddr + size): 0 on
+// success, -1 when the range breaks the rule, -2 when this architecture has no
+// rule yet.
+static int macho_phys(uint64_t vaddr, uint64_t size, uint64_t *paddr)
 {
 #if defined(__x86_64__)
-    if (vaddr >= RV_KERNEL_BASE_X86_64)
-        return vaddr - RV_KERNEL_BASE_X86_64;
-    return vaddr;
+    // PA = VA - 0xffffff8000000000 (MakeInc.def). The kernel is entered in
+    // 32-bit mode and boot_args carries kaddr and ksize as 32-bit fields, so
+    // the whole image must also lie below 4 GB.
+    if (vaddr < RV_KERNEL_BASE_X86_64)
+        return -1;
+    uint64_t pa = vaddr - RV_KERNEL_BASE_X86_64;
+    if (pa >= RV_PHYS_LIMIT_X86_64 || size > RV_PHYS_LIMIT_X86_64 - pa)
+        return -1;
+    *paddr = pa;
+    return 0;
 #else
     // The arm64 and riscv64 hand-off is W1 (WP1.2): neither has an
     // arch-correct slide for a Mach-O image yet, and the x86 base would load
     // the kernel at the wrong physical address.
     (void)vaddr;
-    return UINT64_MAX;
+    (void)size;
+    (void)paddr;
+    return -2;
 #endif
 }
 
@@ -110,11 +126,10 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
                 return -1;
             if (fileoff > size || filesize > size - fileoff)
                 return -1;
-            uint64_t paddr = macho_phys(vmaddr);
-            if (paddr == UINT64_MAX)
-                return -2;
-            if (paddr + memsize < paddr)
-                return -1;
+            uint64_t paddr = 0;
+            int rule = macho_phys(vmaddr, memsize, &paddr);
+            if (rule != 0)
+                return rule;
             if (!have_text && segname_is_text(data + offset)) {
                 text_vaddr = vmaddr;
                 have_text = 1;
@@ -132,8 +147,10 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
         else if (cmd == RV_LC_UNIXTHREAD && cmdsize >= 184) {
 #if defined(__x86_64__)
             uint32_t flavor = rd32(data + offset + 8);
-            if (flavor == 4 && !have_entry) {
-                entry_vaddr = rd64(data + offset + 16 + 16 * 8);
+            uint32_t count = rd32(data + offset + 12);
+            if (flavor == RV_X86_THREAD_STATE64 && count == RV_X86_THREAD_STATE64_COUNT &&
+                !have_entry) {
+                entry_vaddr = rd64(data + offset + 16 + RV_X86_THREAD_STATE64_RIP * 8);
                 have_entry = 1;
             }
 #elif !defined(__riscv)
@@ -156,9 +173,10 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     if (image->segment_count == 0 || !have_entry)
         return -1;
 
-    uint64_t entry_paddr = macho_phys(entry_vaddr);
-    if (entry_paddr == UINT64_MAX)
-        return -2;
+    uint64_t entry_paddr = 0;
+    int rule = macho_phys(entry_vaddr, 1, &entry_paddr);
+    if (rule != 0)
+        return rule;
     if (entry_paddr < min_addr || entry_paddr >= max_addr)
         return -1;
 
