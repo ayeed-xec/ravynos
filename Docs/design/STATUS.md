@@ -25,7 +25,7 @@ each area below 8 is listed in its row.
 | `Tools/rv` (WP0.1–WP0.3) | 6/10 | independent reviewer agent, at `458be953bb` | Mach-O for both arches, schema, layer and cycle checks, the include and licence scans (`E-HOST-HEADER`, `E-UNDECLARED-DEP`, `E-NO-SPDX`, `E-LICENSE`) and 12 negative cases work, `--forbid` lists fenced edges, `rv sdk` stages the artifact the linker writes and `rv shell` spawns a shell; missing: `E-FORMAT`, the Mach-O assertion inside rv, hook execution, per-target `flags`, `source_root`, `rv build xnu`/`rv build sdk`/`rv vendors import`, `elf-output` and `hook-nondeterministic` cases (GAP-65) |
 | Stage-1 bootstrap (WP0.4) | 5/10 | independent reviewer agent, at `aba318d45b` | the build tools build and `--verify` reproduces them in CI; the LLVM component has no completed CI run, lacks libclang and `llvm-readtapi` (GAP-61), does not run in the gate image, and CI does not build with stage 1 (GAP-40); since that review, `rv bootstrap` and `--verify` for both components went green in CI (https://github.com/ayeed-xec/ravynos/actions/runs/46135178066) |
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
-| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32); since that review, the golden test and the BUG-32 fix are in, `mig -MD` writes its rule in bash (BUG-33), migcom compiles with no warnings under `-Werror`, the unused `tests/mach` headers are gone and the lexer moved to `scanner/` (https://github.com/ayeed-xec/ravynos/actions/runs/46276234455) |
+| `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32); since that review, the golden test and the BUG-32 fix are in, `mig -MD` writes its rule in bash (BUG-33), migcom compiles with no warnings under `-Werror`, the unused `tests/mach` headers are gone and the lexer moved to `scanner/` (https://github.com/ayeed-xec/ravynos/actions/runs/46278541384) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
 | CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists have no check, and nothing builds with stage 1; the mig golden test has run in `gates.sh` since |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
@@ -55,7 +55,7 @@ What exists, and whether it is a real implementation:
   and a Mach-O test kernel on x86_64; the XNU hand-off is not there (BUG-02 to BUG-06).
 - `Boot/mkfat/`, `Boot/elf2pe/`, `Tools/mig/rvpatch.c` — real, with unit tests, built as
   stage-1 tools.
-- `Tools/mig/` — Apple's migcom, pristine, with five patches, built with the stage-1
+- `Tools/mig/` — Apple's migcom, pristine, with six patches, built with the stage-1
   byacc.
 - `Tools/ci/` — the gates, the Mach-O assertion and the pinned gate image
   (`Containerfile`); coverage gaps in GAP-10 and GAP-40.
@@ -208,25 +208,31 @@ What exists, and whether it is a real implementation:
   it replaces the temporary target and source, spells names as clang does (a backslash
   becomes /), skips an output this run did not write (a stale file under a guessed
   default name), warns when it writes no rule, stops with an error when a rule cannot be
-  written, does the same rewrite for the `MIG_TRACE_HEADERS` record, and no longer
-  reuses the name of the `-target` array as a loop variable.
+  written or when a `.defs` or output path has a backslash (clang would spell it as /,
+  naming another file), does the same rewrite for the `MIG_TRACE_HEADERS` record, and no
+  longer reuses the name of the `-target` array as a loop variable.
   `Tools/mig/tests/depfile.sh`, with a `sed` that fails first on PATH, covers two
   `.defs` files in one run, a 39-character basename, outputs in two directories (one
   with a blank), `$`, `#` and a blank in the `.defs` and output paths with a backslash
   in `TMPDIR`, every output on `/dev/null`, a stale file under the default header name,
-  and a rule that cannot be written. On `29e2f7038c` the backslash case fails with
-  `error: unexpected dependency rule from clang` and the stale header gets a rule. Long
-  name, two directories, `/dev/null` and the unwritable rule fail on `b6e6333626`, whose
-  patch rewrote the rule line by line and named it after all outputs joined by blanks:
-  the long name leaves `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as
-  the first prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and
-  mig exits 0 although `blocked.c.d` is a directory. Original report: mig.sh ran host
-  sed, which SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite
-  was never where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary
-  file in the caller's directory and wrote no rule for the stubs; review of `b6e6333626`
-  found the wrapping, naming and `/dev/null` defects, and review of `29e2f7038c` the
-  backslash and stale-default ones. CI at `dad9175279`:
-  https://github.com/ayeed-xec/ravynos/actions/runs/46276234455, gates job, "mig depfile
+  a rule that cannot be written, and a backslash in an output path; it compares the
+  target and the `.defs` prerequisite with their make spelling, so it fails if `$` or
+  `#` goes unescaped. `Tools/mig/patches/06-mig-sh-preprocessor-status.patch` makes mig
+  fail when the preprocessor fails, which `Tools/mig/tests/arch.sh` checks with an
+  `#error`; on `dad9175279` mig exited 0 there and with the backslash output path. On
+  `29e2f7038c` the backslash case fails with `error: unexpected dependency rule from
+  clang` and the stale header gets a rule. Long name, two directories, `/dev/null` and
+  the unwritable rule fail on `b6e6333626`, whose patch rewrote the rule line by line
+  and named it after all outputs joined by blanks: the long name leaves
+  `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as the first
+  prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and mig exits
+  0 although `blocked.c.d` is a directory. Original report: mig.sh ran host sed, which
+  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was never
+  where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file in the
+  caller's directory and wrote no rule for the stubs; review of `b6e6333626` found the
+  wrapping, naming and `/dev/null` defects, and review of `29e2f7038c` the backslash and
+  stale-default ones. CI at `db4d978218`:
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541384, gates job, "mig depfile
   test OK".
 
 ## Gaps by subsystem
@@ -803,9 +809,9 @@ that backs it:
   line continuation in `server.c`, and five variables set and never read in `server.c`
   and `user.c`); `Tools/mig/patches/05-migcom-clang-warnings.patch` removes them and
   `Tools/mig/build.sh` compiles with `-Werror`. The mig step of
-  https://github.com/ayeed-xec/ravynos/actions/runs/46276234455 applies all five patches and prints no compiler warning, and the
-  build-tools build and `--verify` in https://github.com/ayeed-xec/ravynos/actions/runs/46276234471
-  print none either.
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541384 applies all six patches
+  and prints no compiler warning, and the build-tools build and `--verify` in
+  https://github.com/ayeed-xec/ravynos/actions/runs/46278541439 print none either.
 
 | Criterion (SYSTEM-DESIGN section 6) | State |
 |---|---|
