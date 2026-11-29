@@ -15,7 +15,11 @@
 //! to src>.o` for a source outside `out`, which is what `link` inputs name;
 //! `install.from` lies under `src` or `out`, and `install.to` is relative to
 //! the per-build sysroot. "Under" means the directory and then plain names:
-//! no `.`, `..` or empty component.
+//! no `.`, `..` or empty component, and no existing symlink on the way.
+//!
+//! Hooks are trusted build code from the tree. These checks catch a plan
+//! that names the wrong place; they are not a sandbox, and a step's argv can
+//! still write anywhere when ninja runs it.
 
 use crate::flags::{Target, SYSROOT};
 use crate::ninja::{esc, shell_words};
@@ -189,21 +193,17 @@ fn invoke(name: &str, hook: &Path, request: &Path, plan: &Path) -> Result<Vec<u8
     })
 }
 
-/// Moves a plan.json left by an earlier run to `plans/<n>.json` beside it,
+/// Moves a plan.json left by an earlier run to `plan.prev.json` beside it,
 /// so the plan rv reads is one this run of the hook wrote. Build commands
-/// keep what they replace (AGENTS.md), hence a move and not a removal.
+/// keep what they replace (AGENTS.md), hence a move and not a removal; only
+/// the one before is kept.
 fn set_aside(plan: &Path) -> Result<(), String> {
     if !plan.exists() {
         return Ok(());
     }
-    let dir = plan.with_file_name("plans");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("error: create {}: {e}", dir.display()))?;
-    let old = (1..)
-        .map(|n| dir.join(format!("{n}.json")))
-        .find(|p| !p.exists())
-        .expect("an unused number");
-    std::fs::rename(plan, &old)
-        .map_err(|e| format!("error: move {} to {}: {e}", plan.display(), old.display()))
+    let prev = plan.with_extension("prev.json");
+    std::fs::rename(plan, &prev)
+        .map_err(|e| format!("error: move {} to {}: {e}", plan.display(), prev.display()))
 }
 
 /// The ninja rules plan edges use; written once per file.
@@ -221,14 +221,24 @@ pub fn edges(
 ) -> Result<String, String> {
     let bad = |why: String| format!("error: E-HOOK-PLAN: {name}: {why}");
     let written = |p: &Path, what: &str| {
-        if inside(p, out) {
-            Ok(())
-        } else {
+        if !inside(p, out) {
             Err(bad(format!(
                 "{what} {} is not under {}",
                 p.display(),
                 out.display()
             )))
+        } else if let Some(link) = p
+            .ancestors()
+            .take_while(|a| *a != out)
+            .find(|a| a.is_symlink())
+        {
+            Err(bad(format!(
+                "{what} {} passes through the symlink {}",
+                p.display(),
+                link.display()
+            )))
+        } else {
+            Ok(())
         }
     };
     // Every word and path lands in build.ninja, where a newline would start
@@ -487,6 +497,24 @@ mod tests {
         }
     }
 
+    /// A declared output may not pass through a symlink under `out`, which
+    /// would point the write somewhere else.
+    #[test]
+    fn an_output_through_a_symlink_is_refused() {
+        let dir = std::env::temp_dir().join(format!("rv-hook-link-{}", std::process::id()));
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::os::unix::fs::symlink(&dir, out.join("up")).unwrap();
+        let p = plan(&format!(
+            r#"{{"version": 1, "inputs": [], "compile": [], "link": [], "install": [],
+                "generate": [{{"outputs": ["{}/up/x"], "inputs": [], "argv": ["true"]}}]}}"#,
+            out.display()
+        ));
+        let err = edges("xnu", &p, &out, &out, "").unwrap_err();
+        assert!(err.contains("symlink"), "{err}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn a_plan_key_outside_the_contract_is_refused() {
         let err = serde_json::from_str::<Plan>(
@@ -585,6 +613,14 @@ mod tests {
         };
         let plan = run("xnu", &hook, &request).expect("a deterministic hook");
         assert!(plan.link.is_empty());
+        // A second build keeps one earlier plan, not a history of them.
+        run("xnu", &hook, &request).expect("a deterministic hook");
+        let mut kept: Vec<String> = std::fs::read_dir(dir.join("out"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["plan.json", "plan.prev.json", "request.json"]);
         let written: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join("out/request.json")).unwrap()).unwrap();
         let keys: Vec<&String> = written.as_object().unwrap().keys().collect();
