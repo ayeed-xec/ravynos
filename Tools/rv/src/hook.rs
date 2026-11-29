@@ -194,9 +194,11 @@ fn invoke(name: &str, hook: &Path, request: &Path, plan: &Path) -> Result<Vec<u8
 }
 
 /// Moves a plan.json left by an earlier run to `plan.prev.json` beside it,
-/// so the plan rv reads is one this run of the hook wrote. Build commands
-/// keep what they replace (AGENTS.md), hence a move and not a removal; only
-/// the one before is kept.
+/// so the plan rv reads is one this run of the hook wrote. `out` is rv's own
+/// output tree, where it rewrites request.json on every run; plan.json and
+/// plan.prev.json are generated files of the same kind, so replacing the
+/// older plan.prev.json replaces build output rv wrote, not a file of the
+/// user's that AGENTS.md protects.
 fn set_aside(plan: &Path) -> Result<(), String> {
     if !plan.exists() {
         return Ok(());
