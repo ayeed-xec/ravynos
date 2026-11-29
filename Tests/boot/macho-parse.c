@@ -79,8 +79,8 @@ static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmaddr, uint64
 
     if (rip) {
         // x86_THREAD_STATE64: flavor 4, 42 words; rip is register 16, and gs
-        // (register 20, where the old parser read the entry) is set to a
-        // different in-image address so a wrong index lands elsewhere.
+        // (register 20, where the parser read the entry until BUG-02 was
+        // fixed) holds another in-image address, so a wrong index shows.
         put32(off + 0, 0x5);
         put32(off + 4, LC_UNIXTHREAD_SIZE);
         put32(off + 8, 4);
@@ -160,6 +160,25 @@ int main(void)
     build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0xfffff000ull, 0x2000, 0x1000, 0);
     check(rv_parse_macho(buf, sizeof(buf), &image) < 0,
           "a segment that ends above 4 GB physical is refused");
+
+    // Only x86_THREAD_STATE64 carries rip at register 16; any other count
+    // means another layout.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    put32(32 + 72 + 12, 41);
+    check(rv_parse_macho(buf, sizeof(buf), &image) < 0,
+          "an LC_UNIXTHREAD that is not x86_THREAD_STATE64 is refused");
+
+    // Segments 0x1000 apart but 0x2000 long: the copy of one would land on
+    // the other.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x2000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    check(rv_parse_macho(buf, sizeof(buf), &image) < 0, "overlapping segments are refused");
+
+    // Segments 0x800 long, 0x1000 apart: rip in the gap between them.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x800, 0x800, KERNEL_BASE + 0x200c00);
+    check(rv_parse_macho(buf, sizeof(buf), &image) < 0,
+          "an entry point between segments is refused");
 
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;

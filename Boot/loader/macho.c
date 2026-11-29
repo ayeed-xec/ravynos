@@ -130,6 +130,12 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
             int rule = macho_phys(vmaddr, memsize, &paddr);
             if (rule != 0)
                 return rule;
+            // Two segments copied to the same pages would overwrite each other.
+            for (uint32_t j = 0; j < image->segment_count; j++) {
+                const struct rv_segment *other = &image->segments[j];
+                if (paddr < other->paddr + other->mem_size && other->paddr < paddr + memsize)
+                    return -1;
+            }
             if (!have_text && segname_is_text(data + offset)) {
                 text_vaddr = vmaddr;
                 have_text = 1;
@@ -177,7 +183,15 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     int rule = macho_phys(entry_vaddr, 1, &entry_paddr);
     if (rule != 0)
         return rule;
-    if (entry_paddr < min_addr || entry_paddr >= max_addr)
+    // The entry must be in a loaded segment, not in a gap the loader only
+    // zeroes.
+    int entry_loaded = 0;
+    for (uint32_t i = 0; i < image->segment_count; i++) {
+        const struct rv_segment *seg = &image->segments[i];
+        if (entry_paddr >= seg->paddr && entry_paddr - seg->paddr < seg->mem_size)
+            entry_loaded = 1;
+    }
+    if (!entry_loaded)
         return -1;
 
     image->kind = RV_KERNEL_MACHO;
