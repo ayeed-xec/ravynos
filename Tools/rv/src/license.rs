@@ -224,7 +224,9 @@ pub(crate) fn allowed(id: &str) -> bool {
 /// the whole expression before the operators are considered, so `MIT OR
 /// GPL-2.0` fails like `GPL-2.0`; otherwise OR passes on any branch, AND needs
 /// every branch, WITH is judged by its base licence, and parentheses bind. Err
-/// names the first rejected token.
+/// names the first rejected token, or the whole expression when it does not
+/// parse to its last token: a reader that stopped early would judge
+/// `MIT SSPL-1.0` or `MIT or SSPL-1.0` by its first id alone.
 pub(crate) fn verdict(expr: &str) -> Result<(), String> {
     let toks = tokenize(expr);
     if toks.is_empty() {
@@ -239,8 +241,13 @@ pub(crate) fn verdict(expr: &str) -> Result<(), String> {
         toks,
         pos: 0,
         bad: None,
+        malformed: false,
     };
-    if parser.or() {
+    let value = parser.or();
+    if parser.malformed || parser.pos < parser.toks.len() {
+        return Err(expr.trim().to_string());
+    }
+    if value {
         Ok(())
     } else {
         Err(parser.bad.unwrap_or_else(|| expr.trim().to_string()))
@@ -282,6 +289,12 @@ struct Parser {
     toks: Vec<String>,
     pos: usize,
     bad: Option<String>,
+    malformed: bool,
+}
+
+/// Whether a token can stand where a licence or exception id goes.
+fn is_id(tok: Option<&str>) -> bool {
+    !matches!(tok, None | Some("AND" | "OR" | "WITH" | "(" | ")"))
 }
 
 impl Parser {
@@ -290,27 +303,34 @@ impl Parser {
     }
 
     fn atom(&mut self) -> bool {
-        if self.peek() == Some("(") {
+        let value = if self.peek() == Some("(") {
             self.pos += 1;
             let value = self.or();
             if self.peek() == Some(")") {
                 self.pos += 1;
+            } else {
+                self.malformed = true;
             }
-            return value;
-        }
-        let token = match self.toks.get(self.pos) {
-            Some(t) => t.clone(),
-            None => return false,
+            value
+        } else if is_id(self.peek()) {
+            let token = self.toks[self.pos].clone();
+            self.pos += 1;
+            let ok = allowed(&token);
+            if !ok && self.bad.is_none() {
+                self.bad = Some(token);
+            }
+            ok
+        } else {
+            self.malformed = true;
+            return false;
         };
-        self.pos += 1;
+        // The exception adds permission, so the base licence decides; it must
+        // still name an exception.
         if self.peek() == Some("WITH") {
+            self.malformed |= !is_id(self.toks.get(self.pos + 1).map(String::as_str));
             self.pos = (self.pos + 2).min(self.toks.len());
         }
-        let ok = allowed(&token);
-        if !ok && self.bad.is_none() {
-            self.bad = Some(token);
-        }
-        ok
+        value
     }
 
     fn and(&mut self) -> bool {
@@ -505,6 +525,18 @@ mod tests {
             Err(String::from("MPL-2.0"))
         );
         assert_eq!(verdict("Foo-1.0"), Err(String::from("Foo-1.0")));
+        // An expression must parse to its last token, or an unlisted id after
+        // the first would never be judged.
+        for malformed in [
+            "MIT Foo",
+            "MIT or Foo",
+            "MIT OR",
+            "(MIT",
+            "MIT )",
+            "MIT WITH",
+        ] {
+            assert_eq!(verdict(malformed), Err(malformed.to_string()));
+        }
     }
 
     #[test]

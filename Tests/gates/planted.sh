@@ -213,6 +213,17 @@ test_crate_licence_gate() {
 		ok "crate licence gate rejects a dangling operator"
 	fi
 
+	# The rv audit refuses the same shapes (license.rs): an expression must parse
+	# to its last token, or the id after the first is never judged.
+	for expr in 'MIT SSPL-1.0' 'MIT or SSPL-1.0' 'MIT OR' '(MIT' 'MIT WITH'; do
+		printf 'tail v1.0.0|%s\n' "$expr" >"$work/crates.txt"
+		if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+			bad "crate licence gate: accepted the malformed '$expr'"
+		else
+			ok "crate licence gate rejects the malformed '$expr'"
+		fi
+	done
+
 	# No licence field on a registry crate is the hole ADR-24 closed: it used
 	# to be skipped, which let an unjudged dependency through.
 	printf 'serde v1.0.229|MIT\nnolic v1.0.0|\n' >"$work/crates.txt"

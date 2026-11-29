@@ -60,29 +60,51 @@ copyleft() {
 # WITH is judged by its base licence and parentheses bind. The tokens and the
 # cursor are global because the three levels of the grammar call each other;
 # `licence_val` carries the answer up and `licence_bad` names the first
-# rejected token.
+# rejected token. An expression that does not parse to its last token is
+# refused whole (`licence_malformed`): a reader that stopped early would judge
+# `MIT SSPL-1.0` or `MIT or SSPL-1.0` by its first id alone.
 licence_toks=()
 licence_pos=0
 licence_val=0
 licence_bad=''
+licence_malformed=0
+
+# licence_id <token>: whether the token can stand where a licence id goes.
+licence_id() {
+	case $1 in
+	'' | AND | OR | WITH | '(' | ')') return 1 ;;
+	esac
+	return 0
+}
 
 licence_atom() {
 	local tok=${licence_toks[licence_pos]:-}
 	if [ "$tok" = '(' ]; then
 		licence_pos=$((licence_pos + 1))
 		licence_or
-		[ "${licence_toks[licence_pos]:-}" = ')' ] && licence_pos=$((licence_pos + 1))
+		if [ "${licence_toks[licence_pos]:-}" = ')' ]; then
+			licence_pos=$((licence_pos + 1))
+		else
+			licence_malformed=1
+		fi
+	elif licence_id "$tok"; then
+		licence_pos=$((licence_pos + 1))
+		if allowed "$tok"; then
+			licence_val=1
+		else
+			licence_val=0
+			[ -n "$licence_bad" ] || licence_bad=$tok
+		fi
+	else
+		licence_malformed=1
+		licence_val=0
 		return 0
 	fi
-	licence_pos=$((licence_pos + 1))
 	# `Apache-2.0 WITH LLVM-exception`: the exception adds permission, so the
-	# base licence decides.
-	[ "${licence_toks[licence_pos]:-}" = WITH ] && licence_pos=$((licence_pos + 2))
-	if allowed "$tok"; then
-		licence_val=1
-	else
-		licence_val=0
-		[ -n "$licence_bad" ] || licence_bad=$tok
+	# base licence decides. It must still name an exception.
+	if [ "${licence_toks[licence_pos]:-}" = WITH ]; then
+		licence_id "${licence_toks[licence_pos + 1]:-}" || licence_malformed=1
+		licence_pos=$((licence_pos + 2))
 	fi
 }
 
@@ -135,7 +157,12 @@ licence_verdict() {
 	licence_pos=0
 	licence_val=0
 	licence_bad=''
+	licence_malformed=0
 	licence_or
+	if [ "$licence_malformed" -eq 1 ] || [ "$licence_pos" -lt "${#licence_toks[@]}" ]; then
+		echo "error: $who '$2'; not a well-formed SPDX expression" >&2
+		return 1
+	fi
 	if [ "$licence_val" -eq 0 ]; then
 		echo "error: $who '$2'; '$licence_bad' is not on the ADR-24 list" >&2
 		return 1
