@@ -32,10 +32,6 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 2. `RB_HALT` is 0x08. (S4)
 3. A caller whose effective uid is not 0 gets `EPERM` and nothing happens, on a release
    kernel. (S2, S3, D1; pending-probe `syscall/reboot:halt-as-user`)
-4. From the super-user, `RB_HALT` halts the machine without rebooting and the call does
-   not return. (D1, S2) This is not probed on a Mac: it would halt the machine running
-   the probe. T0 checks it on ravynOS on every run, because the QEMU run ends only if
-   the halt happens.
 
 ## State and formats
 
@@ -43,10 +39,13 @@ None.
 
 ## Tests
 
-`Tests/probes/syscall/reboot` becomes a ravynOS test asserting `halt-as-user carry=1
-value=1`. The T0 and T1 runs cover claim 4.
+`Tests/probes/syscall/reboot` becomes a ravynOS test asserting the line the macOS run
+shows; if it confirms claim 3, that is `halt-as-user carry=1 value=1`.
 
 ## Open points
 
-- Claim 4 on macOS could be observed in a macOS virtual machine on Apple hardware; no
-  tier needs more than T0 already shows.
+- What `RB_HALT` does for the super-user is not probed: run on a Mac it would halt the
+  machine running the probe. D1 and S2 say it halts without rebooting and the call
+  does not return. It could be observed in a macOS virtual machine on Apple hardware.
+  Until then it stays unobserved on macOS; T0 and T1 rely on it, and their QEMU runs
+  end only if the halt happens.

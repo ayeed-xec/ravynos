@@ -28,7 +28,6 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 | D3 | `bsd/man/man2/unlink.2` |
 | D4 | `bsd/man/man2/rename.2` |
 | D5 | `bsd/man/man2/stat.2` |
-| D6 | `bsd/man/man2/getdirentries.2` |
 | O | none yet: probe [`syscall/files`](../../../Tests/probes/syscall/files/main.c) |
 
 ## Behavior
@@ -44,7 +43,7 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
    missing name `ENOENT`; through a regular file used as a directory `ENOTDIR`. (D5;
    pending-probe `stat-file`, `stat-missing`, `stat-through-file`)
 5. The link count of an empty directory and whether a listing includes `.` and `..`
-   are recorded for the file system the run used. (D6; pending-probe
+   are recorded for the file system the run used. (pending-probe
    `empty-dir-nlink`, `empty-dir-listing`, `one-file-listing`, `filesystem`)
 6. Whether a name differing only in case finds the file is recorded for the file
    system the run used. S19 makes the T1 root case-insensitive HFS+. (pending-probe

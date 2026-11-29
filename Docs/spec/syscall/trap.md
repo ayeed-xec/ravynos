@@ -23,20 +23,21 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 | S3 | `bsd/dev/arm/systemcalls.c:103,112,468-483,503-531` (arm64 dispatch and return) |
 | S4 | `libsyscall/custom/SYS.h:130-132` (x86_64 stub: fourth argument in `r10`) |
 | S5 | `bsd/kern/subr_xxx.c:181-186`, `bsd/sys/signalvar.h:179-185` (`nosys`) |
-| S6 | `bsd/kern/syscalls.master` (numbers: `write` 4, line 49) |
+| S6 | `bsd/kern/syscalls.master` (numbers: `write` 4, line 49; `pread` 153, line 237) |
 | O | none yet: probe [`syscall/trap`](../../../Tests/probes/syscall/trap/main.c) |
 
 ## Behavior
 
 1. On x86_64 a BSD call is the `syscall` instruction with `rax` holding
-   `0x2000000 | n`: the call class sits in bits 24-31 and class 2 is BSD; the kernel
-   masks the class off to find `n`. (S1, S2)
+   `0x2000000 | n`: the call class sits in bits 24-31 and class 2 is BSD. (S1, S2;
+   pending-probe `syscall/trap:write-ok`)
 2. On x86_64 the arguments are in `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`; the stub
    moves the fourth argument from `rcx` to `r10` because `syscall` overwrites `rcx`.
-   (S4)
+   (S4; pending-probe `syscall/trap:pread-4-args`, `pread-4-args-bytes` for the first
+   four)
 3. On arm64 a BSD call is `svc #0x80` with `n` in `x16` and the arguments in `x0`
-   upward. When `x16` is 0 the kernel takes the number from `x0` instead (the indirect
-   `syscall(2)` form). The number is truncated to 16 bits. (S3)
+   upward. (S3; pending-probe `syscall/trap:write-ok`, `syscall/trap:pread-4-args`,
+   `pread-4-args-bytes`)
 4. On success the carry flag is clear and the result is in `rax` (`x0`); a second
    result, where a call has one, is in `rdx` (`x1`). (S2, S3; pending-probe
    [`syscall/trap:write-ok`](../../../Tests/probes/syscall/trap/main.c),
@@ -59,9 +60,11 @@ None beyond the registers above.
 ## Tests
 
 `Tests/probes/syscall/trap` runs on ravynOS as a test once the early-tier harness can
-run a dynamic program (S13 stage a), asserting the observed lines: `write-ok carry=0
-value=2`, `write-ebadf carry=1 value=9`, `write-efault carry=1 value=14`, `absent
-carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1-5 on every boot.
+run a dynamic program (S13 stage a). It will assert the lines the macOS run shows. If
+the run confirms the claims above, those are `write-ok carry=0 value=2`, `pread-4-args
+carry=0 value=2` with `match=1`, `write-ebadf carry=1 value=9`, `write-efault carry=1
+value=14`, and `absent carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1, 3, 4
+and 5 on every boot.
 
 ## Open points
 
@@ -69,5 +72,10 @@ carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1-5 on every boot.
   shows what Rosetta emulates, which is recorded but does not settle them.
 - Mach traps (negative numbers on arm64, class 1 on x86_64) are not covered; T0 makes
   none.
+- Two arm64 details in S3 are not probed because neither T0 nor `libsystem_kernel`'s
+  ordinary stubs use them: when `x16` is 0 the kernel takes the number from `x0` (the
+  indirect `syscall(2)` form), and it truncates the number to 16 bits. How the x86_64
+  kernel treats bits outside the class and number fields (S1, S2) is likewise not
+  probed.
 - Whether the arguments past the third and the second result register behave as in
   claims 2-4 is not probed; T0 needs neither.

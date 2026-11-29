@@ -46,13 +46,16 @@ On a Mac running macOS on Apple hardware, as your normal user (not root, not `su
    then `cd ravynos`.
 3. Run every probe on the Mac's own disk: `Tests/probes/run.sh`
    It prints `results: <path>`. That file is the result of the run.
-4. Run the path probe again on an HFS+ volume, the file system the T1 image uses:
+4. Run the path probe again on an HFS+ volume, the file system the T1 image uses. These
+   commands use fresh temporary paths, so they can be repeated:
 
    ```
-   hdiutil create -size 64m -fs HFS+ -volname rvprobe -o "$HOME/rvprobe-hfs.dmg"
-   hdiutil attach "$HOME/rvprobe-hfs.dmg"
-   Tests/probes/run.sh --workdir /Volumes/rvprobe syscall/files
-   hdiutil detach /Volumes/rvprobe
+   img="$(mktemp -d)/rvprobe.dmg"
+   mnt="$(mktemp -d)"
+   hdiutil create -size 64m -fs HFS+ -volname rvprobe -o "$img"
+   hdiutil attach -nobrowse -mountpoint "$mnt" "$img"
+   Tests/probes/run.sh --workdir "$mnt" syscall/files
+   hdiutil detach "$mnt"
    ```
 
 5. Send back both results files exactly as written, unedited. If `run.sh` exited
@@ -62,9 +65,14 @@ On a Mac running macOS on Apple hardware, as your normal user (not root, not `su
 ordinary user is refused. On Apple silicon it also runs every probe as x86_64 under
 Rosetta when Rosetta is installed; it does not install Rosetta. Everything it writes
 goes into a new directory, `.scratch/probes/<UTC time>/`, in the checkout. The results
-file records the commit, macOS product, version and build, `uname` without the host
+file is named `<UTC time>-<hw.model>-<macOS build>-<disk|workdir>.txt` and records
+the commit, macOS product, version and build, `uname` without the host
 name, hardware model, processor, memory, page size, SDK version and build, and clang
-version. It records no host name, user name or serial number.
+version, whether the hardware is arm64, and whether `run.sh` itself ran under Rosetta.
+Each probe run is labelled `translated=1` when it is an x86_64 run on arm64 hardware.
+It records no host name, user name or serial number: compiler messages and probe
+output have the checkout, output directory and home directory replaced by
+placeholders.
 
 ## Merging a results file
 
@@ -98,12 +106,13 @@ status.
   `svc #0x80` with the number in `x16` on arm64).
 - Spec: `Docs/spec/syscall/trap.md`
 - Probe: `Tests/probes/syscall/trap`
-- Asks: `write-ok`, `write-ok-bytes`, `write-ebadf`, `write-efault`, `absent`,
-  `absent-sigsys`.
+- Asks: `write-ok`, `write-ok-bytes`, `pread-4-args`, `pread-4-args-bytes`,
+  `write-ebadf`, `write-efault`, `absent`, `absent-sigsys`.
 - State: open
 
 ### R2 syscall/exit: exit status as the parent sees it
-- Needed by: T0 and T1 (5.1, S06 and S07 boot tests, S15).
+- Needed by: T1 (S15: exits 0 only if all checks pass). T0 halts instead of exiting
+  (5.2); the spec says how that differs.
 - Spec: `Docs/spec/syscall/exit.md`
 - Probe: `Tests/probes/syscall/exit`
 - Asks: `libc-0`, `libc-42`, `libc-255`, `libc-256`, `libc-minus-1`, `trap-0`,

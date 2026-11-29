@@ -523,7 +523,10 @@ no code at all.)
   per probe, citing XNU `xnu-12377.121.6` and its manual pages, with every run-time claim
   `pending-probe`. No results file exists and no claim is observed. The probes compile
   only against the macOS SDK and nothing in CI runs them; CI checks the runner with
-  `bash -n`, shellcheck and the host-tool gate, and the probes with the format gate.
+  `bash -n`, shellcheck and the host-tool gate, and runs it against stand-ins for the
+  macOS commands (`test_probe_runner` in `Tests/tools/run.sh`: translation labels, no
+  absolute path in the results file, distinct names per run); the probes pass the
+  format gate.
   Done (ROADMAP WP0.10) when one probe has run on a Mac and its spec, citing that run,
   is merged.
 

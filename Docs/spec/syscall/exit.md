@@ -3,11 +3,14 @@
 
 # System calls: exit and the status a parent sees
 
-What a parent reads from `wait4` for each value a child passes to `exit`. T0 and T1
-report pass or fail through their exit status (SYSTEM-DESIGN 5.1: T0 "reports its exit
-status"; S15: the T1 program "exits 0 only if all pass"), and the boot tests check the
-status printed on serial (S06, S07). The kernel side is XNU's BSD layer (S05); the
-libc `_exit` wrapper is `libsystem_kernel` (S13).
+What a parent reads from `wait4` for each value a child passes to `exit`. The T1
+program reports its result through its exit status: it "exits 0 only if all pass"
+(SYSTEM-DESIGN S15). T0 is different: it runs as PID 1, prints its verdict and halts
+with `reboot(RB_HALT)` (5.2), so it does not exit, although 5.1 says T0 "reports its
+exit status" and the S06 and S07 boot tests look for a printed "T0 exit status". This
+spec covers `exit` as T1 and later programs use it; how T0's status reaches the serial
+log is the early-tier harness's question (WP1.12), not this spec's. The kernel side is
+XNU's BSD layer (S05); the libc `_exit` wrapper is `libsystem_kernel` (S13).
 
 Claims marked `pending-probe` wait for request R2 in
 [REQUESTS.md](../../../Tests/probes/REQUESTS.md).
@@ -29,7 +32,8 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 ## Behavior
 
 1. `exit` is BSD call 1 with the status as its only argument, and does not return.
-   (S1, D1; pending-probe `syscall/exit:trap-0`, `syscall/exit:trap-42`)
+   (S1, D1; pending-probe `syscall/exit:trap-0`, `syscall/exit:trap-42`: a
+   `trap-returned=1` line would show the trap returned)
 2. The kernel stores the status as `value << 8` with signal number 0, so a normal exit
    reads back with `WIFEXITED` true and `WEXITSTATUS` equal to the value's low 8 bits.
    (S2, S4; pending-probe `syscall/exit:libc-42`, `syscall/exit:trap-42`)

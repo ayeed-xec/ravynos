@@ -69,5 +69,5 @@ the architecture it runs on.
 - dyld maps segments with `MAP_FIXED` over a reserved range and with execute
   permission; code-signing policy for executable mappings belongs to S12 and S14 and is
   not probed here.
-- Claim 3 for x86_64 needs a run with `translated=0`; Rosetta reports its own page
-  size.
+- Claim 3 for x86_64 needs a run with `translated=0`. A run under Rosetta records the
+  page size an x86_64 process sees there, which does not settle the claim.
