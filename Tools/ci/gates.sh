@@ -137,8 +137,11 @@ for arch in x86_64 arm64; do
 done
 
 step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
-# The hook reads the pruned list from VENDORS, so build.ninja's generator
-# edge must re-run it when VENDORS changes.
+# The hook reads the pruned list from VENDORS through the xnu manifest, so
+# build.ninja's generator edge must re-run it when either changes. ninja
+# itself lists the edge's inputs, unescaped; rv names them from the tree's
+# canonical path.
+tree=$(pwd -P)
 for arch in x86_64 arm64; do
     not_built build xnu -t "$arch-ravynos"
     for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
@@ -147,9 +150,25 @@ for arch in x86_64 arm64; do
             exit 1
         }
     done
-    regen=$(grep '^build build.ninja: rv_regen ' "build/$arch-ravynos/build.ninja")
-    [[ " ${regen%% | *} " == *" $ROOT/VENDORS "* ]] || {
-        echo "error: rv build xnu -t $arch-ravynos: VENDORS is not an input of: $regen" >&2
+    regen=$(ninja -C "build/$arch-ravynos" -t query build.ninja)
+    for input in VENDORS Kernel/manifest.toml; do
+        grep -Fx "    $tree/$input" <<<"$regen" >/dev/null || {
+            printf 'error: rv build xnu -t %s-ravynos: %s is not an input of the generator edge:\n%s\n' \
+                "$arch" "$input" "$regen" >&2
+            exit 1
+        }
+    done
+    # Then an edit to VENDORS must make ninja plan that edge. Only the
+    # file's time changes, and it is put back.
+    stamp=$(mktemp)
+    touch -r VENDORS "$stamp"
+    touch VENDORS
+    explain=$(ninja -C "build/$arch-ravynos" -n -d explain build.ninja 2>&1) || true
+    touch -r "$stamp" VENDORS
+    rm -f "$stamp"
+    grep -F "older than most recent input $tree/VENDORS " <<<"$explain" >/dev/null || {
+        printf 'error: rv build xnu -t %s-ravynos: a newer VENDORS does not re-run the hook:\n%s\n' \
+            "$arch" "$explain" >&2
         exit 1
     }
 done
