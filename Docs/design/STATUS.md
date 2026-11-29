@@ -357,13 +357,17 @@ has since changed, the entry says so and points at the evidence.
   Mach-O assertion and not Darwin programs. `libhello` makes no system call. The first
   Darwin program is the T0 program of W1.
 - GAP-08 Partly closed. `rust-toolchain.toml` pins Rust 1.97.0 with rustfmt and clippy,
-  and CI calls cargo with `--locked`. Still open: the gates build with the gate image's
-  pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is still dynamically linked
-  against glibc in the gates: `rust-toolchain.toml` lists `x86_64-unknown-linux-musl`
-  and `aarch64-unknown-linux-musl`, but the gate image installs no musl target, so the
-  musl build of rv waits for the Containerfile to add the target to `rustup-init`. With the target added by hand in a throwaway
-  container of the gate image, a test program built for it with `.cargo/config.toml`'s
-  `linker=clang` links `static-pie` and runs.
+  and CI calls cargo with `--locked`. The gate image's rustup installs
+  `x86_64-unknown-linux-musl`; `gates.sh` builds rv for it, fails unless file(1) reports
+  a static executable, and runs every rv gate with that binary, and
+  `stage1-buildtools.yml` runs it too
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46297549152, job "gates in the
+  pinned image": `static-pie linked`). A musl cross build links build scripts for the
+  host without the `cfg(all())` rustflags, so `.cargo/config.toml` names clang as the
+  linker of the two gnu host triples; the gate image has no `cc`. Still open:
+  `stage1-llvm.yml` runs the gnu build of rv in the stage0 target, where a musl cross
+  build would link its build scripts with clang-18's default linker, GNU ld; and the
+  image has no `aarch64-unknown-linux-musl` (CI runs on x86_64 only).
 - GAP-09 Closed. The audit walks the whole tree instead of only the manifested
   directories, every tracked `Cargo.lock` goes through
   `Tools/ci/check-crate-licenses.sh`, and `Tools/ci/check-vendored-licenses.sh`
@@ -444,7 +448,10 @@ has since changed, the entry says so and points at the evidence.
     it verified is the one in the tree. The build tools changed after that commit;
     as they are in the tree (only `VENDORS` differs among their inputs), bootstrap
     and `--verify` went green in stage1-buildtools run 46138089251.
-  - `stage1-llvm.yml` itself has no completed run yet.
+  - `stage1-llvm.yml` completed in
+    https://github.com/ayeed-xec/ravynos/actions/runs/46185842859 (darwin-clean) and,
+    with libclang and `llvm-readtapi`, in
+    https://github.com/ayeed-xec/ravynos/actions/runs/46279334994 (GAP-61).
   What its first report listed is done, with these checks:
   - `--verify` rebuilds into a scratch directory and diffs `tools.sha256` against
     the recorded list, for both components (`stage1.sh`, `buildtools.sh`); host-tool
@@ -468,9 +475,16 @@ has since changed, the entry says so and points at the evidence.
     `stage1-llvm.yml` and `stage1-buildtools.yml`, each cached under its own key.
   Split out of GAP-55: GAP-61, GAP-62, GAP-63, GAP-64; the musl and `.cargo/config.toml`
   items are under GAP-08.
-- GAP-61 libclang and `llvm-readtapi` are not in the LLVM component. They are added
-  at the component's next rebuild, before W1; the owner decided not to rebuild LLVM
-  for them alone.
+- GAP-61 **closed**: the LLVM component now installs libclang (with its `clang-c`
+  headers), `llvm-readtapi` and clang's resource headers, and `hash-tools.sh` lists
+  `bin/llvm-readtapi` and `lib/libclang.so`. Run
+  https://github.com/ayeed-xec/ravynos/actions/runs/46279334994 built the entry from a
+  cold cache in the stage0 image (key
+  `384bd5bde8fb3713f478c307b2c5734c4597600926c6a5098b551878caa1da8d`, saved as
+  `stage1-llvm-X64-384bd5bd…`); its verify job (job 141419068179) rebuilt it and printed
+  `stage1 verify OK: 384bd5bd…` over the 16 listed files. The same rebuild links LLVM
+  with lld and archives with llvm-ar rather than the host's GNU ld and ar, and makes lld
+  the stage-1 clang's default linker.
 - GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`. rv
   builds Rust host tools from their manifests (`kind = "host-tool"`, `cargo`), but not
   LLVM or the C build tools, so `stage1.sh` and `buildtools.sh` stand in for those
@@ -486,13 +500,17 @@ has since changed, the entry says so and points at the evidence.
   `awk` as not allowed in build tooling.
 - GAP-64 GitHub runs scheduled workflows only on the default branch, `darwin`, and
   serves a branch only its own caches and the default branch's. Until the stage-1
-  workflows are on `darwin`, the weekly verify does not run and each branch builds
-  LLVM from a cold cache once.
-  `stage1-buildtools.yml` runs inside the pinned gate image; `stage1-llvm.yml` still
-  runs on the bare `ubuntu-latest` runner with its apt cmake, ninja and clang (S02
-  done-when a), so a runner-image update that changes one of them moves the LLVM key
-  and costs a full rebuild. It moves into the image with the next LLVM build (GAP-40
-  step 3).
+  workflows and their inputs are on `darwin`, the weekly verify does not run, each
+  branch builds LLVM from a cold cache once (about 70 minutes, plus 70 for the verify),
+  and the `ci` workflow fails on a branch without the entry until `stage1-llvm.yml` has
+  saved it there.
+  `stage1-llvm.yml` runs inside the stage0 target of the gate image since
+  https://github.com/ayeed-xec/ravynos/actions/runs/46279334994 (S02 done-when a). The
+  owner's choice: make `darwin-clean` the default branch (Settings, General, Default
+  branch), or merge `darwin-clean` into `darwin`, which needs every input of the two
+  workflows there: `.github/workflows/`, `Tools/toolchain/`, `Tools/ci/`, `Tools/rv/`,
+  `Tools/mig/`, `Boot/mkfat/`, `Boot/elf2pe/`, `VENDORS`, `rust-toolchain.toml`,
+  `.cargo/`.
 - GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/scanner/lexxer.c`; it was in
   `Tools/mig/generated/`, a name that called it generated output; GAP-46),
   and `Tools/mig/build.sh` no longer installs anything: it takes byacc and rvpatch
@@ -651,30 +669,30 @@ no code at all.)
   WP0.0. Provenance for migcom is in `VENDORS` (GAP-58), and `Tools/mig/_PROVENANCE`
   stays beside it: `Tools/mig/build.sh` reads its `Tag:` line for `MIG_VERSION`. The
   patches live in `Tools/mig/patches`.
-- GAP-40 Partly closed. GitHub's runner image ships bison, flex and m4, so CI needs its
-  own container (SYSTEM-DESIGN 2.2, 5.6). `Tools/ci/Containerfile` is that container:
-  base `ubuntu:24.04` pinned by digest; apt reads only the 2026-11-27 archive snapshot,
+- GAP-40 **closed**. GitHub's runner image ships bison, flex and m4, so CI needs its own
+  container (SYSTEM-DESIGN 2.2, 5.6). `Tools/ci/Containerfile` is that container: base
+  `ubuntu:24.04` pinned by digest; apt reads only the 2026-11-27 archive snapshot,
   pinned above anything installed, and the image build fails if any installed package
   differs from the snapshot (ca-certificates and openssl are bootstrapped from the live
   archive and then brought back to their snapshot versions); Rust 1.97.0 from a
   checksum-pinned rustup with auto-install off, so a `rust-toolchain.toml` that names
-  another version fails the gate; and the build fails if bison, flex or m4 is present.
-  Every CI gate runs inside it: `Tools/ci/gates.sh` (the stage-1 build tools, lint,
-  host-tool, SPDX, format and commit-subject gates over every commit of the push,
-  `Tests/tools/run.sh`, rv's and xnuhook's tests and clippy, `rv test`, the exit-3
-  checks, `rv vendors check`, `rv build` for both Darwin targets with the Mach-O
-  assertion, `rv audit license`, the negative fixtures and the mig smoke), the four
-  boot smokes, and `stage1-buildtools.yml`. No CI job installs from the runner's apt
-  except `stage1-llvm.yml`.
-  Still open, in order:
-  1. GNU binutils is in the image as a dependency of clang-18 and libc6-dev. Nothing
-     runs it (the host-tool gate), but section 2.2 says the image holds none of the
-     disallowed tools; it goes when the image's clang comes from stage 1 (step 2).
-  2. After the next LLVM build (GAP-61: libclang, `llvm-readtapi`) is cached on the
-     default branch (GAP-64): run `stage1-llvm.yml` in the image (S02 done-when a), put
-     the stage-1 `bin` first on PATH in `gates.sh` and the smokes so rv and the test
-     kernels build with stage-1 clang and `ld64.lld`, and drop clang-18 from the image.
-  3. Link rv statically against musl (GAP-08).
+  another version fails the gate. It has two targets. `gates` has no compiler or linker
+  of its own and no GNU binutils: its build fails if bison, flex, m4, ld, as, ar or
+  another binutils program is present (`command -v ld ld.bfd as` prints nothing and
+  exits 1). `stage0` adds clang, lld and LLVM 18 and cmake, which bring binutils as a
+  dependency of clang-18; it only builds the stage-1 LLVM component, which links with
+  lld and archives with llvm-ar. The `ci` workflow computes the LLVM key in stage0,
+  restores the entry and runs `gates.sh` and the four boot smokes in `gates` with the
+  stage-1 `bin` first on PATH, so rv, the build tools, the loader and the test kernels
+  are built by the stage-1 clang 21.1.6 and lld
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46286812390: the gates job prints
+  `InstalledDir: /src/build/toolchain/384bd5bd…/bin`, all gates and the smokes pass);
+  `stage1-buildtools.yml` builds and verifies the build tools the same way
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46297549077). No CI job installs
+  from the runner's apt. ADR-35 records why `stage0` keeps binutils. Its cmake still
+  runs its compiler checks with clang-18's default linker, GNU ld, before
+  `LLVM_USE_LINKER` applies; passing `-fuse-ld=lld` to those as well moves the LLVM key
+  and goes into the next LLVM build.
 - GAP-45 Files with no license header beyond GAP-42: the keyboard files of
   `ApplePS2Controller` (PureDarwin), all 95 files of FreeBSDPort. Without a stated
   license they are not used; they are rewritten (ADR-27).
@@ -903,7 +921,7 @@ that backs it:
 | W0: `rv` builds the tree with no duplicate names | closed (BUG-27; E-DUP-NAME fixture in `Tests/rv/negative/run.sh`) |
 | W0: `rv` produces Mach-O for x86_64 and arm64 | closed (GAP-01; `Tools/ci/check-macho.sh` on both arches, https://github.com/ayeed-xec/ravynos/actions/runs/46139710547) |
 | W0: `libhello.dylib` is `MH_DYLIB` on both arches (S01 done-when 3) | closed (asserted in CI by `check-macho.sh`, https://github.com/ayeed-xec/ravynos/actions/runs/46139710547; the assertion runs in CI, not yet inside rv, GAP-65) |
-| W0: stage-1 toolchain builds and `--verify` reproduces it | closed for what exists (GAP-55: `rv bootstrap` and `--verify` green in CI, https://github.com/ayeed-xec/ravynos/actions/runs/46135178066); open: libclang and `llvm-readtapi` come with the next LLVM rebuild (GAP-61), and S02 done-when (a) asks for the run inside the gate image (GAP-40 step 2) |
+| W0: stage-1 toolchain builds and `--verify` reproduces it | closed: both components build and `--verify` reproduces them inside the gate image, LLVM with libclang and `llvm-readtapi` (GAP-61, https://github.com/ayeed-xec/ravynos/actions/runs/46279334994), and CI builds with the cached stage 1 (GAP-40, https://github.com/ayeed-xec/ravynos/actions/runs/46286812390); the weekly verify waits for GAP-64 |
 | W0: every merged component scores at least 8/10 in review | open (independent scores at the top of this file: rv 4, stage-1 5, loader 3, mig 6, xnuhook 7, CI 4) |
 | W0: negative tests fail as designed in CI | open (GAP-65: `Tests/rv/negative/run.sh` runs twelve cases in CI — `dup-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`; the `elf-output` and `hook-nondeterministic` lists still need checks `rv` does not have) |
 | W0: audit and host-tool gate cover the tree | open (GAP-09 fingerprinting is in, and the crate gate and GAP-10 are closed, but six of the S01 negative lists in GAP-65 have no check yet and the review scores at the top of this file are unchanged) |
@@ -911,7 +929,7 @@ that backs it:
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; xnu and migcom in `VENDORS`, mig `_PROVENANCE` paths repaired) |
 | W0: SPDX on every file we own | closed (GAP-45, GAP-57; 15 remaining files fixed, `Tools/ci/check-spdx.sh` in CI) |
-| W0: every section 5.6 gate runs in CI | open (GAP-40: every gate that exists runs inside the pinned image, but nothing builds with stage 1 yet; GAP-65: six of the S01 negative lists have no check) |
+| W0: every section 5.6 gate runs in CI | open (GAP-40 closed: every gate that exists runs inside the pinned image and builds with the cached stage 1; GAP-65: six of the S01 negative lists have no check) |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02–BUG-06, BUG-24, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
