@@ -127,3 +127,28 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hook answers only a contract-v1 request for xnu.
+    #[test]
+    fn another_version_or_component_is_refused() {
+        let request = |version, component: &str| Request {
+            version,
+            component: component.to_string(),
+            target: String::from("x86_64-ravynos"),
+            config: String::from("RELEASE"),
+            board: String::from("none"),
+            src: PathBuf::from("/r/Kernel/xnu"),
+            out: PathBuf::from("/r/build/x86_64-ravynos/xnu"),
+            tools: BTreeMap::new(),
+        };
+        let path = Path::new("/r/build/x86_64-ravynos/xnu/request.json");
+        let err = plan(&request(2, "xnu"), path).unwrap_err();
+        assert!(err.starts_with("E-HOOK-VERSION"), "{err}");
+        let err = plan(&request(CONTRACT, "libhello"), path).unwrap_err();
+        assert!(err.starts_with("E-HOOK-COMPONENT"), "{err}");
+    }
+}

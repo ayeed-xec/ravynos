@@ -180,6 +180,38 @@ mod tests {
         assert!(err.starts_with("E-HOOK-REQUEST"), "{err}");
     }
 
+    /// rv builds from the entry this one names, so a VENDORS the hook cannot
+    /// read, or one without that entry, stops the plan. A fetched tree is
+    /// never a component's source, as in rv.
+    #[test]
+    fn vendors_without_the_entry_is_refused() {
+        let dir = std::env::temp_dir().join(format!("xnuhook-vendors-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("VENDORS");
+        for (case, text) in [
+            ("unreadable", None),
+            ("not TOML", Some("[[vendor]\n")),
+            (
+                "other path",
+                Some("[[vendor]]\npath = \"Kernel/xnu-old\"\n"),
+            ),
+            (
+                "fetched",
+                Some("[[vendor]]\npath = \"Kernel\"\nfetch = true\n"),
+            ),
+        ] {
+            match text {
+                Some(text) => std::fs::write(&file, text).unwrap(),
+                None => {
+                    let _ = std::fs::remove_file(&file);
+                }
+            }
+            let err = entry(&file, "Kernel/xnu").err().unwrap();
+            assert!(err.starts_with("E-HOOK-VENDORS"), "{case}: {err}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// A prune path outside the vendored tree names some other file, which
     /// would turn the pruned check into a false E-PRUNED or a false pass.
     #[test]
