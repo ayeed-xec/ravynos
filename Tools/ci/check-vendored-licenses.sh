@@ -49,94 +49,19 @@ die() {
 	exit 1
 }
 
-# ADR-24 with the list SYSTEM-DESIGN.md 2.1 spells out, plus APSL-1.x, which
-# ADR-22 accepts alongside APSL-2.0 for Apple's own releases. This is the same
-# set check-crate-licenses.sh applies; a vendored tree is held to it too.
-allow='0BSD APSL-1.0 APSL-1.1 APSL-1.2 APSL-2.0 BSD-2-Clause BSD-3-Clause BSD-4-Clause MIT Apache-2.0 Zlib ISC CC0-1.0 Unlicense LicenseRef-PublicDomain BSL-1.0 FTL libpng-2.0 X11 bzip2-1.0.6 IJG libtiff ZSH curl Less SCOWL OpenSSL Unicode-3.0'
-
-allowed() {
-	case " $allow " in
-	*" $1 "*) return 0 ;;
-	esac
-	return 1
-}
-
-# SPDX expression evaluation, as in check-crate-licenses.sh: OR passes on any
-# branch, AND needs every branch, WITH is judged by its base licence, and
-# parentheses bind. The cursor and tokens are global because the grammar levels
-# recurse; `tval` carries the answer and `bad` names the first rejected token.
-toks=()
-ti=0
-tval=0
-bad=''
-
-eval_atom() {
-	local tok=${toks[ti]:-}
-	if [ "$tok" = '(' ]; then
-		ti=$((ti + 1))
-		eval_or
-		[ "${toks[ti]:-}" = ')' ] && ti=$((ti + 1))
-		return 0
-	fi
-	ti=$((ti + 1))
-	[ "${toks[ti]:-}" = WITH ] && ti=$((ti + 2))
-	if allowed "$tok"; then
-		tval=1
-	else
-		tval=0
-		[ -n "$bad" ] || bad=$tok
-	fi
-}
-
-eval_and() {
-	local all=1
-	eval_atom
-	[ "$tval" -eq 1 ] || all=0
-	while [ "$ti" -lt "${#toks[@]}" ] && [ "${toks[ti]}" = AND ]; do
-		ti=$((ti + 1))
-		eval_atom
-		[ "$tval" -eq 1 ] || all=0
-	done
-	tval=$all
-}
-
-eval_or() {
-	local any=0
-	eval_and
-	[ "$tval" -eq 0 ] || any=1
-	while [ "$ti" -lt "${#toks[@]}" ] && [ "${toks[ti]}" = OR ]; do
-		ti=$((ti + 1))
-		eval_and
-		[ "$tval" -eq 0 ] || any=1
-	done
-	tval=$any
-}
-
-# verdict <context> <licence expression>
-verdict() {
-	local ctx=$1 expr=$2
-	expr=${expr//\// OR }
-	expr=${expr//\(/ ( }
-	expr=${expr//\)/ ) }
-	builtin read -r -a toks <<<"$expr"
-	[ "${#toks[@]}" -gt 0 ] || return 0
-	ti=0
-	tval=0
-	bad=''
-	eval_or
-	if [ "$tval" -eq 0 ]; then
-		echo "error: $ctx: licence '$2'; '$bad' is not on the ADR-24 list" >&2
-		return 1
-	fi
-	return 0
-}
+# The rule and the lists come from licence-policy.sh and licence-policy.txt,
+# which `rv audit` and check-crate-licenses.sh read as well, so a vendored tree
+# is judged exactly as a crate or a source header is.
+# shellcheck source=Tools/ci/licence-policy.sh
+. "$root/Tools/ci/licence-policy.sh"
+spdx_tag='SPDX-License-Identifier:'
 
 declare -A reported_lic
 check_licence() {
 	local ctx=$1 expr=$2 key=$1$'\t'$2
 	[ -n "${reported_lic[$key]:-}" ] && return 0
 	reported_lic[$key]=1
-	verdict "$ctx" "$expr" || status=1
+	licence_verdict "$ctx: licence" "$expr" || status=1
 }
 
 # A VENDORS path is untrusted input: it must stay inside the repository, name
@@ -358,7 +283,7 @@ for i in "${!tree_names[@]}"; do
 		add_line licence-file "$f" "$sha" "$lic"
 	done
 
-	hdr_list=$(grep -rIl --exclude-dir=.git -- 'SPDX-License-Identifier:' "$path")
+	hdr_list=$(grep -rIil --exclude-dir=.git -- 'SPDX-License-Identifier:' "$path")
 	grep_status=$?
 	[ "$grep_status" -le 1 ] || die "$name: cannot scan $path for SPDX headers"
 	hdrs=()
@@ -376,14 +301,24 @@ for i in "${!tree_names[@]}"; do
 		"$root_real"/*) ;;
 		*) die "$name: $f resolves outside the repository" ;;
 		esac
-		hits=$(grep -o -- 'SPDX-License-Identifier:[[:space:]]*[A-Za-z0-9.+:_() -]*' "$f") ||
+		# The whole rest of the line is the expression, read as spdx_in_line in
+		# license.rs reads it: the tag in any case, then the comment markers
+		# stripped. A narrower reader judged `MIT, GPL-2.0-only` as `MIT`.
+		hits=$(grep -io -- 'SPDX-License-Identifier:.*' "$f") ||
 			die "$name: cannot read an SPDX header from $f"
-		[ -n "$hits" ] || die "$name: no readable SPDX id in $f"
 		declare -A got=()
 		while IFS= read -r hit; do
-			id=${hit#*SPDX-License-Identifier:}
-			id=${id#"${id%%[![:space:]]*}"}
-			id=${id%"${id##*[![:space:]]}"}
+			# Drop whitespace, `*` and `/` from both ends and a closing `-->`,
+			# until neither is left: the loop in spdx_in_line.
+			id=${hit:${#spdx_tag}}
+			while :; do
+				id=${id#"${id%%[!*/[:space:]]*}"}
+				id=${id%"${id##*[!*/[:space:]]}"}
+				case $id in
+				*'-->') id=${id%'-->'} ;;
+				*) break ;;
+				esac
+			done
 			[ -n "$id" ] || die "$name: empty SPDX id in $f"
 			got[$id]=1
 		done <<<"$hits"

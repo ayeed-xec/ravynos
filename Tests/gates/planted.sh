@@ -30,11 +30,13 @@ note() {
 	echo "notice: $1"
 }
 
-# fresh <name> <gate>: a git tree holding a copy of one gate.
+# fresh <name> <gate>: a git tree holding a copy of one gate and of the licence
+# policy it sources.
 fresh() {
 	local d=$work/$1
 	mkdir -p "$d/Tools/ci" "$d/Tools/mig/generated" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
+	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" "$d/Tools/ci/"
 	# The host-tool gate also fails when the generated lexer is gone, which
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/generated/lexxer.c"
@@ -171,7 +173,6 @@ test_crate_licence_gate() {
 			    Updating crates.io index
 			proc-macro2 v1.0.101 (*)|MIT OR Apache-2.0
 			quote v1.0.40|MIT OR Apache-2.0
-			dual v1.0.0|MIT OR GPL-3.0-only
 			nested v1.0.0|(MIT OR Apache-2.0) AND BSD-3-Clause
 			exc v1.0.0|Apache-2.0 WITH LLVM-exception
 		EOF
@@ -184,13 +185,16 @@ test_crate_licence_gate() {
 		cat "$work/out" >&2
 	fi
 
-	printf 'serde v1.0.229|MIT AND GPL-3.0-only\n' >"$work/crates.txt"
+	# GAP-56: a copyleft term refuses the crate whatever the operator, so a
+	# dual licence with a GPL branch fails like a GPL-only one. This line used
+	# to sit in the passing listing above.
+	printf 'serde v1.0.229|MIT OR GPL-2.0\n' >"$work/crates.txt"
 	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
-		bad "crate licence gate: an AND with GPL was accepted"
+		bad "crate licence gate: an OR with GPL was accepted"
 	elif ! grep -qF 'serde v1.0.229' "$work/out"; then
 		bad "crate licence gate: failed but never named the crate"
 	else
-		ok "crate licence gate catches GPL inside an AND"
+		ok "crate licence gate catches GPL inside an OR"
 	fi
 
 	printf 'gpl v1.0.0|GPL-2.0-only\n' >"$work/crates.txt"
@@ -198,6 +202,68 @@ test_crate_licence_gate() {
 		bad "crate licence gate: a GPL crate was accepted"
 	else
 		ok "crate licence gate catches a GPL crate"
+	fi
+
+	# A trailing operator leaves a branch that names no licence; it must not be
+	# read as an empty id matching the allow list.
+	printf 'dangle v1.0.0|MIT AND\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+		bad "crate licence gate: a dangling AND was accepted"
+	else
+		ok "crate licence gate rejects a dangling operator"
+	fi
+
+	# The same cases as license.rs's unit test, so the two readers agree: an
+	# expression must parse to its last token, a legacy copyleft spelling is
+	# still copyleft, WITH takes only a listed exception, and case folds in
+	# ASCII only (LC_ALL is set here to prove the gate does not inherit it).
+	for expr in 'MIT SSPL-1.0' 'MIT or SSPL-1.0' 'MIT OR' '(MIT' 'MIT WITH' \
+		'MIT OR GPLv2' 'MIT OR LicenseRef-GPL-2.0' 'MIT OR GNU-GPL-2.0' 'MIT OR GPL_2.0' \
+		'MIT WITH SSPL-1.0' 'MİT'; do
+		printf 'tail v1.0.0|%s\n' "$expr" >"$work/crates.txt"
+		if LC_ALL=C.UTF-8 CRATE_LICENSES_FILE="$work/crates.txt" \
+			"$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+			bad "crate licence gate: accepted '$expr'"
+		else
+			ok "crate licence gate refuses '$expr'"
+		fi
+	done
+
+	# A family followed or preceded by letters is another id, so these pass on
+	# their MIT branch, as they do in license.rs.
+	printf 'other v1.0.0|%s\n' 'MIT OR GPLish' 'GPLvanity OR MIT' 'MIT OR xGPL-2.0' \
+		'MIT OR GPLGPL-2.0' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
+		ok "crate licence gate judges GPLish, GPLvanity, xGPL and GPLGPL as other ids"
+	else
+		bad "crate licence gate: took an id with letters around a family for the family"
+		cat "$work/out" >&2
+	fi
+
+	# The policy file has one reading: a line rv would skip must not count here.
+	cp "$d/Tools/ci/licence-policy.txt" "$work/policy.txt"
+	printf '  allow SSPL-1.0\n' >>"$d/Tools/ci/licence-policy.txt"
+	printf 'tail v1.0.0|SSPL-1.0\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
+		bad "crate licence gate: read an indented policy line"
+	else
+		ok "crate licence gate refuses a policy line rv cannot read"
+	fi
+	cp "$work/policy.txt" "$d/Tools/ci/licence-policy.txt"
+
+	# A CRLF listing leaves `\r` on the licence, which separates tokens on both
+	# sides; and called directly, the rule judges every line of an expression.
+	printf 'crlf v1.0.0|MIT\r\n' >"$work/crates.txt"
+	if CRATE_LICENSES_FILE="$work/crates.txt" "$d/Tools/ci/check-crate-licenses.sh" >"$work/out" 2>&1; then
+		ok "crate licence gate reads a CRLF listing"
+	else
+		bad "crate licence gate: refused 'MIT' with a carriage return"
+		cat "$work/out" >&2
+	fi
+	if (root=$d && . "$d/Tools/ci/licence-policy.sh" && licence_verdict x $'MIT\nGPL-2.0') 2>/dev/null; then
+		bad "licence rule: judged only the first line of 'MIT<newline>GPL-2.0'"
+	else
+		ok "licence rule judges every line of an expression"
 	fi
 
 	# No licence field on a registry crate is the hole ADR-24 closed: it used
@@ -319,6 +385,21 @@ test_vendored_licence_gate() {
 	rm -f "$d/Vendored/thing/src/bad.c"
 	commit_all "$d"
 
+	# The header is read to the end of the line and the tag in any case, as rv
+	# reads it; a narrower reader recorded these as MIT or never saw the file.
+	local hdr
+	for hdr in 'SPDX-License-Identifier: MIT, GPL-2.0-only' \
+		'SPDX-License-Identifier: MIT/GPL-2.0' \
+		'spdx-license-identifier: GPL-2.0-only'; do
+		printf '/* %s */\nint c(void) { return 2; }\n' "$hdr" >"$d/Vendored/thing/src/odd.c"
+		commit_all "$d"
+		# A new file fails the fingerprint whatever it says, so the copyleft
+		# verdict is what has to show.
+		expect_caught "$gate" "vendored licence gate reads '$hdr'" "is prohibited"
+		rm -f "$d/Vendored/thing/src/odd.c"
+		commit_all "$d"
+	done
+
 	# A rewritten licence text keeps its id but changes what was agreed to.
 	printf 'Apple licence text, silently relicensed\n' >"$d/Vendored/thing/APPLE_LICENSE"
 	commit_all "$d"
@@ -333,6 +414,18 @@ test_vendored_licence_gate() {
 		>"$d/Vendored/thing/gen/lexer.c"
 	commit_all "$d"
 	vlic_clean "vendored licence gate ignores a pruned path"
+
+	# Comment markers are dropped from both ends until none is left, so an HTML
+	# header and a doubled closer read as the licence they name.
+	printf '<!-- SPDX-License-Identifier: BSD-2-Clause -->-->\n' >"$d/Vendored/thing/src/b.html"
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */*/\nint e(void);\n' >"$d/Vendored/thing/src/e.c"
+	commit_all "$d"
+	if "$gate" --write >"$work/out" 2>&1; then
+		ok "vendored licence gate reads headers behind comment closers"
+	else
+		bad "vendored licence gate: refused a BSD-2-Clause header behind closers"
+		cat "$work/out" >&2
+	fi
 }
 
 test_host_tool_gate

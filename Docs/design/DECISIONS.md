@@ -320,3 +320,40 @@ tree for compiler and linker, fetched by pin, never committed (ADR-10).
 `Tools/ci/check-commit-subjects.sh` checks every commit after `5112c72bc`: a subject of
 72 characters or fewer with a lowercase scope. Commits up to `5112c72bc` predate the
 check and are not checked. GAP-59 is closed on that basis.
+
+### ADR-33 — A copyleft term refuses the whole licence expression
+
+`license = "MIT OR GPL-2.0"` is refused exactly like `license = "GPL-2.0"`. Where
+SYSTEM-DESIGN.md 2.1 refuses GPL, LGPL, AGPL, MPL and CC BY-SA, the refusal is a property
+of the expression, not of one branch of it: a prohibited family id anywhere in the
+expression refuses it, before OR, AND or WITH is evaluated. Past that, OR passes on one
+accepted branch and the tree takes the code under that branch, so `MIT OR Apache-2.0` and
+`Unlicense OR MIT` pass while `(MIT OR ISC) AND MPL-2.0` fails on MPL. A family is matched
+without regard to case wherever it starts the id or follows a character that is not a
+letter, and is followed by the end, a character that is not a letter, or a `v` not
+followed by a letter: `GPL`, `GPL-2.0-only`, `GPL_2.0`, `GPLv2`, `GPL2`, `LGPLv2.1+`,
+`GNU-GPL-2.0`, `LicenseRef-GPL-2.0` and `DocumentRef-x:LicenseRef-GPL-2.0` are GPL-family,
+while `GPLish`, `GPLvanity` and `xGPL` are judged as the ids they are. WITH takes only an
+exception the policy lists, and an expression that does not parse to its last token is
+refused whole.
+
+Alternatives. (1) OR passes if any branch is acceptable — the reading this replaces. It
+let a dual-licence dependency in under the permissive branch while shipping copyleft code
+on the other, which is the outcome ADR-17 exists to prevent, and it made the four
+checkers disagree: the manifest check refused `Apache-2.0 OR GPL-2.0` while the source
+and crate checks passed it (GAP-56). (2) Refuse only when every branch is prohibited.
+Same defect, one operator narrower. (3) Keep the list in each checker and compare copies.
+Rejected because the copies had already drifted; `Tools/ci/licence-policy.txt` is now the
+single list, and both sides are held to the same expressions: the rv unit test and the
+planted crate replay each cover OR, AND, WITH, a parenthesised expression and one that
+names no licence, and they must agree case for case. (4) Require every branch of an OR to
+be on the accept list. Rejected because it refuses `memchr` (`Unlicense OR MIT`), which
+the tree takes under MIT; a copyleft licence outside the five families is not accepted
+by this either, it is only passed over as the side of an OR the tree does not take.
+
+Consequences: a crate, header, manifest or vendored tree that offers a copyleft branch is
+refused until it is replaced or pruned through VENDORS; `Unlicense` and a bare `BSD` are
+refused because section 2.1 names neither and adding one needs its own ADR. Nothing in
+the tree is affected today: the two manifests are `BSD-2-Clause`, the `rv` and `xnuhook`
+crates resolve only `MIT OR Apache-2.0` (memchr passes through MIT), our sources are
+`BSD-2-Clause` or `APSL-2.0`, and no vendored tree carries a copyleft term.
