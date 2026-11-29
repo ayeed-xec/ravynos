@@ -102,10 +102,13 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
 
 /// `rv vendors import <name> --tag <tag>` (S01): replaces a committed vendored
 /// tree with the upstream tree at `tag`, drops the `prune` paths and writes
-/// the new tag, commit and tree into VENDORS. The result is staged for review
-/// and commit; patches may need refreshing against it. A tree with
-/// uncommitted changes is refused, so nothing unsaved is replaced.
+/// the new tag, commit and tree into VENDORS. The tree and VENDORS are staged
+/// for review and commit; patches may need refreshing against the new tree.
+/// Everything that can refuse the import is checked before the tree changes:
+/// the tag, the VENDORS entry, and uncommitted changes in the tree or in
+/// VENDORS, so nothing unsaved is replaced.
 pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
+    check_tag(tag)?;
     let vendors_path = tree_root.join("VENDORS");
     let text = std::fs::read_to_string(&vendors_path)
         .map_err(|e| format!("error: cannot read VENDORS: {e}"))?;
@@ -129,12 +132,23 @@ pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
             ))
         }
     };
-    let dirty = git(tree_root, &["status", "--porcelain", "--", &dest])?;
-    if !dirty.is_empty() {
-        return Err(format!(
-            "error: E-VENDOR: {dest} has uncommitted changes; commit or move them first
-{dirty}"
-        ));
+    let pin = |tag: &str, commit: &str, tree: &str| {
+        set_pin(
+            &text,
+            name,
+            &[("tag", tag), ("commit", commit), ("tree", tree)],
+        )
+    };
+    pin(tag, "", "")?;
+    // VENDORS is staged with the tree, so an unrelated edit to it would be
+    // staged too.
+    for path in [dest.as_str(), "VENDORS"] {
+        let dirty = git(tree_root, &["status", "--porcelain", "--", path])?;
+        if !dirty.is_empty() {
+            return Err(format!(
+                "error: E-VENDOR: {path} has uncommitted changes; commit or move them first\n{dirty}"
+            ));
+        }
     }
     git(
         tree_root,
@@ -151,7 +165,7 @@ pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
     let commit = git(tree_root, &["rev-parse", "FETCH_HEAD^{commit}"])?;
     let source = match source_sub {
         Some(sub) => format!("{commit}:{sub}"),
-        None => commit.clone(),
+        None => format!("{commit}^{{tree}}"),
     };
     if git(tree_root, &["cat-file", "-t", &source])? != "tree" {
         return Err(format!(
@@ -180,17 +194,40 @@ pub fn import(tree_root: &Path, name: &str, tag: &str) -> Result<(), String> {
         )?;
     }
     let tree = git(tree_root, &["write-tree", &format!("--prefix={dest}/")])?;
-    let updated = set_pin(
-        &text,
-        name,
-        &[("tag", tag), ("commit", &commit), ("tree", &tree)],
-    )?;
-    std::fs::write(&vendors_path, updated).map_err(|e| format!("error: write VENDORS: {e}"))?;
+    std::fs::write(&vendors_path, pin(tag, &commit, &tree)?)
+        .map_err(|e| format!("error: write VENDORS: {e}"))?;
+    git(tree_root, &["add", "--", "VENDORS"])?;
+    let next = if v.patches.is_empty() {
+        String::from("review and commit")
+    } else {
+        format!(
+            "check that the series in {} still applies, then commit",
+            v.patches
+        )
+    };
     println!(
-        "vendors: {name} is now {tag} (commit {commit}, tree {tree}); {dest} is staged.          Check that {} still applies, then commit.",
-        if v.patches.is_empty() { "nothing" } else { &v.patches }
+        "vendors: {name} is now {tag} (commit {commit}, tree {tree}); {dest} and VENDORS are staged; {next}."
     );
     Ok(())
+}
+
+/// `--tag` ends up inside a fetch refspec, where `v2:refs/heads/x` would
+/// write a branch; only a name git accepts as a tag gets that far.
+fn check_tag(tag: &str) -> Result<(), String> {
+    let valid = !tag.is_empty()
+        && !tag.starts_with('-')
+        && !tag.contains(':')
+        && Command::new("git")
+            .args(["check-ref-format", &format!("refs/tags/{tag}")])
+            .status()
+            .is_ok_and(|s| s.success());
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "error: E-VENDOR: '{tag}' is not a tag name (git check-ref-format)"
+        ))
+    }
 }
 
 /// VENDORS with the named entry's keys set to new values, everything else
@@ -336,6 +373,7 @@ fn git_tree(tree_root: &Path, spec: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     const MINIMAL: &str = r#"
 [[vendor]]
@@ -454,42 +492,55 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    /// Import replaces the tree with the tag's, keeps a pruned file out and
-    /// leaves a VENDORS entry that `rv vendors check` accepts once committed.
-    #[test]
-    fn import_replaces_the_tree_and_repins_it() {
-        let root = std::env::temp_dir().join(format!("rv-vendors-import-{}", std::process::id()));
+    /// An upstream with tags v1 and v2 and a work tree whose VENDORS pins
+    /// v1 of it at `V/up`, committed. With `sub`, the entry vendors only that
+    /// upstream directory. Returns the work tree and v2's commit.
+    fn pinned(label: &str, sub: Option<&str>) -> (PathBuf, String) {
+        let root = std::env::temp_dir().join(format!("rv-vendors-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let up = root.join("up");
         let work = root.join("work");
-        std::fs::create_dir_all(up.join("lib")).unwrap();
+        let lib = sub.map_or(up.clone(), |s| up.join(s));
+        std::fs::create_dir_all(&lib).unwrap();
         std::fs::create_dir_all(&work).unwrap();
         run(&up, &["init", "-q"]);
-        std::fs::write(up.join("lib/a.c"), "one\n").unwrap();
-        std::fs::write(up.join("lib/gen.c"), "bison output\n").unwrap();
+        std::fs::write(lib.join("a.c"), "one\n").unwrap();
+        std::fs::write(lib.join("gen.c"), "bison output\n").unwrap();
         run(&up, &["add", "."]);
         run(&up, &["commit", "-q", "-m", "one"]);
         run(&up, &["tag", "v1"]);
-        std::fs::write(up.join("lib/a.c"), "two\n").unwrap();
+        std::fs::write(lib.join("a.c"), "two\n").unwrap();
         run(&up, &["commit", "-q", "-am", "two"]);
         run(&up, &["tag", "v2"]);
         let v2 = run(&up, &["rev-parse", "v2^{commit}"]);
 
+        let prefix = sub.map_or(String::from("V/up"), |s| format!("V/up/{s}"));
         run(&work, &["init", "-q"]);
-        std::fs::create_dir_all(work.join("V/up/lib")).unwrap();
-        std::fs::write(work.join("V/up/lib/a.c"), "one\n").unwrap();
+        std::fs::create_dir_all(work.join(&prefix)).unwrap();
+        std::fs::write(work.join(&prefix).join("a.c"), "one\n").unwrap();
         run(&work, &["add", "."]);
-        let tree = run(&work, &["write-tree", "--prefix=V/up/lib/"]);
+        let tree = run(&work, &["write-tree", &format!("--prefix={prefix}/")]);
+        let (subdirs, prune) = match sub {
+            Some(s) => (format!("subdirs  = [\"{s}\"]\n"), format!("{s}/gen.c")),
+            None => (String::new(), String::from("gen.c")),
+        };
         let vendors = format!(
             "# pins\n[[vendor]]\nname     = \"up\"\npath     = \"V/up\"\nupstream = \"file://{}\"\n\
-             tag      = \"v1\"\ncommit   = \"{}\"\ntree     = \"{tree}\"\nsubdirs  = [\"lib\"]\nprune    = [\"lib/gen.c\"]\n",
+             tag      = \"v1\"\ncommit   = \"{}\"\ntree     = \"{tree}\"\n{subdirs}prune    = [\"{prune}\"]\n",
             up.display(),
             "0".repeat(40)
         );
         std::fs::write(work.join("VENDORS"), vendors).unwrap();
         run(&work, &["add", "."]);
         run(&work, &["commit", "-q", "-m", "pin"]);
+        (work, v2)
+    }
 
+    /// Import replaces the tree with the tag's, keeps a pruned file out and
+    /// stages a VENDORS entry that `rv vendors check` accepts once committed.
+    #[test]
+    fn import_replaces_the_tree_and_repins_it() {
+        let (work, v2) = pinned("import", Some("lib"));
         std::fs::write(work.join("V/up/lib/a.c"), "local edit\n").unwrap();
         let err = import(&work, "up", "v2").unwrap_err();
         assert!(err.contains("uncommitted changes"), "{err}");
@@ -505,9 +556,64 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         assert!(text.starts_with("# pins\n"), "{text}");
         assert!(text.contains("tag      = \"v2\"\n"), "{text}");
         assert!(text.contains(&format!("commit   = \"{v2}\"\n")), "{text}");
-        run(&work, &["add", "VENDORS"]);
+        assert_eq!(
+            run(&work, &["status", "--porcelain"]),
+            "M  V/up/lib/a.c\nM  VENDORS"
+        );
         run(&work, &["commit", "-q", "-m", "import"]);
         check(&work).expect("the new pin matches the committed tree");
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// An entry without `subdirs` vendors the tag's whole tree.
+    #[test]
+    fn import_of_a_whole_upstream_tree() {
+        let (work, _) = pinned("whole", None);
+        import(&work, "up", "v2").expect("imports");
+        assert_eq!(
+            std::fs::read_to_string(work.join("V/up/a.c")).unwrap(),
+            "two\n"
+        );
+        assert!(!work.join("V/up/gen.c").exists());
+        run(&work, &["commit", "-q", "-m", "import"]);
+        check(&work).expect("the new pin matches the committed tree");
+        let _ = std::fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// Nothing in the work tree changes when the tag is not a tag name or
+    /// VENDORS cannot take the new pin; `--tag` reaches git inside a refspec,
+    /// where `v2:refs/heads/x` would create a branch.
+    #[test]
+    fn import_refuses_before_it_touches_the_tree() {
+        let (work, _) = pinned("refuse", Some("lib"));
+        for tag in ["v2:refs/heads/hijack", "-v2", "v2..v1", ""] {
+            let err = import(&work, "up", tag).unwrap_err();
+            assert!(
+                err.contains("E-VENDOR") && err.contains("tag"),
+                "{tag}: {err}"
+            );
+        }
+        assert_eq!(run(&work, &["branch", "--list", "hijack"]), "");
+
+        let text = std::fs::read_to_string(work.join("VENDORS")).unwrap();
+        let untreed: String = text
+            .lines()
+            .filter(|l| !l.starts_with("tree"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::write(work.join("VENDORS"), untreed).unwrap();
+        run(&work, &["commit", "-q", "-am", "no tree"]);
+        let err = import(&work, "up", "v2").unwrap_err();
+        assert!(err.contains("lacks"), "{err}");
+        assert_eq!(run(&work, &["status", "--porcelain"]), "");
+        assert_eq!(
+            std::fs::read_to_string(work.join("V/up/lib/a.c")).unwrap(),
+            "one\n"
+        );
+
+        std::fs::write(work.join("VENDORS"), format!("{text}# edited\n")).unwrap();
+        let err = import(&work, "up", "v2").unwrap_err();
+        assert!(err.contains("VENDORS has uncommitted changes"), "{err}");
+        let _ = std::fs::remove_dir_all(work.parent().unwrap());
     }
 }
