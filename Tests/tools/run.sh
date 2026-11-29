@@ -335,6 +335,16 @@ test_buildtools_key() {
 		bt=$(bash "$t/Tools/toolchain/buildtools/key.sh")
 		if [ "$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$t/Tools/toolchain")" = "$llvm" ]; then ok; else bad "a change to $input moved the llvm key"; fi
 	done
+	# Every stage-1 LLVM build says "clang version 21.1.6"; a rebuilt clang with
+	# that same version line must still move the key.
+	local cc="$WORK/bt-cc"
+	mkdir -p "$cc/a" "$cc/b"
+	for v in a b; do
+		printf '#!/bin/sh\n# build %s\necho "clang version 21.1.6"\n' "$v" >"$cc/$v/clang"
+		chmod +x "$cc/$v/clang"
+	done
+	if [ "$(PATH="$cc/a:$PATH" bash "$t/Tools/toolchain/buildtools/key.sh")" != "$(PATH="$cc/b:$PATH" bash "$t/Tools/toolchain/buildtools/key.sh")" ]; then ok; else bad "buildtools key ignores which clang binary builds them"; fi
+
 	# Only the byacc and unifdef pins are keyed, not the rest of VENDORS.
 	printf '\n# unrelated\n' >>"$t/VENDORS"
 	if [ "$(bash "$t/Tools/toolchain/buildtools/key.sh")" = "$bt" ]; then ok; else bad "an unrelated VENDORS edit moved the buildtools key"; fi
