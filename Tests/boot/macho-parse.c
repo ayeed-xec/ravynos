@@ -138,8 +138,11 @@ int main(void)
     build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x2000, 0);
     check(parse(&image) < 0, "a segment larger on disk than in memory is refused");
 
-    // One segment past the fixed table must be refused, not written past it.
-    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS + 1, KERNEL_BASE, 0x1000, 0, 0);
+    // A full segment table is accepted; one segment past it must be refused,
+    // not written past the table.
+    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS, KERNEL_BASE, 0x1000, 0x1000, 0);
+    check(parse(&image) == 0 && image.segment_count == RV_MAX_SEGMENTS, "32 segments are accepted");
+    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS + 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     check(parse(&image) < 0, "a 33rd segment is refused");
 
     // A truncated command area: sizeofcmds would run past the buffer.
@@ -161,7 +164,7 @@ int main(void)
     check(parse(&image) < 0, "a segment below the x86_64 kernel base is refused");
 
     // kaddr, ksize and the 32-bit entry cannot reach past 4 GB.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0xfffff000ull, 0x2000, 0x1000, 0);
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0xfffff800ull, 0x1000, 0x1000, 0);
     check(parse(&image) < 0, "a segment that ends above 4 GB physical is refused");
 
     // Only x86_THREAD_STATE64 carries rip at register 16; any other count
