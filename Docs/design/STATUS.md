@@ -203,23 +203,29 @@ What exists, and whether it is a real implementation:
   silently generated host-arch stubs (independent area review, `aba318d45b`).
 - **BUG-33** Fixed on `wp/mig-w0`, open until that branch passes review: `mig -MD`
   writes `<output>.d` beside each output it wrote, without sed.
-  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so clang
-  writes the rule beside mig's temporary copy, joins clang's wrapped lines before it
-  replaces the temporary target and source, escapes names as clang does, stops with an
-  error when a rule cannot be written, does the same rewrite for the
-  `MIG_TRACE_HEADERS` record, and no longer reuses the name of the `-target` array as a
-  loop variable. `Tools/mig/tests/depfile.sh`, with a `sed` that fails first on PATH,
-  covers two `.defs` files in one run, a 37-character basename, outputs in two
-  directories (one with a blank), every output on `/dev/null`, and a rule that cannot be
-  written. Each of the last four fails on `b6e6333626`, whose patch rewrote the rule
-  line by line and named it after all outputs joined by blanks: the long name leaves
-  `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as the first
-  prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and mig exits
-  0 although `blocked.c.d` is a directory. Original report: mig.sh ran host sed, which
-  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was never
-  where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file in the
-  caller's directory and wrote no rule for the stubs; review of `b6e6333626` found the
-  wrapping, naming and `/dev/null` defects. CI at `013a831447`:
+  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so
+  clang writes the rule beside mig's temporary copy, joins clang's wrapped lines before
+  it replaces the temporary target and source, spells names as clang does (a backslash
+  becomes /), skips an output this run did not write (a stale file under a guessed
+  default name), warns when it writes no rule, stops with an error when a rule cannot be
+  written, does the same rewrite for the `MIG_TRACE_HEADERS` record, and no longer
+  reuses the name of the `-target` array as a loop variable.
+  `Tools/mig/tests/depfile.sh`, with a `sed` that fails first on PATH, covers two
+  `.defs` files in one run, a 39-character basename, outputs in two directories (one
+  with a blank), `$`, `#` and a blank in the `.defs` and output paths with a backslash
+  in `TMPDIR`, every output on `/dev/null`, a stale file under the default header name,
+  and a rule that cannot be written. On `29e2f7038c` the backslash case fails with
+  `error: unexpected dependency rule from clang` and the stale header gets a rule. Long
+  name, two directories, `/dev/null` and the unwritable rule fail on `b6e6333626`, whose
+  patch rewrote the rule line by line and named it after all outputs joined by blanks:
+  the long name leaves `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as
+  the first prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and
+  mig exits 0 although `blocked.c.d` is a directory. Original report: mig.sh ran host
+  sed, which SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite
+  was never where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary
+  file in the caller's directory and wrote no rule for the stubs; review of `b6e6333626`
+  found the wrapping, naming and `/dev/null` defects, and review of `29e2f7038c` the
+  backslash and stale-default ones. CI at `013a831447`:
   https://github.com/ayeed-xec/ravynos/actions/runs/46273758695, gates job, "mig depfile
   test OK".
 
