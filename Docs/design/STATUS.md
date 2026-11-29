@@ -65,6 +65,8 @@ What exists, and whether it is a real implementation:
   (`Containerfile`); coverage gaps in GAP-10 and GAP-40.
 - `Tests/apps/hello`, `Tests/apps/hello-cli` — test programs that make Linux system
   calls; neither is a Darwin program (GAP-07). Moved from `Apps/` by WP0.0.
+- `Tests/probes/`, `Docs/spec/syscall/` — the spec room (WP0.10): a Mac runner, the
+  request queue and seven system-call probes and specs; no probe has run yet.
 - `Legacy/` — removed by WP0.0 (ADR-30, GAP-60); it is read only as the old tree
   (`old:` paths, `git show 5112c72bc:<path>`).
 
@@ -654,6 +656,24 @@ devices and is not reusable; the old `CoreGraphics/Makefile` linked with
 
 **S20, S21, S26–S36** — GAP-29: not started. (GAP-29 is used for every subsystem that has
 no code at all.)
+
+**Spec room (L13, section 2.3)**
+- WP0.10 Open: waiting for the owner's run on a Mac. What exists:
+  `Tests/probes/run.sh` builds each probe with `xcrun clang`, runs it as an ordinary
+  user and writes one results file with the machine's facts (macOS version and build,
+  `uname` without the host name, hardware model, SDK version); `Tests/probes/REQUESTS.md`
+  holds the request format, the owner's run instructions, the merge procedure and
+  requests R1-R7; `Tests/probes/syscall/{trap,exit,reboot,open-close,read-write,files,mmap}`
+  are the probes for the system calls T0 and T1 make; `Docs/spec/syscall/` has one spec
+  per probe, citing XNU `xnu-12377.121.6` and its manual pages, with every run-time claim
+  `pending-probe`. No results file exists and no claim is observed. The probes compile
+  only against the macOS SDK and nothing in CI runs them; CI checks the runner with
+  `bash -n`, shellcheck and the host-tool gate, and runs it against stand-ins for the
+  macOS commands (`test_probe_runner` in `Tests/tools/run.sh`: translation labels, no
+  absolute path in the results file, distinct names per run); the probes pass the
+  format gate.
+  Done (ROADMAP WP0.10) when one probe has run on a Mac and its spec, citing that run,
+  is merged.
 
 **Repository-wide**
 - GAP-60 Closed. The tree is now the section 3.2 layout (ADR-30): `Legacy/`,

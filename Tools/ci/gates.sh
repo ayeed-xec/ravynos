@@ -65,10 +65,10 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/negative/run.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
