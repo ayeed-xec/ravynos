@@ -6,8 +6,9 @@
 # `rv bootstrap --verify llvm` rebuilds them from source in a second job and
 # compares hashes. It runs only when an LLVM input changes, weekly, or by hand,
 # never for a build-tools change (stage1-buildtools.yml), because a rebuild
-# takes hours. Tools/rv/src/bootstrap.rs is an input because it drives the LLVM
-# build, so an edit there also costs a full build and verify.
+# takes hours. Tools/rv/src/bootstrap.rs and the image recipe trigger it because
+# they drive the LLVM build; they are not key inputs, so an edit to them that
+# leaves the key alone finds the cached entry and skips the verify (below).
 #
 # Both jobs build the stage0 target of Tools/ci/Containerfile and run rv inside
 # it (GAP-40): the gate image plus the stage-0 clang, lld and cmake. Those are

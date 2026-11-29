@@ -401,8 +401,13 @@ build fails if `ld`, `as`, `ar` or another binutils program is present); every g
 boot smokes and the build-tools component run there with the cached stage-1 clang and
 lld. `stage0` is `gates` plus `clang-18`, `lld-18`, `llvm-18` and `cmake`, and with them
 binutils; it only computes the LLVM key and builds and verifies the LLVM component
-(`stage1-llvm.yml`). That build passes lld and `llvm-ar` to cmake, and the host-tool
-gate keeps every script from calling a binutils program. The deviation ends when the
+(`stage1-llvm.yml`). That build passes `-fuse-ld=lld` and `llvm-ar` to cmake, and the
+host-tool gate keeps every script from calling a binutils program. GNU `ld` still runs
+in one place: cmake's compiler identification links a few test programs before it
+reads the linker flags (7 links in the configure of the pinned tree), and discards
+them. Nothing GNU `ld` links ships or is hashed. Moving `-fuse-ld=lld` into the
+initial C, C++ and assembler flags, or into a clang configuration file, ends that; it
+changes the LLVM key, so it goes in with the next change to an LLVM input. The deviation ends when the
 LLVM component is built by an earlier stage-1 toolchain or by a stage 0 that does not
 bring binutils.
 
