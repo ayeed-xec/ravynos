@@ -6,8 +6,8 @@
 # decides what build.sh produces, the byacc and unifdef pins, and the host
 # compiler that builds them. The two keys share no repository input, so a
 # change to these tools never moves the LLVM key and an LLVM change never
-# rebuilds these; both include the stage-0 compiler version, so upgrading the
-# host clang moves both.
+# rebuilds these. The key includes the version of the clang that builds them
+# (in CI the stage-1 one), so a new compiler moves it.
 #
 # usage: key.sh
 

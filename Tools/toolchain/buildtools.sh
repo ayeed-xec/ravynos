@@ -6,7 +6,7 @@
 # cached in build/toolchain/buildtools-<key>/ under their own key
 # (buildtools/key.sh). This is a separate component from LLVM (stage1.sh):
 # the two keys share no repository input, so either can change without
-# rebuilding the other (both include the stage-0 compiler version).
+# rebuilding the other (each includes the version of its compiler).
 #
 # usage: buildtools.sh [--verify] [--refetch] [--print-bin]
 #
