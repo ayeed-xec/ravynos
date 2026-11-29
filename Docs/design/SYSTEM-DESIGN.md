@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # ravynOS system design
 
 This is the design of ravynOS: what the system must do, how each subsystem works, how
@@ -107,6 +110,8 @@ application. The SDK says ravynOS only in its name.
   file carries `SPDX-License-Identifier`. Patches to a vendored file carry that file's
   license. Vendored files keep their upstream headers. Every vendored tree has a
   `_PROVENANCE` file: upstream URL, tag or commit, license, local patches.
+  ADR-37 names the files that carry no header (`Tools/ci/spdx-exempt.txt`) and holds
+  each `_PROVENANCE` file to its `VENDORS` entry.
 - **Permissive first** (ADR-24). Wherever a permissively licensed implementation exists
   or can be written, the design uses it, and nothing the system needs — no tier, no wave
   exit, nothing in the default image — depends on GPL or LGPL software.
@@ -641,6 +646,7 @@ tag      = "xnu-12377.121.6"
 commit   = "<40-hex commit of the tag>"
 tree     = "<40-hex git tree id of path>"
 license  = "APSL-2.0"
+provenance = "Kernel/_PROVENANCE"  # the tree's _PROVENANCE file (2.1, ADR-37)
 patches  = "Kernel/patches"
 # fetch   = true                # large trees: downloaded to build/vendor/<name>
 # subdirs = ["src/firehose"]    # partial vendor: only these upstream paths
@@ -648,7 +654,8 @@ patches  = "Kernel/patches"
 ```
 
 - `rv vendors check` compares `git rev-parse HEAD:<path>` with `tree`. Any difference
-  fails CI.
+  fails CI. It also fails when the `provenance` file's upstream URL, tag, commit,
+  licence or patch directory differs from the entry (ADR-37).
 - `fetch = true` trees (the LLVM tree `llvm/llvm-project` and Swift, S02) are
   downloaded to `build/vendor/<name>`, verified by `commit`, and never committed.
 - `subdirs` vendors only the listed upstream paths; `tree` then covers those paths.

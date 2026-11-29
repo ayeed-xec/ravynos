@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Decisions
 
 Each entry records one design decision: what was chosen, what else was considered, and
@@ -444,3 +447,60 @@ would duplicate the scripts that the cache keys and `--verify` are built around.
 `hook` that plans the build: hooks plan compile steps for one target's ninja graph,
 not a cached host toolchain. (3) No manifests until rv builds these itself: the
 components would stay outside the graph and the licence audit.
+
+### ADR-37 — Which files carry an SPDX header, and the provenance record
+
+Section 2.1 says every file carries `SPDX-License-Identifier`, every vendored tree has a
+`_PROVENANCE` file, and a patch to a vendored file carries that file's licence. The SPDX
+gate read only a list of extensions, and `rv audit license` a shorter list of its own, so
+documents, diagrams, assembly, linker scripts, patches and series files went unread; three
+of the five trees in `VENDORS` had no `_PROVENANCE` file.
+
+Every tracked file outside the trees `VENDORS` pins names its licence in its first two
+lines, in a comment its reader ignores: `<!-- -->` in Markdown and SVG (before the root
+element), `#` in shell, TOML, YAML, `.gitignore`, `.clang-format`, series and
+`_PROVENANCE` files, `//` or `/* */` in C, assembly, Objective-C and linker scripts. A
+patch takes the licence of the file it patches (rvpatch reads from the first `---` line
+and the series readers skip `#` lines): the migcom patches to `type.h`, `strdefs.h`, `server.c` and
+`user.c` are `APSL-2.0`, those to `mig.sh` `APSL-1.0`, its own header; a patch that adds
+a file to a vendored tree takes the tree's `VENDORS` licence. The expression is judged
+by the licence policy (ADR-33) like any other header.
+
+These carry no header, and `Tools/ci/spdx-exempt.txt` lists them with the reason:
+
+- the licence texts (`LICENSE`, `Foundation/libhello/LICENSE`): the file is the licence
+  and its first line names it;
+- `Docs/CODE_OF_CONDUCT.md`, the Contributor Covenant 2.1 under `CC-BY-4.0`, which the
+  policy does not list; adding it needs its own ADR;
+- the `Cargo.lock` files: cargo rewrites them whole and drops any line it did not write;
+- `Tools/rv/deployment-version`: one value, read verbatim by `include_str!` and `read -r`;
+  a comment line would need every reader to skip it, for no gain;
+- `Tools/mig/tests/golden/`: mig's output, compared byte for byte;
+- `Tools/toolchain/llvm/_PROVENANCE` until the next change to an LLVM input: it is hashed
+  into the LLVM cache key, and a header alone would rebuild stage 1 (about three hours).
+
+`Tools/ci/check-spdx.sh` and `rv audit license` both take `git ls-files`, skip the
+`VENDORS` paths and the exemption list, read the same two-line window and judge the
+expression with the same policy; an exemption that matches no tracked file, or a line
+either cannot read, fails both. A tree outside git (an `rv --root` fixture) tracks
+nothing; its component sources are still judged by the manifest source check.
+
+Each `VENDORS` entry names its record with `provenance`. The record keeps the
+`* <label>: <value>` lines the existing two files use, and `rv vendors check` fails
+unless its `Upstream URL`, `Tag`, `Commit` and `License` lines, and its `Local patches`
+line when the entry has `patches`, equal the entry; a value ends where a ` (` note
+starts, which is how the LLVM record already reads. `VENDORS` stays the one source of
+the pin: the check also judges each entry's licence by the policy, and `rv vendors
+import` rewrites the record's tag and commit with the pin. The records for xnu, byacc
+and unifdef are `Kernel/_PROVENANCE` (beside the pristine tree) and
+`Tools/toolchain/{byacc,unifdef}/_PROVENANCE` (beside their manifests, as LLVM's is).
+
+Alternatives. (1) Keep an extension allow-list and add the missing kinds: the next new
+kind is unread again, which is how GAP-57 reopened. (2) Put the window, the exemptions
+and the vendored paths in each reader: they had already drifted (rv skipped dot files
+and read the header anywhere in the file; the gate read two lines). (3) A comment line in
+`deployment-version`: five readers to change and test for one line. (4) Accept the
+`VENDORS` entry as the provenance record: section 2.1 asks for the file, and the
+record carries what `VENDORS` does not (what was left out, why, which licence notes
+apply). (5) Derive the record's path from the tree's path: the fetched trees live under
+`build/vendor/`, which is never committed.
