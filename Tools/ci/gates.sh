@@ -72,6 +72,9 @@ Tests/tools/run.sh
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
 
+step "boot loader: ExitBootServices retries without boot services"
+Tests/boot/exit-boot.sh
+
 step "rv: build, tests, lints"
 cargo build --locked --manifest-path Tools/rv/Cargo.toml
 cargo test --locked --manifest-path Tools/rv/Cargo.toml
