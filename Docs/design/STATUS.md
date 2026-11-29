@@ -241,13 +241,16 @@ What exists, and whether it is a real implementation:
 has since changed, the entry says so and points at the evidence.
 - GAP-01 Closed. rv emits Mach-O for `x86_64-ravynos` and `arm64-ravynos` with the
   ADR-03 triple `<arch>-apple-macosx27.2`, `-platform_version macos 27.2 27.2` and
-  chained fixups (`Tools/rv/src/ninja.rs`, unit test
-  `darwin_targets_use_the_adr03_triple_and_os_version`); CI checks every linked
-  output with `Tools/ci/check-macho.sh` (magic, CPU, file type, `LC_BUILD_VERSION`
-  platform macos, minos 27.2). It emitted `--target=<arch>-apple-macos11` and
-  `macos 11.0 11.0` until this change, against ADR-01 and the S01 target table.
-  Evidence: https://github.com/ayeed-xec/ravynos/actions/runs/46139710547, step "Linked outputs pass the S02 Mach-O
-  assertion" in "rv gates" and the same check inside the pinned image.
+  chained fixups, from the S01 flag table (`Tools/rv/src/flags.rs`, unit test
+  `darwin_targets_use_the_adr03_triple_and_os_version`; the version is the one line of
+  `Tools/rv/deployment-version`). `rv build` itself runs the S02 Mach-O assertion after
+  every link (`Tools/rv/src/macho.rs`: magic, CPU, file type, `LC_BUILD_VERSION`
+  platform macos, minos 27.2; `E-FORMAT` otherwise), which replaced the CI-only
+  `Tools/ci` script. It emitted `--target=<arch>-apple-macos11` and
+  `macos 11.0 11.0` until the first change, against ADR-01 and the S01 target table.
+  A universal file is refused by its magic. Evidence: https://github.com/ayeed-xec/ravynos/actions/runs/46278804779, gates job, step "rv build
+  of the whole tree, which runs the S02 Mach-O assertion after every link", on both
+  arches.
 - GAP-02 Closed (see "Gap closure after P4").
 - GAP-03 Closed (see "Gap closure after P4").
 - GAP-04 Closed (see "Gap closure after P4").
@@ -259,7 +262,35 @@ has since changed, the entry says so and points at the evidence.
   with `E-LAYER` after the whole list, and `Tests/rv/negative/run.sh` asserts the
   printed edge and the exit code.
 - GAP-54 Closed (see "Gap closure after P4").
-- GAP-65 Partly closed since the independent area review at `aba318d45b`. A clear
+- GAP-65 Mostly closed (https://github.com/ayeed-xec/ravynos/actions/runs/46278804779, gates job). Closed: `flags.rs` holds the S01 target
+  table, `host` included, and every compile and link command, and the manifest's
+  `[flags.<target>]` reach that target's edges;
+  `sources` are read under `source_root` (a patched copy under
+  `build/<target>/<name>/src/` when it points into a `VENDORS` tree with a series);
+  `.defs` build through mig and `.y` through byacc, while `.iig` and `.swift` stop at
+  `E-NOT-BUILT S10` and `S02`; Rust host tools build with `cargo build --locked
+  --release` for target `host`; the S02 Mach-O assertion runs inside `rv build` after
+  every link (`E-FORMAT`); hooks run under contract v1 with the determinism check
+  (`E-HOOK-DETERMINISM`) and a `restat` generator edge, and `Kernel/manifest.toml`
+  builds what the xnuhook plan holds, then exits `E-NOT-BUILT S05`; `rv build sdk`
+  exits `E-NOT-BUILT S03`; `rv vendors import` works for whole and `subdirs` entries
+  (unit tests against a local upstream); the gate exercises `rv graph <name>`, `rv shell`, `rv sdk` and
+  `rv audit size`; `rv test` runs one test of each kind (`host-build`, `boot-smoke`,
+  `host-tools`). The `elf-output` and `hook-nondeterministic` cases make
+  `Tests/rv/negative/run.sh` 14 cases; both failed on the code before them. Hook plans
+  may write only under `out` (no `..`, no symlink on the way) and install only from
+  `src` or `out`, each hook run must write its own `plan.json`, the request's tool paths are absolute, and a kext
+  build stops at `E-NOT-BUILT S02` until stage 1 has Apple `ld64`. The patched copy is
+  keyed on the `VENDORS` tree id, so an uncommitted edit under `Kernel/xnu` does not
+  reach it. The deployment version is the one line of `Tools/rv/deployment-version`,
+  which rv and `Tools/ci/gates.sh` read; `Tests/boot/smoke-macho.sh`,
+  `Tools/mig/tests/arch.sh` and `Tools/mig/patches/03-mig-sh-linux-port.patch` (line
+  39) still hold their own `27.2`; they switch to the file once it is on darwin-clean. The gate builds the whole tree for both arches and requires
+  exit 3 with exactly one error, `E-NOT-BUILT S05` for xnu, after every other output
+  passed the Mach-O assertion. Still open: staging into `build/<target>/sysroot/` as
+  producers finish (`rv sdk` stages after the build), `rv image` beyond its unit tests (no image exists), and the
+  riscv64-uefi link (ld.lld plus `elf2pe`) in the flag table.
+  History: partly closed since the independent area review at `aba318d45b`. A clear
   violation now stops `rv graph` with its own code: `E-HOST-HEADER` for an include that
   only exists on the build host, `E-UNDECLARED-DEP` for a local header no declared
   dependency exports (`Tools/rv/src/scan.rs`), `E-NO-SPDX` for a source file without a
@@ -268,18 +299,12 @@ has since changed, the entry says so and points at the evidence.
   `Tests/rv/negative/run.sh` is 12 cases and growing with each code: the cases for
   `host-header-leak`, `undeclared-include`, `missing-spdx`, `gpl-header`, `name-traversal`,
   `missing-license`, `layer-violation`, `same-layer-cycle`, `not-built` and `--forbid`
-  failed first, so a check that silently passes cannot look green. Still missing:
-  `E-FORMAT`, the Mach-O assertion inside rv after each link, hook execution
-  (`E-HOOK-DETERMINISM`), `flags.rs` and the per-target `flags` key, `source_root`, the
-  `host` target and cargo host tools, `.defs`, `.y` and `.iig` rules, staging into
-  `build/<target>/sysroot/`, the commands `rv build xnu`, `rv build sdk`,
-  `rv vendors import` and `rv graph <name>`, and the `elf-output` and
-  `hook-nondeterministic` negative lists.
+  failed first, so a check that silently passes cannot look green.
 - S01 done-when 3 (no gap number; it was never filed): `rv build -t x86_64-ravynos libhello` and
   `-t arm64-ravynos` must produce `libhello.dylib` of file type `MH_DYLIB`.
   `Foundation/libhello` is now `kind = "dylib"` with install name
-  `/usr/lib/libhello.dylib`, `hello-cli` links it, and CI asserts `MH_DYLIB` on both
-  arches (https://github.com/ayeed-xec/ravynos/actions/runs/46139710547). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
+  `/usr/lib/libhello.dylib`, `hello-cli` links it, and `rv build` asserts `MH_DYLIB`
+  on both arches itself (GAP-01; https://github.com/ayeed-xec/ravynos/actions/runs/46278804779). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
   the Mach-O target of ADR-03. Also fixed: `rv build` checked `targets` on every
   manifest instead of the selected ones (S01); unit tests in `Tools/rv/src/main.rs`.
 
@@ -291,8 +316,12 @@ has since changed, the entry says so and points at the evidence.
   Darwin program is the T0 program of W1.
 - GAP-08 Partly closed. `rust-toolchain.toml` pins Rust 1.97.0 with rustfmt and clippy,
   and CI calls cargo with `--locked`. Still open: the gates build with the gate image's
-  pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is dynamically linked against glibc
-  (no musl target); `.cargo/config.toml` forces `linker=clang` for every target.
+  pinned clang-18, not yet with stage 1 (GAP-40 step 2); `rv` is still dynamically linked
+  against glibc in the gates: `rust-toolchain.toml` lists `x86_64-unknown-linux-musl`
+  and `aarch64-unknown-linux-musl`, but the gate image installs no musl target, so the
+  musl build of rv waits for the Containerfile to add the target to `rustup-init`. With the target added by hand in a throwaway
+  container of the gate image, a test program built for it with `.cargo/config.toml`'s
+  `linker=clang` links `static-pie` and runs.
 - GAP-09 Closed. The audit walks the whole tree instead of only the manifested
   directories, every tracked `Cargo.lock` goes through
   `Tools/ci/check-crate-licenses.sh`, and `Tools/ci/check-vendored-licenses.sh`
@@ -400,9 +429,10 @@ has since changed, the entry says so and points at the evidence.
 - GAP-61 libclang and `llvm-readtapi` are not in the LLVM component. They are added
   at the component's next rebuild, before W1; the owner decided not to rebuild LLVM
   for them alone.
-- GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`; rv
-  does not build host tools from manifests yet, so `stage1.sh` and `buildtools.sh`
-  stand in for it (S02 Location).
+- GAP-62 The stage-1 components have no `Tools/toolchain/<tool>/manifest.toml`. rv
+  builds Rust host tools from their manifests (`kind = "host-tool"`, `cargo`), but not
+  LLVM or the C build tools, so `stage1.sh` and `buildtools.sh` stand in for those
+  (S02 Location).
 - GAP-63 **closed**: `stage1.sh`, `llvm/key.sh` and `llvm/fetch.sh` read their pins
   and compute their keys in bash alone — no `sed`, `awk`, `find` or `xargs` — and the
   gate's exemption citing this gap is gone, so all three are scanned like any other
@@ -701,8 +731,9 @@ that backs it:
   that it built ELF for an unknown OS, which ADR-03 rejects.
 - GAP-06 **closed**: `rv graph --forbid` lists every fenced internal edge and exits 1
   after the list (`rejected_edges()` in `Tools/rv/src/graph.rs`, pinned by a unit test
-  and a negative case). `rv test` runs every `Tests/**/test.toml` (`script`/`host` kinds;
-  `qemu` skipped until S09; a file without `kind` is a schema fixture), and `rv image`
+  and a negative case). `rv test` runs every `Tests/**/test.toml` of kind `script`,
+  `host` or `qemu` (a qemu test runs a boot script until S09 builds images; a file
+  without `kind` is a schema fixture), and `rv image`
   validates `Tests/images/<name>` or `Images/<name>` before reporting E-NOT-BUILT S09.
   `kernelcache` (S09), `codesign` (S12) and `symbolicate` (S34) report E-NOT-BUILT and
   exit 3, which CI asserts.

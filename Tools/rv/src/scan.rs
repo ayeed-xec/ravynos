@@ -93,6 +93,7 @@ pub fn check(
                             display(tree, &file)
                         ));
                     }
+                    Origin::Host if manifest.is_host() => {}
                     Origin::Host => {
                         return Err(format!(
                             "error: E-HOST-HEADER: {name}: {} includes <{include}>, which is a build-host header (Darwin targets see the sysroot only)",
@@ -195,11 +196,7 @@ fn base_dirs(tree: &Path, manifest: &Manifest) -> Vec<PathBuf> {
 }
 
 fn source_files(tree: &Path, manifest: &Manifest) -> Vec<PathBuf> {
-    let base = if manifest.source_root.is_empty() {
-        tree.join(&manifest.dir)
-    } else {
-        tree.join(&manifest.source_root)
-    };
+    let base = tree.join(manifest.source_dir());
     walk(&base)
         .into_iter()
         .filter(|path| manifest.sources.iter().any(|pattern| glob(pattern, path)))
