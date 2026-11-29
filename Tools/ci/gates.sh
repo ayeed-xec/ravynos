@@ -28,14 +28,10 @@ cd "$ROOT"
 step() { printf '\n== %s\n' "$*"; }
 
 step "stage-1 LLVM ($LLVM)"
+# stage1-llvm-bin.sh checks that every stage-1 tool is there and executable,
+# so with its bin first on PATH each one resolves to stage 1.
 llvm_bin=$(Tools/ci/stage1-llvm-bin.sh "$LLVM")
 PATH="$llvm_bin:$PATH"
-for tool in clang clang++ ld.lld ld64.lld lld-link llvm-ar llvm-nm llvm-objdump llvm-lipo dsymutil; do
-    [ "$(command -v "$tool")" = "$llvm_bin/$tool" ] || {
-        echo "error: $tool resolves to $(command -v "$tool"), not stage 1" >&2
-        exit 1
-    }
-done
 clang --version
 
 step "Rust is the version rust-toolchain.toml names"

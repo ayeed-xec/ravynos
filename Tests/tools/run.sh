@@ -259,6 +259,49 @@ test_hash_tools() {
 	expect_fail "hash-tools rejects a non-directory" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/nope"
 }
 
+test_stage1_llvm_bin() {
+	# The gates take clang and lld from a restored cache entry; an entry that is
+	# incomplete or tampered with must be refused before anything is built.
+	local key=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+	local good="$WORK/llvm-bin/good/$key" d name check="$ROOT/Tools/ci/stage1-llvm-bin.sh"
+	mkdir -p "$good/bin" "$good/lib"
+	while read -r name; do
+		printf 'file %s\n' "$name" >"$good/$name"
+		chmod +x "$good/$name"
+	done < <(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
+	chmod -x "$good/lib/libclang.so"
+	bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$good" >"$good/tools.sha256"
+	printf 'stage1 %s\n' "$key" >"$good/.stage1-ok"
+
+	expect_ok "stage1-llvm-bin accepts a complete entry" bash "$check" "$good"
+	if [ "$(cat "$WORK/out")" = "$good/bin" ]; then ok; else bad "stage1-llvm-bin printed $(cat "$WORK/out")"; fi
+
+	# fresh <case>: a copy of the good entry under the same key.
+	fresh() {
+		d="$WORK/llvm-bin/$1/$key"
+		mkdir -p "${d%/*}"
+		cp -a "$good" "$d"
+	}
+	fresh truncated
+	head -n 3 "$good/tools.sha256" >"$d/tools.sha256"
+	expect_fail "stage1-llvm-bin refuses a truncated tools.sha256" bash "$check" "$d"
+	fresh tampered
+	printf 'other\n' >"$d/bin/ld64.lld"
+	expect_fail "stage1-llvm-bin refuses a changed tool" bash "$check" "$d"
+	fresh noexec
+	chmod -x "$d/bin/clang"
+	expect_fail "stage1-llvm-bin refuses a tool that cannot run" bash "$check" "$d"
+	fresh stamp
+	printf 'stage1 %s\n' "${key%?}0" >"$d/.stage1-ok"
+	expect_fail "stage1-llvm-bin refuses another key's stamp" bash "$check" "$d"
+	expect_fail "stage1-llvm-bin refuses a missing entry" bash "$check" "$WORK/llvm-bin/none/$key"
+
+	# gates.sh checks the entry before any other gate runs.
+	expect_fail "gates.sh needs the LLVM directory and the range" bash "$ROOT/Tools/ci/gates.sh" HEAD
+	expect_fail "gates.sh refuses a missing LLVM entry" bash "$ROOT/Tools/ci/gates.sh" "$WORK/llvm-bin/none/$key" HEAD
+	if grep -q '== Rust' "$WORK/out"; then bad "gates.sh ran other gates before checking the LLVM entry"; else ok; fi
+}
+
 test_doc_paths() {
 	# GAP-32: the legacy design doc named paths that were never in the tree. The
 	# live documents must keep pointing at files that exist.
@@ -537,6 +580,7 @@ test_mkfat
 test_elf2pe
 test_mkkernel
 test_hash_tools
+test_stage1_llvm_bin
 test_doc_paths
 test_stage1_key
 test_buildtools_key
