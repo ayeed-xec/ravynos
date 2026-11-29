@@ -300,6 +300,9 @@ has since changed, the entry says so and points at the evidence.
   and `rv audit manifest` (both through `license.rs`, so they cannot drift), and the two
   are held to the same expressions: OR, AND, WITH, a parenthesised one and an empty one
   each have a case on both sides, which must agree. No gate spells an id of its own.
+  An expression must parse to its last token, or it is refused whole: before
+  `d52f2e7720` both readers stopped early and passed `MIT SSPL-1.0`,
+  `MIT or SSPL-1.0` and `MIT OR` on MIT alone.
   cargo's progress lines
   and `(*)` marks no longer reach the verdict. A
   registry crate with no licence field fails by name instead of being skipped, a path
