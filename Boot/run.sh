@@ -4,8 +4,9 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-IMAGE="$ROOT/build/esp.img"
-LOG="$ROOT/build/serial.log"
+BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+IMAGE="$BUILD/esp.img"
+LOG="$BUILD/serial.log"
 TIMEOUT=90
 OVMF_DIR=/usr/share/OVMF
 MEM=512
@@ -26,6 +27,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--ovmf-dir)
 		OVMF_DIR="$2"
+		shift 2
+		;;
+	--mem)
+		MEM="$2"
 		shift 2
 		;;
 	*)
