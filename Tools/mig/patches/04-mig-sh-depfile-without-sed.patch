@@ -1,0 +1,61 @@
+# why: mig.sh rewrites the -MD rule and the MIG_TRACE_HEADERS record with
+#      sed, which the build may not run (SYSTEM-DESIGN 2.2); do both in bash.
+#      clang -E on Linux writes the -MD rule to ./<input>.d unless -MF names
+#      a file, so the rewrite never found it and a rule naming the temporary
+#      copy was left in the caller's directory; pass -MT and -MF. The rewrite
+#      no longer loops with "target" as its variable, which overwrote the
+#      -target array the next .defs file on the command line is preprocessed
+#      with.
+# fate: permanent
+diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
+--- a/migcom.tproj/mig.sh
++++ b/migcom.tproj/mig.sh
+@@ -181,14 +181,21 @@
+       exit 1
+     fi
+     rm -f "${temp}.c" "${temp}.d"
++    depflags=()
++    if [ "${sawMD}" ]
++    then
++      # clang -E writes the -MD rule to ./<input>.d, for <input>.o; keep it
++      # beside the temporary copy, where the rewrite below reads it.
++      depflags=( -MT "${temp}.o" -MF "${temp}.d" )
++    fi
+     (echo '#line 1 '\"${file}\" ; cat "${file}" ) > "${temp}.c"
+     if [ -n "$MIG_TRACE_HEADERS" ]
+     then
+       env CC_PRINT_HEADERS_FORMAT=json CC_PRINT_HEADERS_FILTERING=only-direct-system CC_PRINT_HEADERS_FILE="$MIG_TRACE_HEADERS" \
+-        "$C" -E "${target[@]}" "${cppflags[@]}" -I "${sourcedir}" "${iSysRootParm[@]}" "${temp}.c" | "$M" "${migflags[@]}"
++        "$C" -E "${target[@]}" "${cppflags[@]}" "${depflags[@]}" -I "${sourcedir}" "${iSysRootParm[@]}" "${temp}.c" | "$M" "${migflags[@]}"
+     else
+       env -u CC_PRINT_HEADERS_FORMAT \
+-        "$C" -E "${target[@]}" "${cppflags[@]}" -I "${sourcedir}" "${iSysRootParm[@]}" "${temp}.c" | "$M" "${migflags[@]}"
++        "$C" -E "${target[@]}" "${cppflags[@]}" "${depflags[@]}" -I "${sourcedir}" "${iSysRootParm[@]}" "${temp}.c" | "$M" "${migflags[@]}"
+     fi
+     if [ $? -ne 0 ]
+     then
+@@ -223,17 +230,17 @@
+ 	if [ "${rdheader}" != /dev/null ]; then
+ 		deps="${deps}${s}${rdheader}"; s=" "
+ 	fi
+-	for target in "${deps}"
+-	do
+-		sed -e 's;^'"${temp}"'.o[ 	]*:;'"${target}"':;' \
+-		    -e 's;: '"${temp}"'.c;: '"$file"';' \
+-		< "${temp}.d" > "${target}.d"
+-	done
++	rule=$(<"${temp}.d")
++	rule=${rule/#"${temp}.o:"/"${deps}:"}
++	rule=${rule/": ${temp}.c"/": ${file}"}
++	printf '%s\n' "${rule}" > "${deps}.d"
+ 	rm -f "${temp}.d"
+     fi
+     if [ -n "$MIG_TRACE_HEADERS" ]
+     then
+-    sed -e 's;"'"${temp}"'.c";"'"$file"'";' -i "" "$MIG_TRACE_HEADERS"
++    trace=$(<"$MIG_TRACE_HEADERS")
++    trace=${trace//"\"${temp}.c\""/"\"${file}\""}
++    printf '%s\n' "${trace}" > "$MIG_TRACE_HEADERS"
+     fi
+     rm -f "${temp}.c"
+ done

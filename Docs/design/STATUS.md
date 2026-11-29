@@ -201,6 +201,22 @@ What exists, and whether it is a real implementation:
   check fails there. Original report: the patch dropped `-arch` from the preprocessor
   line and took the arch from `uname -m`, so `mig -arch arm64` on an x86_64 host
   silently generated host-arch stubs (independent area review, `aba318d45b`).
+- **BUG-33** Closed: `mig -MD` writes a correct rule without sed.
+  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so
+  clang writes the rule beside mig's temporary copy, rewrites its target and first
+  prerequisite in bash, does the same for the `MIG_TRACE_HEADERS` record, and no longer
+  reuses the name of the `-target` array as a loop variable. `Tools/mig/tests/depfile.sh`
+  runs `mig -MD` over `trivial.defs` twice with a `sed` that fails first on PATH and
+  checks that the rule names the stub, then the `.defs` file, then only files that
+  exist, among them XNU's `std_types.defs` and `mach_types.defs`; that nothing is left
+  in the caller's directory; and that the trace names the `.defs` file. Before the
+  patch it fails with `error: mig ran sed: -e s;"/tmp/mig.4trBES/trivial.15.c";...`;
+  without `-MF` it fails with `mig -MD wrote no .../trivialUser.c.d` and a
+  `trivial.15.d` in the working directory; with the old loop variable it fails with
+  `mig -MD over two .defs files failed`. Original report: mig.sh ran host sed, which
+  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was
+  never where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file
+  in the caller's directory and wrote no rule for the stubs.
 
 ## Gaps by subsystem
 

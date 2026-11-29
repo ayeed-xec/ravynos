@@ -4,7 +4,6 @@
 #      - /usr/bin/xcrun does not exist; preprocess with clang, not cc
 #        (cc is gcc on Debian, GPL-3; clang -E is the same C preprocessor)
 #      - clang on Linux rejects -arch; drop it from the preprocessor line
-#      - GNU sed takes no argument to -i (BSD syntax used upstream)
 # fate: permanent
 diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 --- a/migcom.tproj/mig.sh
@@ -55,12 +54,3 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
      fi
      if [ $? -ne 0 ]
      then
-@@ -225,7 +234,7 @@
-     fi
-     if [ -n "$MIG_TRACE_HEADERS" ]
-     then
--    sed -e 's;"'"${temp}"'.c";"'"$file"'";' -i "" "$MIG_TRACE_HEADERS"
-+    sed -e 's;"'"${temp}"'.c";"'"$file"'";' -i "$MIG_TRACE_HEADERS"
-     fi
-     rm -f "${temp}.c"
- done
