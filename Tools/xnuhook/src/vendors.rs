@@ -36,22 +36,21 @@ pub struct Vendor {
     fetch: bool,
 }
 
-/// The tree root, where `request` is the absolute
-/// `<root>/build/<target>/<component>/request.json` S01 runs the hook on.
-pub fn root<'a>(request: &'a Path, target: &str, component: &str) -> Result<&'a Path, String> {
+/// The tree root, where `request` is `<root>/build/<target>/<component>/
+/// request.json`, the path S01 runs the hook on; a relative one is taken
+/// from the current directory, as the shell that ran the hook would.
+pub fn root(request: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
+    let request = std::path::absolute(request)
+        .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
     let names: Vec<_> = request.iter().rev().take(4).collect();
     match (names.as_slice(), request.ancestors().nth(4)) {
         ([r, c, t, b], Some(root))
-            if request.is_absolute()
-                && *r == "request.json"
-                && *c == component
-                && *t == target
-                && *b == "build" =>
+            if *r == "request.json" && *c == component && *t == target && *b == "build" =>
         {
-            Ok(root)
+            Ok(root.to_path_buf())
         }
         _ => Err(format!(
-            "E-HOOK-REQUEST: {} is not an absolute path ending in build/{target}/{component}/request.json",
+            "E-HOOK-REQUEST: {} does not end in build/{target}/{component}/request.json",
             request.display()
         )),
     }
@@ -140,13 +139,18 @@ mod tests {
             "x86_64-ravynos",
             "xnu",
         );
-        assert_eq!(ok, Ok(Path::new("/r")));
+        assert_eq!(ok, Ok(PathBuf::from("/r")));
+        let relative = root(
+            Path::new("build/x86_64-ravynos/xnu/request.json"),
+            "x86_64-ravynos",
+            "xnu",
+        );
+        assert_eq!(relative, Ok(std::env::current_dir().unwrap()));
         for request in [
             "/r/build/arm64-ravynos/xnu/request.json",
             "/r/obj/x86_64-ravynos/xnu/request.json",
             "/r/build/x86_64-ravynos/xnu/sub/request.json",
             "/r/build/x86_64-ravynos/xnu/req.json",
-            "build/x86_64-ravynos/xnu/request.json",
             "/tmp/request.json",
         ] {
             let err = root(Path::new(request), "x86_64-ravynos", "xnu").unwrap_err();
