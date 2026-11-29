@@ -29,6 +29,7 @@
 
 #define LC_SEGMENT_64 0x19u
 #define LC_SYMTAB 0x2u
+#define LC_DYSYMTAB 0xbu
 #define LC_UNIXTHREAD 0x5u
 #define LC_LOAD_DYLINKER 0xeu
 #define LC_DYLD_INFO 0x22u
@@ -40,6 +41,7 @@
 #define SEGMENT_CMD_SIZE 72u
 #define SECTION_SIZE 80u
 #define SYMTAB_CMD_SIZE 24u
+#define DYSYMTAB_CMD_SIZE 80u
 #define DYLD_INFO_CMD_SIZE 48u
 #define MAIN_CMD_SIZE 24u
 #define NLIST_SIZE 16u
@@ -168,6 +170,8 @@ int main(int argc, char **argv)
 
     if (img_len < MACH_HEADER_SIZE || rd32(img) != MH_MAGIC_64)
         die("not a 64-bit Mach-O file");
+    // The CPU_SUBTYPE_LIB64 bit ld64.lld sets in cpusubtype is left as it is:
+    // the loader checks only cputype.
     if (rd32(img + 4) != CPU_TYPE_X86_64 || rd32(img + 12) != MH_EXECUTE)
         die("not an x86_64 MH_EXECUTE image");
     if (rd32(img + 24) & MH_PIE)
@@ -228,6 +232,12 @@ int main(int argc, char **argv)
                 !range_ok(rd32(lc + 16), rd32(lc + 20)))
                 die("symbol table outside the file");
             symtab_off = off;
+        }
+        else if (cmd == LC_DYSYMTAB) {
+            if (cmdsize < DYSYMTAB_CMD_SIZE)
+                die("short LC_DYSYMTAB");
+            if (rd32(lc + 68) || rd32(lc + 76))
+                die("the image carries external or local relocation entries; nothing applies them");
         }
         else if (cmd == LC_DYLD_CHAINED_FIXUPS) {
             die("chained fixups cannot be moved; link with -no_fixup_chains");

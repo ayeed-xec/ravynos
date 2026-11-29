@@ -205,24 +205,31 @@ test_mkkernel() {
 	if grep -q 'DYLDLINK' "$d/headers"; then bad "mkkernel: MH_DYLDLINK left set"; else ok; fi
 	if llvm-nm "$d/out" | grep -q '^ffffff8000200000 A __mh_execute_header$'; then ok; else bad "mkkernel: __mh_execute_header not moved"; fi
 
-	expect_fail "mkkernel refuses a PIE" "$WORK/mkkernel" "$d/pie" "$d/x" "$base"
+	# refuses <name> <message> <input> [base]: mkkernel fails, saying why.
+	refuses() {
+		expect_fail "mkkernel refuses $1" "$WORK/mkkernel" "$3" "$d/x" "${4:-$base}"
+		if grep -q -- "$2" "$WORK/out"; then ok; else bad "mkkernel refused $1 for another reason: $(cat "$WORK/out")"; fi
+	}
+	refuses "a PIE" "position-independent" "$d/pie"
 	# Chained fixups only come with a PIE; clear the flag to reach their check.
 	put32 "$d/chained" 24 $(($(le32 "$d/chained" 24) & ~0x200000))
-	expect_fail "mkkernel refuses chained fixups" "$WORK/mkkernel" "$d/chained" "$d/x" "$base"
-	expect_fail "mkkernel refuses a __got slot" "$WORK/mkkernel" "$d/got" "$d/x" "$base"
-	expect_fail "mkkernel refuses __PAGEZERO" "$WORK/mkkernel" "$d/pagezero" "$d/x" "$base"
+	refuses "chained fixups" "chained fixups" "$d/chained"
+	refuses "a __got slot" "linker-filled pointers" "$d/got"
+	refuses "__PAGEZERO" "__PAGEZERO" "$d/pagezero"
 	head -c 64 "$d/good" >"$d/trunc"
-	expect_fail "mkkernel refuses truncated load commands" "$WORK/mkkernel" "$d/trunc" "$d/x" "$base"
+	refuses "truncated load commands" "load commands run past the end" "$d/trunc"
 	cp "$d/good" "$d/shortsym"
+	cp "$d/good" "$d/locrel"
 	local off=32 i cmd
 	for ((i = 0; i < $(le32 "$d/good" 16); i++)); do
 		cmd=$(le32 "$d/good" "$off")
 		[[ $cmd -eq 2 ]] && put32 "$d/shortsym" $((off + 4)) 16
+		[[ $cmd -eq 11 ]] && put32 "$d/locrel" $((off + 76)) 1
 		off=$((off + $(le32 "$d/good" $((off + 4)))))
 	done
-	expect_fail "mkkernel refuses a short LC_SYMTAB" "$WORK/mkkernel" "$d/shortsym" "$d/x" "$base"
-	if grep -q 'short LC_SYMTAB' "$WORK/out"; then ok; else bad "mkkernel: a short LC_SYMTAB was not named: $(cat "$WORK/out")"; fi
-	expect_fail "mkkernel refuses an unaligned base" "$WORK/mkkernel" "$d/good" "$d/x" 0xffffff8000200010
+	refuses "a short LC_SYMTAB" "short LC_SYMTAB" "$d/shortsym"
+	refuses "local relocation entries" "relocation entries" "$d/locrel"
+	refuses "an unaligned base" "page-aligned" "$d/good" 0xffffff8000200010
 }
 
 test_hash_tools() {
