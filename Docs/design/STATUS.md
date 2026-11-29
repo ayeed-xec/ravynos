@@ -27,7 +27,7 @@ each area below 8 is listed in its row.
 | `Boot/loader` (WP0.9) | 3/10 | independent reviewer agent, at `5b77e75b04` | the x86_64 Mach-O path boots an identity-linked `LC_MAIN` test kernel and the four smokes are strict (BUG-26 closed); no device tree, `Revision` 0, no `SetVirtualAddressMap`, x86-only `macho_phys`, the arm64 hand-off passes x86 `boot_args` with the MMU on (BUG-02 to BUG-06, BUG-13, BUG-24, BUG-25, BUG-30); every loader `.c` file fails clang-format and `Boot/` is outside the format gate |
 | `Tools/mig` | 6/10 | independent reviewer agent, at `aba318d45b` | pristine tree plus the rvpatch series, byacc parser and hand-written lexer build and pass the smoke; no golden-output test, and `-arch` is dropped so a cross-arch run silently targets the host (BUG-32); since that review, the golden test and the BUG-32 fix are in, `mig -MD` writes its rule in bash (BUG-33), migcom compiles with no warnings under `-Werror`, the unused `tests/mach` headers are gone and the lexer moved to `scanner/` (https://github.com/ayeed-xec/ravynos/actions/runs/46270942982) |
 | `Tools/xnuhook` (parser step) | 7/10 | independent reviewer agent, at `aba318d45b` | deterministic contract-v1 plan for the two byacc parsers with real-byacc tests; the output is never compiled, rv never runs the hook, and the pruned list repeats `VENDORS` |
-| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists and the mig golden test have no check, and nothing builds with stage 1 |
+| CI and gates | 4/10 | independent reviewer agent, at `aba318d45b` | scored before every gate moved into the pinned image (GAP-40); the review is not redone since, but run 46171816559 now executes the whole gate set and the four smokes in that image and passes; open then and now: the host-tool deny list lacks `flex`, `sed`, `awk` and `perl` (GAP-10), six S01 negative lists have no check, and nothing builds with stage 1; the mig golden test has run in `gates.sh` since |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -201,23 +201,25 @@ What exists, and whether it is a real implementation:
   check fails there. Original report: the patch dropped `-arch` from the preprocessor
   line and took the arch from `uname -m`, so `mig -arch arm64` on an x86_64 host
   silently generated host-arch stubs (independent area review, `aba318d45b`).
-- **BUG-33** Closed: `mig -MD` writes a correct rule without sed.
-  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so
-  clang writes the rule beside mig's temporary copy, rewrites its target and first
-  prerequisite in bash, does the same for the `MIG_TRACE_HEADERS` record, and no longer
-  reuses the name of the `-target` array as a loop variable. `Tools/mig/tests/depfile.sh`
-  runs `mig -MD` over `trivial.defs` twice with a `sed` that fails first on PATH and
-  checks that the rule names the stub, then the `.defs` file, then only files that
-  exist, among them XNU's `std_types.defs` and `mach_types.defs`; that nothing is left
-  in the caller's directory; and that the trace names the `.defs` file. Before the
-  patch it fails with `error: mig ran sed: -e s;"/tmp/mig.4trBES/trivial.15.c";...`;
-  without `-MF` it fails with `mig -MD wrote no .../trivialUser.c.d` and a
-  `trivial.15.d` in the working directory; with the old loop variable it fails with
-  `mig -MD over two .defs files failed`. CI runs it in the gates job
-  (https://github.com/ayeed-xec/ravynos/actions/runs/46270942982, "mig depfile test OK"). Original report: mig.sh ran host sed, which
-  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was
-  never where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file
-  in the caller's directory and wrote no rule for the stubs.
+- **BUG-33** Fixed on `wp/mig-w0`, open until that branch passes review: `mig -MD`
+  writes `<output>.d` beside each output it wrote, without sed.
+  `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so clang
+  writes the rule beside mig's temporary copy, joins clang's wrapped lines before it
+  replaces the temporary target and source, escapes names as clang does, stops with an
+  error when a rule cannot be written, does the same rewrite for the
+  `MIG_TRACE_HEADERS` record, and no longer reuses the name of the `-target` array as a
+  loop variable. `Tools/mig/tests/depfile.sh`, with a `sed` that fails first on PATH,
+  covers two `.defs` files in one run, a 37-character basename, outputs in two
+  directories (one with a blank), every output on `/dev/null`, and a rule that cannot be
+  written. Each of the last four fails on `b6e6333626`, whose patch rewrote the rule
+  line by line and named it after all outputs joined by blanks: the long name leaves
+  `/tmp/mig.cuCW2T/a_rather_long_interface_definition_name.52.c` as the first
+  prerequisite, the header in `hdr dir/` gets no rule, `./.d` is written, and mig exits
+  0 although `blocked.c.d` is a directory. Original report: mig.sh ran host sed, which
+  SYSTEM-DESIGN 2.2 does not allow, and on Linux the rule it meant to rewrite was never
+  where it looked, so `-MD` left `<name>.<pid>.d` naming a deleted temporary file in the
+  caller's directory and wrote no rule for the stubs; review of `b6e6333626` found the
+  wrapping, naming and `/dev/null` defects.
 
 ## Gaps by subsystem
 
@@ -549,8 +551,9 @@ no code at all.)
   output kind, versions, re-exports, install path, external source roots, build hooks or
   upward links (SYSTEM-DESIGN S01).
 - GAP-37 Closed. `Kernel/build/mig/bin/migcom` was removed with `Kernel/build/` in
-  WP0.0; `Tools/mig/_PROVENANCE` was removed with WP0.0 and provenance moves to
-  VENDORS (GAP-58); the patches live in `Tools/mig/patches`.
+  WP0.0. Provenance for migcom is in `VENDORS` (GAP-58), and `Tools/mig/_PROVENANCE`
+  stays beside it: `Tools/mig/build.sh` reads its `Tag:` line for `MIG_VERSION`. The
+  patches live in `Tools/mig/patches`.
 - GAP-40 Partly closed. GitHub's runner image ships bison, flex and m4, so CI needs its
   own container (SYSTEM-DESIGN 2.2, 5.6). `Tools/ci/Containerfile` is that container:
   base `ubuntu:24.04` pinned by digest; apt reads only the 2026-11-27 archive snapshot,
