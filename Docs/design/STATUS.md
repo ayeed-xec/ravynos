@@ -50,7 +50,10 @@ What exists, and whether it is a real implementation:
   not implemented yet (see its row above and GAP-65).
 - `Tools/toolchain/` — the two stage-1 components, LLVM and the build tools, each with
   its own cache key and a rebuild-and-compare `--verify` (GAP-55).
-- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers so far.
+- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers so far; `rv build
+  xnu` runs it for both targets. The parser output is not compiled yet: the compile
+  needs iig and mig headers, the exported header layout and clang's own headers
+  (`Tools/xnuhook/README.md`).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a Mach-O test kernel on x86_64; the XNU hand-off is not there (BUG-02 to BUG-06).
 - `Boot/mkfat/`, `Boot/elf2pe/`, `Tools/mig/rvpatch.c` — real, with unit tests, built as
@@ -494,8 +497,13 @@ riscv64 smokes inside the pinned gate image
   `OSUnserializeXMLSharedImplementation.h` copies) are removed from the tree,
   listed under `VENDORS.prune`, and the pin is updated to the pruned tree
   (`c35cb043…`). The `xnu` build hook, `Tools/xnuhook`, plans their regeneration
-  with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`) and refuses to plan if a
-  pruned copy is back; the W1 kernel build compiles that output. An earlier
+  with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`), reads the pruned list
+  from `VENDORS` (a plan input, so a change re-runs the hook) and refuses to plan
+  if a listed file is back in the patched copy; the W1 kernel build compiles that
+  output. It cannot compile it before W1: both parsers include
+  `DriverKit/OSObject.h` (iig, S10) and the mig headers of `osfmk/mach/*.defs`,
+  and byacc's two-argument `realloc` clashes with the grammars' three-argument
+  macro (`Tools/xnuhook/README.md` lists each blocker). An earlier
   `Kernel/build/gen-parsers.sh` ran `byacc -P` on both grammars with no prefix,
   which made `OSUnserialize.y` reentrant against its own `yylex()` and gave both
   parsers the same `yyparse`; it is gone. The `IOPCIFamily` pciutils patches
@@ -676,7 +684,12 @@ that backs it:
   `OSUnserializeXMLSharedImplementation.h` copies are removed and listed under
   `VENDORS.prune`; the pin is the pruned tree `c35cb043…`; `Tools/xnuhook` plans
   their byacc regeneration and its `cargo test` runs the plan with the stage-1 byacc
-  (prefixes, which parser is reentrant, determinism, refused requests).
+  (prefixes, which parser is reentrant, determinism, refused requests). Since W0
+  lane E, `rv build xnu -t x86_64-ravynos` and `-t arm64-ravynos` run the hook and
+  the two byacc edges and exit 3 with `E-NOT-BUILT S05`, the gate checks both and
+  that `VENDORS` is an input of the generator edge, and the hook reads the pruned
+  list from `VENDORS` instead of repeating it (`a_file_vendors_prunes_is_refused_in_src`
+  failed on the code before).
 - GAP-02 **closed**: compile rules carry `-MMD -MF $out.d` with `depfile`/`deps = gcc`;
   touching `Foundation/libhello/include/hello.h` recompiles and relinks.
 - GAP-03 **closed**: `.c`, `.m`, `.mm`, `.cpp`/`.cc`/`.cxx` and `.S`/`.s` have rules,
