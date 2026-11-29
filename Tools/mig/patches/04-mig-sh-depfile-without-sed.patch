@@ -1,24 +1,45 @@
 # why: mig.sh rewrites the -MD rule and the MIG_TRACE_HEADERS record with
 #      sed, which the build may not run (SYSTEM-DESIGN 2.2); do both in bash.
-#      clang -E on Linux writes the -MD rule to ./<input>.d unless -MF names
-#      a file, so the rewrite never found it and a rule naming the temporary
-#      copy was left in the caller's directory; pass -MT and -MF. The rewrite
-#      no longer loops with "target" as its variable, which overwrote the
-#      -target array the next .defs file on the command line is preprocessed
-#      with.
+#      The rewrite did not work on Linux either:
+#      - clang -E writes the rule to ./<input>.d unless -MF names a file, so
+#        mig.sh never found it and left a rule naming its temporary copy in
+#        the caller's directory; pass -MT and -MF.
+#      - clang wraps the rule, so a long name moved the temporary copy to a
+#        line the line-wise rewrite never looked at; join the lines first.
+#      - the rule went to one file named after all outputs joined by blanks,
+#        which fails for outputs in other directories, and to ./.d when every
+#        output is /dev/null. mig(1) documents no name; write <output>.d
+#        beside each output mig wrote, escape names as clang does, and stop
+#        on a failed write.
+#      - the rewrite looped with "target" as its variable, which overwrote
+#        the -target array the next .defs file was preprocessed with.
 # fate: permanent
 diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 --- a/migcom.tproj/mig.sh
 +++ b/migcom.tproj/mig.sh
-@@ -181,14 +181,21 @@
+@@ -63,6 +63,14 @@
+ 	return 1
+ }
+ 
++# A path as clang spells it in a make rule: $ doubled, # and blanks escaped.
++depquote()
++{
++	local s="${1//\$/\$\$}"
++	s="${s//#/\\#}"
++	printf '%s' "${s// /\\ }"
++}
++
+ scriptPath=$(realpath "$0")
+ scriptRoot=$(dirname "$scriptPath")
+ migcomPath=$(realpath "${scriptRoot}/../libexec/migcom")
+@@ -181,59 +189,63 @@
        exit 1
      fi
      rm -f "${temp}.c" "${temp}.d"
 +    depflags=()
 +    if [ "${sawMD}" ]
 +    then
-+      # clang -E writes the -MD rule to ./<input>.d, for <input>.o; keep it
-+      # beside the temporary copy, where the rewrite below reads it.
++      # clang -E writes the -MD rule to ./<input>.d unless -MF names a file.
 +      depflags=( -MT "${temp}.o" -MF "${temp}.d" )
 +    fi
      (echo '#line 1 '\"${file}\" ; cat "${file}" ) > "${temp}.c"
@@ -34,20 +55,70 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
      fi
      if [ $? -ne 0 ]
      then
-@@ -223,17 +230,17 @@
- 	if [ "${rdheader}" != /dev/null ]; then
- 		deps="${deps}${s}${rdheader}"; s=" "
- 	fi
+       rm -rf "${temp}.c" "${temp}.d" "${WORKTMP}"
+       exit 1
+     fi
+-    if [ "${sawMD}" -a -f "${temp}.d" ]
++    if [ "${sawMD}" ]
+     then
+-	deps=
+-	s=
+-	rheader="${header-${base}.h}"
+-	if [ "${rheader}" != /dev/null ]; then
+-		deps="${deps}${s}${rheader}"; s=" "
+-	fi
+-	ruser="${user-${base}User.c}"
+-	if [ "${ruser}" != /dev/null ]; then
+-		deps="${deps}${s}${ruser}"; s=" "
+-	fi
+-	rserver="${server-${base}Server.c}"
+-	if [ "${rserver}" != /dev/null ]; then
+-		deps="${deps}${s}${rserver}"; s=" "
+-	fi
+-	rsheader="${sheader-/dev/null}"
+-	if [ "${rsheader}" != /dev/null ]; then
+-		deps="${deps}${s}${rsheader}"; s=" "
+-	fi
+-	riheader="${iheader-/dev/null}"
+-	if [ "${riheader}" != /dev/null ]; then
+-		deps="${deps}${s}${riheader}"; s=" "
+-	fi
+-	rdheader="${dheader-/dev/null}"
+-	if [ "${rdheader}" != /dev/null ]; then
+-		deps="${deps}${s}${rdheader}"; s=" "
+-	fi
 -	for target in "${deps}"
--	do
++	# clang wrote "<temp>.o: <temp>.c <includes>", the target as -MT gave
++	# it, the rest escaped and wrapped at about 75 columns. Each output mig
++	# wrote gets <output>.d beside it, naming the output, the .defs file and
++	# the includes. A default output name is a guess (migcom names it after
++	# the subsystem), so one that does not exist gets no rule.
++	rule=$(<"${temp}.d") || { rm -rf "${WORKTMP}"; exit 1; }
++	rule=${rule//$' \\\n  '/ }
++	rule=${rule//$'\\\n'/ }
++	includes=${rule#"${temp}.o:"}
++	includes=${includes#"${includes%%[! ]*}"}
++	if [ "${includes#"$(depquote "${temp}.c")"}" = "${includes}" ]
++	then
++	  echo "error: unexpected dependency rule from ${C}: ${rule}" >&2
++	  rm -rf "${WORKTMP}"
++	  exit 1
++	fi
++	includes=${includes#"$(depquote "${temp}.c")"}
++	for out in "${header-${base}.h}" "${user-${base}User.c}" "${server-${base}Server.c}" \
++	    "${sheader-/dev/null}" "${iheader-/dev/null}" "${dheader-/dev/null}"
+ 	do
 -		sed -e 's;^'"${temp}"'.o[ 	]*:;'"${target}"':;' \
 -		    -e 's;: '"${temp}"'.c;: '"$file"';' \
 -		< "${temp}.d" > "${target}.d"
--	done
-+	rule=$(<"${temp}.d")
-+	rule=${rule/#"${temp}.o:"/"${deps}:"}
-+	rule=${rule/": ${temp}.c"/": ${file}"}
-+	printf '%s\n' "${rule}" > "${deps}.d"
++	  [ "${out}" != /dev/null ] && [ -e "${out}" ] || continue
++	  if ! printf '%s: %s%s\n' "$(depquote "${out}")" "$(depquote "${file}")" "${includes}" > "${out}.d"
++	  then
++	    echo "error: cannot write ${out}.d" >&2
++	    rm -rf "${WORKTMP}"
++	    exit 1
++	  fi
+ 	done
  	rm -f "${temp}.d"
      fi
      if [ -n "$MIG_TRACE_HEADERS" ]
