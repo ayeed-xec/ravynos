@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # XNU-first plan: FreeBSD drivers, performance, UI stack, Claude Desktop POC
 
 > Historical plan from before the current design. Superseded by [design/SYSTEM-DESIGN.md](design/SYSTEM-DESIGN.md); its status claims are not current.

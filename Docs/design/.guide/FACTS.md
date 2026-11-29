@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Verified facts for the design docs (checked 2026-11-26)
 
 Use these numbers and links in the docs. Do not invent versions, dates or capabilities.

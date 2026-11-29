@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Status
 
 Where the code stands against [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md), subsystem by

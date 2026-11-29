@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Raven's Guide to the Source Galaxy
 
 Don't panic. This document will give you an overview of the important folders and where things are. The organization of the source tree is still evolving, so check back frequently!
