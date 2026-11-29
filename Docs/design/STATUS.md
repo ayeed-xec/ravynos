@@ -194,13 +194,15 @@ What exists, and whether it is a real implementation:
   `liblibhello.dylib` and installed no library (`Tools/rv/src/main.rs:430`;
   independent area review, `aba318d45b`).
 - **BUG-32** Closed: `Tools/mig/patches/03-mig-sh-linux-port.patch` turns an explicit
-  `-arch` into `--target=<arch>-apple-macosx27.2` and never passes Apple clang's `-arch`
-  to Linux clang. `Tools/mig/tests/arch.sh` proves it with a `clang` that records its
-  arguments: `mig -arch arm64` runs `--target=arm64-apple-macosx27.2`, with no `-arch`
-  and no `x86_64` in the call; the pre-fix driver produced no target at all, so the
-  check fails there. Original report: the patch dropped `-arch` from the preprocessor
-  line and took the arch from `uname -m`, so `mig -arch arm64` on an x86_64 host
-  silently generated host-arch stubs (independent area review, `aba318d45b`).
+  `-arch` into `--target=<arch>-apple-macosx<v>`, `<v>` being the line of
+  `Tools/rv/deployment-version` that `Tools/mig/build.sh` writes into mig, and never
+  passes Apple clang's `-arch` to Linux clang. `Tools/mig/tests/arch.sh` proves it with
+  a `clang` that records its arguments: `mig -arch arm64` runs
+  `--target=arm64-apple-macosx27.2`, with no `-arch` and no `x86_64` in the call; the
+  pre-fix driver produced no target at all, so the check fails there. Original report:
+  the patch dropped `-arch` from the preprocessor line and took the arch from `uname
+  -m`, so `mig -arch arm64` on an x86_64 host silently generated host-arch stubs
+  (independent area review, `aba318d45b`).
 - **BUG-33** Fixed on `wp/mig-w0`, open until that branch passes review: `mig -MD`
   writes `<output>.d` beside each output it wrote, without sed.
   `Tools/mig/patches/04-mig-sh-depfile-without-sed.patch` passes `-MT` and `-MF` so
@@ -283,9 +285,9 @@ has since changed, the entry says so and points at the evidence.
   build stops at `E-NOT-BUILT S02` until stage 1 has Apple `ld64`. The patched copy is
   keyed on the `VENDORS` tree id, so an uncommitted edit under `Kernel/xnu` does not
   reach it. The deployment version is the one line of `Tools/rv/deployment-version`,
-  which rv and `Tools/ci/gates.sh` read; `Tests/boot/smoke-macho.sh`,
-  `Tools/mig/tests/arch.sh` and `Tools/mig/patches/03-mig-sh-linux-port.patch` (line
-  39) still hold their own `27.2`; they switch to the file once it is on darwin-clean. The gate builds the whole tree for both arches and requires
+  which rv, `Tools/ci/gates.sh` and mig read (`Tools/mig/build.sh` writes it into the
+  installed mig, and `Tools/mig/tests/arch.sh` expects it); `Tests/boot/smoke-macho.sh`
+  still holds its own `27.2`. The gate builds the whole tree for both arches and requires
   exit 3 with exactly one error, `E-NOT-BUILT S05` for xnu, after every other output
   passed the Mach-O assertion. Still open: staging into `build/<target>/sysroot/` as
   producers finish (`rv sdk` stages after the build), `rv image` beyond its unit tests (no image exists), and the

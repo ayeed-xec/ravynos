@@ -1,6 +1,7 @@
 # why: mig.sh is the mig driver shell script; port for Linux:
 #      - /usr/bin/arch does not exist; leave the arch unset and turn an
-#        explicit -arch into a target triple, never the host's arch (BUG-32)
+#        explicit -arch into a target triple, never the host's arch (BUG-32);
+#        build.sh fills in the deployment version when it installs mig
 #      - /usr/bin/xcrun does not exist; preprocess with clang, not cc
 #        (cc is gcc on Debian, GPL-3; clang -E is the same C preprocessor)
 #      - clang on Linux rejects -arch; drop it from the preprocessor line
@@ -32,10 +33,10 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
      esac
  done
  
-+# A caller that passes -arch keeps it meaningful without Apple clang's flag:
-+# it becomes the target triple, unless an explicit -target was given.
++# -arch becomes the target triple unless -target was given; Tools/mig/build.sh
++# puts the line of Tools/rv/deployment-version in place of @RV_DEPLOYMENT@.
 +if [ -n "${arch}" ] && [ -z "${target+x}" ]; then
-+    target=( "--target=${arch}-apple-macosx27.2" )
++    target=( "--target=${arch}-apple-macosx@RV_DEPLOYMENT@" )
 +fi
 +
  # process the rest as files

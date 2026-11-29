@@ -70,6 +70,12 @@ if [ -z "$TAG" ]; then
     echo "error: no 'Tag:' line in Tools/mig/_PROVENANCE" >&2
     exit 1
 fi
+DEPLOYMENT=""
+read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
+if [ -z "$DEPLOYMENT" ]; then
+    echo "error: Tools/rv/deployment-version holds no version" >&2
+    exit 1
+fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$OUT/bin" "$OUT/libexec"
@@ -113,7 +119,14 @@ clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall -Werror "${EXTRA_CFLAGS[@]}" \
     statement.c string.c type.c user.c utils.c
 
 install -m 0755 "$WORK/migcom" "$OUT/libexec/migcom"
-install -m 0755 "$WORK/migcom.tproj/mig.sh" "$OUT/bin/mig"
+# The installed mig carries the version, so it needs nothing from the tree.
+driver=$(<"$WORK/migcom.tproj/mig.sh")
+[[ $driver == *@RV_DEPLOYMENT@* ]] || {
+    echo "error: mig.sh has no @RV_DEPLOYMENT@ placeholder (03-mig-sh-linux-port.patch)" >&2
+    exit 1
+}
+printf '%s\n' "${driver//@RV_DEPLOYMENT@/$DEPLOYMENT}" >"$WORK/mig"
+install -m 0755 "$WORK/mig" "$OUT/bin/mig"
 echo "== installed: $OUT/bin/mig, $OUT/libexec/migcom"
 
 if [ "$SMOKE" -eq 1 ]; then

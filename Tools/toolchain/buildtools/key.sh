@@ -32,6 +32,7 @@ first_line() {
     find Tools/toolchain/buildtools Tools/toolchain/buildtools.sh \
         Tools/mig/build.sh Tools/mig/_PROVENANCE Tools/mig/rvpatch.c \
         Tools/mig/patches Tools/mig/scanner Tools/mig/include Tools/mig/upstream \
+        Tools/rv/deployment-version \
         Boot/mkfat/mkfat.c Boot/elf2pe/elf2pe.c -type f -print0 |
         LC_ALL=C sort -z | xargs -0 sha256sum
     bash "$SCRIPT_DIR/vendor-pin.sh" byacc

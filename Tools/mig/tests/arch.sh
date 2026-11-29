@@ -15,6 +15,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 MIG=${1:-$ROOT/Tools/mig/bin/mig}
 DEFS=$ROOT/Tools/mig/tests/trivial.defs
+read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version"
 
 [ -x "$MIG" ] || {
 	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
@@ -49,9 +50,9 @@ fi
 
 args=$(cat "$CLANG_LOG")
 case $args in
-*"--target=arm64-apple-macosx27.2"*) ;;
+*"--target=arm64-apple-macosx$DEPLOYMENT "*) ;;
 *)
-	echo "error: mig did not preprocess for arm64: $args" >&2
+	echo "error: mig did not preprocess for arm64-apple-macosx$DEPLOYMENT: $args" >&2
 	exit 1
 	;;
 esac
@@ -78,4 +79,4 @@ if (cd "$WORK" && "$MIG" -I"$ROOT/Tools/mig/include" -I"$ROOT/Kernel/xnu/osfmk" 
 	exit 1
 fi
 
-echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx27.2; a preprocessor error fails mig"
+echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx$DEPLOYMENT; a preprocessor error fails mig"

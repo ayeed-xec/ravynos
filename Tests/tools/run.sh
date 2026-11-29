@@ -238,8 +238,9 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools" "$t/Boot"
+	mkdir -p "$t/Tools/rv" "$t/Boot"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 
@@ -254,7 +255,8 @@ test_buildtools_key() {
 	llvm=$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$t/Tools/toolchain")
 
 	local input
-	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c VENDORS; do
+	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c \
+		Tools/rv/deployment-version VENDORS; do
 		if [ "$input" = VENDORS ]; then
 			rewrite "$t/VENDORS" '"t20260126"' '"t20251214"'
 		else
@@ -281,8 +283,9 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Boot" "$t/build/vendor"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 	# Reuse the checkout's fetched trees when it has them; fetch.sh checks the pin.
