@@ -142,7 +142,9 @@ fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
 /// Runs the test program in its own process group, so a timeout stops QEMU
 /// and anything else it started, not only the shell. The deadline covers the
 /// output as well: a process that left the group can hold the pipes open
-/// after the program exits, and rv does not wait for it.
+/// after the program exits, and rv does not wait for it. rv cannot kill such
+/// a process (setsid), so it outlives the timeout. A test without `timeout`
+/// has no limit, as S01 sets no default: rv waits for its output to close.
 fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
     use std::os::unix::process::CommandExt;
     use std::sync::mpsc::RecvTimeoutError;

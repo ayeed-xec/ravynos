@@ -47,8 +47,9 @@ pub fn check(path: &Path, expect: &Expect) -> Result<(), String> {
     std::fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut magic))
         .map_err(|e| fail(format!("cannot read the header: {e}")))?;
-    // llvm-objdump prints each slice of a universal file in turn, so its text
-    // would pass a fat file whose first slice is right; the magic tells.
+    // For a universal file llvm-objdump prints the headers of the slice for
+    // the host's architecture, so its text would pass a fat file holding a
+    // right slice; the magic tells.
     match &magic {
         b"\x7fELF" => return Err(fail(String::from("is ELF, not Mach-O"))),
         [b'M', b'Z', ..] => return Err(fail(String::from("is PE, not Mach-O"))),
