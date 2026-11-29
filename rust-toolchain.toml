@@ -3,8 +3,10 @@
 #
 # The Rust that builds rv and the Rust host tools (SYSTEM-DESIGN.md S02,
 # stage 0). Tools/ci/Containerfile installs the same version; CI checks that
-# the two agree.
+# the two agree. rv itself links statically against musl (S02, GAP-08), so
+# no glibc (LGPL) is linked into it: the musl target of each host arch.
 [toolchain]
 channel = "1.97.0"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
+targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
