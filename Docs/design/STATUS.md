@@ -779,11 +779,13 @@ that backs it:
   their byacc regeneration and its `cargo test` runs the plan with the stage-1 byacc
   (prefixes, which parser is reentrant, determinism, refused requests). Since W0
   lane E, `rv build xnu -t x86_64-ravynos` and `-t arm64-ravynos` run the hook and
-  the two byacc edges and exit 3 with `E-NOT-BUILT S05`, the gate checks both and
-  that `VENDORS` is an input of the generator edge, and the hook reads the pruned
-  list from `VENDORS` instead of repeating it (`a_file_vendors_prunes_is_refused_in_src`
-  failed on the code before); both CI jobs passed at `5b08230002`
-  (https://github.com/ayeed-xec/ravynos/actions/runs/46285782408).
+  the two byacc edges and exit 3 with `E-NOT-BUILT S05`; the gate checks both, and
+  for each `ninja -t query build.ninja` must list `VENDORS` and
+  `Kernel/manifest.toml` as inputs of the generator edge. The hook reads the
+  pruned list from the `VENDORS` entry rv pins the manifest's `source_root` with,
+  instead of repeating it (`a_file_vendors_prunes_is_refused_in_src` failed on the
+  code before); both CI jobs passed at `79ca0278cd`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46291807169).
 - GAP-02 **closed**: compile rules carry `-MMD -MF $out.d` with `depfile`/`deps = gcc`;
   touching `Foundation/libhello/include/hello.h` recompiles and relinks.
 - GAP-03 **closed**: `.c`, `.m`, `.mm`, `.cpp`/`.cc`/`.cxx` and `.S`/`.s` have rules,
