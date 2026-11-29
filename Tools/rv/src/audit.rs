@@ -83,10 +83,9 @@ fn is_vendored(rel: &str, vendored: &[String]) -> bool {
         .any(|v| rel == v || rel.starts_with(&format!("{v}/")))
 }
 
-/// Trees that are inputs to a tool's own tests: Apple-derived fixture headers the
-/// mig harness compiles. They are never linked into a product, so their licence comes
-/// from upstream, not from an SPDX line we would be inventing (GAP-11 tracks moving
-/// them under `upstream/`).
+/// Trees that are inputs to a tool's own tests: the golden stubs mig writes for
+/// `trivial.defs`. They are compared byte for byte with mig's output, which carries
+/// no SPDX line, so adding one would make the comparison fail.
 const FIXTURES: &[&str] = &["Tools/mig/tests"];
 
 /// Working copies and install prefixes the tool builds create; they are derived from

@@ -570,9 +570,12 @@ no code at all.)
   `AppleI386GenericPlatform` and `AppleIOACPIFamily`, which are not in the tree, and
   omits IOHIDFamily, IOUSBFamily, hfs, msdosfs, AppleFileSystemDriver, AppleI386PCI,
   IOACPIFamily and IOKitUser. No vendored kext uses the `upstream/` plus `patches/`
-  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (22 files, including
-  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) are copied Apple trees with no
-  provenance.
+  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (21 files, including
+  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) were copied Apple trees with no
+  provenance. Both are gone: `Kernel/build/mig` with WP0.0 (GAP-13), and
+  `Tools/mig/tests/mach` because nothing read it. The mig tests take `mach/*.defs` from
+  `Kernel/xnu/osfmk`, which comes first on their include path, and the smoke, golden and
+  arch tests pass with the directory removed.
 - GAP-59 Commit hygiene: no merge carries a review score (section 2.7); most subjects
   exceed 50 characters; scope prefixes mix `Docs:` and `docs:`. Stray files: `Tools/mig-mvtmp/.gitignore`,
   `Apps/.tmp_bad_manifest`.
