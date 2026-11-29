@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 //! Runs xnuhook on the vendored `Kernel/xnu`, then executes the plan's
-//! generate edges with a real byacc, the way rv will. byacc comes from
+//! generate edges with a real byacc, as rv's ninja edges do. byacc comes from
 //! `BYACC` or from PATH (the stage-1 build tools); without one the test fails
 //! rather than skipping.
 
