@@ -176,7 +176,9 @@ put32() {
 
 test_mkkernel() {
 	local d=$WORK/t-mkkernel base=0xffffff8000200000
-	local -a ld=(ld64.lld -arch x86_64 -e _start -headerpad 0x400 -platform_version macos 27.2 27.2)
+	local version
+	read -r version <"$ROOT/Tools/rv/deployment-version"
+	local -a ld=(ld64.lld -arch x86_64 -e _start -headerpad 0x400 -platform_version macos "$version" "$version")
 	mkdir -p "$d"
 	printf '\t.text\n\t.globl _start\n_start:\n\thlt\n\t.data\nv:\t.quad 0\n' >"$d/k.S"
 	# Comparing with an external function's address reads it from a GOT slot,
@@ -184,9 +186,9 @@ test_mkkernel() {
 	printf 'extern void h(void);\n__attribute__((noinline)) int k(void (*p)(void)) { return p == h; }\nint start(void) { return k(0); }\n' >"$d/got.c"
 	printf 'void h(void) {}\n' >"$d/h.c"
 	if ! {
-		clang --target=x86_64-apple-macosx27.2 -c -o "$d/k.o" "$d/k.S" &&
-			clang --target=x86_64-apple-macosx27.2 -O2 -c -o "$d/got.o" "$d/got.c" &&
-			clang --target=x86_64-apple-macosx27.2 -O2 -c -o "$d/h.o" "$d/h.c" &&
+		clang --target="x86_64-apple-macosx$version" -c -o "$d/k.o" "$d/k.S" &&
+			clang --target="x86_64-apple-macosx$version" -O2 -c -o "$d/got.o" "$d/got.c" &&
+			clang --target="x86_64-apple-macosx$version" -O2 -c -o "$d/h.o" "$d/h.c" &&
 			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/good" "$d/k.o" &&
 			"${ld[@]}" -pagezero_size 0 -pie -no_fixup_chains -o "$d/pie" "$d/k.o" &&
 			"${ld[@]}" -pagezero_size 0 -pie -fixup_chains -o "$d/chained" "$d/k.o" &&
