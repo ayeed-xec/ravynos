@@ -30,7 +30,6 @@ rv_handoff32:
 	cli
 	movl	%ecx, %edi
 	movl	%edx, %ebx
-	movl	%r8d, %esi
 
 	subq	$16, %rsp
 	leaq	(.Lrv_gdt - rv_handoff32)(%r8), %rax
@@ -45,13 +44,6 @@ rv_handoff32:
 
 	.code32
 .Lrv_compat:
-	movl	$RV_SEL_DATA, %eax
-	movl	%eax, %ds
-	movl	%eax, %es
-	movl	%eax, %fs
-	movl	%eax, %gs
-	movl	%eax, %ss
-
 	// Leaving IA-32e mode (Intel SDM vol. 3, "Switching Out of IA-32e
 	// Mode Operation") from compatibility mode on an identity-mapped page:
 	// paging off first, then EFER.LME, then CR4.PAE. Clearing CR0.PG faults
@@ -72,6 +64,13 @@ rv_handoff32:
 	movl	%cr4, %eax
 	andl	$~(RV_CR4_PAE | RV_CR4_LA57), %eax
 	movl	%eax, %cr4
+
+	movl	$RV_SEL_DATA, %eax
+	movl	%eax, %ds
+	movl	%eax, %es
+	movl	%eax, %fs
+	movl	%eax, %gs
+	movl	%eax, %ss
 
 	movl	%ebx, %eax
 	jmp	*%edi
