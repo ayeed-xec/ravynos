@@ -67,7 +67,7 @@ fn walk(dir: &Path, root: &Path, vendored: &[String], failures: &mut Vec<String>
         }
         if path.is_dir() {
             walk(&path, root, vendored, failures);
-        } else if is_source(&name) && !is_generated(&rel) {
+        } else if is_source(&name) && !is_fixture(&rel) {
             let Ok(text) = std::fs::read_to_string(&path) else {
                 failures.push(format!("{rel}: unreadable as UTF-8"));
                 continue;
@@ -92,8 +92,8 @@ const FIXTURES: &[&str] = &["Tools/mig/tests"];
 /// the vendored tree and never shipped.
 const BUILD_OUTPUTS: &[&str] = &["Tools/mig/work", "Tools/mig/bin", "Tools/mig/libexec"];
 
-fn is_generated(rel: &str) -> bool {
-    rel.split('/').any(|c| c == "generated") || FIXTURES.iter().any(|f| rel.starts_with(f))
+fn is_fixture(rel: &str) -> bool {
+    FIXTURES.iter().any(|f| rel.starts_with(f))
 }
 
 fn is_source(name: &str) -> bool {

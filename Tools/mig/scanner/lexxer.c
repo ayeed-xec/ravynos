@@ -3,8 +3,8 @@
 //
 // Hand-written scanner for the vendored mig grammar. It implements the rules
 // of lexxer.l without flex (ADR-17): the generated scanner is pruned from the
-// vendored tree by `rv vendors check`. The path is historical; the host-tool
-// gate requires a checked-in scanner here so the build never needs flex.
+// vendored tree by `rv vendors check`. The host-tool gate requires this file
+// so the build never needs flex.
 
 #include <stdio.h>
 #include <stdlib.h>

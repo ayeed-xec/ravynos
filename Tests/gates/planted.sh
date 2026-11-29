@@ -34,12 +34,12 @@ note() {
 # policy it sources.
 fresh() {
 	local d=$work/$1
-	mkdir -p "$d/Tools/ci" "$d/Tools/mig/generated" "$d/Boot"
+	mkdir -p "$d/Tools/ci" "$d/Tools/mig/scanner" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
 	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" "$d/Tools/ci/"
-	# The host-tool gate also fails when the generated lexer is gone, which
+	# The host-tool gate also fails when the hand-written lexer is gone, which
 	# would make every other plant pass on the wrong error.
-	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/generated/lexxer.c"
+	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/scanner/lexxer.c"
 	git init -q "$d"
 	git -C "$d" config user.email tests@ravynos.invalid
 	git -C "$d" config user.name tests
@@ -76,8 +76,8 @@ expect_caught() {
 test_host_tool_gate() {
 	local d
 	d=$(fresh host check-host-tools.sh)
-	mkdir -p "$d/Tools/mig/generated" "$d/Boot"
-	cp "$root/Tools/mig/generated/lexxer.c" "$d/Tools/mig/generated/"
+	mkdir -p "$d/Tools/mig/scanner" "$d/Boot"
+	cp "$root/Tools/mig/scanner/lexxer.c" "$d/Tools/mig/scanner/"
 	printf '#!/bin/bash\necho building\n' >"$d/Boot/good.sh"
 	commit_all "$d"
 	expect_clean "$d/Tools/ci/check-host-tools.sh" "host-tool gate passes a clean tree"

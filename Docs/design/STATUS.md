@@ -279,7 +279,7 @@ has since changed, the entry says so and points at the evidence.
   `Tests/gates/planted.sh` proves each rule can fail: 17 cases, among them
   a file that invokes every tool in the three deny lists (so a name dropped from a list
   fails the suite) and a `Tools/` Makefile and an unnamed `Containerfile` beside the
-  exemption. The fixtures also create the generated lexer, because the gate fails on its
+  exemption. The fixtures also create the hand-written lexer, because the gate fails on its
   absence and that error used to stand in for a caught plant.
   Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
@@ -388,7 +388,8 @@ has since changed, the entry says so and points at the evidence.
   done-when a), so a runner-image update that changes one of them moves the LLVM key
   and costs a full rebuild. It moves into the image with the next LLVM build (GAP-40
   step 3).
-- GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/generated/lexxer.c`; GAP-46),
+- GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/scanner/lexxer.c`; it was in
+  `Tools/mig/generated/`, a name that called it generated output; GAP-46),
   and `Tools/mig/build.sh` no longer installs anything: it takes byacc and rvpatch
   from the stage-1 build tools and stops with "build the stage-1 tools" without
   them. CI builds mig and runs its smoke that way
@@ -458,7 +459,7 @@ riscv64 smokes inside the pinned gate image
   were removed from `Tools/mig/upstream/migcom.tproj/`; `VENDORS` lists both
   under `prune`, so `rv vendors check` fails if either reappears. The build
   parses with byacc and uses the hand-written scanner at
-  `Tools/mig/generated/lexxer.c`; no flex or bison output remains in mig.
+  `Tools/mig/scanner/lexxer.c`; no flex or bison output remains in mig.
   Closed for XNU the same way: the three Bison-generated files
   (`libkern/c++/OSUnserialize.cpp` and both
   `OSUnserializeXMLSharedImplementation.h` copies) are removed from the tree,

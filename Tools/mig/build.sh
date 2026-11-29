@@ -101,7 +101,7 @@ done <"$PATCHES/series"
 
 cd "$WORK/migcom.tproj"
 "$BYACC" -d -b y parser.y
-cp "$SCRIPT_DIR/generated/lexxer.c" lexxer.c
+cp "$SCRIPT_DIR/scanner/lexxer.c" lexxer.c
 
 clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall "${EXTRA_CFLAGS[@]}" \
     -I"$SHIM" \
