@@ -757,7 +757,10 @@ Linker selection (ADR-04):
 - `ld64.lld` links dylibs, frameworks, dynamic executables, bundles and test kernels
   (`*-testkernel`). Test kernels link with `-pagezero_size 0` and `-image_base
   0xffffff8000200000` (x86_64) or `-image_base 0xfffffe0007004000` (arm64), and carry
-  `LC_MAIN`; the loader enters at `__TEXT.vmaddr + entryoff` (S04).
+  `LC_MAIN`; the loader enters at `__TEXT.vmaddr + entryoff` (S04). `ld64.lld`
+  implements neither `-image_base` nor `LC_UNIXTHREAD`, so until Apple `ld64` links
+  them the x86_64 test kernel links at 0 and `Boot/mkkernel` moves it to its image base
+  and gives it `LC_UNIXTHREAD` (ADR-34).
 - Apple `ld64` links fully static executables (`-static`, T0), kexts (`-kext`,
   `MH_KEXT_BUNDLE`), the kernel (`-kernel`, `-alias_list`), relocatable `-r` objects
   and the kernelcache. `ld64.lld` lacks `-static`, `-kernel`, `-alias_list` and `-r`.
@@ -1158,7 +1161,7 @@ PureDarwin seeds (xnu-loader as a reference): see [PUREDARWIN-SEEDS.md](PUREDARW
 
 **Location.** `Boot/loader/` (`loader`, kind `uefi-app`, targets `*-uefi`),
 `Boot/testkernel/` (`testkernel`, kind `test-kernel`), `Boot/mkfat/` (`mkfat`),
-`Boot/elf2pe/` (`elf2pe`), `Boot/include/`. Layer `bootloader`. Tests in
+`Boot/elf2pe/` (`elf2pe`), `Boot/mkkernel/` (`mkkernel`, ADR-34), `Boot/include/`. Layer `bootloader`. Tests in
 `Tests/boot/`; image `Tests/images/boot-smoke/image.toml`.
 
 **Build and test.**
