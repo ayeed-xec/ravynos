@@ -12,7 +12,8 @@
 
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+# rv names its ninja targets from the tree's canonical path.
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 cd "$root"
 
 count=0
@@ -31,7 +32,7 @@ for arch in x86_64 arm64; do
         fi
         # A parser left over from an earlier run must not pass for this one:
         # ninja has nothing left to do only if it is current with its grammar.
-        plan=$(ninja -C "build/$arch-ravynos" -n "xnu/parsers/$f")
+        plan=$(ninja -C "build/$arch-ravynos" -n "$root/$out")
         if [[ $plan != *"no work to do"* ]]; then
             echo "byacc-grammars: $out is out of date with its grammar:" >&2
             printf '%s\n' "$plan" >&2
