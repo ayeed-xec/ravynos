@@ -30,10 +30,16 @@ the hook.
 
 The parser output is not compiled yet. Both files include
 `<libkern/c++/OSContainers.h>` and so `<libkern/c++/OSObject.h>`; checked
-with the stage-0 clang for `x86_64-apple-macosx27.2`, the kernel's defines
-and the libkern, osfmk, bsd, iokit and `EXTERNAL_HEADERS` include
-directories, the compile needs, before any of the parser's own code:
+with the stage-0 clang for `x86_64-apple-macosx27.2` and
+`arm64-apple-macosx27.2`, the kernel's defines and the libkern, osfmk, bsd,
+iokit and `EXTERNAL_HEADERS` include directories, the compile needs, before
+any of the parser's own code:
 
+- `meta_features.h`, which every libkern file gets through `-include`
+  (`libkern/conf/Makefile.template:18`) and which `config` writes
+  (`SETUP/config/mkheaders.c:142`), so `xnu-config` must run first;
+- on arm64, the CPU and board defines configure derives: without them
+  `osfmk/arm64/proc_reg.h:255` stops at `#error processor not supported`;
 - `DriverKit/OSObject.h`, which `iig` (S10) generates from
   `iokit/DriverKit/OSObject.iig`;
 - the mig headers of `osfmk/mach/*.defs`: `mach/clock.h`,
@@ -45,7 +51,10 @@ directories, the compile needs, before any of the parser's own code:
   `osfmk/libsa/string.h`;
 - clang's own headers: XNU compiles with `-nostdlibinc` and
   `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`, but rv's
-  compile rule passes `-nostdinc`, which drops them.
+  compile rule passes `-nostdinc`, which drops them;
+- an include order that keeps user headers out: rv's compile rule puts
+  `-Isysroot/usr/include` before a plan's flags, so the user sysroot would
+  be searched before the kernel's own headers.
 
 The grammars' `to build` post-steps are planned with that compile, because
 only it can check them:
