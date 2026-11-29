@@ -96,7 +96,11 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
     }
 
     if failures.is_empty() {
-        println!("vendors gate OK: {checked} vendored trees match their pins");
+        println!(
+            "vendors gate OK: {checked} vendored trees match their pins; \
+             {} _PROVENANCE files match VENDORS",
+            parsed.vendor.len()
+        );
         return Ok(());
     }
     let mut lines: Vec<String> = failures
