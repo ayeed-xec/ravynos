@@ -14,7 +14,10 @@ use std::process::Command;
 
 /// Makes the copy at `dest` unless one made from the same pin and patches is
 /// already there. A copy from other inputs is never overwritten: rv stops and
-/// names it.
+/// names it. The copy is made and patched beside `dest` and renamed into place
+/// only once every patch applied, so `dest` is always a finished copy with its
+/// stamp. The key is the pinned tree id from VENDORS, not the files on disk:
+/// an uncommitted edit under the vendored path does not reach the copy.
 pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
     let patches = series(tree, pin)?;
     let mut key = format!("tree {}\n", pin.tree);
@@ -29,34 +32,56 @@ pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
     }
     let stamp = dest.with_extension("stamp");
     if dest.exists() {
-        return match std::fs::read_to_string(&stamp) {
-            Ok(old) if old == key => Ok(()),
-            _ => Err(format!(
-                "error: E-STALE-COPY: {} was not made from the current pin and patches of {}; \
-                 move it aside and build again",
-                dest.display(),
-                pin.path
-            )),
+        let old = std::fs::read_to_string(&stamp).unwrap_or_default();
+        if old == key {
+            return Ok(());
+        }
+        let why = if old.is_empty() {
+            format!("has no stamp {}, so rv did not make it", stamp.display())
+        } else if old.lines().next() != key.lines().next() {
+            format!(
+                "was made from {}, and VENDORS now pins {}",
+                old.lines().next().unwrap_or_default(),
+                key.lines().next().unwrap_or_default()
+            )
+        } else {
+            format!("was made with other patches from {}", pin.patches)
         };
+        return Err(format!(
+            "error: E-STALE-COPY: {} {why}; move it aside and build again",
+            dest.display()
+        ));
     }
-    copy_tree(&tree.join(&pin.path), dest)?;
+    // A fresh name per run: a copy left by a failed run is never reused.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let work = dest.with_extension(format!("partial-{}-{nanos}", std::process::id()));
+    copy_tree(&tree.join(&pin.path), &work)?;
     for patch in &patches {
         let status = Command::new("rvpatch")
             .arg("-p1")
             .arg(patch)
-            .current_dir(dest)
+            .current_dir(&work)
             .status()
             .map_err(|e| {
-                format!("error: E-PATCH: cannot run rvpatch (stage-1 build tools, rv bootstrap buildtools): {e}")
+                format!(
+                    "error: E-PATCH: cannot run rvpatch (stage-1 build tools, rv bootstrap buildtools): {e}; the unpatched copy is {}",
+                    work.display()
+                )
             })?;
         if !status.success() {
             return Err(format!(
-                "error: E-PATCH: {} does not apply to {} ({status})",
+                "error: E-PATCH: {} does not apply to {} ({status}); the partly patched copy is {}",
                 display(tree, patch),
-                pin.path
+                pin.path,
+                work.display()
             ));
         }
     }
+    std::fs::rename(&work, dest)
+        .map_err(|e| format!("error: move {} to {}: {e}", work.display(), dest.display()))?;
     std::fs::write(&stamp, key).map_err(|e| format!("error: write {}: {e}", stamp.display()))
 }
 
@@ -186,7 +211,40 @@ mod tests {
         copy(&root, &pin, &dest).expect("same inputs reuse the copy");
         pin.tree = String::from("t2");
         let err = copy(&root, &pin, &dest).unwrap_err();
-        assert!(err.contains("E-STALE-COPY"), "{err}");
+        assert!(
+            err.contains("E-STALE-COPY")
+                && err.contains("made from tree t1, and VENDORS now pins tree t2"),
+            "{err}"
+        );
+        fs::remove_dir_all(&root).ok();
+    }
+
+    /// A patch that does not apply leaves nothing at the copy's place, so
+    /// the next build fails on the patch again instead of calling a partial
+    /// copy stale.
+    #[test]
+    fn a_failed_patch_leaves_no_copy() {
+        let root = std::env::temp_dir().join(format!("rv-patch-fail-{}", std::process::id()));
+        fs::create_dir_all(root.join("K/patches")).unwrap();
+        fs::create_dir_all(root.join("K/xnu")).unwrap();
+        fs::write(root.join("K/xnu/a.c"), "a\n").unwrap();
+        fs::write(root.join("K/patches/series"), "bad.patch\n").unwrap();
+        fs::write(
+            root.join("K/patches/bad.patch"),
+            "--- a/a.c\n+++ b/a.c\n@@ -1 +1 @@\n-not a\n+b\n",
+        )
+        .unwrap();
+        let pin = Pin {
+            path: String::from("K/xnu"),
+            tree: String::from("t"),
+            patches: String::from("K/patches"),
+        };
+        let dest = root.join("build/src");
+        for _ in 0..2 {
+            let err = copy(&root, &pin, &dest).unwrap_err();
+            assert!(err.contains("E-PATCH"), "{err}");
+            assert!(!dest.exists(), "{err}");
+        }
         fs::remove_dir_all(&root).ok();
     }
 }
