@@ -353,9 +353,17 @@ mod tests {
             "name = \"demo\"\nkind = \"host\"\nrun = \"tool\"\nexpect = \"tool ran\"\n",
         );
         let program = dir.join("tool.sh");
-        std::fs::write(&program, "#!/bin/sh\necho tool ran\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Written by a child that has exited before rv runs it: a write fd
+        // held here could be inherited by another test's fork and make the
+        // exec fail with ETXTBSY.
+        let wrote = Command::new("sh")
+            .arg("-c")
+            .arg("printf '#!/bin/sh\\necho tool ran\\n' >\"$1\" && chmod 755 \"$1\"")
+            .arg("sh")
+            .arg(&program)
+            .status()
+            .unwrap();
+        assert!(wrote.success());
         let built = |name: &str| {
             assert_eq!(name, "tool");
             Ok(program.clone())
