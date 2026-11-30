@@ -4,6 +4,7 @@
 # Licence fingerprints of the vendored trees pinned by VENDORS (GAP-65).
 # One tab-separated line per file and licence: kind, tree, licence id,
 # sha256, path. Regenerate with: Tools/ci/check-vendored-licenses.sh --write
+# A licence-file row's id is the tree's VENDORS licence, not that file's text.
 header	xnu	Apache-2.0 WITH LLVM-exception	8982ebc096991eae1ff977c7e9cd8f1208fbb0f6fe0258c113141459e8dee95f	Kernel/xnu/EXTERNAL_HEADERS/ptrcheck.h
 header	xnu	BSD-2-Clause	de7fa17324b3181064da1632e7d2325e9d17f9ee4da60e042f3720c8ef1ad488	Kernel/xnu/bsd/netinet/tcp_syncookie.c
 header	xnu	BSD-3-Clause	380308a7d6a60fb2b1feb7949d3cb5237b887a29397ef1e13cc834624809079c	Kernel/xnu/bsd/netinet/tcp_syncookie.h

@@ -248,6 +248,7 @@ if [ "$mode" = write ]; then
 		printf '%s\n' '# Licence fingerprints of the vendored trees pinned by VENDORS (GAP-65).'
 		printf '%s\n' '# One tab-separated line per file and licence: kind, tree, licence id,'
 		printf '%s\n' '# sha256, path. Regenerate with: Tools/ci/check-vendored-licenses.sh --write'
+		printf '%s\n' "# A licence-file row's id is the tree's VENDORS licence, not that file's text."
 		printf '%s\n' "${disc_lines[@]}" | LC_ALL=C sort
 	} >"$tmp" || die "cannot write $tmp"
 	mv -- "$tmp" "$expect" || die "cannot replace $expect"
