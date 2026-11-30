@@ -95,6 +95,27 @@ and attribute expansion); `xnu-config` per component; the `makesyscalls.sh`,
 mig over the kernel `.defs`; `version.c`, export lists and symbol sets; the
 exported headers; compile, link and install.
 
+Errors. Each refusal starts with a code; the hook exits 1, and 2 on bad
+usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
+(`E-HOOK-PLAN`, `E-HOOK-DETERMINISM`); the codes below are the hook's own.
+
+- `E-HOOK-REQUEST`: the request cannot be read, is not the S01 request
+  (an unknown or missing field) or does not lie at
+  `build/<target>/<name>/request.json`.
+- `E-HOOK-VERSION`: the request is not contract version 1.
+- `E-HOOK-COMPONENT`: the request is for a component other than `xnu`.
+- `E-HOOK-TOOL`: the request's `tools` has no `byacc`.
+- `E-HOOK-MANIFEST`: `Kernel/manifest.toml` cannot be read, is not xnu's,
+  has no `source_root`, or its `source_root` is not the vendored path.
+- `E-HOOK-VENDORS`: `VENDORS` cannot be read, has no entry that pins
+  `source_root`, or prunes a path outside the vendored tree.
+- `E-PRUNED`: a file `VENDORS` prunes is in `src` (ADR-17).
+- `E-HOOK-SOURCE`: a grammar is missing from `src`.
+- `E-HOOK-PLAN`: the hook cannot find its own executable, create `out` or
+  write `plan.json`.
+- `E-HOOK-STEP`: `xnuhook --post` cannot read the grammar or the byacc
+  output, or cannot write its output.
+
 Test: `cargo test --locked` with the stage-1 byacc on `PATH` (or `BYACC` set);
 it fails, rather than skipping, when no byacc is found. It runs every plan
 edge, byacc and `xnuhook --post`, and compares the result with the grammar's

@@ -110,7 +110,9 @@ pub fn plan(
 }
 
 /// `head -50 <grammar>`, then `sed -e "s/<from>/<to>/" < <parser>`: the
-/// first `from` on each line of the parser becomes `to`.
+/// first `from` on each line of the parser becomes `to`. `from` is matched
+/// as plain text, where sed reads the `.` of `stdio.h` as any character;
+/// byacc's output holds no line on which the two differ.
 fn post_text(grammar: &str, parser: &str, from: &str, to: &str) -> String {
     let mut text: String = grammar.split_inclusive('\n').take(LICENCE_LINES).collect();
     for line in parser.split_inclusive('\n') {
