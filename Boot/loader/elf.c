@@ -39,7 +39,7 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
 
     if (phoff == 0 || phnum == 0 || phnum > 128 || phentsize < 56)
         return -1;
-    if (phoff + (uint64_t)phnum * phentsize > size)
+    if (phoff > size || (uint64_t)phnum * phentsize > size - phoff)
         return -1;
 
     uint64_t min_addr = UINT64_MAX;
@@ -61,10 +61,20 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
         uint64_t target = p_paddr ? p_paddr : p_vaddr;
         if (p_filesz > p_memsz)
             return -1;
-        if (p_offset + p_filesz > size)
+        if (p_offset > size || p_filesz > size - p_offset)
+            return -1;
+        // boot_args carries kaddr and ksize as 32-bit fields, so the image
+        // must end at or below 4 GB; this also refuses a range that wraps.
+        if (target >= RV_PHYS_LIMIT_32 || p_memsz > RV_PHYS_LIMIT_32 - target)
             return -1;
         if (image->segment_count >= RV_MAX_SEGMENTS)
             return -1;
+        // Two segments copied to the same pages would overwrite each other.
+        for (uint32_t j = 0; j < image->segment_count; j++) {
+            const struct rv_segment *other = &image->segments[j];
+            if (target < other->paddr + other->mem_size && other->paddr < target + p_memsz)
+                return -1;
+        }
         if (target < min_addr)
             min_addr = target;
         if (target + p_memsz > max_addr)

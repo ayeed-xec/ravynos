@@ -146,6 +146,7 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     const char cmdline[] = "rvynos w1-harness debug=0x14e";
     for (uint32_t i = 0; i < sizeof(cmdline) && i < RV_BOOT_LINE_LENGTH; i++)
         ba->CommandLine[i] = cmdline[i];
+    // Both parsers refuse an image that ends above 4 GB (RV_PHYS_LIMIT_32).
     ba->kaddr = (uint32_t)image->base_paddr;
     ba->ksize = (uint32_t)(image->end_paddr - image->base_paddr);
     ba->efiSystemTable = (uint32_t)(uint64_t)gST;

@@ -20,7 +20,6 @@ static uint64_t rd64(const uint8_t *p)
 }
 
 #define RV_KERNEL_BASE_X86_64 0xffffff8000000000ull
-#define RV_PHYS_LIMIT_X86_64 0x100000000ull
 #define RV_X86_THREAD_STATE64 4u
 #define RV_X86_THREAD_STATE64_COUNT 42u
 #define RV_X86_THREAD_STATE64_RIP 16
@@ -37,7 +36,7 @@ static int macho_phys(uint64_t vaddr, uint64_t size, uint64_t *paddr)
     if (vaddr < RV_KERNEL_BASE_X86_64)
         return -1;
     uint64_t pa = vaddr - RV_KERNEL_BASE_X86_64;
-    if (pa >= RV_PHYS_LIMIT_X86_64 || size > RV_PHYS_LIMIT_X86_64 - pa)
+    if (pa >= RV_PHYS_LIMIT_32 || size > RV_PHYS_LIMIT_32 - pa)
         return -1;
     *paddr = pa;
     return 0;

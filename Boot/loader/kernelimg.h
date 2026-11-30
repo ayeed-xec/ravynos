@@ -7,6 +7,10 @@
 
 #define RV_MAX_SEGMENTS 32
 
+// boot_args holds kaddr and ksize in 32-bit fields: no loaded image may end
+// above this physical address.
+#define RV_PHYS_LIMIT_32 0x100000000ull
+
 // mach-o/loader.h: the header fields this loader checks and the cputype of the
 // image it can run. The host-side parser test uses the same constants.
 #define RV_MACHO_FILETYPE_EXEC 2u
