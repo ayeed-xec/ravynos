@@ -320,12 +320,22 @@ fn link_flags(m: &Manifest, manifests: &BTreeMap<String, Manifest>) -> Vec<Strin
         flags.push(format!("-umbrella {}", m.umbrella));
     }
     for dep in &m.reexports {
-        flags.push(format!("-reexport_library {}", link_input(&manifests[dep])));
+        flags.push(link_as(&manifests[dep], "reexport"));
     }
     for dep in &m.deps.upward {
-        flags.push(format!("-upward_library {}", link_input(&manifests[dep])));
+        flags.push(link_as(&manifests[dep], "upward"));
     }
     flags
+}
+
+/// ld64's `-<how>_library <path>` takes a file; a stub linked by name needs
+/// the one-word `-<how>-l<name>`.
+fn link_as(m: &Manifest, how: &str) -> String {
+    let input = link_input(m);
+    match input.strip_prefix("-l") {
+        Some(name) => format!("-{how}-l{name}"),
+        None => format!("-{how}_library {input}"),
+    }
 }
 
 /// Where a component's artifact lands under `build/<target>/`, relative to the
@@ -1013,6 +1023,29 @@ mod tests {
         assert!(
             ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
             "{ninja}"
+        );
+    }
+
+    /// `-upward_library` and `-reexport_library` take a path; a producer that
+    /// exports a `.tbd` is linked by name with ld64's `-upward-l<name>` and
+    /// `-reexport-l<name>` instead.
+    #[test]
+    fn a_stub_producer_is_linked_upward_or_reexported_by_name() {
+        let mut child = manifest(&DYLIB.replace("libhello", "libsystem_pthread"));
+        child.exports.libs = vec![String::from("libsystem_pthread.tbd")];
+        let mut parent = manifest(&DYLIB.replace("libhello", "libsystem_c"));
+        parent.deps.upward = vec![child.name.clone()];
+        let mut umbrella = manifest(&DYLIB.replace("libhello", "libSystem"));
+        umbrella.deps.internal = vec![child.name.clone()];
+        umbrella.reexports = vec![child.name.clone()];
+        let manifests = BTreeMap::from([(child.name.clone(), child)]);
+        assert_eq!(
+            link_flags(&parent, &manifests),
+            vec!["-upward-lsystem_pthread"]
+        );
+        assert_eq!(
+            link_flags(&umbrella, &manifests),
+            vec!["-reexport-lsystem_pthread"]
         );
     }
 
