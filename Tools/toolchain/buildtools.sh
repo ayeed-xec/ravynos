@@ -116,6 +116,15 @@ bash "$HERE/build.sh" "$run/install" "$run/obj"
         echo "$name: ${pin[1]} ${pin[2]}"
     done
 } >"$run/install/.buildtools-ok"
-# -T: never move the build into an entry that appeared meanwhile.
-mv -T "$run/install" "$CACHE"
+# mv -T renames onto a missing or empty directory and fails on a non-empty one,
+# so an entry that another run completed meanwhile is never overwritten; that
+# run's complete build is taken instead, and this one stays in $run.
+if ! mv -T "$run/install" "$CACHE" 2>"$run/mv.err"; then
+    built || {
+        cat "$run/mv.err" >&2
+        echo "error: $CACHE appeared during the build and holds no complete build" >&2
+        exit 1
+    }
+    echo "buildtools: another run installed $KEY first; this build stays in $run"
+fi
 check_installed

@@ -441,6 +441,23 @@ test_buildtools_verify() {
 	expect_ok "buildtools builds in a scratch tree" bash "$t/Tools/toolchain/buildtools.sh"
 	expect_ok "buildtools --verify passes on an honest cache" bash "$t/Tools/toolchain/buildtools.sh" --verify
 
+	# Two runs race for one key: a complete entry appears just before this run
+	# moves its build into place. The loser takes the winner's build.
+	local cache shim="$WORK/bt-race-shim"
+	cache=$(dirname "$bin")
+	cp -a "$cache" "$WORK/bt-race-won"
+	mv "$cache" "$WORK/bt-race-first"
+	mkdir -p "$shim"
+	printf '#!/bin/bash\nif [ "$1" = -T ] && [ "$3" = "$RACE_CACHE" ] && [ ! -e "$3" ]; then\n\tcp -a "$RACE_WON" "$3"\nfi\nexec %s "$@"\n' \
+		"$(command -v mv)" >"$shim/mv"
+	chmod +x "$shim/mv"
+	expect_ok "buildtools takes a complete entry another run installed first" \
+		env PATH="$shim:$PATH" RACE_CACHE="$cache" RACE_WON="$WORK/bt-race-won" \
+		bash "$t/Tools/toolchain/buildtools.sh"
+	if grep -q 'another run installed' "$WORK/out"; then ok; else
+		bad "buildtools did not say another run won: $(cat "$WORK/out")"
+	fi
+
 	cp "$bin/../tools.sha256" "$WORK/tools.sha256.good"
 	{
 		IFS= read -r first
