@@ -5,8 +5,8 @@
 // Derived from Tools/mig/upstream/migcom.tproj/lexxer.l: its rules and its
 // keyword table, written as C so the build needs no flex (ADR-17). The
 // flex-generated lexxer.c is pruned from the vendored tree. Being a derived
-// work, this file carries lexxer.l's licence and notices (ADR-39); the
-// host-tool gate fails without it.
+// work, this file carries lexxer.l's licence and notices (ADR-39).
+// Tools/ci/check-host-tools.sh fails if this file is missing or empty.
 
 /*
  * @APPLE_LICENSE_HEADER_START@
