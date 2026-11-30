@@ -6,15 +6,29 @@
 # the committed header, user and server sources byte for byte, and say
 # nothing on stderr. keywords.defs and kernel.defs use the keywords of the
 # hand-written scanner where they change a stub (keywords.defs names the few
-# left out), so a keyword that maps to the wrong token, flag or IPC type fails
-# here.
+# left out), so a keyword that maps to the wrong token, flag or port
+# disposition fails here.
 #
-# usage: golden.sh [path/to/mig]   (default: the stage-1 mig)
+# usage: golden.sh [--work <dir>] [path/to/mig]
+#
+#   --work <dir>  a new or empty directory for the test's files (default: a new
+#                 build/mig-golden.* in the tree); it is left for inspection,
+#                 since nothing here deletes files (AGENTS.md)
+#   path/to/mig   default: the stage-1 mig
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 FIXTURES=$ROOT/Tests/fixtures/mig
 GOLDEN=$FIXTURES/golden
+WORK=""
+if [ "${1-}" = --work ]; then
+	[ "$#" -ge 2 ] || {
+		echo "error: --work needs a directory" >&2
+		exit 2
+	}
+	WORK=$2
+	shift 2
+fi
 MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 
 [ -x "$MIG" ] || {
@@ -22,8 +36,15 @@ MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 	exit 1
 }
 
-# Left in place for inspection; nothing here deletes files (AGENTS.md).
-WORK=$(mktemp -d)
+if [ -z "$WORK" ]; then
+	mkdir -p "$ROOT/build"
+	WORK=$(mktemp -d "$ROOT/build/mig-golden.XXXXXX")
+elif [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+	echo "error: $WORK is not empty; give --work a new directory" >&2
+	exit 1
+fi
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
 
 failed=0
 checked=0

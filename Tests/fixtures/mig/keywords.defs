@@ -4,10 +4,13 @@
 /*
  * Every keyword of mig's scanner, each where it changes the generated code, so
  * the golden output holds Tools/mig/scanner/lexxer.c to lexxer.l's table: a
- * keyword mapped to the wrong token, flag or IPC type changes a stub. Left
- * out: the KernelUser and KernelServer personalities (kernel.defs), which
- * refuse Overwrite and UseSpecialReplyPort; PointerToIfNot, on which migcom
- * crashes (BUG-34); and `~`, `<` and `>`, which no grammar rule uses.
+ * keyword mapped to the wrong token, flag or port disposition changes a stub.
+ * migcom writes no other IPC type number into a stub, so a data type such as
+ * MACH_MSG_TYPE_PORT_NAME whose number is mapped to another data type's goes
+ * unseen. Left out: the KernelUser and KernelServer personalities
+ * (kernel.defs), which refuse Overwrite and UseSpecialReplyPort;
+ * PointerToIfNot, on which migcom crashes (BUG-34); and `~`, `<` and `>`,
+ * which no grammar rule uses.
  */
 subsystem mig_keywords 4200;
 
