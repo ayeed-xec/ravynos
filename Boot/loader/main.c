@@ -65,7 +65,9 @@ static int rv_read_all(void *file, uint8_t **data_out, uint64_t *size_out)
 {
     struct efi_file_protocol *f = file;
     uint64_t end = 0;
-    f->set_position(f, UINT64_MAX);
+    // SetPosition() with all bits set moves to the end of the file.
+    if (f->set_position(f, UINT64_MAX) != EFI_SUCCESS)
+        return -1;
     if (f->get_position(f, &end) != EFI_SUCCESS)
         return -1;
     if (f->set_position(f, 0) != EFI_SUCCESS)
@@ -229,11 +231,12 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
 
     uint8_t *data = 0;
     uint64_t size = 0;
-    if (rv_read_all(file, &data, &size) != 0) {
+    int read_status = rv_read_all(file, &data, &size);
+    ((struct efi_file_protocol *)file)->close(file);
+    if (read_status != 0) {
         rv_fail("read", EFI_LOAD_ERROR);
         return EFI_LOAD_ERROR;
     }
-    file = 0;
 
     struct rv_kernel_image image;
     rv_memset(&image, 0, sizeof(image));
