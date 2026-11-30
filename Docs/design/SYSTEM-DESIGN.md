@@ -1076,6 +1076,9 @@ holding `boot_args`. XNU relies only on these structures.
    `MH_FILESET`, walk `LC_FILESET_ENTRY` to find `com.apple.kernel` (verify the entry
    id).
 3. Copy segments to PA = VA − base (rules below); zero the vmsize−filesize tail.
+   ELF test kernels link VA = PA: each `PT_LOAD` is copied to its `p_vaddr`
+   (`p_paddr` must be 0 or equal), and `e_entry` must lie in a segment's
+   file-backed bytes. Only x86_64 images must end at or below 4 GB (below).
 4. Build `boot_args`, device tree, memory map (below).
 5. `GetMemoryMap`, `ExitBootServices(key)`; on `EFI_INVALID_PARAMETER` repeat both.
 6. Call `SetVirtualAddressMap` (policy below), then enter the kernel.
