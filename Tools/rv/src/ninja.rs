@@ -92,15 +92,6 @@ pub fn emit(
             links.push((m.name.clone(), artifact.path.clone()));
         }
         artifact.flags = link_flags(m, manifests);
-        // An upward library linked by path is a file this link reads; one
-        // linked by name comes from a `.tbd` in the sysroot.
-        artifact.implicit.extend(
-            m.deps
-                .upward
-                .iter()
-                .map(|d| link_input(&manifests[d]))
-                .filter(|input| !input.starts_with("-l")),
-        );
         artifact.ldflags = m
             .flags
             .get(target.name)
@@ -1023,12 +1014,31 @@ mod tests {
             ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
             "{ninja}"
         );
-        // The flag names a file; ninja has to build it before this link.
-        let said = query(&ninja, "libsystem_c/libsystem_c.dylib");
-        assert!(
-            said.contains("    | libsystem_pthread/libsystem_pthread.dylib\n"),
-            "{said}"
-        );
+    }
+
+    /// S01 and 2.6: an upward link goes against the producer's `.tbd`, so the
+    /// producer's dylib is no input of the link that names it upward. Were it
+    /// one, every real pair (libup links liblo, liblo links libup upward)
+    /// would be a dependency cycle ninja refuses to build.
+    #[test]
+    fn an_upward_pair_is_no_dependency_cycle() {
+        let mut lo = manifest(&DYLIB.replace("libhello", "liblo"));
+        lo.deps.upward = vec![String::from("libup")];
+        let mut up = manifest(&DYLIB.replace("libhello", "libup"));
+        up.deps.internal = vec![String::from("liblo")];
+        let ninja = build_ninja(&[lo, up], "x86_64-ravynos");
+        let dir = std::env::temp_dir().join(format!("rv-ninja-upward-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("build.ninja"), &ninja).unwrap();
+        let out = std::process::Command::new("ninja")
+            .arg("-C")
+            .arg(&dir)
+            .args(["-n", "libup/libup.dylib"])
+            .output()
+            .expect("ninja runs");
+        fs::remove_dir_all(&dir).ok();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "ninja -n: {said}\n{ninja}");
     }
 
     /// Without `exports.libs` a dylib is `lib<name>.dylib`, or `<name>.dylib`
