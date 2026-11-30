@@ -540,6 +540,17 @@ test_fetch_pin() {
 	printf '# GNU General Public License\n' >"$t/build/vendor/demo/config.guess"
 	expect_fail "fetch refuses a checkout that holds a pruned path" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if grep -q '?? config.guess' "$WORK/out"; then ok; else bad "fetch did not name the pruned path: $(cat "$WORK/out")"; fi
+
+	# --refetch replaces that checkout without deleting it: it used to be
+	# removed with rm -rf.
+	expect_ok "fetch --refetch replaces a checkout that holds a pruned path" \
+		bash "$t/Tools/toolchain/buildtools/fetch.sh" demo --refetch
+	local aside
+	aside=$(ls -d "$t"/build/vendor-runs/demo.*/replaced 2>/dev/null) || true
+	if [ -f "$aside/config.guess" ] && [ ! -e "$t/build/vendor/demo/config.guess" ] &&
+		[ -f "$t/build/vendor/demo/main.c" ]; then ok; else
+		bad "fetch --refetch did not set the old checkout aside: $(cat "$WORK/out")"
+	fi
 }
 
 test_llvm_provenance_exemption() {

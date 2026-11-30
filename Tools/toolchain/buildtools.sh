@@ -17,9 +17,11 @@
 #   --print-bin   print the bin directory for the current key and exit
 #
 # Each build and each verify works in a new build/toolchain/buildtools-runs/
-# directory, which is left in place: nothing here deletes files (AGENTS.md).
-# A finished build moves into the cache entry; an entry without a complete
-# build is refused, not replaced.
+# directory, and each fetch in a new build/vendor-runs/ one (fetch.sh). They
+# are left in place, since nothing here deletes files (AGENTS.md), and grow by
+# one directory per run; they are generated, so removing them is the user's
+# call. A finished build moves into the cache entry; an entry without a
+# complete build is refused, not replaced.
 
 set -euo pipefail
 
