@@ -358,6 +358,16 @@ has since changed, the entry says so and points at the evidence.
   on both arches itself (GAP-01; https://github.com/ayeed-xec/ravynos/actions/runs/46278804779). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
   the Mach-O target of ADR-03. Also fixed: `rv build` checked `targets` on every
   manifest instead of the selected ones (S01); unit tests in `Tools/rv/src/main.rs`.
+- S01 done-when 4 / WP0.3 (no gap number): half open. The four positive cases are in
+  `Tests/rv/` and run under `rv test` in the gate, and `positive-schema` now runs too
+  (WP0.1). `header-edit` passes: a touched `base.h` rebuilds exactly its two includers
+  and the two dylib links after them; without rv's depfiles ninja rebuilds nothing.
+  `unselected-target` found that an unknown target anywhere failed every build; rv now
+  checks `targets` for selected components only. `upward-link` cannot link in W0:
+  ld64.lld ignores `-upward_library` ("not yet implemented"), so liblo came out without
+  `LC_LOAD_UPWARD_DYLIB` and still passed the Mach-O assertion. rv now stops such a
+  build at `E-NOT-BUILT S02` (ADR-04: Apple ld64, W1), which the case accepts until rv
+  links upward with ld64. Needs the owner: S01 puts upward-link in W0.
 
 **S02 toolchain**
 - GAP-07 No Darwin program exists. `Tests/apps/hello` and `Tests/apps/hello-cli` link
