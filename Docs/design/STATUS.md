@@ -72,7 +72,7 @@ each row rests on.
 | Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 6/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane D, `e32a416fb1`): the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/`, and the deployment version read from `Tools/rv/deployment-version` |
-| `Tools/xnuhook` (parser step) | 7/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane E, `7a4783866b`): rv runs the hook for both arches, and the pruned list is read from `VENDORS`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
+| `Tools/xnuhook` (parser step) | 8/10 at `4abc2bd7dd`; re-score pending (final W0 commit) | independent reviewer agent | rv runs the hook for both arches and the pruned list is read from `VENDORS` (lane E, `7a4783866b`); what the 8/10 review found is fixed on `wp/xnuhook-w0-close`: the grammars' post-steps are plan edges, the VENDORS lookup is tested against rv's cases, errors carry codes, tests write no shared path and the gates' cargo output goes under `build/`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
 | CI and gates | 4/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | since that review every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40), the host-tool deny list has `flex`, `lex`, `perl`, `sed` and `awk` (GAP-10), and the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
@@ -102,11 +102,12 @@ What exists, and whether it is a real implementation:
   `llvm-readtapi`) and the build tools, each with its own cache key and a
   rebuild-and-compare `--verify` (GAP-55, GAP-61); `llvm`, `byacc` and `unifdef` have
   manifests naming their recipes (ADR-36, GAP-62).
-- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers so far; `rv build
-  xnu` runs it for both targets. The parser output is not compiled yet: the compile
-  needs configure and `xnu-config` output (`meta_features.h`, the arm64 CPU and
-  board defines), iig and mig headers, the exported header layout, and clang's own
-  headers ahead of the user sysroot in rv's compile rule (`Tools/xnuhook/README.md`).
+- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers and their
+  header comments' post-steps so far; `rv build xnu` runs it for both targets. The
+  parser output is not compiled yet: the compile needs configure and `xnu-config`
+  output (`meta_features.h`, the arm64 CPU and board defines), iig and mig headers,
+  the exported header layout, and clang's own headers ahead of the user sysroot in
+  rv's compile rule (`Tools/xnuhook/README.md`).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
   hand-off; the XNU hand-off proper (device tree, `Revision` 1, arm64) is W1 work
@@ -744,7 +745,8 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `OSUnserializeXMLSharedImplementation.h` copies) are removed from the tree,
   listed under `VENDORS.prune`, and the pin is updated to the pruned tree
   (`c35cb043…`). The `xnu` build hook, `Tools/xnuhook`, plans their regeneration
-  with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`), reads the pruned list
+  with byacc (`-p OSUnserialize`, `-p OSUnserializeXML`) and the post-steps of the
+  grammars' header comments (licence header, `stdio.h` edit), reads the pruned list
   from the `VENDORS` entry rv pins the manifest's `source_root` with (both files
   are plan inputs, so a change re-runs the hook) and refuses to plan if a listed
   file is back in the patched copy; the W1 kernel build compiles that
@@ -1014,9 +1016,9 @@ that backs it:
   `OSUnserializeXMLSharedImplementation.h` copies are removed and listed under
   `VENDORS.prune`; the pin is the pruned tree `c35cb043…`; `Tools/xnuhook` plans
   their byacc regeneration and its `cargo test` runs the plan with the stage-1 byacc
-  (prefixes, which parser is reentrant, determinism, refused requests). Since W0
-  lane E, `rv build xnu -t x86_64-ravynos` and `-t arm64-ravynos` run the hook and
-  the two byacc edges and exit 3 with `E-NOT-BUILT S05`; the gate checks both, and
+  (prefixes, which parser is reentrant, the post-steps' output, determinism,
+  refused requests). Since W0 lane E, `rv build xnu -t x86_64-ravynos` and `-t
+  arm64-ravynos` run the hook and the plan's edges and exit 3 with `E-NOT-BUILT S05`; the gate checks both, and
   for each `ninja -t query build.ninja` must list `VENDORS` and
   `Kernel/manifest.toml` as inputs of the generator edge. The hook reads the
   pruned list from the `VENDORS` entry rv pins the manifest's `source_root` with,
@@ -1177,7 +1179,9 @@ each is W1 work and stays open in its own entry until then.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the exported header
-  layout and the `realloc` macro clash with byacc's skeleton.
+  layout and the `realloc` macro clash with byacc's skeleton. The
+  `iokit/System` copy of the XML parser is a System.framework private header that
+  the installhdrs plan stages through `unifdef` with configure's flags (W1).
 - GNU ld in cmake's compiler-identification and `--help` probes of the stage-1 LLVM
   configure in the stage0 image (ADR-35, GAP-40); fixed with the next change to an LLVM
   input, since any such change costs a cold LLVM build.

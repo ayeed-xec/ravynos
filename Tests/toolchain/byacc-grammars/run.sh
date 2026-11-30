@@ -3,10 +3,11 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # Runs the xnu hook plan for each Darwin target through rv and checks that its
-# byacc steps wrote the two libkern parsers, that byacc wrote them and that they
-# are current with their grammars. The plan links nothing yet, so rv ends with
-# E-NOT-BUILT S05 (exit 3) once those steps have run. Compiling the parsers is part of the kernel compile plan
-# (S05, W1); SETUP/config's parser.c waits for Tools/config.
+# byacc steps and the grammars' post-steps wrote the two libkern parsers, that
+# byacc wrote them and that they are current with their grammars. The plan
+# links nothing yet, so rv ends with E-NOT-BUILT S05 (exit 3) once those steps
+# have run. Compiling the parsers is part of the kernel compile plan (S05, W1);
+# SETUP/config's parser.c waits for Tools/config.
 #
 # rv test sets RV to the rv that runs this script.
 
@@ -24,7 +25,7 @@ for arch in x86_64 arm64; do
         echo "byacc-grammars: rv build xnu -t $arch-ravynos exited $code, expected 3 (E-NOT-BUILT S05)" >&2
         exit 1
     fi
-    for f in OSUnserialize.cpp OSUnserializeXMLSharedImplementation.h; do
+    for f in libkern/c++/OSUnserialize.cpp libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h; do
         out="build/$arch-ravynos/xnu/parsers/$f"
         if ! grep -q '^#define YYBYACC 1' "$out" 2>/dev/null; then
             echo "byacc-grammars: $out is missing or was not written by byacc" >&2

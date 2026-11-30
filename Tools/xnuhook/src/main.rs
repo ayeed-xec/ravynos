@@ -3,7 +3,8 @@
 
 //! The `xnu` build hook (SYSTEM-DESIGN.md S05), following the S01 hook
 //! contract, version 1: `xnuhook --request <request.json>` reads the request
-//! and writes `<out>/plan.json`. The hook only plans; it never runs a tool.
+//! and writes `<out>/plan.json`. The hook only plans; ninja runs the plan's
+//! edges, among them `xnuhook --post`, the grammars' text post-steps.
 //!
 //! The plan covers the steps written so far, which are the byacc parsers
 //! (ADR-17). Configure, the system-call generators, mig, compile, link and
@@ -77,11 +78,17 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     let vendors = root.join("VENDORS");
     let vendor = vendors::entry(&vendors, &source_root)?;
     let pruned = vendors::pruned(&req.src, &source_root, &vendor)?;
-    let generate = parsers::plan(&req.src, &req.out, byacc, &pruned)?;
-    let inputs = [vendors, manifest]
-        .into_iter()
-        .chain(generate.iter().flat_map(|g| g.inputs.clone()))
-        .collect();
+    let hook = std::env::current_exe()
+        .map_err(|e| format!("E-HOOK-PLAN: cannot find the xnuhook executable: {e}"))?;
+    let generate = parsers::plan(&req.src, &req.out, byacc, &hook, &pruned)?;
+    // The grammars re-run the hook too; the parsers and the hook itself are
+    // inputs of its edges only, which ninja rebuilds without a new plan.
+    let mut inputs = vec![vendors, manifest];
+    for input in generate.iter().flat_map(|g| &g.inputs) {
+        if input.starts_with(&req.src) && !inputs.contains(input) {
+            inputs.push(input.clone());
+        }
+    }
     Ok(Plan {
         version: CONTRACT,
         inputs,
@@ -94,33 +101,41 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
 
 fn run(request: &Path) -> Result<PathBuf, String> {
     let text = std::fs::read_to_string(request)
-        .map_err(|e| format!("cannot read {}: {e}", request.display()))?;
+        .map_err(|e| format!("E-HOOK-REQUEST: cannot read {}: {e}", request.display()))?;
     let req: Request = serde_json::from_str(&text)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
     let plan = plan(&req, request)?;
     std::fs::create_dir_all(&req.out)
-        .map_err(|e| format!("cannot create {}: {e}", req.out.display()))?;
+        .map_err(|e| format!("E-HOOK-PLAN: cannot create {}: {e}", req.out.display()))?;
     let path = req.out.join("plan.json");
-    let mut json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
+    let mut json = serde_json::to_string_pretty(&plan).map_err(|e| format!("E-HOOK-PLAN: {e}"))?;
     json.push('\n');
-    std::fs::write(&path, json).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    std::fs::write(&path, json)
+        .map_err(|e| format!("E-HOOK-PLAN: cannot write {}: {e}", path.display()))?;
     Ok(path)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let request = match args.as_slice() {
-        [flag, request] if flag == "--request" => request,
+    let done = match args.as_slice() {
+        [flag, request] if flag == "--request" => {
+            run(Path::new(request)).map(|path| println!("xnuhook: wrote {}", path.display()))
+        }
+        [flag, grammar, parser, output, from, to] if flag == "--post" => parsers::post(
+            Path::new(grammar),
+            Path::new(parser),
+            Path::new(output),
+            from,
+            to,
+        ),
         _ => {
             eprintln!("usage: xnuhook --request <request.json>");
+            eprintln!("       xnuhook --post <grammar> <parser> <output> <from> <to>");
             return ExitCode::from(2);
         }
     };
-    match run(Path::new(request)) {
-        Ok(path) => {
-            println!("xnuhook: wrote {}", path.display());
-            ExitCode::SUCCESS
-        }
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::FAILURE
