@@ -855,6 +855,7 @@ fn shell(
     if !manifests.contains_key(&comp) {
         return Err(format!("error: no component named '{comp}'"));
     }
+    check_targets(std::iter::once(&manifests[&comp]))?;
     let Some(table) = flags::target(target) else {
         return Err(format!(
             "error: E-SCHEMA: unknown target '{target}' (S01 target table)"

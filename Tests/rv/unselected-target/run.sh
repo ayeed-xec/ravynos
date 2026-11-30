@@ -4,8 +4,9 @@
 #
 # The same-layer-acyclic pair plus `other`, whose only target is not in the
 # S01 target table. Building or graphing libuser must not read other's
-# targets; naming other, or building or graphing the whole tree, which
-# selects every component, must refuse its unknown target.
+# targets; naming other (to build it or open its shell), or building or
+# graphing the whole tree, which selects every component, must refuse its
+# unknown target.
 #
 # rv test sets RV to the rv that runs this script.
 
@@ -19,7 +20,8 @@ cp -R "$root/Tests/rv/same-layer-acyclic/." "$root/Tests/rv/unselected-target/ot
 "$RV" --root "$tree" build -t x86_64-ravynos libuser
 "$RV" --root "$tree" graph libuser
 
-for args in "build -t x86_64-ravynos other" "build -t x86_64-ravynos" graph; do
+for args in "build -t x86_64-ravynos other" "build -t x86_64-ravynos" graph \
+    "shell -t x86_64-ravynos --print other"; do
     code=0
     # shellcheck disable=SC2086 # each entry is a list of arguments
     out=$("$RV" --root "$tree" $args 2>&1) || code=$?
