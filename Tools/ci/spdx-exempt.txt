@@ -39,3 +39,11 @@ Tools/mig/tests/golden/trivialUser.c
 # gets one with the next change to an LLVM input; Tests/tools/run.sh fails
 # once the LLVM inputs change while this line is here.
 Tools/toolchain/llvm/_PROVENANCE
+
+# The pinned snapshot's own ca-certificates bundle, extracted from the deb at
+# the snapshot and copied whole into the gate image so the bootstrap fetch can
+# verify snapshot.ubuntu.com over https (Tools/ci/Containerfile). It is 120 PEM
+# roots in Mozilla's certdata order, not our work: an SPDX tag would claim a
+# licence for text we did not write, and the first 40 lines hold no licence
+# text. The sha256 of the bundle is recorded in the commit that added it.
+Tools/ci/ca-certificates.crt
