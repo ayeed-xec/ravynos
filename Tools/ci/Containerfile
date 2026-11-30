@@ -25,13 +25,21 @@ ARG RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# One image build fetches a few hundred files from snapshot.ubuntu.com, which
+# answers 5xx for stretches; a single failed fetch used to fail the build.
+# `apt-get update` alone only warns when an index stays unreachable, and the
+# snapshot check below would then compare against partial lists; every update
+# here passes --error-on=any so such an image is never built or cached.
+RUN printf 'Acquire::Retries "10";\nAcquire::Retries::Delay::Maximum "30";\n' \
+        >/etc/apt/apt.conf.d/80-retries
+
 # The base image has no CA certificates and apt reaches snapshot.ubuntu.com
 # over https, so ca-certificates (with openssl) comes from the live archive
 # first, over http, checked against the archive's signed Release file. Then the
 # live archive is dropped: the snapshot is the only source, pinned above
 # anything installed, and the next step brings those two packages back to
 # their snapshot versions.
-RUN apt-get update \
+RUN apt-get update --error-on=any \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
@@ -46,7 +54,7 @@ RUN apt-get update \
 # boot smokes, shellcheck and git for the gates. byacc and the other stage-1
 # build tools are built from their pins by Tools/toolchain/buildtools.sh, not
 # installed from apt. No GCC, bison, flex or GNU make (ADR-17, ADR-24).
-RUN apt-get update \
+RUN apt-get update --error-on=any \
  && apt-get install -y --no-install-recommends \
         libc6-dev libgcc-13-dev clang-format-18 ninja-build \
         qemu-system-x86 qemu-system-arm qemu-system-misc \
@@ -96,7 +104,7 @@ ARG SNAPSHOT
 # for two compiler-identification links and five --help probes whose output is
 # discarded (ADR-35). The host-tool gate keeps every script from calling
 # binutils.
-RUN apt-get update \
+RUN apt-get update --error-on=any \
  && apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 cmake \
  && apt-get -y --allow-downgrades dist-upgrade \
  && if apt-get -s --allow-downgrades dist-upgrade | grep '^Inst'; then \
