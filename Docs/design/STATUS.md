@@ -55,13 +55,12 @@ passed`, exit 0. `darwin-clean`'s own `ci` is green at `438d9aed45`, which conta
 Earlier attempts of that run and of the `34ea9f80bd` run failed while building the
 image on `snapshot.ubuntu.com` and `archive.ubuntu.com` outages, before any gate ran.
 `darwin-clean` is now the default branch (GAP-64), so the weekly stage-1 verify
-is scheduled there. Its first Monday slot fell before the switch, so the same verify
-was started by hand on `darwin-clean` (workflow_dispatch runs `--verify` like the
-schedule): https://github.com/ayeed-xec/ravynos/actions/runs/46511899381, in progress.
+is scheduled there. It has not fired yet, so the same verify was started by hand on
+`darwin-clean` (workflow_dispatch runs `--verify` like the schedule):
+https://github.com/ayeed-xec/ravynos/actions/runs/46511899381, in progress.
 
 W0 is open on two items: the independent area re-score at the final W0 commit, and that
-first stage-1 verify on `darwin-clean` (GAP-64). WP0.10
-closed with the owner's M3 Mac run (`438d9aed45`), and the upward-link half of S01
+first stage-1 verify on `darwin-clean` (GAP-64). WP0.10 closed with the owner's M3 Mac run (`438d9aed45`), and the upward-link half of S01
 done-when 4 moved to W1 by ADR-38 (GAP-66). The criteria table at the end says what
 each row rests on.
 
@@ -422,8 +421,8 @@ has since changed, the entry says so and points at the evidence.
   the Mach-O target of ADR-03. Also fixed: `rv build` checked `targets` on every
   manifest instead of the selected ones (S01); unit tests in `Tools/rv/src/main.rs`.
 - GAP-66 Open, moved to W1 (ADR-38, WP1.4a). Upward links need Apple `ld64` or an
-  `ld64.lld` that implements `-upward_library`, so S01 done-when 4 is half met. The stage-1 `ld64.lld` (LLD
-  21.1.6) prints "Option `-upward_library' is not yet implemented" and drops the
+  `ld64.lld` that implements `-upward_library`, so S01 done-when 4 is half met. The
+  stage-1 `ld64.lld` (LLD 21.1.6) prints "Option `-upward_library' is not yet implemented" and drops the
   library: a dylib that calls into it fails with "undefined symbol", and one that does
   not comes out without `LC_LOAD_UPWARD_DYLIB` yet passes the Mach-O assertion. `rv
   build` stops a Mach-O build that selects a component with `deps.upward` at
@@ -624,8 +623,8 @@ has since changed, the entry says so and points at the evidence.
   and compute keys. None of their output ships, but section 2.2 lists GNU `sed` and
   `awk` as not allowed in build tooling.
 - GAP-64 Owner action done; the weekly verify is scheduled, and its first run was
-  started by hand on `darwin-clean` (https://github.com/ayeed-xec/ravynos/actions/runs/46511899381,
-  in progress). GitHub
+  started by hand on `darwin-clean`:
+  https://github.com/ayeed-xec/ravynos/actions/runs/46511899381, in progress. GitHub
   runs scheduled workflows only on the default branch and serves a branch only its own
   caches and the default branch's. The default branch was `darwin`, which holds none of
   the stage-1 workflows or their inputs, so the weekly verify did not run, each branch
@@ -638,7 +637,8 @@ has since changed, the entry says so and points at the evidence.
   branch now reads `darwin-clean`'s cache entries. Neither schedule has fired yet (`gh api
   'repos/ayeed-xec/ravynos/actions/workflows/stage1-llvm.yml/runs?event=schedule'
   --jq .total_count` prints `0`, and the same for `stage1-buildtools.yml`), so the
-  entry stays open until the first scheduled verify passes. The header comment of
+  entry stays open until the first verify on `darwin-clean` passes, by hand or by
+  schedule. The header comment of
   `stage1-llvm.yml` still calls `darwin` the default branch; that file is an LLVM input,
   so the comment changes with the next LLVM change rather than on its own.
   History: `stage1-llvm.yml` runs inside the stage0 target of the gate image since

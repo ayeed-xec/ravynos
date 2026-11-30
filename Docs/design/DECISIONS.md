@@ -534,8 +534,8 @@ apply). (5) Derive the record's path from the tree's path: the fetched trees liv
 
 ### ADR-38 — Upward links wait for Apple ld64 in W1
 
-**Accepted** (the project owner's decision). S01 puts the `upward-link` test in W0 (done-when 4): a pair of dylibs joined by
-`deps.upward` must build and link. The stage-1 `ld64.lld` (LLD 21.1.6) accepts
+**Accepted** (the project owner's decision). S01 puts the `upward-link` test in W0
+(done-when 4): a pair of dylibs joined by `deps.upward` must build and link. The stage-1 `ld64.lld` (LLD 21.1.6) accepts
 `-upward_library`, prints "not yet implemented" and drops the library, so the dependent
 fails with an undefined symbol or comes out without `LC_LOAD_UPWARD_DYLIB` (GAP-66).
 Apple `ld64` writes the load command, and it enters stage 1 in WP1.4a; the link also
