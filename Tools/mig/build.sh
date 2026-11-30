@@ -14,6 +14,12 @@
 #   --smoke         run mig over Tests/fixtures/mig/trivial.defs after the build
 #
 # BYACC and RVPATCH name the tools when they are not on PATH.
+#
+# The installed mig preprocesses for --target=<arch>-apple-macosx<v> when it is
+# given -arch <arch>, <v> being Tools/rv/deployment-version. Given neither
+# -arch nor -target, clang preprocesses for the host it runs on (Linux), not
+# for Darwin: a .defs file that tests __APPLE__ or the arch reads differently,
+# so callers that build for a Darwin target pass -arch.
 
 set -euo pipefail
 
