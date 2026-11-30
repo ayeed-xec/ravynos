@@ -680,12 +680,16 @@ not compile or link; it only plans. It is deterministic: same request, same byte
 BSD, ISC, Unicode-3.0, Zlib).
 
 **Location.** `Tools/rv/`, component `rv`, layer `build-toolchain`, kind `host-tool`.
-Negative and positive tests in `Tests/rv/<case>/`, each with a `test.toml`.
+Positive tests in `Tests/rv/<case>/`, negative tests in `Tests/rv/negative/`, each
+directory with a `test.toml`.
 
 **Build and test.** `cargo build --locked --release`, `cargo test --locked`,
-`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative` runs
-each case in `Tests/rv/<case>/` with `rv --root Tests/rv/<case>`; each must exit
-non-zero with its named error:
+`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative`
+(`Tests/rv/negative/test.toml`) runs `Tests/rv/negative/run.sh`, which writes each
+case's tree to a temporary directory and runs `rv` against it; each must exit
+non-zero with its named error. The cases are written at run time, not committed as
+`Tests/rv/<case>/`, because several are files the repository's own SPDX and licence
+gates refuse:
 
 - `dup-name` → `E-DUP-NAME`; `unknown-key` → `E-UNKNOWN-KEY`
 - `layer-violation` (foundation depends on frameworks) → `E-LAYER`
