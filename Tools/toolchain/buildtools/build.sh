@@ -8,22 +8,31 @@
 # The clang and lld on PATH compile them (in CI, the cached stage-1 LLVM
 # component); nothing runs configure, make, bison or flex.
 #
-# usage: build.sh <install-dir>
+# usage: build.sh <install-dir> <obj-dir>
 #
 # The fetched trees must already be in build/vendor/{byacc,unifdef}
-# (fetch.sh). <install-dir> receives bin/, libexec/ and tools.sha256.
+# (fetch.sh). <install-dir> receives bin/, libexec/ and tools.sha256, and
+# <obj-dir> the intermediate files. Both must be new or empty: nothing here
+# deletes files (AGENTS.md).
 
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-    echo "usage: $0 <install-dir>" >&2
+if [ "$#" -ne 2 ]; then
+    echo "usage: $0 <install-dir> <obj-dir>" >&2
     exit 2
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-mkdir -p "$1"
+for dir in "$1" "$2"; do
+    if [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+        echo "error: $dir is not empty; build into a new directory" >&2
+        exit 1
+    fi
+done
+mkdir -p "$1" "$2"
 OUT="$(cd "$1" && pwd -P)"
+OBJ="$(cd "$2" && pwd -P)"
 BYACC_SRC="$ROOT/build/vendor/byacc"
 UNIFDEF_SRC="$ROOT/build/vendor/unifdef"
 
@@ -40,12 +49,12 @@ for src in "$BYACC_SRC/main.c" "$UNIFDEF_SRC/unifdef.c"; do
     }
 done
 
-rm -rf "${OUT:?}/bin" "${OUT:?}/libexec" "${OUT:?}/obj"
-mkdir -p "$OUT/bin" "$OUT/libexec" "$OUT/obj/unifdef"
+mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef"
 
-# The prefix maps keep the checkout and install paths out of the binaries, so
-# a rebuild elsewhere (--verify) produces the same bytes.
-CC=(clang -O2 -g0 -fuse-ld=lld "-ffile-prefix-map=$ROOT=/src" "-ffile-prefix-map=$OUT=/out")
+# The prefix maps keep the checkout, install and object paths out of the
+# binaries, so a rebuild elsewhere (--verify) produces the same bytes.
+MAPS=("-ffile-prefix-map=$ROOT=/src" "-ffile-prefix-map=$OUT=/out" "-ffile-prefix-map=$OBJ=/obj")
+CC=(clang -O2 -g0 -fuse-ld=lld "${MAPS[@]}")
 
 echo "buildtools: byacc"
 byacc_srcs=(closure.c error.c graph.c lalr.c lr0.c main.c mkpar.c mstring.c
@@ -58,8 +67,8 @@ echo "buildtools: unifdef"
 # version, so write it from VENDORS.
 mapfile -t pin < <(bash "$SCRIPT_DIR/vendor-pin.sh" unifdef)
 # shellcheck disable=SC2016 # $Version$ is an RCS keyword, not a variable
-printf '"@(#) $Version: %s $\\n"\n' "${pin[1]}" >"$OUT/obj/unifdef/version.h"
-"${CC[@]}" -I"$OUT/obj/unifdef" -I"$UNIFDEF_SRC" -o "$OUT/bin/unifdef" "$UNIFDEF_SRC/unifdef.c"
+printf '"@(#) $Version: %s $\\n"\n' "${pin[1]}" >"$OBJ/unifdef/version.h"
+"${CC[@]}" -I"$OBJ/unifdef" -I"$UNIFDEF_SRC" -o "$OUT/bin/unifdef" "$UNIFDEF_SRC/unifdef.c"
 
 echo "buildtools: rvpatch, mkfat, elf2pe"
 OURS=(-std=gnu11 -Wall -Wextra -Werror)
@@ -68,16 +77,18 @@ OURS=(-std=gnu11 -Wall -Wextra -Werror)
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c"
 
 echo "buildtools: mig"
+mig_cflags=()
+for map in "${MAPS[@]}"; do
+    mig_cflags+=(--cflag "$map")
+done
 BYACC="$OUT/bin/byacc" RVPATCH="$OUT/bin/rvpatch" \
-    bash "$ROOT/Tools/mig/build.sh" --out "$OUT/obj/mig" \
-    --cflag "-ffile-prefix-map=$ROOT=/src" --cflag "-ffile-prefix-map=$OUT=/out" \
-    >"$OUT/obj/mig.log" 2>&1 || {
-    cat "$OUT/obj/mig.log" >&2
+    bash "$ROOT/Tools/mig/build.sh" --out "$OBJ/mig" "${mig_cflags[@]}" \
+    >"$OBJ/mig.log" 2>&1 || {
+    cat "$OBJ/mig.log" >&2
     exit 1
 }
-install -m 0755 "$OUT/obj/mig/bin/mig" "$OUT/bin/mig"
-install -m 0755 "$OUT/obj/mig/libexec/migcom" "$OUT/libexec/migcom"
+install -m 0755 "$OBJ/mig/bin/mig" "$OUT/bin/mig"
+install -m 0755 "$OBJ/mig/libexec/migcom" "$OUT/libexec/migcom"
 
 bash "$SCRIPT_DIR/hash-tools.sh" "$OUT" >"$OUT/tools.sha256"
-rm -rf "$OUT/obj"
 echo "buildtools: built $(bash "$SCRIPT_DIR/hash-tools.sh" --list | tr '\n' ' ')"

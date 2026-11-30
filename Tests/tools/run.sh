@@ -400,6 +400,16 @@ test_buildtools_key() {
 	expect_fail "buildtools --verify refuses a cold cache" bash "$t/Tools/toolchain/buildtools.sh" --verify
 	if grep -q "not built" "$WORK/out"; then ok; else bad "buildtools --verify did not say the cache is cold"; fi
 	expect_fail "buildtools rejects an unknown flag" bash "$ROOT/Tools/toolchain/buildtools.sh" --fast
+
+	# build.sh deletes nothing (AGENTS.md); it used to empty bin/, libexec/ and
+	# obj/ of the directory it was given.
+	mkdir -p "$WORK/bt-used/bin"
+	touch "$WORK/bt-used/bin/kept"
+	expect_fail "buildtools/build.sh reuses a directory that holds a file" \
+		bash "$ROOT/Tools/toolchain/buildtools/build.sh" "$WORK/bt-used" "$WORK/bt-used-obj"
+	if [ -e "$WORK/bt-used/bin/kept" ] && grep -q 'is not empty' "$WORK/out"; then ok; else
+		bad "buildtools/build.sh did not refuse a used directory: $(cat "$WORK/out")"
+	fi
 }
 
 test_buildtools_verify() {
@@ -417,8 +427,18 @@ test_buildtools_verify() {
 		[ -d "$ROOT/build/vendor/$tree" ] && cp -a "$ROOT/build/vendor/$tree" "$t/build/vendor/"
 	done
 
-	expect_ok "buildtools builds in a scratch tree" bash "$t/Tools/toolchain/buildtools.sh"
+	# A cache entry without a complete build is refused, not emptied: it used
+	# to be removed with everything in it.
 	bin=$(bash "$t/Tools/toolchain/buildtools.sh" --print-bin)
+	mkdir -p "$bin"
+	touch "$bin/partial"
+	expect_fail "buildtools replaces an incomplete cache entry" bash "$t/Tools/toolchain/buildtools.sh"
+	if [ -e "$bin/partial" ] && grep -q 'holds no complete build' "$WORK/out"; then ok; else
+		bad "buildtools did not refuse an incomplete cache entry: $(cat "$WORK/out")"
+	fi
+	mv "$(dirname "$bin")" "$(dirname "$bin").aside"
+
+	expect_ok "buildtools builds in a scratch tree" bash "$t/Tools/toolchain/buildtools.sh"
 	expect_ok "buildtools --verify passes on an honest cache" bash "$t/Tools/toolchain/buildtools.sh" --verify
 
 	cp "$bin/../tools.sha256" "$WORK/tools.sha256.good"
