@@ -408,9 +408,12 @@ fn prune_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
 
 /// SYSTEM-DESIGN.md 2.1: every vendored tree has a `_PROVENANCE` file, and
 /// `provenance` names it. VENDORS stays the one record of the pin, so the file
-/// must repeat it, each as a `* <label>: <value>` line whose value ends where a
-/// ` (` note starts (ADR-37). A tree without patches may leave out the patch
-/// line; if it has one, it says `none`.
+/// must repeat it, once each, as `* <label>: <value>` lines (ADR-37). The
+/// upstream URL, tag and commit are the whole rest of the line, as
+/// Tools/toolchain/llvm/fetch.sh reads them; the licence and the patch
+/// directory may be followed by ` (` and a note, as the LLVM record's licence
+/// is. A tree without patches may leave out the patch line; if it has one, it
+/// says `none`.
 fn provenance_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
     let file = &v.provenance;
     if file.is_empty() || file.starts_with('/') || file.split('/').any(|c| c == "..") {
@@ -423,38 +426,46 @@ fn provenance_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
         Ok(text) => text,
         Err(e) => return vec![format!("{}: cannot read {file}: {e}", v.name)],
     };
-    let field = |label: &str| {
-        text.lines().find_map(|line| {
-            let value = line
-                .strip_prefix("* ")?
-                .strip_prefix(label)?
-                .strip_prefix(": ")?;
-            Some(value.split(" (").next().unwrap_or(value).trim())
-        })
-    };
     let patches = if v.patches.is_empty() {
         "none"
     } else {
         v.patches.as_str()
     };
     let mut failures = Vec::new();
-    for (label, want, required) in [
-        ("Upstream URL", v.upstream.as_str(), true),
-        ("Tag", v.tag.as_str(), true),
-        ("Commit", v.commit.as_str(), true),
-        ("License", v.license.as_str(), true),
-        ("Local patches", patches, !v.patches.is_empty()),
+    for (label, want, noted, required) in [
+        ("Upstream URL", v.upstream.as_str(), false, true),
+        ("Tag", v.tag.as_str(), false, true),
+        ("Commit", v.commit.as_str(), false, true),
+        ("License", v.license.as_str(), true, true),
+        ("Local patches", patches, true, !v.patches.is_empty()),
     ] {
-        match field(label) {
-            Some(got) if got == want => {}
-            Some(got) => failures.push(format!(
-                "{}: {file} gives {label} '{got}', VENDORS '{want}'",
-                v.name
-            )),
-            None if required => {
-                failures.push(format!("{}: {file} has no '* {label}:' line", v.name))
+        let values: Vec<&str> = text
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("* ")?
+                    .strip_prefix(label)?
+                    .strip_prefix(": ")
+            })
+            .collect();
+        match values.as_slice() {
+            [got] => {
+                let note = got
+                    .strip_prefix(want)
+                    .is_some_and(|rest| rest.is_empty() || (noted && rest.starts_with(" (")));
+                if !note {
+                    failures.push(format!(
+                        "{}: {file} gives {label} '{got}', VENDORS '{want}'",
+                        v.name
+                    ));
+                }
             }
-            None => {}
+            [] if !required => {}
+            [] => failures.push(format!("{}: {file} has no '* {label}:' line", v.name)),
+            _ => failures.push(format!(
+                "{}: {file} has {} '* {label}:' lines; one names the pin",
+                v.name,
+                values.len()
+            )),
         }
     }
     failures
@@ -693,9 +704,24 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         assert!(err.contains("gives Tag 'v2', VENDORS 'v1'"), "{err}");
         let err = plant("* License: MIT", "* License: BSD-3-Clause (COPYING)");
         assert!(
-            err.contains("gives License 'BSD-3-Clause', VENDORS 'MIT'"),
+            err.contains("gives License 'BSD-3-Clause (COPYING)', VENDORS 'MIT'"),
             "{err}"
         );
+        // The pin itself is read whole, as llvm/fetch.sh reads it; only the
+        // licence and the patch directory take a note.
+        let err = plant("* Tag: v1", "* Tag: v1 (or v2)");
+        assert!(
+            err.contains("gives Tag 'v1 (or v2)', VENDORS 'v1'"),
+            "{err}"
+        );
+        let err = plant("* Tag: v1", "* Tag: v1\n* Tag: v2");
+        assert!(err.contains("has 2 '* Tag:' lines"), "{err}");
+        std::fs::write(
+            work.join("V/_PROVENANCE"),
+            record.replace("* License: MIT", "* License: MIT (LICENSE)"),
+        )
+        .unwrap();
+        check(&work).expect("a note after the licence is read past");
         let err = plant("* Commit: ", "* Commit was: ");
         assert!(err.contains("has no '* Commit:' line"), "{err}");
         let err = plant(
