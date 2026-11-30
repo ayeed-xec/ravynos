@@ -270,6 +270,18 @@ fn run(
         Cmd::Graph => {
             let all: Vec<String> = manifests.keys().cloned().collect();
             scan::check(tree, &manifests, &all)?;
+            if names.is_empty() {
+                check_targets(manifests.values())?;
+            } else {
+                let named = names
+                    .iter()
+                    .filter(|n| manifests.contains_key(n.as_str()))
+                    .cloned()
+                    .collect();
+                let mut selected = Vec::new();
+                graph::closure(&deps, &named, &mut selected)?;
+                check_targets(selected.iter().map(|name| &manifests[name]))?;
+            }
             print_graph(&manifests, &deps, flags.reverse, names)
         }
         Cmd::Shell => shell(
@@ -366,9 +378,10 @@ fn select(
 }
 
 /// The build order for `target` (S01: `targets` is checked only for what the
-/// command selects). With no names, every component that supports the target
-/// is selected; a named component, or anything it depends on, that does not
-/// support the target is an error.
+/// command selects). With no names every component is selected, so each one's
+/// `targets` must name rows of the target table, and those that support the
+/// target are built; a named component, or anything it depends on, that does
+/// not support the target is an error.
 fn select_for_target(
     manifests: &BTreeMap<String, manifest::Manifest>,
     deps: &BTreeMap<String, Vec<String>>,
@@ -376,6 +389,7 @@ fn select_for_target(
     target: &str,
 ) -> Result<Vec<String>, String> {
     let names: Vec<String> = if names.is_empty() {
+        check_targets(manifests.values())?;
         // ADR-36: a recipe builds its stage-1 tool where its cache key was made
         // (LLVM's needs the stage0 image), so building everything leaves the
         // recipes out and says so; naming one, or `rv bootstrap`, runs it.
@@ -402,14 +416,9 @@ fn select_for_target(
         return Ok(Vec::new());
     }
     let order = select(manifests, deps, &names)?;
+    check_targets(order.iter().map(|name| &manifests[name]))?;
     for name in &order {
         let m = &manifests[name];
-        if let Some(t) = m.targets.iter().find(|t| flags::target(t).is_none()) {
-            return Err(format!(
-                "error: E-SCHEMA: {}: unknown target '{t}' in targets (S01 target table)",
-                m.name
-            ));
-        }
         if !m.supports(target) {
             return Err(format!(
                 "error: {} does not support target {target}\n       targets: {}",
@@ -419,6 +428,22 @@ fn select_for_target(
         }
     }
     Ok(order)
+}
+
+/// S01: a selected component's `targets` name rows of the target table. A
+/// typo there is an error, not a component that silently supports nothing.
+fn check_targets<'a>(
+    selected: impl IntoIterator<Item = &'a manifest::Manifest>,
+) -> Result<(), String> {
+    for m in selected {
+        if let Some(t) = m.targets.iter().find(|t| flags::target(t).is_none()) {
+            return Err(format!(
+                "error: E-SCHEMA: {}: unknown target '{t}' in targets (S01 target table)",
+                m.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn build(
@@ -1071,24 +1096,29 @@ mod tests {
         assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
     }
 
-    /// S01: `targets` is checked only for the components a command selects.
+    /// S01: `targets` is checked only for the components a command selects,
+    /// and a build with no names selects them all.
     #[test]
     fn an_unknown_target_stops_only_a_build_that_selects_it() {
         let m = tree(&[
             ("lib", "\"x86_64-ravynos\"", &[]),
             ("app", "\"x86_64-ravynos\"", &["lib"]),
-            ("other", "\"vax-ravynos\"", &[]),
+            ("other", "\"x86-64-ravynos\"", &[]),
         ]);
         let deps = graph::resolve(&m).expect("graph resolves");
-        let order = select_for_target(&m, &deps, &[], "x86_64-ravynos").expect("selects");
-        assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
+        let err = select_for_target(&m, &deps, &[], "x86_64-ravynos")
+            .expect_err("the whole tree selects other");
+        assert!(
+            err.contains("E-SCHEMA: other: unknown target 'x86-64-ravynos'"),
+            "{err}"
+        );
         let order = select_for_target(&m, &deps, &["app".to_string()], "x86_64-ravynos")
             .expect("other is not selected");
         assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
         let err = select_for_target(&m, &deps, &["other".to_string()], "x86_64-ravynos")
             .expect_err("other is selected");
         assert!(
-            err.contains("E-SCHEMA: other: unknown target 'vax-ravynos'"),
+            err.contains("E-SCHEMA: other: unknown target 'x86-64-ravynos'"),
             "{err}"
         );
     }
