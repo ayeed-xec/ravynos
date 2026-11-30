@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 710" width="900" height="710">
 <rect x="0" y="0" width="900" height="710" fill="#ffffff"/>
 <text x="30" y="38" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#1a1a1a">Lanes and waves</text>

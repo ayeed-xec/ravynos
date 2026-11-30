@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Objective-C runtime: license and ABI audit
 
 > Superseded by [design/DECISIONS.md](design/DECISIONS.md) ADR-05: ravynOS uses Apple's objc4. Kept for reference.

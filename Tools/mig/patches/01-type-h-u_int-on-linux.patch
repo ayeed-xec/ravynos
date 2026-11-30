@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: glibc only typedefs u_int under _DEFAULT_SOURCE; migcom's type.h
 #      needs it unconditionally on Linux (type.h already special-cases
 #      linux and includes <linux/types.h>, which lacks u_int).

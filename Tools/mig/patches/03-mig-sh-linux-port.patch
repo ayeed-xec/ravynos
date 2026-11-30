@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-1.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: mig.sh is the mig driver shell script; port for Linux:
 #      - /usr/bin/arch does not exist; leave the arch unset and turn an
 #        explicit -arch into a target triple, never the host's arch (BUG-32);

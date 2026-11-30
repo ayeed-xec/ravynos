@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # System Design & Wave Roadmap (Roadmap 4.0)
 
 > Background document. [design/SYSTEM-DESIGN.md](design/SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [design/STATUS.md](design/STATUS.md); decisions in [design/DECISIONS.md](design/DECISIONS.md).

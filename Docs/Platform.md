@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Notes on ravynOS PlatformExpert https://music.apple.com/ca/song/lebenslinien/1810750529
 
 ### Device tree /defaults entries

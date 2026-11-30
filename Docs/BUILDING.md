@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Building ravynOS From Source
 
 This guide is for the current Darwin-based ravynOS. A new CMake-based build system is being created for portability and maintainability. Structurally, the build starts by creating a toolchain for the host OS and then using it to build the OS for the same CPU architecture.

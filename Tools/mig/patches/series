@@ -1,7 +1,11 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
 # Patch series for Apple migcom on Linux. Tools/mig/build.sh applies
 # exactly these patches, in this order, with `rvpatch -p1` onto a pristine
 # copy of Tools/mig/upstream/migcom.tproj. Every patch starts with the
-# why:/fate: header of SYSTEM-DESIGN.md section 2.5.
+# licence of the file it patches and the why:/fate: header of
+# SYSTEM-DESIGN.md section 2.5.
 
 01-type-h-u_int-on-linux.patch
 02-strdefs-h-bool-keyword.patch

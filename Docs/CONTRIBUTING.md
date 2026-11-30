@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Contributing to ravynOS
 
 Thank you for considering contributing to the ravynOS project! It's people like you who will make this project thrive.

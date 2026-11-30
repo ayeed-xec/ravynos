@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # ravynOS system design
 
 ravynOS runs unmodified Mac applications on Apple's open-source XNU kernel, with our own

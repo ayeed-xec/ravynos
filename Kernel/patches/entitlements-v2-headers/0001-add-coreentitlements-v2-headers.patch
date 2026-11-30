@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: XNU 12377.121.6 ships the CoreEntitlements headers flat under
 #      EXTERNAL_HEADERS/CoreEntitlements and has no V2/ layout, yet
 #      bsd/kern/amfi/amfi.h includes <CoreEntitlements/V2/API.h> and

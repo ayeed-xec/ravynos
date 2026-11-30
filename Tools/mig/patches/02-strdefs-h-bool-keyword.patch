@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: strdefs.h uses `bool` as a parameter name (strbool); that is a
 #      keyword on C23 compilers (gcc 15+, recent clang), where the
 #      vendored header no longer parses.

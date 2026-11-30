@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # SwiftUI feasibility for ravynOS
 
 Research date: 2026-11-24. Scope: architecture and source review, not a successful native execution test. Research was carried out in a parallel session without access to the ravynOS clone and integrated here. Assume the project requires native application compatibility and permissive-only shipped code; confirm these policy boundaries before integration.
