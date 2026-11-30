@@ -472,6 +472,13 @@ fn build(
             m.name, m.kind
         ));
     }
+    if let Some(m) = links_upward(manifests, &order, table) {
+        return Err(format!(
+            "error: E-NOT-BUILT S02: {} links {} upward; ld64.lld ignores -upward_library and Apple ld64 (stage 1, W1) is not built yet",
+            m.name,
+            m.deps.upward.join(", ")
+        ));
+    }
     let build_dir = tree.join("build").join(target);
     std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
     let mut source_dirs = BTreeMap::new();
@@ -568,6 +575,25 @@ fn needs_unbuilt_ld64<'a>(
                 .link(&m.kind)
                 .is_some_and(|link| link.split_whitespace().next() == Some("ld64"))
     })
+}
+
+/// The first selected component that links a `deps.upward` library on a
+/// Mach-O target. ld64.lld accepts `-upward_library` and ignores it ("not yet
+/// implemented"), so the dylib it writes would lack the LC_LOAD_UPWARD_DYLIB
+/// the manifest asks for and link as if the dependency did not exist. ADR-04
+/// leaves what ld64.lld cannot produce correctly to Apple ld64.
+fn links_upward<'a>(
+    manifests: &'a BTreeMap<String, manifest::Manifest>,
+    order: &[String],
+    target: &flags::Target,
+) -> Option<&'a manifest::Manifest> {
+    if target.format != flags::Format::MachO {
+        return None;
+    }
+    order
+        .iter()
+        .map(|name| &manifests[name])
+        .find(|m| m.hook.is_empty() && !m.deps.upward.is_empty())
 }
 
 /// A hooked component after its hook ran.
@@ -1065,6 +1091,19 @@ mod tests {
             err.contains("E-SCHEMA: other: unknown target 'vax-ravynos'"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn an_upward_link_is_not_built_by_ld64_lld() {
+        let mut m = tree(&[("lo", "", &[]), ("up", "", &["lo"])]);
+        m.get_mut("lo").unwrap().deps.upward = vec![String::from("up")];
+        let order = [String::from("lo"), String::from("up")];
+        let x86 = flags::target("x86_64-ravynos").unwrap();
+        let hit = links_upward(&m, &order, x86).map(|m| m.name.as_str());
+        assert_eq!(hit, Some("lo"));
+        assert!(links_upward(&m, &order[1..], x86).is_none());
+        let host = flags::target("host").unwrap();
+        assert!(links_upward(&m, &order, host).is_none());
     }
 
     #[test]
