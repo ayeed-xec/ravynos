@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: APSL-1.0
+# Copyright (c) 2026 The ravynOS Authors
 # why: mig.sh rewrites the -MD rule and the MIG_TRACE_HEADERS record with
 #      sed, which the build may not run (SYSTEM-DESIGN 2.2); do both in bash.
 #      The rewrite did not work on Linux either:

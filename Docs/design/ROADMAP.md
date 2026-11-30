@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Roadmap
 
 This document says how ravynOS gets built: what the system can do at the end of each

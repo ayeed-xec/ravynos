@@ -350,8 +350,9 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools/rv" "$t/Boot"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
@@ -405,8 +406,9 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools/rv" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
@@ -470,13 +472,17 @@ test_fetch_pin() {
 	git init -q "$up"
 	git -C "$up" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 	first=$(git -C "$up" rev-parse HEAD)
-	git -C "$up" -c user.name=t -c user.email=t@t commit -q --allow-empty -m two
+	printf 'int main(void) { return 0; }\n' >"$up/main.c"
+	printf '# GNU General Public License\n' >"$up/config.guess"
+	git -C "$up" add main.c config.guess
+	git -C "$up" -c user.name=t -c user.email=t@t commit -q -m two
 	second=$(git -C "$up" rev-parse HEAD)
 	git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v v1 "$second"
 
-	mkdir -p "$t/Tools/toolchain"
+	mkdir -p "$t/Tools/toolchain" "$t/Tools/ci"
 	cp -a "$ROOT/Tools/toolchain/buildtools" "$t/Tools/toolchain/"
-	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nfetch    = true\n' \
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
+	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nlicense  = "MIT"\nprune    = ["config.guess"]\nfetch    = true\n' \
 		"$up" "$first" >"$t/VENDORS"
 	expect_fail "fetch refuses a tag that names another commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if grep -q "VENDORS pins $first" "$WORK/out"; then ok; else bad "fetch did not report the pin mismatch"; fi
@@ -484,26 +490,33 @@ test_fetch_pin() {
 	rewrite "$t/VENDORS" "$first" "$second"
 	expect_ok "fetch takes a tag that names the pinned commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if [ "$(git -C "$t/build/vendor/demo" rev-parse HEAD)" = "$second" ]; then ok; else bad "fetch checked out the wrong commit"; fi
+
+	# ADR-37: a pruned path is gone after the fetch, and a copy that holds
+	# it again is refused rather than built from.
+	if [ -f "$t/build/vendor/demo/main.c" ] && [ ! -e "$t/build/vendor/demo/config.guess" ]; then ok; else
+		bad "fetch kept a pruned path or dropped another"
+	fi
+	expect_ok "fetch takes its own pruned checkout" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
+	printf '# GNU General Public License\n' >"$t/build/vendor/demo/config.guess"
+	expect_fail "fetch refuses a checkout that holds a pruned path" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
+	if grep -q '?? config.guess' "$WORK/out"; then ok; else bad "fetch did not name the pruned path: $(cat "$WORK/out")"; fi
 }
 
-test_llvm_pin_agrees() {
-	# The LLVM pin is written twice until llvm/fetch.sh reads VENDORS (which
-	# would move the LLVM key): VENDORS and llvm/_PROVENANCE must agree.
-	local pin prov_url prov_tag prov_commit
-	mapfile -t pin < <(bash "$ROOT/Tools/toolchain/buildtools/vendor-pin.sh" llvm-project)
-	prov_url=""
-	prov_tag=""
-	prov_commit=""
-	while IFS= read -r line; do
-		case "$line" in
-		"* Upstream URL: "*) prov_url=${line#\* Upstream URL: } ;;
-		"* Tag: "*) prov_tag=${line#\* Tag: } ;;
-		"* Commit: "*) prov_commit=${line#\* Commit: } ;;
-		esac
-	done <"$ROOT/Tools/toolchain/llvm/_PROVENANCE"
-	if [ "${pin[0]:-}" = "$prov_url" ] && [ "${pin[1]:-}" = "$prov_tag" ] &&
-		[ "${pin[2]:-}" = "$prov_commit" ]; then ok; else
-		bad "VENDORS llvm-project (${pin[*]:-}) disagrees with llvm/_PROVENANCE ($prov_url $prov_tag $prov_commit)"
+test_llvm_provenance_exemption() {
+	# ADR-37: Tools/toolchain/llvm/_PROVENANCE goes without an SPDX header only
+	# until the next change to an LLVM input, since a header alone would move
+	# the key. With no host tool on PATH, key.sh hashes the inputs alone; this
+	# is that hash at llvmorg-21.1.6, when the exemption was made.
+	local tools="$WORK/key-tools" inputs
+	if ! grep -qx 'Tools/toolchain/llvm/_PROVENANCE' "$ROOT/Tools/ci/spdx-exempt.txt"; then
+		ok
+		return
+	fi
+	mkdir -p "$tools"
+	ln -sf "$(command -v sha256sum)" "$(command -v dirname)" "$tools/"
+	inputs=$(PATH=$tools "$BASH" "$ROOT/Tools/toolchain/llvm/key.sh")
+	if [ "$inputs" = 9e79d02d5c8fff6d297b3629e5f2b6ec4dd9c84f17528f1e485f7f23fe7c255f ]; then ok; else
+		bad "the LLVM inputs changed: give Tools/toolchain/llvm/_PROVENANCE its SPDX header and drop its exemption (ADR-37)"
 	fi
 }
 
@@ -675,7 +688,7 @@ test_buildtools_key
 test_buildtools_verify
 test_mig_deployment
 test_fetch_pin
-test_llvm_pin_agrees
+test_llvm_provenance_exemption
 test_commit_subjects
 test_expect_probe
 test_probe_runner

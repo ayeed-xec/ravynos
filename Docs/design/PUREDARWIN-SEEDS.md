@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # PureDarwin as a seed source
 
 PureDarwin (github.com/PureDarwin/PureDarwin) builds an operating system on the same XNU

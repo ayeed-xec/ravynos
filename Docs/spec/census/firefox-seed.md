@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Census seed: Firefox
 
 The libraries and API that stock macOS Firefox (version 158 era) calls, as exercised by

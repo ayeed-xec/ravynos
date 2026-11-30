@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+* Fetched from GitHub: ThomasDickey/byacc-snapshots.git (fetch = true, never
+  committed)
+* Tag: t20260126
+* Commit: 7856d035dd27104782612818630adc5011214c31
+* Upstream URL: https://github.com/ThomasDickey/byacc-snapshots
+* Files fetched: the upstream tree at the tag, under build/vendor/byacc;
+  Tools/toolchain/buildtools/fetch.sh refuses a checkout at another commit or
+  with local changes
+* License: LicenseRef-PublicDomain (LICENSE: "Berkeley Yacc is in the public
+  domain")
+* Pruned: config.guess and config.sub, GPL-3.0-or-later with the Autoconf
+  exception, listed under `prune` in VENDORS; fetch.sh removes them after the
+  fetch and refuses a checkout that holds them, and rv vendors check fails if
+  either is in build/vendor/byacc. The build never used them.
+* Local patches: none (Tools/toolchain/buildtools/byacc/config.h is ours and
+  stands in for the configure step)
+
+Tools/toolchain/buildtools/build.sh compiles byacc with clang alone
+(SYSTEM-DESIGN.md S02). `rv vendors check` holds this file's tag, commit and
+licence to the VENDORS entry.

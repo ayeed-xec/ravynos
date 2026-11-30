@@ -54,7 +54,8 @@ die() {
 # is judged exactly as a crate or a source header is.
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
-spdx_tag='SPDX-License-Identifier:'
+# shellcheck source=Tools/ci/vendors.sh
+. "$root/Tools/ci/vendors.sh"
 
 declare -A reported_lic
 check_licence() {
@@ -62,23 +63,6 @@ check_licence() {
 	[ -n "${reported_lic[$key]:-}" ] && return 0
 	reported_lic[$key]=1
 	licence_verdict "$ctx: licence" "$expr" || status=1
-}
-
-# A VENDORS path is untrusted input: it must stay inside the repository, name
-# no dot or empty component, and fit the bounds a path needs to be usable.
-validate_rel() {
-	local p=$1 what=$2
-	[ -n "$p" ] || die "$what is empty"
-	[ "${#p}" -le 4096 ] || die "$what is longer than 4096 bytes"
-	case $p in
-	/*) die "$what '$p' is absolute" ;;
-	*/) die "$what '$p' ends with a slash" ;;
-	esac
-	[[ $p == *[[:cntrl:]]* ]] && die "$what contains a control character"
-	case "/$p/" in
-	*//* | */./* | */../*) die "$what '$p' has an empty or dot component" ;;
-	esac
-	return 0
 }
 
 # Relative paths from VENDORS, checked and resolved to a canonical directory
@@ -97,88 +81,16 @@ canon_dir() {
 
 # --- VENDORS -------------------------------------------------------------
 
-tree_names=()
-tree_paths=()
-tree_lics=()
-tree_fetches=()
-tree_prunes=()
-declare -A tree_path_of name_seen
-
-cur_name="" cur_path="" cur_lic="" cur_fetch="" cur_prunes=""
-in_entry=0
-seen=""
-lineno=0
-
-finish_entry() {
-	[ "$in_entry" -eq 1 ] || return 0
-	[ -n "$cur_name" ] || die "VENDORS:$lineno: a vendor entry has no name"
-	[ -n "$cur_path" ] || die "VENDORS:$lineno: vendor $cur_name has no path"
-	[ -n "$cur_lic" ] || die "VENDORS:$lineno: vendor $cur_name has no license"
-	[[ $cur_name =~ ^[A-Za-z0-9._-]+$ ]] ||
-		die "VENDORS:$lineno: vendor name '$cur_name' is not a plain name"
-	[ -z "${name_seen[$cur_name]:-}" ] ||
-		die "VENDORS:$lineno: two entries are named $cur_name"
-	name_seen[$cur_name]=1
-	validate_rel "$cur_path" "VENDORS:$lineno: path"
-	tree_names+=("$cur_name")
-	tree_paths+=("$cur_path")
-	tree_lics+=("$cur_lic")
-	tree_fetches+=("$cur_fetch")
-	tree_prunes+=("$cur_prunes")
-	tree_path_of[$cur_name]=$cur_path
-}
-
-pair_re='^([a-z_]+)[[:space:]]*=[[:space:]]*("([^"]*)"|true|false|\[[^]]*\])[[:space:]]*$'
-in_entry=0
-while IFS= read -r line || [ -n "$line" ]; do
-	lineno=$((lineno + 1))
-	case "$line" in
-	"" | "#"*) continue ;;
-	"[[vendor]]")
-		finish_entry
-		cur_name="" cur_path="" cur_lic="" cur_fetch="" cur_prunes=""
-		seen=""
-		in_entry=1
-		continue
-		;;
-	esac
-	[ "$in_entry" -eq 1 ] ||
-		die "VENDORS:$lineno: unexpected line before the first [[vendor]]: $line"
-	[[ $line =~ $pair_re ]] || die "VENDORS:$lineno: cannot read: $line"
-	key=${BASH_REMATCH[1]}
-	value=${BASH_REMATCH[3]:-${BASH_REMATCH[2]}}
-	case " $seen " in
-	*" $key "*) die "VENDORS:$lineno: $key is set twice in one entry" ;;
-	esac
-	seen="$seen $key"
-	case $key in
-	name) cur_name=$value ;;
-	path) cur_path=$value ;;
-	license) cur_lic=$value ;;
-	fetch) cur_fetch=$value ;;
-	prune)
-		list=${value#[}
-		list=${list%]}
-		IFS=',' read -r -a items <<<"$list"
-		for item in "${items[@]}"; do
-			item=${item#"${item%%[![:space:]]*}"}
-			item=${item%"${item##*[![:space:]]}"}
-			case $item in
-			\"*\") item=${item#\"} item=${item%\"} ;;
-			esac
-			[ -n "$item" ] || die "VENDORS:$lineno: empty prune path"
-			validate_rel "$item" "VENDORS:$lineno: prune path"
-			cur_prunes+="$item"$'\n'
-		done
-		;;
-	upstream | tag | commit | tree | patches | subdirs) ;;
-	*) die "VENDORS:$lineno: unknown key $key" ;;
-	esac
-done <VENDORS
-lineno=$((lineno + 1))
-finish_entry
-
-[ "${#tree_names[@]}" -gt 0 ] || die "VENDORS names no vendored tree"
+vendors_read VENDORS
+tree_names=("${vendor_names[@]}")
+tree_paths=("${vendor_paths[@]}")
+tree_lics=("${vendor_lics[@]}")
+tree_fetches=("${vendor_fetches[@]}")
+tree_prunes=("${vendor_prunes[@]}")
+declare -A tree_path_of
+for i in "${!tree_names[@]}"; do
+	tree_path_of[${tree_names[i]}]=${tree_paths[i]}
+done
 
 # `VENDORS.prune`, when the repository has one, names whole trees to leave
 # alone. The per-entry `prune` lists above remove single generated files.
@@ -238,6 +150,9 @@ for i in "${!tree_names[@]}"; do
 	fetch=${tree_fetches[i]}
 	prunes=${tree_prunes[i]}
 
+	# Every entry's licence is judged, a fetched tree's too, as rv vendors
+	# check judges it (ADR-33: one reading).
+	check_licence "$name: VENDORS" "$lic"
 	if [ -n "${skip_tree[$name]:-}${skip_tree[$path]:-}" ]; then
 		notice "skipping $name: named by VENDORS.prune"
 		continue
@@ -251,20 +166,11 @@ for i in "${!tree_names[@]}"; do
 
 	trees_seen=$((trees_seen + 1))
 
+	# vendors.sh has split the list and checked each path, one per line.
 	pruned=()
-	if [ -n "$prunes" ]; then
-		list=${prunes#[}
-		list=${list%]}
-		while IFS= read -r item; do
-			item=${item#"${item%%[![:space:]]*}"}
-			item=${item%"${item##*[![:space:]]}"}
-			item=${item#\"}
-			item=${item%\"}
-			[ -n "$item" ] || continue
-			validate_rel "$item" "$name: prune entry"
-			pruned["$item"]=1
-		done < <(printf '%s\n' "$list" | tr ',' '\n')
-	fi
+	while IFS= read -r item; do
+		[ -z "$item" ] || pruned["$item"]=1
+	done <<<"$prunes"
 	cands=()
 	for f in "$path"/*licen[cs]e* "$path"/*copying* \
 		"$path"/*/*licen[cs]e* "$path"/*/*copying*; do
@@ -308,19 +214,8 @@ for i in "${!tree_names[@]}"; do
 			die "$name: cannot read an SPDX header from $f"
 		declare -A got=()
 		while IFS= read -r hit; do
-			# Drop whitespace, `*` and `/` from both ends and a closing `-->`,
-			# until neither is left: the loop in spdx_in_line.
-			id=${hit:${#spdx_tag}}
-			while :; do
-				id=${id#"${id%%[!*/[:space:]]*}"}
-				id=${id%"${id##*[!*/[:space:]]}"}
-				case $id in
-				*'-->') id=${id%'-->'} ;;
-				*) break ;;
-				esac
-			done
-			[ -n "$id" ] || die "$name: empty SPDX id in $f"
-			got[$id]=1
+			spdx_value "$hit" || die "$name: empty SPDX id in $f"
+			got[$spdx_expr]=1
 		done <<<"$hits"
 		sha=$(sha256sum -- "$f") || die "$name: cannot hash $f"
 		sha=${sha%% *}
@@ -353,6 +248,7 @@ if [ "$mode" = write ]; then
 		printf '%s\n' '# Licence fingerprints of the vendored trees pinned by VENDORS (GAP-65).'
 		printf '%s\n' '# One tab-separated line per file and licence: kind, tree, licence id,'
 		printf '%s\n' '# sha256, path. Regenerate with: Tools/ci/check-vendored-licenses.sh --write'
+		printf '%s\n' "# A licence-file row's id is the tree's VENDORS licence, not that file's text."
 		printf '%s\n' "${disc_lines[@]}" | LC_ALL=C sort
 	} >"$tmp" || die "cannot write $tmp"
 	mv -- "$tmp" "$expect" || die "cannot replace $expect"

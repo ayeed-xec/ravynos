@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # Status
 
 Where the code stands against [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md), subsystem by
@@ -748,20 +751,55 @@ no code at all.)
   license they are not used; they are rewritten (ADR-27).
 - GAP-49 Closed. The `Legacy` kext build under `Kernel/Extensions` (Makefiles and
   scripts) was dead and built nothing; removed with WP0.0.
-- GAP-57 SPDX: 173 of our source and build files have none: `RavynAHCIPort` and
-  `RavynXHCIPort` (16 files, MIT text, not BSD-2-Clause), `Kernel/build` (22),
-  `Tools/mig/include/mach` (5), the old `Tools/` scripts and `Tests/*.m`, every
-  `manifest.toml`, the CI workflow, `.cargo/config.toml` and `Tools/rv/Cargo.toml`.
-- GAP-58 Provenance: `Kernel/_PROVENANCE` has no tags or commits, lists
-  `AppleI386GenericPlatform` and `AppleIOACPIFamily`, which are not in the tree, and
-  omits IOHIDFamily, IOUSBFamily, hfs, msdosfs, AppleFileSystemDriver, AppleI386PCI,
-  IOACPIFamily and IOKitUser. No vendored kext uses the `upstream/` plus `patches/`
-  layout. `Kernel/build/mig` (375 files) and `Tools/mig/tests/mach` (21 files, including
-  a CDDL `sdt.h` outside XNU DTrace, against ADR-22) were copied Apple trees with no
-  provenance. Both are gone: `Kernel/build/mig` with WP0.0 (GAP-13), and
-  `Tools/mig/tests/mach` because nothing read it. The mig tests take `mach/*.defs` from
-  `Kernel/xnu/osfmk`, which comes first on their include path, and the smoke, golden and
-  arch tests pass with the directory removed.
+- GAP-57 Closed. Every tracked file outside the `VENDORS` trees names its licence in its
+  first two lines, except the ten files `Tools/ci/spdx-exempt.txt` lists by name (the
+  two licence texts, the Contributor Covenant, the two `Cargo.lock` files,
+  `Tools/rv/deployment-version`, mig's three golden stubs, and
+  `Tools/toolchain/llvm/_PROVENANCE`), each with its reason in ADR-37. An exemption
+  waives the header only: a header the file has is judged by the licence policy, and
+  without one its first 40 lines must not be a prohibited licence text. The 65 files that
+  had none got one, the migcom and xnu patches with the licence of the file they patch.
+  `Tools/ci/check-spdx.sh` and `rv audit license` take `git ls-files` (and fail when it
+  fails), read the same exemption list and the same first 8192 bytes, refusing a NUL
+  there, and apply one rule (`license::judge_owned`). `Tests/gates/planted.sh` plants a
+  `.md`, a `.S` and a `.ld` without a header, a GPL SVG header, a stale exemption, an
+  exempt file with a GPL header and with GPL text (LGPL-2.0 and CC BY-SA 4.0 texts
+  included, every family named), a NUL in the window, a header past 8192 bytes and a
+  failing `git ls-files`. The gate at `028c8a4b25` accepts the first
+  five (`planted gate tests: 44 passed, 5 failed`); the gate at `4a58dcbdae` accepts the
+  next four and fails the last without naming git (`49 passed, 6 failed`). Evidence: `Tools/ci/gates.sh build/toolchain/76b9aace…
+  origin/darwin-clean..HEAD` in the gates image at `e19188c53a` exits 0 with `SPDX gate:
+  OK`, `planted gate tests: 60 passed, 0 failed` and `all gates passed`; CI cannot show
+  it, because a `wp/` branch cannot read the LLVM cache (GAP-64). Still to do: adopting
+  `CC-BY-4.0` for `Docs/CODE_OF_CONDUCT.md` is the owner's decision (its own ADR); and
+  `Tools/toolchain/llvm/_PROVENANCE` takes its header with the next LLVM input change
+  (W1), which `Tests/tools/run.sh` enforces by failing once the LLVM inputs move while
+  the exemption is listed. Originally: 173 files had no header (`RavynAHCIPort`,
+  `RavynXHCIPort`, `Kernel/build`, `Tools/mig/include/mach`, the old `Tools/` scripts,
+  every `manifest.toml`, the CI workflow); they left with WP0.0 or were fixed.
+- GAP-58 Closed. Every `VENDORS` entry names its `_PROVENANCE` file with `provenance`:
+  `Kernel/_PROVENANCE` (xnu), `Tools/mig/_PROVENANCE`, `Tools/toolchain/llvm/_PROVENANCE`,
+  `Tools/toolchain/byacc/_PROVENANCE` and `Tools/toolchain/unifdef/_PROVENANCE`.
+  `rv vendors check` fails unless each file has exactly one upstream URL, tag, commit and
+  licence line, and one patch line where the entry has patches, each equal to the entry
+  (the pin read whole, as `llvm/fetch.sh` reads it), and it and
+  `check-vendored-licenses.sh` judge every entry's licence, fetched trees included
+  (byacc's `LicenseRef-public-domain` failed and is now `LicenseRef-PublicDomain`).
+  `rv vendors import` rewrites the record with the pin (ADR-37). Owner's statement: all
+  changes are published, so APSL-1.0 and APSL-2.0 are acceptable, and the GNU family
+  (GPL, LGPL, AGPL) is excluded from the codebase, fetched trees included. So migcom's
+  licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh` is APSL-1.0, kept as is), and byacc's
+  `config.guess` and `config.sub` (GPL-3.0-or-later) are under its `prune`:
+  `Tools/toolchain/buildtools/fetch.sh` removes them after the fetch and refuses a copy
+  that holds one again, and `rv vendors check` fails if either is in
+  `build/vendor/byacc` (it passed such a copy at `a489a2eb68`). A planted tag in
+  `Kernel/_PROVENANCE` passes `rv vendors check` at `028c8a4b25`; a noted tag plus a
+  second tag line passes it at `4a58dcbdae`; both fail now, and the rv unit test
+  `provenance_must_repeat_the_pin` plants each field. Evidence: the same gates run prints
+  `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match
+  VENDORS`. Originally: `Kernel/_PROVENANCE` described kexts that were not in the tree,
+  and `Kernel/build/mig` and `Tools/mig/tests/mach` were copied Apple trees with no
+  provenance; all three went with WP0.0.
 - GAP-59 Commit hygiene: no merge carries a review score (section 2.7); most subjects
   exceed 50 characters; scope prefixes mix `Docs:` and `docs:`. Stray files: `Tools/mig-mvtmp/.gitignore`,
   `Apps/.tmp_bad_manifest`.
@@ -985,8 +1023,8 @@ that backs it:
 | W0: audit and host-tool gate cover the tree | open (GAP-09 fingerprinting is in, and the crate gate and GAP-10 are closed, but six of the S01 negative lists in GAP-65 have no check yet and the review scores at the top of this file are unchanged) |
 | W0: no GPL material in the repository | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration) |
 | W0: `VENDORS` at the root | closed (GAP-14, GAP-31; `rv vendors check` in CI) |
-| W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; xnu and migcom in `VENDORS`, mig `_PROVENANCE` paths repaired) |
-| W0: SPDX on every file we own | closed (GAP-45, GAP-57; 15 remaining files fixed, `Tools/ci/check-spdx.sh` in CI) |
+| W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; ADR-37: every `VENDORS` entry names its `_PROVENANCE` file and `rv vendors check` holds it to the entry, `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0) |
+| W0: SPDX on every file we own | closed (GAP-45, GAP-57; ADR-37: every tracked file outside `VENDORS` trees, the ten exempt files waiving only the header; owner decision open on CC-BY-4.0 for the Code of Conduct; `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0) |
 | W0: every section 5.6 gate runs in CI | open (GAP-40 closed: every gate that exists runs inside the pinned image and builds with the cached stage 1; GAP-65: six of the S01 negative lists have no check) |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02–BUG-06, BUG-24, BUG-25, GAP-39) |

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # <Subsystem>: <topic>
 
 One paragraph: what behavior this spec covers and which subsystem in

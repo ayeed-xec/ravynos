@@ -6,59 +6,70 @@
 # on any difference. A vendored tree is never edited: deltas live in the
 # component's `patches` directory and are applied by rvpatch to a build copy.
 # `prune` lists paths, relative to `path`, that are deliberately absent because
-# the upstream tree ships generator output no license rule accepts (ADR-17).
-# The pin covers the pruned tree; a listed path that reappears fails the check.
+# the upstream tree ships generator output or other copyleft files no license
+# rule accepts (ADR-17). The pin covers the pruned tree; a listed path that
+# reappears fails the check. A fetched tree is pruned by
+# Tools/toolchain/buildtools/fetch.sh right after the fetch.
 # Pruned parsers are rebuild outputs: Tools/xnuhook plans their byacc
 # regeneration for the xnu build (S05) and reads xnu's list from here.
 # `fetch = true` trees are downloaded to `build/vendor/<name>` and verified by
 # `commit`; they are never committed, so they carry no `tree`.
+# `provenance` names the tree's _PROVENANCE file (SYSTEM-DESIGN.md 2.1). Its
+# upstream URL, tag, commit, licence and patch directory must be the ones
+# here; `rv vendors check` compares them (ADR-37).
 
 [[vendor]]
-name     = "xnu"
-path     = "Kernel/xnu"
-upstream = "https://github.com/apple-oss-distributions/xnu"
-tag      = "xnu-12377.121.6"
-commit   = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
-tree     = "c35cb043fc736ee3b03605433566b0008fb4d067"
-license  = "APSL-2.0"
-patches  = "Kernel/patches"
-prune    = ["libkern/c++/OSUnserialize.cpp", "iokit/System/OSUnserializeXMLSharedImplementation.h", "libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h"]
+name       = "xnu"
+path       = "Kernel/xnu"
+upstream   = "https://github.com/apple-oss-distributions/xnu"
+tag        = "xnu-12377.121.6"
+commit     = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+tree       = "c35cb043fc736ee3b03605433566b0008fb4d067"
+license    = "APSL-2.0"
+provenance = "Kernel/_PROVENANCE"
+patches    = "Kernel/patches"
+prune      = ["libkern/c++/OSUnserialize.cpp", "iokit/System/OSUnserializeXMLSharedImplementation.h", "libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h"]
 
 [[vendor]]
-name     = "migcom"
-path     = "Tools/mig/upstream"
-upstream = "https://github.com/apple-oss-distributions/bootstrap_cmds"
-tag      = "bootstrap_cmds-138"
-commit   = "c71d2d72f48995baaea76148f61002e5299841de"
-tree     = "7ab1533c050d5104f0ad64956a03bd640464b160"
-license  = "APSL-2.0"
-patches  = "Tools/mig/patches"
-subdirs  = ["migcom.tproj"]
-prune    = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
+name       = "migcom"
+path       = "Tools/mig/upstream"
+upstream   = "https://github.com/apple-oss-distributions/bootstrap_cmds"
+tag        = "bootstrap_cmds-138"
+commit     = "c71d2d72f48995baaea76148f61002e5299841de"
+tree       = "7ab1533c050d5104f0ad64956a03bd640464b160"
+license    = "APSL-2.0 AND APSL-1.0"
+provenance = "Tools/mig/_PROVENANCE"
+patches    = "Tools/mig/patches"
+subdirs    = ["migcom.tproj"]
+prune      = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
 
 [[vendor]]
-name     = "llvm-project"
-path     = "build/vendor/llvm-project"
-upstream = "https://github.com/llvm/llvm-project"
-tag      = "llvmorg-21.1.6"
-commit   = "a832a5222e489298337fbb5876f8dcaf072c5cca"
-license  = "Apache-2.0 WITH LLVM-exception"
-fetch    = true
+name       = "llvm-project"
+path       = "build/vendor/llvm-project"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Tools/toolchain/llvm/_PROVENANCE"
+fetch      = true
 
 [[vendor]]
-name     = "byacc"
-path     = "build/vendor/byacc"
-upstream = "https://github.com/ThomasDickey/byacc-snapshots"
-tag      = "t20260126"
-commit   = "7856d035dd27104782612818630adc5011214c31"
-license  = "LicenseRef-public-domain"
-fetch    = true
+name       = "byacc"
+path       = "build/vendor/byacc"
+upstream   = "https://github.com/ThomasDickey/byacc-snapshots"
+tag        = "t20260126"
+commit     = "7856d035dd27104782612818630adc5011214c31"
+license    = "LicenseRef-PublicDomain"
+provenance = "Tools/toolchain/byacc/_PROVENANCE"
+prune      = ["config.guess", "config.sub"]
+fetch      = true
 
 [[vendor]]
-name     = "unifdef"
-path     = "build/vendor/unifdef"
-upstream = "https://github.com/fanf2/unifdef"
-tag      = "unifdef-2.12"
-commit   = "99d17074b9ba66cc9da2ce60fb29c6b1beb0370a"
-license  = "BSD-2-Clause"
-fetch    = true
+name       = "unifdef"
+path       = "build/vendor/unifdef"
+upstream   = "https://github.com/fanf2/unifdef"
+tag        = "unifdef-2.12"
+commit     = "99d17074b9ba66cc9da2ce60fb29c6b1beb0370a"
+license    = "BSD-2-Clause"
+provenance = "Tools/toolchain/unifdef/_PROVENANCE"
+fetch      = true

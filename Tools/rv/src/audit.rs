@@ -3,6 +3,7 @@
 use crate::manifest::Manifest;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::process::Command;
 
 /// The one licence policy lives in `license.rs`; the manifest check asks the
 /// same judge a source header goes through, so the two cannot drift (GAP-56).
@@ -24,10 +25,28 @@ pub fn license(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<()
             ));
         }
     }
-    let mut vendored =
-        crate::vendors::paths(tree).map_err(|e| format!("error: license audit: {e}"))?;
-    vendored.extend(BUILD_OUTPUTS.iter().map(|p| p.to_string()));
-    walk(tree, tree, &vendored, &mut failures);
+    let vendored = crate::vendors::paths(tree).map_err(|e| format!("error: license audit: {e}"))?;
+    let exempt = Exempt::read(tree).map_err(|e| format!("error: license audit: {e}"))?;
+    let mut used = vec![false; exempt.entries.len()];
+    for rel in tracked(tree).map_err(|e| format!("error: license audit: {e}"))? {
+        if is_vendored(&rel, &vendored) {
+            continue;
+        }
+        let exempt_at = exempt.covering(&rel);
+        if let Some(i) = exempt_at {
+            used[i] = true;
+        }
+        if let Err(why) = crate::license::judge_owned(&tree.join(&rel), exempt_at.is_some()) {
+            failures.push(format!("{rel}: {why}"));
+        }
+    }
+    for (entry, used) in exempt.entries.iter().zip(used) {
+        if !used {
+            failures.push(format!(
+                "{EXEMPT_TXT} exempts {entry}, which is not a tracked file"
+            ));
+        }
+    }
     if failures.is_empty() {
         return Ok(());
     }
@@ -42,39 +61,38 @@ pub fn license(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<()
     Err(lines.join("\n"))
 }
 
-/// Walks the whole tree, not only component directories: every file is either in a
-/// tree pinned by `VENDORS` (its license comes from that entry) or carries its own
-/// SPDX header (GAP-09, GAP-10).
-fn walk(dir: &Path, root: &Path, vendored: &[String], failures: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else {
-            continue;
-        };
-        if name.starts_with('.') || name == "build" || name == "target" {
-            continue;
-        }
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .display()
-            .to_string();
-        if is_vendored(&rel, vendored) {
-            continue;
-        }
-        if path.is_dir() {
-            walk(&path, root, vendored, failures);
-        } else if is_source(&name) && !is_fixture(&rel) {
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                failures.push(format!("{rel}: unreadable as UTF-8"));
-                continue;
-            };
-            check(&rel, &text, failures);
-        }
+/// Every file we own carries its SPDX header (SYSTEM-DESIGN.md 2.1): every
+/// tracked file outside the trees `VENDORS` pins, judged by
+/// `license::judge_owned`. `Tools/ci/check-spdx.sh` reads the same exemption
+/// list and applies the same rule, so the gate and the audit judge the same
+/// files the same way (ADR-37).
+const EXEMPT_TXT: &str = "Tools/ci/spdx-exempt.txt";
+
+/// The tracked files of the tree, relative to it. A tree outside any git work
+/// tree (an `rv --root` fixture) tracks nothing; inside one, git must answer,
+/// or a refusal such as an unsafe directory would read as a clean tree.
+fn tracked(tree: &Path) -> Result<Vec<String>, String> {
+    let root = std::fs::canonicalize(tree).unwrap_or_else(|_| tree.to_path_buf());
+    if !root.ancestors().any(|d| d.join(".git").exists()) {
+        return Ok(Vec::new());
     }
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(tree)
+        .args(["ls-files", "-z"])
+        .output()
+        .map_err(|e| format!("cannot run git ls-files: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git ls-files failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect())
 }
 
 fn is_vendored(rel: &str, vendored: &[String]) -> bool {
@@ -83,48 +101,49 @@ fn is_vendored(rel: &str, vendored: &[String]) -> bool {
         .any(|v| rel == v || rel.starts_with(&format!("{v}/")))
 }
 
-/// The golden stubs mig writes for `trivial.defs`: they are compared byte for byte
-/// with mig's output, which carries no SPDX line, so they cannot carry one either.
-const FIXTURES: &[&str] = &["Tools/mig/tests/golden"];
-
-/// Working copies and install prefixes the tool builds create; they are derived from
-/// the vendored tree and never shipped.
-const BUILD_OUTPUTS: &[&str] = &["Tools/mig/work", "Tools/mig/bin", "Tools/mig/libexec"];
-
-fn is_fixture(rel: &str) -> bool {
-    FIXTURES
-        .iter()
-        .any(|f| rel == *f || rel.starts_with(&format!("{f}/")))
+/// `Tools/ci/spdx-exempt.txt`: one tracked file per line that may go without
+/// an SPDX header. A tree without the list exempts nothing.
+struct Exempt {
+    entries: Vec<String>,
 }
 
-fn is_source(name: &str) -> bool {
-    matches!(
-        name.rsplit('.').next(),
-        Some("c") | Some("h") | Some("cpp") | Some("hpp") | Some("rs") | Some("m") | Some("mm")
-    ) && name != "Cargo.toml"
-}
-
-fn check(rel: &str, text: &str, failures: &mut Vec<String>) {
-    let needle = "SPDX-License-Identifier:";
-    let Some(pos) = text.find(needle) else {
-        failures.push(format!("{rel}: no SPDX-License-Identifier header"));
-        return;
-    };
-    let header = text[pos + needle.len()..]
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(['*', '/', '>'])
-        .trim();
-    if header.is_empty() {
-        failures.push(format!("{rel}: no SPDX-License-Identifier header"));
-        return;
+impl Exempt {
+    fn read(tree: &Path) -> Result<Self, String> {
+        match std::fs::read_to_string(tree.join(EXEMPT_TXT)) {
+            Ok(text) => Self::parse(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self {
+                entries: Vec::new(),
+            }),
+            Err(e) => Err(format!("cannot read {EXEMPT_TXT}: {e}")),
+        }
     }
-    // The same judge as a component source header, so a file outside a
-    // component cannot slip a copyleft expression past the audit.
-    match verdict(header) {
-        Ok(()) => {}
-        Err(reason) => failures.push(format!("{rel}: SPDX '{header}' {reason}")),
+
+    /// Read as check-spdx.sh reads it: a line is blank, a comment starting in
+    /// column one, or a tree-relative path with no empty, `.` or `..`
+    /// component and no whitespace. Anything else is an error.
+    fn parse(text: &str) -> Result<Self, String> {
+        let mut entries = Vec::new();
+        for (n, line) in text.split('\n').enumerate() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let bad = line.contains(crate::license::is_space)
+                || line
+                    .split('/')
+                    .any(|c| c.is_empty() || c == "." || c == "..");
+            if bad {
+                return Err(format!(
+                    "{EXEMPT_TXT}:{}: not a tree-relative path: {line}",
+                    n + 1
+                ));
+            }
+            entries.push(line.to_string());
+        }
+        Ok(Self { entries })
+    }
+
+    fn covering(&self, rel: &str) -> Option<usize> {
+        self.entries.iter().position(|e| e == rel)
     }
 }
 
@@ -176,10 +195,123 @@ mod tests {
     }
 
     #[test]
-    fn only_the_golden_stubs_skip_the_spdx_check() {
-        assert!(is_fixture("Tools/mig/tests/golden/trivialUser.c"));
-        assert!(!is_fixture("Tools/mig/tests/goldenx/stub.c"));
-        assert!(!is_fixture("Tools/mig/testsuite/stub.c"));
+    fn exempt_list_is_read_as_the_gate_reads_it() {
+        let list = Exempt::parse("# why\n\nLICENSE\nTools/mig/tests/golden/trivial.h\n").unwrap();
+        assert_eq!(list.covering("LICENSE"), Some(0));
+        assert_eq!(list.covering("Tools/mig/tests/golden/trivial.h"), Some(1));
+        assert_eq!(list.covering("Tools/mig/tests/golden/new.c"), None);
+        assert_eq!(list.covering("Foundation/libhello/LICENSE"), None);
+        for line in [
+            " LICENSE",
+            "a b",
+            "/LICENSE",
+            "a//b",
+            "a/./b",
+            "../b",
+            "a/../b",
+            "/",
+            "Tools/mig/tests/golden/",
+        ] {
+            assert!(Exempt::parse(line).is_err(), "{line:?} must be refused");
+        }
+    }
+
+    /// The cases Tests/gates/planted.sh plants in check-spdx.sh, so the gate
+    /// and the audit are held to the same files and the same reading.
+    #[test]
+    fn every_tracked_file_we_own_is_judged() {
+        let root = std::env::temp_dir().join(format!("rv-audit-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("V")).unwrap();
+        std::fs::create_dir_all(root.join("Tools/ci")).unwrap();
+        let write = |rel: &str, text: &str| std::fs::write(root.join(rel), text).unwrap();
+        let git = |args: &[&str]| {
+            let ok = Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-C"])
+                .arg(&root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let licensed = "// SPDX-License-Identifier: BSD-2-Clause\n";
+        write(
+            "VENDORS",
+            "# SPDX-License-Identifier: BSD-2-Clause\n[[vendor]]\nname = \"v\"\npath = \"V\"\n",
+        );
+        write("V/upstream.c", "int upstream;\n");
+        write(
+            EXEMPT_TXT,
+            "# SPDX-License-Identifier: BSD-2-Clause\nLICENSE\ngone.txt\nhelper.sh\nCOPYING\n",
+        );
+        write("LICENSE", "BSD 2-Clause License\n");
+        write(
+            "helper.sh",
+            "#!/bin/sh\n# SPDX-License-Identifier: GPL-2.0-only\n",
+        );
+        write("COPYING", "Preamble\n\n    GNU GENERAL PUBLIC LICENSE\n");
+        write("doc.md", "# Doc\n");
+        write("start.S", "\t.text\n");
+        write("kernel.ld", "ENTRY(_start)\n");
+        write("late.c", &format!("\n\n{licensed}"));
+        write("nul.c", &format!("{licensed}\0int x;\n"));
+        write("long.c", &format!("// {}\n{licensed}", "x".repeat(8192)));
+        write(
+            "gpl.svg",
+            "<!-- SPDX-License-Identifier: GPL-2.0-only -->\n<svg/>\n",
+        );
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        write("untracked.md", "# not added\n");
+
+        let err = license(&root, &BTreeMap::new()).unwrap_err();
+        for named in [
+            "doc.md: no SPDX",
+            "start.S: no SPDX",
+            "kernel.ld: no SPDX",
+            "late.c: no SPDX",
+            "gpl.svg: SPDX 'GPL-2.0-only' is prohibited",
+            "helper.sh: SPDX 'GPL-2.0-only' is prohibited",
+            "COPYING: licence text names GPL",
+            "nul.c: a NUL byte",
+            "long.c: the first 2 lines run past 8192 bytes",
+            "exempts gone.txt",
+        ] {
+            assert!(err.contains(named), "{named} not reported:\n{err}");
+        }
+        for skipped in [
+            "V/upstream.c",
+            "LICENSE",
+            "untracked.md",
+            "VENDORS",
+            EXEMPT_TXT,
+        ] {
+            assert!(
+                !err.contains(&format!("{skipped}:")),
+                "{skipped} reported:\n{err}"
+            );
+        }
+
+        write(
+            EXEMPT_TXT,
+            "# SPDX-License-Identifier: BSD-2-Clause\nLICENSE\n",
+        );
+        for rel in [
+            "doc.md",
+            "gpl.svg",
+            "start.S",
+            "kernel.ld",
+            "late.c",
+            "nul.c",
+            "long.c",
+            "helper.sh",
+            "COPYING",
+        ] {
+            write(rel, licensed);
+        }
+        license(&root, &BTreeMap::new()).expect("every owned file is licensed");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
