@@ -166,20 +166,11 @@ for i in "${!tree_names[@]}"; do
 
 	trees_seen=$((trees_seen + 1))
 
+	# vendors.sh has split the list and checked each path, one per line.
 	pruned=()
-	if [ -n "$prunes" ]; then
-		list=${prunes#[}
-		list=${list%]}
-		while IFS= read -r item; do
-			item=${item#"${item%%[![:space:]]*}"}
-			item=${item%"${item##*[![:space:]]}"}
-			item=${item#\"}
-			item=${item%\"}
-			[ -n "$item" ] || continue
-			validate_rel "$item" "$name: prune entry"
-			pruned["$item"]=1
-		done < <(printf '%s\n' "$list" | tr ',' '\n')
-	fi
+	while IFS= read -r item; do
+		[ -z "$item" ] || pruned["$item"]=1
+	done <<<"$prunes"
 	cands=()
 	for f in "$path"/*licen[cs]e* "$path"/*copying* \
 		"$path"/*/*licen[cs]e* "$path"/*/*copying*; do

@@ -257,16 +257,20 @@ spdx_value() {
 
 # licence_text <text>: whether the text names a prohibited family by one of the
 # policy's phrases, compared in ASCII upper case as prohibited_text in
-# license.rs compares it; sets `licence_text_family` to the first that does.
+# license.rs compares it. `licence_text_family` lists every family found, in
+# policy order and each once, as rv lists them.
 licence_text_family=''
-# shellcheck disable=SC2034 # the family is for the caller to report
+# shellcheck disable=SC2034 # the families are for the caller to report
 licence_text() {
-	local upper=${1^^} i
+	local upper=${1^^} i family
+	licence_text_family=''
 	for i in "${!licence_policy_text_phrase[@]}"; do
-		if [[ $upper == *"${licence_policy_text_phrase[i]^^}"* ]]; then
-			licence_text_family=${licence_policy_text_family[i]}
-			return 0
-		fi
+		family=${licence_policy_text_family[i]}
+		[[ $upper == *"${licence_policy_text_phrase[i]^^}"* ]] || continue
+		case ", $licence_text_family, " in
+		*", $family, "*) ;;
+		*) licence_text_family+=${licence_text_family:+, }$family ;;
+		esac
 	done
-	return 1
+	[ -n "$licence_text_family" ]
 }

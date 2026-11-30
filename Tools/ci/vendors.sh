@@ -75,10 +75,9 @@ vendors_finish() {
 }
 
 vendors_read() {
-	local file=$1 line key value list item in_entry=0 lineno=0 seen=''
+	local file=$1 line key raw value list item in_entry=0 lineno=0 seen=''
 	local name='' path='' upstream='' tag='' commit='' lic='' fetch='' prunes=''
 	local pair_re='^([a-z_]+)[[:space:]]*=[[:space:]]*("([^"]*)"|true|false|\[[^]]*\])[[:space:]]*$'
-	local items
 	[ -r "$file" ] || vendors_die "cannot read $file"
 	while IFS= read -r line || [ -n "$line" ]; do
 		lineno=$((lineno + 1))
@@ -95,11 +94,45 @@ vendors_read() {
 			vendors_die "$file:$lineno: unexpected line before the first [[vendor]]: $line"
 		[[ $line =~ $pair_re ]] || vendors_die "$file:$lineno: cannot read: $line"
 		key=${BASH_REMATCH[1]}
-		value=${BASH_REMATCH[3]:-${BASH_REMATCH[2]}}
+		raw=${BASH_REMATCH[2]}
+		value=${BASH_REMATCH[3]}
 		case " $seen " in
 		*" $key "*) vendors_die "$file:$lineno: $key is set twice in one entry" ;;
 		esac
 		seen="$seen $key"
+		# Each key has the TOML type rv's parser expects: a string, the bare
+		# boolean `fetch`, or an array of strings. A backslash would be a TOML
+		# escape this reader does not decode, so it is refused.
+		[[ $raw != *\\* ]] || vendors_die "$file:$lineno: an escape this reader cannot decode: $line"
+		case $key in
+		name | path | upstream | tag | commit | license | tree | patches | provenance | fetch | prune | subdirs) ;;
+		*) vendors_die "$file:$lineno: unknown key $key" ;;
+		esac
+		case $key in
+		fetch)
+			case $raw in
+			true) fetch=true ;;
+			false) ;;
+			*) vendors_die "$file:$lineno: fetch is true or false, not $raw" ;;
+			esac
+			continue
+			;;
+		prune | subdirs)
+			[[ $raw == \[* ]] || vendors_die "$file:$lineno: $key is an array of strings"
+			[ "$key" = prune ] || continue
+			list=${raw:1:${#raw}-2}
+			while [[ $list =~ ^[[:space:]]*\"([^\"]*)\"[[:space:]]*(,|$)(.*)$ ]]; do
+				item=${BASH_REMATCH[1]}
+				list=${BASH_REMATCH[3]}
+				[ -n "$item" ] || vendors_die "$file:$lineno: empty prune path"
+				validate_rel "$item" "$file:$lineno: prune path"
+				prunes+="$item"$'\n'
+			done
+			[[ $list =~ ^[[:space:]]*$ ]] || vendors_die "$file:$lineno: cannot read the prune list: $raw"
+			continue
+			;;
+		esac
+		[[ $raw == \"* ]] || vendors_die "$file:$lineno: $key is a string"
 		case $key in
 		name) name=$value ;;
 		path) path=$value ;;
@@ -107,24 +140,6 @@ vendors_read() {
 		tag) tag=$value ;;
 		commit) commit=$value ;;
 		license) lic=$value ;;
-		fetch) [ "$value" = true ] && fetch=true ;;
-		prune)
-			list=${value#[}
-			list=${list%]}
-			IFS=',' read -r -a items <<<"$list"
-			for item in "${items[@]}"; do
-				item=${item#"${item%%[![:space:]]*}"}
-				item=${item%"${item##*[![:space:]]}"}
-				case $item in
-				\"*\") item=${item#\"} item=${item%\"} ;;
-				esac
-				[ -n "$item" ] || vendors_die "$file:$lineno: empty prune path"
-				validate_rel "$item" "$file:$lineno: prune path"
-				prunes+="$item"$'\n'
-			done
-			;;
-		tree | patches | subdirs | provenance) ;;
-		*) vendors_die "$file:$lineno: unknown key $key" ;;
 		esac
 	done <"$file"
 	lineno=$((lineno + 1))

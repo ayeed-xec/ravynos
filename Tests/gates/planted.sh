@@ -168,6 +168,17 @@ test_spdx_gate() {
 	printf 'Preamble\n\n    GNU General Public License\n' >"$d/LICENSE"
 	commit_all "$d"
 	expect_caught "$gate" "SPDX gate refuses a GPL text in an exempt file" "licence text names GPL"
+	# The cases license.rs's unit test holds: the LGPL-2.0 and CC BY-SA 4.0
+	# titles, and GPL-2.0's preamble, which names the Library GPL as well.
+	printf '    GNU LIBRARY GENERAL PUBLIC LICENSE\n    Version 2, June 1991\n' >"$d/LICENSE"
+	commit_all "$d"
+	expect_caught "$gate" "SPDX gate refuses an LGPL-2.0 text" "licence text names LGPL"
+	printf 'Attribution-ShareAlike 4.0 International Public License\n' >"$d/LICENSE"
+	commit_all "$d"
+	expect_caught "$gate" "SPDX gate refuses a CC BY-SA 4.0 text" "licence text names CC-BY-SA"
+	printf 'GNU GENERAL PUBLIC LICENSE\n\n(Some other Free Software Foundation software is covered by\nthe GNU Library General Public License instead.)\n' >"$d/LICENSE"
+	commit_all "$d"
+	expect_caught "$gate" "SPDX gate names every family a text holds" "licence text names LGPL, GPL"
 	printf 'BSD 2-Clause License\n' >"$d/LICENSE"
 
 	# rv reads the same bytes: a NUL in the window is refused, not dropped,
@@ -437,6 +448,26 @@ test_vendored_licence_gate() {
 		fi
 	}
 	vlic_clean "vendored licence gate passes a fingerprinted tree"
+
+	# VENDORS is TOML: a quoted `fetch` is a string, which rv refuses, and a
+	# comma inside a quoted prune path is part of the path.
+	cp "$d/VENDORS" "$work/vendors"
+	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "MIT"\nfetch    = "true"\n' \
+		>>"$d/VENDORS"
+	commit_all "$d"
+	expect_caught "$gate" "vendored licence gate refuses a quoted fetch" "fetch is true or false"
+	cp "$work/vendors" "$d/VENDORS"
+	printf '/* SPDX-License-Identifier: GPL-2.0-only */\n' >"$d/Vendored/thing/gen/x,y.c"
+	cp "$d/VENDORS" "$work/vendors"
+	while IFS= read -r line; do
+		[ "$line" != 'prune    = ["gen/lexer.c"]' ] || line='prune    = ["gen/lexer.c", "gen/x,y.c"]'
+		printf '%s\n' "$line"
+	done <"$work/vendors" >"$d/VENDORS"
+	commit_all "$d"
+	vlic_clean "vendored licence gate reads a comma inside a quoted prune path"
+	rm -f "$d/Vendored/thing/gen/x,y.c"
+	cp "$work/vendors" "$d/VENDORS"
+	commit_all "$d"
 
 	# A fetched tree is not in the checkout, but its VENDORS licence is
 	# judged all the same, as rv vendors check judges it.

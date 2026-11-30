@@ -23,8 +23,9 @@
 #   text <family> <phrase>
 #                     a licence text that names a prohibited family: a file
 #                     with no SPDX header whose first 40 lines hold the phrase,
-#                     in any ASCII case, is refused as that family. The phrase
-#                     is words separated by single spaces.
+#                     in any ASCII case, is refused, and every family whose
+#                     phrase it holds is reported (a GPL text names the Library
+#                     GPL too). The phrase is words separated by single spaces.
 #
 # Section 2.1 refuses MPL, LGPL, GPL, AGPL and CC BY-SA. It accepts CDDL for
 # XNU's DTrace files only (ADR-22); no tree here carries them, so CDDL is not
@@ -66,8 +67,9 @@ prohibit CC-BY-SA
 
 text AGPL GNU AFFERO GENERAL PUBLIC LICENSE
 text LGPL GNU LESSER GENERAL PUBLIC LICENSE
+text LGPL GNU LIBRARY GENERAL PUBLIC LICENSE
 text GPL GNU GENERAL PUBLIC LICENSE
 text MPL MOZILLA PUBLIC LICENSE
-text CC-BY-SA CREATIVE COMMONS ATTRIBUTION-SHAREALIKE
+text CC-BY-SA ATTRIBUTION-SHAREALIKE
 
 exception LLVM-exception

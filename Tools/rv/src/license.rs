@@ -178,7 +178,7 @@ enum Verdict {
     Missing,
     Prohibited(String),
     NotAllowed(String),
-    Text(&'static str),
+    Text(String),
 }
 
 fn judge_file(path: &Path) -> Verdict {
@@ -283,18 +283,23 @@ pub(crate) fn judge_owned(path: &Path, exempt: bool) -> Result<(), String> {
     }
 }
 
-fn prohibited_text(text: &str) -> Option<&'static str> {
+/// Every prohibited family whose phrase the first lines hold, in policy order
+/// and each once: a GPL text names the Library GPL too, so reporting only the
+/// first match would name the wrong licence.
+fn prohibited_text(text: &str) -> Option<String> {
     let head = text
         .lines()
         .take(LICENCE_TEXT_LINES)
         .collect::<Vec<_>>()
         .join("\n")
         .to_ascii_uppercase();
-    policy()
-        .text
-        .iter()
-        .find(|(_, phrase)| head.contains(&phrase.to_ascii_uppercase()))
-        .map(|(family, _)| *family)
+    let mut families: Vec<&str> = Vec::new();
+    for (family, phrase) in &policy().text {
+        if head.contains(&phrase.to_ascii_uppercase()) && !families.contains(family) {
+            families.push(family);
+        }
+    }
+    (!families.is_empty()).then(|| families.join(", "))
 }
 
 /// Whether the id names a prohibited family, matched as the shell gates'
@@ -732,9 +737,17 @@ mod tests {
     #[test]
     fn prohibited_text_is_reported_without_a_header() {
         let text = "Copyright (c) 2026\n\nGNU General Public License version 2\n";
-        assert_eq!(judge_text(text), Verdict::Text("GPL"));
+        assert_eq!(judge_text(text), Verdict::Text("GPL".into()));
         let lesser = "GNU Lesser General Public License version 2.1\n";
-        assert_eq!(judge_text(lesser), Verdict::Text("LGPL"));
+        assert_eq!(judge_text(lesser), Verdict::Text("LGPL".into()));
+        let library = "GNU LIBRARY GENERAL PUBLIC LICENSE\nVersion 2, June 1991\n";
+        assert_eq!(judge_text(library), Verdict::Text("LGPL".into()));
+        // GPL-2.0 points at the Library GPL in its preamble: both are named.
+        let gpl2 = "GNU GENERAL PUBLIC LICENSE\n\n(Some other Free Software Foundation \
+                    software is covered by\nthe GNU Library General Public License instead.)\n";
+        assert_eq!(judge_text(gpl2), Verdict::Text("LGPL, GPL".into()));
+        let by_sa = "Attribution-ShareAlike 4.0 International Public License\n";
+        assert_eq!(judge_text(by_sa), Verdict::Text("CC-BY-SA".into()));
         assert_eq!(judge_text("int x;\n"), Verdict::Missing);
     }
 
