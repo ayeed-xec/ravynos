@@ -8,8 +8,10 @@
 * Files fetched: the upstream tree at the tag, under build/vendor/byacc;
   Tools/toolchain/buildtools/fetch.sh refuses a checkout at another commit or
   with local changes
-* License: LicenseRef-PublicDomain (README: "Berkeley Yacc is in the public
-  domain")
+* License: LicenseRef-PublicDomain (LICENSE: "Berkeley Yacc is in the public
+  domain"; config.guess and config.sub are GPL-3.0-or-later WITH the Autoconf
+  exception and, with the rest of the configure machinery, are fetched but
+  never run or built)
 * Local patches: none (Tools/toolchain/buildtools/byacc/config.h is ours and
   stands in for the configure step)
 
