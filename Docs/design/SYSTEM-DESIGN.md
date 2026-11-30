@@ -435,7 +435,10 @@ and S13.
   headers are never on the path for Darwin targets (`-nostdinc`, `-nostdlib`).
   Each producer stages under its own name, `sysroot/<name>/usr/include/` and
   `sysroot/<name>/usr/lib/`, which is what makes the per-dep paths per dep; a hook's
-  `install.to` is relative to that same `sysroot/<name>/`.
+  `install.to` is relative to that same `sysroot/<name>/`. An exported header keeps
+  its path under the component's sources, less a leading `include/`
+  (`dispatch/**.h` stages `usr/include/dispatch/`). rv itself copies (`rv stage`, run
+  by ninja), and only when the bytes differ, so an unchanged copy rebuilds nothing.
 - Components with a build that is not a list of sources (`xnu`) name a `hook`. `rv`
   runs the hook at graph time; the hook returns a plan; `rv` turns the plan into
   ninja edges. Contract below.
