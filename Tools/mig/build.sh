@@ -6,9 +6,10 @@
 # series. byacc and rvpatch come from the stage-1 build tools (`rv bootstrap`),
 # never from the host's package manager.
 #
-# usage: build.sh [--out <dir>] [--cflag <flag>]... [--smoke]
+# usage: build.sh --out <dir> [--cflag <flag>]... [--smoke]
 #
-#   --out <dir>     where work/, bin/mig and libexec/migcom go (default: Tools/mig)
+#   --out <dir>     where work/, bin/mig and libexec/migcom go; <dir>/work must
+#                   not exist yet or be empty, since nothing here deletes files
 #   --cflag <flag>  one extra flag for the migcom compile; repeatable
 #   --smoke         run mig over Tests/fixtures/mig/trivial.defs after the build
 #
@@ -25,11 +26,11 @@ BYACC=${BYACC:-byacc}
 RVPATCH=${RVPATCH:-rvpatch}
 
 usage() {
-    echo "usage: $0 [--out <dir>] [--cflag <flag>]... [--smoke]" >&2
+    echo "usage: $0 --out <dir> [--cflag <flag>]... [--smoke]" >&2
     exit 2
 }
 
-OUT=$SCRIPT_DIR
+OUT=""
 SMOKE=0
 EXTRA_CFLAGS=()
 while [ "$#" -gt 0 ]; do
@@ -50,7 +51,12 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+[ -n "$OUT" ] || usage
 WORK="$OUT/work"
+if [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+    echo "error: $WORK is not empty; give --out a new directory for each build" >&2
+    exit 1
+fi
 
 for tool in "$BYACC" "$RVPATCH" clang; do
     command -v "$tool" >/dev/null 2>&1 || {
@@ -77,7 +83,6 @@ if ! [[ $DEPLOYMENT =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
     exit 1
 fi
 
-rm -rf "$WORK"
 mkdir -p "$WORK" "$OUT/bin" "$OUT/libexec"
 cp -R "$VENDORED" "$WORK/migcom.tproj"
 

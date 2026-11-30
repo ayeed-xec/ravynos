@@ -466,6 +466,26 @@ test_mig_deployment() {
 	if grep -q 'not a version' "$WORK/out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$WORK/out")"; fi
 }
 
+test_mig_out() {
+	# Tools/mig/build.sh deletes nothing (AGENTS.md): it used to empty <out>/work
+	# before each build and to write into Tools/mig without --out.
+	local t="$WORK/mig-out"
+	mkdir -p "$t/Tools/rv" "$t/out/work"
+	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	touch "$t/out/work/kept"
+	expect_fail "mig build reuses a work directory that holds a file" \
+		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out"
+	if [ -e "$t/out/work/kept" ] && grep -q 'is not empty' "$WORK/out"; then ok; else
+		bad "mig build did not refuse a work directory that holds a file: $(cat "$WORK/out")"
+	fi
+	expect_fail "mig build runs without --out" \
+		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh"
+	if grep -q '^usage:' "$WORK/out" && [ ! -e "$t/Tools/mig/work" ]; then ok; else
+		bad "mig build without --out did not stop at its usage: $(cat "$WORK/out")"
+	fi
+}
+
 test_fetch_pin() {
 	# fetch.sh must refuse a tag that no longer names the pinned commit.
 	local up="$WORK/upstream" t="$WORK/fetch-tree" first second
@@ -687,6 +707,7 @@ test_stage1_key
 test_buildtools_key
 test_buildtools_verify
 test_mig_deployment
+test_mig_out
 test_fetch_pin
 test_llvm_provenance_exemption
 test_commit_subjects
