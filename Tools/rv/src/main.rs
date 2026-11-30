@@ -430,15 +430,23 @@ fn select_for_target(
     Ok(order)
 }
 
-/// S01: a selected component's `targets` name rows of the target table. A
-/// typo there is an error, not a component that silently supports nothing.
+/// S01: a selected component's `targets` and `[flags.<target>]` tables name
+/// rows of the target table. A typo there is an error, not a component that
+/// silently supports nothing or flags that never reach a build.
 fn check_targets<'a>(
     selected: impl IntoIterator<Item = &'a manifest::Manifest>,
 ) -> Result<(), String> {
     for m in selected {
-        if let Some(t) = m.targets.iter().find(|t| flags::target(t).is_none()) {
+        let unknown = |t: &&String| flags::target(t).is_none();
+        if let Some(t) = m.targets.iter().find(unknown) {
             return Err(format!(
                 "error: E-SCHEMA: {}: unknown target '{t}' in targets (S01 target table)",
+                m.name
+            ));
+        }
+        if let Some(t) = m.flags.keys().find(unknown) {
+            return Err(format!(
+                "error: E-SCHEMA: {}: unknown target '{t}' in flags (S01 target table)",
                 m.name
             ));
         }
@@ -1119,6 +1127,25 @@ mod tests {
             .expect_err("other is selected");
         assert!(
             err.contains("E-SCHEMA: other: unknown target 'x86-64-ravynos'"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn an_unknown_flags_table_stops_only_a_build_that_selects_it() {
+        let mut m = tree(&[("lib", "", &[]), ("other", "", &[])]);
+        m.get_mut("other")
+            .unwrap()
+            .flags
+            .insert(String::from("mips-ravynos"), manifest::Flags::default());
+        let deps = graph::resolve(&m).expect("graph resolves");
+        let order = select_for_target(&m, &deps, &["lib".to_string()], "x86_64-ravynos")
+            .expect("other is not selected");
+        assert_eq!(order, vec!["lib".to_string()]);
+        let err = select_for_target(&m, &deps, &["other".to_string()], "x86_64-ravynos")
+            .expect_err("other is selected");
+        assert!(
+            err.contains("E-SCHEMA: other: unknown target 'mips-ravynos' in flags"),
             "{err}"
         );
     }

@@ -226,19 +226,15 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
             STATES.join(", ")
         ));
     }
-    // An unknown name in `targets` is reported when a command selects the
-    // component (S01), so it cannot stop the build of another component.
+    // An unknown name in `targets` or `[flags.<target>]` is reported when a
+    // command selects the component (S01), so it cannot stop the build of
+    // another component.
     for t in &m.targets {
         if m.kind == "host-tool" && t != "host" {
             return Err(format!(
                 "E-SCHEMA: component '{}' is a host-tool, which builds for target host only, not '{t}'",
                 m.name
             ));
-        }
-    }
-    for t in m.flags.keys() {
-        if crate::flags::target(t).is_none() {
-            return Err(format!("E-SCHEMA: unknown target '{t}' in flags"));
         }
     }
     if !m.deps.system.is_empty() && m.kind != "host-tool" {
@@ -566,11 +562,13 @@ sources = []
         assert!(err.contains("state 'wip'"), "got: {err}");
     }
 
+    /// S01: like `targets`, a `[flags.<target>]` table is checked when a
+    /// command selects the component, not while the tree is read.
     #[test]
-    fn unknown_target_in_flags_is_rejected() {
+    fn unknown_target_in_flags_parses() {
         let text = GOOD.replace("[flags.x86_64-ravynos]", "[flags.mips-ravynos]");
-        let err = parse(&text).unwrap_err();
-        assert!(err.contains("unknown target 'mips-ravynos'"), "got: {err}");
+        let m = parse(&text).expect("checked at selection");
+        assert!(m.flags.contains_key("mips-ravynos"));
     }
 
     #[test]
