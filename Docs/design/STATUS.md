@@ -367,7 +367,10 @@ has since changed, the entry says so and points at the evidence.
   ld64.lld ignores `-upward_library` ("not yet implemented"), so liblo came out without
   `LC_LOAD_UPWARD_DYLIB` and still passed the Mach-O assertion. rv now stops such a
   build at `E-NOT-BUILT S02` (ADR-04: Apple ld64, W1), which the case accepts until rv
-  links upward with ld64. Needs the owner: S01 puts upward-link in W0.
+  links upward with ld64. Needs the owner: S01 puts upward-link in W0. Also fixed for
+  WP0.3: a bundle with `info_plist` wrote a build.ninja ninja rejected, and a dylib
+  without `exports.libs` was named `lib<name>.dylib` while dependents linked
+  `<name>/<name>.a`.
 
 **S02 toolchain**
 - GAP-07 No Darwin program exists. `Tests/apps/hello` and `Tests/apps/hello-cli` link
