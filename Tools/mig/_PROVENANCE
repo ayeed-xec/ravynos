@@ -4,11 +4,15 @@
 * Tag: bootstrap_cmds-138
 * Commit: c71d2d72f48995baaea76148f61002e5299841de
 * Upstream URL: https://github.com/apple-oss-distributions/bootstrap_cmds
-* Files vendored: migcom.tproj/* (complete tproj, unmodified) and APPLE_LICENSE
+* Files vendored: migcom.tproj/* (unmodified) and APPLE_LICENSE, except the
+  two files VENDORS prunes: migcom.tproj/parser.c and migcom.tproj/lexxer.c,
+  the bison and flex output, which the build replaces with byacc's parser and
+  Tools/mig/scanner/lexxer.c (GAP-46)
 * Not vendored: mig.xcodeproj, xcodescripts (Xcode-only build glue; replaced
   by Tools/mig/build.sh)
 * License: APSL-2.0 AND APSL-1.0 (APPLE_LICENSE is APSL-2.0;
-  migcom.tproj/mig.sh carries the APSL-1.0 header)
+  migcom.tproj/mig.sh and migcom.tproj/lexxer.l carry the APSL-1.0 header,
+  and so does Tools/mig/scanner/lexxer.c, which is derived from lexxer.l)
 * Local patches: Tools/mig/patches (applied in series order by
   Tools/mig/build.sh)
 
