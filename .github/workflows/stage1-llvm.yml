@@ -10,11 +10,12 @@
 # they drive the LLVM build; they are not key inputs, so an edit to them that
 # leaves the key alone finds the cached entry and skips the verify (below).
 #
-# Both jobs build the stage0 target of Tools/ci/Containerfile and run rv inside
-# it (GAP-40): the gate image plus the stage-0 clang, lld and cmake. Those are
-# then the image's pins: the cache key hashes their versions, so a runner image
-# change cannot move the key or hand back binaries built by a different
-# compiler.
+# Both jobs run rv inside the stage0 target of Tools/ci/Containerfile (GAP-40),
+# which .github/actions/ci-image builds once per recipe change and then loads
+# from the Actions cache: the gate image plus the stage-0 clang, lld and cmake.
+# Those are then the image's pins: the cache key hashes their versions, so a
+# runner image change cannot move the key or hand back binaries built by a
+# different compiler.
 #
 # Actions caches are branch-scoped: a branch reads its own entries and those
 # of the default branch (darwin-clean). The weekly schedule also runs only on
@@ -53,8 +54,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build the stage-0 image
-        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
+      - name: The stage-0 image
+        uses: ./.github/actions/ci-image
+        with:
+          target: stage0
 
       - name: Cache key
         id: key
@@ -107,8 +110,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build the stage-0 image
-        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
+      - name: The stage-0 image
+        uses: ./.github/actions/ci-image
+        with:
+          target: stage0
 
       - name: The key matches the bootstrap job
         run: |

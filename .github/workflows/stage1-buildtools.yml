@@ -46,8 +46,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build the stage-0 image
-        run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
+      - name: The stage-0 image
+        uses: ./.github/actions/ci-image
+        with:
+          target: stage0
 
       - name: Cache key
         id: key
@@ -66,8 +68,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
+      - name: The gate image
+        uses: ./.github/actions/ci-image
+        with:
+          target: gates
 
       - name: Restore the stage-1 LLVM component
         uses: actions/cache/restore@v6
@@ -112,8 +116,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build the gate image
-        run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
+      - name: The gate image
+        uses: ./.github/actions/ci-image
+        with:
+          target: gates
 
       - name: Restore the stage-1 LLVM component
         uses: actions/cache/restore@v6
