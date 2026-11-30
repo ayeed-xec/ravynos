@@ -19,7 +19,14 @@ _start:
 	movl	%eax, %edi
 
 	// Keep the state the loader entered in for kmain to check (S04: paging
-	// off, EFER.LME, CR4.PAE and CR4.PCIDE clear); the code below sets them.
+	// off, EFER.LME, CR4.PAE and CR4.PCIDE clear, flat data selectors in
+	// the loader's GDT); the code below changes all of it.
+	movw	%ds, _rv_entry_ds + RV_IMAGE_PA
+	movw	%es, _rv_entry_es + RV_IMAGE_PA
+	movw	%fs, _rv_entry_fs + RV_IMAGE_PA
+	movw	%gs, _rv_entry_gs + RV_IMAGE_PA
+	movw	%ss, _rv_entry_ss + RV_IMAGE_PA
+	sgdt	_rv_entry_gdtr + RV_IMAGE_PA
 	movl	%cr0, %eax
 	movl	%eax, _rv_entry_cr0 + RV_IMAGE_PA
 	movl	%cr4, %eax
@@ -98,6 +105,33 @@ _rv_entry_cr0:
 _rv_entry_cr4:
 	.long	0
 _rv_entry_efer:
+	.long	0
+
+	.globl	_rv_entry_ds
+	.globl	_rv_entry_es
+	.globl	_rv_entry_fs
+	.globl	_rv_entry_gs
+	.globl	_rv_entry_ss
+	.globl	_rv_entry_gdtr
+	.private_extern	_rv_entry_ds
+	.private_extern	_rv_entry_es
+	.private_extern	_rv_entry_fs
+	.private_extern	_rv_entry_gs
+	.private_extern	_rv_entry_ss
+	.private_extern	_rv_entry_gdtr
+_rv_entry_ds:
+	.short	0
+_rv_entry_es:
+	.short	0
+_rv_entry_fs:
+	.short	0
+_rv_entry_gs:
+	.short	0
+_rv_entry_ss:
+	.short	0
+	// sgdt in 32-bit mode stores a 16-bit limit and a 32-bit base.
+_rv_entry_gdtr:
+	.short	0
 	.long	0
 
 	.p2align 3
