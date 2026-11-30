@@ -109,7 +109,11 @@ status.
 - Asks: `write-ok`, `write-ok-bytes`, `pipe-two-results`,
   `pipe-two-results-connected`, `pread-4-args`, `pread-4-args-bytes`, `write-ebadf`,
   `write-efault`, `absent`, `absent-sigsys`.
-- State: open
+- State: observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt`: done for arm64
+  (every check, `translated=0`). Open for x86_64: claims 1 and 2 and the x86_64 halves
+  of claims 4 to 7 need a run with `translated=0` on an Intel Mac; the file's Rosetta
+  section is recorded in the spec and settles none of them, and its `absent` line
+  differs from the spec (`rax` keeps the call number instead of `ENOSYS`).
 
 ### R2 syscall/exit: exit status as the parent sees it
 - Needed by: T1 (S15: exits 0 only if all checks pass). T0 halts instead of exiting
@@ -118,14 +122,16 @@ status.
 - Probe: `Tests/probes/syscall/exit`
 - Asks: `libc-0`, `libc-42`, `libc-255`, `libc-256`, `libc-minus-1`, `trap-0`,
   `trap-42`, `trap-0x1234`, `trap-minus-1`.
-- State: open
+- State: done; observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt`, arm64
+  `translated=0`.
 
 ### R3 syscall/reboot: reboot refused to an ordinary user
 - Needed by: T0 and T1 (5.2: both halt with `reboot(RB_HALT)`).
 - Spec: `Docs/spec/syscall/reboot.md`
 - Probe: `Tests/probes/syscall/reboot`
 - Asks: `halt-as-user`.
-- State: open
+- State: done; observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt`, arm64
+  `translated=0`.
 
 ### R4 syscall/open-close: opening and closing
 - Needed by: T0 (5.2: opens `/dev/console`), T1 (S15 file checks, S14 dyld).
@@ -135,7 +141,8 @@ status.
   `file-as-dir-component`, `o-directory-on-file`, `dir-wronly`, `dir-rdwr`,
   `dir-rdonly`, `name-256`, `trunc`, `cloexec`, `close-once`, `close-again`,
   `close-minus-1`, `console-node`, `console-open-user`.
-- State: open
+- State: done; observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt`, arm64
+  `translated=0`, on APFS.
 
 ### R5 syscall/read-write: transferring bytes
 - Needed by: T0 (5.2: writes its report), T1 (S15 `NSData`, `NSLog`, `stdout`; S14).
@@ -144,7 +151,8 @@ status.
 - Asks: `write-5`, `write-0`, `read-short`, `read-at-eof`, `read-0`, `write-efault`,
   `read-efault`, `write-on-rdonly`, `read-on-wronly`, `append`, `read-on-dir`,
   `read-minus-1`, `write-closed`.
-- State: open
+- State: done; observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt`, arm64
+  `translated=0`.
 
 ### R6 syscall/files: path operations, on APFS and on HFS+
 - Needed by: T1 (S15 `NSFileManager` and `NSData writeToFile:atomically:`, on the S19
@@ -158,7 +166,8 @@ status.
   `rename-over-file`, `rename-over-file-content`, `rename-missing`,
   `rename-file-over-dir`, `rename-dir-over-file`, `rename-dir-over-non-empty-dir`,
   `unlink`, `rmdir`, `rmdir-dot`.
-- State: open
+- State: done; observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt` (APFS) and
+  `results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), arm64 `translated=0`.
 
 ### R7 syscall/mmap: mapping memory and files
 - Needed by: T1 (S14 stage a: dyld maps every library from disk; S13 allocator).
@@ -168,4 +177,7 @@ status.
   `neither-private-nor-shared`, `file-bad-fd`, `unaligned-offset`, `file-private`,
   `file-private-write`, `file-shared-write`, `shared-write-on-rdonly-fd`,
   `private-write-on-rdonly-fd`.
-- State: open
+- State: observed in `results/20261130T085423Z-Mac15,6-25D125-disk.txt`: done for every
+  check on arm64 (`translated=0`). Open for x86_64: `page-size` needs a run with
+  `translated=0` on an Intel Mac; the Rosetta section shows 4096, as the spec says, but
+  does not settle it.

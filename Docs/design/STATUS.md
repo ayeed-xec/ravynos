@@ -69,7 +69,8 @@ What exists, and whether it is a real implementation:
 - `Tests/apps/hello`, `Tests/apps/hello-cli` — test programs that make Linux system
   calls; neither is a Darwin program (GAP-07). Moved from `Apps/` by WP0.0.
 - `Tests/probes/`, `Docs/spec/syscall/` — the spec room (WP0.10): a Mac runner, the
-  request queue and seven system-call probes and specs; no probe has run yet.
+  request queue and seven system-call probes and specs; the probes ran on a Mac15,6
+  (M3 Pro, macOS 26.3) and the specs cite them (WP0.10).
 - `Legacy/` — removed by WP0.0 (ADR-30, GAP-60); it is read only as the old tree
   (`old:` paths, `git show 5112c72bc:<path>`).
 
@@ -703,22 +704,29 @@ devices and is not reusable; the old `CoreGraphics/Makefile` linked with
 no code at all.)
 
 **Spec room (L13, section 2.3)**
-- WP0.10 Open: waiting for the owner's run on a Mac. What exists:
-  `Tests/probes/run.sh` builds each probe with `xcrun clang`, runs it as an ordinary
-  user and writes one results file with the machine's facts (macOS version and build,
-  `uname` without the host name, hardware model, SDK version); `Tests/probes/REQUESTS.md`
-  holds the request format, the owner's run instructions, the merge procedure and
-  requests R1-R7; `Tests/probes/syscall/{trap,exit,reboot,open-close,read-write,files,mmap}`
-  are the probes for the system calls T0 and T1 make; `Docs/spec/syscall/` has one spec
-  per probe, citing XNU `xnu-12377.121.6` and its manual pages, with every run-time claim
-  `pending-probe`. No results file exists and no claim is observed. The probes compile
-  only against the macOS SDK and nothing in CI runs them; CI checks the runner with
-  `bash -n`, shellcheck and the host-tool gate, and runs it against stand-ins for the
-  macOS commands (`test_probe_runner` in `Tests/tools/run.sh`: translation labels, no
-  absolute path in the results file, distinct names per run); the probes pass the
-  format gate.
-  Done (ROADMAP WP0.10) when one probe has run on a Mac and its spec, citing that run,
-  is merged.
+- WP0.10 Closed: the probes ran on Apple hardware and the specs cite the runs. The
+  owner ran the queue on an M3 Pro (Mac15,6, macOS 26.3 build 25D125, kernel
+  `RELEASE_ARM64_T6030`), natively as arm64 and as x86_64 under Rosetta, and
+  `syscall/files` again on an HFS+ image. The two results files are committed unedited
+  as `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and
+  `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt`; every probe
+  section in them ends `== exit 0`. The seven specs in `Docs/spec/syscall/` cite them
+  as O-sources, and every run-time claim is settled for arm64 by a `translated=0` line,
+  with `syscall/files` settled on APFS and on HFS+. No arm64 line contradicts a spec
+  claim. Still `pending-probe`, waiting for a `translated=0` run on an Intel Mac: the
+  x86_64 claims of `trap.md` (claims 1 and 2, and the x86_64 halves of 4 to 7) and
+  the x86_64 page size in `mmap.md` (claim 3). The Rosetta sections are recorded but
+  settle nothing; one differs from the spec: under Rosetta `syscall/trap` prints
+  `absent carry=1 value=33558432 second=0`, `rax` keeping the number passed
+  (`0x2000fa0`) instead of `ENOSYS` (78). Not probed and still open in the specs:
+  `reboot(RB_HALT)` as the super-user, and `open-close` on HFS+.
+  Before the run: `Tests/probes/run.sh` builds each probe with `xcrun clang`, runs it as
+  an ordinary user and writes one results file with the machine's facts;
+  `Tests/probes/REQUESTS.md` holds the request format, the owner's run instructions,
+  the merge procedure and requests R1-R7. The probes compile only against the macOS SDK
+  and nothing in CI runs them; CI checks the runner with `bash -n`, shellcheck and the
+  host-tool gate, and runs it against stand-ins for the macOS commands
+  (`test_probe_runner` in `Tests/tools/run.sh`); the probes pass the format gate.
 
 **Repository-wide**
 - GAP-60 Closed. The tree is now the section 3.2 layout (ADR-30): `Legacy/`,
@@ -1049,6 +1057,7 @@ that backs it:
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; ADR-37: every `VENDORS` entry names its `_PROVENANCE` file and `rv vendors check` holds it to the entry, `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0) |
 | W0: SPDX on every file we own | closed (GAP-45, GAP-57; ADR-37: every tracked file outside `VENDORS` trees, the ten exempt files waiving only the header; owner decision open on CC-BY-4.0 for the Code of Conduct; `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0) |
 | W0: every section 5.6 gate runs in CI | open (GAP-40 closed: every gate that exists runs inside the pinned image and builds with the cached stage 1; GAP-65: six of the S01 negative lists have no check) |
+| W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02–BUG-06, BUG-24, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
