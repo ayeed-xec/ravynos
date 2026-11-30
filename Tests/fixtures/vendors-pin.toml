@@ -19,16 +19,29 @@ path = "Kernel"
 name = "llvm"
 path = "Toolchain/llvm"
 fetch = true
+
+[[vendor]]
+name = "libs"
+path = "Libraries"
+
+[[vendor]]
+name = "libdispatch"
+path = "Libraries/libdispatch"
 """
 
 [[case]]
 source_root = "Kernel/xnu"
 pin = "Kernel/xnu"
 
-# The first entry that holds the path, in file order.
 [[case]]
 source_root = "Kernel/xnu/libkern"
 pin = "Kernel/xnu"
+
+# The first entry that holds the path, in file order, even where a later
+# one holds it more closely.
+[[case]]
+source_root = "Libraries/libdispatch/src"
+pin = "Libraries"
 
 # A name prefix is not a directory above.
 [[case]]

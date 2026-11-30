@@ -151,7 +151,11 @@ mod tests {
         let file = scratch("pin").join("VENDORS");
         std::fs::write(&file, &cases.vendors).unwrap();
         for case in cases.case {
-            let found = entry(&file, &case.source_root).ok().map(|v| v.path);
+            let found = match entry(&file, &case.source_root) {
+                Ok(v) => Some(v.path),
+                Err(e) if e.contains(" has no entry for ") => None,
+                Err(e) => panic!("{}: {e}", case.source_root),
+            };
             assert_eq!(found, case.pin, "{}", case.source_root);
         }
     }
