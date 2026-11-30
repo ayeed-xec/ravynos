@@ -34,6 +34,7 @@ on:
       - '!Tools/toolchain/llvm/manifest.toml'
       - 'Tools/rv/src/bootstrap.rs'
       - 'Tools/ci/Containerfile'
+      - '.github/actions/ci-image/**'
       - '.github/workflows/stage1-llvm.yml'
   schedule:
     - cron: '17 3 * * 1'

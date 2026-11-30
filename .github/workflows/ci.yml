@@ -52,7 +52,7 @@ jobs:
       - name: Say where a missing entry comes from
         if: failure() && steps.lookup.outcome == 'failure'
         run: |
-          echo "error: no stage-1 LLVM entry for key ${{ steps.key.outputs.key }} on this branch." >&2
+          echo "error: no readable stage-1 LLVM entry for key ${{ steps.key.outputs.key }} on this branch." >&2
           echo "       stage1-llvm.yml builds it when an LLVM input changes; run it by hand (workflow_dispatch)" >&2
           echo "       if it did not run, then re-run this workflow once it has saved the entry." >&2
 

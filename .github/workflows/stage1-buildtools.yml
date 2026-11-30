@@ -30,6 +30,7 @@ on:
       - 'Boot/elf2pe/**'
       - 'Tools/rv/src/bootstrap.rs'
       - 'Tools/ci/Containerfile'
+      - '.github/actions/ci-image/**'
       - 'Tools/ci/stage1-llvm-bin.sh'
       - 'VENDORS'
       - '.github/workflows/stage1-buildtools.yml'
