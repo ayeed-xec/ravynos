@@ -122,6 +122,44 @@ pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<Path
 mod tests {
     use super::*;
 
+    /// A directory of its own for each test and test run.
+    fn scratch(test: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("xnuhook-unit-{}-{test}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[derive(Deserialize)]
+    struct PinCases {
+        vendors: String,
+        case: Vec<PinCase>,
+    }
+
+    #[derive(Deserialize)]
+    struct PinCase {
+        source_root: String,
+        pin: Option<String>,
+    }
+
+    /// `entry` repeats rv's `vendors::pin_for`; rv's tests hold that to the
+    /// same cases, so the two pick the same entry for every one of them.
+    #[test]
+    fn the_entry_is_the_one_rv_pins() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Tests/fixtures/vendors-pin.toml");
+        let cases: PinCases = toml::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+        let file = scratch("pin").join("VENDORS");
+        std::fs::write(&file, &cases.vendors).unwrap();
+        for case in cases.case {
+            let found = match entry(&file, &case.source_root) {
+                Ok(v) => Some(v.path),
+                Err(e) if e.contains(" has no entry for ") => None,
+                Err(e) => panic!("{}: {e}", case.source_root),
+            };
+            assert_eq!(found, case.pin, "{}", case.source_root);
+        }
+    }
+
     #[test]
     fn the_request_must_lie_where_s01_runs_it() {
         let ok = root(
@@ -151,9 +189,7 @@ mod tests {
     /// The manifest must be the component's own and name its source.
     #[test]
     fn a_manifest_without_the_components_source_root_is_refused() {
-        let dir = std::env::temp_dir().join(format!("xnuhook-manifest-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("manifest.toml");
+        let file = scratch("manifest").join("manifest.toml");
         for (case, text) in [
             (
                 "other name",
@@ -165,7 +201,6 @@ mod tests {
             let err = source_root(&file, "xnu").unwrap_err();
             assert!(err.starts_with("E-HOOK-MANIFEST"), "{case}: {err}");
         }
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -190,9 +225,7 @@ mod tests {
     /// never a component's source, as in rv.
     #[test]
     fn vendors_without_the_entry_is_refused() {
-        let dir = std::env::temp_dir().join(format!("xnuhook-vendors-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("VENDORS");
+        let dir = scratch("vendors");
         for (case, text) in [
             ("unreadable", None),
             ("not TOML", Some("[[vendor]\n")),
@@ -206,16 +239,13 @@ mod tests {
                 Some("[[vendor]]\npath = \"Kernel\"\nfetch = true\n"),
             ),
         ] {
-            match text {
-                Some(text) => std::fs::write(&file, text).unwrap(),
-                None => {
-                    let _ = std::fs::remove_file(&file);
-                }
+            let file = dir.join(case);
+            if let Some(text) = text {
+                std::fs::write(&file, text).unwrap();
             }
             let err = entry(&file, "Kernel/xnu").err().unwrap();
             assert!(err.starts_with("E-HOOK-VENDORS"), "{case}: {err}");
         }
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// A prune path outside the vendored tree names some other file, which

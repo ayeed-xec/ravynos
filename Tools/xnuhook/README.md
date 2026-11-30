@@ -13,9 +13,31 @@ links no kernel.
 State: incomplete. The plan holds one step today:
 
 - **Parsers (ADR-17).** `libkern/c++/OSUnserialize.y` and
-  `libkern/c++/OSUnserializeXML.y` are regenerated with byacc, each with the
-  symbol prefix its header comment names (`-p OSUnserialize`,
-  `-p OSUnserializeXML`), into `<out>/parsers/`.
+  `libkern/c++/OSUnserializeXML.y` are regenerated as their header comments
+  say under "to build" (`OSUnserialize.y:41-43`, `OSUnserializeXML.y:38-40`).
+  byacc runs with the symbol prefix the comment names (`-p OSUnserialize`,
+  `-p OSUnserializeXML`) and writes `<out>/parsers/<name>.tab.c`. Then
+  `xnuhook --post`, an edge of the same plan, writes the grammar's first 50
+  lines (its licence header) followed by the parser with the comment's `sed`
+  substitution: `stdio.h` becomes `stddef.h` in `OSUnserialize.cpp`, and
+  `#include <stdio.h>` is dropped from the XML parser. Each result lies under
+  `<out>/parsers/` at the path upstream ships it at:
+  `libkern/c++/OSUnserialize.cpp` and
+  `libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h`.
+  `OSUnserializeXML.cpp` includes the latter as
+  `<libkern/c++/OSUnserializeXMLSharedImplementation.h>`, which XNU finds
+  through `-I$(SRCROOT)/libkern` (`INCFLAGS_GEN`, `MakeInc.def:1228`); the
+  W1 compile adds `-I<out>/parsers/libkern` beside it. That is the S05
+  destination `libkern/libkern/c++/`; it is a search path, not a file the
+  plan's `install` (sysroot-relative, S01) copies anywhere.
+
+The third pruned copy, `iokit/System/OSUnserializeXMLSharedImplementation.h`,
+is not planned. Nothing in the kernel includes it: `iokit/System/Makefile`
+installs its headers as System.framework private headers
+(`INSTALL_SF_MI_LCL_LIST`), through `unifdef` with the flags configure derives
+(`SFPINCFRAME_UNIFDEF`, `MakeInc.rule:305-309`). That copy goes into the
+installhdrs plan (S05 step 7) with the other headers of that directory, once
+configure exists (W1).
 
 The Bison copies upstream ships are pruned from `Kernel/xnu` (`VENDORS`
 `prune`). The hook reads that list and refuses to plan if one of its files
@@ -57,18 +79,15 @@ any of the parser's own code:
   `-Isysroot/usr/include` before a plan's flags, so the user sysroot would
   be searched before the kernel's own headers.
 
-The grammars' `to build` post-steps are planned with that compile, because
-only it can check them:
+The parsers also need edits beyond their header comments, which only the
+compile can check:
 
 - byacc's skeleton grows its stacks with `realloc(p, n)`, and both grammars
   define `realloc` as a three-argument macro, so the output does not compile
   as generated;
-- `<stdio.h>`, which the post-steps replace or drop, is included only under
-  `YYDEBUG`; the skeleton's `<stdlib.h>` is not a header the kernel compile
-  exports;
+- the skeleton's `<stdlib.h>` is not a header the kernel compile exports;
 - the XML grammar redefines `yyerror` as a macro, which byacc's
-  `YYERROR_DECL` then expands;
-- the first 50 lines of each `.y`, its licence header, are prepended.
+  `YYERROR_DECL` then expands.
 
 Not planned yet, all W1 work: configure (doconf's MASTER selection, `unifdef`
 and attribute expansion); `xnu-config` per component; the `makesyscalls.sh`,
@@ -76,6 +95,31 @@ and attribute expansion); `xnu-config` per component; the `makesyscalls.sh`,
 mig over the kernel `.defs`; `version.c`, export lists and symbol sets; the
 exported headers; compile, link and install.
 
+Errors. Each refusal starts with a code; the hook exits 1, and 2 on bad
+usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
+(`E-HOOK-PLAN`, `E-HOOK-DETERMINISM`); the codes below are the hook's own.
+
+- `E-HOOK-REQUEST`: the request cannot be read, is not the S01 request
+  (an unknown or missing field) or does not lie at
+  `build/<target>/<name>/request.json`.
+- `E-HOOK-VERSION`: the request is not contract version 1.
+- `E-HOOK-COMPONENT`: the request is for a component other than `xnu`.
+- `E-HOOK-TOOL`: the request's `tools` has no `byacc`.
+- `E-HOOK-MANIFEST`: `Kernel/manifest.toml` cannot be read, is not xnu's,
+  has no `source_root`, or its `source_root` is not the vendored path.
+- `E-HOOK-VENDORS`: `VENDORS` cannot be read, has no entry that pins
+  `source_root`, or prunes a path outside the vendored tree.
+- `E-PRUNED`: a file `VENDORS` prunes is in `src` (ADR-17).
+- `E-HOOK-SOURCE`: a grammar is missing from `src`.
+- `E-HOOK-PLAN`: the hook cannot find its own executable, create `out` or
+  write `plan.json`.
+- `E-HOOK-STEP`: `xnuhook --post` cannot read the grammar or the byacc
+  output, or cannot write its output.
+
 Test: `cargo test --locked` with the stage-1 byacc on `PATH` (or `BYACC` set);
-it fails, rather than skipping, when no byacc is found. `Tools/ci/gates.sh`
-runs `rv build xnu` for both targets.
+it fails, rather than skipping, when no byacc is found. It runs every plan
+edge, byacc and `xnuhook --post`, and compares the result with the grammar's
+licence header and byacc's output. The `VENDORS` lookup repeats rv's
+(`vendors::pin_for`); both are tested against
+`Tests/fixtures/vendors-pin.toml`. `Tools/ci/gates.sh` runs `rv build xnu`
+for both targets.

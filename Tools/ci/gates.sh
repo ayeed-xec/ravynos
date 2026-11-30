@@ -87,15 +87,19 @@ Tests/boot/macho-parse.sh
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
+# cargo writes under build/, with the gates' other output, and never into
+# the source tree.
+cargo_out="$ROOT/build/cargo"
+
 step "rv: tests, lints"
-cargo test --locked --manifest-path Tools/rv/Cargo.toml
-cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
+cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv" --all-targets -- -D warnings
 
 # S02: rv links statically against musl, so no glibc is linked into it
 # (GAP-08). Every gate below runs this binary, not a glibc build.
 step "rv is a static musl binary"
-cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml
-RV="$ROOT/Tools/rv/target/x86_64-unknown-linux-musl/release/rv"
+cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
+RV="$cargo_out/rv/x86_64-unknown-linux-musl/release/rv"
 kind=$(file -b "$RV")
 case "$kind" in
     *"static-pie linked"* | *"statically linked"*) echo "$RV: $kind" ;;
@@ -210,7 +214,7 @@ Tools/mig/tests/depfile.sh "$out/bin/mig"
 Tools/mig/tests/golden.sh "$out/bin/mig"
 
 step "xnuhook plans the byacc parsers (S05)"
-cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml
-cargo clippy --locked --manifest-path Tools/xnuhook/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook"
+cargo clippy --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook" --all-targets -- -D warnings
 
 printf '\nall gates passed\n'
