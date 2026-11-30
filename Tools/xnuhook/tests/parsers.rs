@@ -28,10 +28,9 @@ fn byacc() -> PathBuf {
 
 /// A tree root as rv lays it out: `VENDORS` and the xnu manifest from the
 /// real tree, and the request and its `out` at `build/<target>/xnu`.
-/// `vendors` is the text of `VENDORS`.
+/// `vendors` is the text of `VENDORS`. Each test and test run has its own.
 fn scratch(name: &str, vendors: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join("xnuhook-it").join(name);
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("Kernel")).unwrap();
     std::fs::write(dir.join("VENDORS"), vendors).unwrap();
     std::fs::copy(

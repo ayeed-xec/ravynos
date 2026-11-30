@@ -67,10 +67,11 @@ mod tests {
     use super::*;
     use std::fs;
 
-    fn fake_xnu(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join("xnuhook-unit").join(name);
-        let _ = fs::remove_dir_all(&dir);
-        for (grammar, _, _) in GRAMMARS {
+    /// A tree under a directory of its own for each test and test run, holding
+    /// the `grammars` given.
+    fn fake_xnu(test: &str, grammars: &[(&str, &str, &str)]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("xnuhook-unit-{}-{test}", std::process::id()));
+        for (grammar, _, _) in grammars {
             let path = dir.join(grammar);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, "%%\n").unwrap();
@@ -80,7 +81,7 @@ mod tests {
 
     #[test]
     fn each_grammar_gets_its_own_prefix() {
-        let src = fake_xnu("prefix");
+        let src = fake_xnu("prefix", GRAMMARS);
         let edges = plan(&src, Path::new("/o"), Path::new("/t/byacc"), &[]).unwrap();
         assert_eq!(edges.len(), 2);
         assert_eq!(edges[0].argv[1..3], ["-p", "OSUnserialize"]);
@@ -96,7 +97,7 @@ mod tests {
 
     #[test]
     fn a_pruned_file_that_came_back_is_refused() {
-        let src = fake_xnu("pruned");
+        let src = fake_xnu("pruned", GRAMMARS);
         let stale = "iokit/System/OSUnserializeXMLSharedImplementation.h";
         let path = src.join(stale);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -109,8 +110,7 @@ mod tests {
 
     #[test]
     fn a_missing_grammar_is_an_error() {
-        let src = fake_xnu("missing");
-        fs::remove_file(src.join(GRAMMARS[1].0)).unwrap();
+        let src = fake_xnu("missing", &GRAMMARS[..1]);
         let err = plan(&src, Path::new("/o"), Path::new("byacc"), &[]).unwrap_err();
         assert!(err.starts_with("E-HOOK-SOURCE"), "{err}");
     }
