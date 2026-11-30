@@ -6,13 +6,20 @@
 # series. byacc and rvpatch come from the stage-1 build tools (`rv bootstrap`),
 # never from the host's package manager.
 #
-# usage: build.sh [--out <dir>] [--cflag <flag>]... [--smoke]
+# usage: build.sh --out <dir> [--cflag <flag>]... [--smoke]
 #
-#   --out <dir>     where work/, bin/mig and libexec/migcom go (default: Tools/mig)
+#   --out <dir>     where work/, bin/mig and libexec/migcom go; <dir>/work must
+#                   not exist yet or be empty, since nothing here deletes files
 #   --cflag <flag>  one extra flag for the migcom compile; repeatable
-#   --smoke         run mig over tests/trivial.defs after the build
+#   --smoke         run mig over Tests/fixtures/mig/trivial.defs after the build
 #
 # BYACC and RVPATCH name the tools when they are not on PATH.
+#
+# The installed mig preprocesses for --target=<arch>-apple-macosx<v> when it is
+# given -arch <arch>, <v> being Tools/rv/deployment-version. Given neither
+# -arch nor -target, clang preprocesses for the host it runs on (Linux), not
+# for Darwin: a .defs file that tests __APPLE__ or the arch reads differently,
+# so callers that build for a Darwin target pass -arch.
 
 set -euo pipefail
 
@@ -25,11 +32,11 @@ BYACC=${BYACC:-byacc}
 RVPATCH=${RVPATCH:-rvpatch}
 
 usage() {
-    echo "usage: $0 [--out <dir>] [--cflag <flag>]... [--smoke]" >&2
+    echo "usage: $0 --out <dir> [--cflag <flag>]... [--smoke]" >&2
     exit 2
 }
 
-OUT=$SCRIPT_DIR
+OUT=""
 SMOKE=0
 EXTRA_CFLAGS=()
 while [ "$#" -gt 0 ]; do
@@ -50,7 +57,12 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+[ -n "$OUT" ] || usage
 WORK="$OUT/work"
+if [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+    echo "error: $WORK is not empty; give --out a new directory for each build" >&2
+    exit 1
+fi
 
 for tool in "$BYACC" "$RVPATCH" clang; do
     command -v "$tool" >/dev/null 2>&1 || {
@@ -77,7 +89,6 @@ if ! [[ $DEPLOYMENT =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
     exit 1
 fi
 
-rm -rf "$WORK"
 mkdir -p "$WORK" "$OUT/bin" "$OUT/libexec"
 cp -R "$VENDORED" "$WORK/migcom.tproj"
 
@@ -139,7 +150,7 @@ if [ "$SMOKE" -eq 1 ]; then
         -header "$WORK/smoke/trivial.h" \
         -user "$WORK/smoke/trivialUser.c" \
         -server "$WORK/smoke/trivialServer.c" \
-        "$SCRIPT_DIR/tests/trivial.defs" 2>"$WORK/smoke/stderr" ||
+        "$ROOT/Tests/fixtures/mig/trivial.defs" 2>"$WORK/smoke/stderr" ||
         grep -qE '(^|: )(fatal )?error:' "$WORK/smoke/stderr"; then
         cat "$WORK/smoke/stderr" >&2
         echo "error: mig smoke: the preprocessor or migcom reported an error" >&2

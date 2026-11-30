@@ -30,10 +30,16 @@ Tools/xnuhook/Cargo.lock
 # with `read -r`.
 Tools/rv/deployment-version
 
-# mig's output for trivial.defs, compared byte for byte.
-Tools/mig/tests/golden/trivial.h
-Tools/mig/tests/golden/trivialServer.c
-Tools/mig/tests/golden/trivialUser.c
+# mig's output for the Tests/fixtures/mig/*.defs files, compared byte for byte.
+Tests/fixtures/mig/golden/kernel.h
+Tests/fixtures/mig/golden/kernelServer.c
+Tests/fixtures/mig/golden/kernelUser.c
+Tests/fixtures/mig/golden/keywords.h
+Tests/fixtures/mig/golden/keywordsServer.c
+Tests/fixtures/mig/golden/keywordsUser.c
+Tests/fixtures/mig/golden/trivial.h
+Tests/fixtures/mig/golden/trivialServer.c
+Tests/fixtures/mig/golden/trivialUser.c
 
 # An LLVM cache key input: a header moves the key and rebuilds stage 1. It
 # gets one with the next change to an LLVM input; Tests/tools/run.sh fails

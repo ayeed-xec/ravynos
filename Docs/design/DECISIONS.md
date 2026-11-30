@@ -554,3 +554,33 @@ work package, for one test. (2) Build Apple `ld64` and the `.tbd` staging in W0:
 WP1.4a and part of S03 forward into a wave that has no kernel to need them. (3) Let
 `ld64.lld` link the pair without the upward load command: a dylib that loads in an
 order the loader does not expect is a silent defect (SYSTEM-DESIGN 2.4).
+
+### ADR-39 — mig's scanner carries lexxer.l's licence; corrections to ADR-37
+
+**Accepted.** Two details of ADR-37 about migcom are wrong, and this record supersedes
+them. ADR-37 names `mig.sh` as migcom's one `APSL-1.0` file; `lexxer.l` carries the same
+header. And `Tools/mig/scanner/lexxer.c` was labelled `BSD-2-Clause`, but it is a port
+of `lexxer.l`: the same rules, the same keyword table, the same `PortSize` and IPC type
+mapping. A port is a derived work of the file it ports, so it takes that file's licence.
+
+`Tools/mig/scanner/lexxer.c` is `APSL-1.0`: its first line is the SPDX tag, then
+Apple's copyright line from `lexxer.l`, then ours; it keeps `lexxer.l`'s Apple licence
+header and Carnegie Mellon notice (whose terms require it in derivative works) and says
+which file it is derived from. `APSL-1.0` is on the accept list (ADR-33), so the SPDX
+gate and `rv audit license` take it unchanged. `Tools/mig/_PROVENANCE` names both
+`APSL-1.0` files of the tree and the derived scanner, and no longer calls the tree
+complete: `VENDORS` prunes `parser.c` and `lexxer.c`, the bison and flex output
+(GAP-46). migcom's licence stays `APSL-2.0 AND APSL-1.0`.
+
+The scanner is still ours to change; nothing in it is a patch to the vendored tree,
+which stays pristine (ADR-10).
+
+A third ADR-37 detail moves: the golden stubs it exempts by name are now mig's output
+for each `Tests/fixtures/mig/*.defs` file, in `Tests/fixtures/mig/golden/`, where
+`rv test mig` (S02) reads them. Each is still listed by name in
+`Tools/ci/spdx-exempt.txt`.
+
+Alternatives. (1) Keep `BSD-2-Clause` because the C is new: the keyword table and the
+rules are `lexxer.l`'s, transcribed, and a new spelling does not change whose work it is.
+(2) Write the scanner again from the grammar alone (a clean-room lexer): more work for
+the same outcome, since `APSL-1.0` is accepted.

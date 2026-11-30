@@ -400,6 +400,16 @@ test_buildtools_key() {
 	expect_fail "buildtools --verify refuses a cold cache" bash "$t/Tools/toolchain/buildtools.sh" --verify
 	if grep -q "not built" "$WORK/out"; then ok; else bad "buildtools --verify did not say the cache is cold"; fi
 	expect_fail "buildtools rejects an unknown flag" bash "$ROOT/Tools/toolchain/buildtools.sh" --fast
+
+	# build.sh deletes nothing (AGENTS.md); it used to empty bin/, libexec/ and
+	# obj/ of the directory it was given.
+	mkdir -p "$WORK/bt-used/bin"
+	touch "$WORK/bt-used/bin/kept"
+	expect_fail "buildtools/build.sh reuses a directory that holds a file" \
+		bash "$ROOT/Tools/toolchain/buildtools/build.sh" "$WORK/bt-used" "$WORK/bt-used-obj"
+	if [ -e "$WORK/bt-used/bin/kept" ] && grep -q 'is not empty' "$WORK/out"; then ok; else
+		bad "buildtools/build.sh did not refuse a used directory: $(cat "$WORK/out")"
+	fi
 }
 
 test_buildtools_verify() {
@@ -417,9 +427,41 @@ test_buildtools_verify() {
 		[ -d "$ROOT/build/vendor/$tree" ] && cp -a "$ROOT/build/vendor/$tree" "$t/build/vendor/"
 	done
 
-	expect_ok "buildtools builds in a scratch tree" bash "$t/Tools/toolchain/buildtools.sh"
+	# A cache entry without a complete build is refused, not emptied: it used
+	# to be removed with everything in it.
 	bin=$(bash "$t/Tools/toolchain/buildtools.sh" --print-bin)
+	mkdir -p "$bin"
+	touch "$bin/partial"
+	expect_fail "buildtools replaces an incomplete cache entry" bash "$t/Tools/toolchain/buildtools.sh"
+	if [ -e "$bin/partial" ] && grep -q 'holds no complete build' "$WORK/out"; then ok; else
+		bad "buildtools did not refuse an incomplete cache entry: $(cat "$WORK/out")"
+	fi
+	mv "$(dirname "$bin")" "$(dirname "$bin").aside"
+
+	expect_ok "buildtools builds in a scratch tree" bash "$t/Tools/toolchain/buildtools.sh"
 	expect_ok "buildtools --verify passes on an honest cache" bash "$t/Tools/toolchain/buildtools.sh" --verify
+
+	# Two runs race for one key: a complete entry appears just before this run
+	# moves its build into place. The loser takes the winner's build.
+	local cache shim="$WORK/bt-race-shim"
+	cache=$(dirname "$bin")
+	cp -a "$cache" "$WORK/bt-race-won"
+	mv "$cache" "$WORK/bt-race-first"
+	mkdir -p "$shim"
+	cat >"$shim/mv" <<'SHIM'
+#!/bin/bash
+if [ "$1" = -T ] && [ "$3" = "$RACE_CACHE" ] && [ ! -e "$3" ]; then
+	cp -a "$RACE_WON" "$3"
+fi
+exec "$REAL_MV" "$@"
+SHIM
+	chmod +x "$shim/mv"
+	expect_ok "buildtools takes a complete entry another run installed first" \
+		env PATH="$shim:$PATH" REAL_MV="$(command -v mv)" RACE_CACHE="$cache" \
+		RACE_WON="$WORK/bt-race-won" bash "$t/Tools/toolchain/buildtools.sh"
+	if grep -q 'another run installed' "$WORK/out"; then ok; else
+		bad "buildtools did not say another run won: $(cat "$WORK/out")"
+	fi
 
 	cp "$bin/../tools.sha256" "$WORK/tools.sha256.good"
 	{
@@ -466,6 +508,26 @@ test_mig_deployment() {
 	if grep -q 'not a version' "$WORK/out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$WORK/out")"; fi
 }
 
+test_mig_out() {
+	# Tools/mig/build.sh deletes nothing (AGENTS.md): it used to empty <out>/work
+	# before each build and to write into Tools/mig without --out.
+	local t="$WORK/mig-out"
+	mkdir -p "$t/Tools/rv" "$t/out/work"
+	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	touch "$t/out/work/kept"
+	expect_fail "mig build reuses a work directory that holds a file" \
+		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out"
+	if [ -e "$t/out/work/kept" ] && grep -q 'is not empty' "$WORK/out"; then ok; else
+		bad "mig build did not refuse a work directory that holds a file: $(cat "$WORK/out")"
+	fi
+	expect_fail "mig build runs without --out" \
+		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh"
+	if grep -q '^usage:' "$WORK/out" && [ ! -e "$t/Tools/mig/work" ]; then ok; else
+		bad "mig build without --out did not stop at its usage: $(cat "$WORK/out")"
+	fi
+}
+
 test_fetch_pin() {
 	# fetch.sh must refuse a tag that no longer names the pinned commit.
 	local up="$WORK/upstream" t="$WORK/fetch-tree" first second
@@ -500,6 +562,17 @@ test_fetch_pin() {
 	printf '# GNU General Public License\n' >"$t/build/vendor/demo/config.guess"
 	expect_fail "fetch refuses a checkout that holds a pruned path" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if grep -q '?? config.guess' "$WORK/out"; then ok; else bad "fetch did not name the pruned path: $(cat "$WORK/out")"; fi
+
+	# --refetch replaces that checkout without deleting it: it used to be
+	# removed with rm -rf.
+	expect_ok "fetch --refetch replaces a checkout that holds a pruned path" \
+		bash "$t/Tools/toolchain/buildtools/fetch.sh" demo --refetch
+	local aside
+	aside=$(ls -d "$t"/build/vendor-runs/demo.*/replaced 2>/dev/null) || true
+	if [ -f "$aside/config.guess" ] && [ ! -e "$t/build/vendor/demo/config.guess" ] &&
+		[ -f "$t/build/vendor/demo/main.c" ]; then ok; else
+		bad "fetch --refetch did not set the old checkout aside: $(cat "$WORK/out")"
+	fi
 }
 
 test_llvm_provenance_exemption() {
@@ -687,6 +760,7 @@ test_stage1_key
 test_buildtools_key
 test_buildtools_verify
 test_mig_deployment
+test_mig_out
 test_fetch_pin
 test_llvm_provenance_exemption
 test_commit_subjects

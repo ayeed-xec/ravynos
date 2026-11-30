@@ -205,14 +205,6 @@ read -r deployment <Tools/rv/deployment-version
 step "license audit"
 "$RV" audit license
 
-step "mig from the pinned tree plus its patches"
-out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
-Tools/mig/build.sh --out "$out" --smoke
-Tools/mig/tests/arch.sh "$out/bin/mig"
-Tools/mig/tests/depfile.sh "$out/bin/mig"
-Tools/mig/tests/golden.sh "$out/bin/mig"
-
 step "xnuhook plans the byacc parsers (S05)"
 cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook"
 cargo clippy --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook" --all-targets -- -D warnings
