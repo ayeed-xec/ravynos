@@ -15,7 +15,6 @@
 #define PHDR_OFF 64u
 #define PHDR_SIZE 56u
 #define PT_LOAD 1u
-#define EM_X86_64 62u
 
 // The image starts one program header into the buffer, so a phoff that wraps
 // to just before the image still points at memory the test owns.
@@ -40,7 +39,7 @@ static void put64(uint8_t *p, uint64_t v)
     put32(p + 4, (uint32_t)(v >> 32));
 }
 
-// build() lays out an x86_64 ELF64 executable whose program headers follow the
+// build() lays out an ELF64 executable for RV_ELF_MACHINE whose program headers follow the
 // ELF header, phnum of them, initially zero; load() fills one as PT_LOAD.
 static void build(uint16_t phnum, uint64_t entry)
 {
@@ -53,7 +52,7 @@ static void build(uint16_t phnum, uint64_t entry)
     img[5] = 1;
     img[6] = 1;
     put16(img + 16, 2);
-    put16(img + 18, EM_X86_64);
+    put16(img + 18, (uint16_t)RV_ELF_MACHINE);
     put32(img + 20, 1);
     put64(img + 24, entry);
     put64(img + 32, PHDR_OFF);
@@ -62,16 +61,22 @@ static void build(uint16_t phnum, uint64_t entry)
     put16(img + 56, phnum);
 }
 
-static void load_at(uint8_t *ph, uint64_t offset, uint64_t paddr, uint64_t filesz, uint64_t memsz)
+static void load_vp(uint8_t *ph, uint64_t offset, uint64_t vaddr, uint64_t paddr, uint64_t filesz,
+                    uint64_t memsz)
 {
     put32(ph + 0, PT_LOAD);
     put32(ph + 4, 7);
     put64(ph + 8, offset);
-    put64(ph + 16, paddr);
+    put64(ph + 16, vaddr);
     put64(ph + 24, paddr);
     put64(ph + 32, filesz);
     put64(ph + 40, memsz);
     put64(ph + 48, 0x1000);
+}
+
+static void load_at(uint8_t *ph, uint64_t offset, uint64_t paddr, uint64_t filesz, uint64_t memsz)
+{
+    load_vp(ph, offset, paddr, paddr, filesz, memsz);
 }
 
 static void load(uint16_t i, uint64_t offset, uint64_t paddr, uint64_t filesz, uint64_t memsz)
@@ -140,12 +145,67 @@ int main(void)
     load(1, 0x1000, 0x100800, 0x800, 0x1000);
     check(parse(&image) < 0, "overlapping segments are refused");
 
-    // boot_args carries kaddr and ksize as 32-bit fields, so an image ending
-    // above 4 GB would be reported truncated to the kernel.
+    // S04 places the x86_64 kernel below 4 GB for boot_args' 32-bit fields;
+    // it states no such limit for arm64 or riscv64.
     build(1, 0xfffff000ull);
     load(0, 0x1000, 0xfffff000ull, 0x1000, 0x2000);
-    check(parse(&image) < 0, "a segment that ends above 4 GB is refused");
+    if (RV_ELF_BELOW_4G)
+        check(parse(&image) < 0, "x86_64: a segment that ends above 4 GB is refused");
+    else
+        check(parse(&image) == 0 && image.end_paddr == 0x100001000ull,
+              "arm64/riscv64: a segment that ends above 4 GB is accepted");
 
-    printf("elf parse tests: %d passed, %d failed\n", passed, failed);
+    build(1, 0xfffff000ull);
+    load(0, 0x1000, 0xfffff000ull, 0x1000, 0x1000);
+    check(parse(&image) == 0 && image.end_paddr == RV_PHYS_LIMIT_32,
+          "a segment that ends exactly at 4 GB is accepted");
+
+    // ELF test kernels link VA = PA. The old check compared the (virtual)
+    // entry with the physical range: here VA 0x101000 lands mid-image at PA
+    // 0x101000, so the loader would have jumped 4 KB into the code.
+    build(1, 0x101000);
+    load_vp(img + PHDR_OFF, 0x1000, 0x101000, 0x100000, 0x1000, 0x2000);
+    check(parse(&image) < 0,
+          "a segment whose physical address differs from its virtual one is refused");
+
+    build(1, 0x100000);
+    load_vp(img + PHDR_OFF, 0x1000, 0x100000, 0, 0x1000, 0x1000);
+    check(parse(&image) == 0 && image.segments[0].paddr == 0x100000,
+          "a segment with p_paddr 0 loads at its virtual address");
+
+    // The entry must be in bytes the file supplies: the old check took any
+    // address between the lowest and highest segment.
+    build(1, 0x100900);
+    load(0, 0x1000, 0x100000, 0x800, 0x1000);
+    check(parse(&image) < 0, "an entry in a segment's zero-filled tail is refused");
+
+    build(2, 0x150000);
+    load(0, 0x1000, 0x100000, 0x1000, 0x1000);
+    load(1, 0x1000, 0x200000, 0x1000, 0x1000);
+    check(parse(&image) < 0, "an entry in the gap between two segments is refused");
+
+    build(2, 0x200010);
+    load(0, 0x1000, 0x100000, 0x1000, 0x1000);
+    load(1, 0x1000, 0x200000, 0x1000, 0x1000);
+    check(parse(&image) == 0 && image.entry_paddr == 0x200010,
+          "an entry in the second segment is accepted");
+
+    // rv_boot_args_range(): what main.c writes into boot_args' 32-bit fields.
+    uint32_t kaddr = 0, ksize = 0;
+    memset(&image, 0, sizeof(image));
+    image.base_paddr = 0x100000;
+    image.end_paddr = RV_PHYS_LIMIT_32;
+    check(rv_boot_args_range(&image, &kaddr, &ksize) == 0 && kaddr == 0x100000 &&
+              ksize == 0xfff00000u,
+          "boot_args: an image ending exactly at 4 GB above base 1 MB fits");
+    image.base_paddr = 0;
+    check(rv_boot_args_range(&image, &kaddr, &ksize) < 0,
+          "boot_args: a 4 GB span from base 0 is refused (ksize would be 0)");
+    image.base_paddr = RV_PHYS_LIMIT_32;
+    image.end_paddr = RV_PHYS_LIMIT_32 + 0x1000;
+    check(rv_boot_args_range(&image, &kaddr, &ksize) < 0, "boot_args: a base at 4 GB is refused");
+
+    printf("elf parse tests (e_machine %u): %d passed, %d failed\n", (unsigned)RV_ELF_MACHINE,
+           passed, failed);
     return failed == 0 ? 0 : 1;
 }
