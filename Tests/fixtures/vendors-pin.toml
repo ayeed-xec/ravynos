@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# Which VENDORS entry pins a manifest's source_root. rv (vendors::pin_for)
+# builds from that entry and Tools/xnuhook (vendors::entry) reads its prune
+# list; each tests its lookup against these cases, so the two agree.
+# `pin` is the entry's path; a case without one has no entry.
+
+vendors = """
+[[vendor]]
+name = "xnu"
+path = "Kernel/xnu"
+
+[[vendor]]
+name = "kernel"
+path = "Kernel"
+
+[[vendor]]
+name = "llvm"
+path = "Toolchain/llvm"
+fetch = true
+"""
+
+[[case]]
+source_root = "Kernel/xnu"
+pin = "Kernel/xnu"
+
+# The first entry that holds the path, in file order.
+[[case]]
+source_root = "Kernel/xnu/libkern"
+pin = "Kernel/xnu"
+
+# A name prefix is not a directory above.
+[[case]]
+source_root = "Kernel/xnu-old"
+pin = "Kernel"
+
+# A fetched tree is never a component's source.
+[[case]]
+source_root = "Toolchain/llvm"
+
+[[case]]
+source_root = "Tools/rv"

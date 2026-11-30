@@ -620,6 +620,32 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         assert!(failures[0].contains("must stay inside"), "{failures:?}");
     }
 
+    /// Tools/xnuhook repeats this lookup to find xnu's prune list and is held
+    /// to the same cases.
+    #[test]
+    fn pin_for_answers_the_shared_cases() {
+        #[derive(Deserialize)]
+        struct Cases {
+            vendors: String,
+            case: Vec<Case>,
+        }
+        #[derive(Deserialize)]
+        struct Case {
+            source_root: String,
+            pin: Option<String>,
+        }
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Tests/fixtures/vendors-pin.toml");
+        let cases: Cases = toml::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+        let root = std::env::temp_dir().join(format!("rv-vendors-pin-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("VENDORS"), &cases.vendors).unwrap();
+        for case in cases.case {
+            let pin = pin_for(&root, &case.source_root).unwrap().map(|p| p.path);
+            assert_eq!(pin, case.pin, "{}", case.source_root);
+        }
+    }
+
     fn run(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .args([

@@ -98,5 +98,7 @@ exported headers; compile, link and install.
 Test: `cargo test --locked` with the stage-1 byacc on `PATH` (or `BYACC` set);
 it fails, rather than skipping, when no byacc is found. It runs every plan
 edge, byacc and `xnuhook --post`, and compares the result with the grammar's
-licence header and byacc's output. `Tools/ci/gates.sh` runs `rv build xnu`
+licence header and byacc's output. The `VENDORS` lookup repeats rv's
+(`vendors::pin_for`); both are tested against
+`Tests/fixtures/vendors-pin.toml`. `Tools/ci/gates.sh` runs `rv build xnu`
 for both targets.

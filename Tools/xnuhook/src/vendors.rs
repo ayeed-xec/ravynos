@@ -129,6 +129,33 @@ mod tests {
         dir
     }
 
+    #[derive(Deserialize)]
+    struct PinCases {
+        vendors: String,
+        case: Vec<PinCase>,
+    }
+
+    #[derive(Deserialize)]
+    struct PinCase {
+        source_root: String,
+        pin: Option<String>,
+    }
+
+    /// `entry` repeats rv's `vendors::pin_for`; rv's tests hold that to the
+    /// same cases, so the two pick the same entry for every one of them.
+    #[test]
+    fn the_entry_is_the_one_rv_pins() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Tests/fixtures/vendors-pin.toml");
+        let cases: PinCases = toml::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+        let file = scratch("pin").join("VENDORS");
+        std::fs::write(&file, &cases.vendors).unwrap();
+        for case in cases.case {
+            let found = entry(&file, &case.source_root).ok().map(|v| v.path);
+            assert_eq!(found, case.pin, "{}", case.source_root);
+        }
+    }
+
     #[test]
     fn the_request_must_lie_where_s01_runs_it() {
         let ok = root(
