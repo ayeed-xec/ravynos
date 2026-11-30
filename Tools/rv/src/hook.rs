@@ -290,9 +290,9 @@ pub fn edges(
         }
         text.push_str(&format!(
             "build {}: hook_step {}\n  argv = {}\n",
-            paths(&g.outputs),
-            paths(&g.inputs),
-            shell_words(&g.argv)
+            paths(&g.outputs)?,
+            paths(&g.inputs)?,
+            shell_words(&g.argv)?
         ));
     }
     for c in &plan.compile {
@@ -315,24 +315,24 @@ pub fn edges(
                 c.source.display()
             ))
         })?;
-        let flags = [shell_words(&c.flags), cflags.to_string()]
+        let flags = [shell_words(&c.flags)?, cflags.to_string()]
             .into_iter()
             .filter(|f| !f.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
         text.push_str(&format!(
             "build {}: {rule} {}\n  cflags = {flags}\n",
-            esc(&obj.display().to_string()),
-            esc(&c.source.display().to_string())
+            esc(&obj.display().to_string())?,
+            esc(&c.source.display().to_string())?
         ));
     }
     for l in &plan.link {
         written(&l.output, "link output")?;
         text.push_str(&format!(
             "build {}: hook_step {}\n  argv = {}\n",
-            esc(&l.output.display().to_string()),
-            paths(&l.inputs),
-            shell_words(&l.argv)
+            esc(&l.output.display().to_string())?,
+            paths(&l.inputs)?,
+            shell_words(&l.argv)?
         ));
     }
     for i in &plan.install {
@@ -354,8 +354,8 @@ pub fn edges(
         }
         text.push_str(&format!(
             "build {}: install {}\n",
-            esc(&Path::new(SYSROOT).join(&i.to).display().to_string()),
-            esc(&i.from.display().to_string())
+            esc(&Path::new(SYSROOT).join(&i.to).display().to_string())?,
+            esc(&i.from.display().to_string())?
         ));
     }
     Ok(text)
@@ -364,14 +364,14 @@ pub fn edges(
 /// The generator edge that re-runs the hooks when a plan input changes
 /// (S01): `rv build --ninja-only` rewrites build.ninja, only when its bytes
 /// change, so `restat` keeps ninja from rebuilding what did not move.
-pub fn regen(command: &[String], inputs: &[PathBuf], hooks: &[PathBuf]) -> String {
-    format!(
+pub fn regen(command: &[String], inputs: &[PathBuf], hooks: &[PathBuf]) -> Result<String, String> {
+    Ok(format!(
         "rule rv_regen\n  command = {}\n  generator = 1\n  restat = 1\n\
          build build.ninja: rv_regen {} | {}\n",
-        shell_words(command),
-        paths(inputs),
-        paths(hooks)
-    )
+        shell_words(command)?,
+        paths(inputs)?,
+        paths(hooks)?
+    ))
 }
 
 fn object(source: &Path, src: &Path, out: &Path) -> Option<PathBuf> {
@@ -399,11 +399,12 @@ fn inside(path: &Path, base: &Path) -> bool {
         .is_some_and(|rest| rest.split('/').all(|name| !matches!(name, "" | "." | "..")))
 }
 
-fn paths(list: &[PathBuf]) -> String {
-    list.iter()
+fn paths(list: &[PathBuf]) -> Result<String, String> {
+    Ok(list
+        .iter()
         .map(|p| esc(&p.display().to_string()))
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect::<Result<Vec<_>, _>>()?
+        .join(" "))
 }
 
 #[cfg(test)]

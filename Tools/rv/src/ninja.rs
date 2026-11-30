@@ -96,6 +96,7 @@ pub fn emit(
             .flags
             .get(target.name)
             .map(|f| shell_words(&f.ldflags))
+            .transpose()?
             .unwrap_or_default();
         let libs: Vec<String> = m
             .deps
@@ -200,41 +201,48 @@ fn compile_edges(
     if !generators.is_empty() {
         includes.push_str(&format!(" -I{gen}"));
     }
-    let includes = value(&includes);
+    let includes = value(&includes)?;
     for (rule, outputs, header, input) in &generators {
-        let outs: Vec<String> = outputs.iter().map(|o| esc(o)).collect();
+        let outs = outputs
+            .iter()
+            .map(|o| esc(o))
+            .collect::<Result<Vec<_>, _>>()?;
         edges.push_str(&format!(
             "build {} | {}: {rule} {}\n",
             outs.join(" "),
-            esc(header),
-            esc(input)
+            esc(header)?,
+            esc(input)?
         ));
         if *rule == "mig" {
             edges.push_str(&format!(
                 "  header = {}\n  user = {}\n  server = {}\n  includes = {includes}\n",
-                value(header),
-                value(&outputs[0]),
-                value(&outputs[1])
+                value(header)?,
+                value(&outputs[0])?,
+                value(&outputs[1])?
             ));
         }
     }
     let order_only = if generators.is_empty() {
         String::new()
     } else {
-        let headers: Vec<String> = generators.iter().map(|g| esc(&g.2)).collect();
+        let headers = generators
+            .iter()
+            .map(|g| esc(&g.2))
+            .collect::<Result<Vec<_>, _>>()?;
         format!(" || {}", headers.join(" "))
     };
     let cflags = m
         .flags
         .get(target.name)
         .map(|f| shell_words(&f.cflags))
+        .transpose()?
         .unwrap_or_default();
     let mut objs = Vec::new();
     for (obj, rule, input) in compiles {
         edges.push_str(&format!(
             "build {}: {rule} {}{order_only}\n  includes = {includes}\n",
-            esc(&obj),
-            esc(&input)
+            esc(&obj)?,
+            esc(&input)?
         ));
         if !cflags.is_empty() {
             edges.push_str(&format!("  cflags = {cflags}\n"));
@@ -578,21 +586,34 @@ fn from_build(path: &Path) -> String {
 }
 
 /// A path in a `build` line: ninja splits on spaces and colons there.
-pub(crate) fn esc(path: &str) -> String {
-    path.replace('$', "$$")
+pub(crate) fn esc(path: &str) -> Result<String, String> {
+    Ok(one_line(path)?
+        .replace('$', "$$")
         .replace(' ', "$ ")
-        .replace(':', "$:")
+        .replace(':', "$:"))
 }
 
 /// A variable value: only `$` is special to ninja there.
-pub(crate) fn value(text: &str) -> String {
-    text.replace('$', "$$")
+pub(crate) fn value(text: &str) -> Result<String, String> {
+    Ok(one_line(text)?.replace('$', "$$"))
+}
+
+/// Ninja has no escape for a line break: one would end the statement, and
+/// the rest of the text would be read as statements of its own.
+fn one_line(text: &str) -> Result<&str, String> {
+    if text.contains(['\n', '\r']) {
+        Err(format!(
+            "error: E-SCHEMA: {text:?} holds a newline, which ninja cannot take"
+        ))
+    } else {
+        Ok(text)
+    }
 }
 
 /// Arguments as one shell command line inside a ninja value: each word is
 /// single-quoted unless it is plainly safe, so a manifest flag or a hook's
 /// argv reaches the tool as the one argument it was.
-pub(crate) fn shell_words(args: &[String]) -> String {
+pub(crate) fn shell_words(args: &[String]) -> Result<String, String> {
     let words: Vec<String> = args
         .iter()
         .map(|a| {
@@ -799,6 +820,29 @@ mod tests {
         assert!(ninja.contains("-Isysroot/usr/include"), "{ninja}");
         assert!(ninja.contains("-L sysroot/usr/lib"), "{ninja}");
         assert!(!ninja.contains("../sysroot"), "{ninja}");
+    }
+
+    /// A newline in a path would end the ninja statement and start one the
+    /// file name chose.
+    #[test]
+    fn a_newline_in_a_source_path_is_refused() {
+        let dir = std::env::temp_dir().join(format!("rv-ninja-nl-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/a\nbuild x: phony.c"), "\n").unwrap();
+        let mut m = manifest(DYLIB);
+        m.dir = dir.clone();
+        let manifests = BTreeMap::from([(m.name.clone(), m)]);
+        let target = flags::target("x86_64-ravynos").unwrap();
+        let result = emit(
+            Path::new("/"),
+            &manifests,
+            &[String::from("libhello")],
+            target,
+            &BTreeMap::new(),
+        );
+        fs::remove_dir_all(&dir).ok();
+        let err = result.err().expect("refused");
+        assert!(err.contains("E-SCHEMA") && err.contains("newline"), "{err}");
     }
 
     #[test]

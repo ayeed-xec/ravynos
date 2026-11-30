@@ -539,6 +539,7 @@ fn build(
                 .flags
                 .get(target)
                 .map(|f| ninja::shell_words(&f.cflags))
+                .transpose()?
                 .unwrap_or_default();
             emitted
                 .text
@@ -566,7 +567,7 @@ fn build(
         command.extend(names.iter().cloned());
         emitted
             .text
-            .push_str(&hook::regen(&command, &inputs, &hooks));
+            .push_str(&hook::regen(&command, &inputs, &hooks)?);
     }
     write_if_changed(&build_dir.join("build.ninja"), &emitted.text)?;
     if flags.ninja_only {
