@@ -1104,7 +1104,19 @@ reviewer and the kernel half of W1 is still missing.
   were not run because no stage-1 LLVM cache entry exists here. CI run
   [46390626161](https://github.com/ayeed-xec/ravynos/actions/runs/46390626161) failed on
   infrastructure: the stage-0 image build could not fetch from
-  `snapshot.ubuntu.com/20261127T000000Z` (HTTP 503), and its failed jobs were re-run.
+  `snapshot.ubuntu.com/20261127T000000Z` (HTTP 503); its failed jobs were re-run, and
+  in that attempt the stage-1 LLVM component passed, so the 503 is gone.
+- **Image bootstrap no longer touches the live archive:** attempt 2 of that run failed
+  the two image jobs in `Tools/ci/Containerfile`, not in the snapshot — the first layer
+  fetched `ca-certificates` from `archive.ubuntu.com` over port 80, which the runners
+  throttle and time out on (`Connection timed out` on every mirror, 30 s each). That
+  layer also contradicted the pin: one live package sat under a snapshot-only claim.
+  The CA bundle of the snapshot's own `ca-certificates` package is now vendored as
+  `Tools/ci/ca-certificates.crt` (sha256 `64e7c24b0536…`, 120 roots) and used once via
+  `Acquire::https::CaInfo` to verify the snapshot, then dropped. `Acquire::Retries=8`
+  covers the snapshot's own slowness. A local `--target gates` build here — where port
+  80 is blocked exactly as on the runner — fetched TLS-verified indexes from the
+  snapshot, so the bootstrap layer now passes under the failing condition.
 - **Vendored XNU test markers:** the five `pytest.mark.xfail` entries in
   `Kernel/xnu/tools/lldbmacros/tests/integration_smoke/test_lldb_macros.py` are Apple's
   own, came in with the vendor import `4b2d8ea49a` and stay: `Kernel/xnu` is pinned by
