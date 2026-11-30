@@ -820,7 +820,27 @@ fn print_graph(
     reverse: bool,
     only: &[String],
 ) -> Result<(), String> {
+    for line in graph_lines(manifests, deps, reverse, only) {
+        println!("{line}");
+    }
+    for name in only {
+        if !manifests.contains_key(name) {
+            return Err(format!("error: E-SCHEMA: no component named '{name}'"));
+        }
+    }
+    Ok(())
+}
+
+/// `rv graph`: each component with its layer and deps, or with `--reverse`
+/// each component that something depends on, with its dependents.
+fn graph_lines(
+    manifests: &BTreeMap<String, manifest::Manifest>,
+    deps: &BTreeMap<String, Vec<String>>,
+    reverse: bool,
+    only: &[String],
+) -> Vec<String> {
     let wanted = |comp: &str| only.is_empty() || only.iter().any(|n| n == comp);
+    let mut lines = Vec::new();
     if reverse {
         let mut rdeps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (comp, ds) in deps {
@@ -830,7 +850,7 @@ fn print_graph(
         }
         for (comp, ds) in &rdeps {
             if wanted(comp) {
-                println!("{comp} <- {}", ds.join(" "));
+                lines.push(format!("{comp} <- {}", ds.join(" ")));
             }
         }
     } else {
@@ -840,18 +860,13 @@ fn print_graph(
             }
             let layer = &manifests[comp].layer;
             if ds.is_empty() {
-                println!("{comp} ({layer})");
+                lines.push(format!("{comp} ({layer})"));
             } else {
-                println!("{comp} ({layer}) -> {}", ds.join(" "));
+                lines.push(format!("{comp} ({layer}) -> {}", ds.join(" ")));
             }
         }
     }
-    for name in only {
-        if !manifests.contains_key(name) {
-            return Err(format!("error: E-SCHEMA: no component named '{name}'"));
-        }
-    }
-    Ok(())
+    lines
 }
 
 fn shell(
@@ -1064,6 +1079,30 @@ mod tests {
             manifests.insert(m.name.clone(), m);
         }
         manifests
+    }
+
+    /// `--reverse` names each component's dependents, and a name narrows the
+    /// output to that component.
+    #[test]
+    fn graph_reverse_lists_dependents() {
+        let m = tree(&[
+            ("base", "", &[]),
+            ("mid", "", &["base"]),
+            ("top", "", &["base", "mid"]),
+        ]);
+        let deps = graph::resolve(&m).expect("graph resolves");
+        assert_eq!(
+            graph_lines(&m, &deps, true, &[]),
+            vec!["base <- mid top", "mid <- top"]
+        );
+        assert_eq!(
+            graph_lines(&m, &deps, true, &[String::from("mid")]),
+            vec!["mid <- top"]
+        );
+        assert_eq!(
+            graph_lines(&m, &deps, false, &[String::from("mid")]),
+            vec!["mid (foundation) -> base"]
+        );
     }
 
     #[test]
