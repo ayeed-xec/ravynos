@@ -448,12 +448,17 @@ test_buildtools_verify() {
 	cp -a "$cache" "$WORK/bt-race-won"
 	mv "$cache" "$WORK/bt-race-first"
 	mkdir -p "$shim"
-	printf '#!/bin/bash\nif [ "$1" = -T ] && [ "$3" = "$RACE_CACHE" ] && [ ! -e "$3" ]; then\n\tcp -a "$RACE_WON" "$3"\nfi\nexec %s "$@"\n' \
-		"$(command -v mv)" >"$shim/mv"
+	cat >"$shim/mv" <<'SHIM'
+#!/bin/bash
+if [ "$1" = -T ] && [ "$3" = "$RACE_CACHE" ] && [ ! -e "$3" ]; then
+	cp -a "$RACE_WON" "$3"
+fi
+exec "$REAL_MV" "$@"
+SHIM
 	chmod +x "$shim/mv"
 	expect_ok "buildtools takes a complete entry another run installed first" \
-		env PATH="$shim:$PATH" RACE_CACHE="$cache" RACE_WON="$WORK/bt-race-won" \
-		bash "$t/Tools/toolchain/buildtools.sh"
+		env PATH="$shim:$PATH" REAL_MV="$(command -v mv)" RACE_CACHE="$cache" \
+		RACE_WON="$WORK/bt-race-won" bash "$t/Tools/toolchain/buildtools.sh"
 	if grep -q 'another run installed' "$WORK/out"; then ok; else
 		bad "buildtools did not say another run won: $(cat "$WORK/out")"
 	fi
