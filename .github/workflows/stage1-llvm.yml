@@ -17,9 +17,9 @@
 # compiler.
 #
 # Actions caches are branch-scoped: a branch reads its own entries and those
-# of the default branch (darwin). The weekly schedule also runs only on the
-# default branch, so it starts once this file is on darwin; a branch runs the
-# same jobs by hand (workflow_dispatch) and reuses darwin's entry.
+# of the default branch (darwin-clean). The weekly schedule also runs only on
+# the default branch; a branch runs the same jobs by hand (workflow_dispatch)
+# and reuses darwin-clean's entry.
 name: stage1-llvm
 
 on:
