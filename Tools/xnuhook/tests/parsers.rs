@@ -95,8 +95,17 @@ fn plan_regenerates_both_parsers_with_byacc() {
         plan["inputs"][1],
         dir.join("Kernel/manifest.toml").to_str().unwrap()
     );
+    // Then the grammars, once each; a file an edge writes is not one.
+    let grammars = root().join("Kernel/xnu/libkern/c++");
+    assert_eq!(
+        plan["inputs"].as_array().unwrap()[2..],
+        [
+            grammars.join("OSUnserialize.y").to_str().unwrap(),
+            grammars.join("OSUnserializeXML.y").to_str().unwrap(),
+        ]
+    );
     let edges = plan["generate"].as_array().unwrap();
-    assert_eq!(edges.len(), 2);
+    assert_eq!(edges.len(), 4);
     for edge in edges {
         let argv: Vec<&str> = edge["argv"]
             .as_array()
@@ -118,9 +127,9 @@ fn plan_regenerates_both_parsers_with_byacc() {
     }
 
     let parsers = out_dir(&dir).join("parsers");
-    let classic = std::fs::read_to_string(parsers.join("OSUnserialize.cpp")).unwrap();
-    let xml =
-        std::fs::read_to_string(parsers.join("OSUnserializeXMLSharedImplementation.h")).unwrap();
+    let read = |path: &str| std::fs::read_to_string(parsers.join(path)).unwrap();
+    let classic = read("OSUnserialize.tab.c");
+    let xml = read("OSUnserializeXML.tab.c");
     for text in [&classic, &xml] {
         assert!(text.contains("#define YYBYACC"), "not byacc output");
     }
@@ -132,6 +141,39 @@ fn plan_regenerates_both_parsers_with_byacc() {
     assert!(classic.contains("#define YYPURE 0"));
     assert!(xml.contains("#define YYPURE 1"));
     assert!(xml.contains("#define YYPARSE_PARAM   state"));
+
+    // The post-steps of the grammars' header comments: the first 50 lines of
+    // the grammar, its licence header, then the parser with stdio.h swapped
+    // or dropped. byacc includes <stdio.h> once, for YYDEBUG's printf.
+    let grammar = |name: &str| {
+        let text =
+            std::fs::read_to_string(root().join("Kernel/xnu/libkern/c++").join(name)).unwrap();
+        text.split_inclusive('\n').take(50).collect::<String>()
+    };
+    for (output, grammar, parser, from, to) in [
+        (
+            "libkern/c++/OSUnserialize.cpp",
+            grammar("OSUnserialize.y"),
+            &classic,
+            "#include <stdio.h>",
+            "#include <stddef.h>",
+        ),
+        (
+            "libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h",
+            grammar("OSUnserializeXML.y"),
+            &xml,
+            "#include <stdio.h>",
+            "",
+        ),
+    ] {
+        assert!(grammar.contains("@APPLE_OSREFERENCE_LICENSE_HEADER_START@"));
+        assert_eq!(parser.matches(from).count(), 1, "{output}");
+        assert_eq!(
+            read(output),
+            grammar + &parser.replace(from, to),
+            "{output}"
+        );
+    }
 }
 
 #[test]
