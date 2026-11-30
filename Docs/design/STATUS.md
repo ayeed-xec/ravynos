@@ -1157,11 +1157,23 @@ that backs it:
   PointerToIfNot, BUG-34, and the unused `~`, `<`, `>`); their goldens match the output
   of a migcom built with flex from `lexxer.l` except the version line. Each of those
   two mutations, and a mig that adds a warning to correct stubs, passes the old
-  `golden.sh` (exit 0) and fails the new one (exit 1); renaming each keyword, and
-  remapping each flag and IPC type, of the table fails it too.
+  `golden.sh` (exit 0) and fails the new one (exit 1). The new one also fails when any
+  keyword of the table but the four left out is renamed, when any flag is mapped to
+  another flag, and when the number of any port disposition, of `POLYMORPHIC` or of
+  `MACH_MSG_TYPE_INTEGER_32` is mapped to `MACH_MSG_TYPE_INTEGER_16` or `_32`. Mapping
+  the number of `UNSTRUCTURED`, `BIT`, `BOOLEAN`, `INTEGER_8`, `INTEGER_16`,
+  `INTEGER_64`, `REAL_32`, `REAL_64`, `CHAR`, `BYTE` or `PORT_NAME` to `INTEGER_16` or
+  `INTEGER_32` passes: migcom writes no data type number into a stub, so those remaps
+  are equivalent and no golden can see them.
   `Tools/mig/build.sh` takes a required `--out` and refuses a non-empty `<out>/work`
   instead of emptying it; `Tests/tools/run.sh` (`test_mig_out`) checks both, and on the
-  old script fails 2 of its 4 checks.
+  old script fails 2 of its 4 checks. The mig tests write to a new `build/mig-*`
+  directory (`--work`), not to `/tmp`. The stage-1 build tools delete nothing either:
+  `Tools/toolchain/buildtools.sh` builds and verifies in a new
+  `build/toolchain/buildtools-runs/` directory, moves a finished build into its cache
+  entry, and refuses an entry without a complete build instead of removing it;
+  `buildtools/build.sh` refuses a used install or object directory. `Tests/tools/run.sh`
+  checks both refusals, which the old scripts fail.
 - migcom compiles without warnings. CI printed six for every mig build (a blank after a
   line continuation in `server.c`, and five variables set and never read in `server.c`
   and `user.c`); `Tools/mig/patches/05-migcom-clang-warnings.patch` removes them and
