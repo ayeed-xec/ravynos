@@ -61,6 +61,10 @@ prune_tree() {
     fi
 }
 
+# A checkout already at the pin is pruned again in place, so the same check
+# holds for it as for a new fetch: git rm takes out a pruned path that is
+# tracked again (say, after `git checkout .`), and the comparison refuses one
+# that came back untracked.
 if [ "${2:-}" != "--refetch" ] && at_pin; then
     prune_tree "$DEST"
     echo "fetch $NAME: already at ${COMMIT:0:12}"
@@ -92,6 +96,8 @@ git -C "$tree" checkout -q --detach FETCH_HEAD
     exit 1
 }
 prune_tree "$tree"
+# Between the two moves build/vendor/<name> does not exist; a crash there
+# leaves both trees in $run, and the next run simply fetches again.
 if [ -e "$DEST" ]; then
     mv -T "$DEST" "$run/replaced"
     echo "fetch $NAME: moved the previous ${DEST#"$ROOT"/} to ${run#"$ROOT"/}/replaced"
