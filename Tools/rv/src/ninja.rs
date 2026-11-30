@@ -255,6 +255,7 @@ struct Artifact {
     /// The manifest's `[flags.<target>] ldflags`, shell-quoted.
     ldflags: String,
     extras: String,
+    /// Inputs the link waits for without passing them to the linker.
     implicit: Vec<String>,
 }
 
@@ -275,8 +276,13 @@ impl Artifact {
         let mut line = if self.rule == "lib" {
             format!("build {}: lib {}\n", self.path, objs.join(" "))
         } else {
+            let implicit = if self.implicit.is_empty() {
+                String::new()
+            } else {
+                format!(" | {}", self.implicit.join(" "))
+            };
             format!(
-                "build {}: {} {} {}\n",
+                "build {}: {} {} {}{implicit}\n",
                 self.path,
                 self.rule,
                 objs.join(" "),
@@ -291,10 +297,6 @@ impl Artifact {
         }
         if !self.ldflags.is_empty() {
             line.push_str(&format!("  ldflags = {}\n", self.ldflags));
-        }
-        if !self.implicit.is_empty() {
-            let note = format!("  | {}\n", self.implicit.join(" "));
-            line.push_str(&note);
         }
         line.push_str(&self.extras);
         line
@@ -318,12 +320,22 @@ fn link_flags(m: &Manifest, manifests: &BTreeMap<String, Manifest>) -> Vec<Strin
         flags.push(format!("-umbrella {}", m.umbrella));
     }
     for dep in &m.reexports {
-        flags.push(format!("-reexport_library {}", link_input(&manifests[dep])));
+        flags.push(link_as(&manifests[dep], "reexport"));
     }
     for dep in &m.deps.upward {
-        flags.push(format!("-upward_library {}", link_input(&manifests[dep])));
+        flags.push(link_as(&manifests[dep], "upward"));
     }
     flags
+}
+
+/// ld64's `-<how>_library <path>` takes a file; a stub linked by name needs
+/// the one-word `-<how>-l<name>`.
+fn link_as(m: &Manifest, how: &str) -> String {
+    let input = link_input(m);
+    match input.strip_prefix("-l") {
+        Some(name) => format!("-{how}-l{name}"),
+        None => format!("-{how}_library {input}"),
+    }
 }
 
 /// Where a component's artifact lands under `build/<target>/`, relative to the
@@ -343,7 +355,7 @@ fn artifact(m: &Manifest, target: &Target) -> Option<Artifact> {
             exported().map(|lib| Artifact::plain(String::from("lib"), format!("{}/{lib}", m.name)))
         }
         "dylib" => {
-            let lib = exported().unwrap_or_else(|| format!("lib{}.dylib", m.name));
+            let lib = dylib_name(m);
             let mut a = Artifact::plain(rule, format!("{}/{lib}", m.name));
             a.install_name = Some(install_name(m, &lib));
             Some(a)
@@ -427,7 +439,19 @@ fn link_input(m: &Manifest) -> String {
 fn lib_output(m: &Manifest) -> String {
     match m.exports.libs.first() {
         Some(lib) => format!("{}/{lib}", m.name),
+        None if m.kind == "dylib" => format!("{}/{}", m.name, dylib_name(m)),
         None => format!("{}/{}.a", m.name, m.name),
+    }
+}
+
+/// The file a dylib links to: its first `exports.libs` entry, or Apple's
+/// `lib<name>.dylib` for a component whose name does not already start with
+/// `lib` (libdispatch stays libdispatch.dylib).
+fn dylib_name(m: &Manifest) -> String {
+    match m.exports.libs.first() {
+        Some(lib) => lib.clone(),
+        None if m.name.starts_with("lib") => format!("{}.dylib", m.name),
+        None => format!("lib{}.dylib", m.name),
     }
 }
 
@@ -716,22 +740,54 @@ mod tests {
         assert!(ninja.contains("ld64 -arch x86_64 -kext"), "{ninja}");
     }
 
+    /// Loads `text` with ninja itself and returns `ninja -t query <target>`,
+    /// so a test sees what ninja parsed, not only the text rv wrote.
+    fn query(text: &str, target: &str) -> String {
+        let dir = std::env::temp_dir().join(format!(
+            "rv-ninja-query-{}-{}",
+            std::process::id(),
+            target.replace('/', "_")
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("build.ninja"), text).unwrap();
+        let out = std::process::Command::new("ninja")
+            .arg("-C")
+            .arg(&dir)
+            .args(["-t", "query", target])
+            .output()
+            .expect("ninja runs");
+        fs::remove_dir_all(&dir).ok();
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            out.status.success(),
+            "ninja rejects the file: {said}\n{text}"
+        );
+        said
+    }
+
+    /// The plist is copied into the bundle, and the bundle's binary depends
+    /// on it, for an app and for a kext.
     #[test]
     fn info_plist_is_copied_into_the_bundle() {
-        let app = manifest(&with(
-            &DYLIB.replace("libhello", "prefs"),
-            "kind = \"app\"\ninfo_plist = \"Info.plist\"\n",
-        ));
-        let ninja = build_ninja(&[app], "x86_64-ravynos");
-        assert!(
-            ninja.contains("build prefs/prefs.app/Contents/Info.plist: plist ../../"),
-            "{ninja}"
-        );
-        assert!(ninja.contains("/Info.plist\n"), "{ninja}");
-        assert!(
-            ninja.contains("| prefs/prefs.app/Contents/Info.plist"),
-            "{ninja}"
-        );
+        for (name, kind, ext) in [("prefs", "app", "app"), ("hfs", "kext", "kext")] {
+            let m = manifest(&with(
+                &DYLIB.replace("libhello", name),
+                &format!("kind = \"{kind}\"\ninfo_plist = \"Info.plist\"\n"),
+            ));
+            let plist = format!("{name}/{name}.{ext}/Contents/Info.plist");
+            let ninja = build_ninja(&[m], "x86_64-ravynos");
+            assert!(
+                ninja.contains(&format!("build {plist}: plist ../../")),
+                "{ninja}"
+            );
+            let binary = format!("{name}/{name}.{ext}/Contents/MacOS/{name}");
+            let said = query(&ninja, &binary);
+            assert!(said.contains(&format!("    | {plist}\n")), "{said}");
+        }
     }
 
     /// S01 puts the sysroot at `build/<target>/sysroot/`, which is what the
@@ -968,6 +1024,69 @@ mod tests {
             ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
             "{ninja}"
         );
+    }
+
+    /// `-upward_library` and `-reexport_library` take a path; a producer that
+    /// exports a `.tbd` is linked by name with ld64's `-upward-l<name>` and
+    /// `-reexport-l<name>` instead.
+    #[test]
+    fn a_stub_producer_is_linked_upward_or_reexported_by_name() {
+        let mut child = manifest(&DYLIB.replace("libhello", "libsystem_pthread"));
+        child.exports.libs = vec![String::from("libsystem_pthread.tbd")];
+        let mut parent = manifest(&DYLIB.replace("libhello", "libsystem_c"));
+        parent.deps.upward = vec![child.name.clone()];
+        let mut umbrella = manifest(&DYLIB.replace("libhello", "libSystem"));
+        umbrella.deps.internal = vec![child.name.clone()];
+        umbrella.reexports = vec![child.name.clone()];
+        let manifests = BTreeMap::from([(child.name.clone(), child)]);
+        assert_eq!(
+            link_flags(&parent, &manifests),
+            vec!["-upward-lsystem_pthread"]
+        );
+        assert_eq!(
+            link_flags(&umbrella, &manifests),
+            vec!["-reexport-lsystem_pthread"]
+        );
+    }
+
+    /// S01 and 2.6: an upward link goes against the producer's `.tbd`, so the
+    /// producer's dylib is no input of the link that names it upward. Were it
+    /// one, every real pair (libup links liblo, liblo links libup upward)
+    /// would be a dependency cycle ninja refuses to build.
+    #[test]
+    fn an_upward_pair_is_no_dependency_cycle() {
+        let mut lo = manifest(&DYLIB.replace("libhello", "liblo"));
+        lo.deps.upward = vec![String::from("libup")];
+        let mut up = manifest(&DYLIB.replace("libhello", "libup"));
+        up.deps.internal = vec![String::from("liblo")];
+        let ninja = build_ninja(&[lo, up], "x86_64-ravynos");
+        let dir = std::env::temp_dir().join(format!("rv-ninja-upward-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("build.ninja"), &ninja).unwrap();
+        let out = std::process::Command::new("ninja")
+            .arg("-C")
+            .arg(&dir)
+            .args(["-n", "libup/libup.dylib"])
+            .output()
+            .expect("ninja runs");
+        fs::remove_dir_all(&dir).ok();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "ninja -n: {said}\n{ninja}");
+    }
+
+    /// Without `exports.libs` a dylib is `lib<name>.dylib`, or `<name>.dylib`
+    /// when the name already starts with `lib`, and a dependent links that
+    /// same file.
+    #[test]
+    fn a_dylib_without_exports_libs_is_linked_by_the_name_it_gets() {
+        let x86 = flags::target("x86_64-ravynos").unwrap();
+        for (name, file) in [("libbase", "libbase.dylib"), ("base", "libbase.dylib")] {
+            let mut m = manifest(&DYLIB.replace("libhello", name));
+            m.exports.libs.clear();
+            let path = format!("{name}/{file}");
+            assert_eq!(output_path(&m, x86).as_deref(), Some(path.as_str()));
+            assert_eq!(link_input(&m), path);
+        }
     }
 
     /// `rv sdk` stages whatever this returns, so the name here is the one that

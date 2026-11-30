@@ -401,6 +401,29 @@ has since changed, the entry says so and points at the evidence.
   on both arches itself (GAP-01; https://github.com/ayeed-xec/ravynos/actions/runs/46278804779). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
   the Mach-O target of ADR-03. Also fixed: `rv build` checked `targets` on every
   manifest instead of the selected ones (S01); unit tests in `Tools/rv/src/main.rs`.
+- GAP-66 Open. Upward links need Apple `ld64` or an `ld64.lld` that implements
+  `-upward_library`, so S01 done-when 4 is half met. The stage-1 `ld64.lld` (LLD
+  21.1.6) prints "Option `-upward_library' is not yet implemented" and drops the
+  library: a dylib that calls into it fails with "undefined symbol", and one that does
+  not comes out without `LC_LOAD_UPWARD_DYLIB` yet passes the Mach-O assertion. `rv
+  build` stops a Mach-O build that selects a component with `deps.upward` at
+  `E-NOT-BUILT S02` citing this gap, and `Tests/rv/upward-link` fails once an `ld64` is
+  on `PATH` so the refusal cannot outlive the linker. The link also needs the
+  producer's `.tbd` staged in the per-build sysroot before it (S01, 2.6; GAP-65), since
+  the producer itself depends on the dependent. Needs the owner: S01 puts upward-link in
+  W0, and whether it moves to W1 is undecided.
+- S01 done-when 4 / WP0.3 (GAP-66): half open. The four positive cases are in
+  `Tests/rv/` and run under `rv test` in the gate, and `positive-schema` now runs too
+  (WP0.1). `header-edit` passes: a touched `base.h` rebuilds exactly its two includers
+  and the two dylib links after them; without rv's depfiles ninja rebuilds nothing.
+  `unselected-target` found that an unknown target anywhere failed every build; rv now
+  checks `targets` and `[flags.<target>]` for selected components only, and a build or
+  graph of the whole tree selects every component, so a typo in any `targets` is
+  `E-SCHEMA` there instead of a component silently left out. `upward-link` cannot link
+  in W0 and stops at `E-NOT-BUILT S02` (GAP-66). Also fixed for
+  WP0.3: a bundle with `info_plist` wrote a build.ninja ninja rejected, and a dylib
+  without `exports.libs` was named `lib<name>.dylib` while dependents linked
+  `<name>/<name>.a`.
 
 **S02 toolchain**
 - GAP-07 No Darwin program exists. `Tests/apps/hello` and `Tests/apps/hello-cli` link
