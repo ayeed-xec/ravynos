@@ -62,8 +62,7 @@ static void build(uint16_t phnum, uint64_t entry)
     put16(img + 56, phnum);
 }
 
-static void load_at(uint8_t *ph, uint64_t offset, uint64_t paddr, uint64_t filesz,
-                    uint64_t memsz)
+static void load_at(uint8_t *ph, uint64_t offset, uint64_t paddr, uint64_t filesz, uint64_t memsz)
 {
     put32(ph + 0, PT_LOAD);
     put32(ph + 4, 7);
