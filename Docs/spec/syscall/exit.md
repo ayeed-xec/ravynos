@@ -14,7 +14,8 @@ XNU's BSD layer (S05); the libc `_exit` wrapper is `libsystem_kernel` (S13).
 
 Request R2 in [REQUESTS.md](../../../Tests/probes/REQUESTS.md) asked for these claims;
 O1 settles them. None depends on the architecture: the status is built by the BSD
-layer after either trap. The x86_64 section of the same file, run under Rosetta,
+layer after either trap. The `trap-*` lines on x86_64 also rely on the x86_64 trap
+convention, which [trap.md](trap.md) claim 1 keeps pending-probe. The x86_64 section of the same file, run under Rosetta,
 prints the same nine lines.
 
 ## Sources

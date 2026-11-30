@@ -60,8 +60,8 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
    `ENOTEMPTY`; of a regular file with `ENOTDIR`; of an empty directory it succeeds.
    (D2; O1, O2: `rmdir-not-empty ret=-1 errno=ENOTEMPTY(66)`, `rmdir-on-file ret=-1
    errno=ENOTDIR(20)`, `rmdir ret=0`)
-8. `rmdir` of a path ending in `.` fails with `EINVAL`. (O1, O2: `rmdir-dot ret=-1
-   errno=EINVAL(22)`)
+8. `rmdir` of a path ending in `.` fails with `EINVAL`, an error D2 does not list. (O1,
+   O2: `rmdir-dot ret=-1 errno=EINVAL(22)`)
 9. `unlink` of a directory by a non-root user fails with `EPERM`, not `EISDIR`; of a
    missing name with `ENOENT`. (D3; O1, O2: `unlink-on-dir ret=-1 errno=EPERM(1)`,
    `unlink-missing ret=-1 errno=ENOENT(2)`)

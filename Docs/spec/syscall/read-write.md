@@ -37,7 +37,8 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 3. `read` returns the bytes available when fewer than asked remain, then 0 at end of
    file; a count of 0 returns 0. (D1; O1: `read-short ret=5`, `read-at-eof ret=0`,
    `read-0 ret=0`)
-4. A buffer at an unmapped address fails with `EFAULT`, for both directions. (D1, D2;
+4. A buffer at an unmapped address fails with `EFAULT`, for both directions; the probe
+   reads through `pread`, so the read half is observed for `pread`, not `read`. (D1, D2;
    O1: `write-efault ret=-1 errno=EFAULT(14)`, `read-efault ret=-1 errno=EFAULT(14)`)
 5. `write` on a descriptor opened read-only, and `read` on one opened write-only, fail
    with `EBADF`; so do both on a descriptor that is not open. (D1, D2; O1:

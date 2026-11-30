@@ -86,11 +86,11 @@ None beyond the registers above.
 `Tests/probes/syscall/trap` runs on ravynOS as a test once the early-tier harness can
 run a dynamic program (S13 stage a). It asserts the lines the macOS run shows. On arm64
 those are O1's: `write-ok carry=0 value=2 second=0`, `write-ok-bytes match=1`,
-`pipe-two-results carry=0 value=5 second=6` with `match=1`, `write-ebadf carry=1
+`pipe-two-results carry=0` with `pipe-two-results-connected … match=1`, `write-ebadf carry=1
 value=9 second=0`, `write-efault carry=1 value=14 second=0`, `pread-4-args carry=0
 value=2 second=0` with `match=1`, and `absent carry=1 value=78 second=0` with
-`absent-sigsys count=1`. The descriptor numbers in `pipe-two-results` are the lowest
-free ones in that run, not part of the convention. On x86_64 the test waits for a run
+`absent-sigsys count=1`. The descriptor numbers (O1 printed `value=5 second=6`) are the
+lowest free ones in that run, not part of the convention, so the test does not assert them. On x86_64 the test waits for a run
 with `translated=0`: O2's `absent` line is Rosetta's and is not the expectation. T0
 exercises claims 1, 3 and 5 and the first half of claim 4 on every boot.
 

@@ -69,7 +69,8 @@ What exists, and whether it is a real implementation:
 - `Tests/apps/hello`, `Tests/apps/hello-cli` — test programs that make Linux system
   calls; neither is a Darwin program (GAP-07). Moved from `Apps/` by WP0.0.
 - `Tests/probes/`, `Docs/spec/syscall/` — the spec room (WP0.10): a Mac runner, the
-  request queue and seven system-call probes and specs; no probe has run yet.
+  request queue and seven system-call probes and specs; the probes ran on a Mac15,6
+  (M3 Pro, macOS 26.3) and the specs cite them (WP0.10).
 - `Legacy/` — removed by WP0.0 (ADR-30, GAP-60); it is read only as the old tree
   (`old:` paths, `git show 5112c72bc:<path>`).
 
