@@ -48,7 +48,8 @@ fn help() -> ! {
          usage: rv test [<name>...]\n\
          usage: rv image [-t <target>] <name>\n\
          usage: rv vendors check | import <name> --tag <tag>\n\
-         usage: rv audit [license|size] [-t <target>]"
+         usage: rv audit [license|size] [-t <target>]\n\
+         usage: rv stage <from> <to>   (internal: run by ninja's stage edges)"
     );
     exit(0);
 }
@@ -64,7 +65,8 @@ fn usage() -> ! {
          usage: rv test [<name>...]\n\
          usage: rv image [-t <target>] <name>\n\
          usage: rv vendors check | import <name> --tag <tag>\n\
-         usage: rv audit [license|size] [-t <target>]"
+         usage: rv audit [license|size] [-t <target>]\n\
+         usage: rv stage <from> <to>   (internal: run by ninja's stage edges)"
     );
     exit(2);
 }
@@ -942,12 +944,33 @@ fn shell_env(
     ]
 }
 
+/// Puts a copy of `from` at `to` with `from`'s mode, unless a regular file
+/// with the same bytes is already there. The copy is written beside `to` and
+/// renamed over it, so a reader never sees half a file and a symlink at `to`
+/// is replaced, not written through.
 fn stage(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
-    let bytes = std::fs::read(from).map_err(|e| format!("error: stage {}: {e}", from.display()))?;
-    if std::fs::read(to).is_ok_and(|old| old == bytes) {
+    let failed =
+        |path: &std::path::Path, e: std::io::Error| format!("error: stage {}: {e}", path.display());
+    let bytes = std::fs::read(from).map_err(|e| failed(from, e))?;
+    let mode = std::fs::metadata(from)
+        .map_err(|e| failed(from, e))?
+        .permissions();
+    let same = std::fs::symlink_metadata(to).is_ok_and(|m| {
+        m.file_type().is_file()
+            && m.permissions() == mode
+            && std::fs::read(to).is_ok_and(|old| old == bytes)
+    });
+    if same {
         return Ok(());
     }
-    std::fs::write(to, &bytes).map_err(|e| format!("error: stage {}: {e}", to.display()))
+    let name = to
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = to.with_file_name(format!(".{name}.rv-stage-{}", std::process::id()));
+    std::fs::write(&temp, &bytes).map_err(|e| failed(&temp, e))?;
+    std::fs::set_permissions(&temp, mode).map_err(|e| failed(&temp, e))?;
+    std::fs::rename(&temp, to).map_err(|e| failed(to, e))
 }
 
 /// Merges each component's part of `build/<target>/sysroot/` into
@@ -970,6 +993,16 @@ fn sdk(
         ));
     }
     let sysroot = tree.join("build").join(target).join(flags::SYSROOT);
+    // A fresh tree each run, swapped in at the end, so a header gone from
+    // the staged parts is gone from the SDK too. Both directories are rv's
+    // own output, and no component can stage into either (`usr` is refused
+    // above, and a component name never starts with a dot).
+    let usr = sysroot.join("usr");
+    let fresh = sysroot.join(".usr-merge");
+    if fresh.exists() {
+        std::fs::remove_dir_all(&fresh)
+            .map_err(|e| format!("error: clear {}: {e}", fresh.display()))?;
+    }
     let mut merged: BTreeMap<String, &str> = BTreeMap::new();
     for name in manifests.keys() {
         let part = sysroot.join(name).join("usr");
@@ -984,7 +1017,7 @@ fn sdk(
                     "error: E-SCHEMA: {other} and {name} both stage usr/{rel}"
                 ));
             }
-            let dst = sysroot.join("usr").join(&rel);
+            let dst = fresh.join(&rel);
             if let Some(parent) = dst.parent() {
                 std::fs::create_dir_all(parent)
                     .map_err(|e| format!("error: create {}: {e}", parent.display()))?;
@@ -995,6 +1028,13 @@ fn sdk(
             merged.insert(rel, name);
         }
     }
+    std::fs::create_dir_all(&fresh)
+        .map_err(|e| format!("error: create {}: {e}", fresh.display()))?;
+    if usr.exists() {
+        std::fs::remove_dir_all(&usr)
+            .map_err(|e| format!("error: clear {}: {e}", usr.display()))?;
+    }
+    std::fs::rename(&fresh, &usr).map_err(|e| format!("error: install {}: {e}", usr.display()))?;
     let headers = merged.keys().filter(|r| r.starts_with("include/")).count();
     let libs = merged.keys().filter(|r| r.starts_with("lib/")).count();
     println!(
@@ -1126,11 +1166,20 @@ mod tests {
             read("usr/lib/libdispatch.dylib"),
             read("usr/include/sys/x.h"),
         );
+        std::fs::remove_file(sysroot.join("xnu/usr/include/sys/x.h")).unwrap();
+        let rerun = sdk(&root, &m, "x86_64-ravynos");
+        let dropped = !sysroot.join("usr/include/sys/x.h").exists();
+        std::fs::write(sysroot.join("xnu/usr/include/sys/x.h"), "x").unwrap();
         std::fs::create_dir_all(sysroot.join("libdispatch/usr/include/sys")).unwrap();
         std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "y").unwrap();
         let clash = sdk(&root, &m, "x86_64-ravynos");
         std::fs::remove_dir_all(&root).ok();
         merged.expect("merges");
+        rerun.expect("merges again");
+        assert!(
+            dropped,
+            "a header gone from the staged parts stayed in sysroot/usr"
+        );
         assert_eq!(
             found,
             (Some("d".into()), Some("lib".into()), Some("x".into()))
@@ -1166,6 +1215,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(kept, old);
         assert_eq!(copied, "b");
+    }
+
+    /// The staged copy keeps the source's mode, and a symlink where the copy
+    /// goes is replaced by the copy, never written through.
+    #[test]
+    fn stage_keeps_the_mode_and_replaces_a_symlink() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rv-stage-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to, victim) = (dir.join("tool"), dir.join("staged"), dir.join("victim"));
+        std::fs::write(&from, "new").unwrap();
+        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&victim, "keep").unwrap();
+        std::os::unix::fs::symlink(&victim, &to).unwrap();
+        stage(&from, &to).unwrap();
+        let kind = std::fs::symlink_metadata(&to).unwrap().file_type();
+        let mode = std::fs::metadata(&to).unwrap().permissions().mode() & 0o777;
+        let victim_text = std::fs::read_to_string(&victim).unwrap();
+        let copied = std::fs::read_to_string(&to).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(kind.is_file(), "{kind:?}");
+        assert_eq!(mode, 0o755);
+        assert_eq!(victim_text, "keep");
+        assert_eq!(copied, "new");
     }
 
     /// `--reverse` names each component's dependents, and a name narrows the

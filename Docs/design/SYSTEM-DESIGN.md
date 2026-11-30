@@ -603,6 +603,7 @@ Commands:
 | `rv vendors check` | pristine check of vendored trees |
 | `rv vendors import name --tag T` | replaces a tree from upstream |
 | `rv sdk …` | xcrun-like front end (S03) |
+| `rv stage from to` | internal: the copy ninja's stage edges run (sysroot above) |
 
 `--config` is `RELEASE` or `DEVELOPMENT`. Every command accepts `--root <dir>`.
 
