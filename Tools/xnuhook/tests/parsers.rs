@@ -148,9 +148,15 @@ fn same_request_same_plan() {
 }
 
 /// The request holds exactly the S01 fields: an extra key and a missing one
-/// are both refused.
+/// are both refused, and so is a request that cannot be read.
 #[test]
 fn a_request_outside_the_contract_is_rejected() {
+    let dir = scratch("request-absent", &vendors());
+    let out = hook(&out_dir(&dir).join("request.json"));
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("E-HOOK-REQUEST: cannot read"), "{stderr}");
+
     for (case, fields) in [
         (
             "extra",

@@ -94,16 +94,17 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
 
 fn run(request: &Path) -> Result<PathBuf, String> {
     let text = std::fs::read_to_string(request)
-        .map_err(|e| format!("cannot read {}: {e}", request.display()))?;
+        .map_err(|e| format!("E-HOOK-REQUEST: cannot read {}: {e}", request.display()))?;
     let req: Request = serde_json::from_str(&text)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
     let plan = plan(&req, request)?;
     std::fs::create_dir_all(&req.out)
-        .map_err(|e| format!("cannot create {}: {e}", req.out.display()))?;
+        .map_err(|e| format!("E-HOOK-PLAN: cannot create {}: {e}", req.out.display()))?;
     let path = req.out.join("plan.json");
-    let mut json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
+    let mut json = serde_json::to_string_pretty(&plan).map_err(|e| format!("E-HOOK-PLAN: {e}"))?;
     json.push('\n');
-    std::fs::write(&path, json).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    std::fs::write(&path, json)
+        .map_err(|e| format!("E-HOOK-PLAN: cannot write {}: {e}", path.display()))?;
     Ok(path)
 }
 
