@@ -513,7 +513,10 @@ fn build(
         ));
     }
     let build_dir = tree.join("build").join(target);
-    std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
+    // Every compile names the sysroot, which a build whose components stage
+    // nothing would otherwise never create.
+    std::fs::create_dir_all(build_dir.join(flags::SYSROOT))
+        .map_err(|e| format!("error: create build dir: {e}"))?;
     let mut source_dirs = BTreeMap::new();
     for name in &order {
         if let Some(dir) = patched_source(tree, &build_dir, &manifests[name])? {
@@ -529,7 +532,14 @@ fn build(
         &source_dirs,
         flags,
     )?;
-    let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs)?;
+    let installed = planned
+        .iter()
+        .map(|p| {
+            let to = p.plan.install.iter().map(|i| hook::installed(&p.name, i));
+            (p.name.clone(), to.collect())
+        })
+        .collect();
+    let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs, &installed)?;
     if !planned.is_empty() {
         emitted.text.push_str(hook::RULES);
         let mut inputs = Vec::new();
@@ -893,9 +903,10 @@ fn shell(
     }
 }
 
-/// Assembles `build/sysroot/<target>` from what the build produced: every
+/// Merges what the build produced into `build/<target>/sysroot/usr/`: every
 /// component's public headers land in usr/include and its libraries in usr/lib,
-/// so a component can compile against installed interfaces only (GAP-04).
+/// the one tree an SDK (S03) is made from. Builds never read it; each
+/// dependent reads its declared deps' own `sysroot/<name>/` (S01).
 fn sdk(
     tree: &std::path::Path,
     manifests: &BTreeMap<String, manifest::Manifest>,

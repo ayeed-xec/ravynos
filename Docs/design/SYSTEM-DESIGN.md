@@ -433,6 +433,9 @@ and S13.
   libraries are staged there as their producers finish. A component sees only the
   sysroot paths of its declared deps (`-isysroot` plus per-dep `-I` and `-L`). Host
   headers are never on the path for Darwin targets (`-nostdinc`, `-nostdlib`).
+  Each producer stages under its own name, `sysroot/<name>/usr/include/` and
+  `sysroot/<name>/usr/lib/`, which is what makes the per-dep paths per dep; a hook's
+  `install.to` is relative to that same `sysroot/<name>/`.
 - Components with a build that is not a list of sources (`xnu`) name a `hook`. `rv`
   runs the hook at graph time; the hook returns a plan; `rv` turns the plan into
   ninja edges. Contract below.

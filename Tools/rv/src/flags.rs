@@ -136,7 +136,8 @@ impl Target {
     /// The link command for a component of `kind`, or None when no linker in
     /// the table produces that kind for this target (ADR-04 picks the linker).
     pub fn link(&self, kind: &str) -> Option<String> {
-        let tail = format!("$link_flags $ldflags -L {SYSROOT}/usr/lib $in -o $out");
+        // The per-dep `-L` of S01 is in `$link_flags`.
+        let tail = "$link_flags $ldflags $in -o $out";
         match self.format {
             Format::MachO => {
                 // Chained fixups are what Apple's linker emits for this
