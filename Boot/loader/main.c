@@ -65,7 +65,9 @@ static int rv_read_all(void *file, uint8_t **data_out, uint64_t *size_out)
 {
     struct efi_file_protocol *f = file;
     uint64_t end = 0;
-    f->set_position(f, UINT64_MAX);
+    // SetPosition() with all bits set moves to the end of the file.
+    if (f->set_position(f, UINT64_MAX) != EFI_SUCCESS)
+        return -1;
     if (f->get_position(f, &end) != EFI_SUCCESS)
         return -1;
     if (f->set_position(f, 0) != EFI_SUCCESS)
@@ -130,6 +132,10 @@ static efi_status rv_alloc_copy(struct rv_kernel_image *image, const uint8_t *da
 
 static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bootargs_out)
 {
+    uint32_t kaddr, ksize;
+    if (rv_boot_args_range(image, &kaddr, &ksize) != 0)
+        return EFI_BAD_BUFFER_SIZE;
+
     uint64_t ba_addr = RV_BELOW_4G;
     efi_status status =
         gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiRuntimeServicesData, 1, &ba_addr);
@@ -146,8 +152,8 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     const char cmdline[] = "rvynos w1-harness debug=0x14e";
     for (uint32_t i = 0; i < sizeof(cmdline) && i < RV_BOOT_LINE_LENGTH; i++)
         ba->CommandLine[i] = cmdline[i];
-    ba->kaddr = (uint32_t)image->base_paddr;
-    ba->ksize = (uint32_t)(image->end_paddr - image->base_paddr);
+    ba->kaddr = kaddr;
+    ba->ksize = ksize;
     ba->efiSystemTable = (uint32_t)(uint64_t)gST;
     ba->kslide = 0;
 
@@ -228,11 +234,12 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
 
     uint8_t *data = 0;
     uint64_t size = 0;
-    if (rv_read_all(file, &data, &size) != 0) {
+    int read_status = rv_read_all(file, &data, &size);
+    ((struct efi_file_protocol *)file)->close(file);
+    if (read_status != 0) {
         rv_fail("read", EFI_LOAD_ERROR);
         return EFI_LOAD_ERROR;
     }
-    file = 0;
 
     struct rv_kernel_image image;
     rv_memset(&image, 0, sizeof(image));

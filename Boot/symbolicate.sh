@@ -3,8 +3,10 @@
 # Copyright (c) 2026 The ravynOS Authors
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+# Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
+# makes any redirect onto an existing file fail instead of truncating it.
+set -C
+BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 LOG="$BUILD/serial.log"
 ELF=""
 OUT=""
@@ -41,6 +43,11 @@ if [[ -z "$ELF" ]]; then
 fi
 [[ -n "$ELF" && -f "$ELF" ]]
 
+# Named after the log (or --out), so runs that share one BOOT_BUILD_DIR do not
+# collide.
+SYMBOLS="${LOG%.log}-symbols.sorted"
+SYMBOLICATED=${OUT:-${LOG%.log}-symbolicated.txt}
+
 SYMBOLIZER=""
 if command -v llvm-symbolizer >/dev/null 2>&1; then
 	SYMBOLIZER=$(command -v llvm-symbolizer)
@@ -53,7 +60,7 @@ llvm-nm -n "$ELF" | while read -r addr type name; do
 	esac
 	[[ -n $name && $name != .L* ]] || continue
 	printf '%s %s\n' "$addr" "$name"
-done | sort -u >"$BUILD/symbols.sorted"
+done | sort -u >"$SYMBOLS"
 
 symbolicate() {
 	local addr=$1
@@ -64,7 +71,7 @@ symbolicate() {
 		local a=$((16#${symaddr#0x}))
 		[[ $a -le $dec ]] || break
 		line="$sym $a"
-	done <"$BUILD/symbols.sorted"
+	done <"$SYMBOLS"
 	local base
 	sym=${line%% *}
 	base=${line##* }
@@ -80,7 +87,6 @@ symbolicate() {
 	fi
 }
 
-SYMBOLICATED="$BUILD/symbolicated.txt"
 : > "$SYMBOLICATED"
 
 while IFS= read -r line; do
@@ -101,8 +107,4 @@ while IFS= read -r line; do
 		;;
 	esac
 done < "$LOG"
-
-if [[ -n "$OUT" && ! "$OUT" -ef "$SYMBOLICATED" ]]; then
-	cp "$SYMBOLICATED" "$OUT"
-fi
 exit 0

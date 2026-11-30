@@ -208,8 +208,8 @@ What exists, and whether it is a real implementation:
   `build.ninja`.
 - **BUG-11** `Kernel/Extensions/FreeBSDPort/shim` calls `ifnet_allocate_extended` with
   the wrong arguments for XNU's declaration.
-- **BUG-12** Closed. `Boot/build.sh:113` names `loader/aarch64/efi-objlst.ld`, which does not
-  exist, in a freshness test; harmless today, but a dead reference.
+- **BUG-12** Closed. `Boot/build.sh` named `loader/aarch64/efi-objlst.ld`, which does not
+  exist, in a freshness test; harmless, but a dead reference.
 - BUG-13 Closed. `rv_handoff32` computes every address from the page it is copied to,
   and its GDT base at run time, so `handoff.S` has no absolute 32-bit relocation:
   `llvm-objdump -r loader-handoff.obj` lists no relocation (before:
@@ -248,7 +248,7 @@ What exists, and whether it is a real implementation:
   both for `%rsp` and for the `.zerofill` that reserves the section, so the two cannot
   drift; the built Mach-O kernel's entry sets `%rsp` to `0x416000`, the end of the
   section (before the fix it was `0x406000`, its start), and `Tests/boot/smoke-macho.sh`
-  passes. Original report: `start-macho.S:60` defined `rv_stack_top` with
+  passes. Original report: `start-macho.S` defined `rv_stack_top` with
   `.zerofill __DATA,__stack,rv_stack_top,…`, which names the section start, so `%rsp`
   started at `0x406000` and the stack grew down into `__TEXT`.
 - **BUG-25** `Boot/loader`: loader data the kernel reads is allocated as
@@ -265,7 +265,7 @@ What exists, and whether it is a real implementation:
   `Tests/tools/run.sh` cover it (wrong reason, no hand-off, two panics,
   truncated, reversed, CRLF, firmware escapes). The ESP-path half did not hold
   for the current tree: `Boot/image.sh` writes `KERNEL.ELF` at the ESP root and
-  the loader looks for `\kernel.elf` (`Boot/loader/main.c:208`), the same name on
+  the loader looks for `\kernel.elf` (`Boot/loader/main.c:217-218`), the same name on
   FAT, and every smoke reaches `RVTEST handoff-ok`, which needs the loaded
   kernel. Evidence: all four smokes green under the new check in
   https://github.com/ayeed-xec/ravynos/actions/runs/46135899021 (job "boot smokes
@@ -696,8 +696,25 @@ x86_64 Mach-O test kernel is linked like XNU's: high half at `0xffffff8000200000
 `LC_UNIXTHREAD` entry, no `__PAGEZERO` and no dyld commands, built by `Boot/build.sh`
 through `Boot/mkkernel` because `ld64.lld` implements neither `-image_base` nor
 `LC_UNIXTHREAD` (ADR-34); mkkernel's refusals are tested in `Tests/tools/run.sh`. The
-kernel checks its entry state, that it runs in the high half and that the memory map
-covers its pages. The loader sources pass the format gate (clang-format 18, `Boot/`
+kernel checks its entry state (paging, EFER.LME, CR4, and flat data selectors in the
+loader's GDT, S04 step 5), that it runs in the high half and that the memory map
+covers its pages. The re-score at `4abc2bd7dd` found wrapping range checks and no
+overlap check in `elf.c`, a Mach-O command walk bounded by the file instead of
+`sizeofcmds` with short `LC_SEGMENT_64` commands skipped, an unchecked `SetPosition()`
+and an unclosed kernel file, ELF images above 4 GB truncated into `kaddr`, selectors the
+test kernel reloaded before checking them, and test scripts that deleted their work
+directory or built into `Boot/build`; all are fixed (lane Boot, `wp/boot-w0-close`).
+`Tests/boot/elf-parse.sh` (new, in the gate job) prints `elf parse tests: 6 passed, 0
+failed` and `Tests/boot/macho-parse.sh` `16 passed, 0 failed`; with `handoff.S`
+skipping the selector loads, `smoke-macho.sh` fails with `entry-ds-not-flat-data`.
+The review of `83196abc64` found the ELF entry compared as a virtual address with the
+physical range and allowed in a gap or a zero-filled tail, the 4 GB limit applied to
+arm64 and riscv64 ELF images, `ksize` 0 for an image spanning exactly 4 GB from 0, the
+host boot tests tied to `build/`, and `Boot/build.sh` and the run scripts building
+into `Boot/build` and truncating an existing log; all are fixed on the same branch.
+`Tests/boot/elf-parse.sh` builds the test for x86_64, aarch64 and riscv64 rules and
+prints `15 passed, 0 failed` for each.
+The smokes and host tests build into a new directory under `build/` per run. The loader sources pass the format gate (clang-format 18, `Boot/`
 included). CI builds the loader and runs the x86_64, Mach-O (6 GB guest, loader above 4
 GB), arm64 and riscv64 smokes in the pinned gate image
 (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes");

@@ -81,6 +81,9 @@ Tools/ci/check-commit-subjects.sh "$RANGE"
 step "host-tool tests"
 Tests/tools/run.sh
 
+step "boot loader: malformed ELF is refused"
+Tests/boot/elf-parse.sh
+
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
 

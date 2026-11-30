@@ -8,8 +8,11 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+# Each run gets its own directory (AGENTS.md): under BOOT_BUILD_DIR when it is
+# set (e.g. .scratch/<what>/<run>), else under the generated build/ tree.
+PARENT=${BOOT_BUILD_DIR:-$ROOT/build}
+mkdir -p "$PARENT"
+WORK=$(mktemp -d "$PARENT/macho-parse.XXXXXX")
 
 clang -O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld \
     -I"$ROOT/Boot/loader" \
