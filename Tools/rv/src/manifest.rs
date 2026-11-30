@@ -226,10 +226,9 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
             STATES.join(", ")
         ));
     }
+    // An unknown name in `targets` is reported when a command selects the
+    // component (S01), so it cannot stop the build of another component.
     for t in &m.targets {
-        if crate::flags::target(t).is_none() {
-            return Err(format!("E-SCHEMA: unknown target '{t}' in targets"));
-        }
         if m.kind == "host-tool" && t != "host" {
             return Err(format!(
                 "E-SCHEMA: component '{}' is a host-tool, which builds for target host only, not '{t}'",
@@ -565,19 +564,6 @@ sources = []
         let text = GOOD.replace("state = \"working\"", "state = \"wip\"");
         let err = parse(&text).unwrap_err();
         assert!(err.contains("state 'wip'"), "got: {err}");
-    }
-
-    #[test]
-    fn unknown_target_in_targets_is_rejected() {
-        let text = GOOD.replace(
-            "targets = [\"x86_64-ravynos\", \"arm64-ravynos\"]",
-            "targets = [\"x86_64-linux-gnu\"]",
-        );
-        let err = parse(&text).unwrap_err();
-        assert!(
-            err.contains("unknown target 'x86_64-linux-gnu'"),
-            "got: {err}"
-        );
     }
 
     #[test]

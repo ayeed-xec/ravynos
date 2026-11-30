@@ -404,6 +404,12 @@ fn select_for_target(
     let order = select(manifests, deps, &names)?;
     for name in &order {
         let m = &manifests[name];
+        if let Some(t) = m.targets.iter().find(|t| flags::target(t).is_none()) {
+            return Err(format!(
+                "error: E-SCHEMA: {}: unknown target '{t}' in targets (S01 target table)",
+                m.name
+            ));
+        }
         if !m.supports(target) {
             return Err(format!(
                 "error: {} does not support target {target}\n       targets: {}",
@@ -1037,6 +1043,28 @@ mod tests {
         let order = select_for_target(&m, &deps, &["app".to_string()], "x86_64-ravynos")
             .expect("both support x86_64");
         assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
+    }
+
+    /// S01: `targets` is checked only for the components a command selects.
+    #[test]
+    fn an_unknown_target_stops_only_a_build_that_selects_it() {
+        let m = tree(&[
+            ("lib", "\"x86_64-ravynos\"", &[]),
+            ("app", "\"x86_64-ravynos\"", &["lib"]),
+            ("other", "\"vax-ravynos\"", &[]),
+        ]);
+        let deps = graph::resolve(&m).expect("graph resolves");
+        let order = select_for_target(&m, &deps, &[], "x86_64-ravynos").expect("selects");
+        assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
+        let order = select_for_target(&m, &deps, &["app".to_string()], "x86_64-ravynos")
+            .expect("other is not selected");
+        assert_eq!(order, vec!["lib".to_string(), "app".to_string()]);
+        let err = select_for_target(&m, &deps, &["other".to_string()], "x86_64-ravynos")
+            .expect_err("other is selected");
+        assert!(
+            err.contains("E-SCHEMA: other: unknown target 'vax-ravynos'"),
+            "{err}"
+        );
     }
 
     #[test]
