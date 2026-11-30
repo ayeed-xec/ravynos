@@ -17,22 +17,39 @@ struct Policy {
     allow: Vec<&'static str>,
     exception: Vec<&'static str>,
     prohibit: Vec<&'static str>,
+    /// `(family, phrase)`: a licence text that names a prohibited family.
+    text: Vec<(&'static str, &'static str)>,
 }
 
 /// Read the policy file exactly as licence-policy.sh does: a line is blank, a
-/// comment starting in column one, or `<kind> <id>` with one space and nothing
-/// after it. Any other line is an error, so an indented or annotated line
+/// comment starting in column one, `<kind> <id>` with one space and nothing
+/// after it, or `text <family> <phrase>` whose phrase is words separated by
+/// single spaces. Any other line is an error, so an indented or annotated line
 /// cannot mean one thing to rv and another to the gates.
 fn parse_policy(text: &'static str) -> Result<Policy, String> {
     let mut policy = Policy {
         allow: Vec::new(),
         exception: Vec::new(),
         prohibit: Vec::new(),
+        text: Vec::new(),
     };
     // Split on \n only: a CRLF line keeps its \r and is refused, as the
     // shell reader refuses it.
     for (n, line) in text.split('\n').enumerate() {
         if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("text ") {
+            let phrase = rest.split_once(' ').filter(|(family, phrase)| {
+                !family.is_empty()
+                    && phrase
+                        .split(' ')
+                        .all(|w| !w.is_empty() && !w.contains(|c: char| is_space(c) || c == '#'))
+            });
+            match phrase {
+                Some(entry) => policy.text.push(entry),
+                None => return Err(format!("licence-policy.txt:{}: cannot read: {line}", n + 1)),
+            }
             continue;
         }
         let entry = line
@@ -51,6 +68,15 @@ fn parse_policy(text: &'static str) -> Result<Policy, String> {
             "licence-policy.txt lists no allow or no prohibit id",
         ));
     }
+    if let Some((family, _)) = policy
+        .text
+        .iter()
+        .find(|(family, _)| !policy.prohibit.contains(family))
+    {
+        return Err(format!(
+            "licence-policy.txt: text family {family} is not a prohibit entry"
+        ));
+    }
     Ok(policy)
 }
 
@@ -65,14 +91,6 @@ fn policy() -> &'static Policy {
 pub(crate) fn allowed_ids() -> &'static [&'static str] {
     &policy().allow
 }
-
-const PROHIBITED_TEXT: &[(&str, &str)] = &[
-    ("GNU AFFERO GENERAL PUBLIC LICENSE", "AGPL"),
-    ("GNU LESSER GENERAL PUBLIC LICENSE", "LGPL"),
-    ("GNU GENERAL PUBLIC LICENSE", "GPL"),
-    ("MOZILLA PUBLIC LICENSE", "MPL"),
-    ("CREATIVE COMMONS ATTRIBUTION-SHAREAALIKE", "CC BY-SA"),
-];
 
 const SPDX_TAG: &str = "SPDX-License-Identifier:";
 const HEADER_LINES: usize = 5;
@@ -184,7 +202,7 @@ fn judge_text(text: &str) -> Verdict {
     }
 }
 
-pub(crate) fn read_header(path: &Path) -> std::io::Result<String> {
+fn read_header(path: &Path) -> std::io::Result<String> {
     let file = std::fs::File::open(path)?;
     let mut buf = Vec::new();
     file.take(HEADER_BYTES).read_to_end(&mut buf)?;
@@ -204,7 +222,7 @@ pub(crate) fn is_space(c: char) -> bool {
 /// The expression after the tag, with whitespace, `*` and `/` dropped from both
 /// ends and a closing `-->` removed until neither is left. The vendored gate
 /// reads a header with the same loop.
-pub(crate) fn spdx_in_line(line: &str) -> Option<&str> {
+fn spdx_in_line(line: &str) -> Option<&str> {
     let at = line
         .to_ascii_lowercase()
         .find(&SPDX_TAG.to_ascii_lowercase())?;
@@ -223,6 +241,48 @@ pub(crate) fn spdx_in_line(line: &str) -> Option<&str> {
     }
 }
 
+/// The lines of a file we own that hold its SPDX header (SYSTEM-DESIGN.md 2.1).
+const OWN_HEADER_LINES: usize = 2;
+
+/// A file we own outside a component, judged by the rule of ADR-37 that
+/// `Tools/ci/check-spdx.sh` applies too. Both read the first `HEADER_BYTES`
+/// bytes and refuse a NUL there; the header lies in the first two lines, which
+/// must end within those bytes, and is judged by the policy. An exempt file
+/// may go without a header, but one it has is judged all the same, and without
+/// one its first lines must not be a prohibited licence text.
+pub(crate) fn judge_owned(path: &Path, exempt: bool) -> Result<(), String> {
+    let mut buf = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(HEADER_BYTES + 1).read_to_end(&mut buf))
+        .map_err(|e| format!("unreadable: {e}"))?;
+    let longer = buf.len() as u64 > HEADER_BYTES;
+    buf.truncate(HEADER_BYTES as usize);
+    if buf.contains(&0) {
+        return Err(format!("a NUL byte in the first {HEADER_BYTES} bytes"));
+    }
+    let text = String::from_utf8_lossy(&buf);
+    if longer && text.matches('\n').count() < OWN_HEADER_LINES {
+        return Err(format!(
+            "the first {OWN_HEADER_LINES} lines run past {HEADER_BYTES} bytes"
+        ));
+    }
+    match text.lines().take(OWN_HEADER_LINES).find_map(spdx_in_line) {
+        Some(expr) => verdict(expr).map_err(|id| {
+            let why = if prohibited(&id) {
+                "is prohibited"
+            } else {
+                "is not on the accept list"
+            };
+            format!("SPDX '{expr}' {why}")
+        }),
+        None if exempt => match prohibited_text(&text) {
+            Some(family) => Err(format!("licence text names {family}")),
+            None => Ok(()),
+        },
+        None => Err(String::from("no SPDX-License-Identifier header")),
+    }
+}
+
 fn prohibited_text(text: &str) -> Option<&'static str> {
     let head = text
         .lines()
@@ -230,10 +290,11 @@ fn prohibited_text(text: &str) -> Option<&'static str> {
         .collect::<Vec<_>>()
         .join("\n")
         .to_ascii_uppercase();
-    PROHIBITED_TEXT
+    policy()
+        .text
         .iter()
-        .find(|(phrase, _)| head.contains(phrase))
-        .map(|(_, name)| *name)
+        .find(|(_, phrase)| head.contains(&phrase.to_ascii_uppercase()))
+        .map(|(family, _)| *family)
 }
 
 /// Whether the id names a prohibited family, matched as the shell gates'
@@ -631,6 +692,9 @@ mod tests {
             "allow MIT # pending ADR\nprohibit GPL\n",
             "allow MIT\r\nprohibit GPL\n",
             "allow MIT\x0b\nprohibit GPL\n",
+            "allow MIT\nprohibit GPL\ntext GPL GNU  GENERAL PUBLIC LICENSE\n",
+            "allow MIT\nprohibit GPL\ntext GPL\n",
+            "allow MIT\nprohibit GPL\ntext MPL MOZILLA PUBLIC LICENSE\n",
         ] {
             assert!(parse_policy(bad).is_err(), "read {bad:?}");
         }

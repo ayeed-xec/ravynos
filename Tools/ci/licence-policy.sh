@@ -24,8 +24,11 @@ if [ ! -r "$licence_policy_txt" ]; then
 	echo "error: cannot read $licence_policy_txt; the gate cannot judge a licence" >&2
 	exit 1
 fi
+licence_policy_text_family=()
+licence_policy_text_phrase=()
 # The file is read exactly as license.rs reads it: a line is blank, a comment
-# starting in column one, or `<kind> <id>` with one space and nothing after.
+# starting in column one, `<kind> <id>` with one space and nothing after, or
+# `text <family> <phrase>` whose phrase is words separated by single spaces.
 # Anything else is an error, so an indented or annotated line cannot mean one
 # thing here and another in rv.
 licence_lineno=0
@@ -34,6 +37,15 @@ while IFS= read -r line || [ -n "$line" ]; do
 	case $line in
 	'' | '#'*) continue ;;
 	esac
+	if [[ $line == 'text '* ]]; then
+		if ! [[ $line =~ ^text\ ([^[:space:]#]+)\ ([^[:space:]#]+(\ [^[:space:]#]+)*)$ ]]; then
+			echo "error: $licence_policy_txt:$licence_lineno: cannot read: $line" >&2
+			exit 1
+		fi
+		licence_policy_text_family+=("${BASH_REMATCH[1]}")
+		licence_policy_text_phrase+=("${BASH_REMATCH[2]}")
+		continue
+	fi
 	if ! [[ $line =~ ^(allow|prohibit|exception)\ ([^[:space:]#]+)$ ]]; then
 		echo "error: $licence_policy_txt:$licence_lineno: cannot read: $line" >&2
 		exit 1
@@ -48,6 +60,15 @@ if [ -z "$licence_policy_allow" ] || [ -z "$licence_policy_prohibit" ]; then
 	echo "error: $licence_policy_txt lists no allow or no prohibit id" >&2
 	exit 1
 fi
+for family in "${licence_policy_text_family[@]}"; do
+	case " $licence_policy_prohibit " in
+	*" $family "*) ;;
+	*)
+		echo "error: $licence_policy_txt: text family $family is not a prohibit entry" >&2
+		exit 1
+		;;
+	esac
+done
 
 # listed <list> <id>: an exact id from one list, either case. Callers pass only
 # tokens that passed licence_id, so the id is never empty.
@@ -232,4 +253,20 @@ spdx_value() {
 		esac
 	done
 	[ -n "$spdx_expr" ]
+}
+
+# licence_text <text>: whether the text names a prohibited family by one of the
+# policy's phrases, compared in ASCII upper case as prohibited_text in
+# license.rs compares it; sets `licence_text_family` to the first that does.
+licence_text_family=''
+# shellcheck disable=SC2034 # the family is for the caller to report
+licence_text() {
+	local upper=${1^^} i
+	for i in "${!licence_policy_text_phrase[@]}"; do
+		if [[ $upper == *"${licence_policy_text_phrase[i]^^}"* ]]; then
+			licence_text_family=${licence_policy_text_family[i]}
+			return 0
+		fi
+	done
+	return 1
 }

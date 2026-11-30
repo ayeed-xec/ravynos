@@ -489,6 +489,24 @@ test_fetch_pin() {
 	if [ "$(git -C "$t/build/vendor/demo" rev-parse HEAD)" = "$second" ]; then ok; else bad "fetch checked out the wrong commit"; fi
 }
 
+test_llvm_provenance_exemption() {
+	# ADR-37: Tools/toolchain/llvm/_PROVENANCE goes without an SPDX header only
+	# until the next change to an LLVM input, since a header alone would move
+	# the key. With no host tool on PATH, key.sh hashes the inputs alone; this
+	# is that hash at llvmorg-21.1.6, when the exemption was made.
+	local tools="$WORK/key-tools" inputs
+	if ! grep -qx 'Tools/toolchain/llvm/_PROVENANCE' "$ROOT/Tools/ci/spdx-exempt.txt"; then
+		ok
+		return
+	fi
+	mkdir -p "$tools"
+	ln -sf "$(command -v sha256sum)" "$(command -v dirname)" "$tools/"
+	inputs=$(PATH=$tools "$BASH" "$ROOT/Tools/toolchain/llvm/key.sh")
+	if [ "$inputs" = 9e79d02d5c8fff6d297b3629e5f2b6ec4dd9c84f17528f1e485f7f23fe7c255f ]; then ok; else
+		bad "the LLVM inputs changed: give Tools/toolchain/llvm/_PROVENANCE its SPDX header and drop its exemption (ADR-37)"
+	fi
+}
+
 test_commit_subjects() {
 	# GAP-59: subjects stay short and lowercase-scoped. The checker reads the
 	# repository it lives in, so run a copy inside a scratch repository.
@@ -657,6 +675,7 @@ test_buildtools_key
 test_buildtools_verify
 test_mig_deployment
 test_fetch_pin
+test_llvm_provenance_exemption
 test_commit_subjects
 test_expect_probe
 test_probe_runner
