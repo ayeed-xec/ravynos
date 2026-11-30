@@ -18,38 +18,42 @@ this file were given by the agents that wrote the code; they are withdrawn. The
 
 Those area scores predate the W0 lanes. Each lane merged into `darwin-clean` after its
 own independent review, scored in its merge commit (`git log --first-parent
-a13f04b593..028c8a4b25`): `wp/rv-s01b` 9/10 (`f03e62249e`), `wp/mig-w0` 9/10 on its
+a13f04b593..ad335f6fc7`): `wp/rv-s01b` 9/10 (`f03e62249e`), `wp/mig-w0` 9/10 on its
 last pass (`e32a416fb1`), `wp/rv-hook-tools` 10/10 (`7435f6e6a9`), `wp/boot-w0` 10/10
 for the W0 scope (`7cbbcd3c28`), `wp/xnuhook-w0` 10/10 (`7a4783866b`), `wp/probes-w0`
-10/10 (`e5736d8461`) and `wp/stage1-b1` 10/10 (`028c8a4b25`). A lane score is not an
-area score: every area is re-scored at `028c8a4b25`, and until then each row reads
-"re-score pending" beside the score it last had.
+10/10 (`e5736d8461`), `wp/stage1-b1` 10/10 (`028c8a4b25`) and `wp/hygiene-w0` 9/10
+(`ad335f6fc7`). A lane score is not an area score: every area is re-scored at the final
+W0 commit, after this reconciliation and `wp/rv-positive` merge, and until then each
+row reads "re-score pending" beside the score it last had.
 
 The tree builds Mach-O for x86_64 and arm64 with the macOS 27.2 target, and `rv build`
 asserts the S02 Mach-O contract after every link; `libhello` links as `MH_DYLIB`; both
 stage-1 components build and `--verify` reproduces them; and CI runs every section 5.6
 gate that has something to check, the 14 S01 negative cases and the four boot smokes
 inside the pinned gate image, building with the stage-1 clang. The evidence is
-`darwin-clean`'s own CI at its latest merge, `ad335f6fc7` (the hygiene lane, 9/10, which
-closed GAP-57 and GAP-58 under ADR-37): https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 passed all
-three jobs (`rv negative tests: 14 passed, 0 failed`, `vendors gate OK: 2 vendored trees
-match their pins; 5 _PROVENANCE files match VENDORS`, `all gates passed`, four smokes
-"hand-off validated"), and `stage1-buildtools`
-https://github.com/ayeed-xec/ravynos/actions/runs/46330253707 passed. The merge before
-it, `028c8a4b25`, passed `ci` on its second attempt (https://github.com/ayeed-xec/ravynos/actions/runs/46318026012) once
-its LLVM entry was saved (GAP-64). W0 is open on three items: the area re-score;
-WP0.10, which waits for the owner's run on a Mac; and the weekly stage-1 verify, which
-waits for the owner's branch decision (GAP-64). The criteria table at the end says what
-each needs.
+`darwin-clean`'s own CI at its latest merge, `ad335f6fc7` (the hygiene lane, which
+closed GAP-57 and GAP-58 under ADR-37):
+https://github.com/ayeed-xec/ravynos/actions/runs/46330253714
+passed all three jobs (`rv negative tests: 14 passed, 0 failed`, `vendors gate OK: 2
+vendored trees match their pins; 5 _PROVENANCE files match VENDORS`, `all gates
+passed`, four smokes "hand-off validated"), and `stage1-buildtools`
+https://github.com/ayeed-xec/ravynos/actions/runs/46330253707
+passed. The merge before it, `028c8a4b25`, passed `ci` on its second attempt
+https://github.com/ayeed-xec/ravynos/actions/runs/46318026012
+once its LLVM entry was saved (GAP-64). W0 is open on these items: the area re-score;
+the positive S01 tests, `Tests/rv/positive-schema` (WP0.1) and the header-edit and
+upward-link tests (WP0.3, S01 done-when 4), pending `wp/rv-positive`; WP0.10, which
+waits for the owner's run on a Mac; and the weekly stage-1 verify, which waits for the
+owner's branch decision (GAP-64). The criteria table at the end says what each needs.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
-| `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending at `028c8a4b25` | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); still open in GAP-65: staging as producers finish, `rv image` beyond its unit tests, the riscv64-uefi link |
-| Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending at `028c8a4b25` | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); open: the weekly verify and `darwin-clean`'s own cache, which wait for the owner (GAP-64) |
-| `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending at `028c8a4b25` | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
-| `Tools/mig` | 6/10 at `aba318d45b`; re-score pending at `028c8a4b25` | independent reviewer agent | what that review found missing has landed (lane D, `e32a416fb1`): the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/`, and the deployment version read from `Tools/rv/deployment-version` |
-| `Tools/xnuhook` (parser step) | 7/10 at `aba318d45b`; re-score pending at `028c8a4b25` | independent reviewer agent | what that review found missing has landed (lane E, `7a4783866b`): rv runs the hook for both arches, and the pruned list is read from `VENDORS`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
-| CI and gates | 4/10 at `aba318d45b`; re-score pending at `028c8a4b25` | independent reviewer agent | since that review every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40), the host-tool deny list has `flex`, `lex`, `perl`, `sed` and `awk` (GAP-10), and the S01 negative list is complete (GAP-65); open: GAP-64 (owner) |
+| `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); still open: the positive schema, header-edit and upward-link tests (WP0.1, WP0.3, S01 done-when 4; pending `wp/rv-positive`), and in GAP-65, outside W0, staging as producers finish, `rv image` beyond its unit tests and the riscv64-uefi link |
+| Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); open: the weekly verify and `darwin-clean`'s own cache, which wait for the owner (GAP-64) |
+| `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
+| `Tools/mig` | 6/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane D, `e32a416fb1`): the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/`, and the deployment version read from `Tools/rv/deployment-version` |
+| `Tools/xnuhook` (parser step) | 7/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane E, `7a4783866b`): rv runs the hook for both arches, and the pruned list is read from `VENDORS`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
+| CI and gates | 4/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | since that review every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40), the host-tool deny list has `flex`, `lex`, `perl`, `sed` and `awk` (GAP-10), and the S01 negative list is complete (GAP-65); open: GAP-64 (owner) |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -62,7 +66,7 @@ each needs.
 An earlier W0 wave report claimed WP0.1–WP0.4 and WP0.9 as delivered before they met
 their "Done when". The W0 lanes above finished them; each work package's state is in
 the criteria table at the end of this file, and none counts as passed until the area
-re-score at `028c8a4b25`.
+re-score at the final W0 commit.
 
 Both arm64 and x86_64 are primary (ADR-19). No Darwin program has run (GAP-07), the
 kernel does not link (GAP-15), and nothing above the kernel exists yet. Tiers T0–T5 are
@@ -124,25 +128,25 @@ What exists, and whether it is a real implementation:
   `entryoff` (a file offset) is used as a virtual address; no bounds checks on segment
   offsets and sizes; `macho_phys` hard-codes the x86 kernel base, which is wrong for
   arm64 kernels.
-- BUG-03 Closed. The 64-to-32-bit hand-off now runs from a copy of `rv_handoff32` on an
-  `EfiLoaderCode` page the loader allocates below 4 GB (`AllocateMaxAddress`). In
-  compatibility mode it clears `CR4.PCIDE`, turns paging off, clears `EFER.LME`, then
-  `CR4.PAE` and `CR4.LA57`, loads the flat data selectors (S04 step 5) and jumps to the
-  entry with `eax` = `boot_args`. The x86_64 test kernel saves CR0, CR4 and EFER before
-  touching them and panics if paging, `EFER.LME`, `CR4.PAE` or `CR4.PCIDE` was left on.
-  Evidence: `Tests/boot/smoke-macho.sh` gives the guest 6 GB so that OVMF loads the
-  loader at its preferred base, checks the loader's report (`RVLOADER
-  image=0x0000000140000000 handoff32=0x000000007e1d8000`) and passes
+- BUG-03 Closed for W0; IDT window open (W1). The 64-to-32-bit hand-off now runs from a
+  copy of `rv_handoff32` on an `EfiLoaderCode` page the loader allocates below 4 GB
+  (`AllocateMaxAddress`). In compatibility mode it clears `CR4.PCIDE`, turns paging off,
+  clears `EFER.LME`, then `CR4.PAE` and `CR4.LA57`, loads the flat data selectors (S04
+  step 5) and jumps to the entry with `eax` = `boot_args`. The x86_64 test kernel saves
+  CR0, CR4 and EFER before touching them and panics if paging, `EFER.LME`, `CR4.PAE` or
+  `CR4.PCIDE` was left on. Evidence: `Tests/boot/smoke-macho.sh` gives the guest 6 GB so
+  that OVMF loads the loader at its preferred base, checks the loader's report
+  (`RVLOADER image=0x0000000140000000 handoff32=0x000000007e1d8000`) and passes
   (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes"). It
   fails with the previous `handoff.S` and `main.c` (stops after `RVLOADER ebs-ok`), with
   the LME/PAE/PCIDE clearing removed (panic `entry-efer-lme-set`) and with only the PAE
   clearing removed (panic `entry-cr4-pae-or-pcide-set`). Not exercised: OVMF enters the
   loader with `CR4.PCIDE` and `CR4.LA57` clear, so their clearing is run but never
-  changes anything in a smoke. Open, W1: the IDTR still points at the firmware's 64-bit
-  IDT from `cli` to the kernel's own IDT, so an NMI in that window would fault. Original
-  report: after the 64→32 switch it jumped to `eax`, which held the `boot_args` address,
-  not the kernel entry; data segments were not reloaded; `EFER.LME` and `CR4.PAE` stayed
-  set and the trampoline ran wherever the image was.
+  changes anything in a smoke. IDT window open (W1): the IDTR still points at the
+  firmware's 64-bit IDT from `cli` to the kernel's own IDT, so an NMI in that window
+  would fault. Original report: after the 64→32 switch it jumped to `eax`, which held
+  the `boot_args` address, not the kernel entry; data segments were not reloaded;
+  `EFER.LME` and `CR4.PAE` stayed set and the trampoline ran wherever the image was.
 - BUG-04 Closed. `rv_exit_boot_services()` (`Boot/loader/memmap.c`) reads the map
   straight into the below-4 GB buffer `boot_args` points at, sized with slack; before
   the first `ExitBootServices` a map that does not fit is regrown, after it the loop
@@ -344,7 +348,9 @@ has since changed, the entry says so and points at the evidence.
   with `E-LAYER` after the whole list, and `Tests/rv/negative/run.sh` asserts the
   printed edge and the exit code.
 - GAP-54 Closed (see "Gap closure after P4").
-- GAP-65 Mostly closed (https://github.com/ayeed-xec/ravynos/actions/runs/46278804779, gates job). Closed: `flags.rs` holds the S01 target
+- GAP-65 Mostly closed; its negative-test part, the S01 list, is closed (14 cases, see
+  below). Closed, with https://github.com/ayeed-xec/ravynos/actions/runs/46278804779
+  (gates job): `flags.rs` holds the S01 target
   table, `host` included, and every compile and link command, and the manifest's
   `[flags.<target>]` reach that target's edges;
   `sources` are read under `source_root` (a patched copy under
@@ -411,7 +417,8 @@ has since changed, the entry says so and points at the evidence.
   pinned image": `static-pie linked`). A musl cross build links build scripts for the
   host without the `cfg(all())` rustflags, so `.cargo/config.toml` names clang as the
   linker of the two gnu host triples; the gate image has no `cc`. The gates at
-  `028c8a4b25` print `rv: ELF 64-bit LSB pie executable, x86-64, … static-pie linked`
+  `ad335f6fc7` print `/src/Tools/rv/target/x86_64-unknown-linux-musl/release/rv: …
+  static-pie linked`
   (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714). Moved to W1 (see
   "Moved to W1"): `stage1-llvm.yml` runs the gnu build of rv in the stage0 target,
   where a musl cross build would link its build scripts with clang-18's default
@@ -601,26 +608,28 @@ has since changed, the entry says so and points at the evidence.
 **S03 SDK** — GAP-29: not started. (`VENDORS` exists at the root and pins xnu; see
 GAP-31.)
 
-**S04 bootloader** — W0 (WP0.9): BUG-01, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30 are
-closed and BUG-02 is closed for x86_64. The x86_64 Mach-O test kernel is linked like
-XNU's: high half at `0xffffff8000200000`, `LC_UNIXTHREAD` entry, no `__PAGEZERO` and no
-dyld commands, built by `Boot/build.sh` through `Boot/mkkernel` because `ld64.lld`
-implements neither `-image_base` nor `LC_UNIXTHREAD` (ADR-34); mkkernel's refusals are
-tested in `Tests/tools/run.sh`. The kernel checks its entry state, that it runs in the
-high half and that the memory map covers its pages. The loader sources pass the format
-gate (clang-format 18, `Boot/` included). CI builds the loader and runs the x86_64,
-Mach-O (6 GB guest, loader above 4 GB), arm64 and riscv64 smokes in the pinned gate
-image (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot
-smokes"); `Tests/boot/macho-parse.sh` and `Tests/boot/exit-boot.sh` run in the gate job.
-The tree at `ad335f6fc7` passes the four smokes built with the stage-1 clang
+**S04 bootloader** — W0 (WP0.9): BUG-01, BUG-04, BUG-13, BUG-24 and BUG-30 are closed,
+BUG-03 is closed for W0 (IDT window open, W1), and BUG-02 is closed for x86_64. The
+x86_64 Mach-O test kernel is linked like XNU's: high half at `0xffffff8000200000`,
+`LC_UNIXTHREAD` entry, no `__PAGEZERO` and no dyld commands, built by `Boot/build.sh`
+through `Boot/mkkernel` because `ld64.lld` implements neither `-image_base` nor
+`LC_UNIXTHREAD` (ADR-34); mkkernel's refusals are tested in `Tests/tools/run.sh`. The
+kernel checks its entry state, that it runs in the high half and that the memory map
+covers its pages. The loader sources pass the format gate (clang-format 18, `Boot/`
+included). CI builds the loader and runs the x86_64, Mach-O (6 GB guest, loader above 4
+GB), arm64 and riscv64 smokes in the pinned gate image
+(https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes");
+`Tests/boot/macho-parse.sh` and `Tests/boot/exit-boot.sh` run in the gate job. The tree
+at `ad335f6fc7` passes the four smokes built with the stage-1 clang
 (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the
 pinned image": `smoke-macho: high-half LC_UNIXTHREAD kernel booted (RVLOADER
 image=0x0000000140000000 …)`), so WP0.9's "Done when" holds; the lane merged at 10/10
-(`7cbbcd3c28`), and the area waits for its re-score. Open, W1 work (WP1.1, WP1.2) and listed under "Moved to W1": the device
-tree, `Revision` 1, the command line, `SetVirtualAddressMap` and loader data inside
-`ksize` (BUG-05, BUG-25), the arm64 `boot_args`, MMU-off hand-off and Mach-O base
-(BUG-02 for arm64, BUG-06), and the firmware IDT left loaded across the hand-off
-(BUG-03). The arm64 smoke uses `cortex-a57`, which cannot run the RVVIRT target.
+(`7cbbcd3c28`), and the area waits for its re-score. Open, W1 work (WP1.1, WP1.2) and
+listed under "Moved to W1": the device tree, `Revision` 1, the command line,
+`SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25), the arm64
+`boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06), and the
+firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
+`cortex-a57`, which cannot run the RVVIRT target.
 
 **S05 kernel build**
 - GAP-12 Closed: `Kernel/build/` was removed with WP0.0; the kernel build outside
@@ -670,7 +679,7 @@ tree, `Revision` 1, the command line, `SetVirtualAddressMap` and loader data ins
 - GAP-48 RavynXHCIPort and RavynAHCIPort bypass `IODMACommand`, wait with `IOSleep`
   loops, run one command at a time and have no power management. Both are rewritten to
   the S10 driver construction rules.
-- GAP-46 GPL-derived output is pruned, not shipped. `parser.c` and `lexxer.c`
+- GAP-46 Closed. GPL-derived output is pruned, not shipped. `parser.c` and `lexxer.c`
   were removed from `Tools/mig/upstream/migcom.tproj/`; `VENDORS` lists both
   under `prune`, so `rv vendors check` fails if either reappears. The build
   parses with byacc and uses the hand-written scanner at
@@ -692,17 +701,19 @@ tree, `Revision` 1, the command line, `SetVirtualAddressMap` and loader data ins
   which made `OSUnserialize.y` reentrant against its own `yylex()` and gave both
   parsers the same `yyparse`; it is gone. The `IOPCIFamily` pciutils patches
   and `iig_shims.h` named in older text are no longer in the tree.
-- GAP-52 Several kexts use `com.ravynos.*` bundle IDs where the macOS family's bundle ID
-  is required for matching.
+- GAP-52 Closed in the tree: the kexts that used `com.ravynos.*` bundle IDs where the
+  macOS family's bundle ID is required for matching were removed with WP0.0. The rule
+  stays for re-imports and rewrites: a kext uses its macOS family's bundle ID.
 
 **S11 foreign drivers**
 - GAP-23 Closed: superseded by ADR-14.
-- GAP-24 FreeBSDPort (2/10): 29 functions unimplemented, `sysctl` handlers report
-  success without acting (BUG-19, BUG-21); does not compile (BUG-11); builds against XNU private headers, so
-  no stable interface is possible; no IOService class, `Info.plist` or build wiring; its
-  own `mbuf` duplicates XNU's; its 95 files have no license header; no `LICENSE`.
-  The copy in the tree was removed with WP0.0; the rewrite under S11 starts from
-  history (`old:Kernel/Extensions/FreeBSDPort`), not from the tree.
+- GAP-24 FreeBSDPort was removed with WP0.0; the rewrite under S11 starts from history
+  (`old:Kernel/Extensions/FreeBSDPort`), not from the tree, and must not repeat what the
+  old copy did (2/10): 29 functions were unimplemented, `sysctl` handlers reported
+  success without acting (BUG-19, BUG-21); it did not compile (BUG-11); it built against
+  XNU private headers, so no stable interface was possible; it had no IOService class,
+  `Info.plist` or build wiring; its own `mbuf` duplicated XNU's; its 95 files had no
+  licence header and it had no `LICENSE`.
 
 **S12 code signing and policy** — GAP-51: `CoreEntitlements` is a forwarder with no
 implementation. GAP-25: nothing parses or applies signatures; no
@@ -819,65 +830,73 @@ no code at all.)
   `Tools/rv/deployment-version`, mig's three golden stubs, and
   `Tools/toolchain/llvm/_PROVENANCE`), each with its reason in ADR-37. An exemption
   waives the header only: a header the file has is judged by the licence policy, and
-  without one its first 40 lines must not be a prohibited licence text. The 65 files that
-  had none got one, the migcom and xnu patches with the licence of the file they patch.
-  `Tools/ci/check-spdx.sh` and `rv audit license` take `git ls-files` (and fail when it
-  fails), read the same exemption list and the same first 8192 bytes, refusing a NUL
-  there, and apply one rule (`license::judge_owned`). `Tests/gates/planted.sh` plants a
-  `.md`, a `.S` and a `.ld` without a header, a GPL SVG header, a stale exemption, an
-  exempt file with a GPL header and with GPL text (LGPL-2.0 and CC BY-SA 4.0 texts
-  included, every family named), a NUL in the window, a header past 8192 bytes and a
-  failing `git ls-files`. The gate at `028c8a4b25` accepts the first
-  five (`planted gate tests: 44 passed, 5 failed`); the gate at `4a58dcbdae` accepts the
-  next four and fails the last without naming git (`49 passed, 6 failed`). Evidence: `Tools/ci/gates.sh build/toolchain/76b9aace…
-  origin/darwin-clean..HEAD` in the gates image at `e19188c53a` exits 0 with `SPDX gate:
-  OK`, `planted gate tests: 60 passed, 0 failed` and `all gates passed`; CI cannot show
-  it on the branch, because a `wp/` branch cannot read the LLVM cache (GAP-64);
-  `darwin-clean`'s CI at the merge `ad335f6fc7` prints `SPDX gate: OK` and `planted gate
-  tests: 60 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job). Still to do: adopting
-  `CC-BY-4.0` for `Docs/CODE_OF_CONDUCT.md` is the owner's decision (its own ADR); and
-  `Tools/toolchain/llvm/_PROVENANCE` takes its header with the next LLVM input change
-  (W1), which `Tests/tools/run.sh` enforces by failing once the LLVM inputs move while
-  the exemption is listed. Originally: 173 files had no header (`RavynAHCIPort`,
-  `RavynXHCIPort`, `Kernel/build`, `Tools/mig/include/mach`, the old `Tools/` scripts,
-  every `manifest.toml`, the CI workflow); they left with WP0.0 or were fixed.
+  without one its first 40 lines must not be a prohibited licence text. The 65 files
+  that had none got one, the migcom and xnu patches with the licence of the file they
+  patch. `Tools/ci/check-spdx.sh` and `rv audit license` take `git ls-files` (and fail
+  when it fails), read the same exemption list and the same first 8192 bytes, refusing a
+  NUL there, and apply one rule (`license::judge_owned`). `Tests/gates/planted.sh`
+  plants a `.md`, a `.S` and a `.ld` without a header, a GPL SVG header, a stale
+  exemption, an exempt file with a GPL header and with GPL text (LGPL-2.0 and CC BY-SA
+  4.0 texts included, every family named), a NUL in the window, a header past 8192 bytes
+  and a failing `git ls-files`. The gate at `028c8a4b25` accepts the first five
+  (`planted gate tests: 44 passed, 5 failed`); the gate at `4a58dcbdae` accepts the next
+  four and fails the last without naming git (`49 passed, 6 failed`). Evidence:
+  `Tools/ci/gates.sh build/toolchain/76b9aace… origin/darwin-clean..HEAD` in the gates
+  image at `e19188c53a` exits 0 with `SPDX gate: OK`, `planted gate tests: 60 passed, 0
+  failed` and `all gates passed`; CI cannot show it on the branch, because a `wp/`
+  branch cannot read the LLVM cache (GAP-64); `darwin-clean`'s CI at the merge
+  `ad335f6fc7` prints `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job). Still to
+  do: adopting `CC-BY-4.0` for `Docs/CODE_OF_CONDUCT.md` is the owner's decision (its
+  own ADR); and `Tools/toolchain/llvm/_PROVENANCE` takes its header with the next LLVM
+  input change (W1), which `Tests/tools/run.sh` enforces by failing once the LLVM inputs
+  move while the exemption is listed. Originally: 173 files had no header
+  (`RavynAHCIPort`, `RavynXHCIPort`, `Kernel/build`, `Tools/mig/include/mach`, the old
+  `Tools/` scripts, every `manifest.toml`, the CI workflow); they left with WP0.0 or
+  were fixed.
 - GAP-58 Closed. Every `VENDORS` entry names its `_PROVENANCE` file with `provenance`:
-  `Kernel/_PROVENANCE` (xnu), `Tools/mig/_PROVENANCE`, `Tools/toolchain/llvm/_PROVENANCE`,
-  `Tools/toolchain/byacc/_PROVENANCE` and `Tools/toolchain/unifdef/_PROVENANCE`.
-  `rv vendors check` fails unless each file has exactly one upstream URL, tag, commit and
-  licence line, and one patch line where the entry has patches, each equal to the entry
-  (the pin read whole, as `llvm/fetch.sh` reads it), and it and
-  `check-vendored-licenses.sh` judge every entry's licence, fetched trees included
-  (byacc's `LicenseRef-public-domain` failed and is now `LicenseRef-PublicDomain`).
-  `rv vendors import` rewrites the record with the pin (ADR-37). Owner's statement: all
-  changes are published, so APSL-1.0 and APSL-2.0 are acceptable, and the GNU family
-  (GPL, LGPL, AGPL) is excluded from the codebase, fetched trees included. So migcom's
-  licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh` is APSL-1.0, kept as is), and byacc's
-  `config.guess` and `config.sub` (GPL-3.0-or-later) are under its `prune`:
-  `Tools/toolchain/buildtools/fetch.sh` removes them after the fetch and refuses a copy
-  that holds one again, and `rv vendors check` fails if either is in
-  `build/vendor/byacc` (it passed such a copy at `a489a2eb68`). A planted tag in
-  `Kernel/_PROVENANCE` passes `rv vendors check` at `028c8a4b25`; a noted tag plus a
-  second tag line passes it at `4a58dcbdae`; both fail now, and the rv unit test
-  `provenance_must_repeat_the_pin` plants each field. Evidence: the same gates run prints
-  `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match
-  VENDORS`, as does `darwin-clean`'s CI at `ad335f6fc7` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates
-  job). Originally: `Kernel/_PROVENANCE` described kexts that were not in the tree,
-  and `Kernel/build/mig` and `Tools/mig/tests/mach` were copied Apple trees with no
+  `Kernel/_PROVENANCE` (xnu), `Tools/mig/_PROVENANCE`,
+  `Tools/toolchain/llvm/_PROVENANCE`, `Tools/toolchain/byacc/_PROVENANCE` and
+  `Tools/toolchain/unifdef/_PROVENANCE`. `rv vendors check` fails unless each file has
+  exactly one upstream URL, tag, commit and licence line, and one patch line where the
+  entry has patches, each equal to the entry (the pin read whole, as `llvm/fetch.sh`
+  reads it), and it and `check-vendored-licenses.sh` judge every entry's licence,
+  fetched trees included (byacc's `LicenseRef-public-domain` failed and is now
+  `LicenseRef-PublicDomain`). `rv vendors import` rewrites the record with the pin
+  (ADR-37). Owner's statement: all changes are published, so APSL-1.0 and APSL-2.0 are
+  acceptable, and the GNU family (GPL, LGPL, AGPL) is excluded from the codebase,
+  fetched trees included. So migcom's licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh`
+  is APSL-1.0, kept as is), and byacc's `config.guess` and `config.sub`
+  (GPL-3.0-or-later) are under its `prune`: `Tools/toolchain/buildtools/fetch.sh`
+  removes them after the fetch and refuses a copy that holds one again, and `rv vendors
+  check` fails if either is in `build/vendor/byacc` (it passed such a copy at
+  `a489a2eb68`). A planted tag in `Kernel/_PROVENANCE` passes `rv vendors check` at
+  `028c8a4b25`; a noted tag plus a second tag line passes it at `4a58dcbdae`; both fail
+  now, and the rv unit test `provenance_must_repeat_the_pin` plants each field.
+  Evidence: the same gates run prints `vendors gate OK: 2 vendored trees match their
+  pins; 5 _PROVENANCE files match VENDORS`, as does `darwin-clean`'s CI at `ad335f6fc7`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job).
+  Originally: `Kernel/_PROVENANCE` described kexts that were not in the tree, and
+  `Kernel/build/mig` and `Tools/mig/tests/mach` were copied Apple trees with no
   provenance; all three went with WP0.0.
-- GAP-59 Commit hygiene: no merge carries a review score (section 2.7); most subjects
-  exceed 50 characters; scope prefixes mix `Docs:` and `docs:`. Stray files: `Tools/mig-mvtmp/.gitignore`,
-  `Apps/.tmp_bad_manifest`.
-- GAP-42 `Kernel/Extensions/IOUSBFamily/src/IOUSBController.cpp`, `IOUSBControllerV2.cpp`,
-  `IOUSBDevice.cpp`, `IOUSBInterface.cpp` and `include/IOKit/usb/IOUSBController.h` are
-  PureDarwin's reconstruction of Apple's closed classes and carry no license header.
-  They are not built; they are replaced by a native USB host stack designed in S10
-  (ADR-27).
+- GAP-59 Closed (see "Gap closure after P4", ADR-32). Original report: no merge carried
+  a review score (section 2.7); most subjects exceeded 50 characters; scope prefixes
+  mixed `Docs:` and `docs:`; stray files `Tools/mig-mvtmp/.gitignore` and
+  `Apps/.tmp_bad_manifest`, both gone.
+- GAP-42 Closed in the tree: `Kernel/Extensions/IOUSBFamily/src/IOUSBController.cpp`,
+  `IOUSBControllerV2.cpp`, `IOUSBDevice.cpp`, `IOUSBInterface.cpp` and
+  `include/IOKit/usb/IOUSBController.h`, PureDarwin's reconstruction of Apple's closed
+  classes with no licence header, were removed with WP0.0. The rule stays for
+  re-imports: they are not brought back; a native USB host stack designed in S10
+  replaces them (ADR-27).
 - GAP-41 XNU's system-call and libsyscall generators use host sed, awk and Perl
   (`bsd/kern/makesyscalls.sh`, `libsyscall/xcodescripts/*.pl`); no Rust replacements
   exist.
-- GAP-38 Seeds under APSL-1.1/1.2 (`IOACPIFamily`, `AppleAPIC`, `AppleI386PCI`, much of
-  `IOPCIFamily`, parts of `hfs`) and CDDL DTrace files in XNU need ADR-22 confirmed.
+- GAP-38 The seeds under APSL-1.1/1.2 (`IOACPIFamily`, `AppleAPIC`, `AppleI386PCI`,
+  much of `IOPCIFamily`, parts of `hfs`) were removed with WP0.0; a re-import under an
+  APSL version other than 1.0 or 2.0, the two the owner accepted (GAP-58), needs ADR-22
+  confirmed first. Still open: the CDDL DTrace files in `Kernel/xnu` need ADR-22
+  confirmed.
 - GAP-30 Closed. `Legacy/` — with its GPL/LGPL/AGPL material: autotools
   `config.guess`/`config.sub` and m4 files, GCC dump files under
   `Legacy/BSD/lib/ncurses/obj_s`, LGPL `dtrace_ctf`, NSS-derived tri-licensed files
@@ -888,7 +907,7 @@ no code at all.)
 - GAP-31 Closed for xnu: `VENDORS` records the upstream, tag, commit and tree for it
   and for migcom, and `rv vendors check` verifies both against git in CI. Every tree's
   `_PROVENANCE` file is now held to its `VENDORS` entry as well (GAP-58, closed).
-- GAP-32 Paths named in older documents that did not exist: `Docs/rfc/`,
+- GAP-32 Closed. Paths named in older documents that did not exist: `Docs/rfc/`,
   `.mlai/DECISIONS.md`, `Tools/license-audit.py`. The legacy `Docs/DESIGN.md` now
   points at `Docs/design/`, `Docs/design/DECISIONS.md`, `Tools/ci/check-spdx.sh` and
   `rv audit licenses`, and `Tests/tools/run.sh` fails if any of the three returns.
@@ -1092,7 +1111,8 @@ each is W1 work and stays open in its own entry until then.
   `-nostdlibinc`, which drops clang's own headers that `EXTERNAL_HEADERS/stdarg.h`
   reaches with `#include_next`, and it puts `-Isysroot/usr/include` before a plan's
   flags, so the user sysroot is searched before the kernel's headers
-  (`Tools/rv/src/flags.rs`, `Tools/xnuhook/README.md`).
+  (`-nostdinc` in `Tools/rv/src/flags.rs`, the include order in the compile rule at
+  `Tools/rv/src/ninja.rs:53`; `Tools/xnuhook/README.md`).
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the exported header
@@ -1104,9 +1124,12 @@ each is W1 work and stays open in its own entry until then.
   when they arrive.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
   `stage1-llvm.yml`, which runs the gnu build in the stage0 target.
-- Every workflow uses `actions/checkout@v4` and `actions/cache/restore@v4`, which target
-  Node.js 20; the runner warns "Node.js 20 is deprecated" and forces them onto Node.js
-  24 (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, both jobs). Bump them to their Node.js 24 releases.
+- Every workflow uses `actions/checkout@v4` and `actions/cache/restore@v4`, and
+  `stage1-llvm.yml:69` and `stage1-buildtools.yml:88` use `actions/cache@v4`; all
+  three target Node.js 20. The runner warns "Node.js 20 is deprecated" and forces them
+  onto Node.js 24 (the gates and smokes jobs of
+  https://github.com/ayeed-xec/ravynos/actions/runs/46330253714).
+  Bump them to their Node.js 24 releases.
 
 ### Exit criteria
 
@@ -1115,20 +1138,23 @@ each is W1 work and stays open in its own entry until then.
 | W0: the tree holds only the section 3.2 layout (WP0.0) | closed (GAP-60): `git ls-tree -d --name-only ad335f6fc7` lists `.cargo .github Boot Docs Foundation Kernel Tests Tools`, and `git ls-files Legacy Kernel/build Kernel/port Kernel/kext_tools Kernel/IOKitUser Apps \| wc -l` prints `0` |
 | W0: `rv` builds the tree with no duplicate names | closed (BUG-27; the `duplicate-name` case fails with `E-DUP-NAME`; `rv negative tests: 14 passed, 0 failed`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
 | W0: `rv` produces Mach-O for x86_64 and arm64 with the ADR-03 triples (WP0.2) | closed (GAP-01; `rv build` asserts the S02 Mach-O contract after every link, `Tools/rv/src/macho.rs`; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `mach-o ok: hello/hello (MH_EXECUTE, X86_64)` and `(MH_EXECUTE, ARM64)`) |
+| W0: manifest schema; `Tests/rv/` schema tests pass (WP0.1) | open: the negative schema cases pass (`duplicate-name` `E-DUP-NAME`, `name-traversal` `E-SCHEMA`, `unknown-key` `E-UNKNOWN-KEY`, `missing-license` `E-SCHEMA`, within `rv negative tests: 14 passed, 0 failed`) and rv's unit tests pass (`test result: ok. 138 passed; 0 failed`), both in https://github.com/ayeed-xec/ravynos/actions/runs/46330253714; missing: the positive fixture `Tests/rv/positive-schema` has no `kind`, so `rv test` skips it (`test: 5 passed, 0 failed, 1 skipped`) and no gate runs it; pending `wp/rv-positive` |
 | W0: `libhello.dylib` is `MH_DYLIB` on both arches (S01 done-when 3) | closed (asserted inside `rv build`; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `mach-o ok: libhello/libhello.dylib (MH_DYLIB, X86_64)` and `(MH_DYLIB, ARM64)`) |
-| W0: stage-1 toolchain builds and `--verify` reproduces it; CI uses the cached stage 1 (WP0.4) | closed for the build, the reproduction and CI: LLVM with libclang and `llvm-readtapi` rebuilt and printed `stage1 verify OK: 76b9aace…` (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354), the build tools print `buildtools OK: 5c71ce44…`, and the gates and smokes build with `InstalledDir: /src/build/toolchain/76b9aace…/bin` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); open: the weekly verify, which GitHub schedules only on the default branch (GAP-64, owner) |
-| W0: every merged component scores at least 8/10 in review | open: every W0 lane merged at 9 or 10/10 (summary), but the area scores at the top of this file predate the lanes; the independent area re-score at `028c8a4b25` is pending |
-| W0: negative tests fail as designed in CI | closed (GAP-65): `Tests/rv/negative/run.sh` runs every S01 case, `duplicate-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`, `elf-output` and `hook-nondeterministic`, and prints `rv negative tests: 14 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
+| W0: compile rules and outputs; a header edit rebuilds only its dependents and a two-dylib test links (WP0.3) | open: no end-to-end header-edit or two-dylib test exists at `ad335f6fc7`; pending `wp/rv-positive` |
+| W0: the header-edit and upward-link tests pass (S01 done-when 4) | open: neither test exists at `ad335f6fc7`; pending `wp/rv-positive` |
+| W0: stage-1 toolchain builds and `--verify` reproduces it; CI uses the cached stage 1 (WP0.4) | closed for the build, the reproduction and CI: LLVM with libclang and `llvm-readtapi` rebuilt and printed `stage1 verify OK: 76b9aace…` (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354); the build tools rebuilt and printed `buildtools verify: rebuild matches the recorded hashes` and `buildtools OK: 5c71ce44…` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253707/job/141561626643); the gates job prints `InstalledDir: /src/build/toolchain/76b9aace…/bin` and the smokes job puts the same stage-1 `bin` first on PATH through `Tools/ci/stage1-llvm-bin.sh` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); open: the weekly verify, which GitHub schedules only on the default branch (GAP-64, owner) |
+| W0: every merged component scores at least 8/10 in review | open: every W0 lane merged at 9 or 10/10 (summary), but the area scores at the top of this file predate the lanes; the independent area re-score at the final W0 commit is pending |
+| W0: negative tests fail as designed in CI | closed (the negative-test part of GAP-65; its other items are outside W0): `Tests/rv/negative/run.sh` runs every S01 case, `duplicate-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`, `elf-output` and `hook-nondeterministic`, and prints `rv negative tests: 14 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
 | W0: audit and host-tool gate cover the tree (WP0.5) | closed (GAP-09, GAP-10, GAP-56): https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `host tool gate OK: 48 files scanned, no GPL program is invoked by the build`, `crate licence gate OK: 52 crates`, `vendored licence gate OK: 2 trees, 5 files`, `planted gate tests: 60 passed, 0 failed` and runs `rv audit license` under `set -euo pipefail` |
 | W0: no GPL material in the repository (WP0.6) | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS`) |
 | W0: `VENDORS` at the root (WP0.7) | closed (GAP-14, GAP-31; `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
 | W0: correct `_PROVENANCE` everywhere | closed (GAP-31, GAP-58; ADR-37: every `VENDORS` entry names its `_PROVENANCE` file and `rv vendors check` holds it to the entry, `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0; the same lines in `darwin-clean`'s CI at `ad335f6fc7`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job) |
 | W0: SPDX on every file we own | closed (GAP-45, GAP-57; ADR-37: every tracked file outside `VENDORS` trees, the ten exempt files waiving only the header; owner decision open on CC-BY-4.0 for the Code of Conduct; `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0; the same lines in `darwin-clean`'s CI at `ad335f6fc7`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job) |
 | W0: every section 5.6 gate runs in CI (WP0.8) | closed (GAP-33, GAP-40): inside the pinned image https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 runs `cargo test` and clippy, `rv build` for both arches with the Mach-O assertion, the licence audit and host-tool gate, the format gate, the negative tests, the mig golden comparison (`mig golden test OK`), `rv test byacc-grammars`, the vendored-tree check and the four boot smokes; no tier is reached yet, so the tier harness has nothing to run |
-| W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01 to BUG-04 and BUG-13 closed for x86_64; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
+| W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01, BUG-04 and BUG-13 closed, BUG-02 closed for x86_64, BUG-03 closed for W0 with its IDT window open for W1; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | open: the runner, `REQUESTS.md` and seven probes with specs are merged (`e5736d8461`); waiting for the owner's run on a Mac (`Tests/probes/REQUESTS.md`, "Running the queue on a Mac") |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
-| W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 IDT window, BUG-05, BUG-06, BUG-25, GAP-39) |
+| W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
