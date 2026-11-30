@@ -7,8 +7,8 @@
 * Files vendored: migcom.tproj/* (complete tproj, unmodified) and APPLE_LICENSE
 * Not vendored: mig.xcodeproj, xcodescripts (Xcode-only build glue; replaced
   by Tools/mig/build.sh)
-* License: APSL-2.0 (APPLE_LICENSE; migcom.tproj/mig.sh carries the
-  APSL-1.0 header)
+* License: APSL-2.0 AND APSL-1.0 (APPLE_LICENSE is APSL-2.0;
+  migcom.tproj/mig.sh carries the APSL-1.0 header)
 * Local patches: Tools/mig/patches (applied in series order by
   Tools/mig/build.sh)
 

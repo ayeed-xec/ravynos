@@ -472,14 +472,17 @@ test_fetch_pin() {
 	git init -q "$up"
 	git -C "$up" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 	first=$(git -C "$up" rev-parse HEAD)
-	git -C "$up" -c user.name=t -c user.email=t@t commit -q --allow-empty -m two
+	printf 'int main(void) { return 0; }\n' >"$up/main.c"
+	printf '# GNU General Public License\n' >"$up/config.guess"
+	git -C "$up" add main.c config.guess
+	git -C "$up" -c user.name=t -c user.email=t@t commit -q -m two
 	second=$(git -C "$up" rev-parse HEAD)
 	git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v v1 "$second"
 
 	mkdir -p "$t/Tools/toolchain" "$t/Tools/ci"
 	cp -a "$ROOT/Tools/toolchain/buildtools" "$t/Tools/toolchain/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
-	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nlicense  = "MIT"\nfetch    = true\n' \
+	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nlicense  = "MIT"\nprune    = ["config.guess"]\nfetch    = true\n' \
 		"$up" "$first" >"$t/VENDORS"
 	expect_fail "fetch refuses a tag that names another commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if grep -q "VENDORS pins $first" "$WORK/out"; then ok; else bad "fetch did not report the pin mismatch"; fi
@@ -487,6 +490,16 @@ test_fetch_pin() {
 	rewrite "$t/VENDORS" "$first" "$second"
 	expect_ok "fetch takes a tag that names the pinned commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if [ "$(git -C "$t/build/vendor/demo" rev-parse HEAD)" = "$second" ]; then ok; else bad "fetch checked out the wrong commit"; fi
+
+	# ADR-37: a pruned path is gone after the fetch, and a copy that holds
+	# it again is refused rather than built from.
+	if [ -f "$t/build/vendor/demo/main.c" ] && [ ! -e "$t/build/vendor/demo/config.guess" ]; then ok; else
+		bad "fetch kept a pruned path or dropped another"
+	fi
+	expect_ok "fetch takes its own pruned checkout" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
+	printf '# GNU General Public License\n' >"$t/build/vendor/demo/config.guess"
+	expect_fail "fetch refuses a checkout that holds a pruned path" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
+	if grep -q '?? config.guess' "$WORK/out"; then ok; else bad "fetch did not name the pruned path: $(cat "$WORK/out")"; fi
 }
 
 test_llvm_provenance_exemption() {

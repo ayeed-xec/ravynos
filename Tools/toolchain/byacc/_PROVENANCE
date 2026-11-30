@@ -9,9 +9,11 @@
   Tools/toolchain/buildtools/fetch.sh refuses a checkout at another commit or
   with local changes
 * License: LicenseRef-PublicDomain (LICENSE: "Berkeley Yacc is in the public
-  domain"; config.guess and config.sub are GPL-3.0-or-later WITH the Autoconf
-  exception and, with the rest of the configure machinery, are fetched but
-  never run or built)
+  domain")
+* Pruned: config.guess and config.sub, GPL-3.0-or-later with the Autoconf
+  exception, listed under `prune` in VENDORS; fetch.sh removes them after the
+  fetch and refuses a checkout that holds them, and rv vendors check fails if
+  either is in build/vendor/byacc. The build never used them.
 * Local patches: none (Tools/toolchain/buildtools/byacc/config.h is ours and
   stands in for the configure step)
 

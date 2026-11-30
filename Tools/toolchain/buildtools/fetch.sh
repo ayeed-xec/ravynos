@@ -3,8 +3,10 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # Fetch one `fetch = true` tree from VENDORS into build/vendor/<name> at its
-# pinned commit. The tree is never committed; a checkout that is at another
-# commit or has local edits is refetched or refused.
+# pinned commit, then drop the paths its `prune` list names: copyleft files the
+# build never uses, which the tree must not hold (ADR-17, ADR-37). The tree is
+# never committed; a checkout that is at another commit, has local edits or
+# holds a pruned path again is refetched or refused.
 #
 # usage: fetch.sh <name> [--refetch]
 
@@ -28,17 +30,36 @@ at_pin() {
     [ -d "$DEST/.git" ] && [ "$(git -C "$DEST" rev-parse HEAD)" = "$COMMIT" ]
 }
 
+# shellcheck source=Tools/ci/vendors.sh
+. "$ROOT/Tools/ci/vendors.sh"
+vendors_read "$ROOT/VENDORS"
+mapfile -t prune < <(printf '%s' "${vendor_prunes[${vendor_index[$NAME]}]}")
+
+# prune_tree: remove the pruned paths from the index and the work tree, then
+# require the checkout to differ from the pinned commit by exactly those
+# deletions. Untracked and ignored files count too: a header dropped into the
+# tree would change the build without changing the commit, and a pruned path
+# that came back shows up as untracked. A prune path upstream does not have
+# leaves no deletion and fails the same comparison.
+prune_tree() {
+    local p want
+    for p in "${prune[@]}"; do
+        git -C "$DEST" rm -q --ignore-unmatch -- "$p"
+    done
+    want=$(for p in "${prune[@]}"; do printf 'D  %s\n' "$p"; done | LC_ALL=C sort)
+    if [ "$(git -C "$DEST" status --porcelain --ignored)" != "$want" ]; then
+        echo "error: ${DEST#"$ROOT"/} differs from $COMMIT by more than its pruned paths; refusing to build from it (--refetch):" >&2
+        git -C "$DEST" status --porcelain --ignored >&2
+        exit 1
+    fi
+}
+
 if [ "${2:-}" = "--refetch" ]; then
     rm -rf "$DEST"
 fi
 
 if at_pin; then
-    # Untracked and ignored files count too: a header dropped into the tree
-    # would change the build without changing the commit.
-    if [ -n "$(git -C "$DEST" status --porcelain --ignored)" ]; then
-        echo "error: ${DEST#"$ROOT"/} has local changes; refusing to build from it (--refetch)" >&2
-        exit 1
-    fi
+    prune_tree
     echo "fetch $NAME: already at ${COMMIT:0:12}"
     exit 0
 fi
@@ -66,4 +87,5 @@ at_pin || {
     echo "error: fetched $NAME is not at $COMMIT" >&2
     exit 1
 }
+prune_tree
 echo "fetch $NAME: $TAG at ${COMMIT:0:12}"

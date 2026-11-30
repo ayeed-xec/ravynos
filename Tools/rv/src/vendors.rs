@@ -60,10 +60,12 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
             ));
         }
         failures.extend(provenance_failures(tree_root, v));
+        // A fetched tree's pruned paths must stay out of its download in
+        // build/vendor as much as a committed tree's out of git (ADR-37).
+        failures.extend(prune_failures(tree_root, v));
         if v.fetch {
             continue;
         }
-        failures.extend(prune_failures(tree_root, v));
         if !looks_like_sha(&v.tree) {
             failures.push(format!("{}: tree '{}' is not a 40-hex id", v.name, v.tree));
             continue;
@@ -398,7 +400,7 @@ fn prune_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
             ));
         } else if tree_root.join(&v.path).join(rel).exists() {
             failures.push(format!(
-                "{}: prune path '{rel}' reappeared; generated GPL-derived output must be deleted (ADR-17)",
+                "{}: prune path '{rel}' reappeared; a pruned path must stay out of the tree (ADR-17)",
                 v.name
             ));
         }
@@ -577,6 +579,38 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         assert!(failures[0].contains("reappeared"), "{failures:?}");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A fetched tree is held to its prune list too: byacc's GPL autoconf
+    /// scripts must not be in build/vendor/byacc.
+    #[test]
+    fn a_fetched_tree_must_not_hold_a_pruned_path() {
+        let (work, _) = pinned("fetched-prune", None);
+        let fetched = "\n[[vendor]]\nname = \"tool\"\npath = \"build/vendor/tool\"\n\
+                       upstream = \"https://example.invalid/tool\"\ntag = \"t1\"\n\
+                       commit = \"ac9718fb1af618d5ce8678d0dc6e8a58f252216f\"\nlicense = \"MIT\"\n\
+                       provenance = \"T/_PROVENANCE\"\nprune = [\"config.guess\"]\nfetch = true\n";
+        let mut vendors = std::fs::read_to_string(work.join("VENDORS")).unwrap();
+        vendors.push_str(fetched);
+        std::fs::write(work.join("VENDORS"), vendors).unwrap();
+        std::fs::create_dir_all(work.join("T")).unwrap();
+        std::fs::write(
+            work.join("T/_PROVENANCE"),
+            "* Upstream URL: https://example.invalid/tool\n* Tag: t1\n\
+             * Commit: ac9718fb1af618d5ce8678d0dc6e8a58f252216f\n* License: MIT\n",
+        )
+        .unwrap();
+        check(&work).expect("no download yet");
+        std::fs::create_dir_all(work.join("build/vendor/tool")).unwrap();
+        std::fs::write(work.join("build/vendor/tool/main.c"), "int x;\n").unwrap();
+        check(&work).expect("a download without the pruned path");
+        std::fs::write(work.join("build/vendor/tool/config.guess"), "# GPL\n").unwrap();
+        let err = check(&work).unwrap_err();
+        assert!(
+            err.contains("tool: prune path 'config.guess' reappeared"),
+            "{err}"
+        );
+        let _ = std::fs::remove_dir_all(work.parent().unwrap());
     }
 
     #[test]

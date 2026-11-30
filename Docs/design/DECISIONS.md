@@ -461,16 +461,19 @@ lines, in a comment its reader ignores: `<!-- -->` in Markdown and SVG (before t
 element), `#` in shell, TOML, YAML, `.gitignore`, `.clang-format`, series and
 `_PROVENANCE` files, `//` or `/* */` in C, assembly, Objective-C and linker scripts. A
 patch takes the licence of the file it patches (rvpatch reads from the first `---` line
-and the series readers skip `#` lines): the migcom patches to `type.h`, `strdefs.h`, `server.c` and
-`user.c` are `APSL-2.0`, those to `mig.sh` `APSL-1.0`, its own header; a patch that adds
-a file to a vendored tree takes the tree's `VENDORS` licence. The expression is judged
-by the licence policy (ADR-33) like any other header.
+and the series readers skip `#` lines): the migcom patches to `type.h`, `strdefs.h`,
+`server.c` and `user.c` are `APSL-2.0`, those to `mig.sh` `APSL-1.0`, its own header; a
+patch that adds a file to a vendored tree takes the licence of the files beside it, for
+xnu `APSL-2.0`. The expression is judged by the licence policy (ADR-33) like any other
+header.
 
 These may go without a header, and `Tools/ci/spdx-exempt.txt` lists them, one file per
 line, with the reason. An exemption waives the header only: a header the file has is
 judged by the policy, and without one its first 40 lines must not hold a prohibited
-licence text (the `text` entries of `Tools/ci/licence-policy.txt`), so an exempt file
-cannot carry GPL code past the gates.
+licence text (the `text` entries of `Tools/ci/licence-policy.txt`; every family a text
+names is reported). The scan reads those 40 lines and no more, so it catches a licence
+text, not copyleft code further down: the exemptions stay a short list of named files,
+each reviewed for what it holds.
 
 - the licence texts (`LICENSE`, `Foundation/libhello/LICENSE`): the file is the licence
   and its first line names it;
@@ -504,11 +507,20 @@ unless it has exactly one `Upstream URL`, `Tag`, `Commit` and `License` line, an
 `Local patches` line when the entry has `patches`, each equal to the entry. The upstream
 URL, tag and commit are the whole rest of the line, as `llvm/fetch.sh` reads them; the
 licence and the patch directory may be followed by ` (` and a note, which is how the
-LLVM record's licence line reads. `VENDORS` stays the one source of
-the pin: `rv vendors check` and `check-vendored-licenses.sh` both judge each entry's
-licence by the policy, a fetched tree's too, and `rv vendors import` rewrites the record's tag and commit with the pin. The records for xnu, byacc
+LLVM record's licence line reads. `VENDORS` stays the one source of the pin: `rv
+vendors check` and `check-vendored-licenses.sh` both judge each entry's licence by the
+policy, a fetched tree's too, and `rv vendors import` rewrites the record's tag and
+commit with the pin. The records for xnu, byacc
 and unifdef are `Kernel/_PROVENANCE` (beside the pristine tree) and
 `Tools/toolchain/{byacc,unifdef}/_PROVENANCE` (beside their manifests, as LLVM's is).
+
+No copyleft file is in the codebase, fetched trees included (the owner's decision). A
+fetched tree's `prune` list is applied by `Tools/toolchain/buildtools/fetch.sh` right
+after the fetch, which then requires the checkout to differ from the pinned commit by
+exactly those deletions, and `rv vendors check` fails if a pruned path is in
+`build/vendor/<name>`. byacc's `config.guess` and `config.sub` (GPL-3.0-or-later with
+the Autoconf exception, never used by the build) are pruned this way. migcom's licence
+is `APSL-2.0 AND APSL-1.0`: its `mig.sh` carries the APSL-1.0 header.
 
 Alternatives. (1) Keep an extension allow-list and add the missing kinds: the next new
 kind is unread again, which is how GAP-57 reopened. (2) Put the window, the exemptions
