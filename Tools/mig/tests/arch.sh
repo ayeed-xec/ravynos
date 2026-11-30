@@ -14,7 +14,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 MIG=${1:-$ROOT/Tools/mig/bin/mig}
-DEFS=$ROOT/Tools/mig/tests/trivial.defs
+DEFS=$ROOT/Tests/fixtures/mig/trivial.defs
 DEPLOYMENT=""
 read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
 [ -n "$DEPLOYMENT" ] || {

@@ -10,7 +10,7 @@
 #
 #   --out <dir>     where work/, bin/mig and libexec/migcom go (default: Tools/mig)
 #   --cflag <flag>  one extra flag for the migcom compile; repeatable
-#   --smoke         run mig over tests/trivial.defs after the build
+#   --smoke         run mig over Tests/fixtures/mig/trivial.defs after the build
 #
 # BYACC and RVPATCH name the tools when they are not on PATH.
 
@@ -139,7 +139,7 @@ if [ "$SMOKE" -eq 1 ]; then
         -header "$WORK/smoke/trivial.h" \
         -user "$WORK/smoke/trivialUser.c" \
         -server "$WORK/smoke/trivialServer.c" \
-        "$SCRIPT_DIR/tests/trivial.defs" 2>"$WORK/smoke/stderr" ||
+        "$ROOT/Tests/fixtures/mig/trivial.defs" 2>"$WORK/smoke/stderr" ||
         grep -qE '(^|: )(fatal )?error:' "$WORK/smoke/stderr"; then
         cat "$WORK/smoke/stderr" >&2
         echo "error: mig smoke: the preprocessor or migcom reported an error" >&2
