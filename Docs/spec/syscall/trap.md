@@ -9,7 +9,10 @@ reports success and failure. The freestanding T0 program makes every call this w
 The kernel side is XNU's BSD layer (S05); the stubs are `Kernel/xnu/libsyscall` (S13).
 
 Claims marked `pending-probe` come from the sources below and wait for the probe run
-named next to them ([REQUESTS.md](../../../Tests/probes/REQUESTS.md), request R1).
+named next to them ([REQUESTS.md](../../../Tests/probes/REQUESTS.md), request R1). O1
+settles the arm64 claims. The x86_64 claims stay `pending-probe` until a run with
+`translated=0` on an Intel Mac; O2, the same probe under Rosetta, is cited where it
+shows something but settles none of them.
 
 ## Sources
 
@@ -24,37 +27,55 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 | S4 | `libsyscall/custom/SYS.h:130-132` (x86_64 stub: fourth argument in `r10`) |
 | S5 | `bsd/kern/subr_xxx.c:181-186`, `bsd/sys/signalvar.h:179-185` (`nosys`) |
 | S6 | `bsd/kern/syscalls.master` (numbers: `write` 4, line 49; `pipe` 42, line 96; `pread` 153, line 237) |
-| O | none yet: probe [`syscall/trap`](../../../Tests/probes/syscall/trap/main.c) |
+| O1 | probe [`Tests/probes/syscall/trap`](../../../Tests/probes/syscall/trap/main.c), macOS 26.3 (25D125), Mac15,6, arm64, output [`Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt`](../../../Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt), section `syscall/trap arch=arm64 translated=0` |
+| O2 | probe [`Tests/probes/syscall/trap`](../../../Tests/probes/syscall/trap/main.c), macOS 26.3 (25D125), Mac15,6, x86_64 under Rosetta, output [`Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt`](../../../Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt), section `syscall/trap arch=x86_64 translated=1` |
 
 ## Behavior
 
 1. On x86_64 a BSD call is the `syscall` instruction with `rax` holding
    `0x2000000 | n`: the call class sits in bits 24-31 and class 2 is BSD. (S1, S2;
-   pending-probe `syscall/trap:write-ok`)
+   pending-probe `syscall/trap:write-ok`; under Rosetta O2 shows `write-ok carry=0
+   value=2 second=0`)
 2. On x86_64 the arguments are in `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`; the stub
    moves the fourth argument from `rcx` to `r10` because `syscall` overwrites `rcx`.
    (S4; pending-probe `syscall/trap:pread-4-args`, `pread-4-args-bytes` for the first
-   four)
+   four; under Rosetta O2 shows `pread-4-args carry=0 value=2 second=0` and
+   `pread-4-args-bytes match=1`)
 3. On arm64 a BSD call is `svc #0x80` with `n` in `x16` and the arguments in `x0`
-   upward. (S3; pending-probe `syscall/trap:write-ok`, `syscall/trap:pread-4-args`,
-   `pread-4-args-bytes`)
+   upward. (S3; O1: `write-ok carry=0 value=2 second=0`, `pread-4-args carry=0 value=2
+   second=0`, `pread-4-args-bytes match=1`)
 4. On success the carry flag is clear and the result is in `rax` (`x0`); a second
    result, where a call has one, is in `rdx` (`x1`): `pipe` returns its read end in
-   the first and its write end in the second. (S2, S3, S6; pending-probe
+   the first and its write end in the second. (S2, S3, S6; arm64: O1, `write-ok
+   carry=0 value=2 second=0`, `write-ok-bytes match=1`, `pipe-two-results carry=0
+   value=5 second=6`, `pipe-two-results-connected wrote=1 read=1 match=1`; x86_64:
+   pending-probe
    [`syscall/trap:write-ok`](../../../Tests/probes/syscall/trap/main.c),
-   `write-ok-bytes`, `pipe-two-results`, `pipe-two-results-connected`)
+   `write-ok-bytes`, `pipe-two-results`, `pipe-two-results-connected`, where O2 shows
+   the same four lines under Rosetta)
 5. On failure the carry flag is set and `rax` (`x0`) holds the errno value as a
    positive number, not negated; on arm64 `x1` is set to 0, where it held the second
    argument before the call. For `write` on fd -1 the value is `EBADF` (9); for a
-   buffer at an unmapped address it is `EFAULT` (14). (S2, S3, S6; pending-probe
-   `syscall/trap:write-ebadf`, `syscall/trap:write-efault`, the `second=` field on
-   arm64)
+   buffer at an unmapped address it is `EFAULT` (14). (S2, S3, S6; arm64: O1,
+   `write-ebadf carry=1 value=9 second=0`, `write-efault carry=1 value=14 second=0`;
+   x86_64: pending-probe `syscall/trap:write-ebadf`, `syscall/trap:write-efault`,
+   where O2 shows the same two lines under Rosetta)
 6. A number past the end of the call table runs `nosys`, which posts `SIGSYS` to the
    calling thread and fails with `ENOSYS` (78). Release kernels always post the signal;
    only DEVELOPMENT and DEBUG kernels can turn it off with the `-no_sigsys` boot-arg.
-   (S5; pending-probe `syscall/trap:absent`, `syscall/trap:absent-sigsys`)
+   (S5; arm64: O1, `absent carry=1 value=78 second=0` and `absent-sigsys count=1`, on
+   the release kernel `RELEASE_ARM64_T6030` that O1's `uname` names; x86_64:
+   pending-probe `syscall/trap:absent`, `syscall/trap:absent-sigsys`)
+
+   Under Rosetta the failure differs from S2 and S5: O2 shows `absent carry=1
+   value=33558432 second=0`, that is `rax` still holding `0x2000fa0`, the number the
+   probe passed (`0x2000000 | 4000`), not `ENOSYS`; `absent-sigsys count=1` shows the
+   signal was posted. That is Rosetta's handling of an unknown number; what the
+   x86_64 kernel returns needs a run with `translated=0`, so the claim stands from S2
+   and S5 and stays `pending-probe` for x86_64.
 7. A process may make these traps from its own code, not only from
-   `libsystem_kernel`. (pending-probe `syscall/trap:write-ok`)
+   `libsystem_kernel`. (arm64: O1, `write-ok carry=0 value=2 second=0`; x86_64:
+   pending-probe `syscall/trap:write-ok`)
 
 ## State and formats
 
@@ -63,17 +84,21 @@ None beyond the registers above.
 ## Tests
 
 `Tests/probes/syscall/trap` runs on ravynOS as a test once the early-tier harness can
-run a dynamic program (S13 stage a). It will assert the lines the macOS run shows. If
-the run confirms the claims above, those are `write-ok carry=0 value=2`, `pread-4-args
-carry=0 value=2` with `match=1`, `pipe-two-results carry=0` with `match=1`,
-`write-ebadf carry=1 value=9` and `write-efault carry=1 value=14` (each with `second=0`
-on arm64), and `absent carry=1 value=78` with one `SIGSYS`. T0 exercises claims 1, 3
-and 5 and the first half of claim 4 on every boot.
+run a dynamic program (S13 stage a). It asserts the lines the macOS run shows. On arm64
+those are O1's: `write-ok carry=0 value=2 second=0`, `write-ok-bytes match=1`,
+`pipe-two-results carry=0 value=5 second=6` with `match=1`, `write-ebadf carry=1
+value=9 second=0`, `write-efault carry=1 value=14 second=0`, `pread-4-args carry=0
+value=2 second=0` with `match=1`, and `absent carry=1 value=78 second=0` with
+`absent-sigsys count=1`. The descriptor numbers in `pipe-two-results` are the lowest
+free ones in that run, not part of the convention. On x86_64 the test waits for a run
+with `translated=0`: O2's `absent` line is Rosetta's and is not the expectation. T0
+exercises claims 1, 3 and 5 and the first half of claim 4 on every boot.
 
 ## Open points
 
 - x86_64 claims need a run with `translated=0` (an Intel Mac); a run under Rosetta
-  shows what Rosetta emulates, which is recorded but does not settle them.
+  shows what Rosetta emulates, which is recorded (O2) but does not settle them. O2
+  agrees with claims 1, 2, 4 and 5 and differs on the `absent` result (claim 6).
 - Mach traps (negative numbers on arm64, class 1 on x86_64) are not covered; T0 makes
   none.
 - Two arm64 details in S3 are not probed because neither T0 nor `libsystem_kernel`'s
