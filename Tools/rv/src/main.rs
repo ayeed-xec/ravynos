@@ -507,7 +507,7 @@ fn build(
     }
     if let Some(m) = links_upward(manifests, &order, table) {
         return Err(format!(
-            "error: E-NOT-BUILT S02: {} links {} upward; ld64.lld ignores -upward_library and Apple ld64 (stage 1, W1) is not built yet",
+            "error: E-NOT-BUILT S02: {} links {} upward; ld64.lld drops an -upward_library (GAP-66)",
             m.name,
             m.deps.upward.join(", ")
         ));
@@ -611,10 +611,10 @@ fn needs_unbuilt_ld64<'a>(
 }
 
 /// The first selected component that links a `deps.upward` library on a
-/// Mach-O target. ld64.lld accepts `-upward_library` and ignores it ("not yet
-/// implemented"), so the dylib it writes would lack the LC_LOAD_UPWARD_DYLIB
-/// the manifest asks for and link as if the dependency did not exist. ADR-04
-/// leaves what ld64.lld cannot produce correctly to Apple ld64.
+/// Mach-O target. ld64.lld warns that `-upward_library` is "not yet
+/// implemented" and drops the library, so the dylib it writes either fails on
+/// the symbols it uses or lacks the LC_LOAD_UPWARD_DYLIB the manifest asks
+/// for (GAP-66).
 fn links_upward<'a>(
     manifests: &'a BTreeMap<String, manifest::Manifest>,
     order: &[String],

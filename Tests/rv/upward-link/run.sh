@@ -4,9 +4,9 @@
 #
 # libup depends on liblo, and liblo links libup upward. A build that succeeds
 # must leave liblo with an LC_LOAD_UPWARD_DYLIB for libup's install name.
-# ld64.lld accepts -upward_library but ignores it, so until rv links upward
-# with Apple ld64 (stage 1, W1) the build must stop at E-NOT-BUILT S02 rather
-# than write a liblo without that load command.
+# ld64.lld drops -upward_library (GAP-66), so until rv links upward with
+# Apple ld64 the build must stop at E-NOT-BUILT S02 rather than write a liblo
+# without that load command.
 #
 # rv test sets RV to the rv that runs this script.
 
@@ -41,7 +41,7 @@ for arch in x86_64 arm64; do
         outcomes+=("$arch linked upward")
         ;;
     3)
-        if ! grep -q '^error: E-NOT-BUILT S02: liblo links libup upward' <<<"$out"; then
+        if ! grep -q '^error: E-NOT-BUILT S02: liblo links libup upward.*(GAP-66)$' <<<"$out"; then
             echo "upward-link: $arch-ravynos stopped at E-NOT-BUILT for another reason" >&2
             exit 1
         fi
