@@ -92,6 +92,15 @@ pub fn emit(
             links.push((m.name.clone(), artifact.path.clone()));
         }
         artifact.flags = link_flags(m, manifests);
+        // An upward library linked by path is a file this link reads; one
+        // linked by name comes from a `.tbd` in the sysroot.
+        artifact.implicit.extend(
+            m.deps
+                .upward
+                .iter()
+                .map(|d| link_input(&manifests[d]))
+                .filter(|input| !input.starts_with("-l")),
+        );
         artifact.ldflags = m
             .flags
             .get(target.name)
@@ -1013,6 +1022,12 @@ mod tests {
         assert!(
             ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
             "{ninja}"
+        );
+        // The flag names a file; ninja has to build it before this link.
+        let said = query(&ninja, "libsystem_c/libsystem_c.dylib");
+        assert!(
+            said.contains("    | libsystem_pthread/libsystem_pthread.dylib\n"),
+            "{said}"
         );
     }
 
