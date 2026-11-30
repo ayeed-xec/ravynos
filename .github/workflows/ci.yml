@@ -41,6 +41,7 @@ jobs:
       # stage1-llvm.yml builds and verifies the entry; the gates only use it.
       # Looking it up here turns a missing entry into one clear failure.
       - name: The LLVM component is cached
+        id: lookup
         uses: actions/cache/restore@v6
         with:
           path: build/toolchain/${{ steps.key.outputs.key }}
@@ -49,7 +50,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Say where a missing entry comes from
-        if: failure()
+        if: failure() && steps.lookup.outcome == 'failure'
         run: |
           echo "error: no stage-1 LLVM entry for key ${{ steps.key.outputs.key }} on this branch." >&2
           echo "       stage1-llvm.yml builds it when an LLVM input changes; run it by hand (workflow_dispatch)" >&2

@@ -25,6 +25,11 @@ ARG RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# One image build fetches a few hundred files from snapshot.ubuntu.com, which
+# answers 5xx for stretches; a single failed fetch used to fail the build.
+RUN printf 'Acquire::Retries "10";\nAcquire::Retries::Delay::Maximum "30";\n' \
+        >/etc/apt/apt.conf.d/80-retries
+
 # The base image has no CA certificates and apt reaches snapshot.ubuntu.com
 # over https, so ca-certificates (with openssl) comes from the live archive
 # first, over http, checked against the archive's signed Release file. Then the
