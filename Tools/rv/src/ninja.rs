@@ -255,6 +255,7 @@ struct Artifact {
     /// The manifest's `[flags.<target>] ldflags`, shell-quoted.
     ldflags: String,
     extras: String,
+    /// Inputs the link waits for without passing them to the linker.
     implicit: Vec<String>,
 }
 
@@ -275,8 +276,13 @@ impl Artifact {
         let mut line = if self.rule == "lib" {
             format!("build {}: lib {}\n", self.path, objs.join(" "))
         } else {
+            let implicit = if self.implicit.is_empty() {
+                String::new()
+            } else {
+                format!(" | {}", self.implicit.join(" "))
+            };
             format!(
-                "build {}: {} {} {}\n",
+                "build {}: {} {} {}{implicit}\n",
                 self.path,
                 self.rule,
                 objs.join(" "),
@@ -291,10 +297,6 @@ impl Artifact {
         }
         if !self.ldflags.is_empty() {
             line.push_str(&format!("  ldflags = {}\n", self.ldflags));
-        }
-        if !self.implicit.is_empty() {
-            let note = format!("  | {}\n", self.implicit.join(" "));
-            line.push_str(&note);
         }
         line.push_str(&self.extras);
         line
@@ -716,22 +718,54 @@ mod tests {
         assert!(ninja.contains("ld64 -arch x86_64 -kext"), "{ninja}");
     }
 
+    /// Loads `text` with ninja itself and returns `ninja -t query <target>`,
+    /// so a test sees what ninja parsed, not only the text rv wrote.
+    fn query(text: &str, target: &str) -> String {
+        let dir = std::env::temp_dir().join(format!(
+            "rv-ninja-query-{}-{}",
+            std::process::id(),
+            target.replace('/', "_")
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("build.ninja"), text).unwrap();
+        let out = std::process::Command::new("ninja")
+            .arg("-C")
+            .arg(&dir)
+            .args(["-t", "query", target])
+            .output()
+            .expect("ninja runs");
+        fs::remove_dir_all(&dir).ok();
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            out.status.success(),
+            "ninja rejects the file: {said}\n{text}"
+        );
+        said
+    }
+
+    /// The plist is copied into the bundle, and the bundle's binary depends
+    /// on it, for an app and for a kext.
     #[test]
     fn info_plist_is_copied_into_the_bundle() {
-        let app = manifest(&with(
-            &DYLIB.replace("libhello", "prefs"),
-            "kind = \"app\"\ninfo_plist = \"Info.plist\"\n",
-        ));
-        let ninja = build_ninja(&[app], "x86_64-ravynos");
-        assert!(
-            ninja.contains("build prefs/prefs.app/Contents/Info.plist: plist ../../"),
-            "{ninja}"
-        );
-        assert!(ninja.contains("/Info.plist\n"), "{ninja}");
-        assert!(
-            ninja.contains("| prefs/prefs.app/Contents/Info.plist"),
-            "{ninja}"
-        );
+        for (name, kind, ext) in [("prefs", "app", "app"), ("hfs", "kext", "kext")] {
+            let m = manifest(&with(
+                &DYLIB.replace("libhello", name),
+                &format!("kind = \"{kind}\"\ninfo_plist = \"Info.plist\"\n"),
+            ));
+            let plist = format!("{name}/{name}.{ext}/Contents/Info.plist");
+            let ninja = build_ninja(&[m], "x86_64-ravynos");
+            assert!(
+                ninja.contains(&format!("build {plist}: plist ../../")),
+                "{ninja}"
+            );
+            let binary = format!("{name}/{name}.{ext}/Contents/MacOS/{name}");
+            let said = query(&ninja, &binary);
+            assert!(said.contains(&format!("    | {plist}\n")), "{said}");
+        }
     }
 
     /// S01 puts the sysroot at `build/<target>/sysroot/`, which is what the
