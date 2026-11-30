@@ -204,9 +204,9 @@ read -r deployment <Tools/rv/deployment-version
 [ -f build/x86_64-ravynos/sysroot/usr/lib/libhello.dylib ]
 "$RV" audit size -t x86_64-ravynos | grep 'total (x86_64-ravynos)' >/dev/null
 
-step "license audit and negative fixtures"
+# The negative fixtures ran above as `rv test rv-negative`.
+step "license audit"
 "$RV" audit license
-RV="$RV" bash Tests/rv/negative/run.sh
 
 step "mig from the pinned tree plus its patches"
 out=$(mktemp -d)

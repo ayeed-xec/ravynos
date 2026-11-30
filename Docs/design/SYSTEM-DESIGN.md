@@ -433,6 +433,12 @@ and S13.
   libraries are staged there as their producers finish. A component sees only the
   sysroot paths of its declared deps (`-isysroot` plus per-dep `-I` and `-L`). Host
   headers are never on the path for Darwin targets (`-nostdinc`, `-nostdlib`).
+  Each producer stages under its own name, `sysroot/<name>/usr/include/` and
+  `sysroot/<name>/usr/lib/`, which is what makes the per-dep paths per dep; a hook's
+  `install.to` is relative to that same `sysroot/<name>/`. An exported header keeps
+  its path under the component's sources, less a leading `include/`
+  (`dispatch/**.h` stages `usr/include/dispatch/`). rv itself copies (`rv stage`, run
+  by ninja), and only when the bytes differ, so an unchanged copy rebuilds nothing.
 - Components with a build that is not a list of sources (`xnu`) name a `hook`. `rv`
   runs the hook at graph time; the hook returns a plan; `rv` turns the plan into
   ninja edges. Contract below.
@@ -597,6 +603,7 @@ Commands:
 | `rv vendors check` | pristine check of vendored trees |
 | `rv vendors import name --tag T` | replaces a tree from upstream |
 | `rv sdk …` | xcrun-like front end (S03) |
+| `rv stage from to` | internal: the copy ninja's stage edges run (sysroot above) |
 
 `--config` is `RELEASE` or `DEVELOPMENT`. Every command accepts `--root <dir>`.
 
@@ -677,12 +684,16 @@ not compile or link; it only plans. It is deterministic: same request, same byte
 BSD, ISC, Unicode-3.0, Zlib).
 
 **Location.** `Tools/rv/`, component `rv`, layer `build-toolchain`, kind `host-tool`.
-Negative and positive tests in `Tests/rv/<case>/`, each with a `test.toml`.
+Positive tests in `Tests/rv/<case>/`, negative tests in `Tests/rv/negative/`, each
+directory with a `test.toml`.
 
 **Build and test.** `cargo build --locked --release`, `cargo test --locked`,
-`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative` runs
-each case in `Tests/rv/<case>/` with `rv --root Tests/rv/<case>`; each must exit
-non-zero with its named error:
+`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative`
+(`Tests/rv/negative/test.toml`) runs `Tests/rv/negative/run.sh`, which writes each
+case's tree to a temporary directory and runs `rv` against it; each must exit
+non-zero with its named error. The cases are written at run time, not committed as
+`Tests/rv/<case>/`, because several are files the repository's own SPDX and licence
+gates refuse:
 
 - `dup-name` → `E-DUP-NAME`; `unknown-key` → `E-UNKNOWN-KEY`
 - `layer-violation` (foundation depends on frameworks) → `E-LAYER`

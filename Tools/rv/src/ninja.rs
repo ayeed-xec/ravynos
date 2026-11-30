@@ -22,15 +22,25 @@ pub struct Emitted {
     pub links: Vec<(String, String)>,
 }
 
+/// What a component has put into its part of the sysroot.
+#[derive(Default)]
+struct Staged {
+    headers: Vec<String>,
+    lib: Option<String>,
+}
+
 /// The ninja file for `order` on `target`. `source_dirs` overrides where a
 /// component's sources are read from (a patched copy of a vendored tree);
 /// everything else reads `source_root`, or the component directory.
+/// `installed` holds the sysroot paths a hook component's install edges
+/// write, which its dependents wait for like staged headers.
 pub fn emit(
     tree: &Path,
     manifests: &BTreeMap<String, Manifest>,
     order: &[String],
     target: &Target,
     source_dirs: &BTreeMap<String, PathBuf>,
+    installed: &BTreeMap<String, Vec<String>>,
 ) -> Result<Emitted, String> {
     let mut out = String::new();
     let mut links = Vec::new();
@@ -50,9 +60,13 @@ pub fn emit(
         ("as", ""),
     ] {
         out.push_str(&format!(
-            "rule {rule}\n  command = clang {base}{dialect}-I{SYSROOT}/usr/include -MD -MF $out.d $includes $cflags -c $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
+            "rule {rule}\n  command = clang {base}{dialect}-MD -MF $out.d $includes $cflags -c $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
         ));
     }
+    // `rv stage` leaves a copy whose bytes did not change alone, and restat
+    // then spares the dependents: a touched header or a relink that wrote the
+    // same dylib rebuilds nothing downstream. `$rv` is set by `rv build`.
+    out.push_str("rule stage\n  command = $rv stage $in $out\n  restat = 1\n");
     let arch = if target.format == Format::MachO {
         format!("-arch {} ", target.arch)
     } else {
@@ -66,17 +80,56 @@ pub fn emit(
     ));
     let mut rules = BTreeSet::new();
     let mut edges = String::new();
+    let mut staged: BTreeMap<&str, Staged> = BTreeMap::new();
     for name in order {
         let m = &manifests[name];
         let src_dir = source_dirs
             .get(name)
             .cloned()
             .unwrap_or_else(|| m.source_dir());
-        let objs = compile_edges(tree, manifests, m, &src_dir, target, &mut edges)?;
-        if objs.is_empty() {
-            continue;
+        let files = list_files(&tree.join(&src_dir));
+        if let Some(dep) = m
+            .deps
+            .internal
+            .iter()
+            .find(|d| manifests[d.as_str()].kind == "framework")
+        {
+            return Err(format!(
+                "error: E-NOT-BUILT S03: {name} depends on the framework {dep}; \
+                 a dependent reads a framework through the SDK's framework layout, \
+                 which is not built yet"
+            ));
         }
-        let Some(mut artifact) = artifact(m, target) else {
+        let mut headers: Vec<String> = Vec::new();
+        for to in installed.get(name).into_iter().flatten() {
+            if headers.contains(to) {
+                return Err(format!(
+                    "error: E-SCHEMA: {name}: two hook installs land on {to}"
+                ));
+            }
+            headers.push(to.clone());
+        }
+        for (to, from) in exported_headers(m, &files)? {
+            if headers.contains(&to) {
+                return Err(format!(
+                    "error: E-SCHEMA: {name}: exported header {from} and a hook install both land on {to}"
+                ));
+            }
+            edges.push_str(&format!(
+                "build {}: stage {}\n",
+                esc(&to)?,
+                esc(&from_build(&src_dir.join(from)))?
+            ));
+            headers.push(to);
+        }
+        let objs = compile_edges(manifests, m, &src_dir, &files, &staged, target, &mut edges)?;
+        let artifact = if objs.is_empty() {
+            None
+        } else {
+            artifact(m, target)
+        };
+        let Some(mut artifact) = artifact else {
+            staged.insert(name, Staged { headers, lib: None });
             continue;
         };
         if artifact.rule != "lib" {
@@ -96,14 +149,40 @@ pub fn emit(
             .flags
             .get(target.name)
             .map(|f| shell_words(&f.ldflags))
+            .transpose()?
             .unwrap_or_default();
-        let libs: Vec<String> = m
-            .deps
-            .internal
-            .iter()
-            .map(|d| link_input(&manifests[d]))
-            .collect();
+        let (_, lib_dirs) = dep_dirs(m, manifests);
+        for dir in lib_dirs {
+            artifact.flags.push(format!("-L {dir}"));
+        }
+        let mut libs = Vec::new();
+        for dep in &m.deps.internal {
+            let stub = manifests[dep]
+                .exports
+                .libs
+                .iter()
+                .find(|l| l.ends_with(".tbd"));
+            if let Some(stub) = stub {
+                return Err(format!(
+                    "error: E-NOT-BUILT S03: {name} links {dep} through its stub {stub}, \
+                     and nothing writes .tbd stubs yet"
+                ));
+            }
+            // Any other kind gives its dependents headers only: the layer
+            // table's "exported headers only" edges, such as one on the kernel.
+            if let Some(lib) = staged.get(dep.as_str()).and_then(|s| s.lib.as_ref()) {
+                libs.push(lib.clone());
+            }
+        }
         edges.push_str(&artifact.build(&objs, &libs));
+        let lib = if stages_lib(m) {
+            let to = staged_lib(m);
+            edges.push_str(&format!("build {to}: stage {}\n", artifact.path));
+            Some(to)
+        } else {
+            None
+        };
+        staged.insert(name, Staged { headers, lib });
     }
     out.push('\n');
     out.push_str(&edges);
@@ -138,15 +217,15 @@ fn language(src: &str) -> Option<Lang> {
 /// component waits for the headers those generators write, since any of its
 /// sources may include one.
 fn compile_edges(
-    tree: &Path,
     manifests: &BTreeMap<String, Manifest>,
     m: &Manifest,
     src_dir: &Path,
+    files: &[String],
+    staged: &BTreeMap<&str, Staged>,
     target: &Target,
     edges: &mut String,
 ) -> Result<Vec<String>, String> {
     let comp = &m.name;
-    let files = list_files(&tree.join(src_dir));
     let mut srcs: Vec<&String> = Vec::new();
     for pattern in &m.sources {
         for file in files.iter().filter(|f| glob(pattern, f)) {
@@ -200,41 +279,56 @@ fn compile_edges(
     if !generators.is_empty() {
         includes.push_str(&format!(" -I{gen}"));
     }
-    let includes = value(&includes);
+    let includes = value(includes.trim_start())?;
     for (rule, outputs, header, input) in &generators {
-        let outs: Vec<String> = outputs.iter().map(|o| esc(o)).collect();
+        let outs = outputs
+            .iter()
+            .map(|o| esc(o))
+            .collect::<Result<Vec<_>, _>>()?;
         edges.push_str(&format!(
             "build {} | {}: {rule} {}\n",
             outs.join(" "),
-            esc(header),
-            esc(input)
+            esc(header)?,
+            esc(input)?
         ));
         if *rule == "mig" {
             edges.push_str(&format!(
                 "  header = {}\n  user = {}\n  server = {}\n  includes = {includes}\n",
-                value(header),
-                value(&outputs[0]),
-                value(&outputs[1])
+                value(header)?,
+                value(&outputs[0])?,
+                value(&outputs[1])?
             ));
         }
     }
-    let order_only = if generators.is_empty() {
+    // Order-only: the depfile names the headers a source really includes, so
+    // a staged header nobody includes rebuilds nothing.
+    let mut waits: Vec<&String> = generators.iter().map(|g| &g.2).collect();
+    for dep in &m.deps.internal {
+        if let Some(s) = staged.get(dep.as_str()) {
+            waits.extend(&s.headers);
+        }
+    }
+    let order_only = if waits.is_empty() {
         String::new()
     } else {
-        let headers: Vec<String> = generators.iter().map(|g| esc(&g.2)).collect();
-        format!(" || {}", headers.join(" "))
+        let waits = waits
+            .iter()
+            .map(|w| esc(w))
+            .collect::<Result<Vec<_>, _>>()?;
+        format!(" || {}", waits.join(" "))
     };
     let cflags = m
         .flags
         .get(target.name)
         .map(|f| shell_words(&f.cflags))
+        .transpose()?
         .unwrap_or_default();
     let mut objs = Vec::new();
     for (obj, rule, input) in compiles {
         edges.push_str(&format!(
             "build {}: {rule} {}{order_only}\n  includes = {includes}\n",
-            esc(&obj),
-            esc(&input)
+            esc(&obj)?,
+            esc(&input)?
         ));
         if !cflags.is_empty() {
             edges.push_str(&format!("  cflags = {cflags}\n"));
@@ -425,15 +519,34 @@ fn install_name(m: &Manifest, fallback: &str) -> String {
 }
 
 /// A dependent links a producer's exported `.tbd` stub by name (import-only
-/// linking, S03); without a stub it links the artifact the build produced.
+/// linking, S03); without a stub it links the artifact the build produced,
+/// as staged into the producer's part of the sysroot.
 fn link_input(m: &Manifest) -> String {
     match m.exports.libs.iter().find(|l| l.ends_with(".tbd")) {
         Some(stub) => format!(
             "-l{}",
             stub.trim_end_matches(".tbd").trim_start_matches("lib")
         ),
-        None => lib_output(m),
+        None => staged_lib(m),
     }
+}
+
+fn is_stub(m: &Manifest) -> bool {
+    m.exports.libs.iter().any(|l| l.ends_with(".tbd"))
+}
+
+/// Where a producer's library is staged: `sysroot/<name>/usr/lib/<file>`.
+fn staged_lib(m: &Manifest) -> String {
+    let output = lib_output(m);
+    let file = output.rsplit('/').next().unwrap_or(&output);
+    sysroot_path(&m.name, &format!("usr/lib/{file}"))
+}
+
+/// `rel` in `component`'s part of the sysroot, relative to `build/<target>/`.
+/// Each component stages under its own name, so a dependent's `-I` and `-L`
+/// reach the components it declares and no others.
+pub(crate) fn sysroot_path(component: &str, rel: &str) -> String {
+    format!("{SYSROOT}/{component}/{rel}")
 }
 
 fn lib_output(m: &Manifest) -> String {
@@ -455,44 +568,76 @@ fn dylib_name(m: &Manifest) -> String {
     }
 }
 
-/// `-I` for the component's own exported header directories and those of its
-/// declared deps; `exports.headers` patterns are relative to where each
-/// component's sources live.
+/// `-I` for the component's own exported headers, read where its sources
+/// live, and for the sysroot part of each declared dep (S01). A dep that is
+/// not declared has no path here.
 fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: &Path) -> String {
-    let mut flags = Vec::new();
+    let mut flags: Vec<String> = Vec::new();
     for pattern in &m.exports.headers {
-        flags.push(inc_flag(src_dir, &include_dir(pattern)));
-    }
-    for dep in &m.deps.internal {
-        let dep_m = &manifests[dep];
-        for pattern in &dep_m.exports.headers {
-            flags.push(inc_flag(&dep_m.source_dir(), &include_dir(pattern)));
+        let dir = if pattern.starts_with("include/") {
+            src_dir.join("include")
+        } else {
+            src_dir.to_path_buf()
+        };
+        let flag = format!("-I{}", from_build(&dir));
+        if !flags.contains(&flag) {
+            flags.push(flag);
         }
     }
+    let (include_dirs, _) = dep_dirs(m, manifests);
+    flags.extend(include_dirs.iter().map(|d| format!("-I{d}")));
     flags.join(" ")
 }
 
-fn inc_flag(base: &Path, dir: &str) -> String {
-    if dir == "." {
-        format!("-I{}", from_build(base))
-    } else {
-        format!("-I{}", from_build(&base.join(dir)))
+/// The sysroot directories, relative to `build/<target>/`, in which `m`
+/// finds its declared deps (S01): `usr/include` of each dep that exports
+/// headers or installs them through a hook, and `usr/lib` of each that stages
+/// a library. `rv build` and `rv shell` both search exactly these.
+pub(crate) fn dep_dirs(
+    m: &Manifest,
+    manifests: &BTreeMap<String, Manifest>,
+) -> (Vec<String>, Vec<String>) {
+    let mut include = Vec::new();
+    let mut lib = Vec::new();
+    for dep in &m.deps.internal {
+        let dep_m = &manifests[dep];
+        if !dep_m.exports.headers.is_empty() || !dep_m.hook.is_empty() {
+            include.push(sysroot_path(dep, "usr/include"));
+        }
+        if stages_lib(dep_m) {
+            lib.push(sysroot_path(dep, "usr/lib"));
+        }
     }
+    (include, lib)
 }
 
-fn include_dir(pattern: &str) -> String {
-    let mut segs = Vec::new();
-    for seg in pattern.split('/') {
-        if seg.contains('*') {
-            break;
+/// No edge writes a .tbd yet, so a stub producer has no library to stage.
+fn stages_lib(m: &Manifest) -> bool {
+    !is_stub(m) && matches!(m.kind.as_str(), "static-lib" | "data" | "dylib")
+}
+
+/// (sysroot path, path under the source directory) of each header a
+/// component exports. A header keeps its path under the component's sources,
+/// less a leading `include/` (S01): `dispatch/**.h` stages
+/// `usr/include/dispatch/`, as a dependent's `<dispatch/dispatch.h>` names
+/// it, and `include/hello.h` stages `usr/include/hello.h`.
+fn exported_headers(m: &Manifest, files: &[String]) -> Result<BTreeMap<String, String>, String> {
+    let mut staged: BTreeMap<String, String> = BTreeMap::new();
+    for file in files {
+        if !m.exports.headers.iter().any(|p| glob(p, file)) {
+            continue;
         }
-        segs.push(seg);
+        let rel = file.strip_prefix("include/").unwrap_or(file);
+        let to = sysroot_path(&m.name, &format!("usr/include/{rel}"));
+        if let Some(other) = staged.get(&to) {
+            return Err(format!(
+                "error: E-SCHEMA: {}: exported headers {other} and {file} both land on {to}",
+                m.name
+            ));
+        }
+        staged.insert(to, file.clone());
     }
-    if segs.is_empty() {
-        String::from(".")
-    } else {
-        segs.join("/")
-    }
+    Ok(staged)
 }
 
 fn list_files(dir: &Path) -> Vec<String> {
@@ -536,12 +681,6 @@ fn segs_match(pat: &[&str], path: &[&str]) -> bool {
     }
 }
 
-/// A component-relative path matched against a manifest pattern, for callers
-/// outside this module that must honour `exports.headers` (rv sdk).
-pub(crate) fn pattern_matches(pattern: &str, path: &str) -> bool {
-    glob(pattern, path)
-}
-
 fn wildcard(pat: &str, s: &str) -> bool {
     let (p, s) = (pat.as_bytes(), s.as_bytes());
     let (mut pi, mut si) = (0usize, 0usize);
@@ -578,21 +717,34 @@ fn from_build(path: &Path) -> String {
 }
 
 /// A path in a `build` line: ninja splits on spaces and colons there.
-pub(crate) fn esc(path: &str) -> String {
-    path.replace('$', "$$")
+pub(crate) fn esc(path: &str) -> Result<String, String> {
+    Ok(one_line(path)?
+        .replace('$', "$$")
         .replace(' ', "$ ")
-        .replace(':', "$:")
+        .replace(':', "$:"))
 }
 
 /// A variable value: only `$` is special to ninja there.
-pub(crate) fn value(text: &str) -> String {
-    text.replace('$', "$$")
+pub(crate) fn value(text: &str) -> Result<String, String> {
+    Ok(one_line(text)?.replace('$', "$$"))
+}
+
+/// Ninja has no escape for a line break: one would end the statement, and
+/// the rest of the text would be read as statements of its own.
+fn one_line(text: &str) -> Result<&str, String> {
+    if text.contains(['\n', '\r']) {
+        Err(format!(
+            "error: E-SCHEMA: {text:?} holds a newline, which ninja cannot take"
+        ))
+    } else {
+        Ok(text)
+    }
 }
 
 /// Arguments as one shell command line inside a ninja value: each word is
 /// single-quoted unless it is plainly safe, so a manifest flag or a hook's
 /// argv reaches the tool as the one argument it was.
-pub(crate) fn shell_words(args: &[String]) -> String {
+pub(crate) fn shell_words(args: &[String]) -> Result<String, String> {
     let words: Vec<String> = args
         .iter()
         .map(|a| {
@@ -641,9 +793,16 @@ mod tests {
 
     fn emit_for(manifests: &BTreeMap<String, Manifest>, order: &[String], target: &str) -> String {
         let target = flags::target(target).expect("a table target");
-        emit(Path::new("/"), manifests, order, target, &BTreeMap::new())
-            .expect("emits")
-            .text
+        emit(
+            Path::new("/"),
+            manifests,
+            order,
+            target,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+        .expect("emits")
+        .text
     }
 
     const DYLIB: &str = "name = \"libhello\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
@@ -793,12 +952,225 @@ mod tests {
     /// S01 puts the sysroot at `build/<target>/sysroot/`, which is what the
     /// ninja file's own directory is, so the flags name it without `..`.
     #[test]
-    fn every_compile_and_link_sees_the_sysroot() {
+    fn every_compile_sees_the_sysroot() {
         let ninja = build_ninja(&[manifest(DYLIB)], "arm64-ravynos");
-        assert!(ninja.contains("-isysroot sysroot"), "{ninja}");
-        assert!(ninja.contains("-Isysroot/usr/include"), "{ninja}");
-        assert!(ninja.contains("-L sysroot/usr/lib"), "{ninja}");
+        assert!(ninja.contains("-isysroot sysroot "), "{ninja}");
         assert!(!ninja.contains("../sysroot"), "{ninja}");
+    }
+
+    /// S01: a dependent reads a producer's headers and library from the
+    /// producer's part of the sysroot, where a stage edge copies them, and
+    /// has no path to a component it does not declare.
+    #[test]
+    fn a_dependent_sees_only_its_declared_deps_in_the_sysroot() {
+        let mut manifests = BTreeMap::new();
+        for name in ["liba", "libb"] {
+            let mut m = manifest(&DYLIB.replace("libhello", name));
+            m.exports.headers = vec![String::from("include/**.h")];
+            fs::create_dir_all(m.dir.join("include/sub")).unwrap();
+            fs::write(m.dir.join(format!("include/sub/{name}.h")), "\n").unwrap();
+            manifests.insert(m.name.clone(), m);
+        }
+        let app = manifest(
+            "name = \"app\"\nlayer = \"apps\"\nlicense = \"BSD-2-Clause\"\nstate = \"working\"\n\
+             kind = \"executable\"\nsources = [\"src/*.c\"]\n[deps]\ninternal = [\"liba\"]\n",
+        );
+        manifests.insert(app.name.clone(), app);
+        let order = ["liba", "libb", "app"].map(String::from);
+        let ninja = emit_for(&manifests, &order, "x86_64-ravynos");
+        assert!(
+            ninja.contains("build sysroot/liba/usr/include/sub/liba.h: stage /"),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains("build app/src_main.c.o: cc ")
+                && ninja.contains("  includes = -Isysroot/liba/usr/include\n"),
+            "{ninja}"
+        );
+        assert!(!ninja.contains("-Isysroot/usr/include"), "{ninja}");
+        let object = query(&ninja, "app/src_main.c.o");
+        assert!(
+            object.contains("    || sysroot/liba/usr/include/sub/liba.h\n"),
+            "{object}"
+        );
+        assert!(!object.contains("libb"), "{object}");
+        let link = query(&ninja, "app/app");
+        assert!(
+            link.contains("    sysroot/liba/usr/lib/liba.dylib\n"),
+            "{link}"
+        );
+        let staged = query(&ninja, "sysroot/liba/usr/lib/liba.dylib");
+        assert!(staged.contains("    liba/liba.dylib\n"), "{staged}");
+    }
+
+    fn emit_err(
+        manifests: &BTreeMap<String, Manifest>,
+        order: &[&str],
+        installed: &[(&str, &str)],
+    ) -> String {
+        let order: Vec<String> = order.iter().map(|n| n.to_string()).collect();
+        let mut by_name: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, path) in installed {
+            by_name
+                .entry(name.to_string())
+                .or_default()
+                .push(path.to_string());
+        }
+        let target = flags::target("x86_64-ravynos").unwrap();
+        emit(
+            Path::new("/"),
+            manifests,
+            &order,
+            target,
+            &BTreeMap::new(),
+            &by_name,
+        )
+        .err()
+        .expect("refused")
+    }
+
+    /// Two headers that would land on one sysroot path, from two exports or
+    /// from an export and a hook install, are a manifest error, not a ninja
+    /// file with two edges for one output.
+    #[test]
+    fn two_headers_for_one_sysroot_path_are_refused() {
+        let mut m = manifest(&DYLIB.replace("libhello", "libsame"));
+        fs::create_dir_all(m.dir.join("include")).unwrap();
+        for file in ["include/same.h", "same.h"] {
+            fs::write(m.dir.join(file), "\n").unwrap();
+        }
+        m.exports.headers = vec![String::from("include/*.h"), String::from("*.h")];
+        let manifests = BTreeMap::from([(m.name.clone(), m.clone())]);
+        let err = emit_err(&manifests, &["libsame"], &[]);
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("sysroot/libsame/usr/include/same.h"),
+            "{err}"
+        );
+        m.exports.headers = vec![String::from("include/*.h")];
+        let manifests = BTreeMap::from([(m.name.clone(), m)]);
+        let installed = "sysroot/libsame/usr/include/same.h";
+        let err = emit_err(&manifests, &["libsame"], &[("libsame", installed)]);
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("hook install"),
+            "{err}"
+        );
+        let err = emit_err(
+            &manifests,
+            &["libsame"],
+            &[
+                ("libsame", "sysroot/libsame/usr/include/x.h"),
+                ("libsame", "sysroot/libsame/usr/include/x.h"),
+            ],
+        );
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("two hook installs"),
+            "{err}"
+        );
+    }
+
+    /// S01's `dispatch/**.h`: an exported header keeps its path under the
+    /// component's sources, so a dependent's `<dispatch/d.h>` finds it, and
+    /// only a leading `include/` is dropped. The component itself reads it
+    /// from the directory that path starts in.
+    #[test]
+    fn an_export_keeps_its_path_under_the_sources() {
+        let mut m = manifest(&DYLIB.replace("libhello", "libdispatch"));
+        fs::create_dir_all(m.dir.join("dispatch")).unwrap();
+        fs::write(m.dir.join("dispatch/d.h"), "\n").unwrap();
+        m.exports.headers = vec![String::from("dispatch/**.h")];
+        let dir = m.dir.display().to_string();
+        let ninja = build_ninja(&[m], "x86_64-ravynos");
+        assert!(
+            ninja.contains(&format!(
+                "build sysroot/libdispatch/usr/include/dispatch/d.h: stage {dir}/dispatch/d.h\n"
+            )),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains(&format!("  includes = -I{dir}\n")),
+            "{ninja}"
+        );
+    }
+
+    /// A dependent links a dep's staged library; a dep of a kind with no
+    /// library gives headers only; a framework or a `.tbd` stub, which need
+    /// the SDK (S03), stops the build rather than being left out of the link.
+    #[test]
+    fn a_dep_is_linked_or_refused_by_kind() {
+        let user = || {
+            manifest(
+                "name = \"app\"\nlayer = \"apps\"\nlicense = \"BSD-2-Clause\"\nstate = \"working\"\n\
+                 kind = \"executable\"\nsources = [\"src/*.c\"]\n[deps]\ninternal = [\"dep\"]\n",
+            )
+        };
+        let mut tool = manifest(&DYLIB.replace("libhello", "dep"));
+        tool.kind = String::from("executable");
+        fs::create_dir_all(tool.dir.join("include")).unwrap();
+        fs::write(tool.dir.join("include/dep.h"), "\n").unwrap();
+        let manifests = BTreeMap::from([
+            (String::from("dep"), tool.clone()),
+            (String::from("app"), user()),
+        ]);
+        let ninja = emit_for(
+            &manifests,
+            &["dep", "app"].map(String::from),
+            "x86_64-ravynos",
+        );
+        assert!(
+            ninja.contains("  includes = -Isysroot/dep/usr/include\n"),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains("build app/app: link_executable app/src_main.c.o \n"),
+            "{ninja}"
+        );
+
+        let mut framework = tool.clone();
+        framework.kind = String::from("framework");
+        let manifests = BTreeMap::from([
+            (String::from("dep"), framework),
+            (String::from("app"), user()),
+        ]);
+        let err = emit_err(&manifests, &["dep", "app"], &[]);
+        assert!(
+            err.contains("E-NOT-BUILT S03") && err.contains("framework dep"),
+            "{err}"
+        );
+
+        let mut stub = tool;
+        stub.kind = String::from("dylib");
+        stub.exports.libs = vec![String::from("libdep.tbd")];
+        let manifests =
+            BTreeMap::from([(String::from("dep"), stub), (String::from("app"), user())]);
+        let err = emit_err(&manifests, &["dep", "app"], &[]);
+        assert!(
+            err.contains("E-NOT-BUILT S03") && err.contains("libdep.tbd"),
+            "{err}"
+        );
+    }
+
+    /// A newline in a path would end the ninja statement and start one the
+    /// file name chose.
+    #[test]
+    fn a_newline_in_a_source_path_is_refused() {
+        let dir = std::env::temp_dir().join(format!("rv-ninja-nl-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/a\nbuild x: phony.c"), "\n").unwrap();
+        let mut m = manifest(DYLIB);
+        m.dir = dir.clone();
+        let manifests = BTreeMap::from([(m.name.clone(), m)]);
+        let target = flags::target("x86_64-ravynos").unwrap();
+        let result = emit(
+            Path::new("/"),
+            &manifests,
+            &[String::from("libhello")],
+            target,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        );
+        fs::remove_dir_all(&dir).ok();
+        let err = result.err().expect("refused");
+        assert!(err.contains("E-SCHEMA") && err.contains("newline"), "{err}");
     }
 
     #[test]
@@ -807,32 +1179,7 @@ mod tests {
         let mut with_stub = stub.clone();
         with_stub.exports.libs = vec![String::from("libhello.tbd")];
         assert_eq!(link_input(&with_stub), "-lhello");
-        assert_eq!(link_input(&stub), "libhello/libhello.dylib");
-    }
-
-    #[test]
-    fn dependents_link_the_exported_stub() {
-        let producer = manifest(DYLIB);
-        let user = manifest(
-            "name = \"hello\"\nlayer = \"apps\"\nlicense = \"BSD-2-Clause\"\nstate = \"working\"\n\
-             kind = \"executable\"\nsources = [\"src/*.c\"]\n[deps]\ninternal = [\"libhello\"]\n",
-        );
-        let mut manifests = BTreeMap::new();
-        manifests.insert(producer.name.clone(), producer);
-        manifests.insert(user.name.clone(), user);
-        let mut stub = crate::manifest::parse(DYLIB).unwrap();
-        stub.dir = PathBuf::from("Foundation/libhello");
-        stub.exports.libs = vec![String::from("libhello.tbd")];
-        manifests.insert(String::from("libhello"), stub);
-        let ninja = emit_for(
-            &manifests,
-            &[String::from("libhello"), String::from("hello")],
-            "x86_64-ravynos",
-        );
-        assert!(
-            ninja.contains("build hello/hello: link_executable hello/src_main.c.o -lhello"),
-            "{ninja}"
-        );
+        assert_eq!(link_input(&stub), "sysroot/libhello/usr/lib/libhello.dylib");
     }
 
     #[test]
@@ -896,6 +1243,7 @@ mod tests {
             &[String::from("libhello")],
             target,
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap()
         .text;
@@ -955,6 +1303,7 @@ mod tests {
                 &[String::from("libhello")],
                 target,
                 &BTreeMap::new(),
+                &BTreeMap::new(),
             )
             .err()
             .expect("not built");
@@ -1007,7 +1356,7 @@ mod tests {
             "-current_version 1.2.3",
             "-compatibility_version 1.0.0",
             "-umbrella System",
-            "-reexport_library libcore/libcore.dylib",
+            "-reexport_library sysroot/libcore/usr/lib/libcore.dylib",
         ] {
             assert!(ninja.contains(flag), "missing {flag} in {ninja}");
         }
@@ -1021,7 +1370,9 @@ mod tests {
         parent.deps.upward = vec![String::from("libsystem_pthread")];
         let ninja = build_ninja(&[child, parent], "arm64-ravynos");
         assert!(
-            ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
+            ninja.contains(
+                "-upward_library sysroot/libsystem_pthread/usr/lib/libsystem_pthread.dylib"
+            ),
             "{ninja}"
         );
     }
@@ -1076,7 +1427,7 @@ mod tests {
 
     /// Without `exports.libs` a dylib is `lib<name>.dylib`, or `<name>.dylib`
     /// when the name already starts with `lib`, and a dependent links that
-    /// same file.
+    /// same file as staged in the sysroot.
     #[test]
     fn a_dylib_without_exports_libs_is_linked_by_the_name_it_gets() {
         let x86 = flags::target("x86_64-ravynos").unwrap();
@@ -1085,7 +1436,7 @@ mod tests {
             m.exports.libs.clear();
             let path = format!("{name}/{file}");
             assert_eq!(output_path(&m, x86).as_deref(), Some(path.as_str()));
-            assert_eq!(link_input(&m), path);
+            assert_eq!(link_input(&m), format!("sysroot/{name}/usr/lib/{file}"));
         }
     }
 

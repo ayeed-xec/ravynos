@@ -48,7 +48,8 @@ fn help() -> ! {
          usage: rv test [<name>...]\n\
          usage: rv image [-t <target>] <name>\n\
          usage: rv vendors check | import <name> --tag <tag>\n\
-         usage: rv audit [license|size] [-t <target>]"
+         usage: rv audit [license|size] [-t <target>]\n\
+         usage: rv stage <from> <to>   (internal: run by ninja's stage edges)"
     );
     exit(0);
 }
@@ -64,7 +65,8 @@ fn usage() -> ! {
          usage: rv test [<name>...]\n\
          usage: rv image [-t <target>] <name>\n\
          usage: rv vendors check | import <name> --tag <tag>\n\
-         usage: rv audit [license|size] [-t <target>]"
+         usage: rv audit [license|size] [-t <target>]\n\
+         usage: rv stage <from> <to>   (internal: run by ninja's stage edges)"
     );
     exit(2);
 }
@@ -101,6 +103,16 @@ fn main() {
         Some(dir) => dir,
         None => std::env::current_dir().expect("rv must run from the tree root"),
     };
+
+    // ninja's `stage` edges run this (S01): copy only when the bytes differ,
+    // so restat sees an unchanged file as unchanged.
+    if cmd_arg == "stage" {
+        match args.as_slice() {
+            [from, to] => report(stage(std::path::Path::new(from), std::path::Path::new(to))),
+            _ => usage(),
+        }
+        return;
+    }
 
     if cmd_arg == "vendors" {
         match args.first().map(String::as_str) {
@@ -284,14 +296,7 @@ fn run(
             }
             print_graph(&manifests, &deps, flags.reverse, names)
         }
-        Cmd::Shell => shell(
-            tree,
-            &manifests,
-            &deps,
-            target,
-            names.first(),
-            flags.print_only,
-        ),
+        Cmd::Shell => shell(tree, &manifests, target, names.first(), flags.print_only),
         Cmd::Audit => audit::license(tree, &manifests),
         Cmd::AuditSize => audit_size(tree, target),
         Cmd::Sdk => sdk(tree, &manifests, target),
@@ -513,7 +518,10 @@ fn build(
         ));
     }
     let build_dir = tree.join("build").join(target);
-    std::fs::create_dir_all(&build_dir).map_err(|e| format!("error: create build dir: {e}"))?;
+    // Every compile names the sysroot, which a build whose components stage
+    // nothing would otherwise never create.
+    std::fs::create_dir_all(build_dir.join(flags::SYSROOT))
+        .map_err(|e| format!("error: create build dir: {e}"))?;
     let mut source_dirs = BTreeMap::new();
     for name in &order {
         if let Some(dir) = patched_source(tree, &build_dir, &manifests[name])? {
@@ -529,7 +537,21 @@ fn build(
         &source_dirs,
         flags,
     )?;
-    let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs)?;
+    let installed = planned
+        .iter()
+        .map(|p| {
+            let to = p.plan.install.iter().map(|i| hook::installed(&p.name, i));
+            (p.name.clone(), to.collect())
+        })
+        .collect();
+    let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs, &installed)?;
+    let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
+    let rv_path = rv.display().to_string();
+    emitted.text = format!(
+        "rv = {}\n{}",
+        ninja::shell_words(std::slice::from_ref(&rv_path))?,
+        emitted.text
+    );
     if !planned.is_empty() {
         emitted.text.push_str(hook::RULES);
         let mut inputs = Vec::new();
@@ -539,6 +561,7 @@ fn build(
                 .flags
                 .get(target)
                 .map(|f| ninja::shell_words(&f.cflags))
+                .transpose()?
                 .unwrap_or_default();
             emitted
                 .text
@@ -551,9 +574,8 @@ fn build(
                     .push((p.name.clone(), l.output.display().to_string()));
             }
         }
-        let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
         let mut command = vec![
-            rv.display().to_string(),
+            rv_path.clone(),
             String::from("--root"),
             tree.display().to_string(),
             String::from("build"),
@@ -566,7 +588,7 @@ fn build(
         command.extend(names.iter().cloned());
         emitted
             .text
-            .push_str(&hook::regen(&command, &inputs, &hooks));
+            .push_str(&hook::regen(&command, &inputs, &hooks)?);
     }
     write_if_changed(&build_dir.join("build.ninja"), &emitted.text)?;
     if flags.ninja_only {
@@ -809,31 +831,8 @@ fn print_graph(
     reverse: bool,
     only: &[String],
 ) -> Result<(), String> {
-    let wanted = |comp: &str| only.is_empty() || only.iter().any(|n| n == comp);
-    if reverse {
-        let mut rdeps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (comp, ds) in deps {
-            for d in ds {
-                rdeps.entry(d.as_str()).or_default().push(comp.as_str());
-            }
-        }
-        for (comp, ds) in &rdeps {
-            if wanted(comp) {
-                println!("{comp} <- {}", ds.join(" "));
-            }
-        }
-    } else {
-        for (comp, ds) in deps {
-            if !wanted(comp) {
-                continue;
-            }
-            let layer = &manifests[comp].layer;
-            if ds.is_empty() {
-                println!("{comp} ({layer})");
-            } else {
-                println!("{comp} ({layer}) -> {}", ds.join(" "));
-            }
-        }
+    for line in graph_lines(manifests, deps, reverse, only) {
+        println!("{line}");
     }
     for name in only {
         if !manifests.contains_key(name) {
@@ -843,10 +842,47 @@ fn print_graph(
     Ok(())
 }
 
+/// `rv graph`: each component with its layer and deps, or with `--reverse`
+/// each component that something depends on, with its dependents.
+fn graph_lines(
+    manifests: &BTreeMap<String, manifest::Manifest>,
+    deps: &BTreeMap<String, Vec<String>>,
+    reverse: bool,
+    only: &[String],
+) -> Vec<String> {
+    let wanted = |comp: &str| only.is_empty() || only.iter().any(|n| n == comp);
+    let mut lines = Vec::new();
+    if reverse {
+        let mut rdeps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (comp, ds) in deps {
+            for d in ds {
+                rdeps.entry(d.as_str()).or_default().push(comp.as_str());
+            }
+        }
+        for (comp, ds) in &rdeps {
+            if wanted(comp) {
+                lines.push(format!("{comp} <- {}", ds.join(" ")));
+            }
+        }
+    } else {
+        for (comp, ds) in deps {
+            if !wanted(comp) {
+                continue;
+            }
+            let layer = &manifests[comp].layer;
+            if ds.is_empty() {
+                lines.push(format!("{comp} ({layer})"));
+            } else {
+                lines.push(format!("{comp} ({layer}) -> {}", ds.join(" ")));
+            }
+        }
+    }
+    lines
+}
+
 fn shell(
     tree: &std::path::Path,
     manifests: &BTreeMap<String, manifest::Manifest>,
-    deps: &BTreeMap<String, Vec<String>>,
     target: &str,
     name: Option<&String>,
     print_only: bool,
@@ -862,16 +898,7 @@ fn shell(
         ));
     };
     let build_dir = tree.join("build").join(target);
-    let sysroot = build_dir.join(flags::SYSROOT);
-    let env = [
-        ("CC", String::from("clang")),
-        (
-            "CFLAGS",
-            table.compile_flags(&sysroot.display().to_string()),
-        ),
-        ("RV_BUILD_DIR", build_dir.display().to_string()),
-    ];
-    let _ = deps;
+    let env = shell_env(manifests, &manifests[&comp], table, &build_dir);
     if print_only {
         for (k, v) in &env {
             println!("export {k}={v}");
@@ -892,55 +919,124 @@ fn shell(
     }
 }
 
-/// Assembles `build/sysroot/<target>` from what the build produced: every
-/// component's public headers land in usr/include and its libraries in usr/lib,
-/// so a component can compile against installed interfaces only (GAP-04).
+/// `rv shell`'s compile environment for `m`: the flag table's compile flags
+/// and the same per-dep sysroot `-I` and `-L` its build edges carry.
+fn shell_env(
+    manifests: &BTreeMap<String, manifest::Manifest>,
+    m: &manifest::Manifest,
+    table: &flags::Target,
+    build_dir: &std::path::Path,
+) -> Vec<(&'static str, String)> {
+    let sysroot = build_dir.join(flags::SYSROOT);
+    let (include, lib) = ninja::dep_dirs(m, manifests);
+    let under_build = |dir: &String| build_dir.join(dir).display().to_string();
+    let mut cflags = vec![table.compile_flags(&sysroot.display().to_string())];
+    cflags.extend(include.iter().map(|d| format!("-I{}", under_build(d))));
+    let ldflags: Vec<String> = lib
+        .iter()
+        .map(|d| format!("-L{}", under_build(d)))
+        .collect();
+    vec![
+        ("CC", String::from("clang")),
+        ("CFLAGS", cflags.join(" ").trim_start().to_string()),
+        ("LDFLAGS", ldflags.join(" ")),
+        ("RV_BUILD_DIR", build_dir.display().to_string()),
+    ]
+}
+
+/// Puts a copy of `from` at `to` with `from`'s mode, unless a regular file
+/// with the same bytes is already there. The copy is written beside `to` and
+/// renamed over it, so a reader never sees half a file and a symlink at `to`
+/// is replaced, not written through.
+fn stage(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    let failed =
+        |path: &std::path::Path, e: std::io::Error| format!("error: stage {}: {e}", path.display());
+    let bytes = std::fs::read(from).map_err(|e| failed(from, e))?;
+    let mode = std::fs::metadata(from)
+        .map_err(|e| failed(from, e))?
+        .permissions();
+    let same = std::fs::symlink_metadata(to).is_ok_and(|m| {
+        m.file_type().is_file()
+            && m.permissions() == mode
+            && std::fs::read(to).is_ok_and(|old| old == bytes)
+    });
+    if same {
+        return Ok(());
+    }
+    let name = to
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = to.with_file_name(format!(".{name}.rv-stage-{}", std::process::id()));
+    std::fs::write(&temp, &bytes).map_err(|e| failed(&temp, e))?;
+    std::fs::set_permissions(&temp, mode).map_err(|e| failed(&temp, e))?;
+    std::fs::rename(&temp, to).map_err(|e| failed(to, e))
+}
+
+/// Merges each component's part of `build/<target>/sysroot/` into
+/// `sysroot/usr/`: the headers and libraries the build staged and hooks
+/// installed, at the paths dependents saw them, as the one tree an SDK (S03)
+/// is made from. Builds never read the merged tree.
 fn sdk(
     tree: &std::path::Path,
     manifests: &BTreeMap<String, manifest::Manifest>,
     target: &str,
 ) -> Result<(), String> {
-    let Some(table) = flags::target(target) else {
+    if flags::target(target).is_none() {
         return Err(format!(
             "error: E-SCHEMA: unknown target '{target}' (S01 target table)"
         ));
-    };
-    let build_dir = tree.join("build").join(target);
-    let sysroot = build_dir.join(flags::SYSROOT);
-    let include = sysroot.join("usr").join("include");
-    let lib = sysroot.join("usr").join("lib");
-    for dir in [&include, &lib] {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| format!("error: create {}: {e}", dir.display()))?;
     }
-    let mut headers = 0;
-    let mut libs = 0;
-    for m in manifests.values() {
-        if !matches!(m.kind.as_str(), "static-lib" | "dylib") {
+    if manifests.contains_key("usr") {
+        return Err(String::from(
+            "error: E-SCHEMA: a component named usr stages into sysroot/usr/, where rv sdk merges every component",
+        ));
+    }
+    let sysroot = tree.join("build").join(target).join(flags::SYSROOT);
+    // A fresh tree each run, swapped in at the end, so a header gone from
+    // the staged parts is gone from the SDK too. Both directories are rv's
+    // own output, and no component can stage into either (`usr` is refused
+    // above, and a component name never starts with a dot).
+    let usr = sysroot.join("usr");
+    let fresh = sysroot.join(".usr-merge");
+    if fresh.exists() {
+        std::fs::remove_dir_all(&fresh)
+            .map_err(|e| format!("error: clear {}: {e}", fresh.display()))?;
+    }
+    let mut merged: BTreeMap<String, &str> = BTreeMap::new();
+    for name in manifests.keys() {
+        let part = sysroot.join(name).join("usr");
+        if !part.is_dir() {
             continue;
         }
-        for rel in exported_headers(m, tree)? {
-            let installed = rel.strip_prefix("include/").unwrap_or(&rel);
-            let dst = include.join(installed);
+        let mut files = Vec::new();
+        collect_files(&part, &part, &mut files)?;
+        for rel in files {
+            if let Some(other) = merged.get(&rel) {
+                return Err(format!(
+                    "error: E-SCHEMA: {other} and {name} both stage usr/{rel}"
+                ));
+            }
+            let dst = fresh.join(&rel);
             if let Some(parent) = dst.parent() {
                 std::fs::create_dir_all(parent)
                     .map_err(|e| format!("error: create {}: {e}", parent.display()))?;
             }
-            let src = tree.join(m.source_dir()).join(&rel);
+            let src = part.join(&rel);
             std::fs::copy(&src, &dst)
                 .map_err(|e| format!("error: install {}: {e}", src.display()))?;
-            headers += 1;
-        }
-        if let Some(rel) = ninja::output_path(m, table) {
-            let src = build_dir.join(&rel);
-            if src.is_file() {
-                let dst = lib.join(src.file_name().unwrap_or_default());
-                std::fs::copy(&src, &dst)
-                    .map_err(|e| format!("error: install {}: {e}", src.display()))?;
-                libs += 1;
-            }
+            merged.insert(rel, name);
         }
     }
+    std::fs::create_dir_all(&fresh)
+        .map_err(|e| format!("error: create {}: {e}", fresh.display()))?;
+    if usr.exists() {
+        std::fs::remove_dir_all(&usr)
+            .map_err(|e| format!("error: clear {}: {e}", usr.display()))?;
+    }
+    std::fs::rename(&fresh, &usr).map_err(|e| format!("error: install {}: {e}", usr.display()))?;
+    let headers = merged.keys().filter(|r| r.starts_with("include/")).count();
+    let libs = merged.keys().filter(|r| r.starts_with("lib/")).count();
     println!(
         "sdk: {headers} headers and {libs} libraries in {}",
         sysroot.display()
@@ -948,32 +1044,7 @@ fn sdk(
     Ok(())
 }
 
-/// The component-relative paths of the headers a component exports: the
-/// `exports.headers` patterns when it declares them, every `.h` under
-/// `include/` otherwise. Nested directories keep their path in the sysroot.
-fn exported_headers(m: &manifest::Manifest, tree: &std::path::Path) -> Result<Vec<String>, String> {
-    let dir = tree.join(m.source_dir());
-    let mut found = Vec::new();
-    collect_headers(&dir, &dir, &mut found)?;
-    found.sort();
-    if m.exports.headers.is_empty() {
-        return Ok(found
-            .into_iter()
-            .filter(|rel| rel.starts_with("include/"))
-            .collect());
-    }
-    Ok(found
-        .into_iter()
-        .filter(|rel| {
-            m.exports
-                .headers
-                .iter()
-                .any(|p| ninja::pattern_matches(p, rel))
-        })
-        .collect())
-}
-
-fn collect_headers(
+fn collect_files(
     root: &std::path::Path,
     dir: &std::path::Path,
     out: &mut Vec<String>,
@@ -983,11 +1054,9 @@ fn collect_headers(
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_headers(root, &path, out)?;
-        } else if path.extension().map(|e| e == "h").unwrap_or(false) {
-            if let Ok(rel) = path.strip_prefix(root) {
-                out.push(rel.display().to_string());
-            }
+            collect_files(root, &path, out)?;
+        } else if let Ok(rel) = path.strip_prefix(root) {
+            out.push(rel.display().to_string());
         }
     }
     Ok(())
@@ -1052,6 +1121,148 @@ mod tests {
             manifests.insert(m.name.clone(), m);
         }
         manifests
+    }
+
+    /// `rv shell` carries the per-dep sysroot `-I` and `-L` of the build.
+    #[test]
+    fn shell_env_searches_the_declared_deps_in_the_sysroot() {
+        let mut m = tree(&[("base", "", &[]), ("user", "", &["base"])]);
+        m.get_mut("base").unwrap().exports.headers = vec![String::from("include/*.h")];
+        let x86 = flags::target("x86_64-ravynos").unwrap();
+        let build = std::path::Path::new("/b/x86_64-ravynos");
+        let env: BTreeMap<_, _> = shell_env(&m, &m["user"], x86, build).into_iter().collect();
+        assert!(
+            env["CFLAGS"].ends_with(
+                " -isysroot /b/x86_64-ravynos/sysroot -I/b/x86_64-ravynos/sysroot/base/usr/include"
+            ),
+            "{}",
+            env["CFLAGS"]
+        );
+        assert_eq!(env["LDFLAGS"], "-L/b/x86_64-ravynos/sysroot/base/usr/lib");
+    }
+
+    /// `rv sdk` merges what the build staged and hooks installed, each at
+    /// the path its dependents saw, and refuses two components on one path.
+    #[test]
+    fn sdk_merges_the_staged_parts() {
+        let root = std::env::temp_dir().join(format!("rv-sdk-{}", std::process::id()));
+        let sysroot = root.join("build/x86_64-ravynos/sysroot");
+        for (rel, body) in [
+            ("libdispatch/usr/include/dispatch/d.h", "d"),
+            ("libdispatch/usr/lib/libdispatch.dylib", "lib"),
+            ("xnu/usr/include/sys/x.h", "x"),
+        ] {
+            let path = sysroot.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, body).unwrap();
+        }
+        let mut m = tree(&[("libdispatch", "", &[]), ("xnu", "", &[])]);
+        m.get_mut("libdispatch").unwrap().exports.headers = vec![String::from("dispatch/**.h")];
+        m.get_mut("xnu").unwrap().hook = String::from("Tools/xnuhook");
+        let merged = sdk(&root, &m, "x86_64-ravynos");
+        let read = |rel: &str| std::fs::read_to_string(sysroot.join(rel)).ok();
+        let found = (
+            read("usr/include/dispatch/d.h"),
+            read("usr/lib/libdispatch.dylib"),
+            read("usr/include/sys/x.h"),
+        );
+        std::fs::remove_file(sysroot.join("xnu/usr/include/sys/x.h")).unwrap();
+        let rerun = sdk(&root, &m, "x86_64-ravynos");
+        let dropped = !sysroot.join("usr/include/sys/x.h").exists();
+        std::fs::write(sysroot.join("xnu/usr/include/sys/x.h"), "x").unwrap();
+        std::fs::create_dir_all(sysroot.join("libdispatch/usr/include/sys")).unwrap();
+        std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "y").unwrap();
+        let clash = sdk(&root, &m, "x86_64-ravynos");
+        std::fs::remove_dir_all(&root).ok();
+        merged.expect("merges");
+        rerun.expect("merges again");
+        assert!(
+            dropped,
+            "a header gone from the staged parts stayed in sysroot/usr"
+        );
+        assert_eq!(
+            found,
+            (Some("d".into()), Some("lib".into()), Some("x".into()))
+        );
+        let err = clash.expect_err("two parts stage usr/include/sys/x.h");
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("usr/include/sys/x.h"),
+            "{err}"
+        );
+    }
+
+    /// `rv stage` rewrites a copy only when the bytes differ, which is what
+    /// lets ninja's restat spare the dependents of an unchanged one.
+    #[test]
+    fn stage_leaves_an_unchanged_copy_alone() {
+        let dir = std::env::temp_dir().join(format!("rv-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("from.h"), dir.join("to.h"));
+        std::fs::write(&from, "a").unwrap();
+        stage(&from, &to).unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        std::fs::File::options()
+            .write(true)
+            .open(&to)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        stage(&from, &to).unwrap();
+        let kept = std::fs::metadata(&to).unwrap().modified().unwrap();
+        std::fs::write(&from, "b").unwrap();
+        stage(&from, &to).unwrap();
+        let copied = std::fs::read_to_string(&to).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(kept, old);
+        assert_eq!(copied, "b");
+    }
+
+    /// The staged copy keeps the source's mode, and a symlink where the copy
+    /// goes is replaced by the copy, never written through.
+    #[test]
+    fn stage_keeps_the_mode_and_replaces_a_symlink() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rv-stage-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to, victim) = (dir.join("tool"), dir.join("staged"), dir.join("victim"));
+        std::fs::write(&from, "new").unwrap();
+        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&victim, "keep").unwrap();
+        std::os::unix::fs::symlink(&victim, &to).unwrap();
+        stage(&from, &to).unwrap();
+        let kind = std::fs::symlink_metadata(&to).unwrap().file_type();
+        let mode = std::fs::metadata(&to).unwrap().permissions().mode() & 0o777;
+        let victim_text = std::fs::read_to_string(&victim).unwrap();
+        let copied = std::fs::read_to_string(&to).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(kind.is_file(), "{kind:?}");
+        assert_eq!(mode, 0o755);
+        assert_eq!(victim_text, "keep");
+        assert_eq!(copied, "new");
+    }
+
+    /// `--reverse` names each component's dependents, and a name narrows the
+    /// output to that component.
+    #[test]
+    fn graph_reverse_lists_dependents() {
+        let m = tree(&[
+            ("base", "", &[]),
+            ("mid", "", &["base"]),
+            ("top", "", &["base", "mid"]),
+        ]);
+        let deps = graph::resolve(&m).expect("graph resolves");
+        assert_eq!(
+            graph_lines(&m, &deps, true, &[]),
+            vec!["base <- mid top", "mid <- top"]
+        );
+        assert_eq!(
+            graph_lines(&m, &deps, true, &[String::from("mid")]),
+            vec!["mid <- top"]
+        );
+        assert_eq!(
+            graph_lines(&m, &deps, false, &[String::from("mid")]),
+            vec!["mid (foundation) -> base"]
+        );
     }
 
     #[test]
