@@ -3,8 +3,13 @@
 # Copyright (c) 2026 The ravynOS Authors
 set -euo pipefail
 
-BOOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../Boot" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$BOOT/build}
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+BOOT=$ROOT/Boot
+# Each run builds into its own directory under the generated build/ tree
+# (AGENTS.md); Boot's scripts follow BOOT_BUILD_DIR.
+mkdir -p "$ROOT/build"
+BUILD=${BOOT_BUILD_DIR:-$(mktemp -d "$ROOT/build/boot-smoke-macho.XXXXXX")}
+export BOOT_BUILD_DIR=$BUILD
 
 command -v qemu-system-x86_64 >/dev/null 2>&1 || {
 	echo "smoke-macho: qemu-system-x86_64 not installed" >&2

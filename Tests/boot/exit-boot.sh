@@ -7,8 +7,9 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+# Each run gets its own directory under the generated build/ tree (AGENTS.md).
+mkdir -p "$ROOT/build"
+WORK=$(mktemp -d "$ROOT/build/exit-boot.XXXXXX")
 
 clang -O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld \
     -I"$ROOT/Boot/loader" \
