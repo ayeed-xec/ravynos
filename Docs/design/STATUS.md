@@ -54,13 +54,14 @@ stage-0 image" on a `snapshot.ubuntu.com` 503 outage, before any gate ran, and i
 re-run. `darwin-clean` is now the default branch (GAP-64), so the weekly stage-1 verify
 is scheduled there; its first run is pending.
 
-W0 is open on these items: the area re-score at the final W0 commit, and the owner's
-decision on GAP-66, the upward-link half of S01 done-when 4; WP0.10 closed with the
-owner's M3 Mac run (`438d9aed45`). The criteria table at the end says what each needs.
+W0 is open on one item: the independent area re-score at the final W0 commit. WP0.10
+closed with the owner's M3 Mac run (`438d9aed45`), and the upward-link half of S01
+done-when 4 moved to W1 by ADR-38 (GAP-66). The criteria table at the end says what
+each row rests on.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
-| `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); then (`wp/rv-positive`, `34ea9f80bd`) the four S01 positive cases and a running `positive-schema`, which close WP0.1 and WP0.3, with four rv bugs they found fixed; still open: upward links, which wait for the owner's decision on GAP-66 (S01 done-when 4), and in GAP-65, outside W0, staging as producers finish, `rv image` beyond its unit tests and the riscv64-uefi link |
+| `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); then (`wp/rv-positive`, `34ea9f80bd`) the four S01 positive cases and a running `positive-schema`, which close WP0.1 and WP0.3, with four rv bugs they found fixed; still open: upward links, moved to W1 by ADR-38 (GAP-66, WP1.4a), and in GAP-65, outside W0, staging as producers finish, `rv image` beyond its unit tests and the riscv64-uefi link |
 | Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run pending (GAP-64) |
 | `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 6/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane D, `e32a416fb1`): the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/`, and the deployment version read from `Tools/rv/deployment-version` |
@@ -414,7 +415,7 @@ has since changed, the entry says so and points at the evidence.
   on both arches itself (GAP-01; https://github.com/ayeed-xec/ravynos/actions/runs/46278804779). libhello and hello-cli dropped `riscv64-ravynos`: a riscv64 dylib needs
   the Mach-O target of ADR-03. Also fixed: `rv build` checked `targets` on every
   manifest instead of the selected ones (S01); unit tests in `Tools/rv/src/main.rs`.
-- GAP-66 Open. Upward links need Apple `ld64` or an `ld64.lld` that implements
+- GAP-66 Open, moved to W1 (ADR-38, WP1.4a). Upward links need Apple `ld64` or an `ld64.lld` that implements
   `-upward_library`, so S01 done-when 4 is half met. The stage-1 `ld64.lld` (LLD
   21.1.6) prints "Option `-upward_library' is not yet implemented" and drops the
   library: a dylib that calls into it fails with "undefined symbol", and one that does
@@ -423,10 +424,11 @@ has since changed, the entry says so and points at the evidence.
   `E-NOT-BUILT S02` citing this gap, and `Tests/rv/upward-link` fails once an `ld64` is
   on `PATH` so the refusal cannot outlive the linker. The link also needs the
   producer's `.tbd` staged in the per-build sysroot before it (S01, 2.6; GAP-65), since
-  the producer itself depends on the dependent. Needs the owner's decision, since S01
-  puts upward-link in W0: move it to W1 by a new ADR, keep W0 open until it links, or
-  build Apple `ld64` into stage 1 now; the `.tbd` staging is needed in every case.
-- WP0.1 and WP0.3 closed; S01 done-when 4 half open (GAP-66). The four positive cases
+  the producer itself depends on the dependent. The owner moved the upward-link half
+  of S01 done-when 4 to W1 (ADR-38): WP1.4a is done only when the pair links on both
+  arches with `LC_LOAD_UPWARD_DYLIB`, which needs the `.tbd` staging too.
+- WP0.1 and WP0.3 closed; S01 done-when 4 closed for W0, its upward-link half moved to
+  W1 (ADR-38, GAP-66). The four positive cases
   are in `Tests/rv/` and run under `rv test` in the gate, and `positive-schema` now runs
   too (WP0.1); the gates at `a708108834` print `test: 10 passed, 0 failed, 0 skipped`
   (merge `34ea9f80bd`). `same-layer-acyclic` links the `libbase` and `libuser` dylibs
@@ -1148,6 +1150,9 @@ that backs it:
 These items were found or left open by the W0 lanes. None is a section 6 W0 criterion;
 each is W1 work and stays open in its own entry until then.
 
+- Upward links (GAP-66, ADR-38): `Tests/rv/upward-link` must link with
+  `LC_LOAD_UPWARD_DYLIB` once Apple `ld64` is in stage 1 (WP1.4a) and producers' `.tbd`
+  stubs are staged before their dependents link.
 - `Boot/loader`: the device tree, `Revision` 1, the command line,
   `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25, WP1.1); the
   arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06, WP1.2);
@@ -1187,7 +1192,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: manifest schema; `Tests/rv/` schema tests pass (WP0.1) | closed: the negative schema cases pass (`duplicate-name` `E-DUP-NAME`, `name-traversal` `E-SCHEMA`, `unknown-key` `E-UNKNOWN-KEY`, `missing-license` `E-SCHEMA`, within `rv negative tests: 14 passed, 0 failed`) and rv's unit tests pass (`test result: ok. 138 passed; 0 failed`), both in https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, and since `wp/rv-positive` the positive fixture `Tests/rv/positive-schema` runs under `rv test` (`ok   positive-schema`, `test: 10 passed, 0 failed, 0 skipped`, where it was skipped before); the gates at `a708108834`, in the gates image against stage-1 LLVM `76b9aace…`, print `all gates passed`, exit 0 (merge `34ea9f80bd`; `darwin-clean`'s CI at `34ea9f80bd` pending a re-run, see the summary) |
 | W0: `libhello.dylib` is `MH_DYLIB` on both arches (S01 done-when 3) | closed (asserted inside `rv build`; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `mach-o ok: libhello/libhello.dylib (MH_DYLIB, X86_64)` and `(MH_DYLIB, ARM64)`) |
 | W0: compile rules and outputs; a header edit rebuilds only its dependents and a two-dylib test links (WP0.3) | closed: `Tests/rv/same-layer-acyclic` links the `libbase` and `libuser` dylibs on both arches, each passing the `MH_DYLIB` assertion, and `Tests/rv/header-edit` touches `base.h` and requires ninja to rebuild exactly its two includers and the two dylib links (`ok   same-layer-acyclic`, `ok   header-edit`); the gates at `a708108834`, in the gates image against stage-1 LLVM `76b9aace…`, print `all gates passed`, exit 0 (merge `34ea9f80bd`; `darwin-clean`'s CI at `34ea9f80bd` pending a re-run, see the summary) |
-| W0: the header-edit and upward-link tests pass (S01 done-when 4) | half open: `header-edit` is closed (WP0.3 row); `upward-link` is open under GAP-66, because the stage-1 `ld64.lld` drops `-upward_library` and rv refuses the link with `E-NOT-BUILT S02`, which the test asserts (`ok   upward-link`). Waiting for the owner's decision: move upward-link to W1 by a new ADR, keep W0 open until it links, or build Apple `ld64` now |
+| W0: the header-edit and upward-link tests pass (S01 done-when 4) | closed for W0 by ADR-38: `header-edit` is closed (WP0.3 row); the `upward-link` half moved to W1 (WP1.4a, GAP-66), because the stage-1 `ld64.lld` drops `-upward_library`; until Apple `ld64` links it, rv refuses the link with `E-NOT-BUILT S02`, which the test asserts (`ok   upward-link`), and the test fails once an `ld64` is on `PATH` |
 | W0: stage-1 toolchain builds and `--verify` reproduces it; CI uses the cached stage 1 (WP0.4) | closed for the build, the reproduction and CI: LLVM with libclang and `llvm-readtapi` rebuilt and printed `stage1 verify OK: 76b9aace…` (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354); the build tools rebuilt and printed `buildtools verify: rebuild matches the recorded hashes` and `buildtools OK: 5c71ce44…` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253707/job/141561626643); the gates job prints `InstalledDir: /src/build/toolchain/76b9aace…/bin` and the smokes job puts the same stage-1 `bin` first on PATH through `Tools/ci/stage1-llvm-bin.sh` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); open: the weekly verify, now scheduled on `darwin-clean` as the default branch, first run pending (GAP-64) |
 | W0: every merged component scores at least 8/10 in review | open: every W0 lane merged at 9 or 10/10 (summary), but the area scores at the top of this file predate the lanes; the independent area re-score at the final W0 commit is pending |
 | W0: negative tests fail as designed in CI | closed (the negative-test part of GAP-65; its other items are outside W0): `Tests/rv/negative/run.sh` runs every S01 case, `duplicate-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`, `elf-output` and `hook-nondeterministic`, and prints `rv negative tests: 14 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
