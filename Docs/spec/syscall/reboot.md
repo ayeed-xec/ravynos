@@ -7,8 +7,8 @@ The call T0 and T1 end with: `reboot(RB_HALT)` from PID 1 halts the machine, whi
 the QEMU run (SYSTEM-DESIGN 5.2). The kernel side is XNU's BSD layer (S05); the libc
 wrapper is `libsystem_kernel` (S13).
 
-Claims marked `pending-probe` wait for request R3 in
-[REQUESTS.md](../../../Tests/probes/REQUESTS.md).
+Request R3 in [REQUESTS.md](../../../Tests/probes/REQUESTS.md) asked for claim 3; O1
+settles it.
 
 ## Sources
 
@@ -23,7 +23,7 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
 | S4 | `bsd/sys/reboot.h:82` (`RB_HALT` is 0x08) |
 | S5 | `libsyscall/wrappers/reboot.c:26-33` (libc `reboot(int)` passes a null message) |
 | D1 | `bsd/man/man2/reboot.2` (Apple's manual page, in the XNU tree) |
-| O | none yet: probe [`syscall/reboot`](../../../Tests/probes/syscall/reboot/main.c) |
+| O1 | probe [`Tests/probes/syscall/reboot`](../../../Tests/probes/syscall/reboot/main.c), macOS 26.3 (25D125), Mac15,6, arm64, output [`Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt`](../../../Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt), section `syscall/reboot arch=arm64 translated=0` |
 
 ## Behavior
 
@@ -31,7 +31,8 @@ XNU paths are in `Kernel/xnu`, Apple's open-source XNU at tag `xnu-12377.121.6`
    libc's one-argument `reboot` passes a null message. (S1, S5)
 2. `RB_HALT` is 0x08. (S4)
 3. A caller whose effective uid is not 0 gets `EPERM` and nothing happens, on a release
-   kernel. (S2, S3, D1; pending-probe `syscall/reboot:halt-as-user`)
+   kernel. (S2, S3, D1; O1: `halt-as-user carry=1 value=1 second=0`, on the release
+   kernel `RELEASE_ARM64_T6030` that O1's `uname` names; the section ends `== exit 0`)
 
 ## State and formats
 
@@ -40,7 +41,7 @@ None.
 ## Tests
 
 `Tests/probes/syscall/reboot` becomes a ravynOS test asserting the line the macOS run
-shows; if it confirms claim 3, that is `halt-as-user carry=1 value=1`.
+shows: `halt-as-user carry=1 value=1 second=0` (O1).
 
 ## Open points
 

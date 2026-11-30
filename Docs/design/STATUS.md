@@ -54,10 +54,9 @@ stage-0 image" on a `snapshot.ubuntu.com` 503 outage, before any gate ran, and i
 re-run. `darwin-clean` is now the default branch (GAP-64), so the weekly stage-1 verify
 is scheduled there; its first run is pending.
 
-W0 is open on these items: the area re-score at the final W0 commit; WP0.10, which
-waits for the owner's run on an Apple-silicon Mac, with its results pushed to
-`wp/probes-results`; and the owner's decision on GAP-66, the upward-link half of S01
-done-when 4. The criteria table at the end says what each needs.
+W0 is open on these items: the area re-score at the final W0 commit, and the owner's
+decision on GAP-66, the upward-link half of S01 done-when 4; WP0.10 closed with the
+owner's M3 Mac run (`438d9aed45`). The criteria table at the end says what each needs.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
@@ -114,7 +113,8 @@ What exists, and whether it is a real implementation:
 - `Tests/apps/hello`, `Tests/apps/hello-cli` — test programs that make Linux system
   calls; neither is a Darwin program (GAP-07). Moved from `Apps/` by WP0.0.
 - `Tests/probes/`, `Docs/spec/syscall/` — the spec room (WP0.10): a Mac runner, the
-  request queue and seven system-call probes and specs; no probe has run yet.
+  request queue and seven system-call probes and specs; the probes ran on a Mac15,6
+  (M3 Pro, macOS 26.3) and the specs cite them (WP0.10).
 - `Legacy/` — removed by WP0.0 (ADR-30, GAP-60); it is read only as the old tree
   (`old:` paths, `git show 5112c72bc:<path>`).
 
@@ -787,28 +787,29 @@ devices and is not reusable; the old `CoreGraphics/Makefile` linked with
 no code at all.)
 
 **Spec room (L13, section 2.3)**
-- WP0.10 Open: waiting for the owner's run on a Mac. What exists:
-  `Tests/probes/run.sh` builds each probe with `xcrun clang`, runs it as an ordinary
-  user and writes one results file with the machine's facts (macOS version and build,
-  `uname` without the host name, hardware model, SDK version); `Tests/probes/REQUESTS.md`
-  holds the request format, the owner's run instructions, the merge procedure and
-  requests R1-R7; `Tests/probes/syscall/{trap,exit,reboot,open-close,read-write,files,mmap}`
-  are the probes for the system calls T0 and T1 make; `Docs/spec/syscall/` has one spec
-  per probe, citing XNU `xnu-12377.121.6` and its manual pages, with every run-time claim
-  `pending-probe`. No results file exists and no claim is observed. The probes compile
-  only against the macOS SDK and nothing in CI runs them; CI checks the runner with
-  `bash -n`, shellcheck and the host-tool gate, and runs it against stand-ins for the
-  macOS commands (`test_probe_runner` in `Tests/tools/run.sh`: translation labels, no
-  absolute path in the results file, distinct names per run); the probes pass the
-  format gate.
-  Done (ROADMAP WP0.10) when one probe has run on a Mac and its spec, citing that run,
-  is merged. Merged in `e5736d8461` at 10/10; `Tests/tools/run.sh`, which holds
-  `test_probe_runner`, prints `host tool tests: 172 passed, 0 failed` at
-  `ad335f6fc7` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates
-  job). Open, waiting for the owner: no probe has run on a Mac. The owner will run the
-  queue on an Apple-silicon (M3) Mac ("Running the queue on a Mac" in
-  `Tests/probes/REQUESTS.md`) and push the results file to `wp/probes-results`, which
-  then merges as "Merging a results file" says.
+- WP0.10 Closed: the probes ran on Apple hardware and the specs cite the runs. The
+  owner ran the queue on an M3 Pro (Mac15,6, macOS 26.3 build 25D125, kernel
+  `RELEASE_ARM64_T6030`), natively as arm64 and as x86_64 under Rosetta, and
+  `syscall/files` again on an HFS+ image. The two results files are committed unedited
+  as `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and
+  `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt`; every probe
+  section in them ends `== exit 0`. The seven specs in `Docs/spec/syscall/` cite them
+  as O-sources, and every run-time claim is settled for arm64 by a `translated=0` line,
+  with `syscall/files` settled on APFS and on HFS+. No arm64 line contradicts a spec
+  claim. Still `pending-probe`, waiting for a `translated=0` run on an Intel Mac: the
+  x86_64 claims of `trap.md` (claims 1 and 2, and the x86_64 halves of 4 to 7) and
+  the x86_64 page size in `mmap.md` (claim 3). The Rosetta sections are recorded but
+  settle nothing; one differs from the spec: under Rosetta `syscall/trap` prints
+  `absent carry=1 value=33558432 second=0`, `rax` keeping the number passed
+  (`0x2000fa0`) instead of `ENOSYS` (78). Not probed and still open in the specs:
+  `reboot(RB_HALT)` as the super-user, and `open-close` on HFS+.
+  Before the run: `Tests/probes/run.sh` builds each probe with `xcrun clang`, runs it as
+  an ordinary user and writes one results file with the machine's facts;
+  `Tests/probes/REQUESTS.md` holds the request format, the owner's run instructions,
+  the merge procedure and requests R1-R7. The probes compile only against the macOS SDK
+  and nothing in CI runs them; CI checks the runner with `bash -n`, shellcheck and the
+  host-tool gate, and runs it against stand-ins for the macOS commands
+  (`test_probe_runner` in `Tests/tools/run.sh`); the probes pass the format gate.
 
 **Repository-wide**
 - GAP-60 Closed. The tree is now the section 3.2 layout (ADR-30): `Legacy/`,
@@ -1197,7 +1198,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: SPDX on every file we own | closed (GAP-45, GAP-57; ADR-37: every tracked file outside `VENDORS` trees, the ten exempt files waiving only the header; owner decision open on CC-BY-4.0 for the Code of Conduct; `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed` from `Tools/ci/gates.sh` in the gates image at `e19188c53a`, exit 0; the same lines in `darwin-clean`'s CI at `ad335f6fc7`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job) |
 | W0: every section 5.6 gate runs in CI (WP0.8) | closed (GAP-33, GAP-40): inside the pinned image https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 runs `cargo test` and clippy, `rv build` for both arches with the Mach-O assertion, the licence audit and host-tool gate, the format gate, the negative tests, the mig golden comparison (`mig golden test OK`), `rv test byacc-grammars`, the vendored-tree check and the four boot smokes; no tier is reached yet, so the tier harness has nothing to run |
 | W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01, BUG-04 and BUG-13 closed, BUG-02 closed for x86_64, BUG-03 closed for W0 with its IDT window open for W1; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
-| W0: one probe runs on a Mac and its spec is merged (WP0.10) | open: the runner, `REQUESTS.md` and seven probes with specs are merged (`e5736d8461`); waiting for the owner's run on an Apple-silicon (M3) Mac (`Tests/probes/REQUESTS.md`, "Running the queue on a Mac"), whose results the owner will push to `wp/probes-results` |
+| W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
