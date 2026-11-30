@@ -1063,3 +1063,50 @@ that backs it:
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17) |
+
+### W1 gate run at `438d9aed`, 2026-11-30
+
+A sandbox run of every section 5.6 gate that does not need the cached stage-1 LLVM
+entry, plus the four loader smokes natively under QEMU. It found and fixed one gate
+regression; it closes no W1 area score, because the scores come from an independent
+reviewer and the kernel half of W1 is still missing.
+
+- **Format gate regression fixed.** `a401987203` moved the hand-written mig lexer from
+  `Tools/mig/generated/` to `Tools/mig/scanner/lexxer.c`, which put it in the owned-C
+  set of `Tools/ci/check-format.sh` unformatted: `clang-format --dry-run -Werror`
+  (18.1.8, the major `Tools/ci/Containerfile` pins) reported 13 violations and the gate
+  exited 1. `clang-format -i` changes macro bodies only; the gate is `format gate: OK`
+  afterwards and `Tests/tools/run.sh` still reports `planted gate tests: 60 passed, 0
+  failed` and `host tool tests: 172 passed, 0 failed`.
+- **WP1.1 and WP1.2 hand-offs, both arches, natively:** `Tests/boot/smoke.sh` (x86_64,
+  `QEMU`/OVMF) and `Tests/boot/smoke-arm64.sh` (`QEMU virt`, QEMU_EFI) each boot the
+  Arm64/x86_64 Mach-O test kernel, print `hand-off validated`, take the deliberate
+  probe panic and symbolicate the backtrace; `Tests/boot/macho-parse.sh` 14 passed,
+  `Tests/boot/exit-boot.sh` 6 passed.
+- **Gate steps that ran green on the host** (gates image bytes: host clang 21 with
+  `ld64.lld` and the stage-1 build tools from `Tools/toolchain/buildtools.sh`, key
+  `357f2aa5b3c7`, instead of the cached stage-1 entry): `check-host-tools.sh`,
+  `check-spdx.sh`, `check-format.sh`, `check-crate-licenses.sh`,
+  `check-vendored-licenses.sh`, `rv vendors check` (2 trees, 5 `_PROVENANCE` files),
+  `rv audit license`, `rv audit size`, `rv build -t host byacc unifdef`,
+  `riscv64-ravynos`/`sdk`/`kernelcache`/`codesign`/`symbolicate` all exit 3 with
+  `E-NOT-BUILT`, per-arch `rv build -t {x86_64,arm64}-ravynos` exits 3 with only the
+  `E-NOT-BUILT S05` line and every `link_*` edge in `build.ninja` backed by a
+  `mach-o ok:` assertion, the xnu generator edge lists `VENDORS` and
+  `Kernel/manifest.toml` as inputs on both arches, the S01 read-only commands
+  (`graph`, `shell`, `sdk`, `audit size`) behave, `rv test` 10 passed 0 failed,
+  `Tests/rv/negative/run.sh` 14 passed 0 failed, `cargo test` rv 143 passed and
+  xnuhook 14 passed, `cargo clippy -D warnings` clean for both, `Tools/mig/build.sh`
+  with all six patches, and mig `arch`, `depfile` and `golden` tests pass.
+- **Still open, unchanged:** `rv build xnu` exits 3 with `E-NOT-BUILT S05` (the hook
+  plan runs two steps and links nothing), so WP1.5 onwards — kernel link, kernelcache,
+  T0 — has no evidence; `Tools/ci/gates.sh` itself and the boot smokes inside the image
+  were not run because no stage-1 LLVM cache entry exists here. CI run
+  [46390626161](https://github.com/ayeed-xec/ravynos/actions/runs/46390626161) failed on
+  infrastructure: the stage-0 image build could not fetch from
+  `snapshot.ubuntu.com/20261127T000000Z` (HTTP 503), and its failed jobs were re-run.
+- **Vendored XNU test markers:** the five `pytest.mark.xfail` entries in
+  `Kernel/xnu/tools/lldbmacros/tests/integration_smoke/test_lldb_macros.py` are Apple's
+  own, came in with the vendor import `4b2d8ea49a` and stay: `Kernel/xnu` is pinned by
+  tree hash and `rv vendors check` fails on any edit. That file also cannot run here —
+  it imports `lldb` and needs a live XNU VM.
