@@ -68,7 +68,7 @@ each row rests on.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
-| `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); then (`wp/rv-positive`, `34ea9f80bd`) the four S01 positive cases and a running `positive-schema`, which close WP0.1 and WP0.3, with four rv bugs they found fixed; still open: upward links, moved to W1 by ADR-38 (GAP-66, WP1.4a), and in GAP-65, outside W0, staging as producers finish, `rv image` beyond its unit tests and the riscv64-uefi link |
+| `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); then (`wp/rv-positive`, `34ea9f80bd`) the four S01 positive cases and a running `positive-schema`, which close WP0.1 and WP0.3, with four rv bugs they found fixed; then (`wp/rv-w0-close`) staging into the per-build sysroot as producers finish, each dependent reading only its declared deps' `sysroot/<name>/`, `rv test rv-negative`, a test of `rv graph --reverse` and `E-SCHEMA` for a newline in a ninja path; still open: upward links, moved to W1 by ADR-38 (GAP-66, WP1.4a), and in GAP-65 `rv image` beyond its unit tests and the riscv64-uefi link, neither a W0 criterion |
 | Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 6/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane D, `e32a416fb1`): the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/`, and the deployment version read from `Tools/rv/deployment-version` |
@@ -398,9 +398,29 @@ has since changed, the entry says so and points at the evidence.
   it into the installed mig, and `Tools/mig/tests/arch.sh` expects it); no copy of
   `27.2` is left in Boot or mig. The gate builds the whole tree for both arches and requires
   exit 3 with exactly one error, `E-NOT-BUILT S05` for xnu, after every other output
-  passed the Mach-O assertion. Still open: staging into `build/<target>/sysroot/` as
-  producers finish (`rv sdk` stages after the build), `rv image` beyond its unit tests (no image exists), and the
-  riscv64-uefi link (ld.lld plus `elf2pe`) in the flag table. None of the three is in
+  passed the Mach-O assertion. Staging into `build/<target>/sysroot/` as producers
+  finish is closed (`wp/rv-w0-close`): build.ninja has a `stage` edge per exported
+  header and per built library or dylib, into `sysroot/<name>/usr/include/` and
+  `sysroot/<name>/usr/lib/`; a dependent gets `-I` and `-L` for its declared deps'
+  parts only, links the staged library and waits for the staged headers order-only;
+  a header keeps its path under the sources less a leading `include/` (S01's
+  `dispatch/**.h` stages `usr/include/dispatch/`); hook installs land in the hook
+  component's part, and two edges for one staged path are `E-SCHEMA`; ninja copies
+  with `rv stage`, which rewrites only changed bytes, under `restat`; a framework dep
+  or a `.tbd` stub dep stops at `E-NOT-BUILT S03`, and any other non-library dep gives
+  headers only; `rv shell` prints the same per-dep `-I` and `-L`; `rv sdk` merges the
+  staged parts into `sysroot/usr/` for the SDK (S03), which no build reads; and the
+  compile and link warnings about a missing `sysroot` are gone (rv creates it, and the
+  shared `-I`/`-L sysroot/usr/...` are dropped). No edge writes a `.tbd` yet, so a
+  stub producer stages nothing (GAP-66). The ninja and sdk unit tests and the
+  extended `Tests/rv/header-edit` (libuser's depfile names
+  `sysroot/libbase/usr/include/base.h`, and a real rebuild after the touch recompiles
+  nothing of libuser) failed on the code before. `Tools/ci/gates.sh` in the gates
+  image against stage-1 LLVM `76b9aace…` at `4913e6e9c5` printed `test result: ok.
+  151 passed; 0 failed`, `ok   header-edit`, `ok   rv-negative`, `test: 11 passed, 0
+  failed, 0 skipped`, `sdk: 1 headers and 1 libraries` and `all gates passed`, exit
+  0, with no `no such sysroot directory` or `directory not found` warning in its log. Still open: `rv image` beyond its unit tests (no image exists),
+  and the riscv64-uefi link (ld.lld plus `elf2pe`) in the flag table. Neither is in
   S01's done-when or the section 6 W0 criteria: `rv image` exists, has its unit tests
   and reports `E-NOT-BUILT S09`, and the riscv64 loader is built by `Boot/build.sh`.
   The 14 negative cases pass in the tree at `ad335f6fc7` (`rv negative tests: 14
@@ -1033,9 +1053,11 @@ that backs it:
   `<b>.dext`, `<b>.plugin`, `<b>.bundle` and `<b>.kext` under `Contents/MacOS/`, with
   `Info.plist` copied in. A kext links with Apple `ld64 -kext` because `ld64.lld` has no
   kext mode. Eleven unit tests in `Tools/rv/src/ninja.rs`.
-- GAP-04 **closed**: compile and link carry `-isysroot ../sysroot/<target>`, links add
-  `-L ../sysroot/<target>/usr/lib`, and a dependent links a producer's exported `.tbd`
-  stub as `-l<name>`, or the built artifact by path when there is no stub (unit-tested).
+- GAP-04 **closed**: every Darwin compile carries `-isysroot sysroot`, the per-build
+  sysroot `build/<target>/sysroot/`, and a dependent gets `-I` and `-L` for its
+  declared deps' parts of it, `sysroot/<dep>/usr/include` and `sysroot/<dep>/usr/lib`,
+  and links the library staged there (GAP-65, unit-tested). Linking a producer's `.tbd`
+  stub stops at `E-NOT-BUILT S03` until something writes stubs.
   `rv build` succeeds for x86_64 and arm64. `riscv64-ravynos` is refused with
   `E-NOT-BUILT S08` (exit 3) until the ADR-03 riscv64 Mach-O target exists; before
   that it built ELF for an unknown OS, which ADR-03 rejects.
@@ -1172,10 +1194,9 @@ each is W1 work and stays open in its own entry until then.
   still loaded, so an NMI there would fault (BUG-03).
 - rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with
   `-nostdlibinc`, which drops clang's own headers that `EXTERNAL_HEADERS/stdarg.h`
-  reaches with `#include_next`, and it puts `-Isysroot/usr/include` before a plan's
-  flags, so the user sysroot is searched before the kernel's headers
-  (`-nostdinc` in `Tools/rv/src/flags.rs`, the include order in the compile rule at
-  `Tools/rv/src/ninja.rs:53`; `Tools/xnuhook/README.md`).
+  reaches with `#include_next` (`-nostdinc` in `Tools/rv/src/flags.rs`;
+  `Tools/xnuhook/README.md`). The shared `-Isysroot/usr/include` the compile rule
+  put before a plan's flags is gone since `wp/rv-w0-close`.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the exported header
@@ -1209,7 +1230,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: the header-edit and upward-link tests pass (S01 done-when 4) | closed for W0 by ADR-38: `header-edit` is closed (WP0.3 row); the `upward-link` half moved to W1 (WP1.4a, GAP-66), because the stage-1 `ld64.lld` drops `-upward_library`; until Apple `ld64` links it, rv refuses the link with `E-NOT-BUILT S02`, which the test asserts (`ok   upward-link`), and the test fails once an `ld64` is on `PATH` |
 | W0: stage-1 toolchain builds and `--verify` reproduces it; CI uses the cached stage 1 (WP0.4) | closed for the build, the reproduction and CI: LLVM with libclang and `llvm-readtapi` rebuilt and printed `stage1 verify OK: 76b9aace…` (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354); the build tools rebuilt and printed `buildtools verify: rebuild matches the recorded hashes` and `buildtools OK: 5c71ce44…` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253707/job/141561626643); the gates job prints `InstalledDir: /src/build/toolchain/76b9aace…/bin` and the smokes job puts the same stage-1 `bin` first on PATH through `Tools/ci/stage1-llvm-bin.sh` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); open: the weekly verify, now scheduled on `darwin-clean` as the default branch, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | W0: every merged component scores at least 8/10 in review | open: every W0 lane merged at 9 or 10/10 (summary), but the area scores at the top of this file predate the lanes; the independent area re-score at the final W0 commit is pending |
-| W0: negative tests fail as designed in CI | closed (the negative-test part of GAP-65; its other items are outside W0): `Tests/rv/negative/run.sh` runs every S01 case, `duplicate-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`, `elf-output` and `hook-nondeterministic`, and prints `rv negative tests: 14 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
+| W0: negative tests fail as designed in CI | closed (the negative-test part of GAP-65): `Tests/rv/negative/run.sh`, which `rv test rv-negative` runs since `wp/rv-w0-close` (`Tests/rv/negative/test.toml`), runs every S01 case, `duplicate-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`, `elf-output` and `hook-nondeterministic`, and prints `rv negative tests: 14 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
 | W0: audit and host-tool gate cover the tree (WP0.5) | closed (GAP-09, GAP-10, GAP-56): https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `host tool gate OK: 48 files scanned, no GPL program is invoked by the build`, `crate licence gate OK: 52 crates`, `vendored licence gate OK: 2 trees, 5 files`, `planted gate tests: 60 passed, 0 failed` and runs `rv audit license` under `set -euo pipefail` |
 | W0: no GPL material in the repository (WP0.6) | closed (GAP-46: migcom's bison/flex output and XNU's Bison outputs pruned and enforced by `VENDORS.prune`; `Tools/xnuhook` plans the XNU parsers' byacc regeneration; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS`) |
 | W0: `VENDORS` at the root (WP0.7) | closed (GAP-14, GAP-31; `vendors gate OK: 2 vendored trees match their pins; 5 _PROVENANCE files match VENDORS`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
