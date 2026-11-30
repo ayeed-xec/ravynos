@@ -55,23 +55,25 @@ passed`, exit 0. `darwin-clean`'s own `ci` is green at `438d9aed45`, which conta
 Earlier attempts of that run and of the `34ea9f80bd` run failed while building the
 image on `snapshot.ubuntu.com` and `archive.ubuntu.com` outages, before any gate ran.
 `darwin-clean` is now the default branch (GAP-64), so the weekly stage-1 verify
-is scheduled there. It has not fired yet, so the same verify was started by hand on
-`darwin-clean` (workflow_dispatch runs `--verify` like the schedule):
-https://github.com/ayeed-xec/ravynos/actions/runs/46511899381, in progress.
+is scheduled there. Before it fired, the same verify was started by hand on
+`darwin-clean` at `438d9aed45` (workflow_dispatch runs `--verify` like the schedule) and
+printed `stage1 verify OK: 76b9aace…`:
+https://github.com/ayeed-xec/ravynos/actions/runs/46511899381/job/142190169963.
+GAP-64 is closed.
 
-W0 is open on two items: the independent area re-score at the final W0 commit, and that
-first stage-1 verify on `darwin-clean` (GAP-64). WP0.10 closed with the owner's M3 Mac run (`438d9aed45`), and the upward-link half of S01
+W0 is open on one item: the independent area re-score at the final W0 commit. WP0.10
+closed with the owner's M3 Mac run (`438d9aed45`), and the upward-link half of S01
 done-when 4 moved to W1 by ADR-38 (GAP-66). The criteria table at the end says what
 each row rests on.
 
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
 | `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); then (`wp/rv-positive`, `34ea9f80bd`) the four S01 positive cases and a running `positive-schema`, which close WP0.1 and WP0.3, with four rv bugs they found fixed; still open: upward links, moved to W1 by ADR-38 (GAP-66, WP1.4a), and in GAP-65, outside W0, staging as producers finish, `rv image` beyond its unit tests and the riscv64-uefi link |
-| Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run started by hand, run 46511899381, in progress (GAP-64) |
+| Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 6/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane D, `e32a416fb1`): the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/`, and the deployment version read from `Tools/rv/deployment-version` |
 | `Tools/xnuhook` (parser step) | 7/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane E, `7a4783866b`): rv runs the hook for both arches, and the pruned list is read from `VENDORS`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
-| CI and gates | 4/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | since that review every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40), the host-tool deny list has `flex`, `lex`, `perl`, `sed` and `awk` (GAP-10), and the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run started by hand, run 46511899381, in progress |
+| CI and gates | 4/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | since that review every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40), the host-tool deny list has `flex`, `lex`, `perl`, `sed` and `awk` (GAP-10), and the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -622,9 +624,11 @@ has since changed, the entry says so and points at the evidence.
   report: the stage-1 scripts used host `sed`, `awk`, `find` and `xargs` to read pins
   and compute keys. None of their output ships, but section 2.2 lists GNU `sed` and
   `awk` as not allowed in build tooling.
-- GAP-64 Owner action done; the weekly verify is scheduled, and its first run was
-  started by hand on `darwin-clean`:
-  https://github.com/ayeed-xec/ravynos/actions/runs/46511899381, in progress. GitHub
+- GAP-64 Closed. The weekly verify is scheduled on `darwin-clean`, and its first run,
+  started by hand there at `438d9aed45`, rebuilt LLVM from source and printed
+  `stage1 verify OK: 76b9aace97237a13478d5a86768d606f5e1e3b658993856e6f22b34742e7c698`
+  (https://github.com/ayeed-xec/ravynos/actions/runs/46511899381/job/142190169963).
+  GitHub
   runs scheduled workflows only on the default branch and serves a branch only its own
   caches and the default branch's. The default branch was `darwin`, which holds none of
   the stage-1 workflows or their inputs, so the weekly verify did not run, each branch
@@ -636,11 +640,9 @@ has since changed, the entry says so and points at the evidence.
   (`cron: '41 3 * * 1'`) therefore run on `darwin-clean`, and by the same rule a `wp/*`
   branch now reads `darwin-clean`'s cache entries. Neither schedule has fired yet (`gh api
   'repos/ayeed-xec/ravynos/actions/workflows/stage1-llvm.yml/runs?event=schedule'
-  --jq .total_count` prints `0`, and the same for `stage1-buildtools.yml`), so the
-  entry stays open until the first verify on `darwin-clean` passes, by hand or by
-  schedule. The header comment of
-  `stage1-llvm.yml` still calls `darwin` the default branch; that file is an LLVM input,
-  so the comment changes with the next LLVM change rather than on its own.
+  --jq .total_count` printed `0` for both when the verify was started by hand). The
+  header comment of `stage1-llvm.yml` names `darwin-clean` as the default branch since
+  the image-cache merge (`4abc2bd7dd`).
   History: `stage1-llvm.yml` runs inside the stage0 target of the gate image since
   https://github.com/ayeed-xec/ravynos/actions/runs/46279334994 (S02 done-when a).
   Before the switch, `darwin-clean`'s own `ci` at `028c8a4b25` failed on the cache miss
@@ -1218,7 +1220,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: `libhello.dylib` is `MH_DYLIB` on both arches (S01 done-when 3) | closed (asserted inside `rv build`; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `mach-o ok: libhello/libhello.dylib (MH_DYLIB, X86_64)` and `(MH_DYLIB, ARM64)`) |
 | W0: compile rules and outputs; a header edit rebuilds only its dependents and a two-dylib test links (WP0.3) | closed: `Tests/rv/same-layer-acyclic` links the `libbase` and `libuser` dylibs on both arches, each passing the `MH_DYLIB` assertion, and `Tests/rv/header-edit` touches `base.h` and requires ninja to rebuild exactly its two includers and the two dylib links (`ok   same-layer-acyclic`, `ok   header-edit`); the gates at `a708108834`, in the gates image against stage-1 LLVM `76b9aace…`, print `all gates passed`, exit 0 (merge `34ea9f80bd`), and `darwin-clean`'s CI at `438d9aed45` prints the same (https://github.com/ayeed-xec/ravynos/actions/runs/46390626161/job/142154593510) |
 | W0: the header-edit and upward-link tests pass (S01 done-when 4) | closed for W0 by ADR-38: `header-edit` is closed (WP0.3 row); the `upward-link` half moved to W1 (WP1.4a, GAP-66), because the stage-1 `ld64.lld` drops `-upward_library`; until Apple `ld64` links it, rv refuses the link with `E-NOT-BUILT S02`, which the test asserts (`ok   upward-link`), and the test fails once an `ld64` is on `PATH` |
-| W0: stage-1 toolchain builds and `--verify` reproduces it; CI uses the cached stage 1 (WP0.4) | closed for the build, the reproduction and CI: LLVM with libclang and `llvm-readtapi` rebuilt and printed `stage1 verify OK: 76b9aace…` (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354); the build tools rebuilt and printed `buildtools verify: rebuild matches the recorded hashes` and `buildtools OK: 5c71ce44…` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253707/job/141561626643); the gates job prints `InstalledDir: /src/build/toolchain/76b9aace…/bin` and the smokes job puts the same stage-1 `bin` first on PATH through `Tools/ci/stage1-llvm-bin.sh` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); open: the weekly verify, now scheduled on `darwin-clean` as the default branch, first run started by hand, run 46511899381, in progress (GAP-64) |
+| W0: stage-1 toolchain builds and `--verify` reproduces it; CI uses the cached stage 1 (WP0.4) | closed for the build, the reproduction and CI: LLVM with libclang and `llvm-readtapi` rebuilt and printed `stage1 verify OK: 76b9aace…` (https://github.com/ayeed-xec/ravynos/actions/runs/46303103684/job/141487254354); the build tools rebuilt and printed `buildtools verify: rebuild matches the recorded hashes` and `buildtools OK: 5c71ce44…` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253707/job/141561626643); the gates job prints `InstalledDir: /src/build/toolchain/76b9aace…/bin` and the smokes job puts the same stage-1 `bin` first on PATH through `Tools/ci/stage1-llvm-bin.sh` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); open: the weekly verify, now scheduled on `darwin-clean` as the default branch, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | W0: every merged component scores at least 8/10 in review | open: every W0 lane merged at 9 or 10/10 (summary), but the area scores at the top of this file predate the lanes; the independent area re-score at the final W0 commit is pending |
 | W0: negative tests fail as designed in CI | closed (the negative-test part of GAP-65; its other items are outside W0): `Tests/rv/negative/run.sh` runs every S01 case, `duplicate-name`, `name-traversal`, `unknown-key`, `missing-license`, `layer-violation`, `--forbid`, `same-layer-cycle`, `not-built`, `missing-spdx`, `gpl-header`, `host-header-leak`, `undeclared-include`, `elf-output` and `hook-nondeterministic`, and prints `rv negative tests: 14 passed, 0 failed` (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
 | W0: audit and host-tool gate cover the tree (WP0.5) | closed (GAP-09, GAP-10, GAP-56): https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `host tool gate OK: 48 files scanned, no GPL program is invoked by the build`, `crate licence gate OK: 52 crates`, `vendored licence gate OK: 2 trees, 5 files`, `planted gate tests: 60 passed, 0 failed` and runs `rv audit license` under `set -euo pipefail` |
