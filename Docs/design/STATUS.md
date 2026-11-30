@@ -1117,6 +1117,25 @@ reviewer and the kernel half of W1 is still missing.
   covers the snapshot's own slowness. A local `--target gates` build here — where port
   80 is blocked exactly as on the runner — fetched TLS-verified indexes from the
   snapshot, so the bootstrap layer now passes under the failing condition.
+- **The gate image builds, and its gates pass inside it:** `docker build --target gates`
+  finished here with `BUILD_EXIT=0` (`ravynos-gates:cabootretry`; bootstrap layer 100.0 s,
+  package layer 1580.8 s). Two defects surfaced on the way. The snapshot refuses single
+  objects for minutes at a time: attempt 2 died at `Containerfile:49` with 502/503 on the
+  `Packages` indexes, and a local rebuild died forty minutes in on `libsystemd0` and
+  `libudev1`, which answered 503 on all three nodes for about three minutes and then 200
+  in under a second. `Acquire::Retries` gives up in seconds, so every apt layer now
+  retries the whole command up to eight times a minute apart and `dist-upgrade` carries
+  the flag too (`6124bdce96`); apt resumes from `/var/cache/apt/archives`. And
+  `Tools/mig/scanner/lexxer.c` was formatted with the host's clang-format 21, which leaves
+  the K/KS/FL/TP/TR macro bodies on one line; the image carries 18.1.3, which splits them,
+  so the gate failed there — reformatted with the pinned binary (`1a41af292d`). Inside
+  `ravynos-gates:cabootretry`, exit 0: `check-format.sh`, `check-spdx.sh` (the CA bundle is
+  exempt: Mozilla's trust store, not our text), `check-host-tools.sh` (52 files),
+  `check-vendored-licenses.sh` (2 trees, 5 files), `check-commit-subjects.sh`,
+  `Tests/gates/planted.sh` 60 passed 0 failed.
+- **Not yet through CI:** `Tools/ci/gates.sh` and the boot smokes both need a stage-1 LLVM
+  entry, which does not exist here, so neither has run. No CI run has seen these
+  commits; they are local to `darwin-clean`.
 - **Vendored XNU test markers:** the five `pytest.mark.xfail` entries in
   `Kernel/xnu/tools/lldbmacros/tests/integration_smoke/test_lldb_macros.py` are Apple's
   own, came in with the vendor import `4b2d8ea49a` and stay: `Kernel/xnu` is pinned by
