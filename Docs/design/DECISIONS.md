@@ -466,32 +466,47 @@ and the series readers skip `#` lines): the migcom patches to `type.h`, `strdefs
 a file to a vendored tree takes the tree's `VENDORS` licence. The expression is judged
 by the licence policy (ADR-33) like any other header.
 
-These carry no header, and `Tools/ci/spdx-exempt.txt` lists them with the reason:
+These may go without a header, and `Tools/ci/spdx-exempt.txt` lists them, one file per
+line, with the reason. An exemption waives the header only: a header the file has is
+judged by the policy, and without one its first 40 lines must not hold a prohibited
+licence text (the `text` entries of `Tools/ci/licence-policy.txt`), so an exempt file
+cannot carry GPL code past the gates.
 
 - the licence texts (`LICENSE`, `Foundation/libhello/LICENSE`): the file is the licence
   and its first line names it;
 - `Docs/CODE_OF_CONDUCT.md`, the Contributor Covenant 2.1 under `CC-BY-4.0`, which the
-  policy does not list; adding it needs its own ADR;
+  policy does not list. Whether the tree adopts `CC-BY-4.0` for it is the owner's
+  decision, in its own ADR; until then the file carries no SPDX tag and is judged by
+  the text scan alone;
 - the `Cargo.lock` files: cargo rewrites them whole and drops any line it did not write;
 - `Tools/rv/deployment-version`: one value, read verbatim by `include_str!` and `read -r`;
   a comment line would need every reader to skip it, for no gain;
-- `Tools/mig/tests/golden/`: mig's output, compared byte for byte;
+- the three stubs in `Tools/mig/tests/golden/`, by name: mig's output, compared byte for
+  byte; a new file there needs a header or its own line;
 - `Tools/toolchain/llvm/_PROVENANCE` until the next change to an LLVM input: it is hashed
   into the LLVM cache key, and a header alone would rebuild stage 1 (about three hours).
+  `Tests/tools/run.sh` holds the hash of the LLVM inputs at the time of the exemption
+  (`llvm/key.sh` with no host tool on its PATH) and fails once they change while the
+  exemption is listed.
 
-`Tools/ci/check-spdx.sh` and `rv audit license` both take `git ls-files`, skip the
-`VENDORS` paths and the exemption list, read the same two-line window and judge the
-expression with the same policy; an exemption that matches no tracked file, or a line
-either cannot read, fails both. A tree outside git (an `rv --root` fixture) tracks
-nothing; its component sources are still judged by the manifest source check.
+`Tools/ci/check-spdx.sh` and `rv audit license` (`license::judge_owned`) apply this
+rule to the same input. Both take `git ls-files` and fail when it fails, skip the
+`VENDORS` paths (read by `Tools/ci/vendors.sh`, the one shell reader of `VENDORS`, and
+by rv's TOML parser), and read the first 8192 bytes of each file: a NUL there is
+refused rather than dropped, the two header lines must end within them, and the text
+scan reads the first 40 lines of them. An exemption that matches no tracked file, or a
+line either reader cannot read, fails both. A tree outside git (an `rv --root` fixture)
+tracks nothing; its component sources are still judged by the manifest source check.
 
 Each `VENDORS` entry names its record with `provenance`. The record keeps the
 `* <label>: <value>` lines the existing two files use, and `rv vendors check` fails
-unless its `Upstream URL`, `Tag`, `Commit` and `License` lines, and its `Local patches`
-line when the entry has `patches`, equal the entry; a value ends where a ` (` note
-starts, which is how the LLVM record already reads. `VENDORS` stays the one source of
-the pin: the check also judges each entry's licence by the policy, and `rv vendors
-import` rewrites the record's tag and commit with the pin. The records for xnu, byacc
+unless it has exactly one `Upstream URL`, `Tag`, `Commit` and `License` line, and one
+`Local patches` line when the entry has `patches`, each equal to the entry. The upstream
+URL, tag and commit are the whole rest of the line, as `llvm/fetch.sh` reads them; the
+licence and the patch directory may be followed by ` (` and a note, which is how the
+LLVM record's licence line reads. `VENDORS` stays the one source of
+the pin: `rv vendors check` and `check-vendored-licenses.sh` both judge each entry's
+licence by the policy, a fetched tree's too, and `rv vendors import` rewrites the record's tag and commit with the pin. The records for xnu, byacc
 and unifdef are `Kernel/_PROVENANCE` (beside the pristine tree) and
 `Tools/toolchain/{byacc,unifdef}/_PROVENANCE` (beside their manifests, as LLVM's is).
 
