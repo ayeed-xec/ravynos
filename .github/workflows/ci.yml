@@ -25,7 +25,7 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the stage-0 image
         run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
@@ -39,7 +39,7 @@ jobs:
       # stage1-llvm.yml builds and verifies the entry; the gates only use it.
       # Looking it up here turns a missing entry into one clear failure.
       - name: The LLVM component is cached
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/toolchain/${{ steps.key.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ steps.key.outputs.key }}
@@ -58,7 +58,7 @@ jobs:
     needs: llvm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -66,7 +66,7 @@ jobs:
         run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/toolchain/${{ needs.llvm.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}
@@ -105,13 +105,13 @@ jobs:
     needs: llvm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the gate image
         run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/toolchain/${{ needs.llvm.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}

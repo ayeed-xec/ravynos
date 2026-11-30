@@ -44,7 +44,7 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the stage-0 image
         run: docker build -f Tools/ci/Containerfile --target stage0 -t ravynos-stage0 Tools/ci
@@ -64,13 +64,13 @@ jobs:
     env:
       LLVM: build/toolchain/${{ needs.llvm-key.outputs.key }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the gate image
         run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.LLVM }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm-key.outputs.key }}
@@ -85,7 +85,7 @@ jobs:
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore the build-tools component
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/toolchain/buildtools-${{ steps.key.outputs.key }}
           key: stage1-buildtools-${{ steps.key.outputs.key }}
@@ -110,13 +110,13 @@ jobs:
     env:
       LLVM: build/toolchain/${{ needs.llvm-key.outputs.key }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the gate image
         run: docker build -f Tools/ci/Containerfile --target gates -t ravynos-gates Tools/ci
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.LLVM }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm-key.outputs.key }}
@@ -130,7 +130,7 @@ jobs:
           test "$key" = "${{ needs.bootstrap.outputs.key }}"
 
       - name: Restore the build-tools component
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/toolchain/buildtools-${{ needs.bootstrap.outputs.key }}
           key: stage1-buildtools-${{ needs.bootstrap.outputs.key }}
