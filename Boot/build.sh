@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 set -euo pipefail
+# Like the run scripts: a redirect never truncates an existing file.
+set -C
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # A run without BOOT_BUILD_DIR builds into a fresh directory under the

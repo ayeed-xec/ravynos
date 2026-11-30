@@ -64,7 +64,7 @@ command -v qemu-system-riscv64 >/dev/null || {
 }
 
 # The firmware writes its variable store; give it a copy, not the system file.
-VARS="$BUILD/riscv-vars.fd"
+VARS="${LOG%.log}-riscv-vars.fd"
 [[ ! -e "$VARS" ]] || {
 	echo "run-riscv64.sh: $VARS exists; use a fresh BOOT_BUILD_DIR" >&2
 	exit 1

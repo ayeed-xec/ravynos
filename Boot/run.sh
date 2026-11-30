@@ -60,7 +60,9 @@ if [[ -z "$OVMF_CODE" || ! -f "$OVMF_VARS" ]]; then
 fi
 WORKDIR=$(dirname "$LOG")
 mkdir -p "$WORKDIR"
-VARS="$WORKDIR/OVMF_VARS.fd"
+# The firmware files are named after the log, so runs that share one
+# BOOT_BUILD_DIR (one per smoke) do not collide.
+VARS="${LOG%.log}-OVMF_VARS.fd"
 [[ ! -e "$VARS" ]] || {
 	echo "run.sh: $VARS exists; use a fresh BOOT_BUILD_DIR" >&2
 	exit 1

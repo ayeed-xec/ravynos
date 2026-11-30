@@ -53,8 +53,10 @@ command -v qemu-system-aarch64 >/dev/null || {
 	exit 1
 }
 
-CODE="$BUILD/aavmf-code.fd"
-VARS="$BUILD/aavmf-vars.fd"
+# The firmware files are named after the log, so runs that share one
+# BOOT_BUILD_DIR (one per smoke) do not collide.
+CODE="${LOG%.log}-aavmf-code.fd"
+VARS="${LOG%.log}-aavmf-vars.fd"
 [[ ! -e "$CODE" ]] || {
 	echo "run-arm64.sh: $CODE exists; use a fresh BOOT_BUILD_DIR" >&2
 	exit 1

@@ -43,6 +43,11 @@ if [[ -z "$ELF" ]]; then
 fi
 [[ -n "$ELF" && -f "$ELF" ]]
 
+# Named after the log (or --out), so runs that share one BOOT_BUILD_DIR do not
+# collide.
+SYMBOLS="${LOG%.log}-symbols.sorted"
+SYMBOLICATED=${OUT:-${LOG%.log}-symbolicated.txt}
+
 SYMBOLIZER=""
 if command -v llvm-symbolizer >/dev/null 2>&1; then
 	SYMBOLIZER=$(command -v llvm-symbolizer)
@@ -55,7 +60,7 @@ llvm-nm -n "$ELF" | while read -r addr type name; do
 	esac
 	[[ -n $name && $name != .L* ]] || continue
 	printf '%s %s\n' "$addr" "$name"
-done | sort -u >"$BUILD/symbols.sorted"
+done | sort -u >"$SYMBOLS"
 
 symbolicate() {
 	local addr=$1
@@ -66,7 +71,7 @@ symbolicate() {
 		local a=$((16#${symaddr#0x}))
 		[[ $a -le $dec ]] || break
 		line="$sym $a"
-	done <"$BUILD/symbols.sorted"
+	done <"$SYMBOLS"
 	local base
 	sym=${line%% *}
 	base=${line##* }
@@ -82,7 +87,6 @@ symbolicate() {
 	fi
 }
 
-SYMBOLICATED="$BUILD/symbolicated.txt"
 : > "$SYMBOLICATED"
 
 while IFS= read -r line; do
@@ -103,12 +107,4 @@ while IFS= read -r line; do
 		;;
 	esac
 done < "$LOG"
-
-if [[ -n "$OUT" && ! "$OUT" -ef "$SYMBOLICATED" ]]; then
-	[[ ! -e "$OUT" ]] || {
-		echo "symbolicate.sh: $OUT exists; use a fresh BOOT_BUILD_DIR" >&2
-		exit 1
-	}
-	cp "$SYMBOLICATED" "$OUT"
-fi
 exit 0
