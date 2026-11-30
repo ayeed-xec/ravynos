@@ -345,7 +345,7 @@ fn artifact(m: &Manifest, target: &Target) -> Option<Artifact> {
             exported().map(|lib| Artifact::plain(String::from("lib"), format!("{}/{lib}", m.name)))
         }
         "dylib" => {
-            let lib = exported().unwrap_or_else(|| format!("lib{}.dylib", m.name));
+            let lib = dylib_name(m);
             let mut a = Artifact::plain(rule, format!("{}/{lib}", m.name));
             a.install_name = Some(install_name(m, &lib));
             Some(a)
@@ -429,7 +429,19 @@ fn link_input(m: &Manifest) -> String {
 fn lib_output(m: &Manifest) -> String {
     match m.exports.libs.first() {
         Some(lib) => format!("{}/{lib}", m.name),
+        None if m.kind == "dylib" => format!("{}/{}", m.name, dylib_name(m)),
         None => format!("{}/{}.a", m.name, m.name),
+    }
+}
+
+/// The file a dylib links to: its first `exports.libs` entry, or Apple's
+/// `lib<name>.dylib` for a component whose name does not already start with
+/// `lib` (libdispatch stays libdispatch.dylib).
+fn dylib_name(m: &Manifest) -> String {
+    match m.exports.libs.first() {
+        Some(lib) => lib.clone(),
+        None if m.name.starts_with("lib") => format!("{}.dylib", m.name),
+        None => format!("lib{}.dylib", m.name),
     }
 }
 
@@ -1002,6 +1014,21 @@ mod tests {
             ninja.contains("-upward_library libsystem_pthread/libsystem_pthread.dylib"),
             "{ninja}"
         );
+    }
+
+    /// Without `exports.libs` a dylib is `lib<name>.dylib`, or `<name>.dylib`
+    /// when the name already starts with `lib`, and a dependent links that
+    /// same file.
+    #[test]
+    fn a_dylib_without_exports_libs_is_linked_by_the_name_it_gets() {
+        let x86 = flags::target("x86_64-ravynos").unwrap();
+        for (name, file) in [("libbase", "libbase.dylib"), ("base", "libbase.dylib")] {
+            let mut m = manifest(&DYLIB.replace("libhello", name));
+            m.exports.libs.clear();
+            let path = format!("{name}/{file}");
+            assert_eq!(output_path(&m, x86).as_deref(), Some(path.as_str()));
+            assert_eq!(link_input(&m), path);
+        }
     }
 
     /// `rv sdk` stages whatever this returns, so the name here is the one that
