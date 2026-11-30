@@ -400,15 +400,23 @@ has since changed, the entry says so and points at the evidence.
   header and per built library or dylib, into `sysroot/<name>/usr/include/` and
   `sysroot/<name>/usr/lib/`; a dependent gets `-I` and `-L` for its declared deps'
   parts only, links the staged library and waits for the staged headers order-only;
-  hook installs land in the hook component's part; the copy runs `cmp` under `restat`;
-  and the compile and link warnings about a missing `sysroot` are gone (rv creates it,
-  and the shared `-I`/`-L sysroot/usr/...` are dropped). `rv sdk` still merges a
-  `sysroot/usr/` for the SDK (S03), which no build reads. No edge writes a `.tbd` yet,
-  so a stub producer stages nothing (GAP-66). The unit test
-  `a_dependent_sees_only_its_declared_deps_in_the_sysroot` and the extended
-  `Tests/rv/header-edit` (libuser's depfile names `sysroot/libbase/usr/include/base.h`,
-  and a real rebuild after the touch recompiles nothing of libuser) failed on the code
-  before. `Tools/ci/gates.sh` in the gates image against stage-1 LLVM `76b9aace…` at `0873265f4d` printed `test result: ok. 147 passed; 0 failed`, `ok   header-edit`, `ok   rv-negative`, `test: 11 passed, 0 failed, 0 skipped` and `all gates passed`, exit 0, with no `no such sysroot directory` or `directory not found` warning in its log. Still open: `rv image` beyond its unit tests (no image exists),
+  a header keeps its path under the sources less a leading `include/` (S01's
+  `dispatch/**.h` stages `usr/include/dispatch/`); hook installs land in the hook
+  component's part, and two edges for one staged path are `E-SCHEMA`; ninja copies
+  with `rv stage`, which rewrites only changed bytes, under `restat`; a framework dep
+  or a `.tbd` stub dep stops at `E-NOT-BUILT S03`, and any other non-library dep gives
+  headers only; `rv shell` prints the same per-dep `-I` and `-L`; `rv sdk` merges the
+  staged parts into `sysroot/usr/` for the SDK (S03), which no build reads; and the
+  compile and link warnings about a missing `sysroot` are gone (rv creates it, and the
+  shared `-I`/`-L sysroot/usr/...` are dropped). No edge writes a `.tbd` yet, so a
+  stub producer stages nothing (GAP-66). The ninja and sdk unit tests and the
+  extended `Tests/rv/header-edit` (libuser's depfile names
+  `sysroot/libbase/usr/include/base.h`, and a real rebuild after the touch recompiles
+  nothing of libuser) failed on the code before. `Tools/ci/gates.sh` in the gates
+  image against stage-1 LLVM `76b9aace…` at `4913e6e9c5` printed `test result: ok.
+  151 passed; 0 failed`, `ok   header-edit`, `ok   rv-negative`, `test: 11 passed, 0
+  failed, 0 skipped`, `sdk: 1 headers and 1 libraries` and `all gates passed`, exit
+  0, with no `no such sysroot directory` or `directory not found` warning in its log. Still open: `rv image` beyond its unit tests (no image exists),
   and the riscv64-uefi link (ld.lld plus `elf2pe`) in the flag table. Neither is in
   S01's done-when or the section 6 W0 criteria: `rv image` exists, has its unit tests
   and reports `E-NOT-BUILT S09`, and the riscv64 loader is built by `Boot/build.sh`.
@@ -1041,11 +1049,11 @@ that backs it:
   `<b>.dext`, `<b>.plugin`, `<b>.bundle` and `<b>.kext` under `Contents/MacOS/`, with
   `Info.plist` copied in. A kext links with Apple `ld64 -kext` because `ld64.lld` has no
   kext mode. Eleven unit tests in `Tools/rv/src/ninja.rs`.
-- GAP-04 **closed**: compile and link carry `-isysroot ../sysroot/<target>`, links add
-  `-L ../sysroot/<target>/usr/lib`, and a dependent links a producer's exported `.tbd`
-  stub as `-l<name>`, or the built artifact by path when there is no stub (unit-tested).
-  Since GAP-65's staging the sysroot is `sysroot/` in `build/<target>/`, and the
-  artifact a dependent links is the copy in `sysroot/<name>/usr/lib/`.
+- GAP-04 **closed**: every Darwin compile carries `-isysroot sysroot`, the per-build
+  sysroot `build/<target>/sysroot/`, and a dependent gets `-I` and `-L` for its
+  declared deps' parts of it, `sysroot/<dep>/usr/include` and `sysroot/<dep>/usr/lib`,
+  and links the library staged there (GAP-65, unit-tested). Linking a producer's `.tbd`
+  stub stops at `E-NOT-BUILT S03` until something writes stubs.
   `rv build` succeeds for x86_64 and arm64. `riscv64-ravynos` is refused with
   `E-NOT-BUILT S08` (exit 3) until the ADR-03 riscv64 Mach-O target exists; before
   that it built ELF for an unknown OS, which ADR-03 rejects.
