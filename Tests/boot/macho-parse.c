@@ -150,6 +150,23 @@ int main(void)
     put32(20, 0xffffu);
     check(parse(&image) < 0, "a sizeofcmds past the end is refused");
 
+    // sizeofcmds covers only the segment; LC_MAIN after it is segment
+    // contents, which the old walk, bounded by the file size, read as a
+    // command.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(20, 72);
+    check(parse(&image) < 0, "a load command past sizeofcmds is refused");
+
+    // The second segment command shortened to 64 bytes, the LC_UNIXTHREAD
+    // after it moved up: the old parser skipped the short segment and booted
+    // an image without it.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    memmove(buf + 32 + 72 + 64, buf + 32 + 2 * 72, LC_UNIXTHREAD_SIZE);
+    put32(32 + 72 + 4, 64);
+    put32(20, 72 + 64 + LC_UNIXTHREAD_SIZE);
+    check(parse(&image) < 0, "a segment command shorter than 72 bytes is refused");
+
     // The kernel's own contract (S04): LC_UNIXTHREAD, linked in the high half
     // at 0xffffff8000200000, loaded at PA = VA - 0xffffff8000000000.
     build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,

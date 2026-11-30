@@ -85,7 +85,10 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     uint32_t sizeofcmds = rd32(data + 20);
     if (ncmds == 0 || sizeofcmds == 0)
         return -1;
-    if (32ull + sizeofcmds > size)
+    // Load commands live in [32, 32 + sizeofcmds); the bytes after them are
+    // segment contents, so the command walk must not run into them.
+    uint64_t cmds_end = 32ull + sizeofcmds;
+    if (cmds_end > size)
         return -1;
 
     uint64_t min_addr = UINT64_MAX;
@@ -97,14 +100,18 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     uint64_t offset = 32;
 
     for (uint32_t i = 0; i < ncmds; i++) {
-        if (offset + 8 > size)
+        if (cmds_end - offset < 8)
             return -1;
         uint32_t cmd = rd32(data + offset);
         uint32_t cmdsize = rd32(data + offset + 4);
-        if (cmdsize < 8 || offset + cmdsize > size)
+        if (cmdsize < 8 || cmdsize > cmds_end - offset)
             return -1;
 
-        if (cmd == RV_LC_SEGMENT64 && cmdsize >= 72) {
+        if (cmd == RV_LC_SEGMENT64) {
+            // A segment_command_64 is 72 bytes; a shorter one cannot be
+            // read, and skipping it would drop a segment from the image.
+            if (cmdsize < 72)
+                return -1;
             if (segname_is_pagezero(data + offset)) {
                 offset += cmdsize;
                 continue;
