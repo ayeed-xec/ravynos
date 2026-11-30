@@ -52,26 +52,13 @@ struct keyword {
 
 #define RV_STR2(x) #x
 #define RV_STR(x) RV_STR2(x)
-#define K(text, tok)                                                                               \
-    {                                                                                              \
-        text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 1                                            \
-    }
-#define KS(text, tok)                                                                              \
-    {                                                                                              \
-        text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 0                                            \
-    }
-#define FL(text, val)                                                                              \
-    {                                                                                              \
-        text, syIPCFlag, KW_FLAG, 0, 0, 0, NULL, NULL, val, 1                                      \
-    }
+#define K(text, tok) {text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 1}
+#define KS(text, tok) {text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 0}
+#define FL(text, val) {text, syIPCFlag, KW_FLAG, 0, 0, 0, NULL, NULL, val, 1}
 #define TP(text, inn, out, sz)                                                                     \
-    {                                                                                              \
-        text, sySymbolicType, KW_TP, inn, out, sz, RV_STR(inn), RV_STR(out), 0, 1                  \
-    }
+    {text, sySymbolicType, KW_TP, inn, out, sz, RV_STR(inn), RV_STR(out), 0, 1}
 #define TR(text, type, sz)                                                                         \
-    {                                                                                              \
-        text, sySymbolicType, KW_TP, type, type, sz, RV_STR(type), RV_STR(type), 0, 1              \
-    }
+    {text, sySymbolicType, KW_TP, type, type, sz, RV_STR(type), RV_STR(type), 0, 1}
 
 static const struct keyword keywords[] = {
     K("ROUTINE", syRoutine),
