@@ -350,8 +350,9 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools/rv" "$t/Boot"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
@@ -405,8 +406,9 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools/rv" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
@@ -474,9 +476,10 @@ test_fetch_pin() {
 	second=$(git -C "$up" rev-parse HEAD)
 	git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v v1 "$second"
 
-	mkdir -p "$t/Tools/toolchain"
+	mkdir -p "$t/Tools/toolchain" "$t/Tools/ci"
 	cp -a "$ROOT/Tools/toolchain/buildtools" "$t/Tools/toolchain/"
-	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nfetch    = true\n' \
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
+	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nlicense  = "MIT"\nfetch    = true\n' \
 		"$up" "$first" >"$t/VENDORS"
 	expect_fail "fetch refuses a tag that names another commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
 	if grep -q "VENDORS pins $first" "$WORK/out"; then ok; else bad "fetch did not report the pin mismatch"; fi

@@ -30,13 +30,14 @@ note() {
 	echo "notice: $1"
 }
 
-# fresh <name> <gate>: a git tree holding a copy of one gate and of the licence
-# policy it sources.
+# fresh <name> <gate>: a git tree holding a copy of one gate and of the
+# licence policy and VENDORS reader it sources.
 fresh() {
 	local d=$work/$1
 	mkdir -p "$d/Tools/ci" "$d/Tools/mig/scanner" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
-	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" "$d/Tools/ci/"
+	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" \
+		"$root/Tools/ci/vendors.sh" "$d/Tools/ci/"
 	# The host-tool gate also fails when the hand-written lexer is gone, which
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/scanner/lexxer.c"
@@ -400,6 +401,16 @@ test_vendored_licence_gate() {
 		fi
 	}
 	vlic_clean "vendored licence gate passes a fingerprinted tree"
+
+	# A fetched tree is not in the checkout, but its VENDORS licence is
+	# judged all the same, as rv vendors check judges it.
+	cp "$d/VENDORS" "$work/vendors"
+	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "GPL-2.0-only"\nfetch    = true\n' \
+		>>"$d/VENDORS"
+	commit_all "$d"
+	expect_caught "$gate" "vendored licence gate judges a fetched tree's licence" "fetched: VENDORS"
+	cp "$work/vendors" "$d/VENDORS"
+	commit_all "$d"
 
 	# Copyleft inside a vendored tree is the defect GAP-65 names: no other gate
 	# looks there, so the header has to be caught by name.

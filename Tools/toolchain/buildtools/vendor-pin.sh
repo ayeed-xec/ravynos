@@ -6,10 +6,7 @@
 # commit. The build-tools fetch and cache key read their pins through this
 # script. (The LLVM pin is also written in Tools/toolchain/llvm/_PROVENANCE,
 # which llvm/fetch.sh reads; `rv vendors check` checks that the two agree.)
-#
-# VENDORS is TOML, and rv parses it as such. This reader accepts only the
-# subset the file uses: comments, blank lines, [[vendor]] headers and one-line
-# `key = value` pairs. Anything else is an error rather than a line skipped.
+# VENDORS is read by Tools/ci/vendors.sh, the one shell reader of it.
 #
 # usage: vendor-pin.sh <name>
 
@@ -21,60 +18,20 @@ if [ "$#" -ne 1 ]; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# shellcheck source=Tools/ci/vendors.sh
+. "$ROOT/Tools/ci/vendors.sh"
+vendors_read "$ROOT/VENDORS"
+
 want=$1
-current="" upstream="" tag="" commit="" fetch="" seen=""
-found=0
-lineno=0
-
-die() {
-    echo "error: VENDORS:$lineno: $1" >&2
-    exit 1
-}
-
-finish() {
-    [ "$current" = "$want" ] || return 0
-    [ "$found" -eq 0 ] || die "two entries are named $want"
-    found=1
-    [ "$fetch" = "true" ] || die "entry $want is not fetch = true"
-    if [ -z "$upstream" ] || [ -z "$tag" ]; then die "entry $want needs upstream and tag"; fi
-    [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "entry $want: commit '$commit' is not 40 hex digits"
-    pin=("$upstream" "$tag" "$commit")
-}
-
-pair_re='^([a-z_]+)[[:space:]]*=[[:space:]]*("([^"]*)"|true|false|\[[^]]*\])[[:space:]]*$'
-in_entry=0
-while IFS= read -r line || [ -n "$line" ]; do
-    lineno=$((lineno + 1))
-    case "$line" in
-        "" | "#"*) continue ;;
-        "[[vendor]]")
-            finish
-            current="" upstream="" tag="" commit="" fetch="" seen=""
-            in_entry=1
-            continue
-            ;;
-    esac
-    [ "$in_entry" -eq 1 ] || die "unexpected line before the first [[vendor]]: $line"
-    [[ $line =~ $pair_re ]] || die "cannot read: $line"
-    key=${BASH_REMATCH[1]}
-    value=${BASH_REMATCH[3]:-${BASH_REMATCH[2]}}
-    case " $seen " in
-        *" $key "*) die "$key is set twice in one entry" ;;
-    esac
-    seen="$seen $key"
-    case $key in
-        name) current=$value ;;
-        upstream) upstream=$value ;;
-        tag) tag=$value ;;
-        commit) commit=$value ;;
-        fetch) fetch=$value ;;
-    esac
-done <"$ROOT/VENDORS"
-lineno=$((lineno + 1))
-finish
-
-[ "$found" -eq 1 ] || {
+[ -n "${vendor_index[$want]:-}" ] || {
     echo "error: no VENDORS entry named $want" >&2
     exit 1
 }
-printf '%s\n' "${pin[@]}"
+i=${vendor_index[$want]}
+[ "${vendor_fetches[i]}" = true ] || vendors_die "VENDORS entry $want is not fetch = true"
+if [ -z "${vendor_upstreams[i]}" ] || [ -z "${vendor_tags[i]}" ]; then
+    vendors_die "VENDORS entry $want needs upstream and tag"
+fi
+[[ ${vendor_commits[i]} =~ ^[0-9a-f]{40}$ ]] ||
+    vendors_die "VENDORS entry $want: commit '${vendor_commits[i]}' is not 40 hex digits"
+printf '%s\n' "${vendor_upstreams[i]}" "${vendor_tags[i]}" "${vendor_commits[i]}"

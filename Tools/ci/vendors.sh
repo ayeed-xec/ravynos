@@ -1,0 +1,133 @@
+#!/bin/bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The one shell reader of VENDORS. It is sourced, never run:
+#
+#   . "$root/Tools/ci/vendors.sh"
+#   vendors_read "$root/VENDORS"
+#
+# VENDORS is TOML, and rv parses it as such. This reader accepts only the
+# subset the file uses: comments, blank lines, [[vendor]] headers and one-line
+# `key = value` pairs with a known key. Anything else, a key set twice and an
+# entry without a name, path or licence are errors that exit 1, so a line rv
+# reads one way cannot be skipped here.
+#
+# After vendors_read, entry i is vendor_names[i], vendor_paths[i],
+# vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_lics[i],
+# vendor_fetches[i] (true or empty) and vendor_prunes[i] (one path per line);
+# vendor_index[<name>] is its i.
+
+vendors_die() {
+	echo "error: $*" >&2
+	exit 1
+}
+
+# validate_rel <path> <what>: a VENDORS path is untrusted input. It must stay
+# inside the repository, name no dot or empty component, and fit the bounds a
+# path needs to be usable.
+validate_rel() {
+	local p=$1 what=$2
+	[ -n "$p" ] || vendors_die "$what is empty"
+	[ "${#p}" -le 4096 ] || vendors_die "$what is longer than 4096 bytes"
+	case $p in
+	/*) vendors_die "$what '$p' is absolute" ;;
+	*/) vendors_die "$what '$p' ends with a slash" ;;
+	esac
+	[[ $p == *[[:cntrl:]]* ]] && vendors_die "$what contains a control character"
+	case "/$p/" in
+	*//* | */./* | */../*) vendors_die "$what '$p' has an empty or dot component" ;;
+	esac
+	return 0
+}
+
+vendor_names=()
+vendor_paths=()
+vendor_upstreams=()
+vendor_tags=()
+vendor_commits=()
+vendor_lics=()
+vendor_fetches=()
+vendor_prunes=()
+declare -A vendor_index
+
+# vendors_finish: record the entry vendors_read has just read; it sees
+# vendors_read's locals.
+vendors_finish() {
+	[ "$in_entry" -eq 1 ] || return 0
+	[ -n "$name" ] || vendors_die "$file:$lineno: a vendor entry has no name"
+	[ -n "$path" ] || vendors_die "$file:$lineno: vendor $name has no path"
+	[ -n "$lic" ] || vendors_die "$file:$lineno: vendor $name has no license"
+	[[ $name =~ ^[A-Za-z0-9._-]+$ ]] ||
+		vendors_die "$file:$lineno: vendor name '$name' is not a plain name"
+	[ -z "${vendor_index[$name]:-}" ] ||
+		vendors_die "$file:$lineno: two entries are named $name"
+	validate_rel "$path" "$file:$lineno: path"
+	vendor_index[$name]=${#vendor_names[@]}
+	vendor_names+=("$name")
+	vendor_paths+=("$path")
+	vendor_upstreams+=("$upstream")
+	vendor_tags+=("$tag")
+	vendor_commits+=("$commit")
+	vendor_lics+=("$lic")
+	vendor_fetches+=("$fetch")
+	vendor_prunes+=("$prunes")
+}
+
+vendors_read() {
+	local file=$1 line key value list item in_entry=0 lineno=0 seen=''
+	local name='' path='' upstream='' tag='' commit='' lic='' fetch='' prunes=''
+	local pair_re='^([a-z_]+)[[:space:]]*=[[:space:]]*("([^"]*)"|true|false|\[[^]]*\])[[:space:]]*$'
+	local items
+	[ -r "$file" ] || vendors_die "cannot read $file"
+	while IFS= read -r line || [ -n "$line" ]; do
+		lineno=$((lineno + 1))
+		case "$line" in
+		"" | "#"*) continue ;;
+		"[[vendor]]")
+			vendors_finish
+			name='' path='' upstream='' tag='' commit='' lic='' fetch='' prunes='' seen=''
+			in_entry=1
+			continue
+			;;
+		esac
+		[ "$in_entry" -eq 1 ] ||
+			vendors_die "$file:$lineno: unexpected line before the first [[vendor]]: $line"
+		[[ $line =~ $pair_re ]] || vendors_die "$file:$lineno: cannot read: $line"
+		key=${BASH_REMATCH[1]}
+		value=${BASH_REMATCH[3]:-${BASH_REMATCH[2]}}
+		case " $seen " in
+		*" $key "*) vendors_die "$file:$lineno: $key is set twice in one entry" ;;
+		esac
+		seen="$seen $key"
+		case $key in
+		name) name=$value ;;
+		path) path=$value ;;
+		upstream) upstream=$value ;;
+		tag) tag=$value ;;
+		commit) commit=$value ;;
+		license) lic=$value ;;
+		fetch) [ "$value" = true ] && fetch=true ;;
+		prune)
+			list=${value#[}
+			list=${list%]}
+			IFS=',' read -r -a items <<<"$list"
+			for item in "${items[@]}"; do
+				item=${item#"${item%%[![:space:]]*}"}
+				item=${item%"${item##*[![:space:]]}"}
+				case $item in
+				\"*\") item=${item#\"} item=${item%\"} ;;
+				esac
+				[ -n "$item" ] || vendors_die "$file:$lineno: empty prune path"
+				validate_rel "$item" "$file:$lineno: prune path"
+				prunes+="$item"$'\n'
+			done
+			;;
+		tree | patches | subdirs | provenance) ;;
+		*) vendors_die "$file:$lineno: unknown key $key" ;;
+		esac
+	done <"$file"
+	lineno=$((lineno + 1))
+	vendors_finish
+	[ "${#vendor_names[@]}" -gt 0 ] || vendors_die "$file names no vendored tree"
+}
