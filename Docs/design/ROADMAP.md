@@ -200,8 +200,9 @@ memory-disk root and runs a static Mach-O program that reports its result on ser
   system-call and libsyscall generators re-implemented in Rust in `Tools/xnuhook`.
   Needs WP0.4. Done: configuration and generated tables for x86_64 and RVVIRT match
   golden files.
-- **WP1.4a** (L1, S02) Apple `ld64` and `cctools` in stage 1. Needs WP0.4. Done: a
-  static Mach-O and a kext bundle link.
+- **WP1.4a** (L1, S02) Apple `ld64` and `cctools` in stage 1. Needs WP0.4 and the S01
+  `.tbd` staging (GAP-65). Done: a static Mach-O and a kext bundle link, and
+  `Tests/rv/upward-link` links on both architectures with `LC_LOAD_UPWARD_DYLIB` (ADR-38).
 - **WP1.5** (L3, S05) The kernel hook: compile and link plan into ninja; mig and
   system-call generation; Bison outputs regenerated with byacc. Needs WP1.3, WP1.4,
   WP1.9.

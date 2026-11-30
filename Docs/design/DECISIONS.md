@@ -531,3 +531,26 @@ and read the header anywhere in the file; the gate read two lines). (3) A commen
 record carries what `VENDORS` does not (what was left out, why, which licence notes
 apply). (5) Derive the record's path from the tree's path: the fetched trees live under
 `build/vendor/`, which is never committed.
+
+### ADR-38 — Upward links wait for Apple ld64 in W1
+
+**Accepted** (the project owner's decision). S01 puts the `upward-link` test in W0
+(done-when 4): a pair of dylibs joined by `deps.upward` must build and link. The stage-1 `ld64.lld` (LLD 21.1.6) accepts
+`-upward_library`, prints "not yet implemented" and drops the library, so the dependent
+fails with an undefined symbol or comes out without `LC_LOAD_UPWARD_DYLIB` (GAP-66).
+Apple `ld64` writes the load command, and it enters stage 1 in WP1.4a; the link also
+needs the producer's `.tbd` staged in the per-build sysroot before the dependent links,
+since the producer itself depends on the dependent.
+
+The upward-link half of S01 done-when 4 moves to W1, and WP1.4a is done only when
+`Tests/rv/upward-link` links on both arches with `LC_LOAD_UPWARD_DYLIB`, which needs the
+`.tbd` staging of S01 as well. Until then `rv build` refuses a Mach-O build that selects
+a component with `deps.upward`, at `E-NOT-BUILT S02` citing GAP-66, and the test asserts
+that refusal and fails as soon as an `ld64` is on `PATH`, so the refusal cannot outlive
+the linker. W0 closes on the header-edit half.
+
+Alternatives. (1) Keep W0 open until the pair links: W0 would wait on WP1.4a, a W1
+work package, for one test. (2) Build Apple `ld64` and the `.tbd` staging in W0: pulls
+WP1.4a and part of S03 forward into a wave that has no kernel to need them. (3) Let
+`ld64.lld` link the pair without the upward load command: a dylib that loads in an
+order the loader does not expect is a silent defect (SYSTEM-DESIGN 2.4).

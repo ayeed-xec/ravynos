@@ -705,7 +705,8 @@ while another declares an unknown target.
 2. All negative tests run in CI and fail with their named error.
 3. `rv build -t x86_64-ravynos libhello` and `-t arm64-ravynos` produce
    `libhello.dylib` of file type `MH_DYLIB` that passes the S02 Mach-O assertion.
-4. The header-edit and upward-link tests pass.
+4. The header-edit and upward-link tests pass. The upward-link half waits for Apple
+   `ld64` in WP1.4a (ADR-38).
 5. `rv vendors check` runs in CI.
 6. `rv test` runs one test of each kind (`host`, `qemu`, `script`).
 7. `rv audit license` passes over the whole tree: every GAP-30 file is deleted or
