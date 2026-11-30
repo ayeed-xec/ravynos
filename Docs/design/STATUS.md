@@ -667,8 +667,18 @@ x86_64 Mach-O test kernel is linked like XNU's: high half at `0xffffff8000200000
 `LC_UNIXTHREAD` entry, no `__PAGEZERO` and no dyld commands, built by `Boot/build.sh`
 through `Boot/mkkernel` because `ld64.lld` implements neither `-image_base` nor
 `LC_UNIXTHREAD` (ADR-34); mkkernel's refusals are tested in `Tests/tools/run.sh`. The
-kernel checks its entry state, that it runs in the high half and that the memory map
-covers its pages. The loader sources pass the format gate (clang-format 18, `Boot/`
+kernel checks its entry state (paging, EFER.LME, CR4, and flat data selectors in the
+loader's GDT, S04 step 5), that it runs in the high half and that the memory map
+covers its pages. The re-score at `4abc2bd7dd` found wrapping range checks and no
+overlap check in `elf.c`, a Mach-O command walk bounded by the file instead of
+`sizeofcmds` with short `LC_SEGMENT_64` commands skipped, an unchecked `SetPosition()`
+and an unclosed kernel file, ELF images above 4 GB truncated into `kaddr`, selectors the
+test kernel reloaded before checking them, and test scripts that deleted their work
+directory or built into `Boot/build`; all are fixed (lane Boot, `wp/boot-w0-close`).
+`Tests/boot/elf-parse.sh` (new, in the gate job) prints `elf parse tests: 6 passed, 0
+failed` and `Tests/boot/macho-parse.sh` `16 passed, 0 failed`; with `handoff.S`
+skipping the selector loads, `smoke-macho.sh` fails with `entry-ds-not-flat-data`.
+The smokes and host tests build into a new directory under `build/` per run. The loader sources pass the format gate (clang-format 18, `Boot/`
 included). CI builds the loader and runs the x86_64, Mach-O (6 GB guest, loader above 4
 GB), arm64 and riscv64 smokes in the pinned gate image
 (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes");
