@@ -9,16 +9,16 @@
 # left out), so a keyword that maps to the wrong token, flag or IPC type fails
 # here.
 #
-# usage: golden.sh [path/to/mig]
+# usage: golden.sh [path/to/mig]   (default: the stage-1 mig)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 FIXTURES=$ROOT/Tests/fixtures/mig
 GOLDEN=$FIXTURES/golden
-MIG=${1:-$ROOT/Tools/mig/bin/mig}
+MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 
 [ -x "$MIG" ] || {
-	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
+	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
 

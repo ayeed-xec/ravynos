@@ -9,11 +9,11 @@
 # real clang, a preprocessor error must fail mig even though clang still writes
 # output that migcom accepts.
 #
-# usage: arch.sh [path/to/mig]
+# usage: arch.sh [path/to/mig]   (default: the stage-1 mig)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-MIG=${1:-$ROOT/Tools/mig/bin/mig}
+MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 DEFS=$ROOT/Tests/fixtures/mig/trivial.defs
 DEPLOYMENT=""
 read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
@@ -23,7 +23,7 @@ read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
 }
 
 [ -x "$MIG" ] || {
-	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
+	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
 # mig runs from the work directory below, so a relative path is made absolute.

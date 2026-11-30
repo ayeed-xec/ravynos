@@ -9,11 +9,11 @@
 # the same way. It must do so without sed, which the build may not run
 # (SYSTEM-DESIGN 2.2): a `sed` that fails and records its call is first on PATH.
 #
-# usage: depfile.sh [path/to/mig]
+# usage: depfile.sh [path/to/mig]   (default: the stage-1 mig)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-MIG=${1:-$ROOT/Tools/mig/bin/mig}
+MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 DEFS=$ROOT/Tests/fixtures/mig/trivial.defs
 OSFMK=$ROOT/Kernel/xnu/osfmk
 
@@ -22,7 +22,7 @@ fail() {
 	exit 1
 }
 
-[ -x "$MIG" ] || fail "$MIG is not built; run Tools/mig/build.sh first"
+[ -x "$MIG" ] || fail "$MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh"
 # mig runs from the work directory below, so a relative path is made absolute.
 MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 
