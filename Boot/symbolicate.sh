@@ -3,8 +3,10 @@
 # Copyright (c) 2026 The ravynOS Authors
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+# Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
+# makes any redirect onto an existing file fail instead of truncating it.
+set -C
+BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 LOG="$BUILD/serial.log"
 ELF=""
 OUT=""
@@ -103,6 +105,10 @@ while IFS= read -r line; do
 done < "$LOG"
 
 if [[ -n "$OUT" && ! "$OUT" -ef "$SYMBOLICATED" ]]; then
+	[[ ! -e "$OUT" ]] || {
+		echo "symbolicate.sh: $OUT exists; use a fresh BOOT_BUILD_DIR" >&2
+		exit 1
+	}
 	cp "$SYMBOLICATED" "$OUT"
 fi
 exit 0

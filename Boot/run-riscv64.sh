@@ -4,7 +4,10 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+# Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
+# makes any redirect onto an existing file fail instead of truncating it.
+set -C
+BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 
 RISCV_CODE=/usr/share/qemu-efi-riscv64/RISCV_VIRT_CODE.fd
 RISCV_VARS=/usr/share/qemu-efi-riscv64/RISCV_VIRT_VARS.fd
@@ -62,6 +65,10 @@ command -v qemu-system-riscv64 >/dev/null || {
 
 # The firmware writes its variable store; give it a copy, not the system file.
 VARS="$BUILD/riscv-vars.fd"
+[[ ! -e "$VARS" ]] || {
+	echo "run-riscv64.sh: $VARS exists; use a fresh BOOT_BUILD_DIR" >&2
+	exit 1
+}
 cp "$RISCV_VARS" "$VARS"
 
 : >"$LOG"

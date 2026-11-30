@@ -4,7 +4,10 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+# Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
+# makes any redirect onto an existing file fail instead of truncating it.
+set -C
+BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 
 AAVMF_CODE=/usr/share/qemu-efi-aarch64/QEMU_EFI.fd
 IMAGE="$BUILD/esp-a64.img"
@@ -51,9 +54,17 @@ command -v qemu-system-aarch64 >/dev/null || {
 }
 
 CODE="$BUILD/aavmf-code.fd"
+VARS="$BUILD/aavmf-vars.fd"
+[[ ! -e "$CODE" ]] || {
+	echo "run-arm64.sh: $CODE exists; use a fresh BOOT_BUILD_DIR" >&2
+	exit 1
+}
+[[ ! -e "$VARS" ]] || {
+	echo "run-arm64.sh: $VARS exists; use a fresh BOOT_BUILD_DIR" >&2
+	exit 1
+}
 cp "$AAVMF_CODE" "$CODE"
 truncate -s 64M "$CODE"
-VARS="$BUILD/aavmf-vars.fd"
 truncate -s 64M "$VARS"
 
 : >"$LOG"

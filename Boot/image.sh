@@ -4,7 +4,10 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+# Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
+# makes any redirect onto an existing file fail instead of truncating it.
+set -C
+BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 LOADER="$BUILD/BOOTX64.EFI"
 KERNEL=""
 TEST_KERNEL=""
@@ -68,6 +71,10 @@ fi
 if [[ -z "$OUTPUT" ]]; then
 	OUTPUT="$BUILD/esp.img"
 fi
+[[ ! -e "$OUTPUT" ]] || {
+	echo "image.sh: $OUTPUT exists; use a fresh BOOT_BUILD_DIR" >&2
+	exit 1
+}
 mkdir -p "$(dirname "$OUTPUT")"
 
 MKFAT="$BUILD/mkfat"
