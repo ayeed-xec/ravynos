@@ -40,16 +40,23 @@ static void put_name(size_t off, const char *name)
 #define LC_UNIXTHREAD_SIZE 184u
 
 // build() lays out a 64-bit little-endian Mach-O executable: seg_count
-// __TEXT-shaped segments from vmaddr on, then LC_MAIN, or LC_UNIXTHREAD when
-// rip is nonzero. Every segment carries the same vmsize and filesize so a case
-// can bend one field and leave the rest valid.
+// __TEXT-shaped segments from vmaddr on, then LC_UNIXTHREAD entering at rip,
+// or at vmaddr when rip is 0 (S04: the x86_64 kernel's entry command).
+// Every segment carries the same vmsize and filesize so a case can bend one
+// field and leave the rest valid. to_lc_main() swaps the entry command for
+// LC_MAIN.
+static void put_thread(size_t off, uint64_t rip, uint64_t gs);
+
 static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmaddr, uint64_t vmsize,
                   uint64_t filesize, uint64_t rip)
 {
     const size_t hdr = 32;
     const size_t seg_cmd = 72;
-    const size_t entry_cmd = rip ? LC_UNIXTHREAD_SIZE : LC_MAIN_SIZE;
+    const size_t entry_cmd = LC_UNIXTHREAD_SIZE;
     size_t off;
+
+    if (rip == 0)
+        rip = vmaddr;
 
     memset(buf, 0, sizeof(buf));
     put32(0, 0xfeedfacfu);
@@ -77,22 +84,31 @@ static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmaddr, uint64
         off += seg_cmd;
     }
 
-    if (rip) {
-        // x86_THREAD_STATE64: flavor 4, 42 words; rip is register 16, and gs
-        // (register 20, where the parser read the entry until BUG-02 was
-        // fixed) holds another in-image address, so a wrong index shows.
-        put32(off + 0, 0x5);
-        put32(off + 4, LC_UNIXTHREAD_SIZE);
-        put32(off + 8, 4);
-        put32(off + 12, 42);
-        put64(off + 16 + 16 * 8, rip);
-        put64(off + 16 + 20 * 8, vmaddr);
-        return;
-    }
+    // x86_THREAD_STATE64: flavor 4, 42 words; rip is register 16, and gs
+    // (register 20, where the parser read the entry until BUG-02 was fixed)
+    // holds another in-image address, so a wrong index shows.
+    put_thread(off, rip, vmaddr);
+}
+
+static void put_thread(size_t off, uint64_t rip, uint64_t gs)
+{
+    put32(off + 0, 0x5);
+    put32(off + 4, LC_UNIXTHREAD_SIZE);
+    put32(off + 8, 4);
+    put32(off + 12, 42);
+    put64(off + 16 + 16 * 8, rip);
+    put64(off + 16 + 20 * 8, gs);
+}
+
+// Replaces the LC_UNIXTHREAD after seg_count segments with LC_MAIN.
+static void to_lc_main(uint32_t seg_count, uint64_t entryoff)
+{
+    size_t off = 32 + (size_t)seg_count * 72;
+    memset(buf + off, 0, LC_UNIXTHREAD_SIZE);
     put32(off + 0, 0x80000028u);
     put32(off + 4, LC_MAIN_SIZE);
-    put64(off + 8, 0);
-    put64(off + 16, 0);
+    put64(off + 8, entryoff);
+    put32(20, (uint32_t)(seg_count * 72 + LC_MAIN_SIZE));
 }
 
 // Each case parses into a cleared image, so segments left by an earlier
@@ -122,8 +138,8 @@ int main(void)
 {
     struct rv_kernel_image image;
 
-    // The control: one segment and LC_MAIN, which the parser must accept and
-    // turn into the physical range the loader maps.
+    // The control: one segment and LC_UNIXTHREAD, which the parser must
+    // accept and turn into the physical range the loader maps.
     build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     check(parse(&image) == 0, "a valid Mach-O is accepted");
     check(image.segment_count == 1 && image.entry_paddr == 0 && image.base_paddr == 0 &&
@@ -229,18 +245,35 @@ int main(void)
     put32(20, 0);
     check(parse(&image) < 0, "sizeofcmds 0 is refused");
 
-    // LC_MAIN's entryoff is relative to __TEXT, so it means nothing before
-    // __TEXT is seen. With entryoff equal to the kernel base, reading it as
-    // an absolute address would land on the segment's first byte.
+    // S04 allows LC_MAIN only for the arm64 test kernel: an x86_64 image
+    // entering through LC_MAIN is refused, with __TEXT before it or not.
     build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    to_lc_main(1, 0);
+    check(parse(&image) < 0, "x86_64: an LC_MAIN entry is refused");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    to_lc_main(1, KERNEL_BASE);
     {
         uint8_t seg[72];
         memcpy(seg, buf + 32, 72);
         memmove(buf + 32, buf + 32 + 72, LC_MAIN_SIZE);
         memcpy(buf + 32 + LC_MAIN_SIZE, seg, 72);
-        put64(32 + 8, KERNEL_BASE);
     }
     check(parse(&image) < 0, "an LC_MAIN before __TEXT is refused");
+
+    // A thread state the parser cannot read is refused, not skipped: here a
+    // valid LC_UNIXTHREAD follows it, which the old parser entered through.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    put32(16, 3);
+    put32(20, 72 + 2 * LC_UNIXTHREAD_SIZE);
+    put32(32 + 72 + 12, 41);
+    put_thread(32 + 72 + LC_UNIXTHREAD_SIZE, KERNEL_BASE + 0x200020, KERNEL_BASE + 0x200000);
+    check(parse(&image) < 0, "an LC_UNIXTHREAD with the wrong count is refused, not skipped");
+    put32(32 + 72 + 12, 42);
+    put32(32 + 72 + 8, 1);
+    check(parse(&image) < 0, "an LC_UNIXTHREAD with the wrong flavor is refused, not skipped");
+    put32(32 + 72 + 8, 4);
+    check(parse(&image) < 0, "two LC_UNIXTHREAD commands are refused");
 
     // __PAGEZERO (VA 0, no file bytes) is skipped, not loaded at PA 0 or
     // refused for lying below the kernel base.

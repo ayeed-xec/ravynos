@@ -23,6 +23,10 @@ static uint64_t rd64(const uint8_t *p)
 #define RV_X86_THREAD_STATE64 4u
 #define RV_X86_THREAD_STATE64_COUNT 42u
 #define RV_X86_THREAD_STATE64_RIP 16
+// mach/arm/thread_status.h: ARM_THREAD_STATE64, 68 words; pc is word 32.
+#define RV_ARM_THREAD_STATE64 6u
+#define RV_ARM_THREAD_STATE64_COUNT 68u
+#define RV_ARM_THREAD_STATE64_PC 32
 
 // macho_phys() applies S04's VA-to-PA rule to [vaddr, vaddr + size): 0 on
 // success, -1 when the range breaks the rule, -2 when this architecture has no
@@ -156,28 +160,41 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
             seg->file_size = filesize;
             seg->mem_size = memsize;
         }
-        else if (cmd == RV_LC_UNIXTHREAD && cmdsize >= 184) {
+        else if (cmd == RV_LC_UNIXTHREAD) {
+            // S04: the kernel's entry is LC_UNIXTHREAD's pc. A thread state of
+            // another flavor or size is refused, not skipped, so that a later
+            // entry command cannot stand in for it.
+            if (have_entry)
+                return -1;
 #if defined(__x86_64__)
-            uint32_t flavor = rd32(data + offset + 8);
-            uint32_t count = rd32(data + offset + 12);
-            if (flavor == RV_X86_THREAD_STATE64 && count == RV_X86_THREAD_STATE64_COUNT &&
-                !have_entry) {
-                entry_vaddr = rd64(data + offset + 16 + RV_X86_THREAD_STATE64_RIP * 8);
-                have_entry = 1;
-            }
+            if (cmdsize < 16 + RV_X86_THREAD_STATE64_COUNT * 4 ||
+                rd32(data + offset + 8) != RV_X86_THREAD_STATE64 ||
+                rd32(data + offset + 12) != RV_X86_THREAD_STATE64_COUNT)
+                return -1;
+            entry_vaddr = rd64(data + offset + 16 + RV_X86_THREAD_STATE64_RIP * 8);
 #elif !defined(__riscv)
-            uint32_t flavor = rd32(data + offset + 8);
-            if (flavor == 6 && cmdsize >= 16 + 268 && !have_entry) {
-                entry_vaddr = rd64(data + offset + 16 + 32 * 8);
-                have_entry = 1;
-            }
+            if (cmdsize < 16 + RV_ARM_THREAD_STATE64_COUNT * 4 ||
+                rd32(data + offset + 8) != RV_ARM_THREAD_STATE64 ||
+                rd32(data + offset + 12) != RV_ARM_THREAD_STATE64_COUNT)
+                return -1;
+            entry_vaddr = rd64(data + offset + 16 + RV_ARM_THREAD_STATE64_PC * 8);
+#else
+            return -1;
 #endif
+            have_entry = 1;
         }
-        else if (cmd == RV_LC_MAIN && cmdsize >= 24 && !have_entry) {
-            if (!have_text)
+        else if (cmd == RV_LC_MAIN) {
+            // S04 allows LC_MAIN only for the arm64 test kernel; the x86_64
+            // kernel and test kernel enter through LC_UNIXTHREAD.
+#if defined(__x86_64__)
+            (void)text_vaddr;
+            return -1;
+#else
+            if (have_entry || cmdsize < 24 || !have_text)
                 return -1;
             entry_vaddr = text_vaddr + rd64(data + offset + 8);
             have_entry = 1;
+#endif
         }
         offset += cmdsize;
     }

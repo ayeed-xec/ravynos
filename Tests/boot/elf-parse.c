@@ -190,6 +190,12 @@ int main(void)
     check(parse(&image) == 0 && image.entry_paddr == 0x200010,
           "an entry in the second segment is accepted");
 
+    // ET_DYN (3) needs relocating, which this loader does not do.
+    build(1, 0x100000);
+    load(0, 0x1000, 0x100000, 0x800, 0x1000);
+    put16(img + 16, 3);
+    check(parse(&image) < 0, "an ELF that is not ET_EXEC is refused");
+
     // The header's program-header shape: fewer than 56 bytes per entry would
     // make each read overrun into the next, and more than 128 entries is
     // more than any kernel this loader boots carries.
