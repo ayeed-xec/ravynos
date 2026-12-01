@@ -10,9 +10,10 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-RV=${RV:-"$ROOT/Tools/rv/target/debug/rv"}
-mkdir -p "$ROOT/build/rv-tests"
-WORK=$(mktemp -d "$ROOT/build/rv-tests/negative.XXXXXX")
+RV=${RV:-"${CARGO_TARGET_DIR:-$ROOT/Tools/rv/target}/debug/rv"}
+BUILD=${RV_BUILD_DIR:-$ROOT/build}
+mkdir -p "$BUILD/rv-tests"
+WORK=$(mktemp -d "$BUILD/rv-tests/negative.XXXXXX")
 
 passed=0
 failed=0

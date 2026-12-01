@@ -16,8 +16,12 @@ pub const DEPLOYMENT: &str = include_str!("../deployment-version").trim_ascii_en
 /// runs (S01).
 pub const SYSROOT: &str = "sysroot";
 
-/// The archiver for static libraries, the same for every target.
-pub const ARCHIVE: &str = "llvm-ar rcs $out $in";
+/// The archive rule for `ar`. `rv build` resolves the name first: a host that
+/// ships `llvm-ar-21` and no unversioned `llvm-ar` would otherwise fail at the
+/// first library, with `rule lib` naming a command that does not exist.
+pub fn archive(ar: &str) -> String {
+    format!("{ar} rcs $out $in")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {

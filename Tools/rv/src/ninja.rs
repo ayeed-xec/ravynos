@@ -34,6 +34,8 @@ struct Staged {
 /// everything else reads `source_root`, or the component directory.
 /// `installed` holds the sysroot paths a hook component's install edges
 /// write, which its dependents wait for like staged headers.
+/// `ar` is named in the archive rule: `rv build` resolves the archiver from
+/// PATH first and passes the name it found.
 pub fn emit(
     tree: &Path,
     manifests: &BTreeMap<String, Manifest>,
@@ -41,6 +43,7 @@ pub fn emit(
     target: &Target,
     source_dirs: &BTreeMap<String, PathBuf>,
     installed: &BTreeMap<String, Vec<String>>,
+    ar: &str,
 ) -> Result<Emitted, String> {
     let mut out = String::new();
     let mut links = Vec::new();
@@ -51,7 +54,7 @@ pub fn emit(
     } else {
         format!("{base} ")
     };
-    out.push_str(&format!("rule lib\n  command = {}\n", flags::ARCHIVE));
+    out.push_str(&format!("rule lib\n  command = {}\n", flags::archive(ar)));
     for (rule, dialect) in [
         ("cc", ""),
         ("cxx", "-x c++ "),
@@ -825,6 +828,7 @@ mod tests {
             target,
             &BTreeMap::new(),
             &BTreeMap::new(),
+            "llvm-ar",
         )
         .expect("emits")
         .text
@@ -1049,6 +1053,7 @@ mod tests {
             target,
             &BTreeMap::new(),
             &by_name,
+            "llvm-ar",
         )
         .err()
         .expect("refused")
@@ -1192,6 +1197,7 @@ mod tests {
             target,
             &BTreeMap::new(),
             &BTreeMap::new(),
+            "llvm-ar",
         );
         fs::remove_dir_all(&dir).ok();
         let err = result.err().expect("refused");
@@ -1269,6 +1275,7 @@ mod tests {
             target,
             &BTreeMap::new(),
             &BTreeMap::new(),
+            "llvm-ar",
         )
         .unwrap()
         .text;
@@ -1329,6 +1336,7 @@ mod tests {
                 target,
                 &BTreeMap::new(),
                 &BTreeMap::new(),
+                "llvm-ar",
             )
             .err()
             .expect("not built");

@@ -540,7 +540,16 @@ fn build(
             (p.name.clone(), to.collect())
         })
         .collect();
-    let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs, &installed)?;
+    let ar = archiver();
+    let mut emitted = ninja::emit(
+        tree,
+        manifests,
+        &order,
+        table,
+        &source_dirs,
+        &installed,
+        &ar,
+    )?;
     let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
     let rv_path = rv.display().to_string();
     emitted.text = format!(
@@ -794,8 +803,31 @@ fn write_if_changed(path: &std::path::Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| format!("error: write {}: {e}", path.display()))
 }
 
+/// The archiver named in the ninja file and probed before a build: `llvm-ar`
+/// when PATH has it, otherwise the newest versioned one, because a
+/// distribution may ship `llvm-ar-21` and no unversioned `llvm-ar`.
+fn archiver() -> String {
+    for name in [
+        "llvm-ar",
+        "llvm-ar-21",
+        "llvm-ar-20",
+        "llvm-ar-19",
+        "llvm-ar-18",
+    ] {
+        if std::process::Command::new(name)
+            .arg("--version")
+            .output()
+            .is_ok()
+        {
+            return name.to_string();
+        }
+    }
+    "llvm-ar".to_string()
+}
+
 fn run_ninja(build_dir: &std::path::Path) -> Result<(), String> {
-    for tool in ["ninja", "clang", "llvm-ar", "ld.lld"] {
+    let ar = archiver();
+    for tool in ["ninja", "clang", ar.as_str(), "ld.lld"] {
         if std::process::Command::new(tool)
             .arg("--version")
             .output()
