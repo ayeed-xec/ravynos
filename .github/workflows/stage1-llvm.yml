@@ -12,10 +12,16 @@
 #
 # Both jobs run rv inside the stage0 target of Tools/ci/Containerfile (GAP-40),
 # which .github/actions/ci-image builds once per recipe change and then loads
-# from the Actions cache: the gate image plus the stage-0 clang, lld and cmake.
-# Those are then the image's pins: the cache key hashes their versions, so a
-# runner image change cannot move the key or hand back binaries built by a
-# different compiler.
+# from the Actions cache: the gate image plus the stage-0 clang, lld and cmake,
+# every package at the Containerfile's SNAPSHOT. The key is computed in that
+# image and hashes, for each host tool build.sh runs (cmake, ninja, clang,
+# clang++, ld.lld, llvm-ar, llvm-ranlib), its version line, the bytes of its
+# executable and the bytes of every shared object the loader maps for it
+# (llvm/key.sh). A runner image change does not reach the key, and a stage-0
+# compiler or linker that changes in any byte moves it, so an entry is never
+# handed back to a build with a different compiler. What the key does not
+# hash, the system headers and C runtime the build compiles and links against,
+# is fixed by the same SNAPSHOT.
 #
 # Actions caches are branch-scoped: a branch reads its own entries and those
 # of the default branch (darwin-clean). The weekly schedule also runs only on
@@ -84,19 +90,17 @@ jobs:
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
             ravynos-stage0 cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap llvm
 
+      # stage1.sh builds in build/toolchain/stage1-runs/<key>.*/ and moves
+      # only the installed tools into the entry, so the object tree and the
+      # log stay outside what the cache saves.
       - name: LLVM build log
         if: failure()
-        run: tail -n 200 "build/toolchain/${{ steps.key.outputs.key }}/build.log" || true
+        run: tail -n 200 build/toolchain/stage1-runs/*/obj/build.log || true
 
-      # The container runs as root; the runner removes the object tree and the
-      # cache step must be able to read what it wrote.
+      # The container runs as root; the cache step must be able to read what
+      # it wrote.
       - name: Hand the build tree back to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" build
-
-      # The object tree is only needed during the build; leaving it would put
-      # several gigabytes into the cache entry.
-      - name: Drop the LLVM object tree before the cache is saved
-        run: rm -rf "build/toolchain/${{ steps.key.outputs.key }}/obj"
 
   verify:
     name: rv bootstrap --verify llvm
@@ -138,4 +142,4 @@ jobs:
 
       - name: LLVM rebuild log
         if: failure()
-        run: tail -n 200 build/toolchain/${{ needs.bootstrap.outputs.key }}/.verify.*/build.log || true
+        run: tail -n 200 build/toolchain/stage1-runs/verify-*/obj/build.log || true
