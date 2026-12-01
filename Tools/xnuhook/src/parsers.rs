@@ -112,13 +112,20 @@ pub fn plan(
 /// `head -50 <grammar>`, then `sed -e "s/<from>/<to>/" < <parser>`: the
 /// first `from` on each line of the parser becomes `to`. `from` is matched
 /// as plain text, where sed reads the `.` of `stdio.h` as any character;
-/// byacc's output holds no line on which the two differ.
-fn post_text(grammar: &str, parser: &str, from: &str, to: &str) -> String {
+/// byacc's output holds no line on which the two differ. A parser without
+/// `from` is an error: the post-step would change nothing, so byacc's
+/// output is not what the grammar's header comment was written for.
+fn post_text(grammar: &str, parser: &str, from: &str, to: &str) -> Result<String, String> {
+    if !parser.contains(from) {
+        return Err(format!(
+            "E-HOOK-STEP: the parser holds no {from:?} for the post-step to replace"
+        ));
+    }
     let mut text: String = grammar.split_inclusive('\n').take(LICENCE_LINES).collect();
     for line in parser.split_inclusive('\n') {
         text.push_str(&line.replacen(from, to, 1));
     }
-    text
+    Ok(text)
 }
 
 /// The `xnuhook --post` step a plan edge runs.
@@ -133,7 +140,7 @@ pub fn post(
         std::fs::read_to_string(path)
             .map_err(|e| format!("E-HOOK-STEP: cannot read {}: {e}", path.display()))
     };
-    let text = post_text(&read(grammar)?, &read(parser)?, from, to);
+    let text = post_text(&read(grammar)?, &read(parser)?, from, to)?;
     std::fs::write(output, text)
         .map_err(|e| format!("E-HOOK-STEP: cannot write {}: {e}", output.display()))
 }
@@ -232,13 +239,25 @@ mod tests {
             "<stdio.h> <stdio.h>\nx\n<stdio.h>",
             "stdio.h",
             "stddef.h",
-        );
+        )
+        .unwrap();
         let (head, rest) = text.split_at(grammar.find("51\n").unwrap());
         assert_eq!(head.lines().last(), Some("50"));
         assert_eq!(rest, "<stddef.h> <stdio.h>\nx\n<stddef.h>");
         assert_eq!(
             post_text("a\nb", "#include <stdio.h>\n", "#include <stdio.h>", ""),
-            "a\nb\n"
+            Ok(String::from("a\nb\n"))
+        );
+    }
+
+    /// A post-step whose text is not in the parser changes nothing, which
+    /// means byacc wrote something the grammar's header did not expect.
+    #[test]
+    fn a_post_step_that_matches_nothing_is_refused() {
+        let err = post_text("a\n", "#include <stdlib.h>\n", "#include <stdio.h>", "").unwrap_err();
+        assert!(
+            err.starts_with("E-HOOK-STEP") && err.contains("stdio.h"),
+            "{err}"
         );
     }
 

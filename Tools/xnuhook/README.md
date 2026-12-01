@@ -113,7 +113,8 @@ usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
 - `E-HOOK-PLAN`: the hook cannot find its own executable, create `out` or
   write `plan.json`.
 - `E-HOOK-STEP`: `xnuhook --post` cannot read the grammar or the byacc
-  output, or cannot write its output.
+  output, finds no text in that output for the post-step to replace, or
+  cannot write its output.
 
 Test: `cargo test --locked` with the stage-1 byacc on `PATH` (or `BYACC` set);
 it fails, rather than skipping, when no byacc is found. It runs every plan
