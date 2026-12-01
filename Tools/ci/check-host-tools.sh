@@ -38,6 +38,8 @@ scripts=$(git ls-files -- '*.sh' '*.bash' '*.yml' '*.yaml' '*.mk' \
     ':(glob)**/Containerfile' \
     ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' 2>/dev/null)
 rs=$(git ls-files -- '*.rs' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' 2>/dev/null)
+py=$(git ls-files -- '*.py' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' 2>/dev/null)
+specs=$(git ls-files -- ':(glob)Tests/**/test.toml' 2>/dev/null)
 if [ -z "$scripts" ] && [ -z "$rs" ]; then
     echo "error: git ls-files found no scripts to scan" >&2
     exit 1
@@ -47,13 +49,19 @@ status=0
 hits=""
 scanned=0
 
-# append_hits <file> <extended-regex>: file:line for every non-comment match.
+# append_hits <file> <extended-regex> [<text>]: file:line for every
+# non-comment match in <file>, or in <text> read as <file>'s lines.
 append_hits() {
     local file=$1 pattern=$2 out line text list head tail
-    out=$(grep -HnE "$pattern" "$file" 2>/dev/null) || true
+    if [ "$#" -gt 2 ]; then
+        out=$(grep -nE "$pattern" <<<"$3" 2>/dev/null) || true
+    else
+        out=$(grep -nE "$pattern" "$file" 2>/dev/null) || true
+    fi
     [ -n "$out" ] || return 0
     while IFS= read -r line; do
         [ -n "$line" ] || continue
+        line=$file:$line
         text=${line#*:*:}
         # A match in a comment explains the rule; it runs nothing. A #! line
         # names the interpreter that runs the file, so it is not a comment.
@@ -73,10 +81,13 @@ append_hits() {
 
 q="[\"']"
 assign='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
-wrapper='sudo|exec|env|xargs|time|command|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
-# The words a wrapper takes before its command: options, counts, `{}` and
-# assignments, as in `xargs -n 1 sed` or `env LC_ALL=C awk`.
-wrapper_arg="(-[^[:space:]]+|[0-9][^[:space:]]*|\\{\\}|$assign)"
+# `which sed` and `command -v sed` name the program to run it by path, so a
+# lookup counts as the program.
+wrapper='sudo|exec|eval|env|xargs|time|command|which|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
+# The words a wrapper takes before its command: options with or without a
+# value, counts, `{}` and assignments, as in `sudo -u nobody perl`,
+# `xargs -n 1 sed` or `env LC_ALL=C awk`.
+wrapper_arg="(-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?|[0-9][^[:space:]]*|\\{\\}|$assign)"
 sh_c="([^[:space:]]*/)?(ba|da|k|z)?sh[[:space:]]+(-[[:alnum:]]+[[:space:]]+)*-[[:alpha:]]*c[[:space:]]+"
 # A subshell or group opens a command only where a command could start, so a
 # parenthesis inside a message is not one.
@@ -118,15 +129,49 @@ while IFS= read -r f; do
     esac
 done <<< "$scripts"
 
+# rv test runs a spec's `run` through sh -c, so each is a command line. The
+# value is judged as rv reads it, on the line that sets it.
+. Tools/ci/testspec.sh
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    scanned=$((scanned + 1))
+    testspec_read "$f"
+    [ "$spec_run_line" -gt 0 ] || continue
+    run_text=$(printf '%*s' "$((spec_run_line - 1))" '' | tr ' ' '\n')${spec_run//$'\n'/ ; }
+    append_hits "$f" "$(command_at "${legacy_deny}|${strict_deny}|apt-get|${component_deny}")" "$run_text"
+done <<< "$specs"
+
+# joined <file>: the file's lines, with a line that ends in `Command::new(`
+# joined to the next, so a program named on the following line is judged.
+joined() {
+    local line next
+    while IFS= read -r line; do
+        while [[ $line =~ Command::new\([[:space:]]*$ ]] && IFS= read -r next; do
+            printf '%s\n' "$line${next#"${next%%[![:space:]]*}"}"
+            line=$next
+        done
+        printf '%s\n' "$line"
+    done <"$1"
+}
+
 # Rust runs a program through Command::new and writes ninja rules whose
-# `command =` is a shell command line.
+# `command =` is a shell command line. Command::new(<variable>) names no
+# program here; what the variable holds is not followed (GAP-10).
 rs_deny="${legacy_deny}|${strict_deny}"
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
-    append_hits "$f" "Command::new\\([[:space:]]*\"([^\"]*/)?(${rs_deny})\""
+    append_hits "$f" "Command::new\\([[:space:]]*\"([^\"]*/)?(${rs_deny})\"" "$(joined "$f")"
     append_hits "$f" "command[[:space:]]*=[[:space:]]*$wrapped([^\"\\\\]*([;&|]|\\\$\\()[[:space:]]*$wrapped)?$q?($path)?(${rs_deny})([[:space:]\"'\`;|&)\\\\]|\$)"
 done <<< "$rs"
+
+# Python runs a program through subprocess, os.system and their kin; a
+# string there is a command line, the first item of a list the program.
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    scanned=$((scanned + 1))
+    append_hits "$f" "(subprocess\\.[a-z_]+|os\\.(system|popen|exec[a-z]*|spawn[a-z]*))\\([[:space:]]*\\[?[[:space:]]*[rbuf]?$q([^\"']*([;&|]|\\\$\\()[[:space:]]*)?$wrapped($path)?(${rs_deny})($q|[[:space:];&])"
+done <<< "$py"
 
 if [ -n "$hits" ]; then
     # A line can match more than one rule; it is reported once.

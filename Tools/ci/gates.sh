@@ -88,10 +88,11 @@ Tests/boot/macho-parse.sh
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
-# cargo writes into a directory of its own for this run, under RV_BUILD_DIR
-# when it is set, so no run reuses or overwrites another's output. rv itself
-# always builds into build/<target> of the tree it is given (S01), which is
-# where the checks below read build.ninja.
+# AGENTS.md: a run builds into a new directory and reuses none, so cargo
+# writes into one of its own under RV_BUILD_DIR (or build/). rv has no such
+# option: S01 has it write build/<target>/build.ninja in the tree it builds,
+# so the rv builds below update build/<arch>-ravynos as ninja does, and the
+# checks read build.ninja there.
 out_base=${RV_BUILD_DIR:-$ROOT/build}/gates
 mkdir -p "$out_base"
 cargo_out=$(mktemp -d "$out_base/run.XXXXXX")
@@ -117,23 +118,13 @@ esac
 # run here as well would boot the same kernel twice per push. rv test has no
 # kind filter, so the names are read from the manifests; a new test is picked
 # up without a change here. Tests/tools (host-tools) runs the host-tool tests
-# and Tests/gates/planted.sh.
-tests=()
-while IFS= read -r manifest; do
-    name='' test_kind=''
-    while IFS= read -r line; do
-        if [[ $line =~ ^(name|kind)[[:space:]]*=[[:space:]]*\"([^\"]*)\" ]]; then
-            case ${BASH_REMATCH[1]} in
-                name) name=${BASH_REMATCH[2]} ;;
-                kind) test_kind=${BASH_REMATCH[2]} ;;
-            esac
-        fi
-    done <"$manifest"
-    if [ -n "$test_kind" ] && [ "$test_kind" != qemu ]; then
-        tests+=("$name")
-    fi
-done < <(git ls-files -- ':(glob)Tests/**/test.toml')
-[ "${#tests[@]}" -gt 0 ] || {
+# and Tests/gates/planted.sh. testspec.sh reads TOML as rv does and stops on
+# a spec it cannot read, so `kind = 'script'` is not dropped.
+. Tools/ci/testspec.sh
+mapfile -t manifests < <(git ls-files -- ':(glob)Tests/**/test.toml')
+names=$(testspec_names qemu "${manifests[@]}")
+mapfile -t tests <<<"$names"
+[ -n "$names" ] || {
     echo "error: no test.toml under Tests/ names a test to run" >&2
     exit 1
 }
