@@ -152,18 +152,26 @@ Tools fall into three classes by what their output becomes.
   generators, archivers, image tools, and any script whose output is compiled. Must be
   permissively licensed. Allowed: clang, lld and the LLVM tools, Apple's ld64 and
   cctools, byacc, unifdef, ninja, our own tools; CMake (BSD-3-Clause) and CPython
-  (PSF-2.0) only to build LLVM and Swift. Not allowed: GCC, GNU binutils, GNU make,
+  (PSF-2.0) only to build LLVM and Swift. Not allowed: the GCC compiler (its runtime
+  libraries on a Linux build host are host environment, below), GNU binutils, GNU make,
   bison, flex (it runs GNU m4), GNU patch, GNU sed, GNU awk, GRUB. XNU's generator
   scripts that need sed, awk or Perl are re-implemented in Rust inside `Tools/xnuhook`
   (S05).
-- **Host environment**: the build machine's kernel, shell, coreutils and git. Allowed;
-  recorded in the build log; never vendored; never producing bytes that ship.
+- **Host environment**: the build machine's kernel, shell, coreutils and git, and on a
+  Linux build host its system libraries: glibc, which host tools link against, the
+  libgcc crt objects in them, and the libstdc++ and libgcc_s that the stage-1 LLVM
+  binaries load (ADR-40). Allowed; recorded in the build log; never vendored or fetched
+  into the tree; never producing bytes that ship.
 - **Test executors**: QEMU and firmware images that only run tests. Allowed in CI;
   never shipped.
 
 `Tools/ci/check-host-tools.sh` checks every script and build file in the tree against
-the first class. CI runs in a container built from `Tools/ci/Containerfile` that
-contains none of the disallowed tools, and asserts their absence.
+the first class. CI runs in a container built from `Tools/ci/Containerfile`, whose
+build fails if GCC, GNU make, GNU patch, gawk, bison, flex, m4, the autotools or (in
+the gate target) GNU binutils is present (ADR-35 covers binutils in the stage-0
+target). GNU sed, mawk and perl-base are essential packages of the Ubuntu base image
+and stay installed as host environment; no build step may run them, which the
+host-tool gate enforces (ADR-40).
 
 ### 2.3 How closed behavior is specified
 

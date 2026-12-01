@@ -69,7 +69,7 @@ each row rests on.
 | Area | Score | Reviewed by | Verdict |
 |---|---|---|---|
 | `Tools/rv` (WP0.1–WP0.3) | 6/10 at `458be953bb`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane A, `f03e62249e`): the Mach-O assertion runs inside `rv build` (`E-FORMAT`, `Tools/rv/src/macho.rs`), hooks run under contract v1 (`E-HOOK-DETERMINISM`), the S01 flag table with per-target `flags`, `source_root`, `rv build xnu`, `rv build sdk` (`E-NOT-BUILT S03`) and `rv vendors import`, and the `elf-output` and `hook-nondeterministic` cases (14 negative cases); then (`wp/rv-positive`, `34ea9f80bd`) the four S01 positive cases and a running `positive-schema`, which close WP0.1 and WP0.3, with four rv bugs they found fixed; then (`wp/rv-w0-close`) staging into the per-build sysroot as producers finish, each dependent reading only its declared deps' `sysroot/<name>/`, `rv test rv-negative`, a test of `rv graph --reverse` and `E-SCHEMA` for a newline in a ninja path; then (`wp/w0-closeout`) the 8/10 review's findings: `E-SCHEMA` for a link with nothing to link (the `empty-link` case, 15 negative cases), an unbuilt source extension or a literal source pattern that names no file, bundle keys on a non-bundle kind; `rv graph` judges manifest licences; `test.toml` takes only schema keys and unique names, `expect` is a whole output line and a failed test shows its last 40 lines; still open: upward links, moved to W1 by ADR-38 (GAP-66, WP1.4a), and in GAP-65 `rv image` beyond its unit tests and the riscv64-uefi link, neither a W0 criterion |
-| Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
+| Stage-1 bootstrap (WP0.4) | 5/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | what that review found missing has landed (lane B, `028c8a4b25`): LLVM with libclang and `llvm-readtapi` builds and `--verify` reproduces it inside the stage0 image (GAP-61), CI builds with the cached stage 1 in a gates image without binutils (GAP-40), rv is a static musl binary (GAP-08), and the stage-1 tools have manifests (GAP-62, partly); `darwin-clean` is now the default branch, so the weekly verify is scheduled there, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed); since `wp/stage1-w0-close` (GAP-67) the key is `0c80528c…`, built from the pruned llvm-project and reproduced by its verify, which printed `stage1 verify OK: 0c80528c…` (run 46579789970, job 142440893302) |
 | `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 7/10 at `4abc2bd7dd`; re-score pending (`wp/mig-w0-close`) | independent reviewer agent | after 6/10 at `aba318d45b`, lane D landed the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/` and the deployment version from `Tools/rv/deployment-version` (`e32a416fb1`); the 7/10 review's findings are fixed on `wp/mig-w0-close`: `rv test mig` runs the goldens of `Tests/fixtures/mig/*.defs`, which use every scanner keyword, and requires an empty stderr; the scanner is `APSL-1.0` as a port of `lexxer.l` and `_PROVENANCE` names what is pruned (ADR-39); `build.sh` deletes nothing; open: BUG-34 |
 | `Tools/xnuhook` (parser step) | 8/10 at `4abc2bd7dd`; re-score pending (final W0 commit) | independent reviewer agent | rv runs the hook for both arches and the pruned list is read from `VENDORS` (lane E, `7a4783866b`); what the 8/10 review found is fixed on `wp/xnuhook-w0-close`: the grammars' post-steps are plan edges, the VENDORS lookup is tested against rv's cases, errors carry codes, tests write no shared path and the gates' cargo output goes under `build/`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
@@ -658,8 +658,31 @@ has since changed, the entry says so and points at the evidence.
   https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
   in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
   X86_64)` and `(MH_EXECUTE, ARM64)`, `ok toolchain`, `ok byacc-grammars`).
-- GAP-63 **closed**: `stage1.sh`, `llvm/key.sh` and `llvm/fetch.sh` read their pins
-  and compute their keys in bash alone — no `sed`, `awk`, `find` or `xargs` — and the
+- GAP-67 **closed**: stage1-llvm run
+  https://github.com/ayeed-xec/ravynos/actions/runs/46579789970 built the new key on
+  `wp/stage1-w0-close` (job 142411152673: `llvm fetch: ... pruned 4 paths`) and
+  rebuilt and compared it (job 142440893302: `stage1 verify OK:
+  0c80528c04b76efe53cd68806d5ad478eab06703ee4f8f22ab24a710fd2a953a`). llvm-project shipped `llvm/cmake/config.guess`
+  (GPL-2.0-or-later with the Autoconf exception), and cmake ran it on every configure
+  (`config-ix.cmake:528`); `LLVM_HOST_TRIPLE` alone does not stop that (the configure
+  fails with `Failed to execute .../config.guess` once it is pruned). It is now under
+  llvm-project's `prune` with three documents that hold GNU licence text
+  (`_PROVENANCE` lists them and the scan of the whole tree); `llvm/fetch.sh` prunes as
+  `buildtools/fetch.sh` does and refuses any other difference from the pin or any
+  GNU-family text, `build.sh` passes the triple and `host-triple.cmake` answers
+  `get_host_triple`, and `check-vendored-licenses.sh` scans every fetched tree present
+  in the checkout (byacc and unifdef in the gates job; llvm-project in the stage1-llvm
+  jobs through `fetch.sh`). `stage1.sh` and `llvm/fetch.sh` delete nothing now: builds,
+  verifies and fetches go into new run directories and move into place; an entry
+  without a complete build is refused and kept. The key hashes each host tool's bytes
+  and the shared objects it loads, and `tools.sha256` covers clang's resource headers.
+  `Tests/tools/run.sh` (`test_llvm_fetch`, `test_stage1_driver`, the key and hash-tools
+  cases) fails 19 cases on the scripts at `aee9794c7e` and none now; `planted.sh` fails
+  2 fetched-tree plants on the old gate.
+- GAP-63 **closed**: `stage1.sh`, `llvm/key.sh`, `llvm/fetch.sh` and
+  `buildtools/key.sh` read their pins and compute their keys in bash and coreutils
+  alone — no `sed`, `awk`, `find` or `xargs` (`buildtools/key.sh` used `find` and
+  `xargs` until `wp/stage1-w0-close`) — and the
   gate's exemption citing this gap is gone, so all three are scanned like any other
   script (43 files, exit 0). `byacc`, `unifdef`, `rvpatch` and `mkfat` were already
   pin-clean. The cache key moved to `5dbf7a40b1` because those files are hashed inputs;
@@ -953,10 +976,10 @@ no code at all.)
 - GAP-49 Closed. The `Legacy` kext build under `Kernel/Extensions` (Makefiles and
   scripts) was dead and built nothing; removed with WP0.0.
 - GAP-57 Closed. Every tracked file outside the `VENDORS` trees names its licence in its
-  first two lines, except the sixteen files `Tools/ci/spdx-exempt.txt` lists by name (the
+  first two lines, except the fifteen files `Tools/ci/spdx-exempt.txt` lists by name (the
   two licence texts, the Contributor Covenant, the two `Cargo.lock` files,
-  `Tools/rv/deployment-version`, mig's nine golden stubs (ADR-39), and
-  `Tools/toolchain/llvm/_PROVENANCE`), each with its reason in ADR-37. An exemption
+  `Tools/rv/deployment-version` and mig's nine golden stubs (ADR-39)), each with its
+  reason in ADR-37. An exemption
   waives the header only: a header the file has is judged by the licence policy, and
   without one its first 40 lines must not be a prohibited licence text. The 65 files
   that had none got one, the migcom and xnu patches with the licence of the file they
@@ -976,9 +999,8 @@ no code at all.)
   `ad335f6fc7` prints `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed`
   (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job). Still to
   do: adopting `CC-BY-4.0` for `Docs/CODE_OF_CONDUCT.md` is the owner's decision (its
-  own ADR); and `Tools/toolchain/llvm/_PROVENANCE` takes its header with the next LLVM
-  input change (W1), which `Tests/tools/run.sh` enforces by failing once the LLVM inputs
-  move while the exemption is listed. Originally: 173 files had no header
+  own ADR). `Tools/toolchain/llvm/_PROVENANCE` took its header, and left the list, with
+  the LLVM input change of `wp/stage1-w0-close`. Originally: 173 files had no header
   (`RavynAHCIPort`, `RavynXHCIPort`, `Kernel/build`, `Tools/mig/include/mach`, the old
   `Tools/` scripts, every `manifest.toml`, the CI workflow); they left with WP0.0 or
   were fixed.
@@ -993,7 +1015,9 @@ no code at all.)
   `LicenseRef-PublicDomain`). `rv vendors import` rewrites the record with the pin
   (ADR-37). Owner's statement: all changes are published, so APSL-1.0 and APSL-2.0 are
   acceptable, and the GNU family (GPL, LGPL, AGPL) is excluded from the codebase,
-  fetched trees included. So migcom's licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh`
+  fetched trees included; the Linux build host's own system libraries (glibc, the
+  libgcc crt objects, libstdc++ and libgcc_s) are host environment, not codebase,
+  and ship in nothing (ADR-40). So migcom's licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh`
   is APSL-1.0, kept as is), and byacc's `config.guess` and `config.sub`
   (GPL-3.0-or-later) are under its `prune`: `Tools/toolchain/buildtools/fetch.sh`
   removes them after the fetch and refuses a copy that holds one again, and `rv vendors

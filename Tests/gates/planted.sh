@@ -277,6 +277,8 @@ test_spdx_gate() {
 	expect_caught "$p/$gate" "SPDX gate refuses an LGPL-2.0 text" "licence text names LGPL"
 	p=$(spdx_plant licence-ccbysa LICENSE 'Attribution-ShareAlike 4.0 International Public License\n')
 	expect_caught "$p/$gate" "SPDX gate refuses a CC BY-SA 4.0 text" "licence text names CC-BY-SA"
+	p=$(spdx_plant licence-gfdl LICENSE '                GNU Free Documentation License\n                 Version 1.3, 3 November 2008\n')
+	expect_caught "$p/$gate" "SPDX gate refuses a GFDL text" "licence text names GFDL"
 	p=$(spdx_plant licence-both LICENSE 'GNU GENERAL PUBLIC LICENSE\n\n(Some other Free Software Foundation software is covered by\nthe GNU Library General Public License instead.)\n')
 	expect_caught "$p/$gate" "SPDX gate names every family a text holds" "licence text names LGPL, GPL"
 
@@ -567,7 +569,7 @@ test_host_tool_matrix() {
 }
 
 test_vendored_licence_gate() {
-	local d p line gate=Tools/ci/check-vendored-licenses.sh
+	local d p line fetched gate=Tools/ci/check-vendored-licenses.sh
 	d=$(fresh vlic check-vendored-licenses.sh)
 	mkdir -p "$d/Vendored/thing/src" "$d/Vendored/thing/gen"
 	cat >"$d/VENDORS" <<-'EOF'
@@ -621,6 +623,25 @@ test_vendored_licence_gate() {
 		>>"$p/VENDORS"
 	commit_all "$p"
 	expect_caught "$p/$gate" "vendored licence gate judges a fetched tree's licence" "fetched: VENDORS"
+
+	# A fetched tree that is present in the checkout is scanned whole, since
+	# no fingerprint of it is committed: GNU-family text or an SPDX id in any
+	# of its files fails the gate (ADR-17), as llvm-project's config.guess did.
+	fetched=$(copy_of "$d" vlic-fetched-tree)
+	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "MIT"\nfetch    = true\n' \
+		>>"$fetched/VENDORS"
+	commit_all "$fetched"
+	mkdir -p "$fetched/build/vendor/fetched"
+	printf 'int x;\n' >"$fetched/build/vendor/fetched/x.c"
+	vlic_clean "$fetched" "vendored licence gate passes a clean fetched tree"
+	# An autoconf config.guess its prune list does not name.
+	p=$(copy_of "$fetched" vlic-fetched-guess)
+	printf '# under the terms of the GNU General Public License as published by\n' \
+		>"$p/build/vendor/fetched/config.guess"
+	expect_caught "$p/$gate" "vendored licence gate catches an unlisted config.guess in a fetched tree" config.guess
+	p=$(copy_of "$fetched" vlic-fetched-header)
+	printf '// SPDX-License-Identifier: MIT OR GPL-2.0-or-later\nint y;\n' >"$p/build/vendor/fetched/y.c"
+	expect_caught "$p/$gate" "vendored licence gate catches a GPL header in a fetched tree" y.c
 
 	# Copyleft inside a vendored tree is the defect GAP-65 names: no other gate
 	# looks there, so the header has to be caught by name.

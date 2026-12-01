@@ -9,28 +9,48 @@
 # no GNU make anywhere in the chain (SYSTEM-DESIGN.md S02 stage-1/D8, section
 # 2.2 tooling boundary).
 #
-# usage: build.sh <src-dir> <install-dir> [<jobs>]
+# usage: build.sh <src-dir> <install-dir> <obj-dir> [<jobs>]
 #
 # <src-dir> is a fetched llvm-project tree (Tools/toolchain/llvm/fetch.sh).
 # <install-dir> receives bin/, include/ and lib/ with the stage-1 tools and
-# tools.sha256 with the content hash of every file hash-tools.sh lists.
+# tools.sha256 with the content hash of every file hash-tools.sh lists;
+# <obj-dir> receives the cmake build tree and build.log. Both must be new or
+# empty: nothing here deletes or overwrites files (AGENTS.md).
 
 set -euo pipefail
 
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-    echo "usage: $0 <src-dir> <install-dir> [<jobs>]" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+    echo "usage: $0 <src-dir> <install-dir> <obj-dir> [<jobs>]" >&2
     exit 2
 fi
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SRC=$(cd "$1" && pwd)
-mkdir -p "$2"
+for dir in "$2" "$3"; do
+    if [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+        echo "error: $dir is not empty; build into a new directory" >&2
+        exit 1
+    fi
+done
+mkdir -p "$2" "$3"
 INSTALL_DIR=$(cd "$2" && pwd -P)
-if [ "$#" -eq 3 ]; then
-    JOBS=$3
+OBJ=$(cd "$3" && pwd -P)
+if [ "$#" -eq 4 ]; then
+    JOBS=$4
 else
     JOBS=$(nproc)
 fi
+
+# config.guess is pruned (VENDORS), so the host triple is given here, as the
+# script would have printed it on the Linux hosts that build stage 1, and
+# host-triple.cmake keeps configure from running the script (see there).
+case "$(uname -sm)" in
+    "Linux x86_64" | "Linux aarch64") HOST_TRIPLE="$(uname -m)-unknown-linux-gnu" ;;
+    *)
+        echo "error: stage 1 is built on x86_64 or aarch64 Linux, not $(uname -sm)" >&2
+        exit 1
+        ;;
+esac
 
 # The stage-1 tool set. These targets are what stage 2 and the rv build need;
 # building exactly these keeps the build small and the provenance tight.
@@ -60,9 +80,7 @@ done
     exit 1
 }
 
-OBJ="$INSTALL_DIR/obj"
-LOG="$INSTALL_DIR/build.log"
-mkdir -p "$OBJ"
+LOG="$OBJ/build.log"
 
 # Both trees are mapped to fixed names so the build and the `--verify` rebuild,
 # which sit in different directories, compile the same paths into the tools.
@@ -83,6 +101,8 @@ echo "llvm build: configuring (clang $(clang -dumpversion), ninja, $JOBS jobs)"
         -DCMAKE_C_FLAGS="-g0 $PREFIX_MAP" \
         -DCMAKE_CXX_FLAGS="-g0 $PREFIX_MAP" \
         -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
+        -DCMAKE_PROJECT_LLVM_INCLUDE="$SCRIPT_DIR/host-triple.cmake" \
+        -DLLVM_HOST_TRIPLE="$HOST_TRIPLE" \
         -DLLVM_ENABLE_PROJECTS="clang;lld" \
         -DLLVM_TARGETS_TO_BUILD="X86;AArch64;RISCV" \
         -DLLVM_DISTRIBUTION_COMPONENTS="$COMPONENT_LIST" \
@@ -106,7 +126,7 @@ echo "llvm build: configuring (clang $(clang -dumpversion), ninja, $JOBS jobs)"
         -DLLVM_PARALLEL_LINK_JOBS=1
 } >"$LOG" 2>&1
 
-echo "llvm build: compiling stage-1 components (${COMPONENTS[*]}; log: ${LOG#$INSTALL_DIR/})"
+echo "llvm build: compiling stage-1 components (${COMPONENTS[*]}; log: $LOG)"
 cmake --build "$OBJ" --parallel "$JOBS" --target "${COMPONENTS[@]}" >>"$LOG" 2>&1
 
 echo "llvm build: installing into ${INSTALL_DIR}/bin"

@@ -27,9 +27,10 @@
 #                     phrase it holds is reported (a GPL text names the Library
 #                     GPL too). The phrase is words separated by single spaces.
 #
-# Section 2.1 refuses MPL, LGPL, GPL, AGPL and CC BY-SA. It accepts CDDL for
-# XNU's DTrace files only (ADR-22); no tree here carries them, so CDDL is not
-# listed and needs an entry when DTrace is vendored.
+# Section 2.1 refuses MPL, LGPL, GPL, AGPL and CC BY-SA, and the owner excludes
+# the whole GNU family, so the GNU Free Documentation License (GFDL) too. It
+# accepts CDDL for XNU's DTrace files only (ADR-22); no tree here carries them,
+# so CDDL is not listed and needs an entry when DTrace is vendored.
 
 allow 0BSD
 allow APSL-1.0
@@ -64,6 +65,7 @@ prohibit GPL
 prohibit LGPL
 prohibit AGPL
 prohibit CC-BY-SA
+prohibit GFDL
 
 text AGPL GNU AFFERO GENERAL PUBLIC LICENSE
 text LGPL GNU LESSER GENERAL PUBLIC LICENSE
@@ -71,5 +73,6 @@ text LGPL GNU LIBRARY GENERAL PUBLIC LICENSE
 text GPL GNU GENERAL PUBLIC LICENSE
 text MPL MOZILLA PUBLIC LICENSE
 text CC-BY-SA ATTRIBUTION-SHAREALIKE
+text GFDL GNU FREE DOCUMENTATION LICENSE
 
 exception LLVM-exception

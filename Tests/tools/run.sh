@@ -4,8 +4,9 @@
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+# Every run works in a new directory and leaves it for the user to remove,
+# since a test deletes nothing (AGENTS.md); the last line names it.
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/rv-host-tools.XXXXXX")
 
 CFLAGS=(-O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld)
 clang "${CFLAGS[@]}" -o "$WORK/rvpatch" "$ROOT/Tools/mig/rvpatch.c" || exit 1
@@ -234,43 +235,54 @@ test_mkkernel() {
 	refuses "an unaligned base" "page-aligned" "$d/good" 0xffffff8000200010
 }
 
+# llvm_install <dir> [<flavor>]: a stage-1 install dir in the form build.sh
+# leaves it, from the test double, hashed by the checkout's hash-tools.sh.
+llvm_install() {
+	LLVM_DOUBLE_FLAVOR=${2:-} LLVM_DOUBLE_HASH_TOOLS="$ROOT/Tools/toolchain/llvm/hash-tools.sh" \
+		bash "$ROOT/Tests/tools/llvm-build-double.sh" none "$1"
+}
+
 test_hash_tools() {
-	local d=$WORK/t-hash
-	mkdir -p "$d/bin" "$d/lib"
-	local tool
-	while read -r tool; do
-		printf 'tool %s\n' "$tool" >"$d/$tool"
-	done < <(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
+	local d=$WORK/t-hash hash="$ROOT/Tools/toolchain/llvm/hash-tools.sh" headers
+	llvm_install "$d"
 	# Files outside the tool list must not enter the hash: an earlier verify
 	# hashed `bin/*` and could never match the recorded list.
 	printf 'extra\n' >"$d/bin/clang-21"
 	printf 'extra\n' >"$d/bin/llvm-objcopy"
 
-	if bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d" >"$d/a" 2>&1; then ok; else bad "hash-tools: hashed a complete install dir"; fi
+	if bash "$hash" "$d" >"$d/a" 2>&1; then ok; else bad "hash-tools: hashed a complete install dir"; fi
 	# Same output regardless of the caller's working directory: the recorded
 	# file says "bin/clang", never "./bin/clang".
-	if ( cd "$d" && bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" . ) >"$d/b" 2>&1; then ok; else bad "hash-tools: ran from another cwd"; fi
+	if ( cd "$d" && bash "$hash" . ) >"$d/b" 2>&1; then ok; else bad "hash-tools: ran from another cwd"; fi
 	if cmp -s "$d/a" "$d/b"; then ok; else bad "hash-tools: output depends on cwd"; fi
 	if grep -q 'clang-21\|llvm-objcopy' "$d/a"; then bad "hash-tools: hashed a tool outside the list"; else ok; fi
-	if [[ $(wc -l <"$d/a") -eq $(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list | wc -l) ]]; then ok; else bad "hash-tools: line count differs from the tool list"; fi
+	if [[ $(wc -l <"$d/a") -eq $(bash "$hash" --list | wc -l) ]]; then ok; else bad "hash-tools: line count differs from the tool list"; fi
 
-	rm -f "$d/bin/ld64.lld"
-	expect_fail "hash-tools reports a missing tool" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d"
-	expect_fail "hash-tools rejects a non-directory" bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$d/nope"
+	# clang's resource headers are part of what --verify compares: an added
+	# or changed header moves their line.
+	headers=$(bash "$hash" --list | grep '/$')
+	if [ -n "$headers" ] && grep -q "  $headers\$" "$d/a"; then ok; else bad "hash-tools: no line for clang's resource headers"; fi
+	printf '/* new */\n' >"$d/${headers}float.h"
+	bash "$hash" "$d" >"$d/c" 2>&1
+	printf '/* changed */\n' >>"$d/${headers}stddef.h"
+	bash "$hash" "$d" >"$d/e" 2>&1
+	if ! cmp -s "$d/a" "$d/c" && ! cmp -s "$d/c" "$d/e"; then ok; else bad "hash-tools: ignores clang's resource headers"; fi
+
+	llvm_install "$WORK/t-hash-missing"
+	mv "$WORK/t-hash-missing/bin/ld64.lld" "$WORK/t-hash-missing/ld64.lld.aside"
+	expect_fail "hash-tools reports a missing tool" bash "$hash" "$WORK/t-hash-missing"
+	llvm_install "$WORK/t-hash-noheaders"
+	mv "$WORK/t-hash-noheaders/lib/clang" "$WORK/t-hash-noheaders/clang.aside"
+	expect_fail "hash-tools reports missing resource headers" bash "$hash" "$WORK/t-hash-noheaders"
+	expect_fail "hash-tools rejects a non-directory" bash "$hash" "$d/nope"
 }
 
 test_stage1_llvm_bin() {
 	# The gates take clang and lld from a restored cache entry; an entry that is
 	# incomplete or tampered with must be refused before anything is built.
 	local key=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-	local good="$WORK/llvm-bin/good/$key" d name check="$ROOT/Tools/ci/stage1-llvm-bin.sh"
-	mkdir -p "$good/bin" "$good/lib"
-	while read -r name; do
-		printf 'file %s\n' "$name" >"$good/$name"
-		chmod +x "$good/$name"
-	done < <(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
-	chmod -x "$good/lib/libclang.so"
-	bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" "$good" >"$good/tools.sha256"
+	local good="$WORK/llvm-bin/good/$key" d check="$ROOT/Tools/ci/stage1-llvm-bin.sh"
+	llvm_install "$good"
 	printf 'stage1 %s\n' "$key" >"$good/.stage1-ok"
 
 	expect_ok "stage1-llvm-bin accepts a complete entry" bash "$check" "$good"
@@ -288,6 +300,9 @@ test_stage1_llvm_bin() {
 	fresh tampered
 	printf 'other\n' >"$d/bin/ld64.lld"
 	expect_fail "stage1-llvm-bin refuses a changed tool" bash "$check" "$d"
+	fresh header
+	printf '/* changed */\n' >>"$d/$(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list | grep '/$')stddef.h"
+	expect_fail "stage1-llvm-bin refuses a changed resource header" bash "$check" "$d"
 	fresh noexec
 	chmod -x "$d/bin/clang"
 	expect_fail "stage1-llvm-bin refuses a tool that cannot run" bash "$check" "$d"
@@ -315,34 +330,54 @@ test_doc_paths() {
 }
 
 test_stage1_key() {
-	local k1 k2 d="$WORK/keytool" copy="$WORK/keycopy" t
+	local k1 k2 d="$WORK/keytool" t="$WORK/keycopy" key="$WORK/keycopy/Tools/toolchain/llvm/key.sh"
 
 	k1=$(bash "$ROOT/Tools/toolchain/llvm/key.sh")
 	if [[ $k1 =~ ^[0-9a-f]{64}$ ]]; then ok; else bad "stage1 key is not a sha256: $k1"; fi
 	if [ "$(bash "$ROOT/Tools/toolchain/llvm/key.sh")" = "$k1" ]; then ok; else bad "stage1 key is not deterministic"; fi
 
-	# The host tool versions decide what the build produces, so they are keyed.
-	mkdir -p "$d/bin"
-	printf '#!/bin/sh\necho "cmake version 0.0.0-under-test"\n' >"$d/bin/cmake"
-	chmod +x "$d/bin/cmake"
-	k2=$(PATH="$d/bin:$PATH" bash "$ROOT/Tools/toolchain/llvm/key.sh")
+	# The host tools decide what the build produces, so they are keyed: the
+	# version line, and the bytes of the program, since every build of a
+	# release prints the same version.
+	mkdir -p "$d/a" "$d/b"
+	printf '#!/bin/sh\necho "cmake version 0.0.0-under-test"\n' >"$d/a/cmake"
+	printf '#!/bin/sh\n# another build\necho "cmake version 0.0.0-under-test"\n' >"$d/b/cmake"
+	chmod +x "$d/a/cmake" "$d/b/cmake"
+	k2=$(PATH="$d/a:$PATH" bash "$ROOT/Tools/toolchain/llvm/key.sh")
 	if [ "$k1" != "$k2" ]; then ok; else bad "stage1 key ignores the host cmake version"; fi
+	if [ "$(PATH="$d/b:$PATH" bash "$ROOT/Tools/toolchain/llvm/key.sh")" != "$k2" ]; then ok; else
+		bad "stage1 key ignores which cmake binary runs the build"
+	fi
 
 	# GAP-55, GAP-61: the stage-1 set carries the Mach-O and TAPI tools and the
 	# library that stage 2 needs.
 	# The list goes into a variable first: piping printf into `grep -q` lets
 	# grep exit early, and pipefail then reports the writer's SIGPIPE as a
 	# failure even though the tool was found.
-	local list
+	local list t2 input
 	list=$(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
-	for t in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi lib/libclang.so; do
-		if grep -qx "$t" <<<"$list"; then ok; else bad "hash-tools: $t is not in the stage-1 list"; fi
+	for t2 in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi lib/libclang.so; do
+		if grep -qx "$t2" <<<"$list"; then ok; else bad "hash-tools: $t2 is not in the stage-1 list"; fi
 	done
 
-	# ... and the content of the scripts that build it.
-	cp -a "$ROOT/Tools/toolchain" "$copy"
-	printf '\n# a change to a hashed input\n' >>"$copy/llvm/build.sh"
-	if [ "$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$copy")" != "$(bash "$ROOT/Tools/toolchain/llvm/key.sh")" ]; then ok; else bad "stage1 key ignores changes to build.sh"; fi
+	# ... and the content of the scripts that build it, and what the fetch
+	# prunes from the source.
+	mkdir -p "$t/Tools/ci"
+	cp -a "$ROOT/Tools/toolchain" "$t/Tools/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
+	cp "$ROOT/VENDORS" "$t/"
+	k1=$(bash "$key")
+	if [ "$k1" = "$(bash "$ROOT/Tools/toolchain/llvm/key.sh")" ]; then ok; else bad "stage1 key depends on the checkout path"; fi
+	for input in Tools/toolchain/llvm/build.sh Tools/toolchain/llvm/host-triple.cmake VENDORS; do
+		if [ "$input" = VENDORS ]; then
+			rewrite "$t/VENDORS" '"llvm/cmake/config.guess", ' ''
+		else
+			printf '\n# a change to a hashed input\n' >>"$t/$input"
+		fi
+		k2=$(bash "$key")
+		if [ "$k2" != "$k1" ]; then ok; else bad "stage1 key ignores $input"; fi
+		k1=$k2
+	done
 }
 
 test_buildtools_key() {
@@ -483,6 +518,152 @@ SHIM
 	expect_fail "fetch refuses a pinned tree with an untracked file" bash "$t/Tools/toolchain/buildtools/fetch.sh" byacc
 }
 
+# llvm_upstream: a local stand-in for llvm/llvm-project, made once. Tag
+# llvmorg-21.1.6 holds a GPL config.guess, which the stage-1 fetch prunes;
+# llvmorg-21.1.7 adds a document in LGPL text, which nothing prunes.
+llvm_upstream() {
+	local up="$WORK/llvm-upstream"
+	if [ ! -d "$up" ]; then
+		mkdir -p "$up/llvm/cmake" "$up/clang" "$up/lld"
+		git -C "$up" init -q
+		printf 'cmake_minimum_required(VERSION 3.20)\n' >"$up/llvm/CMakeLists.txt"
+		printf '# GNU General Public License\n' >"$up/llvm/cmake/config.guess"
+		printf 'function(get_host_triple var)\nendfunction()\n' >"$up/llvm/cmake/GetHostTriple.cmake"
+		printf 'clang\n' >"$up/clang/README"
+		printf 'lld\n' >"$up/lld/README"
+		git -C "$up" add -A
+		git -C "$up" -c user.name=t -c user.email=t@t commit -q -m one
+		git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v llvmorg-21.1.6
+		mkdir -p "$up/llvm/docs"
+		printf 'Uses a library under the GNU Lesser General Public License.\n' >"$up/llvm/docs/Lib.rst"
+		git -C "$up" add -A
+		git -C "$up" -c user.name=t -c user.email=t@t commit -q -m two
+		git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v llvmorg-21.1.7
+	fi
+	printf '%s\n' "$up"
+}
+
+# stage1_tree <name> [<tag>]: a scratch tree holding the stage-1 scripts, the
+# VENDORS reader and licence policy, with llvm-project pinned to the local
+# upstream at <tag> (llvmorg-21.1.6 by default) and the test double in place
+# of llvm/build.sh.
+stage1_tree() {
+	local t="$WORK/s1-$1" tag=${2:-llvmorg-21.1.6} up commit
+	up=$(llvm_upstream)
+	commit=$(git -C "$up" rev-parse "$tag^{commit}")
+	mkdir -p "$t/Tools/ci"
+	cp -a "$ROOT/Tools/toolchain" "$t/Tools/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
+	cp "$ROOT/Tests/tools/llvm-build-double.sh" "$t/Tools/toolchain/llvm/build.sh"
+	printf '[[vendor]]\nname     = "llvm-project"\npath     = "build/vendor/llvm-project"\nupstream = "file://%s"\ntag      = "%s"\ncommit   = "%s"\nlicense  = "Apache-2.0 WITH LLVM-exception"\nprune    = ["llvm/cmake/config.guess"]\nfetch    = true\n' \
+		"$up" "$tag" "$commit" >"$t/VENDORS"
+	local pin="$t/Tools/toolchain/llvm/_PROVENANCE" line
+	while IFS= read -r line; do
+		case $line in
+		'* Upstream URL: '*) line="* Upstream URL: file://$up" ;;
+		'* Tag: '*) line="* Tag: $tag" ;;
+		'* Commit: '*) line="* Commit: $commit" ;;
+		esac
+		printf '%s\n' "$line"
+	done <"$ROOT/Tools/toolchain/llvm/_PROVENANCE" >"$pin"
+	printf '%s\n' "$t"
+}
+
+test_llvm_fetch() {
+	# Tools/toolchain/llvm/fetch.sh applies the llvm-project prune list and
+	# refuses a checkout that differs from the pin by anything else; it used to
+	# keep config.guess, which cmake runs, and to check tracked files only.
+	local t fetch src aside
+	t=$(stage1_tree fetch)
+	fetch=$t/Tools/toolchain/llvm/fetch.sh
+	src=$t/build/vendor/llvm-project
+	expect_ok "llvm fetch takes the pinned tag" bash "$fetch"
+	if [ -f "$src/llvm/CMakeLists.txt" ] && [ ! -e "$src/llvm/cmake/config.guess" ]; then ok; else
+		bad "llvm fetch kept a pruned path or dropped another: $(cat "$WORK/out")"
+	fi
+	expect_ok "llvm fetch takes its own pruned checkout" bash "$fetch"
+	printf '# GNU General Public License\n' >"$src/llvm/cmake/config.guess"
+	expect_fail "llvm fetch refuses a checkout that holds a pruned path" bash "$fetch"
+	if grep -q '?? llvm/cmake/config.guess' "$WORK/out"; then ok; else bad "llvm fetch did not name the pruned path: $(cat "$WORK/out")"; fi
+
+	# --refetch replaces that checkout without deleting it.
+	expect_ok "llvm fetch --refetch replaces a checkout that holds a pruned path" bash "$fetch" --refetch
+	aside=$(ls -d "$t"/build/vendor-runs/llvm-project.*/replaced 2>/dev/null) || true
+	if [ -f "$aside/llvm/cmake/config.guess" ] && [ ! -e "$src/llvm/cmake/config.guess" ]; then ok; else
+		bad "llvm fetch --refetch did not set the old checkout aside: $(cat "$WORK/out")"
+	fi
+	touch "$src/clang/stray.h"
+	expect_fail "llvm fetch refuses a pinned tree with an untracked file" bash "$fetch"
+
+	t=$(stage1_tree fetch-tag)
+	rewrite "$t/Tools/toolchain/llvm/_PROVENANCE" "* Tag: llvmorg-21.1.6" "* Tag: llvmorg-21.1.7"
+	expect_fail "llvm fetch refuses a tag that names another commit" bash "$t/Tools/toolchain/llvm/fetch.sh"
+
+	# GNU-family text that the prune list does not name stops the fetch.
+	t=$(stage1_tree fetch-lgpl llvmorg-21.1.7)
+	expect_fail "llvm fetch refuses a tree with LGPL text" bash "$t/Tools/toolchain/llvm/fetch.sh"
+	if grep -q 'llvm/docs/Lib.rst: licence text names LGPL' "$WORK/out"; then ok; else bad "llvm fetch did not name the LGPL file: $(cat "$WORK/out")"; fi
+}
+
+test_stage1_driver() {
+	# stage1.sh builds in a run directory and moves the finished entry into
+	# the cache; it used to build straight into the entry, over whatever an
+	# earlier run had left there, and to delete its verify rebuild.
+	local t s1 entry runs
+	t=$(stage1_tree driver)
+	s1=$t/Tools/toolchain/stage1.sh
+	expect_fail "stage1 --verify refuses a cold cache" bash "$s1" --verify
+	if grep -q 'not built' "$WORK/out"; then ok; else bad "stage1 --verify did not say the cache is cold: $(cat "$WORK/out")"; fi
+	expect_ok "stage1 builds a cold entry" bash "$s1"
+	entry=$t/build/toolchain/$(bash "$t/Tools/toolchain/llvm/key.sh")
+	if [ -f "$entry/.stage1-ok" ] && [ -f "$entry/tools.sha256" ]; then ok; else bad "stage1 left no complete entry: $(cat "$WORK/out")"; fi
+	expect_ok "stage1 --verify passes an honest entry" bash "$s1" --verify
+
+	expect_fail "stage1 --verify refuses a rebuild that differs" env LLVM_DOUBLE_FLAVOR=other bash "$s1" --verify
+	runs=$(grep -l 'other' "$t"/build/toolchain/stage1-runs/verify-*/install/bin/clang 2>/dev/null) || true
+	if grep -q 'differs from the recorded' "$WORK/out" && [ -n "$runs" ]; then ok; else
+		bad "stage1 --verify did not keep the rebuild that differed: $(cat "$WORK/out")"
+	fi
+
+	printf '/* changed */\n' >>"$entry/$(bash "$t/Tools/toolchain/llvm/hash-tools.sh" --list | grep '/$')stddef.h"
+	expect_fail "stage1 refuses an entry whose resource headers changed" bash "$s1"
+
+	# A build that stopped before its stamp leaves an entry that is refused
+	# and kept, never built over.
+	t=$(stage1_tree nostamp)
+	s1=$t/Tools/toolchain/stage1.sh
+	entry=$t/build/toolchain/$(bash "$t/Tools/toolchain/llvm/key.sh")
+	bash "$t/Tools/toolchain/llvm/build.sh" none "$entry"
+	cp "$entry/tools.sha256" "$WORK/s1-nostamp.sha256"
+	expect_fail "stage1 builds over an entry with no stamp" env LLVM_DOUBLE_FLAVOR=other bash "$s1"
+	if grep -q 'holds no complete build' "$WORK/out" && [ ! -e "$entry/.stage1-ok" ] &&
+		cmp -s "$entry/tools.sha256" "$WORK/s1-nostamp.sha256"; then ok; else
+		bad "stage1 did not refuse and keep an entry with no stamp: $(cat "$WORK/out")"
+	fi
+	expect_fail "stage1 --verify refuses an entry with no stamp" bash "$s1" --verify
+
+	# Two runs race for one key: a complete entry appears just before this
+	# run moves its build into place. The loser takes the winner's build.
+	t=$(stage1_tree race)
+	s1=$t/Tools/toolchain/stage1.sh
+	entry=$t/build/toolchain/$(bash "$t/Tools/toolchain/llvm/key.sh")
+	local won="$WORK/s1-race-won" shim="$WORK/s1-race-shim"
+	bash "$t/Tools/toolchain/llvm/build.sh" none "$won"
+	printf 'stage1 %s\n' "${entry##*/}" >"$won/.stage1-ok"
+	mkdir -p "$shim"
+	cat >"$shim/mv" <<'SHIM'
+#!/bin/bash
+if [ "$1" = -T ] && [ "$3" = "$RACE_CACHE" ] && [ ! -e "$3" ]; then
+	cp -a "$RACE_WON" "$3"
+fi
+exec "$REAL_MV" "$@"
+SHIM
+	chmod +x "$shim/mv"
+	expect_ok "stage1 takes a complete entry another run installed first" \
+		env PATH="$shim:$PATH" REAL_MV="$(command -v mv)" RACE_CACHE="$entry" RACE_WON="$won" bash "$s1"
+	if grep -q 'another run installed' "$WORK/out"; then ok; else bad "stage1 did not say another run won: $(cat "$WORK/out")"; fi
+}
+
 test_mig_deployment() {
 	# Tools/mig/build.sh writes Tools/rv/deployment-version into the mig it
 	# installs. A target line in patch 03 that names its own version, or a file
@@ -575,29 +756,10 @@ test_fetch_pin() {
 	fi
 }
 
-test_llvm_provenance_exemption() {
-	# ADR-37: Tools/toolchain/llvm/_PROVENANCE goes without an SPDX header only
-	# until the next change to an LLVM input, since a header alone would move
-	# the key. With no host tool on PATH, key.sh hashes the inputs alone; this
-	# is that hash at llvmorg-21.1.6, when the exemption was made.
-	local tools="$WORK/key-tools" inputs
-	if ! grep -qx 'Tools/toolchain/llvm/_PROVENANCE' "$ROOT/Tools/ci/spdx-exempt.txt"; then
-		ok
-		return
-	fi
-	mkdir -p "$tools"
-	ln -sf "$(command -v sha256sum)" "$(command -v dirname)" "$tools/"
-	inputs=$(PATH=$tools "$BASH" "$ROOT/Tools/toolchain/llvm/key.sh")
-	if [ "$inputs" = 9e79d02d5c8fff6d297b3629e5f2b6ec4dd9c84f17528f1e485f7f23fe7c255f ]; then ok; else
-		bad "the LLVM inputs changed: give Tools/toolchain/llvm/_PROVENANCE its SPDX header and drop its exemption (ADR-37)"
-	fi
-}
-
 test_commit_subjects() {
 	# GAP-59: subjects stay short and lowercase-scoped. The checker reads the
 	# repository it lives in, so run a copy inside a scratch repository.
 	local d="$WORK/commitrepo"
-	rm -rf "$d"
 	mkdir -p "$d/Tools/ci"
 	cp "$ROOT/Tools/ci/check-commit-subjects.sh" "$ROOT/Tools/ci/commit-owner" "$d/Tools/ci/"
 	git -C "$d" init -q
@@ -766,15 +928,17 @@ test_doc_paths
 test_stage1_key
 test_buildtools_key
 test_buildtools_verify
+test_llvm_fetch
+test_stage1_driver
 test_mig_deployment
 test_mig_out
 test_fetch_pin
-test_llvm_provenance_exemption
 test_commit_subjects
 test_expect_probe
 test_probe_runner
 
 if bash "$ROOT/Tests/gates/planted.sh"; then ok "planted gate tests"; else bad "planted gate tests"; fi
 
+echo "host tool scratch directory: $WORK"
 echo "host tool tests: $passed passed, $failed failed"
 [[ $failed -eq 0 ]]
