@@ -4,6 +4,9 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
+/// The kinds `ninja.rs` lays out as a `.app`, `.xpc`, ... bundle (S01, S03).
+pub const BUNDLE_KINDS: &[&str] = &["app", "xpc-service", "dext", "plugin", "bundle", "kext"];
+
 pub const KINDS: &[&str] = &[
     "static-lib",
     "dylib",
@@ -262,6 +265,21 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                 m.name, m.recipe
             ));
         }
+    }
+    // ninja.rs writes a bundle's Info.plist and a framework's Versions/ from
+    // these keys; on any other kind nothing would read them.
+    let bundle = m.kind == "framework" || BUNDLE_KINDS.contains(&m.kind.as_str());
+    if !m.bundle_id.is_empty() && !bundle {
+        return Err(format!(
+            "E-SCHEMA: component '{}' sets bundle_id, but kind '{}' is not a bundle",
+            m.name, m.kind
+        ));
+    }
+    if !m.framework_version.is_empty() && m.kind != "framework" {
+        return Err(format!(
+            "E-SCHEMA: component '{}' sets framework_version, but kind is '{}'",
+            m.name, m.kind
+        ));
     }
     if !SIGNS.contains(&m.sign.as_str()) && !m.sign.is_empty() {
         return Err(format!(
@@ -730,6 +748,24 @@ sources = []
         let err = parse(&format!("{BASE}install_path = \"usr/lib\"\n")).unwrap_err();
         assert!(err.contains("install_path"), "{err}");
         assert!(parse(&format!("{BASE}install_path = \"/usr/lib\"\n")).is_ok());
+    }
+
+    #[test]
+    fn bundle_keys_need_a_bundle_kind() {
+        let err = parse(&format!("{BASE}bundle_id = \"org.ravynos.core\"\n")).unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("bundle_id"),
+            "{err}"
+        );
+        let err = parse(&format!("{BASE}framework_version = \"B\"\n")).unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("framework_version"),
+            "{err}"
+        );
+        let app = BASE.replace("\"dylib\"", "\"app\"");
+        assert!(parse(&format!("{app}bundle_id = \"org.ravynos.core\"\n")).is_ok());
+        let err = parse(&format!("{app}framework_version = \"B\"\n")).unwrap_err();
+        assert!(err.contains("framework_version"), "{err}");
     }
 
     #[test]

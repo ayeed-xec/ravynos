@@ -15,16 +15,23 @@ fn verdict(license: &str) -> Result<(), &'static str> {
     }
 }
 
-pub fn license(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<(), String> {
-    let mut failures = Vec::new();
-    for m in manifests.values() {
-        if let Err(why) = verdict(&m.license) {
-            failures.push(format!(
+/// Each manifest whose `license` the policy refuses. Every command checks
+/// these before it reads the graph (S01); the audit adds the tree's files.
+pub fn manifest_licenses(manifests: &BTreeMap<String, Manifest>) -> Vec<String> {
+    manifests
+        .values()
+        .filter_map(|m| {
+            let why = verdict(&m.license).err()?;
+            Some(format!(
                 "{}: manifest license '{}' {why}",
                 m.name, m.license
-            ));
-        }
-    }
+            ))
+        })
+        .collect()
+}
+
+pub fn license(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<(), String> {
+    let mut failures = manifest_licenses(manifests);
     let vendored = crate::vendors::paths(tree).map_err(|e| format!("error: license audit: {e}"))?;
     let exempt = Exempt::read(tree).map_err(|e| format!("error: license audit: {e}"))?;
     let mut used = vec![false; exempt.entries.len()];

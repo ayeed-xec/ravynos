@@ -190,6 +190,44 @@ int main(void)
     check(parse(&image) == 0 && image.entry_paddr == 0x200010,
           "an entry in the second segment is accepted");
 
+    // The header's program-header shape: fewer than 56 bytes per entry would
+    // make each read overrun into the next, and more than 128 entries is
+    // more than any kernel this loader boots carries.
+    build(1, 0x100000);
+    load(0, 0x1000, 0x100000, 0x800, 0x1000);
+    put16(img + 54, 48);
+    check(parse(&image) < 0, "a phentsize below 56 is refused");
+    build(129, 0x100000);
+    load(0, 0x1000, 0x100000, 0x800, 0x1000);
+    check(parse(&image) < 0, "more than 128 program headers are refused");
+
+    // p_filesz > p_memsz: the copy would write file bytes past the segment.
+    build(1, 0x100000);
+    load(0, 0x1000, 0x100000, 0x800, 0x400);
+    check(parse(&image) < 0, "a segment larger in the file than in memory is refused");
+
+    // The segment table holds RV_MAX_SEGMENTS; a 33rd PT_LOAD must be refused,
+    // not written past it. The spare entry after the image only keeps a broken
+    // parser from corrupting the test's stack.
+    {
+        static struct {
+            struct rv_kernel_image image;
+            struct rv_segment spare[2];
+        } wide;
+        build(RV_MAX_SEGMENTS, 0x100000);
+        for (uint16_t i = 0; i < RV_MAX_SEGMENTS; i++)
+            load(i, 0x1000, 0x100000 + (uint64_t)i * 0x1000, 0x10, 0x1000);
+        memset(&wide, 0, sizeof(wide));
+        check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) == 0 &&
+                  wide.image.segment_count == RV_MAX_SEGMENTS,
+              "32 PT_LOAD segments are accepted");
+        build(RV_MAX_SEGMENTS + 1, 0x100000);
+        for (uint16_t i = 0; i < RV_MAX_SEGMENTS + 1; i++)
+            load(i, 0x1000, 0x100000 + (uint64_t)i * 0x1000, 0x10, 0x1000);
+        memset(&wide, 0, sizeof(wide));
+        check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) < 0, "a 33rd PT_LOAD segment is refused");
+    }
+
     // rv_boot_args_range(): what main.c writes into boot_args' 32-bit fields.
     uint32_t kaddr = 0, ksize = 0;
     memset(&image, 0, sizeof(image));
@@ -204,6 +242,12 @@ int main(void)
     image.base_paddr = RV_PHYS_LIMIT_32;
     image.end_paddr = RV_PHYS_LIMIT_32 + 0x1000;
     check(rv_boot_args_range(&image, &kaddr, &ksize) < 0, "boot_args: a base at 4 GB is refused");
+
+    // rv_phys32(): the efiSystemTable field is 32 bits.
+    uint32_t table = 0;
+    check(rv_phys32(0xffffffffull, &table) == 0 && table == 0xffffffffu,
+          "boot_args: a system table just below 4 GB fits");
+    check(rv_phys32(RV_PHYS_LIMIT_32, &table) < 0, "boot_args: a system table at 4 GB is refused");
 
     printf("elf parse tests (e_machine %u): %d passed, %d failed\n", (unsigned)RV_ELF_MACHINE,
            passed, failed);

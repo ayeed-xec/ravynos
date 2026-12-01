@@ -702,6 +702,7 @@ gates refuse:
 - `host-header-leak` (`#include <linux/types.h>`) → `E-HOST-HEADER`
 - `elf-output` (Darwin target emits ELF) → `E-FORMAT`
 - `hook-nondeterministic` → `E-HOOK-DETERMINISM`
+- `empty-link` (an executable whose sources compile to no objects) → `E-SCHEMA`
 - `not-built` (`rv kernelcache` before S09) → exit 3, `E-NOT-BUILT S09`
 
 Positive tests: `same-layer-acyclic` builds; `upward-link` builds a pair joined by
@@ -877,7 +878,9 @@ as a dependency of clang 18 (ADR-35).
 - `rv bootstrap` then `rv bootstrap --verify`.
 - `rv test toolchain`: compile and link a C, Objective-C and assembler fixture
   (`Tests/fixtures/toolchain/`) for each Darwin target; assert the Mach-O checks.
-- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile.
+- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile
+  them (W1: the kernel compile plan of S05, ROADMAP WP1.5; `parser.c` with
+  `Tools/config`, WP1.4).
 - `rv test mig`: run mig on `Tests/fixtures/mig/*.defs`, compare with golden output.
 - `rv test ld64-static`: link a static program with `ld64`; file type `MH_EXECUTE`, no
   `LC_LOAD_DYLINKER`.
@@ -1077,8 +1080,11 @@ holding `boot_args`. XNU relies only on these structures.
 
 **Design.** A freestanding UEFI application in C (ADR-15), `Boot/loader/`:
 
-1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP.
-   Test kernels are `\ravynos\testkernel`.
+1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP
+   (WP1.10). Until then the loader tries the fixed paths `\ravynos\kernel`,
+   `\ravynos\kernel.elf`, `\kernel.elf` and `\kernel` in that order
+   (`Boot/loader/main.c`); `Boot/image.sh` writes test kernels as `KERNEL.ELF` at the
+   ESP root, since `Boot/mkfat` creates no directory but `EFI/BOOT`.
 2. Parse Mach-O (`MH_EXECUTE` or `MH_FILESET`): `LC_SEGMENT_64` vmaddr at offset 24,
    vmsize 32, fileoff 40, filesize 48. Entry: from `LC_UNIXTHREAD` for the kernel
    (`rip`, word 16 of the x86 thread state; `pc` for arm64), as the x86_64 test kernel
@@ -1100,8 +1106,8 @@ holding `boot_args`. XNU relies only on these structures.
 The device tree is XNU's flattened format (`pexpert/pexpert/device_tree.h`), not FDT.
 `Boot/loader/dt.c` builds it from a node list. `Boot/include/boot_args.h` is our copy of
 the layout; `Tests/boot/boot_args_layout.c` checks every `offsetof` and `sizeof`
-against `pexpert/pexpert/i386/boot.h` and `pexpert/pexpert/arm64/boot.h` with
-`_Static_assert`.
+against `pexpert/pexpert/i386/boot.h` with `_Static_assert`, and against
+`pexpert/pexpert/arm64/boot.h` once the arm64 layout has a copy (WP1.2).
 
 **Contracts — x86_64.**
 
@@ -1222,7 +1228,8 @@ Layer `bootloader`. Tests in `Tests/boot/`; image `Tests/images/boot-smoke/image
   `/chosen/random-seed` present; memory-map entries have the sizes above; memory map
   covers the kernel; `ksize` covers loader data; `/efi/platform` has `TSCFrequency`
   (x86_64).
-- `rv test boot-args-layout` (kind `host`) compiles `Tests/boot/boot_args_layout.c`.
+- `rv test boot-args-layout` (kind `script`, in the gate's `rv test`) compiles
+  `Tests/boot/boot_args_layout.c`.
 
 **Done when.**
 
@@ -1311,9 +1318,10 @@ Steps the plan encodes:
      (`MakeInc.def:1248-1256`) using `Tools/mig`.
    - Parsers (ADR-17): `libkern/c++/OSUnserialize.y` → `OSUnserialize.cpp` and
      `libkern/c++/OSUnserializeXML.y` → `OSUnserializeXMLSharedImplementation.h`
-     (installed to `libkern/libkern/c++/` and `iokit/System/`), with `byacc -p
-     <prefix>` and the post-steps in the `.y` header comments (`OSUnserialize.y:41-43`,
-     `OSUnserializeXML.y:38-40`). The vendored Bison outputs are never compiled.
+     (read from `libkern/libkern/c++/`; its `iokit/System/` copy is a System.framework
+     private header that step 7's `installhdrs` plan stages through `unifdef`, as
+     `MakeInc.rule:305-309` does), with `byacc -p <prefix>` and the post-steps in the
+     `.y` header comments (`OSUnserialize.y:41-43`, `OSUnserializeXML.y:38-40`). The vendored Bison outputs are never compiled.
    - `version.c` from `config/version.c.template` with `xnuVersion`; the hook does the
      `newvers.pl` substitution itself.
    - Export lists from `config/*.exports` via `generate_linker_exports.sh` and

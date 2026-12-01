@@ -8,4 +8,4 @@ kind    = "qemu"
 run     = "bash smoke.sh"
 arches  = ["x86_64"]
 timeout = 600
-expect  = "hand-off validated"
+expect  = "boot probe: hand-off validated"

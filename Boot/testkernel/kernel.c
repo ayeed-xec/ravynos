@@ -198,6 +198,10 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("entry-ss-not-flat-data", ba);
     if ((uintptr_t)&kmain < RV_KERNEL_VBASE)
         rv_panic("kernel-not-high-half", ba);
+    // kaddr is the physical address of the lowest segment (S04), which for
+    // this kernel is where mkkernel placed its image.
+    if (ba->kaddr != RV_IMAGE_PA)
+        rv_panic("bootargs-kaddr-not-image-base", ba);
 #endif
     rv_print("RVTEST handoff-ok");
     probe_layer1(ba);

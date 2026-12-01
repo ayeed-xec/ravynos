@@ -22,7 +22,6 @@ use std::process::ExitCode;
 const CONTRACT: u32 = 1;
 
 /// The request, field for field as S01 lists it; rv writes every field.
-#[allow(dead_code)] // config and board select steps not planned yet
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -68,6 +67,7 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
             req.component
         ));
     }
+    check_build(req)?;
     let byacc = req
         .tools
         .get("byacc")
@@ -97,6 +97,35 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
         link: Vec::new(),
         install: Vec::new(),
     })
+}
+
+/// XNU builds as RELEASE or DEVELOPMENT, and the board is the one rv sends
+/// for the target (S05): the arm64 virtual board of ADR-11, none for x86_64.
+/// No step reads them yet, but a request that names another must not get a
+/// plan that ignores it.
+fn check_build(req: &Request) -> Result<(), String> {
+    if !matches!(req.config.as_str(), "RELEASE" | "DEVELOPMENT") {
+        return Err(format!(
+            "E-HOOK-REQUEST: config '{}' is not RELEASE or DEVELOPMENT",
+            req.config
+        ));
+    }
+    let board = match req.target.as_str() {
+        "x86_64-ravynos" => "none",
+        "arm64-ravynos" => "RVVIRT",
+        other => {
+            return Err(format!(
+                "E-HOOK-REQUEST: xnu does not build for target '{other}'"
+            ))
+        }
+    };
+    if req.board != board {
+        return Err(format!(
+            "E-HOOK-REQUEST: board '{}' is not {board}, the board of {}",
+            req.board, req.target
+        ));
+    }
+    Ok(())
 }
 
 fn run(request: &Path) -> Result<PathBuf, String> {
@@ -143,6 +172,22 @@ fn main() -> ExitCode {
     }
 }
 
+/// A directory of its own for each unit test and test run, under the cargo
+/// target directory the test binary was built in, which is generated and
+/// never shared with the tree. Nothing deletes it (AGENTS.md).
+#[cfg(test)]
+pub(crate) fn test_dir(test: &str) -> PathBuf {
+    let exe = std::env::current_exe().expect("the test binary has a path");
+    // <target>/<profile>/deps/<binary>
+    let profile = exe
+        .ancestors()
+        .nth(2)
+        .expect("the test binary lies under <target>/<profile>/deps");
+    profile
+        .join("tmp")
+        .join(format!("xnuhook-unit-{}-{test}", std::process::id()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +210,59 @@ mod tests {
         assert!(err.starts_with("E-HOOK-VERSION"), "{err}");
         let err = plan(&request(CONTRACT, "libhello"), path).unwrap_err();
         assert!(err.starts_with("E-HOOK-COMPONENT"), "{err}");
+    }
+
+    /// config is RELEASE or DEVELOPMENT and the board is the target's own;
+    /// rv's own values pass on to the next check, the tools.
+    #[test]
+    fn a_config_or_board_rv_does_not_send_is_refused() {
+        let request = |target: &str, config: &str, board: &str| Request {
+            version: CONTRACT,
+            component: String::from("xnu"),
+            target: target.to_string(),
+            config: config.to_string(),
+            board: board.to_string(),
+            src: PathBuf::new(),
+            out: PathBuf::new(),
+            tools: BTreeMap::new(),
+        };
+        let path = Path::new("/r/build/x86_64-ravynos/xnu/request.json");
+        for (target, config, board, refusal) in [
+            ("x86_64-ravynos", "DEBUG", "none", "config 'DEBUG'"),
+            (
+                "x86_64-ravynos",
+                "RELEASE",
+                "RVVIRT",
+                "board 'RVVIRT' is not none",
+            ),
+            (
+                "arm64-ravynos",
+                "DEVELOPMENT",
+                "none",
+                "board 'none' is not RVVIRT",
+            ),
+            (
+                "riscv64-ravynos",
+                "RELEASE",
+                "none",
+                "target 'riscv64-ravynos'",
+            ),
+        ] {
+            let err = plan(&request(target, config, board), path).unwrap_err();
+            assert!(
+                err.starts_with("E-HOOK-REQUEST") && err.contains(refusal),
+                "{target} {config} {board}: {err}"
+            );
+        }
+        for (target, config, board) in [
+            ("x86_64-ravynos", "RELEASE", "none"),
+            ("arm64-ravynos", "DEVELOPMENT", "RVVIRT"),
+        ] {
+            let err = plan(&request(target, config, board), path).unwrap_err();
+            assert!(
+                err.starts_with("E-HOOK-TOOL"),
+                "{target} {config} {board}: {err}"
+            );
+        }
     }
 }
