@@ -237,12 +237,13 @@ What exists, and whether it is a real implementation:
   fires at once or never.
 - **BUG-20** `AppleAPIC` (8259 path) calls `kprintf` on every interrupt.
 - **BUG-21** FreeBSDPort calls `va_start` with its arguments reversed.
-- BUG-22 Fixed: `Tools/toolchain/llvm/build.sh:62` uses `-G Ninja` (generator names are
+- BUG-22 Fixed: `Tools/toolchain/llvm/build.sh` runs `cmake -G Ninja` (generator names are
   case-sensitive); the `byacc` requirement is gone because the LLVM build never runs a
   parser generator; stripping uses the `llvm-strip` the build just produced instead of
   whatever is on `PATH`.
-- BUG-23 Fixed: the pin extraction is `sed -n 's/^\* \(Tag\|Commit\): /  \1: /p'`
-  (`Tools/toolchain/stage1.sh:111`), which now yields both lines of `_PROVENANCE`.
+- BUG-23 Fixed: the stamp's pin lines come from `pin_summary` in
+  `Tools/toolchain/stage1.sh`, which reads the `* Tag:` and `* Commit:` lines of
+  `_PROVENANCE` in bash (no `sed`, GAP-63) and writes both.
 - **BUG-24** Closed: the stack pointer is set to the top of `__stack` in all four start
   files. `Boot/testkernel/start-macho.S` now defines `RV_STACK_SIZE` once and uses it
   both for `%rsp` and for the `.zerofill` that reserves the section, so the two cannot
@@ -658,6 +659,20 @@ has since changed, the entry says so and points at the evidence.
   https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
   in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
   X86_64)` and `(MH_EXECUTE, ARM64)`, `ok toolchain`, `ok byacc-grammars`).
+- GAP-68 Open until stage1-llvm builds and verifies the new key on
+  `wp/stage1-w0-r2`. The fetched trees downloaded every blob at the pin and then
+  `git rm`'d the pruned ones, so `git cat-file -p HEAD:config.guess` printed the GPL
+  text from `.git`, and an existing checkout was edited in place. Now
+  `Tools/toolchain/fetch-pruned.sh` fetches without blobs and checks out sparsely,
+  so the pruned blobs never arrive and cannot be fetched later, and refuses a checkout
+  that differs (ADR-41). The text scan also runs over `Kernel/xnu` and
+  `Tools/mig/upstream` and across line breaks; it found
+  `Kernel/xnu/bsd/crypto/doc/KernelCrypto.txt` (a GPL alternative for code the tree
+  does not have; pruned) and byacc's `package/debian/copyright` (`License: GPL-3`;
+  pruned with byacc's other files under licences the policy does not list). The new
+  `Tests/tools/run.sh` fetch cases fail 10 times on the scripts at `500b858054` and
+  not now; the new gate fails on `500b858054`'s `KernelCrypto.txt`, the old one
+  passed it.
 - GAP-67 **closed**: stage1-llvm run
   https://github.com/ayeed-xec/ravynos/actions/runs/46579789970 built the new key on
   `wp/stage1-w0-close` (job 142411152673: `llvm fetch: ... pruned 4 paths`) and

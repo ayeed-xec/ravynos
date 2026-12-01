@@ -619,3 +619,41 @@ and compiler-rt and the host tools with musl: no GNU library at run time, but it
 those runtimes built first in stage 1, which is more than W0 carries; it stays the way
 out. (2) Build on a host without glibc (a musl or BSD build machine): it leaves the
 Ubuntu snapshot that pins the image, which ADR-35 relies on.
+
+### ADR-41 — A pruned file is never downloaded
+
+**Accepted** (the project owner's decision). ADR-37 pruned the copyleft files of a
+fetched tree after the fetch: `git rm` took them out of the work tree, but the clone
+had downloaded every blob at the pin, so `git cat-file -p HEAD:config.guess` still
+printed the GPL text from the tree's `.git`. The owner's rule is that a pruned file is
+never downloaded, into the work tree or the object store.
+
+`Tools/toolchain/fetch-pruned.sh`, which `llvm/fetch.sh` and `buildtools/fetch.sh`
+both use, fetches the pinned commit as a partial clone without blobs
+(`--filter=blob:none`, depth 1), sets a non-cone sparse checkout that leaves out the
+`prune` paths before the first checkout, and then checks out, which fetches only the
+blobs it writes. Its promisor remote then points below `/dev/null`, so no later git
+command can fetch a pruned blob. The commit and all its trees are present, so the
+commit id still pins every path, pruned ones included. A checkout passes only if the
+objects missing from it are exactly the pruned blobs (`git rev-list --objects
+--missing=print`, which never fetches), it is clean, no pruned path exists in it and no
+file holds GNU-family text; any other checkout is refused, never edited, and
+`--refetch` fetches it anew. The two cache keys now share this file and
+`Tools/toolchain/host-tool.sh`.
+
+The text scan also runs over the committed vendored trees, whose fingerprint covered
+licence files and SPDX headers only, and it matches a phrase across lines and the
+Debian copyright format's short names (`License: GPL-3`). That pruned
+`Kernel/xnu/bsd/crypto/doc/KernelCrypto.txt`, a note offering Brian Gladman's SHA-2
+and AES code under the GPL as an alternative (the tree has none of that code), and
+byacc's `package/debian` files, `configure` and `aclocal.m4`, whose licences
+(HPND-style, FSFUL, an X11 variant) the policy does not list.
+
+One correction to ADR-40: besides `perl-base`, the image holds the full `perl`, which
+`git` depends on; it is host environment in the same class, and no build step runs it.
+
+Alternatives. (1) Download everything and delete the pruned files from `.git` as well:
+the file is still downloaded, which the owner's rule forbids. (2) A sparse checkout
+over a full clone: the blobs are in the pack all the same. (3) Mirror the upstream
+trees without the pruned files: a second copy of each upstream to keep in step, and
+the pin would no longer be upstream's commit.

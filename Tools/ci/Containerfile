@@ -87,8 +87,9 @@ RUN curl --proto '=https' -sSf -o /tmp/rustup-init \
 # SYSTEM-DESIGN 2.2 and S02: no GCC, GNU make, GNU patch, gawk, bison, flex, m4
 # or autotools in the image, and in the gate target no GNU binutils. A package
 # that pulls one in fails the image build here. GNU sed, mawk and perl-base are
-# essential packages of the base image and cannot be removed; the host-tool gate
-# keeps every script from running them (2.2, ADR-40).
+# essential packages of the base image, and git depends on the full perl (with
+# liberror-perl), so sed, awk and perl stay installed and are not checked here;
+# the host-tool gate keeps every script from running them (2.2, ADR-40, ADR-41).
 RUN for tool in gcc g++ cc c++ cpp make gmake patch gawk bison yacc flex lex m4 autoconf automake libtool gperf gdb ld ld.bfd ld.gold as ar ranlib nm objcopy objdump strip; do \
         if command -v "${tool}" >/dev/null; then echo "${tool} is in the gate image"; exit 1; fi; \
     done
