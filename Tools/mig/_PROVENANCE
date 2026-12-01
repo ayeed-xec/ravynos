@@ -25,5 +25,14 @@ Tools/mig/include/mach/ is not part of the vendored tree. Its five headers
 (boolean.h, kern_return.h, message.h, ndr.h, std_types.h) restate the subset
 of xnu's osfmk/mach headers of the same names (Kernel/xnu, pinned in VENDORS
 and Kernel/_PROVENANCE) that migcom compiles against on Linux. Being excerpts
-of APSL-2.0 files, they keep that licence and the Apple copyright line of the
-header each one restates, beside The ravynOS Authors' line for the rest.
+of those files, each keeps the notices of the header it restates, beside The
+ravynOS Authors' line for the rest:
+- every shim: its original's APSL-2.0 licence and Apple copyright line;
+- boolean.h, kern_return.h, message.h and std_types.h: the Carnegie Mellon
+  University copyright and permission notice, copied verbatim, since that
+  notice must appear in all copies, derivative works and portions; ndr.h's
+  original carries no CMU notice;
+- not kept: message.h's "Copyright (c) 2005 SPARTA, Inc." line, which covers
+  the mandatory access control additions McAfee Research made in 2004 (the
+  MAC trailer and security labels); the shim restates none of them, only the
+  header and body structs, descriptor types and MACH_MSG_TYPE_* constants.
