@@ -11,6 +11,9 @@
 # and the case fails.
 #
 # rv test sets RV to the rv that runs this script.
+#
+# Each run copies its tree to a new directory under the generated
+# build/rv-tests/ and deletes nothing (AGENTS.md), so runs accumulate there.
 
 set -euo pipefail
 
