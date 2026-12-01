@@ -2,17 +2,18 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
-# Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes, in one place,
-# meant to run inside the gates target of Tools/ci/Containerfile. Everything is
-# compiled and linked by the stage-1 LLVM component, which `rv bootstrap llvm`
-# builds into build/toolchain/<key>/ (CI restores it from the cache). CI runs
-# this script; so can anyone with the image and that directory:
+# Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes (CI's boot job
+# runs those), in one place, meant to run inside the gates target of
+# Tools/ci/Containerfile. Everything is compiled and linked by the stage-1
+# LLVM component, which `rv bootstrap llvm` builds into build/toolchain/<key>/
+# (CI restores it from the cache). CI runs this script; so can anyone with the
+# image and that directory:
 #
 #   docker run --rm -v "$PWD:/src" -w /src ravynos-gates \
 #       Tools/ci/gates.sh build/toolchain/<key> <range>
 #
 # usage: gates.sh <stage-1 LLVM directory> <commit-range>
-#        (the range holds the commits whose subjects are checked)
+#        (the range holds the commits whose messages are checked)
 
 set -euo pipefail
 
@@ -78,9 +79,6 @@ Tools/ci/check-crate-licenses.sh
 Tools/ci/check-vendored-licenses.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
 
-step "host-tool tests"
-Tests/tools/run.sh
-
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
 
@@ -90,9 +88,13 @@ Tests/boot/macho-parse.sh
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
-# cargo writes under build/, with the gates' other output, and never into
-# the source tree.
-cargo_out="$ROOT/build/cargo"
+# cargo writes into a directory of its own for this run, under RV_BUILD_DIR
+# when it is set, so no run reuses or overwrites another's output. rv itself
+# always builds into build/<target> of the tree it is given (S01), which is
+# where the checks below read build.ninja.
+out_base=${RV_BUILD_DIR:-$ROOT/build}/gates
+mkdir -p "$out_base"
+cargo_out=$(mktemp -d "$out_base/run.XXXXXX")
 
 step "rv: tests, lints"
 cargo test --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
@@ -111,7 +113,31 @@ case "$kind" in
         exit 1
         ;;
 esac
-"$RV" test
+# Every test.toml but the qemu ones: the boot job runs the smokes, and a smoke
+# run here as well would boot the same kernel twice per push. rv test has no
+# kind filter, so the names are read from the manifests; a new test is picked
+# up without a change here. Tests/tools (host-tools) runs the host-tool tests
+# and Tests/gates/planted.sh.
+tests=()
+while IFS= read -r manifest; do
+    name='' test_kind=''
+    while IFS= read -r line; do
+        if [[ $line =~ ^(name|kind)[[:space:]]*=[[:space:]]*\"([^\"]*)\" ]]; then
+            case ${BASH_REMATCH[1]} in
+                name) name=${BASH_REMATCH[2]} ;;
+                kind) test_kind=${BASH_REMATCH[2]} ;;
+            esac
+        fi
+    done <"$manifest"
+    if [ -n "$test_kind" ] && [ "$test_kind" != qemu ]; then
+        tests+=("$name")
+    fi
+done < <(git ls-files -- ':(glob)Tests/**/test.toml')
+[ "${#tests[@]}" -gt 0 ] || {
+    echo "error: no test.toml under Tests/ names a test to run" >&2
+    exit 1
+}
+"$RV" test "${tests[@]}"
 
 # ADR-36: the build tools' manifests name buildtools.sh as their recipe; rv
 # runs it (a cache hit after the build-tools step). LLVM's recipe needs the stage0

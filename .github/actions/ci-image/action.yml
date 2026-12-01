@@ -28,7 +28,7 @@ runs:
   steps:
     - name: Restore the ${{ inputs.target }} image
       id: restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ci-image/${{ inputs.target }}.tar
         key: ci-image-${{ inputs.target }}-${{ runner.arch }}-${{ hashFiles('Tools/ci/Containerfile', '.github/actions/ci-image/action.yml') }}
@@ -46,7 +46,6 @@ runs:
         docker load -i "$TARBALL" \
           && docker image inspect --format "ravynos-$TARGET {{.Id}}" "ravynos-$TARGET" \
           || status=$?
-        rm "$TARBALL"
         if [ "$status" -ne 0 ]; then
           echo "::warning::the cached ravynos-$TARGET image did not load; building it instead"
         fi
@@ -74,15 +73,21 @@ runs:
     # as docker writes it.
     - name: Save the ${{ inputs.target }} image
       if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/darwin-clean'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ci-image/${{ inputs.target }}.tar
         key: ${{ steps.restore.outputs.cache-primary-key }}
 
-    # The LLVM build needs the runner's disk more than the tarball does.
+    # The one cleanup of this action (AGENTS.md): once the image is in docker,
+    # its tarball in the runner's temp directory is a second copy of several
+    # gigabytes, and the LLVM build that follows needs that disk. Nothing in
+    # the checkout is touched, and the step names the file it removes.
     - name: Drop the ${{ inputs.target }} tarball
-      if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/darwin-clean'
+      if: always()
       shell: bash
       env:
         TARBALL: ${{ runner.temp }}/ci-image/${{ inputs.target }}.tar
-      run: rm "$TARBALL"
+      run: |
+        if [ -e "$TARBALL" ]; then
+          rm -v "$TARBALL"
+        fi
