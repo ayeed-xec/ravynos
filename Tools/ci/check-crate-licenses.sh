@@ -22,6 +22,20 @@ cd "$root" || exit 1
 status=0
 checked=0
 
+# cargo writes its registry cache before it resolves anything. A run as a user
+# who does not own the shared CARGO_HOME (the gate image, run as anyone but
+# root) fails there, the listing comes back empty, and the gate answers "no
+# third-party crate was seen" — a wrong verdict about licences rather than no
+# answer at all. Point cargo at a directory this user owns instead; the EXIT
+# trap below removes it with the error log.
+cargo_home=${CARGO_HOME:-${HOME:-/root}/.cargo}
+made_cargo_home=""
+if [ -z "${CRATE_LICENSES_FILE:-}" ] &&
+	[ ! -w "$cargo_home" ] && [ ! -w "$(dirname -- "$cargo_home")" ]; then
+	made_cargo_home=$(mktemp -d) || exit 1
+	export CARGO_HOME=$made_cargo_home
+fi
+
 if [ -n "${CRATE_LICENSES_FILE:-}" ]; then
 	listing=$(cat -- "$CRATE_LICENSES_FILE") || {
 		echo "error: cannot read CRATE_LICENSES_FILE $CRATE_LICENSES_FILE" >&2
@@ -37,7 +51,7 @@ else
 	fi
 	listing=""
 	errlog=$(mktemp) || exit 1
-	trap 'rm -f "$errlog"' EXIT
+	trap 'rm -f "$errlog"; [ -z "$made_cargo_home" ] || rm -rf "$made_cargo_home"' EXIT
 	while IFS= read -r lock; do
 		manifest=${lock%Cargo.lock}Cargo.toml
 		# cargo prints its progress on stderr: keep it there instead of mixing
