@@ -101,6 +101,11 @@ struct keyword {
 
 #define RV_STR2(x) #x
 #define RV_STR(x) RV_STR2(x)
+/* The two clang-format 18 builds in use lay a brace-initialiser macro body
+   out differently (18.1.8 keeps it on one line, 18.1.3 explodes it), so no
+   text satisfies both. The gate image pins 18.1.3; the formatter is held off
+   here so a host with another 18.x does not fight it. */
+// clang-format off
 #define K(text, tok) {text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 1}
 #define KS(text, tok) {text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 0}
 #define FL(text, val) {text, syIPCFlag, KW_FLAG, 0, 0, 0, NULL, NULL, val, 1}
@@ -108,6 +113,7 @@ struct keyword {
     {text, sySymbolicType, KW_TP, inn, out, sz, RV_STR(inn), RV_STR(out), 0, 1}
 #define TR(text, type, sz)                                                                         \
     {text, sySymbolicType, KW_TP, type, type, sz, RV_STR(type), RV_STR(type), 0, 1}
+// clang-format on
 
 static const struct keyword keywords[] = {
     K("ROUTINE", syRoutine),
