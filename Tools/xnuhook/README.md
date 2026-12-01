@@ -74,10 +74,7 @@ any of the parser's own code:
   `osfmk/libsa/string.h`;
 - clang's own headers: XNU compiles with `-nostdlibinc` and
   `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`, but rv's
-  compile rule passes `-nostdinc`, which drops them;
-- an include order that keeps user headers out: rv's compile rule puts
-  `-Isysroot/usr/include` before a plan's flags, so the user sysroot would
-  be searched before the kernel's own headers.
+  compile rule passes `-nostdinc`, which drops them.
 
 The parsers also need edits beyond their header comments, which only the
 compile can check:
@@ -100,8 +97,10 @@ usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
 (`E-HOOK-PLAN`, `E-HOOK-DETERMINISM`); the codes below are the hook's own.
 
 - `E-HOOK-REQUEST`: the request cannot be read, is not the S01 request
-  (an unknown or missing field) or does not lie at
-  `build/<target>/<name>/request.json`.
+  (an unknown or missing field), does not lie at
+  `build/<target>/<name>/request.json`, names a `config` other than
+  `RELEASE` or `DEVELOPMENT`, or a `board` other than its target's (`none`
+  on x86_64, `RVVIRT` on arm64).
 - `E-HOOK-VERSION`: the request is not contract version 1.
 - `E-HOOK-COMPONENT`: the request is for a component other than `xnu`.
 - `E-HOOK-TOOL`: the request's `tools` has no `byacc`.

@@ -702,6 +702,7 @@ gates refuse:
 - `host-header-leak` (`#include <linux/types.h>`) → `E-HOST-HEADER`
 - `elf-output` (Darwin target emits ELF) → `E-FORMAT`
 - `hook-nondeterministic` → `E-HOOK-DETERMINISM`
+- `empty-link` (an executable whose sources compile to no objects) → `E-SCHEMA`
 - `not-built` (`rv kernelcache` before S09) → exit 3, `E-NOT-BUILT S09`
 
 Positive tests: `same-layer-acyclic` builds; `upward-link` builds a pair joined by
@@ -877,7 +878,9 @@ as a dependency of clang 18 (ADR-35).
 - `rv bootstrap` then `rv bootstrap --verify`.
 - `rv test toolchain`: compile and link a C, Objective-C and assembler fixture
   (`Tests/fixtures/toolchain/`) for each Darwin target; assert the Mach-O checks.
-- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile.
+- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile
+  them (W1: the kernel compile plan of S05, ROADMAP WP1.5; `parser.c` with
+  `Tools/config`, WP1.4).
 - `rv test mig`: run mig on `Tests/fixtures/mig/*.defs`, compare with golden output.
 - `rv test ld64-static`: link a static program with `ld64`; file type `MH_EXECUTE`, no
   `LC_LOAD_DYLINKER`.
@@ -1311,9 +1314,10 @@ Steps the plan encodes:
      (`MakeInc.def:1248-1256`) using `Tools/mig`.
    - Parsers (ADR-17): `libkern/c++/OSUnserialize.y` → `OSUnserialize.cpp` and
      `libkern/c++/OSUnserializeXML.y` → `OSUnserializeXMLSharedImplementation.h`
-     (installed to `libkern/libkern/c++/` and `iokit/System/`), with `byacc -p
-     <prefix>` and the post-steps in the `.y` header comments (`OSUnserialize.y:41-43`,
-     `OSUnserializeXML.y:38-40`). The vendored Bison outputs are never compiled.
+     (read from `libkern/libkern/c++/`; its `iokit/System/` copy is a System.framework
+     private header that step 7's `installhdrs` plan stages through `unifdef`, as
+     `MakeInc.rule:305-309` does), with `byacc -p <prefix>` and the post-steps in the
+     `.y` header comments (`OSUnserialize.y:41-43`, `OSUnserializeXML.y:38-40`). The vendored Bison outputs are never compiled.
    - `version.c` from `config/version.c.template` with `xnuVersion`; the hook does the
      `newvers.pl` substitution itself.
    - Export lists from `config/*.exports` via `generate_linker_exports.sh` and
