@@ -24,6 +24,8 @@ on:
     paths:
       - 'Tools/toolchain/buildtools.sh'
       - 'Tools/toolchain/buildtools/**'
+      - 'Tools/toolchain/fetch-pruned.sh'
+      - 'Tools/toolchain/host-tool.sh'
       - 'Tools/mig/**'
       - 'Tools/rv/deployment-version'
       - 'Boot/mkfat/**'
