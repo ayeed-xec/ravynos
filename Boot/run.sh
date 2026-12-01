@@ -4,7 +4,10 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
+# Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
+# makes any redirect onto an existing file fail instead of truncating it.
+set -C
+BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 IMAGE="$BUILD/esp.img"
 LOG="$BUILD/serial.log"
 TIMEOUT=90
@@ -57,7 +60,13 @@ if [[ -z "$OVMF_CODE" || ! -f "$OVMF_VARS" ]]; then
 fi
 WORKDIR=$(dirname "$LOG")
 mkdir -p "$WORKDIR"
-VARS="$WORKDIR/OVMF_VARS.fd"
+# The firmware files are named after the log, so runs that share one
+# BOOT_BUILD_DIR (one per smoke) do not collide.
+VARS="${LOG%.log}-OVMF_VARS.fd"
+[[ ! -e "$VARS" ]] || {
+	echo "run.sh: $VARS exists; use a fresh BOOT_BUILD_DIR" >&2
+	exit 1
+}
 cp "$OVMF_VARS" "$VARS"
 
 : > "$LOG"

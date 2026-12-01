@@ -23,13 +23,7 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
         return -1;
     if (data[4] != 2 || data[5] != 1)
         return -1;
-#if defined(__x86_64__)
-    if (rd16(data + 18) != 62)
-#elif defined(__riscv)
-    if (rd16(data + 18) != 243)
-#else
-    if (rd16(data + 18) != 183)
-#endif
+    if (rd16(data + 18) != RV_ELF_MACHINE)
         return -1;
 
     uint64_t phoff = rd64(data + 32);
@@ -39,7 +33,7 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
 
     if (phoff == 0 || phnum == 0 || phnum > 128 || phentsize < 56)
         return -1;
-    if (phoff + (uint64_t)phnum * phentsize > size)
+    if (phoff > size || (uint64_t)phnum * phentsize > size - phoff)
         return -1;
 
     uint64_t min_addr = UINT64_MAX;
@@ -58,13 +52,29 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
 
         if (p_memsz == 0)
             continue;
-        uint64_t target = p_paddr ? p_paddr : p_vaddr;
+        // ELF test kernels link VA = PA (S04): the loader copies each segment
+        // to its address and jumps to e_entry with the MMU off, so a segment
+        // whose physical address differs from its virtual one cannot run.
+        if (p_paddr != 0 && p_paddr != p_vaddr)
+            return -1;
+        uint64_t target = p_vaddr;
         if (p_filesz > p_memsz)
             return -1;
-        if (p_offset + p_filesz > size)
+        if (p_offset > size || p_filesz > size - p_offset)
+            return -1;
+        if (p_memsz > UINT64_MAX - target)
+            return -1;
+        // S04 places the x86_64 kernel below 4 GB for boot_args' 32-bit fields.
+        if (RV_ELF_BELOW_4G && (target >= RV_PHYS_LIMIT_32 || p_memsz > RV_PHYS_LIMIT_32 - target))
             return -1;
         if (image->segment_count >= RV_MAX_SEGMENTS)
             return -1;
+        // Two segments copied to the same pages would overwrite each other.
+        for (uint32_t j = 0; j < image->segment_count; j++) {
+            const struct rv_segment *other = &image->segments[j];
+            if (target < other->paddr + other->mem_size && other->paddr < target + p_memsz)
+                return -1;
+        }
         if (target < min_addr)
             min_addr = target;
         if (target + p_memsz > max_addr)
@@ -76,7 +86,15 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
         seg->mem_size = p_memsz;
     }
 
-    if (image->segment_count == 0 || entry < min_addr || entry >= max_addr)
+    // With VA = PA the entry is a physical address; it must lie in bytes the
+    // file supplies, not in a gap or a zero-filled tail (as macho.c checks).
+    int entry_loaded = 0;
+    for (uint32_t i = 0; i < image->segment_count; i++) {
+        const struct rv_segment *seg = &image->segments[i];
+        if (entry >= seg->paddr && entry - seg->paddr < seg->file_size)
+            entry_loaded = 1;
+    }
+    if (!entry_loaded)
         return -1;
 
     image->kind = RV_KERNEL_ELF;

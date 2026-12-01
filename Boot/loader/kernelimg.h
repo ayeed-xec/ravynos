@@ -7,6 +7,31 @@
 
 #define RV_MAX_SEGMENTS 32
 
+// boot_args holds kaddr and ksize in 32-bit fields, and S04 places the x86_64
+// kernel below 4 GB: an image the parsers bound for that ends at or below this
+// physical address.
+#define RV_PHYS_LIMIT_32 0x100000000ull
+
+// The ELF test kernel's e_machine, and whether its image must end at or below
+// 4 GB, which S04 states for x86_64 only. The host test overrides both to
+// check the other architectures' rules.
+#ifndef RV_ELF_MACHINE
+#if defined(__x86_64__)
+#define RV_ELF_MACHINE 62u
+#elif defined(__riscv)
+#define RV_ELF_MACHINE 243u
+#else
+#define RV_ELF_MACHINE 183u
+#endif
+#endif
+#ifndef RV_ELF_BELOW_4G
+#if defined(__x86_64__)
+#define RV_ELF_BELOW_4G 1
+#else
+#define RV_ELF_BELOW_4G 0
+#endif
+#endif
+
 // mach-o/loader.h: the header fields this loader checks and the cputype of the
 // image it can run. The host-side parser test uses the same constants.
 #define RV_MACHO_FILETYPE_EXEC 2u
@@ -38,5 +63,28 @@ struct rv_kernel_image {
 
 int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);
 int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);
+
+// A physical address boot_args can carry in a 32-bit field, or -1.
+static inline int rv_phys32(uint64_t pa, uint32_t *out)
+{
+    if (pa > UINT32_MAX)
+        return -1;
+    *out = (uint32_t)pa;
+    return 0;
+}
+
+// The kaddr and ksize that boot_args reports for the image, or -1 when the
+// 32-bit fields cannot hold them: a base at or above 4 GB, or a span of 4 GB
+// or more (base 0 and end exactly 4 GB would otherwise give ksize 0).
+static inline int rv_boot_args_range(const struct rv_kernel_image *image, uint32_t *kaddr,
+                                     uint32_t *ksize)
+{
+    if (image->base_paddr > UINT32_MAX || image->end_paddr < image->base_paddr ||
+        image->end_paddr - image->base_paddr > UINT32_MAX)
+        return -1;
+    *kaddr = (uint32_t)image->base_paddr;
+    *ksize = (uint32_t)(image->end_paddr - image->base_paddr);
+    return 0;
+}
 
 #endif

@@ -9,12 +9,26 @@
 # real clang, a preprocessor error must fail mig even though clang still writes
 # output that migcom accepts.
 #
-# usage: arch.sh [path/to/mig]
+# usage: arch.sh [--work <dir>] [path/to/mig]
+#
+#   --work <dir>  a new or empty directory for the test's files (default: a new
+#                 build/mig-arch.* in the tree); it is left for inspection,
+#                 since nothing here deletes files (AGENTS.md)
+#   path/to/mig   default: the stage-1 mig
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-MIG=${1:-$ROOT/Tools/mig/bin/mig}
-DEFS=$ROOT/Tools/mig/tests/trivial.defs
+WORK=""
+if [ "${1-}" = --work ]; then
+	[ "$#" -ge 2 ] || {
+		echo "error: --work needs a directory" >&2
+		exit 2
+	}
+	WORK=$2
+	shift 2
+fi
+MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
+DEFS=$ROOT/Tests/fixtures/mig/trivial.defs
 DEPLOYMENT=""
 read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
 [ -n "$DEPLOYMENT" ] || {
@@ -23,14 +37,21 @@ read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
 }
 
 [ -x "$MIG" ] || {
-	echo "error: $MIG is not built; run Tools/mig/build.sh first" >&2
+	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
 # mig runs from the work directory below, so a relative path is made absolute.
 MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 
-# Left in place for inspection; nothing here deletes files (AGENTS.md).
-WORK=$(mktemp -d)
+if [ -z "$WORK" ]; then
+	mkdir -p "$ROOT/build"
+	WORK=$(mktemp -d "$ROOT/build/mig-arch.XXXXXX")
+elif [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+	echo "error: $WORK is not empty; give --work a new directory" >&2
+	exit 1
+fi
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
 mkdir -p "$WORK/shim"
 cat >"$WORK/shim/clang" <<'SHIM'
 #!/bin/sh

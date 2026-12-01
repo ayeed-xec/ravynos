@@ -4,4 +4,6 @@
 name = "host-tools"
 kind = "script"
 run = "bash run.sh"
-expect = "0 failed"
+# The count is run.sh's number of cases: update it with every case run.sh
+# adds or removes.
+expect = "host tool tests: 216 passed, 0 failed"

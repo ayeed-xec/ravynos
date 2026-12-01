@@ -2,17 +2,18 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
-# Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes, in one place,
-# meant to run inside the gates target of Tools/ci/Containerfile. Everything is
-# compiled and linked by the stage-1 LLVM component, which `rv bootstrap llvm`
-# builds into build/toolchain/<key>/ (CI restores it from the cache). CI runs
-# this script; so can anyone with the image and that directory:
+# Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes (CI's boot job
+# runs those), in one place, meant to run inside the gates target of
+# Tools/ci/Containerfile. Everything is compiled and linked by the stage-1
+# LLVM component, which `rv bootstrap llvm` builds into build/toolchain/<key>/
+# (CI restores it from the cache). CI runs this script; so can anyone with the
+# image and that directory:
 #
 #   docker run --rm -v "$PWD:/src" -w /src ravynos-gates \
 #       Tools/ci/gates.sh build/toolchain/<key> <range>
 #
 # usage: gates.sh <stage-1 LLVM directory> <commit-range>
-#        (the range holds the commits whose subjects are checked)
+#        (the range holds the commits whose messages are checked)
 
 set -euo pipefail
 
@@ -65,10 +66,10 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -78,8 +79,8 @@ Tools/ci/check-crate-licenses.sh
 Tools/ci/check-vendored-licenses.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
 
-step "host-tool tests"
-Tests/tools/run.sh
+step "boot loader: malformed ELF is refused"
+Tests/boot/elf-parse.sh
 
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
@@ -87,15 +88,24 @@ Tests/boot/macho-parse.sh
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
+# AGENTS.md: a run builds into a new directory and reuses none, so cargo
+# writes into one of its own under RV_BUILD_DIR (or build/). rv has no such
+# option: S01 has it write build/<target>/build.ninja in the tree it builds,
+# so the rv builds below update build/<arch>-ravynos as ninja does, and the
+# checks read build.ninja there.
+out_base=${RV_BUILD_DIR:-$ROOT/build}/gates
+mkdir -p "$out_base"
+cargo_out=$(mktemp -d "$out_base/run.XXXXXX")
+
 step "rv: tests, lints"
-cargo test --locked --manifest-path Tools/rv/Cargo.toml
-cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
+cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv" --all-targets -- -D warnings
 
 # S02: rv links statically against musl, so no glibc is linked into it
 # (GAP-08). Every gate below runs this binary, not a glibc build.
 step "rv is a static musl binary"
-cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml
-RV="$ROOT/Tools/rv/target/x86_64-unknown-linux-musl/release/rv"
+cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
+RV="$cargo_out/rv/x86_64-unknown-linux-musl/release/rv"
 kind=$(file -b "$RV")
 case "$kind" in
     *"static-pie linked"* | *"statically linked"*) echo "$RV: $kind" ;;
@@ -104,7 +114,21 @@ case "$kind" in
         exit 1
         ;;
 esac
-"$RV" test
+# Every test.toml but the qemu ones: the boot job runs the smokes, and a smoke
+# run here as well would boot the same kernel twice per push. rv test has no
+# kind filter, so the names are read from the manifests; a new test is picked
+# up without a change here. Tests/tools (host-tools) runs the host-tool tests
+# and Tests/gates/planted.sh. testspec.sh reads TOML as rv does and stops on
+# a spec it cannot read, so `kind = 'script'` is not dropped.
+. Tools/ci/testspec.sh
+mapfile -t manifests < <(git ls-files -- ':(glob)Tests/**/test.toml')
+names=$(testspec_names qemu "${manifests[@]}")
+mapfile -t tests <<<"$names"
+[ -n "$names" ] || {
+    echo "error: no test.toml under Tests/ names a test to run" >&2
+    exit 1
+}
+"$RV" test "${tests[@]}"
 
 # ADR-36: the build tools' manifests name buildtools.sh as their recipe; rv
 # runs it (a cache hit after the build-tools step). LLVM's recipe needs the stage0
@@ -197,20 +221,12 @@ read -r deployment <Tools/rv/deployment-version
 [ -f build/x86_64-ravynos/sysroot/usr/lib/libhello.dylib ]
 "$RV" audit size -t x86_64-ravynos | grep 'total (x86_64-ravynos)' >/dev/null
 
-step "license audit and negative fixtures"
+# The negative fixtures ran above as `rv test rv-negative`.
+step "license audit"
 "$RV" audit license
-RV="$RV" bash Tests/rv/negative/run.sh
-
-step "mig from the pinned tree plus its patches"
-out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
-Tools/mig/build.sh --out "$out" --smoke
-Tools/mig/tests/arch.sh "$out/bin/mig"
-Tools/mig/tests/depfile.sh "$out/bin/mig"
-Tools/mig/tests/golden.sh "$out/bin/mig"
 
 step "xnuhook plans the byacc parsers (S05)"
-cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml
-cargo clippy --locked --manifest-path Tools/xnuhook/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook"
+cargo clippy --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook" --all-targets -- -D warnings
 
 printf '\nall gates passed\n'

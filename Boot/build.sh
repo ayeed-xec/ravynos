@@ -2,10 +2,20 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 set -euo pipefail
+# Like the run scripts: a redirect never truncates an existing file.
+set -C
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUILD=${BOOT_BUILD_DIR:-$ROOT/build}
-mkdir -p "$BUILD"
+# A run without BOOT_BUILD_DIR builds into a fresh directory under the
+# generated build/ tree rather than over an earlier one (AGENTS.md); the
+# paths printed at the end name it.
+if [[ -n "${BOOT_BUILD_DIR:-}" ]]; then
+	BUILD=$BOOT_BUILD_DIR
+	mkdir -p "$BUILD"
+else
+	mkdir -p "$ROOT/../build"
+	BUILD=$(mktemp -d "$ROOT/../build/boot.XXXXXX")
+fi
 
 HOST_CFLAGS=(-O2 -Wall -Wextra)
 if [[ ! -x "$BUILD/mkfat" || "$ROOT/mkfat/mkfat.c" -nt "$BUILD/mkfat" ]]; then
@@ -112,6 +122,7 @@ M64_CFLAGS=(--target="$MACHO_TARGET"
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 	-DRV_KERNEL_VBASE="${TK_KERNEL_BASE}ull"
+	-DRV_IMAGE_PA="$TK_IMAGE_PA"
 )
 
 clang "${M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-macho-kernel.o"
@@ -271,7 +282,7 @@ if [[ "$r64_kernel_needs_link" == 1 ]]; then
 		-o "$BUILD/testkernel-riscv64.elf" "$BUILD/r64-tk-start.o" "$BUILD/r64-tk-kernel.o" "$BUILD/r64-tk-util-riscv64.o"
 fi
 
-printf 'mkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
-	"$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" "$BUILD/testkernel-macho" \
+printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
+	"$BUILD" "$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" "$BUILD/testkernel-macho" \
 	"$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
 	"$BUILD/BOOTRISCV64.EFI" "$BUILD/testkernel-riscv64.elf"

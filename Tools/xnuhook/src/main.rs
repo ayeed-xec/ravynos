@@ -3,7 +3,8 @@
 
 //! The `xnu` build hook (SYSTEM-DESIGN.md S05), following the S01 hook
 //! contract, version 1: `xnuhook --request <request.json>` reads the request
-//! and writes `<out>/plan.json`. The hook only plans; it never runs a tool.
+//! and writes `<out>/plan.json`. The hook only plans; ninja runs the plan's
+//! edges, among them `xnuhook --post`, the grammars' text post-steps.
 //!
 //! The plan covers the steps written so far, which are the byacc parsers
 //! (ADR-17). Configure, the system-call generators, mig, compile, link and
@@ -21,7 +22,6 @@ use std::process::ExitCode;
 const CONTRACT: u32 = 1;
 
 /// The request, field for field as S01 lists it; rv writes every field.
-#[allow(dead_code)] // config and board select steps not planned yet
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -67,6 +67,7 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
             req.component
         ));
     }
+    check_build(req)?;
     let byacc = req
         .tools
         .get("byacc")
@@ -77,11 +78,17 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     let vendors = root.join("VENDORS");
     let vendor = vendors::entry(&vendors, &source_root)?;
     let pruned = vendors::pruned(&req.src, &source_root, &vendor)?;
-    let generate = parsers::plan(&req.src, &req.out, byacc, &pruned)?;
-    let inputs = [vendors, manifest]
-        .into_iter()
-        .chain(generate.iter().flat_map(|g| g.inputs.clone()))
-        .collect();
+    let hook = std::env::current_exe()
+        .map_err(|e| format!("E-HOOK-PLAN: cannot find the xnuhook executable: {e}"))?;
+    let generate = parsers::plan(&req.src, &req.out, byacc, &hook, &pruned)?;
+    // The grammars re-run the hook too; the parsers and the hook itself are
+    // inputs of its edges only, which ninja rebuilds without a new plan.
+    let mut inputs = vec![vendors, manifest];
+    for input in generate.iter().flat_map(|g| &g.inputs) {
+        if input.starts_with(&req.src) && !inputs.contains(input) {
+            inputs.push(input.clone());
+        }
+    }
     Ok(Plan {
         version: CONTRACT,
         inputs,
@@ -92,40 +99,93 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     })
 }
 
+/// XNU builds as RELEASE or DEVELOPMENT, and the board is the one rv sends
+/// for the target (S05): the arm64 virtual board of ADR-11, none for x86_64.
+/// No step reads them yet, but a request that names another must not get a
+/// plan that ignores it.
+fn check_build(req: &Request) -> Result<(), String> {
+    if !matches!(req.config.as_str(), "RELEASE" | "DEVELOPMENT") {
+        return Err(format!(
+            "E-HOOK-REQUEST: config '{}' is not RELEASE or DEVELOPMENT",
+            req.config
+        ));
+    }
+    let board = match req.target.as_str() {
+        "x86_64-ravynos" => "none",
+        "arm64-ravynos" => "RVVIRT",
+        other => {
+            return Err(format!(
+                "E-HOOK-REQUEST: xnu does not build for target '{other}'"
+            ))
+        }
+    };
+    if req.board != board {
+        return Err(format!(
+            "E-HOOK-REQUEST: board '{}' is not {board}, the board of {}",
+            req.board, req.target
+        ));
+    }
+    Ok(())
+}
+
 fn run(request: &Path) -> Result<PathBuf, String> {
     let text = std::fs::read_to_string(request)
-        .map_err(|e| format!("cannot read {}: {e}", request.display()))?;
+        .map_err(|e| format!("E-HOOK-REQUEST: cannot read {}: {e}", request.display()))?;
     let req: Request = serde_json::from_str(&text)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
     let plan = plan(&req, request)?;
     std::fs::create_dir_all(&req.out)
-        .map_err(|e| format!("cannot create {}: {e}", req.out.display()))?;
+        .map_err(|e| format!("E-HOOK-PLAN: cannot create {}: {e}", req.out.display()))?;
     let path = req.out.join("plan.json");
-    let mut json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
+    let mut json = serde_json::to_string_pretty(&plan).map_err(|e| format!("E-HOOK-PLAN: {e}"))?;
     json.push('\n');
-    std::fs::write(&path, json).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    std::fs::write(&path, json)
+        .map_err(|e| format!("E-HOOK-PLAN: cannot write {}: {e}", path.display()))?;
     Ok(path)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let request = match args.as_slice() {
-        [flag, request] if flag == "--request" => request,
+    let done = match args.as_slice() {
+        [flag, request] if flag == "--request" => {
+            run(Path::new(request)).map(|path| println!("xnuhook: wrote {}", path.display()))
+        }
+        [flag, grammar, parser, output, from, to] if flag == "--post" => parsers::post(
+            Path::new(grammar),
+            Path::new(parser),
+            Path::new(output),
+            from,
+            to,
+        ),
         _ => {
             eprintln!("usage: xnuhook --request <request.json>");
+            eprintln!("       xnuhook --post <grammar> <parser> <output> <from> <to>");
             return ExitCode::from(2);
         }
     };
-    match run(Path::new(request)) {
-        Ok(path) => {
-            println!("xnuhook: wrote {}", path.display());
-            ExitCode::SUCCESS
-        }
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// A directory of its own for each unit test and test run, under the cargo
+/// target directory the test binary was built in, which is generated and
+/// never shared with the tree. Nothing deletes it (AGENTS.md).
+#[cfg(test)]
+pub(crate) fn test_dir(test: &str) -> PathBuf {
+    let exe = std::env::current_exe().expect("the test binary has a path");
+    // <target>/<profile>/deps/<binary>
+    let profile = exe
+        .ancestors()
+        .nth(2)
+        .expect("the test binary lies under <target>/<profile>/deps");
+    profile
+        .join("tmp")
+        .join(format!("xnuhook-unit-{}-{test}", std::process::id()))
 }
 
 #[cfg(test)]
@@ -150,5 +210,59 @@ mod tests {
         assert!(err.starts_with("E-HOOK-VERSION"), "{err}");
         let err = plan(&request(CONTRACT, "libhello"), path).unwrap_err();
         assert!(err.starts_with("E-HOOK-COMPONENT"), "{err}");
+    }
+
+    /// config is RELEASE or DEVELOPMENT and the board is the target's own;
+    /// rv's own values pass on to the next check, the tools.
+    #[test]
+    fn a_config_or_board_rv_does_not_send_is_refused() {
+        let request = |target: &str, config: &str, board: &str| Request {
+            version: CONTRACT,
+            component: String::from("xnu"),
+            target: target.to_string(),
+            config: config.to_string(),
+            board: board.to_string(),
+            src: PathBuf::new(),
+            out: PathBuf::new(),
+            tools: BTreeMap::new(),
+        };
+        let path = Path::new("/r/build/x86_64-ravynos/xnu/request.json");
+        for (target, config, board, refusal) in [
+            ("x86_64-ravynos", "DEBUG", "none", "config 'DEBUG'"),
+            (
+                "x86_64-ravynos",
+                "RELEASE",
+                "RVVIRT",
+                "board 'RVVIRT' is not none",
+            ),
+            (
+                "arm64-ravynos",
+                "DEVELOPMENT",
+                "none",
+                "board 'none' is not RVVIRT",
+            ),
+            (
+                "riscv64-ravynos",
+                "RELEASE",
+                "none",
+                "target 'riscv64-ravynos'",
+            ),
+        ] {
+            let err = plan(&request(target, config, board), path).unwrap_err();
+            assert!(
+                err.starts_with("E-HOOK-REQUEST") && err.contains(refusal),
+                "{target} {config} {board}: {err}"
+            );
+        }
+        for (target, config, board) in [
+            ("x86_64-ravynos", "RELEASE", "none"),
+            ("arm64-ravynos", "DEVELOPMENT", "RVVIRT"),
+        ] {
+            let err = plan(&request(target, config, board), path).unwrap_err();
+            assert!(
+                err.starts_with("E-HOOK-TOOL"),
+                "{target} {config} {board}: {err}"
+            );
+        }
     }
 }

@@ -274,3 +274,62 @@ licence_text() {
 	done
 	[ -n "$licence_text_family" ]
 }
+
+# licence_scan_tree <dir>: every file under <dir>, .git aside, that holds a
+# policy phrase (licence_text) or an SPDX header naming a prohibited family,
+# reported on stderr one per line. Returns 1 if there is one. A fetched tree
+# has no committed fingerprint to compare against, so it is judged whole: no
+# prohibited text anywhere in it, documentation and build scripts included.
+licence_scan_tree() {
+	local dir=$1 args=() word families='' f hit status=0 files=()
+	for word in "${licence_policy_text_phrase[@]}"; do
+		args+=(-e "$word")
+	done
+	licence_scan_files files "$dir" -F "${args[@]}" || return 1
+	for f in "${files[@]}"; do
+		licence_text "$(<"$f")"
+		echo "error: ${f#"$dir"/}: licence text names $licence_text_family" >&2
+		status=1
+	done
+
+	# Only headers that spell a family somewhere are read; copyleft() then
+	# decides as it does in licence_verdict, so GPLish stays an ordinary id.
+	for word in ${licence_policy_prohibit}; do
+		families+=${families:+|}$word
+	done
+	licence_scan_files files "$dir" -E -e "SPDX-License-Identifier:.*($families)" || return 1
+	for f in "${files[@]}"; do
+		while IFS= read -r hit; do
+			spdx_value "$hit" || continue
+			hit=${spdx_expr//\// }
+			hit=${hit//[()]/ }
+			for word in $hit; do
+				if copyleft "$word"; then
+					echo "error: ${f#"$dir"/}: SPDX header names '$word'" >&2
+					status=1
+					break
+				fi
+			done
+		done < <(grep -io -- 'SPDX-License-Identifier:.*' "$f")
+	done
+	return "$status"
+}
+
+# licence_scan_files <array> <dir> <grep options>...: set <array> to the text
+# files under <dir> that match, case ignored, read NUL-separated so that any
+# file name survives.
+licence_scan_files() {
+	local -n into=$1
+	local dir=$2 rc
+	shift 2
+	into=()
+	# shellcheck disable=SC2034 # `into` names the caller's array
+	mapfile -d '' -t into < <(grep -rIliZ --exclude-dir=.git "$@" -- "$dir")
+	wait "$!"
+	rc=$?
+	if [ "$rc" -gt 1 ]; then
+		echo "error: cannot scan $dir for licence text" >&2
+		return 1
+	fi
+	return 0
+}

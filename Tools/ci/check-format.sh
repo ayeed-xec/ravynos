@@ -54,7 +54,7 @@ owned_c() {
     local file
     while IFS= read -r file; do
         case "$file" in
-        Kernel/xnu/* | Tools/mig/upstream/* | Tools/mig/tests/* | build/*) continue ;;
+        Kernel/xnu/* | Tools/mig/upstream/* | Tests/fixtures/mig/golden/* | build/*) continue ;;
         esac
         printf '%s\n' "$file"
     done

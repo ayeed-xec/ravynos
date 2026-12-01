@@ -73,4 +73,6 @@ if [[ "$events" != "$expected" ]]; then
 	exit 1
 fi
 
-echo "$WHO: hand-off validated, deliberate probe panic captured in $LOG"
+# rv test matches this fixed line; the caller and log path vary per run.
+echo "$WHO: deliberate probe panic captured in $LOG"
+echo "boot probe: hand-off validated"

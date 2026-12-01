@@ -8,8 +8,9 @@
 # `prune` lists paths, relative to `path`, that are deliberately absent because
 # the upstream tree ships generator output or other copyleft files no license
 # rule accepts (ADR-17). The pin covers the pruned tree; a listed path that
-# reappears fails the check. A fetched tree is pruned by
-# Tools/toolchain/buildtools/fetch.sh right after the fetch.
+# reappears fails the check. A fetched tree is pruned right after the fetch,
+# by Tools/toolchain/buildtools/fetch.sh or, for llvm-project,
+# Tools/toolchain/llvm/fetch.sh.
 # Pruned parsers are rebuild outputs: Tools/xnuhook plans their byacc
 # regeneration for the xnu build (S05) and reads xnu's list from here.
 # `fetch = true` trees are downloaded to `build/vendor/<name>` and verified by
@@ -51,6 +52,7 @@ tag        = "llvmorg-21.1.6"
 commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Tools/toolchain/llvm/_PROVENANCE"
+prune      = ["llvm/cmake/config.guess", "llvm/docs/WritingAnLLVMPass.rst", "flang/docs/Real16MathSupport.md", "polly/lib/External/isl/doc/user.pod"]
 fetch      = true
 
 [[vendor]]

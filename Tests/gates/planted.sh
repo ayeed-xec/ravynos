@@ -8,8 +8,12 @@
 set -uo pipefail
 
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# A fresh directory per run, under RV_BUILD_DIR when it is set; it is kept, so
+# a failed run can be read afterwards (AGENTS.md). Each plant goes into a copy
+# of its fixture tree, so nothing is ever removed to undo one.
+base=${RV_BUILD_DIR:-$root/build}/planted
+mkdir -p "$base" || exit 1
+work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 
 passed=0
 failed=0
@@ -37,7 +41,7 @@ fresh() {
 	mkdir -p "$d/Tools/ci" "$d/Tools/mig/scanner" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
 	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" \
-		"$root/Tools/ci/vendors.sh" "$d/Tools/ci/"
+		"$root/Tools/ci/vendors.sh" "$root/Tools/ci/testspec.sh" "$d/Tools/ci/"
 	# The host-tool gate also fails when the hand-written lexer is gone, which
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/scanner/lexxer.c"
@@ -47,6 +51,12 @@ fresh() {
 	printf '%s\n' "$d"
 }
 
+# copy_of <tree> <name>: a copy of a fixture tree to plant one defect in.
+copy_of() {
+	cp -a "$1" "$work/$2"
+	printf '%s\n' "$work/$2"
+}
+
 commit_all() {
 	git -C "$1" add -A
 	git -C "$1" commit -qm fixture
@@ -54,17 +64,20 @@ commit_all() {
 
 # expect_clean <gate> <name>: exit 0, so the plant below is the only difference.
 expect_clean() {
-	if "$@" >"$work/out" 2>&1; then ok "$2"; else
-		bad "$2: clean tree rejected"
+	local gate=$1 name=$2
+	shift 2
+	if "$gate" "$@" >"$work/out" 2>&1; then ok "$name"; else
+		bad "$name: clean tree rejected"
 		cat "$work/out" >&2
 	fi
 }
 
-# expect_caught <gate> <name> <file that must be named>: non-zero exit and the
-# planted file named in the message.
+# expect_caught <gate> <name> <file that must be named> [<gate argument>...]:
+# non-zero exit and the planted file named in the message.
 expect_caught() {
 	local gate=$1 name=$2 planted=$3
-	if "$gate" >"$work/out" 2>&1; then
+	shift 3
+	if "$gate" "$@" >"$work/out" 2>&1; then
 		bad "$name: the planted defect was accepted"
 	elif ! grep -qF "$planted" "$work/out"; then
 		bad "$name: failed but never named $planted"
@@ -75,130 +88,209 @@ expect_caught() {
 }
 
 test_host_tool_gate() {
-	local d
+	local d p gate=Tools/ci/check-host-tools.sh
 	d=$(fresh host check-host-tools.sh)
-	mkdir -p "$d/Tools/mig/scanner" "$d/Boot"
 	cp "$root/Tools/mig/scanner/lexxer.c" "$d/Tools/mig/scanner/"
 	printf '#!/bin/bash\necho building\n' >"$d/Boot/good.sh"
 	commit_all "$d"
-	expect_clean "$d/Tools/ci/check-host-tools.sh" "host-tool gate passes a clean tree"
+	expect_clean "$d/$gate" "host-tool gate passes a clean tree"
 
-	printf '#!/bin/bash\ngcc -o out in.c\n' >"$d/Boot/planted.sh"
-	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-host-tools.sh" "host-tool gate catches gcc" Boot/planted.sh
+	p=$(copy_of "$d" host-gcc)
+	printf '#!/bin/bash\ngcc -o out in.c\n' >"$p/Boot/planted.sh"
+	commit_all "$p"
+	expect_caught "$p/$gate" "host-tool gate catches gcc" Boot/planted.sh
 
 	# The gate scans for command position, so the planted file is written with
 	# the program name supplied rather than spelled out in this line.
+	p=$(copy_of "$d" host-sed)
 	# shellcheck disable=SC2016 # the planted file needs a literal $(...) body
-	printf '#!/bin/bash\nout=$(%s -n 1p in.txt)\n' sed >"$d/Boot/planted.sh"
-	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-host-tools.sh" "host-tool gate catches sed" Boot/planted.sh
-	rm -f "$d/Boot/planted.sh"
+	printf '#!/bin/bash\nout=$(%s -n 1p in.txt)\n' sed >"$p/Boot/planted.sh"
+	commit_all "$p"
+	expect_caught "$p/$gate" "host-tool gate catches sed" Boot/planted.sh
 
 	# The build files were never scanned before: a literal pathspec matches only
 	# the repository root, so the gate has to name them with glob magic.
-	mkdir -p "$d/Tools/sub"
-	printf 'all:\n\tgcc -o out in.c\n' >"$d/Tools/sub/Makefile"
-	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-host-tools.sh" "host-tool gate catches a Tools/ Makefile that runs gcc" Tools/sub/Makefile
-	rm -f "$d/Tools/sub/Makefile"
+	p=$(copy_of "$d" host-makefile)
+	mkdir -p "$p/Tools/sub"
+	printf 'all:\n\tgcc -o out in.c\n' >"$p/Tools/sub/Makefile"
+	commit_all "$p"
+	expect_caught "$p/$gate" "host-tool gate catches a Tools/ Makefile that runs gcc" Tools/sub/Makefile
 
-	printf 'FROM ubuntu:24.04\nRUN apt-get update\n' >"$d/Tools/sub/Containerfile"
-	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-host-tools.sh" "host-tool gate catches apt-get in an unnamed Containerfile" Tools/sub/Containerfile
-	rm -f "$d/Tools/sub/Containerfile"
+	p=$(copy_of "$d" host-containerfile)
+	mkdir -p "$p/Tools/sub"
+	printf 'FROM ubuntu:24.04\nRUN apt-get update\n' >"$p/Tools/sub/Containerfile"
+	commit_all "$p"
+	expect_caught "$p/$gate" "host-tool gate catches apt-get in an unnamed Containerfile" Tools/sub/Containerfile
 
 	# The GAP-63 exemption is gone with the sed: a stage-1 script that reaches
 	# for it is caught like any other.
-	mkdir -p "$d/Tools/toolchain/llvm"
+	p=$(copy_of "$d" host-stage1)
+	mkdir -p "$p/Tools/toolchain/llvm"
 	# shellcheck disable=SC2016 # the planted file needs a literal $(...) body
-	printf '#!/bin/bash\npin=$(%s -n 1p in.txt)\n' sed >"$d/Tools/toolchain/llvm/key.sh"
-	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-host-tools.sh" \
-		"host-tool gate catches sed in a stage-1 script" Tools/toolchain/llvm/key.sh
+	printf '#!/bin/bash\npin=$(%s -n 1p in.txt)\n' sed >"$p/Tools/toolchain/llvm/key.sh"
+	commit_all "$p"
+	expect_caught "$p/$gate" "host-tool gate catches sed in a stage-1 script" Tools/toolchain/llvm/key.sh
 	# shellcheck disable=SC2016 # the planted file needs a literal $(...) body
-	printf '#!/bin/bash\nout=$(%s -n 1p in.txt)\n' sed >"$d/Tools/toolchain/planted.sh"
+	printf '#!/bin/bash\nout=$(%s -n 1p in.txt)\n' sed >"$p/Tools/toolchain/planted.sh"
+	commit_all "$p"
+	expect_caught "$p/$gate" "host-tool gate still catches sed beside it" Tools/toolchain/planted.sh
+}
+
+# reported <path>: the line numbers of <path> the last gate run named.
+reported() {
+	grep -oE "^$1:[0-9]+:" "$work/out" | cut -d: -f2
+}
+
+# Tests/gates/host-tool-plants.txt holds the files. Each caught file goes into
+# a copy of the clean tree alone and must have every line it lists (all of
+# them when it lists none) reported, so a form the gate misses cannot hide
+# behind another it catches on the same run.
+test_host_tool_forms() {
+	local d p held line verdict path lines n missed i=0
+	local -a caught=() expected=()
+	d=$(fresh forms check-host-tools.sh)
+	held=$work/forms-held
+	path=""
+	while IFS= read -r line; do
+		case $line in
+		'== '*)
+			read -r _ verdict path lines <<<"$line"
+			if [ "$verdict" = caught ]; then
+				caught+=("$path")
+				expected+=("$lines")
+				path=$held/$path
+			else
+				path=$d/$path
+			fi
+			mkdir -p "$(dirname "$path")"
+			: >"$path"
+			;;
+		*) [ -z "$path" ] || printf '%s\n' "$line" >>"$path" ;;
+		esac
+	done <"$root/Tests/gates/host-tool-plants.txt"
 	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-host-tools.sh" "host-tool gate still catches sed beside it" Tools/toolchain/planted.sh
+	expect_clean "$d/Tools/ci/check-host-tools.sh" "host-tool gate passes messages, case patterns and name lists"
+
+	for path in "${caught[@]}"; do
+		lines=${expected[i]}
+		i=$((i + 1))
+		p=$(copy_of "$d" "forms-$i")
+		mkdir -p "$(dirname "$p/$path")"
+		cp "$held/$path" "$p/$path"
+		commit_all "$p"
+		"$p/Tools/ci/check-host-tools.sh" >"$work/out" 2>&1
+		[ -n "$lines" ] || lines=$(seq 1 "$(wc -l <"$p/$path")")
+		missed=$(comm -23 <(tr ' ' '\n' <<<"$lines" | sort) <(reported "$path" | sort -u) | sort -n)
+		if [ -n "$missed" ]; then
+			for n in $missed; do
+				bad "host-tool gate missed $path:$n: $(head -n "$n" "$p/$path" | tail -n 1)"
+			done
+		else
+			ok "host-tool gate reports the planted lines of $path"
+		fi
+	done
+}
+
+# test.toml is read by testspec.sh for the gates and the host-tool gate; it
+# must read every string form rv reads and stop on what it cannot.
+test_testspec() {
+	local d spec n=0
+	d=$work/specs
+	mkdir -p "$d/a" "$d/b" "$d/c"
+	cat >"$d/a/test.toml" <<-'EOF'
+		name = 'quoted' # a literal string
+		kind = 'script'
+		run = "echo \"x\""
+		arches = ["x86_64", 'arm64']
+		timeout = 5
+	EOF
+	printf 'name = "smoke"\nkind = "qemu"\n' >"$d/b/test.toml"
+	printf 'name = "fixture"\n' >"$d/c/test.toml"
+	if (. "$root/Tools/ci/testspec.sh" && testspec_names qemu "$d/a/test.toml" "$d/b/test.toml" "$d/c/test.toml") >"$work/out" 2>&1 &&
+		[ "$(cat "$work/out")" = quoted ]; then
+		ok "test.toml reader keeps kind = 'script' and leaves out qemu and kindless specs"
+	else
+		bad "test.toml reader: expected only 'quoted', got: $(cat "$work/out")"
+	fi
+	for spec in 'kind = """script"""' 'run = "a\qb"' '[test]' 'name.x = "a"' 'nmae = "a"'; do
+		n=$((n + 1))
+		mkdir -p "$d/bad-$n"
+		printf '%s\n' "$spec" >"$d/bad-$n/test.toml"
+		if (. "$root/Tools/ci/testspec.sh" && testspec_read "$d/bad-$n/test.toml") >"$work/out" 2>&1; then
+			bad "test.toml reader: read '$spec' instead of refusing it"
+		else
+			ok "test.toml reader refuses '$spec'"
+		fi
+	done
 }
 
 test_spdx_gate() {
-	local d f gate
+	local d p f gate=Tools/ci/check-spdx.sh
 	d=$(fresh spdx check-spdx.sh)
-	gate=$d/Tools/ci/check-spdx.sh
-	printf '# SPDX-License-Identifier: BSD-2-Clause\nLICENSE\nTools/mig/tests/golden/stubUser.c\n' \
+	printf '# SPDX-License-Identifier: BSD-2-Clause\nLICENSE\nTests/fixtures/mig/golden/stubUser.c\n' \
 		>"$d/Tools/ci/spdx-exempt.txt"
 	printf 'BSD 2-Clause License\n' >"$d/LICENSE"
-	mkdir -p "$d/Tools/mig/tests/golden"
-	printf '/* stub generated by mig */\n' >"$d/Tools/mig/tests/golden/stubUser.c"
+	mkdir -p "$d/Tests/fixtures/mig/golden"
+	printf '/* stub generated by mig */\n' >"$d/Tests/fixtures/mig/golden/stubUser.c"
 	printf '// SPDX-License-Identifier: BSD-2-Clause\nint main(void) { return 0; }\n' >"$d/main.c"
+	# APSL 1.0 and 2.0 are allowed (ADR-22); Apple's own files carry them.
+	printf '/*\n * SPDX-License-Identifier: APSL-2.0\n */\n' >"$d/apsl.h"
 	commit_all "$d"
-	expect_clean "$gate" "SPDX gate passes licensed files and the exempt ones"
+	expect_clean "$d/$gate" "SPDX gate passes licensed files, an APSL-2.0 header and the exempt ones"
 
-	printf 'int main(void) { return 0; }\n' >"$d/main.c"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate catches a missing header" main.c
-	printf '// SPDX-License-Identifier: BSD-2-Clause\nint main(void) { return 0; }\n' >"$d/main.c"
+	# spdx_plant <name> <path> <printf format> [<argument>...]: <path> written
+	# into a copy of the clean tree; prints the copy.
+	spdx_plant() {
+		local p
+		p=$(copy_of "$d" "spdx-$1")
+		mkdir -p "$(dirname "$p/$2")"
+		# shellcheck disable=SC2059 # the format is the caller's fixture
+		printf "${@:3}" >"$p/$2"
+		commit_all "$p"
+		printf '%s\n' "$p"
+	}
 
-	printf 'int helper(void) { return 0; }\n' >"$d/Tools/mig/tests/helper.c"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate catches a missing header in mig's tests" Tools/mig/tests/helper.c
-	rm -f "$d/Tools/mig/tests/helper.c"
+	p=$(spdx_plant main main.c 'int main(void) { return 0; }\n')
+	expect_caught "$p/$gate" "SPDX gate catches a missing header" main.c
+	p=$(spdx_plant helper Tests/fixtures/mig/golden/helper.c 'int helper(void) { return 0; }\n')
+	expect_caught "$p/$gate" "SPDX gate catches a missing header beside mig's golden stubs" Tests/fixtures/mig/golden/helper.c
 
 	# GAP-57: the gate used to look only at a list of extensions, so a
 	# document, an assembly file or a linker script went unread.
 	for f in Docs/notes.md Boot/start.S Boot/kernel.ld; do
-		mkdir -p "$d/${f%/*}"
-		printf 'no licence here\n' >"$d/$f"
-		commit_all "$d"
-		expect_caught "$gate" "SPDX gate catches a missing header in ${f##*.}" "$f"
-		rm -f "$d/$f"
+		p=$(spdx_plant "${f##*.}" "$f" 'no licence here\n')
+		expect_caught "$p/$gate" "SPDX gate catches a missing header in ${f##*.}" "$f"
 	done
 
-	printf '<!-- SPDX-License-Identifier: GPL-2.0-only -->\n<svg/>\n' >"$d/Docs/diagram.svg"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses a copyleft header" Docs/diagram.svg
-	rm -f "$d/Docs/diagram.svg"
+	p=$(spdx_plant svg Docs/diagram.svg '<!-- SPDX-License-Identifier: GPL-2.0-only -->\n<svg/>\n')
+	expect_caught "$p/$gate" "SPDX gate refuses a copyleft header" Docs/diagram.svg
 
 	# An exemption waives the header, not the licence: a header the file has
 	# is judged, and without one a GPL text is refused.
-	printf '#!/bin/sh\n# SPDX-License-Identifier: GPL-2.0-only\n' >"$d/LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate judges the header of an exempt file" "LICENSE: SPDX licence"
-	printf 'Preamble\n\n    GNU General Public License\n' >"$d/LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses a GPL text in an exempt file" "licence text names GPL"
+	p=$(spdx_plant licence-header LICENSE '#!/bin/sh\n# SPDX-License-Identifier: GPL-2.0-only\n')
+	expect_caught "$p/$gate" "SPDX gate judges the header of an exempt file" "LICENSE: SPDX licence"
+	p=$(spdx_plant licence-gpl LICENSE 'Preamble\n\n    GNU General Public License\n')
+	expect_caught "$p/$gate" "SPDX gate refuses a GPL text in an exempt file" "licence text names GPL"
 	# The cases license.rs's unit test holds: the LGPL-2.0 and CC BY-SA 4.0
 	# titles, and GPL-2.0's preamble, which names the Library GPL as well.
-	printf '    GNU LIBRARY GENERAL PUBLIC LICENSE\n    Version 2, June 1991\n' >"$d/LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses an LGPL-2.0 text" "licence text names LGPL"
-	printf 'Attribution-ShareAlike 4.0 International Public License\n' >"$d/LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses a CC BY-SA 4.0 text" "licence text names CC-BY-SA"
-	printf 'GNU GENERAL PUBLIC LICENSE\n\n(Some other Free Software Foundation software is covered by\nthe GNU Library General Public License instead.)\n' >"$d/LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate names every family a text holds" "licence text names LGPL, GPL"
-	printf 'BSD 2-Clause License\n' >"$d/LICENSE"
+	p=$(spdx_plant licence-lgpl LICENSE '    GNU LIBRARY GENERAL PUBLIC LICENSE\n    Version 2, June 1991\n')
+	expect_caught "$p/$gate" "SPDX gate refuses an LGPL-2.0 text" "licence text names LGPL"
+	p=$(spdx_plant licence-ccbysa LICENSE 'Attribution-ShareAlike 4.0 International Public License\n')
+	expect_caught "$p/$gate" "SPDX gate refuses a CC BY-SA 4.0 text" "licence text names CC-BY-SA"
+	p=$(spdx_plant licence-gfdl LICENSE '                GNU Free Documentation License\n                 Version 1.3, 3 November 2008\n')
+	expect_caught "$p/$gate" "SPDX gate refuses a GFDL text" "licence text names GFDL"
+	p=$(spdx_plant licence-both LICENSE 'GNU GENERAL PUBLIC LICENSE\n\n(Some other Free Software Foundation software is covered by\nthe GNU Library General Public License instead.)\n')
+	expect_caught "$p/$gate" "SPDX gate names every family a text holds" "licence text names LGPL, GPL"
 
 	# rv reads the same bytes: a NUL in the window is refused, not dropped,
 	# and the two header lines must end within the first 8192 bytes.
-	printf '// SPDX-License-Identifier: BSD-2-Clause\n\0int x;\n' >"$d/nul.c"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses a NUL in the header window" "nul.c: a NUL byte"
-	rm -f "$d/nul.c"
-	{
-		printf '// '
-		printf 'x%.0s' {1..8192}
-		printf '\n// SPDX-License-Identifier: BSD-2-Clause\n'
-	} >"$d/long.c"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses a header past 8192 bytes" "long.c: the first 2 lines"
-	rm -f "$d/long.c"
-	commit_all "$d"
+	p=$(spdx_plant nul nul.c '// SPDX-License-Identifier: BSD-2-Clause\n\0int x;\n')
+	expect_caught "$p/$gate" "SPDX gate refuses a NUL in the header window" "nul.c: a NUL byte"
+	p=$(spdx_plant long long.c '// %s\n// SPDX-License-Identifier: BSD-2-Clause\n' "$(printf 'x%.0s' {1..8192})")
+	expect_caught "$p/$gate" "SPDX gate refuses a header past 8192 bytes" "long.c: the first 2 lines"
 
 	# A git that cannot list the files must not read as a clean tree.
-	if GIT_DIR=/nonexistent "$gate" >"$work/out" 2>&1; then
+	if GIT_DIR=/nonexistent "$d/$gate" >"$work/out" 2>&1; then
 		bad "SPDX gate passed with no file list from git"
 	elif ! grep -qF 'git ls-files failed' "$work/out"; then
 		bad "SPDX gate failed without git ls-files but never said so"
@@ -208,9 +300,10 @@ test_spdx_gate() {
 	fi
 
 	# An exemption that outlives its file would cover whatever lands there next.
-	rm -f "$d/LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "SPDX gate refuses an exemption with no file" LICENSE
+	p=$(fresh spdx-orphan check-spdx.sh)
+	printf '# SPDX-License-Identifier: BSD-2-Clause\nLICENSE\n' >"$p/Tools/ci/spdx-exempt.txt"
+	commit_all "$p"
+	expect_caught "$p/$gate" "SPDX gate refuses an exemption with no file" LICENSE
 }
 
 test_format_gate() {
@@ -240,6 +333,76 @@ test_format_gate() {
 	printf 'int g(int x) {\n        return x;\n}\n' >"$d/main.c"
 	commit_all "$d"
 	expect_caught "$d/Tools/ci/check-format.sh" "format gate catches an unformatted file" main.c
+	clang-format -i "$d/main.c"
+
+	mkdir -p "$d/Tools/rv/src"
+	printf 'fn main() {\n    println!("{}", 1);\n}\n' >"$d/Tools/rv/src/main.rs"
+	commit_all "$d"
+	expect_clean "$d/Tools/ci/check-format.sh" "format gate passes a formatted Rust file"
+	printf 'fn main(){println!("{}",1);}\n' >"$d/Tools/rv/src/main.rs"
+	commit_all "$d"
+	expect_caught "$d/Tools/ci/check-format.sh" "format gate catches a rustfmt diff" Tools/rv/src/main.rs
+}
+
+# commit <dir> <author> <message>: one empty commit; prints its hash.
+commit() {
+	local email=${2##*<}
+	git -C "$1" -c user.name="${2% <*}" -c user.email="${email%>}" commit -q --allow-empty -m "$3"
+	git -C "$1" rev-parse HEAD
+}
+
+test_commit_gate() {
+	local d p gate=Tools/ci/check-commit-subjects.sh base sha me message n=0
+	d=$(fresh commits check-commit-subjects.sh)
+	cp "$root/Tools/ci/commit-owner" "$d/Tools/ci/"
+	read -r me <"$root/Tools/ci/commit-owner"
+	commit "$d" "$me" 'ci: the fixture' >/dev/null
+	base=$(git -C "$d" rev-parse HEAD)
+
+	if "$d/$gate" "$base..HEAD" >"$work/out" 2>&1 && grep -qF 'holds no commit' "$work/out"; then
+		ok "commit gate says when the range is empty"
+	else
+		bad "commit gate: an empty range was not reported as empty"
+		cat "$work/out" >&2
+	fi
+	if "$d/$gate" "nosuchref..HEAD" >"$work/out" 2>&1; then
+		bad "commit gate: a range git cannot read passed"
+	else
+		ok "commit gate fails on a range git cannot read"
+	fi
+
+	p=$(copy_of "$d" commit-good)
+	commit "$p" "$me" $'ci: check the planted commits\n\nThe parser is generated by byacc.\nGenerated by byacc from grammar.y' >/dev/null
+	expect_clean "$p/$gate" "commit gate passes a scoped subject and parsers generated by byacc" "$base..HEAD"
+
+	# SYSTEM-DESIGN.md 2.7, commit identity: each message below credits a
+	# co-author or says how the change was produced, or breaks a subject rule.
+	for message in \
+		$'ci: fix\n\nCo-authored-by: Someone <x@example.com>' \
+		$'ci: fix\n\n  Co-Authored-By: Someone <x@example.com>' \
+		$'ci: fix\n\nCo-developed-by: Someone <x@example.com>' \
+		$'ci: fix\n\nAssisted-by: Some Tool' \
+		$'ci: fix\n\nGenerated with [Some Tool](https://example.com)' \
+		$'ci: fix\n\nGenerated with Cursor' \
+		$'ci: fix\n\nMade with Aider' \
+		$'ci: fix\n\nGenerated by Cursor' \
+		$'ci: fix\n\nHelped-by: Cursor' \
+		$'ci: fix\n\nProduced via Cursor agent' \
+		$'ci: fix\n\nWritten with an AI assistant.' \
+		$'ci: fix\n\nDrafted by Claude.' \
+		$'Fix the thing' \
+		"ci: $(printf 'x%.0s' {1..70})"; do
+		n=$((n + 1))
+		p=$(copy_of "$d" "commit-bad-$n")
+		sha=$(commit "$p" "$me" "$message")
+		expect_caught "$p/$gate" "commit gate refuses '${message##*$'\n'}'" "${sha:0:10}" "$base..HEAD"
+	done
+	p=$(copy_of "$d" commit-author)
+	sha=$(commit "$p" 'Copilot <copilot@users.noreply.github.com>' 'ci: fix')
+	expect_caught "$p/$gate" "commit gate refuses an author who is not the owner" "${sha:0:10}" "$base..HEAD"
+	p=$(copy_of "$d" commit-committer)
+	git -C "$p" -c user.name=other -c user.email=other@example.invalid commit -q --allow-empty -m 'ci: fix'
+	expect_caught "$p/$gate" "commit gate refuses a committer who is not the owner" committer "$base..HEAD"
 }
 
 test_crate_licence_gate() {
@@ -378,37 +541,26 @@ test_crate_licence_gate() {
 }
 
 test_host_tool_matrix() {
-	local d list tool missed
+	local d tool n missed
+	local -a deny
 	d=$(fresh matrix check-host-tools.sh)
-	# The tool lists are read from the gate itself, so dropping a name from the
-	# deny list makes this test fail instead of silently shrinking the proof.
-	list=$(
-		while IFS= read -r line; do
-			case $line in
-			legacy_deny=\'* | strict_deny=\'* | component_deny=\'*)
-				line=${line#*=\'}
-				printf '%s\n' "${line%\'}" | tr '|' '\n'
-				;;
-			esac
-		done <"$d/Tools/ci/check-host-tools.sh"
-	)
-	{
-		printf '#!/bin/bash\n'
-		while IFS= read -r tool; do
-			[ -n "$tool" ] || continue
-			printf '%s --version\n' "${tool//\\/}"
-		done <<<"$list"
-	} >"$d/Boot/planted.sh"
+	# The names SYSTEM-DESIGN.md 2.2 and ADR-17 keep out of the build, kept here
+	# apart from the gate's own lists, so a name dropped from the gate fails
+	# this test. Commas, not blanks, keep the gate from reading the list as
+	# commands.
+	IFS=, read -r -a deny <<<'gcc,g++,cc,c++,cpp,bison,yacc,make,gmake,m4,patch,gpatch,objcopy,objdump,readelf,ranlib,nm,ld,ld.bfd,ld.gold,gold,ar,as,strip,size,strings,addr2line,c++filt,elfedit,gprof,gdb,autoconf,automake,libtool,gperf,flex,lex,perl,sed,gsed,awk,gawk,grub-mkrescue,grub2-mkimage,busybox,cmake,python,python3,apt-get'
+	for tool in "${deny[@]}"; do
+		printf '%s --version\n' "$tool"
+	done >"$d/Boot/planted.sh"
 	commit_all "$d"
 	if "$d/Tools/ci/check-host-tools.sh" >"$work/out" 2>&1; then
 		bad "host-tool gate: accepted a file that invokes every restricted tool"
 		return
 	fi
 	missed=""
-	while IFS= read -r tool; do
-		[ -n "$tool" ] || continue
-		grep -qF -- "${tool//\\/} " "$work/out" || missed+=" ${tool//\\/}"
-	done <<<"$list"
+	for n in "${!deny[@]}"; do
+		grep -qF -- "Boot/planted.sh:$((n + 1)):" "$work/out" || missed+=" ${deny[n]}"
+	done
 	if [ -n "$missed" ]; then
 		bad "host-tool gate: never named$missed"
 	else
@@ -417,9 +569,8 @@ test_host_tool_matrix() {
 }
 
 test_vendored_licence_gate() {
-	local d gate
+	local d p line fetched gate=Tools/ci/check-vendored-licenses.sh
 	d=$(fresh vlic check-vendored-licenses.sh)
-	gate=$d/Tools/ci/check-vendored-licenses.sh
 	mkdir -p "$d/Vendored/thing/src" "$d/Vendored/thing/gen"
 	cat >"$d/VENDORS" <<-'EOF'
 		[[vendor]]
@@ -435,102 +586,115 @@ test_vendored_licence_gate() {
 	printf '/* SPDX-License-Identifier: BSD-2-Clause */\nint a(void) { return 0; }\n' \
 		>"$d/Vendored/thing/src/a.c"
 	commit_all "$d"
-	if ! "$gate" --write >"$work/out" 2>&1; then
+	if ! "$d/$gate" --write >"$work/out" 2>&1; then
 		bad "vendored licence gate: could not write an expectation for a clean tree"
 		cat "$work/out" >&2
 		return
 	fi
 	commit_all "$d"
 	vlic_clean() {
-		if "$gate" >"$work/out" 2>&1; then ok "$1"; else
-			bad "$1: clean tree rejected"
+		if "$1/$gate" >"$work/out" 2>&1; then ok "$2"; else
+			bad "$2: clean tree rejected"
 			cat "$work/out" >&2
 		fi
 	}
-	vlic_clean "vendored licence gate passes a fingerprinted tree"
+	vlic_clean "$d" "vendored licence gate passes a fingerprinted tree"
 
 	# VENDORS is TOML: a quoted `fetch` is a string, which rv refuses, and a
 	# comma inside a quoted prune path is part of the path.
-	cp "$d/VENDORS" "$work/vendors"
+	p=$(copy_of "$d" vlic-fetch-string)
 	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "MIT"\nfetch    = "true"\n' \
-		>>"$d/VENDORS"
-	commit_all "$d"
-	expect_caught "$gate" "vendored licence gate refuses a quoted fetch" "fetch is true or false"
-	cp "$work/vendors" "$d/VENDORS"
-	printf '/* SPDX-License-Identifier: GPL-2.0-only */\n' >"$d/Vendored/thing/gen/x,y.c"
-	cp "$d/VENDORS" "$work/vendors"
+		>>"$p/VENDORS"
+	commit_all "$p"
+	expect_caught "$p/$gate" "vendored licence gate refuses a quoted fetch" "fetch is true or false"
+	p=$(copy_of "$d" vlic-comma)
+	printf '/* SPDX-License-Identifier: GPL-2.0-only */\n' >"$p/Vendored/thing/gen/x,y.c"
 	while IFS= read -r line; do
 		[ "$line" != 'prune    = ["gen/lexer.c"]' ] || line='prune    = ["gen/lexer.c", "gen/x,y.c"]'
 		printf '%s\n' "$line"
-	done <"$work/vendors" >"$d/VENDORS"
-	commit_all "$d"
-	vlic_clean "vendored licence gate reads a comma inside a quoted prune path"
-	rm -f "$d/Vendored/thing/gen/x,y.c"
-	cp "$work/vendors" "$d/VENDORS"
-	commit_all "$d"
+	done <"$d/VENDORS" >"$p/VENDORS"
+	commit_all "$p"
+	vlic_clean "$p" "vendored licence gate reads a comma inside a quoted prune path"
 
 	# A fetched tree is not in the checkout, but its VENDORS licence is
 	# judged all the same, as rv vendors check judges it.
-	cp "$d/VENDORS" "$work/vendors"
+	p=$(copy_of "$d" vlic-fetched)
 	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "GPL-2.0-only"\nfetch    = true\n' \
-		>>"$d/VENDORS"
-	commit_all "$d"
-	expect_caught "$gate" "vendored licence gate judges a fetched tree's licence" "fetched: VENDORS"
-	cp "$work/vendors" "$d/VENDORS"
-	commit_all "$d"
+		>>"$p/VENDORS"
+	commit_all "$p"
+	expect_caught "$p/$gate" "vendored licence gate judges a fetched tree's licence" "fetched: VENDORS"
+
+	# A fetched tree that is present in the checkout is scanned whole, since
+	# no fingerprint of it is committed: GNU-family text or an SPDX id in any
+	# of its files fails the gate (ADR-17), as llvm-project's config.guess did.
+	fetched=$(copy_of "$d" vlic-fetched-tree)
+	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "MIT"\nfetch    = true\n' \
+		>>"$fetched/VENDORS"
+	commit_all "$fetched"
+	mkdir -p "$fetched/build/vendor/fetched"
+	printf 'int x;\n' >"$fetched/build/vendor/fetched/x.c"
+	vlic_clean "$fetched" "vendored licence gate passes a clean fetched tree"
+	# An autoconf config.guess its prune list does not name.
+	p=$(copy_of "$fetched" vlic-fetched-guess)
+	printf '# under the terms of the GNU General Public License as published by\n' \
+		>"$p/build/vendor/fetched/config.guess"
+	expect_caught "$p/$gate" "vendored licence gate catches an unlisted config.guess in a fetched tree" config.guess
+	p=$(copy_of "$fetched" vlic-fetched-header)
+	printf '// SPDX-License-Identifier: MIT OR GPL-2.0-or-later\nint y;\n' >"$p/build/vendor/fetched/y.c"
+	expect_caught "$p/$gate" "vendored licence gate catches a GPL header in a fetched tree" y.c
 
 	# Copyleft inside a vendored tree is the defect GAP-65 names: no other gate
 	# looks there, so the header has to be caught by name.
+	p=$(copy_of "$d" vlic-gpl)
 	printf '/* SPDX-License-Identifier: GPL-2.0-only */\nint b(void) { return 1; }\n' \
-		>"$d/Vendored/thing/src/bad.c"
-	commit_all "$d"
-	expect_caught "$gate" "vendored licence gate catches a GPL header in a vendored tree" \
+		>"$p/Vendored/thing/src/bad.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "vendored licence gate catches a GPL header in a vendored tree" \
 		Vendored/thing/src/bad.c
 	# --write must not launder it into the expectation.
-	if "$gate" --write >"$work/out" 2>&1; then
+	if "$p/$gate" --write >"$work/out" 2>&1; then
 		bad "vendored licence gate: --write blessed a GPL header"
 	else
 		ok "vendored licence gate refuses to write an expectation holding GPL"
 	fi
-	rm -f "$d/Vendored/thing/src/bad.c"
-	commit_all "$d"
 
 	# The header is read to the end of the line and the tag in any case, as rv
 	# reads it; a narrower reader recorded these as MIT or never saw the file.
-	local hdr
+	local hdr n=0
 	for hdr in 'SPDX-License-Identifier: MIT, GPL-2.0-only' \
 		'SPDX-License-Identifier: MIT/GPL-2.0' \
 		'spdx-license-identifier: GPL-2.0-only'; do
-		printf '/* %s */\nint c(void) { return 2; }\n' "$hdr" >"$d/Vendored/thing/src/odd.c"
-		commit_all "$d"
+		n=$((n + 1))
+		p=$(copy_of "$d" "vlic-header-$n")
+		printf '/* %s */\nint c(void) { return 2; }\n' "$hdr" >"$p/Vendored/thing/src/odd.c"
+		commit_all "$p"
 		# A new file fails the fingerprint whatever it says, so the copyleft
 		# verdict is what has to show.
-		expect_caught "$gate" "vendored licence gate reads '$hdr'" "is prohibited"
-		rm -f "$d/Vendored/thing/src/odd.c"
-		commit_all "$d"
+		expect_caught "$p/$gate" "vendored licence gate reads '$hdr'" "is prohibited"
 	done
 
 	# A rewritten licence text keeps its id but changes what was agreed to.
-	printf 'Apple licence text, silently relicensed\n' >"$d/Vendored/thing/APPLE_LICENSE"
-	commit_all "$d"
-	expect_caught "$gate" "vendored licence gate catches a rewritten licence text" \
+	p=$(copy_of "$d" vlic-relicensed)
+	printf 'Apple licence text, silently relicensed\n' >"$p/Vendored/thing/APPLE_LICENSE"
+	commit_all "$p"
+	expect_caught "$p/$gate" "vendored licence gate catches a rewritten licence text" \
 		Vendored/thing/APPLE_LICENSE
-	printf 'Apple licence text\n' >"$d/Vendored/thing/APPLE_LICENSE"
-	commit_all "$d"
 
 	# A pruned path is generator output that is deliberately absent, so a copy
 	# left behind must not be reported as a new licence source.
+	p=$(copy_of "$d" vlic-pruned)
 	printf '/* SPDX-License-Identifier: BSD-2-Clause */\nint l(void) { return 0; }\n' \
-		>"$d/Vendored/thing/gen/lexer.c"
-	commit_all "$d"
-	vlic_clean "vendored licence gate ignores a pruned path"
+		>"$p/Vendored/thing/gen/lexer.c"
+	commit_all "$p"
+	vlic_clean "$p" "vendored licence gate ignores a pruned path"
 
 	# Comment markers are dropped from both ends until none is left, so an HTML
 	# header and a doubled closer read as the licence they name.
-	printf '<!-- SPDX-License-Identifier: BSD-2-Clause -->-->\n' >"$d/Vendored/thing/src/b.html"
-	printf '/* SPDX-License-Identifier: BSD-2-Clause */*/\nint e(void);\n' >"$d/Vendored/thing/src/e.c"
-	commit_all "$d"
-	if "$gate" --write >"$work/out" 2>&1; then
+	p=$(copy_of "$d" vlic-closers)
+	printf '<!-- SPDX-License-Identifier: BSD-2-Clause -->-->\n' >"$p/Vendored/thing/src/b.html"
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */*/\nint e(void);\n' >"$p/Vendored/thing/src/e.c"
+	commit_all "$p"
+	if "$p/$gate" --write >"$work/out" 2>&1; then
 		ok "vendored licence gate reads headers behind comment closers"
 	else
 		bad "vendored licence gate: refused a BSD-2-Clause header behind closers"
@@ -539,11 +703,14 @@ test_vendored_licence_gate() {
 }
 
 test_host_tool_gate
+test_host_tool_forms
+test_testspec
 test_host_tool_matrix
 test_spdx_gate
 test_format_gate
 test_crate_licence_gate
 test_vendored_licence_gate
+test_commit_gate
 
 echo "planted gate tests: $passed passed, $failed failed, $notice notice"
 [[ $failed -eq 0 ]]

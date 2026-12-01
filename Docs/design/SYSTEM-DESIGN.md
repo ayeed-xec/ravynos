@@ -152,18 +152,26 @@ Tools fall into three classes by what their output becomes.
   generators, archivers, image tools, and any script whose output is compiled. Must be
   permissively licensed. Allowed: clang, lld and the LLVM tools, Apple's ld64 and
   cctools, byacc, unifdef, ninja, our own tools; CMake (BSD-3-Clause) and CPython
-  (PSF-2.0) only to build LLVM and Swift. Not allowed: GCC, GNU binutils, GNU make,
+  (PSF-2.0) only to build LLVM and Swift. Not allowed: the GCC compiler (its runtime
+  libraries on a Linux build host are host environment, below), GNU binutils, GNU make,
   bison, flex (it runs GNU m4), GNU patch, GNU sed, GNU awk, GRUB. XNU's generator
   scripts that need sed, awk or Perl are re-implemented in Rust inside `Tools/xnuhook`
   (S05).
-- **Host environment**: the build machine's kernel, shell, coreutils and git. Allowed;
-  recorded in the build log; never vendored; never producing bytes that ship.
+- **Host environment**: the build machine's kernel, shell, coreutils and git, and on a
+  Linux build host its system libraries: glibc, which host tools link against, the
+  libgcc crt objects in them, and the libstdc++ and libgcc_s that the stage-1 LLVM
+  binaries load (ADR-40). Allowed; recorded in the build log; never vendored or fetched
+  into the tree; never producing bytes that ship.
 - **Test executors**: QEMU and firmware images that only run tests. Allowed in CI;
   never shipped.
 
 `Tools/ci/check-host-tools.sh` checks every script and build file in the tree against
-the first class. CI runs in a container built from `Tools/ci/Containerfile` that
-contains none of the disallowed tools, and asserts their absence.
+the first class. CI runs in a container built from `Tools/ci/Containerfile`, whose
+build fails if GCC, GNU make, GNU patch, gawk, bison, flex, m4, the autotools or (in
+the gate target) GNU binutils is present (ADR-35 covers binutils in the stage-0
+target). GNU sed, mawk and perl-base are essential packages of the Ubuntu base image
+and stay installed as host environment; no build step may run them, which the
+host-tool gate enforces (ADR-40).
 
 ### 2.3 How closed behavior is specified
 
@@ -433,6 +441,12 @@ and S13.
   libraries are staged there as their producers finish. A component sees only the
   sysroot paths of its declared deps (`-isysroot` plus per-dep `-I` and `-L`). Host
   headers are never on the path for Darwin targets (`-nostdinc`, `-nostdlib`).
+  Each producer stages under its own name, `sysroot/<name>/usr/include/` and
+  `sysroot/<name>/usr/lib/`, which is what makes the per-dep paths per dep; a hook's
+  `install.to` is relative to that same `sysroot/<name>/`. An exported header keeps
+  its path under the component's sources, less a leading `include/`
+  (`dispatch/**.h` stages `usr/include/dispatch/`). rv itself copies (`rv stage`, run
+  by ninja), and only when the bytes differ, so an unchanged copy rebuilds nothing.
 - Components with a build that is not a list of sources (`xnu`) name a `hook`. `rv`
   runs the hook at graph time; the hook returns a plan; `rv` turns the plan into
   ninja edges. Contract below.
@@ -597,6 +611,7 @@ Commands:
 | `rv vendors check` | pristine check of vendored trees |
 | `rv vendors import name --tag T` | replaces a tree from upstream |
 | `rv sdk …` | xcrun-like front end (S03) |
+| `rv stage from to` | internal: the copy ninja's stage edges run (sysroot above) |
 
 `--config` is `RELEASE` or `DEVELOPMENT`. Every command accepts `--root <dir>`.
 
@@ -677,12 +692,16 @@ not compile or link; it only plans. It is deterministic: same request, same byte
 BSD, ISC, Unicode-3.0, Zlib).
 
 **Location.** `Tools/rv/`, component `rv`, layer `build-toolchain`, kind `host-tool`.
-Negative and positive tests in `Tests/rv/<case>/`, each with a `test.toml`.
+Positive tests in `Tests/rv/<case>/`, negative tests in `Tests/rv/negative/`, each
+directory with a `test.toml`.
 
 **Build and test.** `cargo build --locked --release`, `cargo test --locked`,
-`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative` runs
-each case in `Tests/rv/<case>/` with `rv --root Tests/rv/<case>`; each must exit
-non-zero with its named error:
+`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative`
+(`Tests/rv/negative/test.toml`) runs `Tests/rv/negative/run.sh`, which writes each
+case's tree to a temporary directory and runs `rv` against it; each must exit
+non-zero with its named error. The cases are written at run time, not committed as
+`Tests/rv/<case>/`, because several are files the repository's own SPDX and licence
+gates refuse:
 
 - `dup-name` → `E-DUP-NAME`; `unknown-key` → `E-UNKNOWN-KEY`
 - `layer-violation` (foundation depends on frameworks) → `E-LAYER`
@@ -691,6 +710,7 @@ non-zero with its named error:
 - `host-header-leak` (`#include <linux/types.h>`) → `E-HOST-HEADER`
 - `elf-output` (Darwin target emits ELF) → `E-FORMAT`
 - `hook-nondeterministic` → `E-HOOK-DETERMINISM`
+- `empty-link` (an executable whose sources compile to no objects) → `E-SCHEMA`
 - `not-built` (`rv kernelcache` before S09) → exit 3, `E-NOT-BUILT S09`
 
 Positive tests: `same-layer-acyclic` builds; `upward-link` builds a pair joined by
@@ -705,7 +725,8 @@ while another declares an unknown target.
 2. All negative tests run in CI and fail with their named error.
 3. `rv build -t x86_64-ravynos libhello` and `-t arm64-ravynos` produce
    `libhello.dylib` of file type `MH_DYLIB` that passes the S02 Mach-O assertion.
-4. The header-edit and upward-link tests pass.
+4. The header-edit and upward-link tests pass. The upward-link half waits for Apple
+   `ld64` in WP1.4a (ADR-38).
 5. `rv vendors check` runs in CI.
 6. `rv test` runs one test of each kind (`host`, `qemu`, `script`).
 7. `rv audit license` passes over the whole tree: every GAP-30 file is deleted or
@@ -865,7 +886,9 @@ as a dependency of clang 18 (ADR-35).
 - `rv bootstrap` then `rv bootstrap --verify`.
 - `rv test toolchain`: compile and link a C, Objective-C and assembler fixture
   (`Tests/fixtures/toolchain/`) for each Darwin target; assert the Mach-O checks.
-- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile.
+- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile
+  them (W1: the kernel compile plan of S05, ROADMAP WP1.5; `parser.c` with
+  `Tools/config`, WP1.4).
 - `rv test mig`: run mig on `Tests/fixtures/mig/*.defs`, compare with golden output.
 - `rv test ld64-static`: link a static program with `ld64`; file type `MH_EXECUTE`, no
   `LC_LOAD_DYLINKER`.
@@ -1065,8 +1088,11 @@ holding `boot_args`. XNU relies only on these structures.
 
 **Design.** A freestanding UEFI application in C (ADR-15), `Boot/loader/`:
 
-1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP.
-   Test kernels are `\ravynos\testkernel`.
+1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP
+   (WP1.10). Until then the loader tries the fixed paths `\ravynos\kernel`,
+   `\ravynos\kernel.elf`, `\kernel.elf` and `\kernel` in that order
+   (`Boot/loader/main.c`); `Boot/image.sh` writes test kernels as `KERNEL.ELF` at the
+   ESP root, since `Boot/mkfat` creates no directory but `EFI/BOOT`.
 2. Parse Mach-O (`MH_EXECUTE` or `MH_FILESET`): `LC_SEGMENT_64` vmaddr at offset 24,
    vmsize 32, fileoff 40, filesize 48. Entry: from `LC_UNIXTHREAD` for the kernel
    (`rip`, word 16 of the x86 thread state; `pc` for arm64), as the x86_64 test kernel
@@ -1075,6 +1101,12 @@ holding `boot_args`. XNU relies only on these structures.
    `MH_FILESET`, walk `LC_FILESET_ENTRY` to find `com.apple.kernel` (verify the entry
    id).
 3. Copy segments to PA = VA − base (rules below); zero the vmsize−filesize tail.
+   ELF test kernels link VA = PA: each `PT_LOAD` is copied to its `p_vaddr`
+   (`p_paddr` must be 0 or equal), and `e_entry` must lie in a segment's
+   file-backed bytes. Only x86_64 images must end at or below 4 GB (below).
+   Until WP1.2 every architecture fills the shared i386 `boot_args` layout,
+   whose `kaddr` and `ksize` are 32 bits, so `main.c` refuses an image based at
+   or above 4 GB, or spanning 4 GB or more, on any architecture.
 4. Build `boot_args`, device tree, memory map (below).
 5. `GetMemoryMap`, `ExitBootServices(key)`; on `EFI_INVALID_PARAMETER` repeat both.
 6. Call `SetVirtualAddressMap` (policy below), then enter the kernel.
@@ -1082,8 +1114,8 @@ holding `boot_args`. XNU relies only on these structures.
 The device tree is XNU's flattened format (`pexpert/pexpert/device_tree.h`), not FDT.
 `Boot/loader/dt.c` builds it from a node list. `Boot/include/boot_args.h` is our copy of
 the layout; `Tests/boot/boot_args_layout.c` checks every `offsetof` and `sizeof`
-against `pexpert/pexpert/i386/boot.h` and `pexpert/pexpert/arm64/boot.h` with
-`_Static_assert`.
+against `pexpert/pexpert/i386/boot.h` with `_Static_assert`, and against
+`pexpert/pexpert/arm64/boot.h` once the arm64 layout has a copy (WP1.2).
 
 **Contracts — x86_64.**
 
@@ -1204,7 +1236,8 @@ Layer `bootloader`. Tests in `Tests/boot/`; image `Tests/images/boot-smoke/image
   `/chosen/random-seed` present; memory-map entries have the sizes above; memory map
   covers the kernel; `ksize` covers loader data; `/efi/platform` has `TSCFrequency`
   (x86_64).
-- `rv test boot-args-layout` (kind `host`) compiles `Tests/boot/boot_args_layout.c`.
+- `rv test boot-args-layout` (kind `script`, in the gate's `rv test`) compiles
+  `Tests/boot/boot_args_layout.c`.
 
 **Done when.**
 
@@ -1293,9 +1326,10 @@ Steps the plan encodes:
      (`MakeInc.def:1248-1256`) using `Tools/mig`.
    - Parsers (ADR-17): `libkern/c++/OSUnserialize.y` → `OSUnserialize.cpp` and
      `libkern/c++/OSUnserializeXML.y` → `OSUnserializeXMLSharedImplementation.h`
-     (installed to `libkern/libkern/c++/` and `iokit/System/`), with `byacc -p
-     <prefix>` and the post-steps in the `.y` header comments (`OSUnserialize.y:41-43`,
-     `OSUnserializeXML.y:38-40`). The vendored Bison outputs are never compiled.
+     (read from `libkern/libkern/c++/`; its `iokit/System/` copy is a System.framework
+     private header that step 7's `installhdrs` plan stages through `unifdef`, as
+     `MakeInc.rule:305-309` does), with `byacc -p <prefix>` and the post-steps in the
+     `.y` header comments (`OSUnserialize.y:41-43`, `OSUnserializeXML.y:38-40`). The vendored Bison outputs are never compiled.
    - `version.c` from `config/version.c.template` with `xnuVersion`; the hook does the
      `newvers.pl` substitution itself.
    - Export lists from `config/*.exports` via `generate_linker_exports.sh` and

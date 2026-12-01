@@ -150,6 +150,23 @@ int main(void)
     put32(20, 0xffffu);
     check(parse(&image) < 0, "a sizeofcmds past the end is refused");
 
+    // sizeofcmds covers only the segment; LC_MAIN after it is segment
+    // contents, which the old walk, bounded by the file size, read as a
+    // command.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(20, 72);
+    check(parse(&image) < 0, "a load command past sizeofcmds is refused");
+
+    // The second segment command shortened to 64 bytes, the LC_UNIXTHREAD
+    // after it moved up: the old parser skipped the short segment and booted
+    // an image without it.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
+          KERNEL_BASE + 0x200010);
+    memmove(buf + 32 + 72 + 64, buf + 32 + 2 * 72, LC_UNIXTHREAD_SIZE);
+    put32(32 + 72 + 4, 64);
+    put32(20, 72 + 64 + LC_UNIXTHREAD_SIZE);
+    check(parse(&image) < 0, "a segment command shorter than 72 bytes is refused");
+
     // The kernel's own contract (S04): LC_UNIXTHREAD, linked in the high half
     // at 0xffffff8000200000, loaded at PA = VA - 0xffffff8000000000.
     build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
@@ -188,6 +205,54 @@ int main(void)
     build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x2000, 0x1000,
           KERNEL_BASE + 0x201800);
     check(parse(&image) < 0, "an entry point in a segment's zero-filled tail is refused");
+
+    // fileoff + filesize past the end of the file: the copy would read past
+    // the buffer the loader holds the kernel in.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put64(32 + 40, BUF_SIZE - 0x800);
+    check(parse(&image) < 0, "a segment whose file range ends past the file is refused");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put64(32 + 40, 0xffffffffffffff00ull);
+    check(parse(&image) < 0, "a segment whose file range wraps is refused");
+
+    // An image for another CPU cannot run here.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(4, RV_MACHO_CPU_HOST ^ 0x1u);
+    check(parse(&image) < 0, "a Mach-O for another cputype is refused");
+
+    // No load commands. The command walk would refuse these too (no segment,
+    // or no room for a command), so these cases pin the result, not the line.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(16, 0);
+    check(parse(&image) < 0, "ncmds 0 is refused");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(20, 0);
+    check(parse(&image) < 0, "sizeofcmds 0 is refused");
+
+    // LC_MAIN's entryoff is relative to __TEXT, so it means nothing before
+    // __TEXT is seen. With entryoff equal to the kernel base, reading it as
+    // an absolute address would land on the segment's first byte.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    {
+        uint8_t seg[72];
+        memcpy(seg, buf + 32, 72);
+        memmove(buf + 32, buf + 32 + 72, LC_MAIN_SIZE);
+        memcpy(buf + 32 + LC_MAIN_SIZE, seg, 72);
+        put64(32 + 8, KERNEL_BASE);
+    }
+    check(parse(&image) < 0, "an LC_MAIN before __TEXT is refused");
+
+    // __PAGEZERO (VA 0, no file bytes) is skipped, not loaded at PA 0 or
+    // refused for lying below the kernel base.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put_name(32 + 8, "__PAGEZERO");
+    put64(32 + 24, 0);
+    put64(32 + 32, 0x100000000ull);
+    put64(32 + 48, 0);
+    put_name(32 + 72 + 8, "__TEXT");
+    put64(32 + 72 + 24, KERNEL_BASE);
+    check(parse(&image) == 0 && image.segment_count == 1 && image.base_paddr == 0,
+          "__PAGEZERO is skipped");
 
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;

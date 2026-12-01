@@ -36,14 +36,23 @@ content_hash() {
     printf '%s\n' "$hash"
 }
 
+# Whole directories, so a new patch or header cannot slip past the key. The
+# glob lists each directory's files in byte order, the order the key is taken
+# in; symbolic links are left out, as they are not inputs.
+inputs=()
+export LC_ALL=C
+shopt -s globstar nullglob dotglob
+for path in Tools/toolchain/buildtools/** Tools/toolchain/buildtools.sh \
+    Tools/mig/build.sh Tools/mig/_PROVENANCE Tools/mig/rvpatch.c \
+    Tools/mig/patches/** Tools/mig/scanner/** Tools/mig/include/** Tools/mig/upstream/** \
+    Tools/rv/deployment-version Boot/mkfat/mkfat.c Boot/elf2pe/elf2pe.c; do
+    if [ -f "$path" ] && [ ! -L "$path" ]; then
+        inputs+=("$path")
+    fi
+done
+
 {
-    # Whole directories, so a new patch or header cannot slip past the key.
-    find Tools/toolchain/buildtools Tools/toolchain/buildtools.sh \
-        Tools/mig/build.sh Tools/mig/_PROVENANCE Tools/mig/rvpatch.c \
-        Tools/mig/patches Tools/mig/scanner Tools/mig/include Tools/mig/upstream \
-        Tools/rv/deployment-version \
-        Boot/mkfat/mkfat.c Boot/elf2pe/elf2pe.c -type f -print0 |
-        LC_ALL=C sort -z | xargs -0 sha256sum
+    sha256sum "${inputs[@]}"
     bash "$SCRIPT_DIR/vendor-pin.sh" byacc
     bash "$SCRIPT_DIR/vendor-pin.sh" unifdef
     # The first line of `clang --version` is the same on x86_64 and arm64
@@ -56,4 +65,7 @@ content_hash() {
             printf '%s missing\n' "$tool"
         fi
     done
-} | sha256sum | cut -c1-64
+} | sha256sum | {
+    read -r key _
+    printf '%s\n' "$key"
+}

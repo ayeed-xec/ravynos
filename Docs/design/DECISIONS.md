@@ -531,3 +531,91 @@ and read the header anywhere in the file; the gate read two lines). (3) A commen
 record carries what `VENDORS` does not (what was left out, why, which licence notes
 apply). (5) Derive the record's path from the tree's path: the fetched trees live under
 `build/vendor/`, which is never committed.
+
+### ADR-38 — Upward links wait for Apple ld64 in W1
+
+**Accepted** (the project owner's decision). S01 puts the `upward-link` test in W0
+(done-when 4): a pair of dylibs joined by `deps.upward` must build and link. The stage-1 `ld64.lld` (LLD 21.1.6) accepts
+`-upward_library`, prints "not yet implemented" and drops the library, so the dependent
+fails with an undefined symbol or comes out without `LC_LOAD_UPWARD_DYLIB` (GAP-66).
+Apple `ld64` writes the load command, and it enters stage 1 in WP1.4a; the link also
+needs the producer's `.tbd` staged in the per-build sysroot before the dependent links,
+since the producer itself depends on the dependent.
+
+The upward-link half of S01 done-when 4 moves to W1, and WP1.4a is done only when
+`Tests/rv/upward-link` links on both arches with `LC_LOAD_UPWARD_DYLIB`, which needs the
+`.tbd` staging of S01 as well. Until then `rv build` refuses a Mach-O build that selects
+a component with `deps.upward`, at `E-NOT-BUILT S02` citing GAP-66, and the test asserts
+that refusal and fails as soon as an `ld64` is on `PATH`, so the refusal cannot outlive
+the linker. W0 closes on the header-edit half.
+
+Alternatives. (1) Keep W0 open until the pair links: W0 would wait on WP1.4a, a W1
+work package, for one test. (2) Build Apple `ld64` and the `.tbd` staging in W0: pulls
+WP1.4a and part of S03 forward into a wave that has no kernel to need them. (3) Let
+`ld64.lld` link the pair without the upward load command: a dylib that loads in an
+order the loader does not expect is a silent defect (SYSTEM-DESIGN 2.4).
+
+### ADR-39 — mig's scanner carries lexxer.l's licence; corrections to ADR-37
+
+**Accepted.** Two details of ADR-37 about migcom are wrong, and this record supersedes
+them. ADR-37 names `mig.sh` as migcom's one `APSL-1.0` file; `lexxer.l` carries the same
+header. And `Tools/mig/scanner/lexxer.c` was labelled `BSD-2-Clause`, but it is a port
+of `lexxer.l`: the same rules, the same keyword table, the same `PortSize` and IPC type
+mapping. A port is a derived work of the file it ports, so it takes that file's licence.
+
+`Tools/mig/scanner/lexxer.c` is `APSL-1.0`: its first line is the SPDX tag, then
+Apple's copyright line from `lexxer.l`, then ours; it keeps `lexxer.l`'s Apple licence
+header and Carnegie Mellon notice (whose terms require it in derivative works) and says
+which file it is derived from. `APSL-1.0` is on the accept list (ADR-33), so the SPDX
+gate and `rv audit license` take it unchanged. `Tools/mig/_PROVENANCE` names both
+`APSL-1.0` files of the tree and the derived scanner, and no longer calls the tree
+complete: `VENDORS` prunes `parser.c` and `lexxer.c`, the bison and flex output
+(GAP-46). migcom's licence stays `APSL-2.0 AND APSL-1.0`.
+
+The scanner is still ours to change; nothing in it is a patch to the vendored tree,
+which stays pristine (ADR-10).
+
+A third ADR-37 detail moves: the golden stubs it exempts by name are now mig's output
+for each `Tests/fixtures/mig/*.defs` file, in `Tests/fixtures/mig/golden/`, where
+`rv test mig` (S02) reads them. Each is still listed by name in
+`Tools/ci/spdx-exempt.txt`.
+
+Alternatives. (1) Keep `BSD-2-Clause` because the C is new: the keyword table and the
+rules are `lexxer.l`'s, transcribed, and a new spelling does not change whose work it is.
+(2) Write the scanner again from the grammar alone (a clean-room lexer): more work for
+the same outcome, since `APSL-1.0` is accepted.
+
+### ADR-40 — The Linux build host's system libraries are host environment
+
+**Accepted** (the project owner's decision). Section 2.2 keeps GNU code out of build
+tooling, and the stage-1 toolchain still meets three GNU-family pieces of the Linux
+machine it runs on. The host tools that the stage-1 clang compiles (byacc, unifdef,
+rvpatch, mkfat, elf2pe, mig and migcom) link against glibc (LGPL-2.1-or-later) and
+take their crt start files and libgcc from the image's `libgcc-13-dev` (GPL-3.0 with the
+GCC Runtime Library Exception). The stage-1 LLVM binaries, built against the stage-0
+image's C++ library, load libstdc++ and libgcc_s at run time (both under that same
+exception).
+
+These are the build machine's operating system, in the class section 2.2 calls the
+host environment, not part of the ravynOS codebase or of anything ravynOS ships. None of
+them is vendored, fetched into the tree or distributed, and no byte of them reaches an
+artifact, the SDK or an image: those are built for Darwin against Apple's libc
+(Libsystem) and the LLVM runtimes (compiler-rt, libc++, libc++abi, libunwind), and `rv`
+itself is a static musl binary (S01). `Tools/ci/Containerfile` installs them from the
+pinned Ubuntu snapshot like any other system package, and the GCC compiler, binutils
+outside the stage-0 target (ADR-35) and every other GNU build tool stay out of the
+image; its build fails if one is present. GNU sed, mawk and perl-base are essential
+packages of the base image and stay installed in the same class; the host-tool gate
+keeps every script from running them.
+
+The exception covers exactly these system libraries on a Linux build host. It does not
+admit GNU code into the tree, into fetched trees (those are pruned, ADR-17, ADR-37), or
+into build tooling whose output ships. It ends for a component when that component is
+built and run against permissive runtimes, for example stage-1 LLVM linked with
+libc++ and compiler-rt, or the host tools against musl.
+
+Alternatives. (1) Link the stage-1 tools statically with libc++, libc++abi, libunwind
+and compiler-rt and the host tools with musl: no GNU library at run time, but it needs
+those runtimes built first in stage 1, which is more than W0 carries; it stays the way
+out. (2) Build on a host without glibc (a musl or BSD build machine): it leaves the
+Ubuntu snapshot that pins the image, which ADR-35 relies on.

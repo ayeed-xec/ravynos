@@ -15,6 +15,13 @@
 #                 the recorded tools.sha256, then re-hash the installed tools
 #   --refetch     fetch the pinned byacc and unifdef trees again
 #   --print-bin   print the bin directory for the current key and exit
+#
+# Each build and each verify works in a new build/toolchain/buildtools-runs/
+# directory, and each fetch in a new build/vendor-runs/ one (fetch.sh). They
+# are left in place, since nothing here deletes files (AGENTS.md), and grow by
+# one directory per run; they are generated, so removing them is the user's
+# call. A finished build moves into the cache entry; an entry without a
+# complete build is refused, not replaced.
 
 set -euo pipefail
 
@@ -40,6 +47,7 @@ done
 KEY=$(bash "$HERE/key.sh")
 CACHE="$ROOT/build/toolchain/buildtools-$KEY"
 STAMP="$CACHE/.buildtools-ok"
+RUNS="$ROOT/build/toolchain/buildtools-runs"
 
 if [ "$PRINT_BIN" -eq 1 ]; then
     echo "$CACHE/bin"
@@ -73,14 +81,14 @@ if [ "$VERIFY" -eq 1 ]; then
         exit 1
     }
     fetch_sources
-    scratch="$CACHE.verify.$$"
-    trap 'rm -rf "$scratch"' EXIT
-    bash "$HERE/build.sh" "$scratch"
-    if ! diff -u "$CACHE/tools.sha256" "$scratch/tools.sha256"; then
-        echo "error: verify: the rebuilt tools differ from the recorded tools.sha256" >&2
+    mkdir -p "$RUNS"
+    run=$(mktemp -d "$RUNS/verify-$KEY.XXXXXX")
+    bash "$HERE/build.sh" "$run/install" "$run/obj"
+    if ! diff -u "$CACHE/tools.sha256" "$run/install/tools.sha256"; then
+        echo "error: verify: the rebuilt tools in $run differ from the recorded tools.sha256" >&2
         exit 1
     fi
-    echo "buildtools verify: rebuild matches the recorded hashes"
+    echo "buildtools verify: rebuild matches the recorded hashes ($run)"
     check_installed
     exit
 fi
@@ -91,10 +99,15 @@ if built; then
     exit
 fi
 
+if [ -e "$CACHE" ]; then
+    echo "error: $CACHE holds no complete build; move it aside and run again" >&2
+    exit 1
+fi
 echo "buildtools: cache key $KEY"
 fetch_sources
-rm -rf "$CACHE"
-bash "$HERE/build.sh" "$CACHE"
+mkdir -p "$RUNS"
+run=$(mktemp -d "$RUNS/$KEY.XXXXXX")
+bash "$HERE/build.sh" "$run/install" "$run/obj"
 {
     echo "buildtools $KEY"
     echo "commit: $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo none)"
@@ -102,5 +115,16 @@ bash "$HERE/build.sh" "$CACHE"
         mapfile -t pin < <(bash "$HERE/vendor-pin.sh" "$name")
         echo "$name: ${pin[1]} ${pin[2]}"
     done
-} >"$STAMP"
+} >"$run/install/.buildtools-ok"
+# mv -T renames onto a missing or empty directory and fails on a non-empty one,
+# so an entry that another run completed meanwhile is never overwritten; that
+# run's complete build is taken instead, and this one stays in $run.
+if ! mv -T "$run/install" "$CACHE" 2>"$run/mv.err"; then
+    built || {
+        cat "$run/mv.err" >&2
+        echo "error: $CACHE appeared during the build and holds no complete build" >&2
+        exit 1
+    }
+    echo "buildtools: another run installed $KEY first; this build stays in $run"
+fi
 check_installed

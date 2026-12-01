@@ -14,15 +14,16 @@
 //! `<out>/obj/<source relative to out>.o`, or `<out>/obj/src/<source relative
 //! to src>.o` for a source outside `out`, which is what `link` inputs name;
 //! `install.from` lies under `src` or `out`, and `install.to` is relative to
-//! the per-build sysroot. "Under" means the directory and then plain names:
+//! the component's part of the per-build sysroot, `sysroot/<name>/`, where
+//! its dependents look. "Under" means the directory and then plain names:
 //! no `.`, `..` or empty component, and no existing symlink on the way.
 //!
 //! Hooks are trusted build code from the tree. These checks catch a plan
 //! that names the wrong place; they are not a sandbox, and a step's argv can
 //! still write anywhere when ninja runs it.
 
-use crate::flags::{Target, SYSROOT};
-use crate::ninja::{esc, shell_words};
+use crate::flags::Target;
+use crate::ninja::{esc, shell_words, sysroot_path};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -223,8 +224,7 @@ fn set_aside(plan: &Path) -> Result<(), String> {
 }
 
 /// The ninja rules plan edges use; written once per file.
-pub const RULES: &str = "rule hook_step\n  command = $argv\n\
-                         rule install\n  command = cp $in $out\n";
+pub const RULES: &str = "rule hook_step\n  command = $argv\n";
 
 /// One plan as ninja edges. `cflags` is the manifest's `[flags.<target>]`
 /// for the component, appended after the plan's own flags.
@@ -290,9 +290,9 @@ pub fn edges(
         }
         text.push_str(&format!(
             "build {}: hook_step {}\n  argv = {}\n",
-            paths(&g.outputs),
-            paths(&g.inputs),
-            shell_words(&g.argv)
+            paths(&g.outputs)?,
+            paths(&g.inputs)?,
+            shell_words(&g.argv)?
         ));
     }
     for c in &plan.compile {
@@ -315,24 +315,24 @@ pub fn edges(
                 c.source.display()
             ))
         })?;
-        let flags = [shell_words(&c.flags), cflags.to_string()]
+        let flags = [shell_words(&c.flags)?, cflags.to_string()]
             .into_iter()
             .filter(|f| !f.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
         text.push_str(&format!(
             "build {}: {rule} {}\n  cflags = {flags}\n",
-            esc(&obj.display().to_string()),
-            esc(&c.source.display().to_string())
+            esc(&obj.display().to_string())?,
+            esc(&c.source.display().to_string())?
         ));
     }
     for l in &plan.link {
         written(&l.output, "link output")?;
         text.push_str(&format!(
             "build {}: hook_step {}\n  argv = {}\n",
-            esc(&l.output.display().to_string()),
-            paths(&l.inputs),
-            shell_words(&l.argv)
+            esc(&l.output.display().to_string())?,
+            paths(&l.inputs)?,
+            shell_words(&l.argv)?
         ));
     }
     for i in &plan.install {
@@ -353,9 +353,9 @@ pub fn edges(
             )));
         }
         text.push_str(&format!(
-            "build {}: install {}\n",
-            esc(&Path::new(SYSROOT).join(&i.to).display().to_string()),
-            esc(&i.from.display().to_string())
+            "build {}: stage {}\n",
+            esc(&installed(name, i))?,
+            esc(&i.from.display().to_string())?
         ));
     }
     Ok(text)
@@ -364,14 +364,14 @@ pub fn edges(
 /// The generator edge that re-runs the hooks when a plan input changes
 /// (S01): `rv build --ninja-only` rewrites build.ninja, only when its bytes
 /// change, so `restat` keeps ninja from rebuilding what did not move.
-pub fn regen(command: &[String], inputs: &[PathBuf], hooks: &[PathBuf]) -> String {
-    format!(
+pub fn regen(command: &[String], inputs: &[PathBuf], hooks: &[PathBuf]) -> Result<String, String> {
+    Ok(format!(
         "rule rv_regen\n  command = {}\n  generator = 1\n  restat = 1\n\
          build build.ninja: rv_regen {} | {}\n",
-        shell_words(command),
-        paths(inputs),
-        paths(hooks)
-    )
+        shell_words(command)?,
+        paths(inputs)?,
+        paths(hooks)?
+    ))
 }
 
 fn object(source: &Path, src: &Path, out: &Path) -> Option<PathBuf> {
@@ -399,11 +399,18 @@ fn inside(path: &Path, base: &Path) -> bool {
         .is_some_and(|rest| rest.split('/').all(|name| !matches!(name, "" | "." | "..")))
 }
 
-fn paths(list: &[PathBuf]) -> String {
-    list.iter()
+fn paths(list: &[PathBuf]) -> Result<String, String> {
+    Ok(list
+        .iter()
         .map(|p| esc(&p.display().to_string()))
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect::<Result<Vec<_>, _>>()?
+        .join(" "))
+}
+
+/// Where an install step lands: the component's own part of the sysroot,
+/// which is what its dependents' `-I` names (S01).
+pub fn installed(name: &str, step: &Install) -> String {
+    sysroot_path(name, &step.to.display().to_string())
 }
 
 #[cfg(test)]
@@ -437,7 +444,7 @@ mod tests {
             "build /b/x86_64-ravynos/xnu/obj/parsers/a.cpp.o: cxx /b/x86_64-ravynos/xnu/parsers/a.cpp\n  cflags = -DKERNEL -O2\n",
             "build /b/x86_64-ravynos/xnu/obj/src/osfmk/k.c.o: cc ",
             "build /b/x86_64-ravynos/xnu/kernel.RELEASE: hook_step /b/x86_64-ravynos/xnu/obj/parsers/a.cpp.o\n  argv = /t/ld64 -kernel\n",
-            "build sysroot/usr/include/sys/x.h: install /b/x86_64-ravynos/xnu/src/bsd/sys/x.h\n",
+            "build sysroot/xnu/usr/include/sys/x.h: stage /b/x86_64-ravynos/xnu/src/bsd/sys/x.h\n",
         ] {
             assert!(text.contains(line), "missing {line:?} in {text}");
         }

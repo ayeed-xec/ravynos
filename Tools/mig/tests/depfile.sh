@@ -9,12 +9,26 @@
 # the same way. It must do so without sed, which the build may not run
 # (SYSTEM-DESIGN 2.2): a `sed` that fails and records its call is first on PATH.
 #
-# usage: depfile.sh [path/to/mig]
+# usage: depfile.sh [--work <dir>] [path/to/mig]
+#
+#   --work <dir>  a new or empty directory for the test's files (default: a new
+#                 build/mig-depfile.* in the tree); it is left for inspection,
+#                 since nothing here deletes files (AGENTS.md)
+#   path/to/mig   default: the stage-1 mig
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-MIG=${1:-$ROOT/Tools/mig/bin/mig}
-DEFS=$ROOT/Tools/mig/tests/trivial.defs
+WORK=""
+if [ "${1-}" = --work ]; then
+	[ "$#" -ge 2 ] || {
+		echo "error: --work needs a directory" >&2
+		exit 2
+	}
+	WORK=$2
+	shift 2
+fi
+MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
+DEFS=$ROOT/Tests/fixtures/mig/trivial.defs
 OSFMK=$ROOT/Kernel/xnu/osfmk
 
 fail() {
@@ -22,12 +36,19 @@ fail() {
 	exit 1
 }
 
-[ -x "$MIG" ] || fail "$MIG is not built; run Tools/mig/build.sh first"
+[ -x "$MIG" ] || fail "$MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh"
 # mig runs from the work directory below, so a relative path is made absolute.
 MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 
-# Left in place for inspection; nothing here deletes files (AGENTS.md).
-WORK=$(mktemp -d)
+if [ -z "$WORK" ]; then
+	mkdir -p "$ROOT/build"
+	WORK=$(mktemp -d "$ROOT/build/mig-depfile.XXXXXX")
+elif [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+	echo "error: $WORK is not empty; give --work a new directory" >&2
+	exit 1
+fi
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
 mkdir -p "$WORK/shim" "$WORK/out" "$WORK/hdr dir" "$WORK/src"
 cat >"$WORK/shim/sed" <<'SHIM'
 #!/bin/sh

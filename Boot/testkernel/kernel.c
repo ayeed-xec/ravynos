@@ -54,6 +54,37 @@ static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t
 extern __attribute__((visibility("hidden"))) uint32_t rv_entry_cr0;
 extern __attribute__((visibility("hidden"))) uint32_t rv_entry_cr4;
 extern __attribute__((visibility("hidden"))) uint32_t rv_entry_efer;
+
+// Segment selectors and GDTR as the loader left them, saved by start-macho.S
+// before it loads its own.
+extern __attribute__((visibility("hidden"))) uint16_t rv_entry_ds;
+extern __attribute__((visibility("hidden"))) uint16_t rv_entry_es;
+extern __attribute__((visibility("hidden"))) uint16_t rv_entry_fs;
+extern __attribute__((visibility("hidden"))) uint16_t rv_entry_gs;
+extern __attribute__((visibility("hidden"))) uint16_t rv_entry_ss;
+struct __attribute__((packed)) rv_gdtr32 {
+    uint16_t limit;
+    uint32_t base;
+};
+extern __attribute__((visibility("hidden"))) struct rv_gdtr32 rv_entry_gdtr;
+
+// S04 step 5: each data selector names a flat descriptor in the loader's GDT,
+// base 0, 4 GB limit (0xfffff pages), present, writable data, 32-bit. The GDT
+// lies below 4 GB, which start-macho.S keeps mapped at 0.
+static int rv_entry_flat_data(uint16_t sel)
+{
+    uint32_t index = sel & ~7u;
+    if ((sel & 4) != 0 || index == 0 || index + 7 > rv_entry_gdtr.limit)
+        return 0;
+    uint64_t d = *(const volatile uint64_t *)((uintptr_t)rv_entry_gdtr.base + index);
+    uint64_t base = ((d >> 16) & 0xffffff) | ((d >> 56) << 24);
+    uint64_t limit = (d & 0xffff) | ((d >> 32) & 0xf0000);
+    uint32_t access = (uint32_t)(d >> 40) & 0xff;
+    uint32_t flags = (uint32_t)(d >> 52) & 0xf;
+    // 0x92: present, ring 0, writable data, either value of the accessed bit;
+    // 0xc: 4 KB granularity and 32-bit.
+    return base == 0 && limit == 0xfffff && (access & 0xfe) == 0x92 && (flags & 0xc) == 0xc;
+}
 #endif
 
 __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boot_args *ba)
@@ -155,8 +186,22 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("entry-efer-lme-set", ba);
     if (rv_entry_cr4 & (RV_CR4_PAE | RV_CR4_PCIDE))
         rv_panic("entry-cr4-pae-or-pcide-set", ba);
+    if (!rv_entry_flat_data(rv_entry_ds))
+        rv_panic("entry-ds-not-flat-data", ba);
+    if (!rv_entry_flat_data(rv_entry_es))
+        rv_panic("entry-es-not-flat-data", ba);
+    if (!rv_entry_flat_data(rv_entry_fs))
+        rv_panic("entry-fs-not-flat-data", ba);
+    if (!rv_entry_flat_data(rv_entry_gs))
+        rv_panic("entry-gs-not-flat-data", ba);
+    if (!rv_entry_flat_data(rv_entry_ss))
+        rv_panic("entry-ss-not-flat-data", ba);
     if ((uintptr_t)&kmain < RV_KERNEL_VBASE)
         rv_panic("kernel-not-high-half", ba);
+    // kaddr is the physical address of the lowest segment (S04), which for
+    // this kernel is where mkkernel placed its image.
+    if (ba->kaddr != RV_IMAGE_PA)
+        rv_panic("bootargs-kaddr-not-image-base", ba);
 #endif
     rv_print("RVTEST handoff-ok");
     probe_layer1(ba);
