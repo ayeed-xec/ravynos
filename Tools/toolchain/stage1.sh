@@ -38,10 +38,10 @@ while [ "$#" -gt 0 ]; do
         --refetch) REFETCH=--refetch ;;
         -j)
             shift
-            [ "${1:-}" ] && [ "$1" -eq "$1" ] 2>/dev/null || {
+            if ! { [ "${1:-}" ] && [ "$1" -eq "$1" ] 2>/dev/null; }; then
                 echo "usage: stage1.sh [--verify] [--refetch] [-j <jobs>]" >&2
                 exit 2
-            }
+            fi
             JOBS=("$1")
             ;;
         *) echo "usage: stage1.sh [--verify] [--refetch] [-j <jobs>]" >&2; exit 2 ;;

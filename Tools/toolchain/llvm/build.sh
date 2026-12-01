@@ -73,10 +73,10 @@ if ! command -v git >/dev/null 2>&1; then
     exit 1
 fi
 
-[ -d "$SRC/llvm" ] && [ -d "$SRC/clang" ] && [ -d "$SRC/lld" ] || {
+if [ ! -d "$SRC/llvm" ] || [ ! -d "$SRC/clang" ] || [ ! -d "$SRC/lld" ]; then
     echo "error: $SRC does not look like a fetched llvm-project tree; run Tools/toolchain/llvm/fetch.sh first" >&2
     exit 1
-}
+fi
 
 LOG="$OBJ/build.log"
 
