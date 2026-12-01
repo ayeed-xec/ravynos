@@ -66,4 +66,5 @@ for arch in x86_64 arm64; do
         ;;
     esac
 done
-echo "upward-link: checked on 2 targets: ${outcomes[*]}"
+echo "upward-link: ${outcomes[*]}"
+echo "upward-link: checked on 2 targets"

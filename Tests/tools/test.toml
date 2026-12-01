@@ -4,4 +4,4 @@
 name = "host-tools"
 kind = "script"
 run = "bash run.sh"
-expect = "0 failed"
+expect = "host tool tests: 184 passed, 0 failed"
