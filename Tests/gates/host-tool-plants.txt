@@ -17,6 +17,11 @@
 == caught Boot/forms.sh
 exec perl -e 1
 sudo -u nobody perl -e 1
+doas perl -e 1
+setsid sed -n 1p f
+watch sed -n 1p f
+parallel sed -i s/a/b/ ::: f g
+busybox sed -n 1p f
 eval "sed -n 1p f"
 $(which sed) s/a/b/ f
 xargs sed -i s/a/b/ <list
@@ -69,6 +74,11 @@ run = 'sed -n 1p f'
 subprocess.run(["sed", "-n", "1p", "f"])
 os.system("awk 1 f")
 subprocess.check_call("cd x && perl -e 1", shell=True)
+from subprocess import run; run(["sed", "-n", "1p", "f"])
+== caught Tools/popen.py 1
+p = subprocess.Popen(
+    ["/usr/bin/awk", "1", "f"],
+)
 == clean Boot/prose.sh
 echo "firmware not found (apt-get install opensbi)" >&2
 case $1 in --size) ;; esac

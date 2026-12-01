@@ -25,9 +25,10 @@ root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root" || exit 1
 
 legacy_deny='gcc|g\+\+|cc|c\+\+|cpp|bison|yacc|make|m4|patch|objcopy|objdump|readelf|ranlib|nm|ld|ar|gdb|autoconf|automake|libtool|gperf'
-# GNU binutils, make, sed, awk and patch under their GNU names, GRUB, and the
-# generators that run m4 or are GPL themselves.
-strict_deny='flex|lex|perl|sed|gsed|awk|gawk|gmake|gpatch|as|strip|size|strings|addr2line|c\+\+filt|elfedit|gprof|ld\.bfd|ld\.gold|gold|grub2?-[[:alnum:]-]+'
+# GNU binutils, make, sed, awk and patch under their GNU names, GRUB, the
+# generators that run m4 or are GPL themselves, and BusyBox (GPL-2.0), whose
+# applets stand in for sed and awk.
+strict_deny='busybox|flex|lex|perl|sed|gsed|awk|gawk|gmake|gpatch|as|strip|size|strings|addr2line|c\+\+filt|elfedit|gprof|ld\.bfd|ld\.gold|gold|grub2?-[[:alnum:]-]+'
 component_deny='cmake|python3?'
 
 # Makefile, Makefile.* and Containerfile are literal pathspecs and would only
@@ -83,7 +84,7 @@ q="[\"']"
 assign='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
 # `which sed` and `command -v sed` name the program to run it by path, so a
 # lookup counts as the program.
-wrapper='sudo|exec|eval|env|xargs|time|command|which|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
+wrapper='sudo|doas|setsid|watch|parallel|exec|eval|env|xargs|time|command|which|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
 # The words a wrapper takes before its command: options with or without a
 # value, counts, `{}` and assignments, as in `sudo -u nobody perl`,
 # `xargs -n 1 sed` or `env LC_ALL=C awk`.
@@ -141,12 +142,13 @@ while IFS= read -r f; do
     append_hits "$f" "$(command_at "${legacy_deny}|${strict_deny}|apt-get|${component_deny}")" "$run_text"
 done <<< "$specs"
 
-# joined <file>: the file's lines, with a line that ends in `Command::new(`
-# joined to the next, so a program named on the following line is judged.
+# joined <file> <call>: the file's lines, with a line that ends in <call>( or
+# <call>([ joined to the next, so a program named on the following line is
+# judged.
 joined() {
-    local line next
+    local line next open="($2)\\([[:space:]]*(\\[[[:space:]]*)?$"
     while IFS= read -r line; do
-        while [[ $line =~ Command::new\([[:space:]]*$ ]] && IFS= read -r next; do
+        while [[ $line =~ $open ]] && IFS= read -r next; do
             printf '%s\n' "$line${next#"${next%%[![:space:]]*}"}"
             line=$next
         done
@@ -161,16 +163,19 @@ rs_deny="${legacy_deny}|${strict_deny}"
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
-    append_hits "$f" "Command::new\\([[:space:]]*\"([^\"]*/)?(${rs_deny})\"" "$(joined "$f")"
+    append_hits "$f" "Command::new\\([[:space:]]*\"([^\"]*/)?(${rs_deny})\"" "$(joined "$f" 'Command::new')"
     append_hits "$f" "command[[:space:]]*=[[:space:]]*$wrapped([^\"\\\\]*([;&|]|\\\$\\()[[:space:]]*$wrapped)?$q?($path)?(${rs_deny})([[:space:]\"'\`;|&)\\\\]|\$)"
 done <<< "$rs"
 
 # Python runs a program through subprocess, os.system and their kin; a
-# string there is a command line, the first item of a list the program.
+# string there is a command line, the first item of a list the program. The
+# subprocess calls count without their module too, as `from subprocess
+# import run` leaves them.
+py_call='(subprocess\.)?(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)|os\.(system|popen|exec[a-z]*|spawn[a-z]*)'
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
-    append_hits "$f" "(subprocess\\.[a-z_]+|os\\.(system|popen|exec[a-z]*|spawn[a-z]*))\\([[:space:]]*\\[?[[:space:]]*[rbuf]?$q([^\"']*([;&|]|\\\$\\()[[:space:]]*)?$wrapped($path)?(${rs_deny})($q|[[:space:];&])"
+    append_hits "$f" "(^|[^[:alnum:]_.])($py_call)\\([[:space:]]*\\[?[[:space:]]*[rbuf]?$q([^\"']*([;&|]|\\\$\\()[[:space:]]*)?$wrapped($path)?(${rs_deny})($q|[[:space:];&])" "$(joined "$f" "$py_call")"
 done <<< "$py"
 
 if [ -n "$hits" ]; then
