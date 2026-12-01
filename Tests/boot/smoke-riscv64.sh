@@ -6,9 +6,15 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 BOOT=$ROOT/Boot
 # Each run builds into its own directory under the generated build/ tree
-# (AGENTS.md); Boot's scripts follow BOOT_BUILD_DIR.
-mkdir -p "$ROOT/build"
-BUILD=${BOOT_BUILD_DIR:-$(mktemp -d "$ROOT/build/boot-smoke-riscv64.XXXXXX")}
+# (AGENTS.md); Boot's scripts follow BOOT_BUILD_DIR. build.sh builds into a
+# fresh directory inside it each run, so smokes can share one BOOT_BUILD_DIR.
+if [[ -n "${BOOT_BUILD_DIR:-}" ]]; then
+	BUILD=$BOOT_BUILD_DIR
+	mkdir -p "$BUILD"
+else
+	mkdir -p "$ROOT/build"
+	BUILD=$(mktemp -d "$ROOT/build/boot-smoke-riscv64.XXXXXX")
+fi
 export BOOT_BUILD_DIR=$BUILD
 
 command -v qemu-system-riscv64 >/dev/null || {
@@ -20,10 +26,12 @@ command -v clang >/dev/null || {
 	exit 1
 }
 
-bash "$BOOT/build.sh"
+paths=$(bash "$BOOT/build.sh")
+printf '%s\n' "$paths"
+KDIR=$(sed -n 's/^build=//p' <<<"$paths")
 bash "$BOOT/image.sh" \
-	--loader "$BUILD/BOOTRISCV64.EFI" \
-	--test-kernel "$BUILD/testkernel-riscv64.elf" \
+	--loader "$KDIR/BOOTRISCV64.EFI" \
+	--test-kernel "$KDIR/testkernel-riscv64.elf" \
 	--boot-name BOOTRISCV64.EFI \
 	--startup '\EFI\BOOT\BOOTRISCV64.EFI' \
 	--output "$BUILD/esp-r64.img"
@@ -32,8 +40,9 @@ bash "$BOOT/run-riscv64.sh" \
 	--log "$BUILD/serial-r64.log"
 bash "$BOOT/symbolicate.sh" \
 	--log "$BUILD/serial-r64.log" \
-	--elf "$BUILD/testkernel-riscv64.elf" \
-	--out "$BUILD/symbolicated-r64.txt"
+	--elf "$KDIR/testkernel-riscv64.elf" \
+	--out "$BUILD/symbolicated-r64.txt" \
+	--expect-frames "kmain probe_layer1 probe_layer2 probe_layer3"
 
 echo "==== smoke: symbolicated panic backtrace ===="
 cat "$BUILD/symbolicated-r64.txt"

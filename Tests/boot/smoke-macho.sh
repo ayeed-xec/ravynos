@@ -6,9 +6,15 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 BOOT=$ROOT/Boot
 # Each run builds into its own directory under the generated build/ tree
-# (AGENTS.md); Boot's scripts follow BOOT_BUILD_DIR.
-mkdir -p "$ROOT/build"
-BUILD=${BOOT_BUILD_DIR:-$(mktemp -d "$ROOT/build/boot-smoke-macho.XXXXXX")}
+# (AGENTS.md); Boot's scripts follow BOOT_BUILD_DIR. build.sh builds into a
+# fresh directory inside it each run, so smokes can share one BOOT_BUILD_DIR.
+if [[ -n "${BOOT_BUILD_DIR:-}" ]]; then
+	BUILD=$BOOT_BUILD_DIR
+	mkdir -p "$BUILD"
+else
+	mkdir -p "$ROOT/build"
+	BUILD=$(mktemp -d "$ROOT/build/boot-smoke-macho.XXXXXX")
+fi
 export BOOT_BUILD_DIR=$BUILD
 
 command -v qemu-system-x86_64 >/dev/null 2>&1 || {
@@ -24,11 +30,12 @@ if [[ ! -d /usr/share/OVMF ]]; then
 	exit 1
 fi
 
-bash "$BOOT/build.sh" >/dev/null
+paths=$(bash "$BOOT/build.sh")
+KDIR=$(sed -n 's/^build=//p' <<<"$paths")
 
 bash "$BOOT/image.sh" \
-	--loader "$BUILD/BOOTX64.EFI" \
-	--test-kernel "$BUILD/testkernel-macho" \
+	--loader "$KDIR/BOOTX64.EFI" \
+	--test-kernel "$KDIR/testkernel-macho" \
 	--output "$BUILD/esp-macho.img"
 
 # With RAM above 4 GB, OVMF loads the loader at its preferred base,
