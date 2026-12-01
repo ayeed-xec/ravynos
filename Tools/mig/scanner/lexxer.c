@@ -346,12 +346,16 @@ static size_t quoted_len(size_t at, size_t avail, int open, int close)
     return 0;
 }
 
-static size_t sharp_match(size_t at, size_t avail, int *has_name)
+/* The three ^# rules of lexxer.l: a line marker, #pragma, anything else. */
+enum sharp { SHARP_LINE, SHARP_PRAGMA, SHARP_ILLEGAL };
+
+static size_t sharp_match(size_t at, size_t avail, int *has_name, enum sharp *kind)
 {
     size_t i;
     size_t start;
 
     *has_name = 0;
+    *kind = SHARP_LINE;
     i = 1;
     while (i < avail && (input[at + i] == ' ' || input[at + i] == '\t'))
         i++;
@@ -382,8 +386,11 @@ static size_t sharp_match(size_t at, size_t avail, int *has_name)
     if (i > start)
         return i;
 
-    if (avail >= 7 && strncmp(input + at, "#pragma", 7) == 0)
+    if (avail >= 7 && strncmp(input + at, "#pragma", 7) == 0) {
+        *kind = SHARP_PRAGMA;
         return 7;
+    }
+    *kind = SHARP_ILLEGAL;
     return 1;
 }
 
@@ -461,8 +468,12 @@ int yylex(void)
 
         if ((input_pos == 0 || input[input_pos - 1] == '\n') && c == '#') {
             int has_name;
-            len = sharp_match(input_pos, avail, &has_name);
-            sharp_directive(input_pos + 1, len - 1, has_name);
+            enum sharp kind;
+            len = sharp_match(input_pos, avail, &has_name, &kind);
+            if (kind == SHARP_LINE)
+                sharp_directive(input_pos + 1, len - 1, has_name);
+            else if (kind == SHARP_ILLEGAL)
+                yyerror("illegal # directive");
             input_pos += len;
             state = ST_SKIPTEOL;
             continue;

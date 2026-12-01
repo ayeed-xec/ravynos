@@ -122,6 +122,7 @@ M64_CFLAGS=(--target="$MACHO_TARGET"
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 	-DRV_KERNEL_VBASE="${TK_KERNEL_BASE}ull"
+	-DRV_IMAGE_PA="$TK_IMAGE_PA"
 )
 
 clang "${M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-macho-kernel.o"

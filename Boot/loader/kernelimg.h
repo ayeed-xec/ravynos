@@ -64,6 +64,15 @@ struct rv_kernel_image {
 int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);
 int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);
 
+// A physical address boot_args can carry in a 32-bit field, or -1.
+static inline int rv_phys32(uint64_t pa, uint32_t *out)
+{
+    if (pa > UINT32_MAX)
+        return -1;
+    *out = (uint32_t)pa;
+    return 0;
+}
+
 // The kaddr and ksize that boot_args reports for the image, or -1 when the
 // 32-bit fields cannot hold them: a base at or above 4 GB, or a span of 4 GB
 // or more (base 0 and end exactly 4 GB would otherwise give ksize 0).

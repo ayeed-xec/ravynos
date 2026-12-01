@@ -206,6 +206,54 @@ int main(void)
           KERNEL_BASE + 0x201800);
     check(parse(&image) < 0, "an entry point in a segment's zero-filled tail is refused");
 
+    // fileoff + filesize past the end of the file: the copy would read past
+    // the buffer the loader holds the kernel in.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put64(32 + 40, BUF_SIZE - 0x800);
+    check(parse(&image) < 0, "a segment whose file range ends past the file is refused");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put64(32 + 40, 0xffffffffffffff00ull);
+    check(parse(&image) < 0, "a segment whose file range wraps is refused");
+
+    // An image for another CPU cannot run here.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(4, RV_MACHO_CPU_HOST ^ 0x1u);
+    check(parse(&image) < 0, "a Mach-O for another cputype is refused");
+
+    // No load commands. The command walk would refuse these too (no segment,
+    // or no room for a command), so these cases pin the result, not the line.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(16, 0);
+    check(parse(&image) < 0, "ncmds 0 is refused");
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(20, 0);
+    check(parse(&image) < 0, "sizeofcmds 0 is refused");
+
+    // LC_MAIN's entryoff is relative to __TEXT, so it means nothing before
+    // __TEXT is seen. With entryoff equal to the kernel base, reading it as
+    // an absolute address would land on the segment's first byte.
+    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    {
+        uint8_t seg[72];
+        memcpy(seg, buf + 32, 72);
+        memmove(buf + 32, buf + 32 + 72, LC_MAIN_SIZE);
+        memcpy(buf + 32 + LC_MAIN_SIZE, seg, 72);
+        put64(32 + 8, KERNEL_BASE);
+    }
+    check(parse(&image) < 0, "an LC_MAIN before __TEXT is refused");
+
+    // __PAGEZERO (VA 0, no file bytes) is skipped, not loaded at PA 0 or
+    // refused for lying below the kernel base.
+    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put_name(32 + 8, "__PAGEZERO");
+    put64(32 + 24, 0);
+    put64(32 + 32, 0x100000000ull);
+    put64(32 + 48, 0);
+    put_name(32 + 72 + 8, "__TEXT");
+    put64(32 + 72 + 24, KERNEL_BASE);
+    check(parse(&image) == 0 && image.segment_count == 1 && image.base_paddr == 0,
+          "__PAGEZERO is skipped");
+
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

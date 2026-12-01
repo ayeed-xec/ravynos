@@ -30,6 +30,9 @@ Tools/xnuhook/Cargo.lock
 # with `read -r`.
 Tools/rv/deployment-version
 
+# The owner's commit identity, one line read by check-commit-subjects.sh.
+Tools/ci/commit-owner
+
 # mig's output for the Tests/fixtures/mig/*.defs files, compared byte for byte.
 Tests/fixtures/mig/golden/kernel.h
 Tests/fixtures/mig/golden/kernelServer.c

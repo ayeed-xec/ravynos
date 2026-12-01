@@ -122,9 +122,8 @@ pub fn pruned(src: &Path, source_root: &str, vendor: &Vendor) -> Result<Vec<Path
 mod tests {
     use super::*;
 
-    /// A directory of its own for each test and test run.
     fn scratch(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("xnuhook-unit-{}-{test}", std::process::id()));
+        let dir = crate::test_dir(test);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
