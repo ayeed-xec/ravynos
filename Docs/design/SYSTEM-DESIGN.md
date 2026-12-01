@@ -1077,8 +1077,11 @@ holding `boot_args`. XNU relies only on these structures.
 
 **Design.** A freestanding UEFI application in C (ADR-15), `Boot/loader/`:
 
-1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP.
-   Test kernels are `\ravynos\testkernel`.
+1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP
+   (WP1.10). Until then the loader tries the fixed paths `\ravynos\kernel`,
+   `\ravynos\kernel.elf`, `\kernel.elf` and `\kernel` in that order
+   (`Boot/loader/main.c`); `Boot/image.sh` writes test kernels as `KERNEL.ELF` at the
+   ESP root, since `Boot/mkfat` creates no directory but `EFI/BOOT`.
 2. Parse Mach-O (`MH_EXECUTE` or `MH_FILESET`): `LC_SEGMENT_64` vmaddr at offset 24,
    vmsize 32, fileoff 40, filesize 48. Entry: from `LC_UNIXTHREAD` for the kernel
    (`rip`, word 16 of the x86 thread state; `pc` for arm64), as the x86_64 test kernel
@@ -1100,8 +1103,8 @@ holding `boot_args`. XNU relies only on these structures.
 The device tree is XNU's flattened format (`pexpert/pexpert/device_tree.h`), not FDT.
 `Boot/loader/dt.c` builds it from a node list. `Boot/include/boot_args.h` is our copy of
 the layout; `Tests/boot/boot_args_layout.c` checks every `offsetof` and `sizeof`
-against `pexpert/pexpert/i386/boot.h` and `pexpert/pexpert/arm64/boot.h` with
-`_Static_assert`.
+against `pexpert/pexpert/i386/boot.h` with `_Static_assert`, and against
+`pexpert/pexpert/arm64/boot.h` once the arm64 layout has a copy (WP1.2).
 
 **Contracts — x86_64.**
 
@@ -1222,7 +1225,8 @@ Layer `bootloader`. Tests in `Tests/boot/`; image `Tests/images/boot-smoke/image
   `/chosen/random-seed` present; memory-map entries have the sizes above; memory map
   covers the kernel; `ksize` covers loader data; `/efi/platform` has `TSCFrequency`
   (x86_64).
-- `rv test boot-args-layout` (kind `host`) compiles `Tests/boot/boot_args_layout.c`.
+- `rv test boot-args-layout` (kind `script`, in the gate's `rv test`) compiles
+  `Tests/boot/boot_args_layout.c`.
 
 **Done when.**
 

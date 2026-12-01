@@ -714,7 +714,17 @@ host boot tests tied to `build/`, and `Boot/build.sh` and the run scripts buildi
 into `Boot/build` and truncating an existing log; all are fixed on the same branch.
 `Tests/boot/elf-parse.sh` builds the test for x86_64, aarch64 and riscv64 rules and
 prints `15 passed, 0 failed` for each.
-The smokes and host tests build into a new directory under `build/` per run. The loader sources pass the format gate (clang-format 18, `Boot/`
+The re-score of `aee9794c7e` (8/10) found parser checks no test exercised (the
+Mach-O file range, cputype, LC_MAIN before `__TEXT` and `__PAGEZERO` skip; the ELF
+32-segment cap, `phentsize`, `phnum` and `p_filesz > p_memsz`), the kernel copied
+before `boot_args` could describe it, `efiSystemTable` truncated to 32 bits, a test
+kernel that did not check `kaddr`, S04 naming a test-kernel path the loader does not
+use, and no `Tests/boot/boot_args_layout.c`; all are fixed on `wp/boot-w0-final`.
+Each new parser case fails with its check removed, except `ncmds`/`sizeofcmds` 0,
+which the command walk refuses as well. `rv test boot-args-layout` checks the x86_64
+`boot_args` against `pexpert/pexpert/i386/boot.h`; the arm64 layout is W1 (WP1.2).
+The smokes and host tests build into a new directory under `build/` per run, or under
+`BOOT_BUILD_DIR` when it is set, which can point at `.scratch/<what>/<run>` (AGENTS.md). The loader sources pass the format gate (clang-format 18, `Boot/`
 included). CI builds the loader and runs the x86_64, Mach-O (6 GB guest, loader above 4
 GB), arm64 and riscv64 smokes in the pinned gate image
 (https://github.com/ayeed-xec/ravynos/actions/runs/46278431501, job "boot smokes");
@@ -1235,8 +1245,9 @@ each is W1 work and stays open in its own entry until then.
   stubs are staged before their dependents link.
 - `Boot/loader`: the device tree, `Revision` 1, the command line,
   `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25, WP1.1); the
-  arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06, WP1.2);
-  the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
+  arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06, WP1.2),
+  with its layout added to `Tests/boot/boot_args_layout.c`; `\ravynos\kernelcache`
+  and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).
 - rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with
   `-nostdlibinc`, which drops clang's own headers that `EXTERNAL_HEADERS/stdarg.h`
