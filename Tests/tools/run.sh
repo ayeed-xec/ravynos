@@ -599,10 +599,14 @@ test_commit_subjects() {
 	local d="$WORK/commitrepo"
 	rm -rf "$d"
 	mkdir -p "$d/Tools/ci"
-	cp "$ROOT/Tools/ci/check-commit-subjects.sh" "$d/Tools/ci/"
+	cp "$ROOT/Tools/ci/check-commit-subjects.sh" "$ROOT/Tools/ci/commit-owner" "$d/Tools/ci/"
 	git -C "$d" init -q
-	git -C "$d" config user.email test@example.invalid
-	git -C "$d" config user.name test
+	# SYSTEM-DESIGN.md 2.7: the gate takes only the owner's identity.
+	local owner email
+	read -r owner <"$ROOT/Tools/ci/commit-owner"
+	email=${owner##*<}
+	git -C "$d" config user.email "${email%>}"
+	git -C "$d" config user.name "${owner% <*}"
 	printf 'a\n' >"$d/a"
 	git -C "$d" add a
 	git -C "$d" commit -qm "rv: a good subject"
@@ -624,6 +628,9 @@ test_commit_subjects() {
 	local baseline
 	baseline=$(git -C "$d" rev-parse HEAD)
 	if COMMIT_RULE_BASELINE=$baseline bash "$d/Tools/ci/check-commit-subjects.sh" HEAD >/dev/null 2>&1; then ok; else bad "commit-subjects ignores the accepted-history baseline"; fi
+
+	git -C "$d" -c user.name=other -c user.email=other@example.invalid commit -q --allow-empty -m "rv: another author"
+	expect_fail "commit-subjects rejects an author who is not the owner" bash "$d/Tools/ci/check-commit-subjects.sh" 'HEAD^..HEAD'
 }
 
 test_expect_probe() {
