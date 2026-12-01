@@ -133,7 +133,6 @@ ARG SNAPSHOT
 # for two compiler-identification links and five --help probes whose output is
 # discarded (ADR-35). The host-tool gate keeps every script from calling
 # binutils.
-<<<<<<< HEAD
 RUN set -e; apt_try=0; \
     until apt-get -o Acquire::Retries=8 update \
        && apt-get -o Acquire::Retries=8 install -y --no-install-recommends clang-18 lld-18 llvm-18 cmake \
