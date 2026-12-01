@@ -8,8 +8,15 @@
 # the test kernels are built with the stage-1 clang and lld from the cached LLVM
 # component (WP0.4). Its key is computed in the stage0 target, which holds the
 # compiler that builds the entry, so the gates get exactly the entry
-# stage1-llvm.yml saves and verifies for this tree. A push that changes an LLVM
-# input fails here until that workflow has saved the new entry.
+# stage1-llvm.yml saves and verifies for this tree.
+#
+# A push that changes an LLVM input fails here first: the entry for the new
+# key does not exist until stage1-llvm.yml has built it, hours later. When
+# that workflow succeeds, workflow_run starts this one again for the commit
+# it built, so the gates run without anyone re-running them. The `rerun` job
+# skips that second run when the push's own run already passed (an LLVM
+# input that left the key alone). GitHub reads a workflow_run trigger from
+# the default branch, so a branch gets it once this file has merged there.
 name: ci
 
 on:
@@ -17,15 +24,46 @@ on:
     branches: [main, darwin-clean, 'wp/**']
   pull_request:
     branches: [main, darwin-clean]
+  workflow_run:
+    workflows: [stage1-llvm]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
+  rerun:
+    name: run again after stage1-llvm
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.earlier.outputs.needed }}
+    steps:
+      - name: Did this commit's own run pass already?
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "pull_request")
+                   | select(.conclusion == "success")] | length')
+          if [ "$passed" -eq 0 ]; then needed=true; else needed=false; fi
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
   llvm:
     name: stage-1 LLVM component
+    needs: rerun
+    if: >-
+      !cancelled() && (github.event_name != 'workflow_run' || needs.rerun.outputs.needed == 'true')
     runs-on: ubuntu-latest
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
 
       - name: The stage-0 image
         uses: ./.github/actions/ci-image
@@ -53,16 +91,21 @@ jobs:
         if: failure() && steps.lookup.outcome == 'failure'
         run: |
           echo "error: no readable stage-1 LLVM entry for key ${{ steps.key.outputs.key }} on this branch." >&2
-          echo "       stage1-llvm.yml builds it when an LLVM input changes; run it by hand (workflow_dispatch)" >&2
-          echo "       if it did not run, then re-run this workflow once it has saved the entry." >&2
+          echo "       stage1-llvm.yml builds it when an LLVM input changes, and this workflow runs again" >&2
+          echo "       for this commit by itself once that succeeds. If stage1-llvm did not start, run it" >&2
+          echo "       by hand (workflow_dispatch) on this branch." >&2
 
   gates:
     name: gates in the pinned image
     needs: llvm
+    # The rerun job is skipped on a push, and a skipped job anywhere up the
+    # chain would skip this one without an explicit condition.
+    if: ${{ !cancelled() && needs.llvm.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
           fetch-depth: 0
 
       - name: The gate image
@@ -85,11 +128,16 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RERUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           # A pull request checks out GitHub's synthetic merge commit; the range
-          # ends at the branch head so that commit is not judged.
+          # ends at the branch head so that commit is not judged. A run started
+          # by stage1-llvm has no "before": on darwin-clean, where the owner
+          # pushes merges, the commits are those the merge brought in.
           if [ -n "$BASE" ]; then
             range="$BASE..$HEAD_SHA"
+          elif [ "$RERUN_BRANCH" = darwin-clean ]; then
+            range="HEAD^1..HEAD"
           elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
               && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range="$BEFORE..HEAD"
@@ -108,9 +156,12 @@ jobs:
   boot:
     name: boot smokes in the pinned image (QEMU TCG)
     needs: llvm
+    if: ${{ !cancelled() && needs.llvm.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
 
       - name: The gate image
         uses: ./.github/actions/ci-image
