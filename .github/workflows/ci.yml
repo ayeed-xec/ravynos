@@ -25,7 +25,7 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The stage-0 image
         uses: ./.github/actions/ci-image
@@ -42,7 +42,7 @@ jobs:
       # Looking it up here turns a missing entry into one clear failure.
       - name: The LLVM component is cached
         id: lookup
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/toolchain/${{ steps.key.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ steps.key.outputs.key }}
@@ -61,7 +61,7 @@ jobs:
     needs: llvm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -71,7 +71,7 @@ jobs:
           target: gates
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/toolchain/${{ needs.llvm.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}
@@ -110,7 +110,7 @@ jobs:
     needs: llvm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The gate image
         uses: ./.github/actions/ci-image
@@ -118,7 +118,7 @@ jobs:
           target: gates
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/toolchain/${{ needs.llvm.outputs.key }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}

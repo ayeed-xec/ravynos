@@ -45,7 +45,7 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The stage-0 image
         uses: ./.github/actions/ci-image
@@ -67,7 +67,7 @@ jobs:
     env:
       LLVM: build/toolchain/${{ needs.llvm-key.outputs.key }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The gate image
         uses: ./.github/actions/ci-image
@@ -75,7 +75,7 @@ jobs:
           target: gates
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.LLVM }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm-key.outputs.key }}
@@ -90,7 +90,7 @@ jobs:
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore the build-tools component
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/toolchain/buildtools-${{ steps.key.outputs.key }}
           key: stage1-buildtools-${{ steps.key.outputs.key }}
@@ -115,7 +115,7 @@ jobs:
     env:
       LLVM: build/toolchain/${{ needs.llvm-key.outputs.key }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The gate image
         uses: ./.github/actions/ci-image
@@ -123,7 +123,7 @@ jobs:
           target: gates
 
       - name: Restore the stage-1 LLVM component
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.LLVM }}
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm-key.outputs.key }}
@@ -137,7 +137,7 @@ jobs:
           test "$key" = "${{ needs.bootstrap.outputs.key }}"
 
       - name: Restore the build-tools component
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/toolchain/buildtools-${{ needs.bootstrap.outputs.key }}
           key: stage1-buildtools-${{ needs.bootstrap.outputs.key }}
