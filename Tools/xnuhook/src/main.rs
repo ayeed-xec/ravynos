@@ -136,6 +136,16 @@ fn run(request: &Path) -> Result<PathBuf, String> {
     let plan = plan(&req, request)?;
     std::fs::create_dir_all(&req.out)
         .map_err(|e| format!("E-HOOK-PLAN: cannot create {}: {e}", req.out.display()))?;
+    // ninja runs each edge's argv exactly as the plan gives it and no rule here
+    // creates directories, so a fresh tree needs every output's parent made
+    // now: parsers/libkern/c++ holds one of them.
+    for edge in &plan.generate {
+        for output in &edge.outputs {
+            let Some(dir) = output.parent() else { continue };
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("E-HOOK-PLAN: cannot create {}: {e}", dir.display()))?;
+        }
+    }
     let path = req.out.join("plan.json");
     let mut json = serde_json::to_string_pretty(&plan).map_err(|e| format!("E-HOOK-PLAN: {e}"))?;
     json.push('\n');

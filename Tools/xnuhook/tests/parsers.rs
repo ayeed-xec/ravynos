@@ -113,7 +113,9 @@ fn plan_regenerates_both_parsers_with_byacc() {
             .iter()
             .map(|a| a.as_str().unwrap())
             .collect();
-        // ninja creates an edge's output directories; so does this executor.
+        // ninja does not create an edge's output directories, and no rule
+        // here does either: the hook leaves them in place, and this executor
+        // creates them only because it replays edges out of order.
         for output in edge["outputs"].as_array().unwrap() {
             let parent = Path::new(output.as_str().unwrap()).parent().unwrap();
             std::fs::create_dir_all(parent).unwrap();
@@ -240,6 +242,43 @@ fn a_file_vendors_prunes_is_refused_in_src() {
         stderr.contains("E-PRUNED") && stderr.contains("OSUnserializeXML.cpp is"),
         "{stderr}"
     );
+}
+
+#[test]
+fn the_plan_needs_no_directory_made_for_it() {
+    // A fresh tree has no parsers/ at all, and ninja will not make one: every
+    // edge is run exactly as the plan gives it, so the hook must have left
+    // parsers/ and parsers/libkern/c++ in place before the first edge runs.
+    let dir = scratch("no-dirs", &vendors());
+    let req = request(&dir, &root().join("Kernel/xnu"), FIELDS);
+    let out = hook(&req);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let plan: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out_dir(&dir).join("plan.json")).unwrap()).unwrap();
+    for edge in plan["generate"].as_array().unwrap() {
+        let argv: Vec<&str> = edge["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        let output = Command::new(argv[0]).args(&argv[1..]).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{argv:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        for written in edge["outputs"].as_array().unwrap() {
+            assert!(
+                Path::new(written.as_str().unwrap()).is_file(),
+                "{written} was not written"
+            );
+        }
+    }
 }
 
 #[test]
