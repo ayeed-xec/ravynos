@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: APSL-2.0
+// Copyright (c) 2000-2005 Apple Computer, Inc. All rights reserved.
+// Copyright (c) 2026 The ravynOS Authors
 /* Minimal Mach header shim for building Apple's migcom on Linux.
  *
  * Mirrors the subset of xnu's osfmk/mach/message.h (SPDX:APSL-2.0)

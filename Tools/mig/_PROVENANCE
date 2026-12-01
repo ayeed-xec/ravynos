@@ -20,3 +20,10 @@ This is the pristine upstream copy; every Linux delta is a patch in
 Tools/mig/patches/ applied by Tools/mig/build.sh at build time
 (SYSTEM-DESIGN.md S01 and ADR-10: vendored trees stay pristine; changes live in
 patches/ and are applied by rvpatch).
+
+Tools/mig/include/mach/ is not part of the vendored tree. Its five headers
+(boolean.h, kern_return.h, message.h, ndr.h, std_types.h) restate the subset
+of xnu's osfmk/mach headers of the same names (Kernel/xnu, pinned in VENDORS
+and Kernel/_PROVENANCE) that migcom compiles against on Linux. Being excerpts
+of APSL-2.0 files, they keep that licence and the Apple copyright line of the
+header each one restates, beside The ravynOS Authors' line for the rest.

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: APSL-2.0
+// Copyright (c) 2000-2005 Apple Computer, Inc. All rights reserved.
+// Copyright (c) 2026 The ravynOS Authors
 /* Minimal Mach header shim for building Apple's migcom on Linux.
  * Mirrors xnu's osfmk/mach/ndr.h NDR_record_t (SPDX:APSL-2.0); the
  * struct layout must stay byte-for-byte identical (sizeof is baked
