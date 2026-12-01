@@ -60,21 +60,32 @@ exit 1
 SHIM
 chmod 0755 "$WORK/shim/clang"
 
-# The shim fails, so mig stops at the preprocessor; that is the call we judge.
-CLANG_LOG=$WORK/clang.log
-if (cd "$WORK" && CLANG_LOG=$CLANG_LOG PATH="$WORK/shim:$PATH" "$MIG" -arch arm64 "$DEFS" \
-	>"$WORK/out" 2>"$WORK/err"); then
-	echo "error: mig succeeded with a failing preprocessor" >&2
-	exit 1
-fi
-
-[ -s "$CLANG_LOG" ] || {
-	echo "error: mig never ran clang; cannot judge the target" >&2
-	cat "$WORK/err" >&2
-	exit 1
+# shim_args <name> [VAR=value...] -- <mig arguments...>: the clang arguments
+# mig passes with VAR=value in its environment. The shim fails, so mig stops
+# at the preprocessor; that is the call judged.
+shim_args() {
+	local name=$1
+	shift
+	local env=()
+	while [ "$1" != -- ]; do
+		env+=("$1")
+		shift
+	done
+	shift
+	if (cd "$WORK" && env "${env[@]}" CLANG_LOG="$WORK/$name.log" PATH="$WORK/shim:$PATH" \
+		"$MIG" "$@" "$DEFS" >"$WORK/$name.out" 2>"$WORK/$name.err"); then
+		echo "error: $name: mig succeeded with a failing preprocessor" >&2
+		exit 1
+	fi
+	[ -s "$WORK/$name.log" ] || {
+		echo "error: $name: mig never ran clang; cannot judge the target" >&2
+		cat "$WORK/$name.err" >&2
+		exit 1
+	}
+	cat "$WORK/$name.log"
 }
 
-args=$(cat "$CLANG_LOG")
+args=$(shim_args arm64 -- -arch arm64)
 case $args in
 *"--target=arm64-apple-macosx$DEPLOYMENT "*) ;;
 *)
@@ -95,6 +106,27 @@ case $args in
 	;;
 esac
 
+# An exported variable named like one of mig.sh's options must not act as
+# one: `target` in the environment once overrode -arch.
+args=$(shim_args inherited "target=--target=x86_64-unknown-linux-gnu" -- -arch arm64)
+case $args in
+*"--target=arm64-apple-macosx$DEPLOYMENT "*) ;;
+*)
+	echo "error: an inherited target overrode -arch arm64: $args" >&2
+	exit 1
+	;;
+esac
+
+# Given neither -arch nor -target, mig names no target: clang preprocesses
+# for the host it runs on (build.sh), never for a guessed one.
+args=$(shim_args no-arch --)
+case $args in
+*--target*)
+	echo "error: mig named a target without -arch or -target: $args" >&2
+	exit 1
+	;;
+esac
+
 {
 	cat "$DEFS"
 	printf '#error planted\n'
@@ -105,4 +137,4 @@ if (cd "$WORK" && "$MIG" -I"$ROOT/Tools/mig/include" -I"$ROOT/Kernel/xnu/osfmk" 
 	exit 1
 fi
 
-echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx$DEPLOYMENT; a preprocessor error fails mig"
+echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx$DEPLOYMENT, whatever the environment holds, and no -arch means no target; a preprocessor error fails mig"
