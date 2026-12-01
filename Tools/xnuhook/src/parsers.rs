@@ -146,7 +146,7 @@ mod tests {
     /// A tree under a directory of its own for each test and test run, holding
     /// the `grammars` given.
     fn fake_xnu(test: &str, grammars: &[Grammar]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("xnuhook-unit-{}-{test}", std::process::id()));
+        let dir = crate::test_dir(test);
         for g in grammars {
             let path = dir.join(g.path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();

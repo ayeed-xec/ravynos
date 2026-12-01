@@ -35,39 +35,27 @@ enum Cmd {
     Symbolicate,
 }
 
+/// One text for `rv help` and a usage error, so the two cannot drift.
+const USAGE: &str = "usage: rv [--root <tree>] <command>
+usage: rv build [-t <target>] [--config RELEASE|DEVELOPMENT] [--ninja-only] [<component>|<layer>|sdk...]
+usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]
+usage: rv graph [--reverse] [--forbid] [<component>...]
+usage: rv shell [-t <target>] [--print] [<component>]
+usage: rv sdk [-t <target>]
+usage: rv test [<name>...]
+usage: rv image [-t <target>] <name>
+usage: rv vendors check | import <name> --tag <tag>
+usage: rv audit [license|size] [-t <target>]
+usage: rv kernelcache | codesign | symbolicate   (not built yet: exit 3, E-NOT-BUILT)
+usage: rv stage <from> <to>   (internal: run by ninja's stage edges)";
+
 fn help() -> ! {
-    println!(
-        "rv — the ravynOS build tool\n\
-         \n\
-         usage: rv [--root <tree>] <command>\n\
-         usage: rv build [-t <target>] [--config RELEASE|DEVELOPMENT] [--ninja-only] [<component>|<layer>|sdk...]\n\
-         usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]\n\
-         usage: rv graph [--reverse] [--forbid] [<component>...]\n\
-         usage: rv shell [-t <target>] [--print] [<component>]\n\
-         usage: rv sdk [-t <target>]\n\
-         usage: rv test [<name>...]\n\
-         usage: rv image [-t <target>] <name>\n\
-         usage: rv vendors check | import <name> --tag <tag>\n\
-         usage: rv audit [license|size] [-t <target>]\n\
-         usage: rv stage <from> <to>   (internal: run by ninja's stage edges)"
-    );
+    println!("rv — the ravynOS build tool\n\n{USAGE}");
     exit(0);
 }
 
 fn usage() -> ! {
-    eprintln!(
-        "usage: rv [--root <tree>] <command>\n\
-         usage: rv build [-t <target>] [--config RELEASE|DEVELOPMENT] [--ninja-only] [<component>|<layer>|sdk...]\n\
-         usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]\n\
-         usage: rv graph [--reverse] [--forbid]\n\
-         usage: rv shell [<component>]\n\
-         usage: rv sdk [-t <target>]\n\
-         usage: rv test [<name>...]\n\
-         usage: rv image [-t <target>] <name>\n\
-         usage: rv vendors check | import <name> --tag <tag>\n\
-         usage: rv audit [license|size] [-t <target>]\n\
-         usage: rv stage <from> <to>   (internal: run by ninja's stage edges)"
-    );
+    eprintln!("{USAGE}");
     exit(2);
 }
 
@@ -273,6 +261,14 @@ fn run(
                 rejected.len()
             ));
         }
+    }
+    let refused = audit::manifest_licenses(&manifests);
+    if !refused.is_empty() {
+        let lines: Vec<String> = refused
+            .iter()
+            .map(|r| format!("error: E-LICENSE: {r}"))
+            .collect();
+        return Err(lines.join("\n"));
     }
     let deps = graph::resolve(&manifests)?;
     license::check(tree, &manifests)?;
@@ -1263,6 +1259,33 @@ mod tests {
             graph_lines(&m, &deps, false, &[String::from("mid")]),
             vec!["mid (foundation) -> base"]
         );
+    }
+
+    /// S01 lists the licence allowlist among the graph checks: `rv graph`
+    /// refuses a copyleft manifest licence as the build does.
+    #[test]
+    fn graph_refuses_a_prohibited_manifest_license() {
+        let dir = std::env::temp_dir().join(format!("rv-graph-gpl-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("apps/a")).unwrap();
+        std::fs::write(
+            dir.join("apps/a/manifest.toml"),
+            "name = \"a\"\nlayer = \"apps\"\nlicense = \"GPL-3.0\"\nstate = \"working\"\n\
+             kind = \"executable\"\nsources = []\n",
+        )
+        .unwrap();
+        let flags = Flags {
+            reverse: false,
+            forbid: false,
+            print_only: false,
+            config: String::new(),
+            ninja_only: false,
+        };
+        let err = run(Cmd::Graph, &dir, &[], "x86_64-ravynos", &[], &flags).unwrap_err();
+        assert!(
+            err.contains("E-LICENSE: a: manifest license 'GPL-3.0' is prohibited"),
+            "{err}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

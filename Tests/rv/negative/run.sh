@@ -4,12 +4,15 @@
 #
 # Negative fixtures: each one must make `rv graph` fail with the named error code,
 # so a gate that silently passes cannot look green (SYSTEM-DESIGN.md 2.7, GAP-33).
+#
+# Each run writes its cases to a new directory under the generated build/rv-tests/
+# and deletes nothing (AGENTS.md), so runs accumulate there.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 RV=${RV:-"$ROOT/Tools/rv/target/debug/rv"}
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$ROOT/build/rv-tests"
+WORK=$(mktemp -d "$ROOT/build/rv-tests/negative.XXXXXX")
 
 passed=0
 failed=0
@@ -256,6 +259,25 @@ elif grep -q -- "E-FORMAT" "$WORK/out" && [ -f "$tree/build/x86_64-ravynos/elf/l
     ok
 else
     bad "elf-output: expected E-FORMAT after the link, got: $(tail -1 "$WORK/out")"
+fi
+
+# A component that links must have something to link: one whose sources are
+# only headers would otherwise leave no artifact behind a green build.
+tree="$WORK/empty-link"
+mkdir -p "$tree/apps/empty"
+printf '%s\n' 'name = "empty"
+layer = "apps"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = ["empty.h"]' >"$tree/apps/empty/manifest.toml"
+printf '%s\n' '/* SPDX-License-Identifier: BSD-2-Clause */' >"$tree/apps/empty/empty.h"
+if "$RV" --root "$tree" build -t x86_64-ravynos >"$WORK/out" 2>&1; then
+    bad "empty-link: rv build accepted an executable with nothing to link"
+elif grep -q -- "E-SCHEMA: empty: kind 'executable' links its objects" "$WORK/out"; then
+    ok
+else
+    bad "empty-link: expected E-SCHEMA, got: $(tail -1 "$WORK/out")"
 fi
 
 # A hook must write the same plan for the same request (S01 hook contract);

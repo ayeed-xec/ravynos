@@ -4,11 +4,13 @@ use serde::Deserialize;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 /// One `test.toml` (S01, S09). A file without `kind` is a schema fixture rather
 /// than a test, so discovery keeps it but `rv test` does not run it.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Spec {
     pub name: String,
     #[serde(default)]
@@ -49,7 +51,8 @@ pub type BuildTarget<'a> = &'a dyn Fn(&str, &str) -> Result<(), String>;
 ///   after rv has found `qemu-system-<arch>`. Until S09 builds images it is a
 ///   boot script, not an image name.
 ///
-/// Each must exit 0 within `timeout` and, when `expect` is set, print it.
+/// Each must exit 0 within `timeout` and, when `expect` is set, print it as
+/// a whole line.
 pub fn run(
     tree: &Path,
     names: &[String],
@@ -177,7 +180,6 @@ fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
 /// has no limit, as S01 sets no default: rv waits for its output to close.
 fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
     use std::os::unix::process::CommandExt;
-    use std::sync::mpsc::RecvTimeoutError;
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -194,12 +196,7 @@ fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
     }
     drop(send);
     let limit = (spec.timeout > 0).then(|| Instant::now() + Duration::from_secs(spec.timeout));
-    let timed_out = |what: &str| {
-        Err(format!(
-            "error: E-TEST-TIMEOUT: {what} after {}s",
-            spec.timeout
-        ))
-    };
+    let timed_out = |what: &str| format!("error: E-TEST-TIMEOUT: {what} after {}s", spec.timeout);
     let status = loop {
         if let Some(status) = child
             .try_wait()
@@ -210,35 +207,68 @@ fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
         if limit.is_some_and(|l| Instant::now() >= l) {
             kill_group(child.id());
             let _ = child.wait();
-            return timed_out("still running");
+            // A pipe that a process outside the group holds stays open, so
+            // what the test printed is read for a moment only.
+            let (text, _) = collect(&output, Some(Instant::now() + Duration::from_secs(1)));
+            return Err(with_tail(timed_out("still running"), &text));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
+    let (text, complete) = collect(&output, limit);
+    if !complete {
+        kill_group(child.id());
+        return Err(with_tail(
+            timed_out("output still held open by a process the test started"),
+            &text,
+        ));
+    }
+    if !status.success() {
+        return Err(with_tail(
+            format!("error: E-TEST-STATUS: exited {status}"),
+            &text,
+        ));
+    }
+    if !spec.expect.is_empty() && !text.lines().any(|line| line == spec.expect) {
+        return Err(with_tail(
+            format!("error: E-TEST-EXPECT: no output line is {:?}", spec.expect),
+            &text,
+        ));
+    }
+    Ok(())
+}
+
+/// Lines of a failed test's output that rv shows with the failure.
+const TAIL_LINES: usize = 40;
+
+/// Reads both pipes' text until they close or `until` passes; false when the
+/// deadline came first.
+fn collect(output: &Receiver<String>, until: Option<Instant>) -> (String, bool) {
     let mut text = String::new();
     for _ in 0..2 {
-        let part = match limit {
-            Some(l) => output.recv_timeout(l.saturating_duration_since(Instant::now())),
+        let part = match until {
+            Some(t) => output.recv_timeout(t.saturating_duration_since(Instant::now())),
             None => output.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         match part {
             Ok(part) => text.push_str(&part),
             Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {
-                kill_group(child.id());
-                return timed_out("output still held open by a process the test started");
-            }
+            Err(RecvTimeoutError::Timeout) => return (text, false),
         }
     }
-    if !spec.expect.is_empty() && !text.contains(&spec.expect) {
-        return Err(format!(
-            "error: E-TEST-EXPECT: output lacks {:?}",
-            spec.expect
-        ));
+    (text, true)
+}
+
+fn with_tail(message: String, text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() {
+        return message;
     }
-    if !status.success() {
-        return Err(format!("error: E-TEST-STATUS: exited {status}"));
-    }
-    Ok(())
+    let tail = &lines[lines.len().saturating_sub(TAIL_LINES)..];
+    format!(
+        "{message}\n---- last {} lines of output ----\n{}",
+        tail.len(),
+        tail.join("\n")
+    )
 }
 
 fn kill_group(leader: u32) {
@@ -257,10 +287,25 @@ fn drain(mut pipe: Box<dyn Read + Send>, send: std::sync::mpsc::Sender<String>) 
     });
 }
 
+/// Every test under `dir`, by name. `rv test <name>` must pick one test, so
+/// a name may be used once.
 fn discover(dir: &Path) -> Result<Vec<Found>, String> {
     let mut found = Vec::new();
     walk(dir, &mut found)?;
-    found.sort_by(|a, b| a.spec.name.cmp(&b.spec.name));
+    found.sort_by(|a, b| {
+        a.spec
+            .name
+            .cmp(&b.spec.name)
+            .then_with(|| a.dir.cmp(&b.dir))
+    });
+    if let Some(pair) = found.windows(2).find(|p| p[0].spec.name == p[1].spec.name) {
+        return Err(format!(
+            "error: E-DUP-NAME: test '{}' is named in {} and {}",
+            pair[0].spec.name,
+            pair[0].dir.join("test.toml").display(),
+            pair[1].dir.join("test.toml").display()
+        ));
+    }
     Ok(found)
 }
 
@@ -341,13 +386,62 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// `expect` is a line of the output, not a piece of one (S01).
     #[test]
-    fn a_nonzero_exit_fails_the_test() {
+    fn expect_matches_a_whole_line() {
+        let spec = |expect: &str| -> Spec {
+            toml::from_str(&format!(
+                "name = \"demo\"\nkind = \"script\"\nrun = \"echo 'rv: 14 passed'\"\nexpect = \"{expect}\"\n"
+            ))
+            .unwrap()
+        };
+        let dir = std::env::temp_dir();
+        assert!(shell(&dir, &spec("rv: 14 passed"), None).is_ok());
+        let err = shell(&dir, &spec("4 passed"), None).unwrap_err();
+        assert!(err.contains("E-TEST-EXPECT"), "{err}");
+    }
+
+    /// A failing test shows the end of what it printed, whatever failed.
+    #[test]
+    fn a_nonzero_exit_fails_the_test_and_shows_its_output() {
+        let spec: Spec = toml::from_str(
+            "name = \"demo\"\nkind = \"script\"\nrun = \"seq 1 50; exit 4\"\nexpect = \"51\"\n",
+        )
+        .unwrap();
+        let err = shell(&std::env::temp_dir(), &spec, None).unwrap_err();
+        assert!(err.starts_with("error: E-TEST-STATUS"), "{err}");
+        assert!(err.contains("\n11\n12\n") && err.ends_with("\n50"), "{err}");
+        assert!(!err.contains("\n10\n"), "{err}");
+    }
+
+    #[test]
+    fn a_test_file_takes_only_schema_keys() {
         let dir = tree(
-            "status",
-            "name = \"demo\"\nkind = \"script\"\nrun = \"exit 4\"\n",
+            "unknown-key",
+            "name = \"demo\"\nkind = \"script\"\nrun = \"true\"\nexpected = \"ok\"\n",
         );
-        assert!(run(&dir, &[], &no_host, &no_target).is_err());
+        let err = run(&dir, &[], &no_host, &no_target).unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("expected"),
+            "{err}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_test_name_is_used_once() {
+        let dir = tree(
+            "dup-name",
+            "name = \"demo\"\nkind = \"script\"\nrun = \"true\"\n",
+        );
+        std::fs::create_dir_all(dir.join("Tests/again")).unwrap();
+        std::fs::write(
+            dir.join("Tests/again/test.toml"),
+            "name = \"demo\"\nkind = \"script\"\nrun = \"false\"\n",
+        )
+        .unwrap();
+        let err = run(&dir, &[String::from("demo")], &no_host, &no_target).unwrap_err();
+        assert!(err.contains("E-DUP-NAME: test 'demo'"), "{err}");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -365,7 +459,7 @@ mod tests {
 
     #[test]
     fn a_schema_fixture_without_kind_is_skipped() {
-        let dir = tree("fixture", "name = \"demo\"\nmatch = \"liba -> libb\"\n");
+        let dir = tree("fixture", "name = \"demo\"\n");
         assert!(run(&dir, &[], &no_host, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
