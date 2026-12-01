@@ -5,8 +5,11 @@
 # Check a restored stage-1 LLVM cache entry and print its bin directory, for
 # the gates and the boot smokes to put first on PATH (WP0.4: CI builds with
 # the cached stage 1). The gate image has no compiler or linker of its own, so
-# an entry that is missing, half-restored or tampered with must stop the run
-# here rather than surface later as a confusing build error.
+# an entry that is missing, half-restored or corrupt must stop the run
+# here rather than surface later as a confusing build error. Corruption is
+# what this proves: `.stage1-ok` and `tools.sha256` live inside the entry, so
+# an entry rewritten with a matching stamp and hash list passes here; only
+# `stage1.sh --verify` rebuilds and compares.
 #
 # usage: stage1-llvm-bin.sh <build/toolchain/<key>>
 

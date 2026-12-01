@@ -68,12 +68,10 @@ for tool in cmake ninja clang clang++ ld.lld llvm-ar llvm-ranlib; do
         exit 1
     fi
 done
-for tool in git; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "error: $tool is required for the toolchain work but was not found on PATH" >&2
-        exit 1
-    fi
-done
+if ! command -v git >/dev/null 2>&1; then
+    echo "error: git is required for the toolchain work but was not found on PATH" >&2
+    exit 1
+fi
 
 [ -d "$SRC/llvm" ] && [ -d "$SRC/clang" ] && [ -d "$SRC/lld" ] || {
     echo "error: $SRC does not look like a fetched llvm-project tree; run Tools/toolchain/llvm/fetch.sh first" >&2

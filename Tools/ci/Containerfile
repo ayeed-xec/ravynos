@@ -38,9 +38,11 @@ ENV DEBIAN_FRONTEND=noninteractive
 # (pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.24.04.2_all.deb),
 # sha256 64e7c24b0536b525fb19b145768bd5e6e12ced0df3db837c34553ea789acd143.
 # It verifies the snapshot once, and is dropped again as soon as the package
-# that owns it is installed. Refresh it in the same commit that moves SNAPSHOT,
+# that owns it is installed. It is written to /tmp rather than to
+# /usr/local/share/ca-certificates: a file under that directory is a trust root
+# the finished image would keep and `update-ca-certificates` would fold in. Refresh it in the same commit that moves SNAPSHOT,
 # from the ca-certificates_*_all.deb in that snapshot.
-COPY ca-certificates.crt /usr/local/share/ca-certificates.crt
+COPY ca-certificates.crt /tmp/ca-certificates.crt
 # The snapshot answers 503 for minutes at a time. In run 46390626161 attempt 2
 # the Packages index was refused; in the local rebuild of the same layer the
 # index fetched and then libsystemd0 and libudev1 returned 503 on every node for
@@ -52,7 +54,7 @@ RUN printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: no
         "$SNAPSHOT" >/etc/apt/sources.list.d/ubuntu.sources \
  && printf 'Package: *\nPin: origin "snapshot.ubuntu.com"\nPin-Priority: 1001\n' \
         >/etc/apt/preferences.d/snapshot \
- && printf 'Acquire::https::CaInfo "/usr/local/share/ca-certificates.crt";\n' \
+ && printf 'Acquire::https::CaInfo "/tmp/ca-certificates.crt";\n' \
         >/etc/apt/apt.conf.d/99bootstrap-ca \
  && set -e; apt_try=0; \
     until apt-get -o Acquire::Retries=8 update \
