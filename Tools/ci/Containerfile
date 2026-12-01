@@ -37,8 +37,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # roots of the snapshot's own ca-certificates package
 # (pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.24.04.2_all.deb),
 # sha256 64e7c24b0536b525fb19b145768bd5e6e12ced0df3db837c34553ea789acd143.
-# It verifies the snapshot once, and is dropped again as soon as the package
-# that owns it is installed. It is written to /tmp rather than to
+# It verifies the snapshot once and is removed as soon as the package that owns
+# it is installed, so neither image keeps it. It is written to /tmp rather than to
 # /usr/local/share/ca-certificates: a file under that directory is a trust root
 # the finished image would keep and `update-ca-certificates` would fold in. Refresh it in the same commit that moves SNAPSHOT,
 # from the ca-certificates_*_all.deb in that snapshot.
@@ -65,7 +65,7 @@ RUN printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: no
         echo "snapshot fetch failed; attempt ${apt_try} of 8, retrying in 60s"; \
         sleep 60; \
     done; \
-    rm -f /etc/apt/apt.conf.d/99bootstrap-ca /usr/local/share/ca-certificates.crt; \
+    rm -f /etc/apt/apt.conf.d/99bootstrap-ca /tmp/ca-certificates.crt; \
     rm -rf /var/lib/apt/lists/*
 
 # libc6-dev and libgcc-13-dev are the C library, crt files and libgcc that the
