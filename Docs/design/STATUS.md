@@ -73,7 +73,7 @@ each row rests on.
 | `Boot/loader` (WP0.9) | 3/10 at `5b77e75b04`; re-score pending (final W0 commit) | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 7/10 at `4abc2bd7dd`; re-score pending (`wp/mig-w0-close`) | independent reviewer agent | after 6/10 at `aba318d45b`, lane D landed the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/` and the deployment version from `Tools/rv/deployment-version` (`e32a416fb1`); the 7/10 review's findings are fixed on `wp/mig-w0-close`: `rv test mig` runs the goldens of `Tests/fixtures/mig/*.defs`, which use every scanner keyword, and requires an empty stderr; the scanner is `APSL-1.0` as a port of `lexxer.l` and `_PROVENANCE` names what is pruned (ADR-39); `build.sh` deletes nothing; open: BUG-34 |
 | `Tools/xnuhook` (parser step) | 8/10 at `4abc2bd7dd`; re-score pending (final W0 commit) | independent reviewer agent | rv runs the hook for both arches and the pruned list is read from `VENDORS` (lane E, `7a4783866b`); what the 8/10 review found is fixed on `wp/xnuhook-w0-close`: the grammars' post-steps are plan edges, the VENDORS lookup is tested against rv's cases, errors carry codes, tests write no shared path and the gates' cargo output goes under `build/`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker) |
-| CI and gates | 4/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40); the host-tool gate judges every command position and absolute path against the full 2.2 deny list, proved by planted forms and an independent name list (GAP-10); the commit gate also enforces the commit identity rule of 2.7 and says when a range is empty, and because it takes only the owner as author and committer, the owner merges locally: a GitHub web-UI merge is committed by `GitHub` and fails it; each gate and smoke runs once per push (the boot job owns the QEMU smokes); ci.yml and stage1-buildtools.yml pin their actions by commit; the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
+| CI and gates | 4/10 at `aba318d45b`; re-score pending (final W0 commit) | independent reviewer agent | every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40); the host-tool gate judges every command position and absolute path against the full 2.2 deny list, proved by planted forms and an independent name list (GAP-10); the commit gate also enforces the commit identity rule of 2.7 and says when a range is empty, and because it takes only the owner as author and committer, the owner merges locally: a GitHub web-UI merge is committed by `GitHub` and fails it; each gate and smoke runs once per push (the boot job owns the QEMU smokes); a push that changes an LLVM input fails ci until stage1-llvm saves the new entry, and ci then runs again for that commit by itself (workflow_run; not yet observed firing); the workflows and the CI image action pin their actions by commit; the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -514,29 +514,35 @@ has since changed, the entry says so and points at the evidence.
   ever scanned — and the `run` of every `Tests/**/test.toml`, which `rv test` hands to
   `sh -c`, read by `Tools/ci/testspec.sh` as TOML (literal strings included; a spec it
   cannot read stops the gate). A program counts in any command position: line start, a
-  recipe line behind `@`, `+` or `-`, a YAML `run:`, after `;`, `&`, `|`, `$(`, a
-  backtick, a subshell or group, behind a wrapper and its options (`exec`, `eval`,
-  `env`, `xargs`, `time`, `command`, `which`, `nohup`, `sudo -u nobody` and the shell
-  keywords that take a command), after find's `-exec` and inside a `sh -c` string, and
-  by basename, so `/usr/bin/sed` is `sed`; a `#!` line is judged too. The deny list has
-  the names SYSTEM-DESIGN.md 2.2 rules out, GNU binutils (`as`, `strip`, `size`,
-  `strings` and the rest), `gmake`, `gsed`, `gawk`, `gpatch` and `grub-*`, beside
-  `flex`, `lex`, `perl`, `sed` and `awk`, and `busybox`, whose applets stand in for them. In Rust, `Command::new("…")` is matched by
-  basename, also when the string is on the next line, and a ninja rule's `command =`
-  line as a command line; in Python, `subprocess` and `os.system`-style calls, with or
-  without the module name and with the list on the next line. Known limits: what a
-  variable holds is not followed, so `Command::new(<variable>)` and a Makefile's
-  `$(SED)` name no program the gate can read; and a command split by a `\` line
-  continuation is judged line by line, so a name alone before the `\` is missed. `apt-get` is allowed only in the gate image recipe and
-  the stage-1 provisioning job, a `for … in` word list is data, and `cmake` and
-  `python3` stay confined to the LLVM and Swift components. `Tests/gates/planted.sh`
-  plants every form from `Tests/gates/host-tool-plants.txt`, each into its own copy of
-  the fixture tree, and needs each planted line reported; it plants every name from a
-  list of its own, not read from the gate, so dropping `perl` or `bison` from the gate
-  fails the suite (7 and 1 failures). Against the gate at `aee9794c7e` the first planted
-  suite failed 43 cases, and the review's further forms fail 15 cases against
-  `a5f789d28d`; on this branch `bash Tests/gates/planted.sh` prints
-  `planted gate tests: 97 passed, 0 failed` (exit 0).
+  recipe line behind `@`, `+` or `-`, a YAML `run:` or `shell:`, after `;`, `&`, `|`,
+  `$(`, a backtick, `<(` or `>(`, a case pattern's `)`, a subshell, group or function
+  body, behind a wrapper and its options (`exec`, `eval`, `env`, `xargs`, `time`,
+  `command`, `which`, `coproc`, `nohup`, `setsid`, `parallel`, `sudo -u nobody`, `doas`
+  and the shell keywords that take a command), after find's `-exec` and inside a
+  `sh -c` string; by basename, so `/usr/bin/sed` is `sed`, and behind a target triple,
+  so `x86_64-linux-gnu-ld` is `ld`; a `#!` line is judged too. The deny list has the
+  names SYSTEM-DESIGN.md 2.2 rules out, GNU binutils (`as`, `strip`, `size`, `strings`
+  and the rest), `gmake`, `gsed`, `gawk`, `gpatch` and `grub-*`, beside `flex`, `lex`,
+  `perl`, `sed` and `awk`; `busybox`, whose applets stand in for them; and the other
+  names the gate and stage-0 images install for them (`mawk`, `nawk`, `perl5.38.2`,
+  `perldoc`). In Rust, `Command::new("…")` is matched by basename, also when the string
+  is on the next line, and so is the program a shell or wrapper runs through the
+  `.arg`/`.args` chained to it (`Command::new("sh").arg("-c").arg("sed …")`,
+  `Command::new("env").arg("sed")`); a ninja rule's `command =` line is a command line.
+  In Python, `subprocess` and `os.system`-style calls, with or without the module name,
+  with the list on the next line, and behind a shell or wrapper in the list. Known
+  limits: what a variable holds is not followed, so `Command::new(<variable>)` and a
+  Makefile's `$(SED)` name no program the gate can read; and a command split by a `\`
+  line continuation is judged line by line, so a name alone before the `\` is missed.
+  `apt-get` is allowed only in the gate image recipe and the stage-1 provisioning job, a
+  `for … in` word list is data, and `cmake` and `python3` stay confined to the LLVM and
+  Swift components. `Tests/gates/planted.sh` plants every form from
+  `Tests/gates/host-tool-plants.txt`, each into its own copy of the fixture tree, and
+  needs each planted line reported; it plants every name from a list of its own, not
+  read from the gate, so dropping `perl` or `bison` from the gate fails the suite.
+  Against the gates at `500b858054` the planted suite fails 21 cases; on this branch
+  `bash Tests/gates/planted.sh` prints `planted gate tests: 108 passed, 0 failed`
+  (exit 0).
   Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
   `Tools/build.sh` and every Makefile; its deny list lacks `flex`, `grub`, `sed`, `awk`,
