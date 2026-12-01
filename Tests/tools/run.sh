@@ -939,5 +939,6 @@ test_probe_runner
 
 if bash "$ROOT/Tests/gates/planted.sh"; then ok "planted gate tests"; else bad "planted gate tests"; fi
 
-echo "host tool tests: $passed passed, $failed failed (scratch: $WORK)"
+echo "host tool scratch directory: $WORK"
+echo "host tool tests: $passed passed, $failed failed"
 [[ $failed -eq 0 ]]
