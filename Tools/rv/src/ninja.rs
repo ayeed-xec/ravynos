@@ -123,6 +123,16 @@ pub fn emit(
             headers.push(to);
         }
         let objs = compile_edges(manifests, m, &src_dir, &files, &staged, target, &mut edges)?;
+        // A hook plans its own compiles and links; anything else that links
+        // with nothing to link would leave its output unwritten and the build
+        // green.
+        let linking = m.kind == "static-lib" || crate::macho::filetype(&m.kind).is_some();
+        if objs.is_empty() && linking && m.hook.is_empty() {
+            return Err(format!(
+                "error: E-SCHEMA: {name}: kind '{}' links its objects, and its sources compile to none",
+                m.kind
+            ));
+        }
         let artifact = if objs.is_empty() {
             None
         } else {
@@ -228,10 +238,18 @@ fn compile_edges(
     let comp = &m.name;
     let mut srcs: Vec<&String> = Vec::new();
     for pattern in &m.sources {
+        let mut matched = false;
         for file in files.iter().filter(|f| glob(pattern, f)) {
+            matched = true;
             if !srcs.contains(&file) {
                 srcs.push(file);
             }
+        }
+        if !matched && !pattern.contains(['*', '?']) {
+            return Err(format!(
+                "error: E-SCHEMA: {comp}: source '{pattern}' names no file under {}",
+                src_dir.display()
+            ));
         }
     }
     let gen = format!("{comp}/gen");
@@ -240,7 +258,14 @@ fn compile_edges(
     let mut generators: Vec<(&'static str, Vec<String>, String, String)> = Vec::new();
     for src in srcs {
         let Some(lang) = language(src) else {
-            continue;
+            // Headers are listed for the include scan and compile through
+            // their includers.
+            if crate::scan::is_header(src) {
+                continue;
+            }
+            return Err(format!(
+                "error: E-SCHEMA: {comp}: source {src} has an extension no rule builds"
+            ));
         };
         let input = from_build(&src_dir.join(src));
         let stem = Path::new(src)
@@ -1310,6 +1335,39 @@ mod tests {
             assert!(err.contains(stage), "{err}");
             fs::remove_dir_all(&dir).ok();
         }
+    }
+
+    /// A component whose link would have nothing to link fails the build
+    /// instead of leaving no artifact behind a green build.
+    #[test]
+    fn a_link_with_nothing_to_link_is_refused() {
+        let dir = std::env::temp_dir().join(format!("rv-ninja-empty-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        for file in ["src/api.h", "src/notes.txt"] {
+            fs::write(dir.join(file), "\n").unwrap();
+        }
+        for (kind, sources, refusal) in [
+            ("executable", "src/*.h", "sources compile to none"),
+            ("static-lib", "src/*.h", "sources compile to none"),
+            (
+                "dylib",
+                "src/*",
+                "src/notes.txt has an extension no rule builds",
+            ),
+            ("dylib", "src/main.c", "source 'src/main.c' names no file"),
+        ] {
+            let mut m = manifest(DYLIB);
+            m.dir = dir.clone();
+            m.kind = String::from(kind);
+            m.sources = vec![String::from(sources)];
+            let manifests = BTreeMap::from([(m.name.clone(), m)]);
+            let err = emit_err(&manifests, &["libhello"], &[]);
+            assert!(
+                err.contains("E-SCHEMA") && err.contains(refusal),
+                "{kind} {sources}: {err}"
+            );
+        }
+        fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
