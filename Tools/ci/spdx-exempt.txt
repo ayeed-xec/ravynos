@@ -40,8 +40,3 @@ Tests/fixtures/mig/golden/keywordsUser.c
 Tests/fixtures/mig/golden/trivial.h
 Tests/fixtures/mig/golden/trivialServer.c
 Tests/fixtures/mig/golden/trivialUser.c
-
-# An LLVM cache key input: a header moves the key and rebuilds stage 1. It
-# gets one with the next change to an LLVM input; Tests/tools/run.sh fails
-# once the LLVM inputs change while this line is here.
-Tools/toolchain/llvm/_PROVENANCE

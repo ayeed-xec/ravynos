@@ -479,6 +479,27 @@ test_vendored_licence_gate() {
 	cp "$work/vendors" "$d/VENDORS"
 	commit_all "$d"
 
+	# A fetched tree that is present in the checkout is scanned whole, since
+	# no fingerprint of it is committed: GNU-family text or an SPDX id in any
+	# of its files fails the gate (ADR-17), as llvm-project's config.guess did.
+	cp "$d/VENDORS" "$work/vendors"
+	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "MIT"\nfetch    = true\n' \
+		>>"$d/VENDORS"
+	commit_all "$d"
+	mkdir -p "$d/build/vendor/fetched"
+	printf 'int x;\n' >"$d/build/vendor/fetched/x.c"
+	vlic_clean "vendored licence gate passes a clean fetched tree"
+	# An autoconf config.guess its prune list does not name.
+	printf '# under the terms of the GNU General Public License as published by\n' \
+		>"$d/build/vendor/fetched/config.guess"
+	expect_caught "$gate" "vendored licence gate catches an unlisted config.guess in a fetched tree" config.guess
+	mv "$d/build/vendor/fetched/config.guess" "$work/config.guess"
+	printf '// SPDX-License-Identifier: MIT OR GPL-2.0-or-later\nint y;\n' >"$d/build/vendor/fetched/y.c"
+	expect_caught "$gate" "vendored licence gate catches a GPL header in a fetched tree" y.c
+	mv "$d/build/vendor/fetched" "$work/fetched.aside"
+	cp "$work/vendors" "$d/VENDORS"
+	commit_all "$d"
+
 	# Copyleft inside a vendored tree is the defect GAP-65 names: no other gate
 	# looks there, so the header has to be caught by name.
 	printf '/* SPDX-License-Identifier: GPL-2.0-only */\nint b(void) { return 1; }\n' \

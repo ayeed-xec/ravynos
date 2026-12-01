@@ -17,6 +17,10 @@
 #
 # The `fetch = true` trees are not in the repository, so they cannot be
 # fingerprinted without the network; `rv vendors check` pins their commits.
+# Where one has been fetched into the checkout (the gates fetch byacc and
+# unifdef; llvm/fetch.sh runs the same scan on llvm-project), every file in
+# it is scanned instead and any GNU-family or other prohibited licence text or
+# SPDX id fails the gate (licence_scan_tree, ADR-17).
 # `--write` regenerates the expectation from the working tree and refuses to
 # record an id outside the list, so a planted GPL header cannot be blessed.
 #
@@ -109,6 +113,7 @@ fi
 declare -A seen_cand seen_path disc_path disc_id
 disc_lines=()
 trees_seen=0
+fetched_seen=0
 files_seen=0
 
 add_cand() {
@@ -158,7 +163,13 @@ for i in "${!tree_names[@]}"; do
 		continue
 	fi
 	if [ "$fetch" = true ]; then
-		notice "skipping $name: fetch tree, not in this checkout"
+		if [ ! -e "$path" ]; then
+			notice "skipping $name: fetch tree, not fetched in this checkout"
+			continue
+		fi
+		canon_dir "$path" "fetched tree $name" >/dev/null
+		licence_scan_tree "$path" || status=1
+		fetched_seen=$((fetched_seen + 1))
 		continue
 	fi
 	[ -d "$path" ] || die "vendored tree $name is missing: $path"
@@ -354,4 +365,4 @@ if [ "$status" -ne 0 ]; then
 	echo "vendored licence gate: FAILED" >&2
 	exit 1
 fi
-echo "vendored licence gate OK: $trees_seen trees, $files_seen files, all under an ADR-24 licence"
+echo "vendored licence gate OK: $trees_seen trees, $files_seen files, all under an ADR-24 licence; $fetched_seen fetched trees scanned whole, none with prohibited licence text"
