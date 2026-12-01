@@ -72,16 +72,15 @@ append_hits() {
 }
 
 q="[\"']"
-word='[^[:space:]]+'
 assign='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
 wrapper='sudo|exec|env|xargs|time|command|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
 # The words a wrapper takes before its command: options, counts, `{}` and
 # assignments, as in `xargs -n 1 sed` or `env LC_ALL=C awk`.
-wrapper_arg="(-$word|[0-9][^[:space:]]*|\\{\\}|$assign)"
+wrapper_arg="(-[^[:space:]]+|[0-9][^[:space:]]*|\\{\\}|$assign)"
 sh_c="([^[:space:]]*/)?(ba|da|k|z)?sh[[:space:]]+(-[[:alnum:]]+[[:space:]]+)*-[[:alpha:]]*c[[:space:]]+"
 # A subshell or group opens a command only where a command could start, so a
 # parenthesis inside a message is not one.
-wrapped="(([^[:space:]]*/)?($wrapper)[[:space:]]+($wrapper_arg[[:space:]]+)*|$assign[[:space:]]+|$sh_c|[({][[:space:]]*)*"
+wrapped="(([^[:space:]]*/)?($wrapper)[[:space:]]+(${wrapper_arg}[[:space:]]+)*|${assign}[[:space:]]+|$sh_c|[({][[:space:]]*)*"
 # find runs what follows -exec, wherever on the line it stands.
 lead="(^|[;&|\`]|\\\$\\(|run:|[[:space:]]-(exec|execdir|ok|okdir)[[:space:]])[[:space:]]*$wrapped"
 path="[^[:space:]\"'\`;|&()]*/"
@@ -126,7 +125,7 @@ while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
     append_hits "$f" "Command::new\\([[:space:]]*\"([^\"]*/)?(${rs_deny})\""
-    append_hits "$f" "command[[:space:]]*=[[:space:]]*$wrapped([^\"\\\\]*([;&|]|\\\$\\()[[:space:]]*$wrapped)?$q?([^[:space:]\"'\`;|&()]*/)?(${rs_deny})([[:space:]\"'\`;|&)\\\\]|\$)"
+    append_hits "$f" "command[[:space:]]*=[[:space:]]*$wrapped([^\"\\\\]*([;&|]|\\\$\\()[[:space:]]*$wrapped)?$q?($path)?(${rs_deny})([[:space:]\"'\`;|&)\\\\]|\$)"
 done <<< "$rs"
 
 if [ -n "$hits" ]; then
