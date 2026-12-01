@@ -2,9 +2,9 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # S01: every negative case must stop rv with its named error. run.sh builds
-# each case's tree in a new directory under build/rv-tests/ and checks the
-# code it prints.
+# each case's tree in a new directory under rv-tests/ in RV_BUILD_DIR
+# (default: build/) and checks the code it prints.
 name   = "rv-negative"
 kind   = "script"
 run    = "bash run.sh"
-expect = "rv negative tests: 15 passed, 0 failed"
+expect = "rv negative tests: 18 passed, 0 failed"

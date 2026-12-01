@@ -5,14 +5,16 @@
 # Negative fixtures: each one must make `rv graph` fail with the named error code,
 # so a gate that silently passes cannot look green (SYSTEM-DESIGN.md 2.7, GAP-33).
 #
-# Each run writes its cases to a new directory under the generated build/rv-tests/
-# and deletes nothing (AGENTS.md), so runs accumulate there.
+# Each run writes its cases to a new directory under rv-tests/ in RV_BUILD_DIR
+# (default: the generated build/) and deletes nothing (AGENTS.md), so runs
+# accumulate there.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 RV=${RV:-"$ROOT/Tools/rv/target/debug/rv"}
-mkdir -p "$ROOT/build/rv-tests"
-WORK=$(mktemp -d "$ROOT/build/rv-tests/negative.XXXXXX")
+tests="${RV_BUILD_DIR:-$ROOT/build}/rv-tests"
+mkdir -p "$tests"
+WORK=$(mktemp -d "$tests/negative.XXXXXX")
 
 passed=0
 failed=0
@@ -131,6 +133,31 @@ license = "BSD-2-Clause"
 state = "working"
 sources = ["src/**.c"]
 deps.internal = ["a"]'
+
+# deps.upward links to a component that depends on this one (S01): never to
+# itself, and never to one that does not reach it through deps.internal.
+case_expect_failure upward-self E-DEP-UPWARD foundation/lo 'name = "lo"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["lo.c"]
+deps.upward = ["lo"]'
+
+mkdir -p "$WORK/upward-unrelated/foundation/other"
+printf '%s\n' 'name = "other"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["other.c"]' >"$WORK/upward-unrelated/foundation/other/manifest.toml"
+case_expect_failure upward-unrelated E-DEP-UPWARD foundation/lo 'name = "lo"
+layer = "foundation"
+kind = "dylib"
+license = "BSD-2-Clause"
+state = "working"
+sources = ["lo.c"]
+deps.upward = ["other"]'
 
 # A command whose tool is not built yet must exit 3 with E-NOT-BUILT <Sxx>, which
 # callers can tell from an ordinary failure (S01 done-when 1).
@@ -278,6 +305,27 @@ elif grep -q -- "E-SCHEMA: empty: kind 'executable' links its objects" "$WORK/ou
     ok
 else
     bad "empty-link: expected E-SCHEMA, got: $(tail -1 "$WORK/out")"
+fi
+
+# Until crt1 and libSystem exist (GAP-07) a Darwin executable enters at
+# __start; one that defines only main must fail with rv's own code rather
+# than a bare linker error.
+tree="$WORK/no-entry"
+mkdir -p "$tree/apps/main-only"
+printf '%s\n' 'name = "main-only"
+layer = "apps"
+kind = "executable"
+license = "BSD-2-Clause"
+state = "experimental"
+sources = ["main.c"]' >"$tree/apps/main-only/manifest.toml"
+printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
+int main(void) { return 0; }' >"$tree/apps/main-only/main.c"
+if "$RV" --root "$tree" build -t x86_64-ravynos >"$WORK/out" 2>&1; then
+    bad "no-entry: rv build linked an executable without __start"
+elif grep -q -- "E-ENTRY" "$WORK/out"; then
+    ok
+else
+    bad "no-entry: expected E-ENTRY, got: $(tail -1 "$WORK/out")"
 fi
 
 # A hook must write the same plan for the same request (S01 hook contract);

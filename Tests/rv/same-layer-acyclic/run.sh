@@ -9,14 +9,16 @@
 #
 # rv test sets RV to the rv that runs this script.
 #
-# Each run copies its tree to a new directory under the generated
-# build/rv-tests/ and deletes nothing (AGENTS.md), so runs accumulate there.
+# Each run copies its tree to a new directory under rv-tests/ in RV_BUILD_DIR
+# (default: the generated build/) and deletes nothing (AGENTS.md), so runs
+# accumulate there.
 
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
-mkdir -p "$root/build/rv-tests"
-tree=$(mktemp -d "$root/build/rv-tests/same-layer-acyclic.XXXXXX")
+tests="${RV_BUILD_DIR:-$root/build}/rv-tests"
+mkdir -p "$tests"
+tree=$(mktemp -d "$tests/same-layer-acyclic.XXXXXX")
 cp -R "$root/Tests/rv/same-layer-acyclic/." "$tree"
 
 count=0

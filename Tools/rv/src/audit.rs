@@ -227,8 +227,14 @@ mod tests {
     /// and the audit are held to the same files and the same reading.
     #[test]
     fn every_tracked_file_we_own_is_judged() {
-        let root = std::env::temp_dir().join(format!("rv-audit-own-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        // A new directory each run: git init in a leftover one would see its
+        // old files, and nothing here deletes one (AGENTS.md).
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("rv-audit-own-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(root.join("V")).unwrap();
         std::fs::create_dir_all(root.join("Tools/ci")).unwrap();
         let write = |rel: &str, text: &str| std::fs::write(root.join(rel), text).unwrap();
@@ -318,7 +324,6 @@ mod tests {
             write(rel, licensed);
         }
         license(&root, &BTreeMap::new()).expect("every owned file is licensed");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

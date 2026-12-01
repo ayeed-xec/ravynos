@@ -86,9 +86,9 @@ fn steps(plan: &Plan, component: Component) -> Vec<(&'static str, Vec<String>)> 
                 flags.push(j.clone());
             }
             let mut steps = Vec::new();
-            // stage1.sh --verify rebuilds from build/vendor/llvm-project but
-            // does not fetch it, so a verify on a fresh checkout with a
-            // restored cache needs the source first.
+            // stage1.sh --verify runs fetch.sh itself, but never with
+            // --refetch; rv fetches first so that `rv bootstrap --verify
+            // --refetch` fetches the source again before the rebuild.
             if plan.verify {
                 let fetch_flags = if plan.refetch {
                     vec!["--refetch".to_string()]
