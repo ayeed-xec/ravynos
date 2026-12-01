@@ -9,8 +9,8 @@
  * MACH_MSG_TYPE_PORT_NAME whose number is mapped to another data type's goes
  * unseen. Left out: the KernelUser and KernelServer personalities
  * (kernel.defs), which refuse Overwrite and UseSpecialReplyPort;
- * PointerToIfNot, on which migcom crashes (BUG-34); and `~`, `<` and `>`,
- * which no grammar rule uses.
+ * PointerToIfNot, on which migcom crashes (BUG-34); and `~`, `<`, `>` and
+ * `+`, which no grammar rule uses.
  */
 subsystem mig_keywords 4200;
 
