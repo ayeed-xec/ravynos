@@ -743,16 +743,14 @@ overlap check in `elf.c`, a Mach-O command walk bounded by the file instead of
 and an unclosed kernel file, ELF images above 4 GB truncated into `kaddr`, selectors the
 test kernel reloaded before checking them, and test scripts that deleted their work
 directory or built into `Boot/build`; all are fixed (lane Boot, `wp/boot-w0-close`).
-`Tests/boot/elf-parse.sh` (new, in the gate job) prints `elf parse tests: 6 passed, 0
-failed` and `Tests/boot/macho-parse.sh` `16 passed, 0 failed`; with `handoff.S`
-skipping the selector loads, `smoke-macho.sh` fails with `entry-ds-not-flat-data`.
+`Tests/boot/elf-parse.sh` is new and in the gate job (its counts today are below); with
+`handoff.S` skipping the selector loads, `smoke-macho.sh` fails with `entry-ds-not-flat-data`.
 The review of `83196abc64` found the ELF entry compared as a virtual address with the
 physical range and allowed in a gap or a zero-filled tail, the 4 GB limit applied to
 arm64 and riscv64 ELF images, `ksize` 0 for an image spanning exactly 4 GB from 0, the
 host boot tests tied to `build/`, and `Boot/build.sh` and the run scripts building
 into `Boot/build` and truncating an existing log; all are fixed on the same branch.
-`Tests/boot/elf-parse.sh` builds the test for x86_64, aarch64 and riscv64 rules and
-prints `15 passed, 0 failed` for each.
+`Tests/boot/elf-parse.sh` builds the test for x86_64, aarch64 and riscv64 rules.
 The re-score of `aee9794c7e` (8/10) found parser checks no test exercised (the
 Mach-O file range, cputype, LC_MAIN before `__TEXT` and `__PAGEZERO` skip; the ELF
 32-segment cap, `phentsize`, `phnum` and `p_filesz > p_memsz`), the kernel copied
@@ -762,6 +760,18 @@ use, and no `Tests/boot/boot_args_layout.c`; all are fixed on `wp/boot-w0-final`
 Each new parser case fails with its check removed, except `ncmds`/`sizeofcmds` 0,
 which the command walk refuses as well. `rv test boot-args-layout` checks the x86_64
 `boot_args` against `pexpert/pexpert/i386/boot.h`; the arm64 layout is W1 (WP1.2).
+The re-score of `500b858054` (8/10) found S04 describing an rv build and image flow
+and a `dt.c` that do not exist yet, LC_MAIN accepted on x86_64 and an unreadable
+LC_UNIXTHREAD skipped in favour of a later entry command, no `ET_EXEC` check, stale
+test counts, `build.sh` relinking over an earlier run's outputs, the smokes creating
+`build/` when `BOOT_BUILD_DIR` is set, and the arm64 and riscv64 backtraces naming the
+function after each caller; all are fixed on `wp/boot-w0-r2`. S04 now states that
+`Boot/build.sh` builds the loader today. `build.sh` builds into a fresh `build.XXXXXX`
+inside `BOOT_BUILD_DIR` each run, so smokes can still share one; `symbolicate.sh`
+looks up each return address at `addr - 1`, and the x86_64, arm64 and riscv64 smokes
+require the frames `kmain probe_layer1 probe_layer2 probe_layer3`. Counts today:
+`elf parse tests: 23 passed, 0 failed` for each architecture's rules, `macho parse
+tests: 27 passed, 0 failed`, `exit boot services tests: 6 passed, 0 failed`.
 The smokes and host tests build into a new directory under `build/` per run, or under
 `BOOT_BUILD_DIR` when it is set, which can point at `.scratch/<what>/<run>` (AGENTS.md). The loader sources pass the format gate (clang-format 18, `Boot/`
 included). CI builds the loader and runs the x86_64, Mach-O (6 GB guest, loader above 4
@@ -1283,6 +1293,10 @@ each is W1 work and stays open in its own entry until then.
 - Upward links (GAP-66, ADR-38): `Tests/rv/upward-link` must link with
   `LC_LOAD_UPWARD_DYLIB` once Apple `ld64` is in stage 1 (WP1.4a) and producers' `.tbd`
   stubs are staged before their dependents link.
+- Boot through rv (S04 "Build and test", with WP1.12's `rv image` and `Tests/images/`):
+  manifests for the loader, test kernels, `mkfat`, `elf2pe` and `mkkernel`, `rv image`
+  for the ESP, and `rv test boot-smoke` for both architectures; `Boot/build.sh` and
+  `Tests/boot/smoke*.sh` do this until then.
 - `Boot/loader`: the device tree, `Revision` 1, the command line,
   `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25, WP1.1); the
   arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06, WP1.2),

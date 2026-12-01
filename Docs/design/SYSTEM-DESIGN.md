@@ -1112,7 +1112,8 @@ holding `boot_args`. XNU relies only on these structures.
 6. Call `SetVirtualAddressMap` (policy below), then enter the kernel.
 
 The device tree is XNU's flattened format (`pexpert/pexpert/device_tree.h`), not FDT.
-`Boot/loader/dt.c` builds it from a node list. `Boot/include/boot_args.h` is our copy of
+`Boot/loader/dt.c` will build it from a node list (W1, WP1.1; the W0 loader passes no
+device tree). `Boot/include/boot_args.h` is our copy of
 the layout; `Tests/boot/boot_args_layout.c` checks every `offsetof` and `sizeof`
 against `pexpert/pexpert/i386/boot.h` with `_Static_assert`, and against
 `pexpert/pexpert/arm64/boot.h` once the arm64 layout has a copy (WP1.2).
@@ -1220,13 +1221,20 @@ PureDarwin seeds (xnu-loader as a reference): see [PUREDARWIN-SEEDS.md](PUREDARW
 `Boot/elf2pe/` (`elf2pe`), `Boot/mkkernel/` (`mkkernel`, ADR-34), `Boot/include/`.
 Layer `bootloader`. Tests in `Tests/boot/`; image `Tests/images/boot-smoke/image.toml`.
 
-**Build and test.**
+**Build and test.** Today (W0) `Boot/build.sh` builds the loaders (x86_64, arm64,
+riscv64), the test kernels, `mkfat`, `elf2pe` and `mkkernel` with clang and lld into a
+fresh directory per run; `Boot/image.sh` writes the ESP image and `Boot/run*.sh` boot it.
+`Tests/boot/smoke*.sh` drive them, and `Tests/boot/test.toml` runs the x86_64 smoke as
+`rv test boot-smoke` (kind `qemu`). rv defines the `*-uefi` and `*-testkernel` targets,
+but no manifest names the loader, test kernel or host tools, and there is no `rv
+image` yet. The rv integration below is the W1 target (with WP1.12's `rv image` and
+`Tests/images/`):
 
 - `rv build -t x86_64-uefi loader`; `rv build -t x86_64-testkernel testkernel`; the
   same with `arm64-uefi` and `arm64-testkernel`.
 - `rv image -t x86_64-testkernel boot-smoke` and `rv image -t arm64-testkernel
   boot-smoke` build a FAT ESP image with `mkfat`.
-- `rv test boot-smoke` (`Tests/boot/smoke/test.toml`, kind `qemu`) boots both images
+- `rv test boot-smoke` (kind `qemu`) boots both images
   under QEMU TCG with OVMF (`-machine q35 -cpu
   Skylake-Client,+invtsc,vmware-cpuid-freq=on`, ADR-20; verify TCG accepts `+invtsc`)
   and AAVMF (`-machine virt,gic-version=3 -cpu max`). The test kernel prints `TK-OK`
