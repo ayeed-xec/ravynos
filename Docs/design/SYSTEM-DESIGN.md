@@ -711,6 +711,10 @@ gates refuse:
 - `elf-output` (Darwin target emits ELF) → `E-FORMAT`
 - `hook-nondeterministic` → `E-HOOK-DETERMINISM`
 - `empty-link` (an executable whose sources compile to no objects) → `E-SCHEMA`
+- `upward-self`, `upward-unrelated` (`deps.upward` naming itself, or a component that
+  does not depend on it) → `E-DEP-UPWARD`
+- `no-entry` (a Darwin executable that defines `main` but not `__start`, GAP-07) →
+  `E-ENTRY`
 - `not-built` (`rv kernelcache` before S09) → exit 3, `E-NOT-BUILT S09`
 
 Positive tests: `same-layer-acyclic` builds; `upward-link` builds a pair joined by
