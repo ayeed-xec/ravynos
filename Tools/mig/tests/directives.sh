@@ -32,6 +32,8 @@ MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
+# the fixtures are run from another directory, so the path must be absolute
+MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 
 if [ -z "$WORK" ]; then
 	mkdir -p "$ROOT/build"
@@ -41,6 +43,9 @@ elif [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
 	exit 1
 fi
 mkdir -p "$WORK"
+# the fixtures are generated from inside the fixture directory, so a relative
+# --work would land there instead: make it absolute before anything uses it
+WORK=$(cd "$WORK" && pwd)
 
 failed=0
 # expect <fixture> <error line mig must print>
