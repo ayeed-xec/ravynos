@@ -48,12 +48,14 @@ RUN apt-get update --error-on=any \
         >/etc/apt/preferences.d/snapshot
 
 # libc6-dev and libgcc-13-dev are the C library, crt files and libgcc that the
-# stage-1 clang links host programs (rv, the build tools) against.
+# stage-1 clang links the host build tools against. They, and the libstdc++ and
+# libgcc_s that the stage-1 LLVM binaries load, are the build host's system
+# libraries, which ship in nothing ravynOS builds (ADR-40).
 # clang-format stays at 18 because the format gate pins its output to this
 # version (check-format.sh). ninja for rv's output, QEMU with firmware for the
 # boot smokes, shellcheck and git for the gates. byacc and the other stage-1
 # build tools are built from their pins by Tools/toolchain/buildtools.sh, not
-# installed from apt. No GCC, bison, flex or GNU make (ADR-17, ADR-24).
+# installed from apt. No GCC compiler, bison, flex or GNU make (ADR-17, ADR-24).
 RUN apt-get update --error-on=any \
  && apt-get install -y --no-install-recommends \
         libc6-dev libgcc-13-dev clang-format-18 ninja-build \
@@ -82,9 +84,12 @@ RUN curl --proto '=https' -sSf -o /tmp/rustup-init \
  && rm /tmp/rustup-init \
  && rustc --version
 
-# SYSTEM-DESIGN 2.2 and S02: no bison, flex or m4 in the image, and in the gate
-# target no GNU binutils. A package that pulls one in fails the image build here.
-RUN for tool in bison yacc flex lex m4 ld ld.bfd ld.gold as ar ranlib nm objcopy objdump strip; do \
+# SYSTEM-DESIGN 2.2 and S02: no GCC, GNU make, GNU patch, gawk, bison, flex, m4
+# or autotools in the image, and in the gate target no GNU binutils. A package
+# that pulls one in fails the image build here. GNU sed, mawk and perl-base are
+# essential packages of the base image and cannot be removed; the host-tool gate
+# keeps every script from running them (2.2, ADR-40).
+RUN for tool in gcc g++ cc c++ cpp make gmake patch gawk bison yacc flex lex m4 autoconf automake libtool gperf gdb ld ld.bfd ld.gold as ar ranlib nm objcopy objdump strip; do \
         if command -v "${tool}" >/dev/null; then echo "${tool} is in the gate image"; exit 1; fi; \
     done
 
@@ -119,6 +124,6 @@ RUN for tool in clang clang++ ld.lld ld64.lld lld-link llvm-ar llvm-nm llvm-objc
         ln -sfn "${src}" "/usr/local/bin/${tool}"; \
     done \
  && clang --version && ld64.lld --version && ninja --version \
- && for tool in bison yacc flex lex m4; do \
+ && for tool in gcc g++ cc c++ cpp make gmake patch gawk bison yacc flex lex m4 autoconf automake libtool gperf gdb; do \
         if command -v "${tool}" >/dev/null; then echo "${tool} is in the image"; exit 1; fi; \
     done

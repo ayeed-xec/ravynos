@@ -584,3 +584,38 @@ Alternatives. (1) Keep `BSD-2-Clause` because the C is new: the keyword table an
 rules are `lexxer.l`'s, transcribed, and a new spelling does not change whose work it is.
 (2) Write the scanner again from the grammar alone (a clean-room lexer): more work for
 the same outcome, since `APSL-1.0` is accepted.
+
+### ADR-40 — The Linux build host's system libraries are host environment
+
+**Accepted** (the project owner's decision). Section 2.2 keeps GNU code out of build
+tooling, and the stage-1 toolchain still meets three GNU-family pieces of the Linux
+machine it runs on. The host tools that the stage-1 clang compiles (byacc, unifdef,
+rvpatch, mkfat, elf2pe, mig and migcom) link against glibc (LGPL-2.1-or-later) and
+take their crt start files and libgcc from the image's `libgcc-13-dev` (GPL-3.0 with the
+GCC Runtime Library Exception). The stage-1 LLVM binaries, built against the stage-0
+image's C++ library, load libstdc++ and libgcc_s at run time (both under that same
+exception).
+
+These are the build machine's operating system, in the class section 2.2 calls the
+host environment, not part of the ravynOS codebase or of anything ravynOS ships. None of
+them is vendored, fetched into the tree or distributed, and no byte of them reaches an
+artifact, the SDK or an image: those are built for Darwin against Apple's libc
+(Libsystem) and the LLVM runtimes (compiler-rt, libc++, libc++abi, libunwind), and `rv`
+itself is a static musl binary (S01). `Tools/ci/Containerfile` installs them from the
+pinned Ubuntu snapshot like any other system package, and the GCC compiler, binutils
+outside the stage-0 target (ADR-35) and every other GNU build tool stay out of the
+image; its build fails if one is present. GNU sed, mawk and perl-base are essential
+packages of the base image and stay installed in the same class; the host-tool gate
+keeps every script from running them.
+
+The exception covers exactly these system libraries on a Linux build host. It does not
+admit GNU code into the tree, into fetched trees (those are pruned, ADR-17, ADR-37), or
+into build tooling whose output ships. It ends for a component when that component is
+built and run against permissive runtimes, for example stage-1 LLVM linked with
+libc++ and compiler-rt, or the host tools against musl.
+
+Alternatives. (1) Link the stage-1 tools statically with libc++, libc++abi, libunwind
+and compiler-rt and the host tools with musl: no GNU library at run time, but it needs
+those runtimes built first in stage 1, which is more than W0 carries; it stays the way
+out. (2) Build on a host without glibc (a musl or BSD build machine): it leaves the
+Ubuntu snapshot that pins the image, which ADR-35 relies on.

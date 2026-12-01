@@ -642,8 +642,28 @@ has since changed, the entry says so and points at the evidence.
   https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
   in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
   X86_64)` and `(MH_EXECUTE, ARM64)`, `ok toolchain`, `ok byacc-grammars`).
-- GAP-63 **closed**: `stage1.sh`, `llvm/key.sh` and `llvm/fetch.sh` read their pins
-  and compute their keys in bash alone — no `sed`, `awk`, `find` or `xargs` — and the
+- GAP-67 Open until stage1-llvm builds and verifies the new key on
+  `wp/stage1-w0-close`. llvm-project shipped `llvm/cmake/config.guess`
+  (GPL-2.0-or-later with the Autoconf exception), and cmake ran it on every configure
+  (`config-ix.cmake:528`); `LLVM_HOST_TRIPLE` alone does not stop that (the configure
+  fails with `Failed to execute .../config.guess` once it is pruned). It is now under
+  llvm-project's `prune` with three documents that hold GNU licence text
+  (`_PROVENANCE` lists them and the scan of the whole tree); `llvm/fetch.sh` prunes as
+  `buildtools/fetch.sh` does and refuses any other difference from the pin or any
+  GNU-family text, `build.sh` passes the triple and `host-triple.cmake` answers
+  `get_host_triple`, and `check-vendored-licenses.sh` scans every fetched tree present
+  in the checkout (byacc and unifdef in the gates job; llvm-project in the stage1-llvm
+  jobs through `fetch.sh`). `stage1.sh` and `llvm/fetch.sh` delete nothing now: builds,
+  verifies and fetches go into new run directories and move into place; an entry
+  without a complete build is refused and kept. The key hashes each host tool's bytes
+  and the shared objects it loads, and `tools.sha256` covers clang's resource headers.
+  `Tests/tools/run.sh` (`test_llvm_fetch`, `test_stage1_driver`, the key and hash-tools
+  cases) fails 19 cases on the scripts at `aee9794c7e` and none now; `planted.sh` fails
+  2 fetched-tree plants on the old gate.
+- GAP-63 **closed**: `stage1.sh`, `llvm/key.sh`, `llvm/fetch.sh` and
+  `buildtools/key.sh` read their pins and compute their keys in bash and coreutils
+  alone — no `sed`, `awk`, `find` or `xargs` (`buildtools/key.sh` used `find` and
+  `xargs` until `wp/stage1-w0-close`) — and the
   gate's exemption citing this gap is gone, so all three are scanned like any other
   script (43 files, exit 0). `byacc`, `unifdef`, `rvpatch` and `mkfat` were already
   pin-clean. The cache key moved to `5dbf7a40b1` because those files are hashed inputs;
@@ -927,10 +947,10 @@ no code at all.)
 - GAP-49 Closed. The `Legacy` kext build under `Kernel/Extensions` (Makefiles and
   scripts) was dead and built nothing; removed with WP0.0.
 - GAP-57 Closed. Every tracked file outside the `VENDORS` trees names its licence in its
-  first two lines, except the sixteen files `Tools/ci/spdx-exempt.txt` lists by name (the
+  first two lines, except the fifteen files `Tools/ci/spdx-exempt.txt` lists by name (the
   two licence texts, the Contributor Covenant, the two `Cargo.lock` files,
-  `Tools/rv/deployment-version`, mig's nine golden stubs (ADR-39), and
-  `Tools/toolchain/llvm/_PROVENANCE`), each with its reason in ADR-37. An exemption
+  `Tools/rv/deployment-version` and mig's nine golden stubs (ADR-39)), each with its
+  reason in ADR-37. An exemption
   waives the header only: a header the file has is judged by the licence policy, and
   without one its first 40 lines must not be a prohibited licence text. The 65 files
   that had none got one, the migcom and xnu patches with the licence of the file they
@@ -950,9 +970,8 @@ no code at all.)
   `ad335f6fc7` prints `SPDX gate: OK` and `planted gate tests: 60 passed, 0 failed`
   (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, gates job). Still to
   do: adopting `CC-BY-4.0` for `Docs/CODE_OF_CONDUCT.md` is the owner's decision (its
-  own ADR); and `Tools/toolchain/llvm/_PROVENANCE` takes its header with the next LLVM
-  input change (W1), which `Tests/tools/run.sh` enforces by failing once the LLVM inputs
-  move while the exemption is listed. Originally: 173 files had no header
+  own ADR). `Tools/toolchain/llvm/_PROVENANCE` took its header, and left the list, with
+  the LLVM input change of `wp/stage1-w0-close`. Originally: 173 files had no header
   (`RavynAHCIPort`, `RavynXHCIPort`, `Kernel/build`, `Tools/mig/include/mach`, the old
   `Tools/` scripts, every `manifest.toml`, the CI workflow); they left with WP0.0 or
   were fixed.
@@ -967,7 +986,9 @@ no code at all.)
   `LicenseRef-PublicDomain`). `rv vendors import` rewrites the record with the pin
   (ADR-37). Owner's statement: all changes are published, so APSL-1.0 and APSL-2.0 are
   acceptable, and the GNU family (GPL, LGPL, AGPL) is excluded from the codebase,
-  fetched trees included. So migcom's licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh`
+  fetched trees included; the Linux build host's own system libraries (glibc, the
+  libgcc crt objects, libstdc++ and libgcc_s) are host environment, not codebase,
+  and ship in nothing (ADR-40). So migcom's licence is `APSL-2.0 AND APSL-1.0` (its `mig.sh`
   is APSL-1.0, kept as is), and byacc's `config.guess` and `config.sub`
   (GPL-3.0-or-later) are under its `prune`: `Tools/toolchain/buildtools/fetch.sh`
   removes them after the fetch and refuses a copy that holds one again, and `rv vendors
