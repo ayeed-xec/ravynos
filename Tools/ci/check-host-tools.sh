@@ -26,9 +26,10 @@ cd "$root" || exit 1
 
 legacy_deny='gcc|g\+\+|cc|c\+\+|cpp|bison|yacc|make|m4|patch|objcopy|objdump|readelf|ranlib|nm|ld|ar|gdb|autoconf|automake|libtool|gperf'
 # GNU binutils, make, sed, awk and patch under their GNU names, GRUB, the
-# generators that run m4 or are GPL themselves, and BusyBox (GPL-2.0), whose
-# applets stand in for sed and awk.
-strict_deny='busybox|flex|lex|perl|sed|gsed|awk|gawk|gmake|gpatch|as|strip|size|strings|addr2line|c\+\+filt|elfedit|gprof|ld\.bfd|ld\.gold|gold|grub2?-[[:alnum:]-]+'
+# generators that run m4 or are GPL themselves, BusyBox (GPL-2.0), whose
+# applets stand in for sed and awk, and the other names the gate and stage-0
+# images install for awk and perl (mawk, nawk, perl5.38.2, perldoc).
+strict_deny='busybox|flex|lex|perl|perl[0-9][[:alnum:]._-]*|perl(bug|doc|ivp|thanks)|sed|gsed|awk|gawk|mawk|nawk|original-awk|gmake|gpatch|as|strip|size|strings|addr2line|c\+\+filt|elfedit|gprof|gprofng|gp-[[:alnum:]-]+|dwp|ld\.bfd|ld\.gold|gold|grub2?-[[:alnum:]-]+'
 component_deny='cmake|python3?'
 
 # Makefile, Makefile.* and Containerfile are literal pathspecs and would only
@@ -84,7 +85,7 @@ q="[\"']"
 assign='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
 # `which sed` and `command -v sed` name the program to run it by path, so a
 # lookup counts as the program.
-wrapper='sudo|doas|setsid|watch|parallel|exec|eval|env|xargs|time|command|which|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
+wrapper='sudo|doas|setsid|watch|parallel|coproc|exec|eval|env|xargs|time|command|which|builtin|nohup|nice|ionice|stdbuf|timeout|shell|if|then|elif|else|while|until|do|!|RUN'
 # The words a wrapper takes before its command: options with or without a
 # value, counts, `{}` and assignments, as in `sudo -u nobody perl`,
 # `xargs -n 1 sed` or `env LC_ALL=C awk`.
@@ -93,14 +94,19 @@ sh_c="([^[:space:]]*/)?(ba|da|k|z)?sh[[:space:]]+(-[[:alnum:]]+[[:space:]]+)*-[[
 # A subshell or group opens a command only where a command could start, so a
 # parenthesis inside a message is not one.
 wrapped="(([^[:space:]]*/)?($wrapper)[[:space:]]+(${wrapper_arg}[[:space:]]+)*|${assign}[[:space:]]+|$sh_c|[({][[:space:]]*)*"
-# find runs what follows -exec, wherever on the line it stands.
-lead="(^|[;&|\`]|\\\$\\(|run:|[[:space:]]-(exec|execdir|ok|okdir)[[:space:]])[[:space:]]*$wrapped"
+# A command also starts inside a process substitution, after a case pattern's
+# `)`, in a function body, at a YAML `run:` or `shell:`, and after find's
+# -exec, wherever on the line it stands.
+lead="(^|[;&|\`]|\\\$\\(|[<>]\\(|(^|[[:space:]])[^()[:space:]]+\\)|\\(\\)|run:|shell:|[[:space:]]-(exec|execdir|ok|okdir)[[:space:]])[[:space:]]*$wrapped"
 path="[^[:space:]\"'\`;|&()]*/"
+# A cross tool's target triple, as in x86_64-linux-gnu-ld or arm-none-eabi-gcc.
+triple='[[:alnum:]_]+-([[:alnum:]_]+-)*(gnu[[:alnum:]_]*|elf|eabi[[:alnum:]_]*)-'
+prog="($path)?($triple)?"
 # command_at <names> [<recipe prefix>]: one of <names>, by basename, in command
 # position. A quoted name must close its quote, which keeps an alternation
 # such as 'make|gperf' in a string from reading as a pipe into gperf.
 command_at() {
-    printf '%s' "$lead${2:-}($q?($path)?($1)([[:space:];&)\`]|\$)|$q($path)?($1)$q)"
+    printf '%s' "$lead${2:-}($q?$prog($1)([[:space:];&)\`]|\$)|$q$prog($1)$q)"
 }
 # A `for` header up to its `;`: held in a variable because bash cannot parse a
 # bare `;` inside [[ =~ ]].
@@ -142,40 +148,57 @@ while IFS= read -r f; do
     append_hits "$f" "$(command_at "${legacy_deny}|${strict_deny}|apt-get|${component_deny}")" "$run_text"
 done <<< "$specs"
 
-# joined <file> <call>: the file's lines, with a line that ends in <call>( or
-# <call>([ joined to the next, so a program named on the following line is
-# judged.
+# joined <file> <call>: line by line, each line with the lines it runs on
+# into: those after a <call>( or <call>([ that ends it, and those that start
+# with `.`, a method call chained to it. A program named on a later line is
+# judged against the line that starts the call.
 joined() {
-    local line next open="($2)\\([[:space:]]*(\\[[[:space:]]*)?$"
-    while IFS= read -r line; do
-        while [[ $line =~ $open ]] && IFS= read -r next; do
-            printf '%s\n' "$line${next#"${next%%[![:space:]]*}"}"
-            line=$next
+    local -a lines
+    local i j text next open="($2)\\([[:space:]]*(\\[[[:space:]]*)?$"
+    mapfile -t lines <"$1"
+    for ((i = 0; i < ${#lines[@]}; i++)); do
+        text=${lines[i]}
+        for ((j = i + 1; j < ${#lines[@]}; j++)); do
+            next=${lines[j]#"${lines[j]%%[![:space:]]*}"}
+            [[ $text =~ $open || $next == .* ]] || break
+            text+=$next
         done
-        printf '%s\n' "$line"
-    done <"$1"
+        printf '%s\n' "$text"
+    done
 }
 
 # Rust runs a program through Command::new and writes ninja rules whose
-# `command =` is a shell command line. Command::new(<variable>) names no
-# program here; what the variable holds is not followed (GAP-10).
+# `command =` is a shell command line. A shell or wrapper given to
+# Command::new runs its first argument that is not an option: `sh -c "sed …"`
+# and `env sed` are judged through the .arg and .args that follow.
+# Command::new(<variable>) names no program here; what the variable holds is
+# not followed (GAP-10).
 rs_deny="${legacy_deny}|${strict_deny}"
+rs_runner="Command::new\\([[:space:]]*\"([^\"]*/)?((ba|da|k|z)?sh|$wrapper)\"[[:space:]]*\\)"
+# An argument before the program: an option or, for env, an assignment.
+before="(-[^\"']*|[A-Za-z_][A-Za-z0-9_]*=[^\"']*)"
+rs_option="[[:space:]]*\\.arg\\([[:space:]]*\"$before\"[[:space:]]*\\)"
+rs_first="[[:space:]]*\\.args?\\([[:space:]]*&?\\[?[[:space:]]*(\"$before\"[[:space:]]*,[[:space:]]*)*\""
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
-    append_hits "$f" "Command::new\\([[:space:]]*\"([^\"]*/)?(${rs_deny})\"" "$(joined "$f" 'Command::new')"
-    append_hits "$f" "command[[:space:]]*=[[:space:]]*$wrapped([^\"\\\\]*([;&|]|\\\$\\()[[:space:]]*$wrapped)?$q?($path)?(${rs_deny})([[:space:]\"'\`;|&)\\\\]|\$)"
+    chained=$(joined "$f" 'Command::new')
+    append_hits "$f" "Command::new\\([[:space:]]*\"$prog(${rs_deny})\"" "$chained"
+    append_hits "$f" "$rs_runner($rs_option)*$rs_first([^\"]*([;&|]|\\\$\\()[[:space:]]*)?$wrapped$prog(${rs_deny})(\"|[[:space:];&])" "$chained"
+    append_hits "$f" "command[[:space:]]*=[[:space:]]*$wrapped([^\"\\\\]*([;&|]|\\\$\\()[[:space:]]*$wrapped)?$q?$prog(${rs_deny})([[:space:]\"'\`;|&)\\\\]|\$)"
 done <<< "$rs"
 
 # Python runs a program through subprocess, os.system and their kin; a
 # string there is a command line, the first item of a list the program. The
 # subprocess calls count without their module too, as `from subprocess
-# import run` leaves them.
+# import run` leaves them, and a list that starts with a shell or wrapper,
+# ["env", "sed"], is judged at the program it runs.
+py_runner="${q}([^\"']*/)?((ba|da|k|z)?sh|$wrapper)${q}[[:space:]]*,[[:space:]]*(${q}${before}${q}[[:space:]]*,[[:space:]]*)*"
 py_call='(subprocess\.)?(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)|os\.(system|popen|exec[a-z]*|spawn[a-z]*)'
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
-    append_hits "$f" "(^|[^[:alnum:]_.])($py_call)\\([[:space:]]*\\[?[[:space:]]*[rbuf]?$q([^\"']*([;&|]|\\\$\\()[[:space:]]*)?$wrapped($path)?(${rs_deny})($q|[[:space:];&])" "$(joined "$f" "$py_call")"
+    append_hits "$f" "(^|[^[:alnum:]_.])($py_call)\\([[:space:]]*\\[?[[:space:]]*($py_runner)*[rbuf]?$q([^\"']*([;&|]|\\\$\\()[[:space:]]*)?$wrapped$prog(${rs_deny})($q|[[:space:];&])" "$(joined "$f" "$py_call")"
 done <<< "$py"
 
 if [ -n "$hits" ]; then

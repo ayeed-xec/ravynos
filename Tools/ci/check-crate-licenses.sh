@@ -36,10 +36,15 @@ else
 		exit 1
 	fi
 	listing=""
-	errlog=$(mktemp) || exit 1
-	trap 'rm -f "$errlog"' EXIT
+	# A new directory per run that is kept, not a temporary file removed on
+	# exit (AGENTS.md).
+	run_dir=${RV_BUILD_DIR:-$root/build}/crates
+	mkdir -p "$run_dir" && run_dir=$(mktemp -d "$run_dir/run.XXXXXX") || exit 1
+	n=0
 	while IFS= read -r lock; do
 		manifest=${lock%Cargo.lock}Cargo.toml
+		n=$((n + 1))
+		errlog=$run_dir/cargo-tree.$n.err
 		# cargo prints its progress on stderr: keep it there instead of mixing
 		# it into the listing, where a line without a `|` would read as a crate.
 		if ! out=$(cargo tree --locked --prefix none --edges normal,build \

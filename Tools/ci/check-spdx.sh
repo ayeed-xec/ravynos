@@ -111,8 +111,11 @@ judge() {
 	return 0
 }
 
-list=$(mktemp) || exit 1
-trap 'rm -f "$list"' EXIT
+# A new directory per run that is kept, not a temporary file removed on exit
+# (AGENTS.md).
+run_dir=${RV_BUILD_DIR:-$root/build}/spdx
+mkdir -p "$run_dir" && run_dir=$(mktemp -d "$run_dir/run.XXXXXX") || exit 1
+list=$run_dir/ls-files
 if ! git ls-files -z >"$list"; then
 	echo "error: git ls-files failed; the SPDX gate cannot see the tracked files." >&2
 	echo "SPDX gate: FAILED"

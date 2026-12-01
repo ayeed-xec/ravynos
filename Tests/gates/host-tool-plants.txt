@@ -22,6 +22,17 @@ setsid sed -n 1p f
 watch sed -n 1p f
 parallel sed -i s/a/b/ ::: f g
 busybox sed -n 1p f
+coproc sed -n 1p f
+cat <(awk 1 f)
+tee >(sed -n 1p) <f
+x) sed -n 1p f ;;
+f() { sed -n 1p f; }
+mawk 1 f
+nawk 1 f
+perl5.38.2 -e 1
+x86_64-linux-gnu-ld -o x y.o
+x86_64-linux-gnu-gcc -c x.c
+/usr/bin/aarch64-linux-gnu-objcopy x
 eval "sed -n 1p f"
 $(which sed) s/a/b/ f
 xargs sed -i s/a/b/ <list
@@ -59,6 +70,9 @@ gpatch -p1 <x.patch
 	+perl -e 1
 == caught .github/workflows/w.yml
       - run: sed -n 1p in
+== caught .github/workflows/s.yml 2
+      - run: print 1
+        shell: perl {0}
 == caught Tools/rv/src/p.rs
 fn a() { std::process::Command::new("/usr/bin/sed"); }
 fn b() { std::process::Command::new("gawk"); }
@@ -68,6 +82,12 @@ const S: &str = "rule gen\n  command = cd x && sed -n 1p $in\n";
 let out = std::process::Command::new(
     "/usr/bin/perl",
 )
+== caught Tools/rv/src/r.rs 1 5
+let out = Command::new("sh")
+    .arg("-c")
+    .arg("sed -n 1p f")
+    .output();
+let env = Command::new("env").args(["LC_ALL=C", "awk"]).status();
 == caught Tests/planted/test.toml
 run = 'sed -n 1p f'
 == caught Tools/gen.py
@@ -75,6 +95,8 @@ subprocess.run(["sed", "-n", "1p", "f"])
 os.system("awk 1 f")
 subprocess.check_call("cd x && perl -e 1", shell=True)
 from subprocess import run; run(["sed", "-n", "1p", "f"])
+subprocess.run(["env", "sed", "-n", "1p", "f"])
+subprocess.run(["sh", "-c", "awk 1 f"])
 == caught Tools/popen.py 1
 p = subprocess.Popen(
     ["/usr/bin/awk", "1", "f"],
@@ -86,3 +108,6 @@ deny='make|m4|gperf'
 other='cmake|python3?'
 for t in sed awk perl; do command -v "$t"; done
 grep -c x f | wc -l
+cargo build --target x86_64-unknown-linux-musl
+llvm-objdump -d x
+f() { echo "$(date) done"; }

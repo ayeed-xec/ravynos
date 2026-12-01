@@ -30,7 +30,7 @@ testspec_die() {
 # makes up all of <raw> (a trailing comment aside) into $string_value; the
 # unread remainder goes into $string_rest.
 testspec_string() {
-	local at=$1 raw=$2 out='' c
+	local at=$1 raw=$2 decoded='' c
 	case $raw in
 	\"\"\"* | "'''"*) testspec_die "$at: multi-line strings are not read here" ;;
 	\'*)
@@ -46,19 +46,19 @@ testspec_string() {
 		c=${raw:0:1}
 		raw=${raw:1}
 		case $c in
-		\") string_value=$out string_rest=$raw && return 0 ;;
+		\") string_value=$decoded string_rest=$raw && return 0 ;;
 		\\)
 			c=${raw:0:1}
 			raw=${raw:1}
 			case $c in
-			\" | \\) out+=$c ;;
-			t) out+=$'\t' ;;
-			n) out+=$'\n' ;;
-			r) out+=$'\r' ;;
+			\" | \\) decoded+=$c ;;
+			t) decoded+=$'\t' ;;
+			n) decoded+=$'\n' ;;
+			r) decoded+=$'\r' ;;
 			*) testspec_die "$at: escape \\$c is not read here" ;;
 			esac
 			;;
-		*) out+=$c ;;
+		*) decoded+=$c ;;
 		esac
 	done
 	testspec_die "$at: unterminated string"
