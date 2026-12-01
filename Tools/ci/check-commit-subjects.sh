@@ -39,8 +39,20 @@ tools='claude|anthropic|openai|chatgpt|copilot|gemini|llms?'
 # byacc"); it counts only before a link or an assistant.
 produced='^co-authored-by:|generated (with|by) (\[|an? (assistant|model))|\bai\b|(coding|code) (assistant|agent)|language model'
 
+# The default HEAD^..HEAD names no parent in a one-commit repository; a root
+# commit's range is that commit itself.
+revs=("$RANGE")
+left=${RANGE%%..*}
+if [ "$left" != "$RANGE" ] && [[ $left == *^ ]] &&
+    ! git -C "$ROOT" rev-parse --verify --quiet "$left" >/dev/null; then
+    base=$(git -C "$ROOT" rev-parse --verify --quiet "${left%^}^{commit}") || base=""
+    if [ -n "$base" ] && [ -z "$(git -C "$ROOT" rev-list --no-walk --min-parents=1 "$base")" ]; then
+        revs=("${RANGE#*..}")
+    fi
+fi
+
 # A range git cannot resolve must fail here rather than read as no commits.
-if ! shas=$(git -C "$ROOT" rev-list "$RANGE" "${exclude[@]}"); then
+if ! shas=$(git -C "$ROOT" rev-list "${revs[@]}" "${exclude[@]}"); then
     printf 'error: git rev-list could not read the range %s\n' "$RANGE" >&2
     exit 1
 fi
