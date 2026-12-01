@@ -508,27 +508,33 @@ has since changed, the entry says so and points at the evidence.
   rewritten licence text fails the gate while the pinned trees stay exempt from the
   our-own-files rules. A file is accepted when it carries an SPDX header, sits in a tree
   pinned by `VENDORS`, or is a generated or tool build output.
-- GAP-10 Closed. The gate scans every tracked `*.sh`, `*.yml` and `*.rs` plus
+- GAP-10 Closed. The gate scans every tracked `*.sh`, `*.yml`, `*.rs` and `*.py` plus
   `Makefile`, `Makefile.*`, `CMakeLists.txt` and `Containerfile` at any depth — the
   literal pathspecs it used before match only the repository root, so no build file was
-  ever scanned. A program counts in any command position: line start, a recipe line
-  behind `@`, `+` or `-`, a YAML `run:`, after `;`, `&`, `|`, `$(`, a backtick, a
-  subshell or group, behind a wrapper (`exec`, `env`, `xargs`, `time`, `command`,
-  `nohup`, `sudo` and the shell keywords that take a command), after find's `-exec`
-  and inside a `sh -c` string, and by basename, so `/usr/bin/sed` is `sed`; a `#!` line
-  is judged too. The deny list has the names SYSTEM-DESIGN.md 2.2 rules out, GNU
-  binutils (`as`, `strip`, `size`, `strings` and the rest), `gmake`, `gsed`, `gawk`,
-  `gpatch` and `grub-*`, beside `flex`, `lex`, `perl`, `sed` and `awk`. In Rust,
-  `Command::new` is matched by basename and a ninja rule's `command =` line as a
-  command line. `apt-get` is allowed only in the gate image recipe and the stage-1
-  provisioning job, a `for … in` word list is data, and `cmake` and `python3` stay
-  confined to the LLVM and Swift components. `Tests/gates/planted.sh` plants every form
-  from `Tests/gates/host-tool-plants.txt` and needs each planted line reported, and
-  plants every name from a list of its own, not read from the gate, so dropping `perl`
-  or `bison` from the gate fails the suite (7 and 1 failures). Against the gate at
-  `aee9794c7e` the planted suite fails 43 cases; on this branch
-  `bash Tests/gates/planted.sh` prints `planted gate tests: 78 passed, 0 failed` (exit 0)
-  and `Tools/ci/check-host-tools.sh` prints `host tool gate OK: 75 files scanned`.
+  ever scanned — and the `run` of every `Tests/**/test.toml`, which `rv test` hands to
+  `sh -c`, read by `Tools/ci/testspec.sh` as TOML (literal strings included; a spec it
+  cannot read stops the gate). A program counts in any command position: line start, a
+  recipe line behind `@`, `+` or `-`, a YAML `run:`, after `;`, `&`, `|`, `$(`, a
+  backtick, a subshell or group, behind a wrapper and its options (`exec`, `eval`,
+  `env`, `xargs`, `time`, `command`, `which`, `nohup`, `sudo -u nobody` and the shell
+  keywords that take a command), after find's `-exec` and inside a `sh -c` string, and
+  by basename, so `/usr/bin/sed` is `sed`; a `#!` line is judged too. The deny list has
+  the names SYSTEM-DESIGN.md 2.2 rules out, GNU binutils (`as`, `strip`, `size`,
+  `strings` and the rest), `gmake`, `gsed`, `gawk`, `gpatch` and `grub-*`, beside
+  `flex`, `lex`, `perl`, `sed` and `awk`. In Rust, `Command::new("…")` is matched by
+  basename, also when the string is on the next line, and a ninja rule's `command =`
+  line as a command line; in Python, `subprocess` and `os.system`-style calls. Known
+  limit: `Command::new(<variable>)` names no program the gate can read, so what the
+  variable holds is not followed. `apt-get` is allowed only in the gate image recipe and
+  the stage-1 provisioning job, a `for … in` word list is data, and `cmake` and
+  `python3` stay confined to the LLVM and Swift components. `Tests/gates/planted.sh`
+  plants every form from `Tests/gates/host-tool-plants.txt`, each into its own copy of
+  the fixture tree, and needs each planted line reported; it plants every name from a
+  list of its own, not read from the gate, so dropping `perl` or `bison` from the gate
+  fails the suite (7 and 1 failures). Against the gate at `aee9794c7e` the first planted
+  suite failed 43 cases, and the review's further forms fail 15 cases against
+  `a5f789d28d`; on this branch `bash Tests/gates/planted.sh` prints
+  `planted gate tests: 93 passed, 0 failed` (exit 0).
   Original report: the host-tool gate scanned only some directories: it skipped `Tools/toolchain/`,
   `Kernel/build/` (gcc, `-lgcc`, `grub-file`), `Kernel/Extensions/**/*.sh`,
   `Tools/build.sh` and every Makefile; its deny list lacks `flex`, `grub`, `sed`, `awk`,
