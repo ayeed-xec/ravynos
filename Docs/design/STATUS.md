@@ -145,8 +145,8 @@ What exists, and whether it is a real implementation:
   runs fourteen cases at `ad335f6fc7` (`macho parse tests: 14 passed, 0 failed`,
   https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); when it ran thirteen,
   six of them failed against the parser at `a13f04b593`. Still
-  open, W1 work (WP1.2): `macho_phys` has no arm64 rule (BUG-06); the arm64 `boot_args`
-  layout now exists (`fc8309b3ab`) but does not give the parser that rule. Original report:
+  open, W1 work (WP1.2): an arm64 Mach-O kernel has not been booted end to end; the
+  parser's arm64 rule landed in `ea98bbcfeb` (BUG-06). Original report:
   `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20 (`gs`)
   instead of 16 (`rip`); `LC_MAIN` is defined as `0x28` instead of `0x80000028` and its
   `entryoff` (a file offset) is used as a virtual address; no bounds checks on segment
@@ -206,7 +206,8 @@ What exists, and whether it is a real implementation:
   starts it there and clears `SCTLR_EL1.M/C/I` before `br`, and the test kernel proves it
   rather than trusting the loader: it reads `CurrentEL` and `SCTLR_EL1` and panics
   `bootargs-not-el1` / `bootargs-mmu-or-caches-on` otherwise, then prints the
-  `el1-mmuoff` fields. Still open: `macho_phys` returns -2 on arm64. W1 work (WP1.2),
+  `el1-mmuoff` fields. Still open: an arm64 Mach-O kernel has not been booted end to
+  end (the arm64 smoke boots an ELF test kernel). W1 work (WP1.2),
   outside the W0 scope of WP0.9.
 - **BUG-07** Moot in the tree: `Kernel/port/arm64/` was removed with WP0.0, and the
   rule stands for its rewrite (S07). `Kernel/port/arm64/pmap.c` consisted of functions
@@ -1388,8 +1389,11 @@ each is W1 work and stays open in its own entry until then.
   https://github.com/ayeed-xec/ravynos/actions/runs/46918712190 on `c3d43e5d5f` is green:
   `gates in the pinned image` success and `boot smokes in the pinned image (QEMU TCG)`
   success.
-  Still open (BUG-02 for arm64): `macho_phys` returns -2 on arm64, so an arm64 Mach-O
-  kernel cannot load yet; `pciConfigSpace` is also still unset; `\ravynos\kernelcache`
+  `macho_phys` has the arm64 rule since `ea98bbcfeb` (`PA = VA − 0xfffffe0000000000`,
+  the kernel's `VM_MIN_KERNEL_ADDRESS`, so the link address `0xfffffe0007004000` lands at
+  PA `0x7004000`, bounded below 4 GB): checked by `Tests/boot/macho-parse.c` on any host
+  (30 passed, 0 failed), but an arm64 Mach-O kernel has not been booted end to end;
+  `pciConfigSpace` is also still unset; `\ravynos\kernelcache`
   and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).
 - rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with
