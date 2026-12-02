@@ -2,16 +2,38 @@
 // Copyright (c) 2026 The ravynOS Authors
 //
 // S04: Boot/include/boot_args.h is the loader's and the test kernel's copy of
-// XNU's x86_64 boot_args (pexpert/pexpert/i386/boot.h). Every field must sit
-// at XNU's offset with XNU's size, or the kernel reads the wrong bytes; the
-// compiler checks each with _Static_assert, so this file only has to compile.
-// The arm64 layout (pexpert/pexpert/arm64/boot.h) has no copy yet (WP1.2).
+// XNU's boot_args. Every field must sit at XNU's offset with XNU's size, or the
+// kernel reads the wrong bytes; the compiler checks each with _Static_assert,
+// so this file only has to compile. x86_64 is checked against XNU's header
+// itself; arm64 is checked against offsets read off pexpert/arm64/boot.h,
+// which cannot be included freestanding.
 #include <stddef.h>
 #include <stdint.h>
 
 #include "boot_args.h"
-#include "pexpert/i386/boot.h"
 
+#if !defined(__aarch64__)
+#include "pexpert/i386/boot.h"
+#endif
+
+#if defined(__aarch64__)
+_Static_assert(sizeof(struct rv_boot_video_a64) == 48, "arm64 Boot_Video size");
+_Static_assert(sizeof(struct rv_boot_args) == 1152, "arm64 boot_args size");
+_Static_assert(offsetof(struct rv_boot_args, Revision) == 0, "Revision");
+_Static_assert(offsetof(struct rv_boot_args, Version) == 2, "Version");
+_Static_assert(offsetof(struct rv_boot_args, virtBase) == 8, "virtBase");
+_Static_assert(offsetof(struct rv_boot_args, physBase) == 16, "physBase");
+_Static_assert(offsetof(struct rv_boot_args, memSize) == 24, "memSize");
+_Static_assert(offsetof(struct rv_boot_args, topOfKernelData) == 32, "topOfKernelData");
+_Static_assert(offsetof(struct rv_boot_args, Video) == 40, "Video");
+_Static_assert(offsetof(struct rv_boot_args, machineType) == 88, "machineType");
+_Static_assert(offsetof(struct rv_boot_args, deviceTreeP) == 96, "deviceTreeP");
+_Static_assert(offsetof(struct rv_boot_args, deviceTreeLength) == 104, "deviceTreeLength");
+_Static_assert(offsetof(struct rv_boot_args, CommandLine) == 108, "CommandLine");
+_Static_assert(offsetof(struct rv_boot_args, bootFlags) == 1136, "bootFlags");
+_Static_assert(offsetof(struct rv_boot_args, memSizeActual) == 1144, "memSizeActual");
+_Static_assert(RV_BOOT_ARGS_REVISION == 1, "arm64 kBootArgsRevision is 1");
+#else
 #define SAME(rv, xnu, field)                                                                       \
     _Static_assert(offsetof(rv, field) == offsetof(xnu, field), #field " offset");                 \
     _Static_assert(sizeof(((rv *)0)->field) == sizeof(((xnu *)0)->field), #field " size")
@@ -86,3 +108,5 @@ SAME(struct rv_boot_video, Boot_Video, v_rotate);
 SAME(struct rv_boot_video, Boot_Video, v_resv_byte);
 SAME(struct rv_boot_video, Boot_Video, v_resv);
 SAME(struct rv_boot_video, Boot_Video, v_baseAddr);
+
+#endif

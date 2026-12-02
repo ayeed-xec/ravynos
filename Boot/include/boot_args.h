@@ -6,7 +6,14 @@
 #include <stdint.h>
 
 #define RV_BOOT_ARGS_VERSION 2
+// S04: the loader fills KC_hdrs_vaddr and the fields after it, so it reports
+// the revision that introduced them (pexpert/pexpert/i386/boot.h:127). The
+// riscv64 port still reuses the x86_64 layout as a stand-in, at revision 0.
+#if defined(__riscv)
 #define RV_BOOT_ARGS_REVISION 0
+#else
+#define RV_BOOT_ARGS_REVISION 1
+#endif
 #define RV_BOOT_ARGS_EFIMODE64 64
 #define RV_BOOT_LINE_LENGTH 1024
 
@@ -31,6 +38,36 @@ struct rv_boot_video {
     uint64_t v_baseAddr;
 };
 
+#if defined(__aarch64__)
+// pexpert/pexpert/arm64/boot.h:24-64. arm64 has no memory map and no kaddr:
+// the kernel takes memory from physBase/memSize and its own data area ends at
+// topOfKernelData, which the loader must cover with its own loader data.
+// Boot_Video here is six 64-bit words, not the x86_64 Boot_VideoV1.
+struct rv_boot_video_a64 {
+    uint64_t v_baseAddr;
+    uint64_t v_display;
+    uint64_t v_rowBytes;
+    uint64_t v_width;
+    uint64_t v_height;
+    uint64_t v_depth;
+};
+
+struct rv_boot_args {
+    uint16_t Revision;
+    uint16_t Version;
+    uint64_t virtBase;
+    uint64_t physBase;
+    uint64_t memSize;
+    uint64_t topOfKernelData;
+    struct rv_boot_video_a64 Video;
+    uint32_t machineType;
+    uint64_t deviceTreeP;
+    uint32_t deviceTreeLength;
+    char CommandLine[RV_BOOT_LINE_LENGTH];
+    uint64_t bootFlags;
+    uint64_t memSizeActual;
+};
+#else
 struct rv_boot_args {
     uint16_t Revision;
     uint16_t Version;
@@ -84,5 +121,6 @@ struct rv_boot_args {
 };
 
 _Static_assert(sizeof(struct rv_boot_args) == 4096, "boot_args must be 4096 bytes");
+#endif
 
 #endif
