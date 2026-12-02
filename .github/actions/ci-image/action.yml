@@ -17,6 +17,10 @@
 # the image in each job until it merges. Jobs that miss at the same time each
 # build the image; the first save wins and the cache action only warns for the
 # others. An entry that does not load is not trusted: the job builds instead.
+# It cannot replace the entry, because a cache key is never saved twice, so
+# every later job would load the same broken tarball and build again; the
+# warning names the key for the owner to delete (gh cache delete), and the
+# next darwin-clean run saves a good one.
 name: CI image
 description: Load a Tools/ci/Containerfile target from the Actions cache, or build and cache it.
 inputs:
@@ -41,13 +45,16 @@ runs:
       env:
         TARGET: ${{ inputs.target }}
         TARBALL: ${{ runner.temp }}/ci-image/${{ inputs.target }}.tar
+        KEY: ${{ steps.restore.outputs.cache-primary-key }}
       run: |
         status=0
         docker load -i "$TARBALL" \
           && docker image inspect --format "ravynos-$TARGET {{.Id}}" "ravynos-$TARGET" \
           || status=$?
         if [ "$status" -ne 0 ]; then
-          echo "::warning::the cached ravynos-$TARGET image did not load; building it instead"
+          echo "::warning::the cached ravynos-$TARGET image did not load; building it instead." \
+            "The entry cannot be replaced while it exists: delete it with" \
+            "gh cache delete '$KEY' --repo $GITHUB_REPOSITORY, and the next darwin-clean run saves a new one."
         fi
         exit "$status"
 

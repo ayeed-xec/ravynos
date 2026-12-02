@@ -27,7 +27,7 @@ checked=0
 # root) fails there, the listing comes back empty, and the gate answers "no
 # third-party crate was seen" — a wrong verdict about licences rather than no
 # answer at all. Point cargo at a directory this user owns instead; the EXIT
-# trap below removes it with the error log.
+# trap below removes it.
 cargo_home=${CARGO_HOME:-${HOME:-/root}/.cargo}
 made_cargo_home=""
 if [ -z "${CRATE_LICENSES_FILE:-}" ] &&
@@ -50,10 +50,16 @@ else
 		exit 1
 	fi
 	listing=""
-	errlog=$(mktemp) || exit 1
-	trap 'rm -f "$errlog"; [ -z "$made_cargo_home" ] || rm -rf "$made_cargo_home"' EXIT
+	trap '[ -z "$made_cargo_home" ] || rm -rf "$made_cargo_home"' EXIT
+	# A new directory per run that is kept, not a temporary file removed on
+	# exit (AGENTS.md).
+	run_dir=${RV_BUILD_DIR:-$root/build}/crates
+	mkdir -p "$run_dir" && run_dir=$(mktemp -d "$run_dir/run.XXXXXX") || exit 1
+	n=0
 	while IFS= read -r lock; do
 		manifest=${lock%Cargo.lock}Cargo.toml
+		n=$((n + 1))
+		errlog=$run_dir/cargo-tree.$n.err
 		# cargo prints its progress on stderr: keep it there instead of mixing
 		# it into the listing, where a line without a `|` would read as a crate.
 		if ! out=$(cargo tree --locked --prefix none --edges normal,build \
