@@ -175,7 +175,7 @@ jobs:
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}
           fail-on-cache-miss: true
 
-      - name: x86_64, Mach-O, arm64 and riscv64 smokes
+      - name: x86_64, Mach-O, arm64 (EL1 and EL2) and riscv64 smokes
         env:
           LLVM: build/toolchain/${{ needs.llvm.outputs.key }}
         run: |

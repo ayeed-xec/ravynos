@@ -14,6 +14,9 @@ IMAGE="$BUILD/esp-a64.img"
 LOG="$BUILD/serial-a64.log"
 MEM=1024
 TIMEOUT=90
+# QEMU virt starts the firmware at EL1 unless virtualization is on, which
+# starts it at EL2 (WP1.2). Both are booted by smoke-arm64.sh.
+MACHINE=virt
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -33,8 +36,12 @@ while [[ $# -gt 0 ]]; do
 		TIMEOUT="$2"
 		shift 2
 		;;
+	--el2)
+		MACHINE=virt,virtualization=on
+		shift
+		;;
 	*)
-		echo "usage: run-arm64.sh [--image FILE] [--log FILE] [--aavmf FILE] [--timeout SECONDS]" >&2
+		echo "usage: run-arm64.sh [--image FILE] [--log FILE] [--aavmf FILE] [--timeout SECONDS] [--el2]" >&2
 		exit 2
 		;;
 	esac
@@ -72,7 +79,7 @@ truncate -s 64M "$VARS"
 : >"$LOG"
 STATUS=0
 timeout --foreground "$TIMEOUT" qemu-system-aarch64 \
-	-machine virt \
+	-machine "$MACHINE" \
 	-cpu cortex-a57 \
 	-m "$MEM" \
 	-display none \
@@ -86,4 +93,4 @@ timeout --foreground "$TIMEOUT" qemu-system-aarch64 \
 	-device virtio-blk-pci,drive=hd0 >/dev/null 2>&1 || STATUS=$?
 
 bash "$ROOT/expect-probe.sh" "$LOG" "run-arm64.sh (qemu status $STATUS)" \
-	revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff
+	revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff-cnt-fp

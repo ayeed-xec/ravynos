@@ -333,7 +333,29 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("bootargs-not-el1", ba);
     if ((sctlr & 0x1005) != 0)
         rv_panic("bootargs-mmu-or-caches-on", ba);
-    rv_print("RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff");
+    // WP1.2, the EL2 hand-off: CNTHCTL_EL2.EL1PCTEN (bit 0) gates EL1 reads of
+    // CNTPCT_EL0 (Arm ARM D13.2.37), so a trap, not this panic, means the
+    // hand-off left it clear. Two reads that move forward prove the counter is
+    // live; QEMU TCG may not advance it between adjacent reads.
+    uint64_t t0, t1 = 0;
+    __asm__ volatile("mrs %0, cntpct_el0" : "=r"(t0));
+    for (uint32_t i = 0; i < 1000000; i++) {
+        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(t1));
+        if (t1 > t0)
+            break;
+    }
+    if (t1 <= t0)
+        rv_panic("bootargs-cntpct-stuck", ba);
+    // WP1.2: CPTR_EL2.TFP (bit 10) and CPACR_EL1.FPEN gate FP/SIMD at EL1. A
+    // trap would not reach a panic, so run one instruction and read the value.
+    // The kernel is built -mgeneral-regs-only, which also tells the assembler
+    // there is no FP, so the block names the base architecture it needs.
+    uint64_t fp;
+    __asm__ volatile(".arch armv8-a\n\tfmov d0, #1.0\n\tfmov %0, d0" : "=r"(fp));
+    if (fp != 0x3ff0000000000000ull)
+        rv_panic("bootargs-fp-not-run", ba);
+    rv_print(
+        "RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff-cnt-fp");
 #else
     if (ba->efiMode != RV_BOOT_ARGS_EFIMODE64)
         rv_panic("bootargs-efimode-bad", ba);

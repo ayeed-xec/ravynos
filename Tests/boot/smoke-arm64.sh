@@ -44,6 +44,10 @@ bash "$BOOT/image.sh" \
 bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64.img" \
 	--log "$BUILD/serial-a64.log"
+bash "$BOOT/run-arm64.sh" \
+	--image "$BUILD/esp-a64.img" \
+	--log "$BUILD/serial-a64-el2.log" \
+	--el2
 bash "$BOOT/symbolicate.sh" \
 	--log "$BUILD/serial-a64.log" \
 	--elf "$KDIR/testkernel-a64.elf" \
