@@ -199,7 +199,7 @@ What exists, and whether it is a real implementation:
   `topOfKernelData` and a virtual `deviceTreeP` (`ef9a22498e`), and
   `Tests/boot/smoke-arm64.sh` prints
   `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff`, exit 0.
-  The hand-off itself is closed in this branch's commit that follows `c3d43e5d5f`:
+  The hand-off itself is closed in `e4cf89329e`:
   `Boot/loader/main.c` cleans
   every loaded byte to the point of coherency and invalidates the I-cache
   (`rv_arm64_flush`), `Boot/loader/handoff-arm64.S` drops from EL2 to EL1 when firmware
