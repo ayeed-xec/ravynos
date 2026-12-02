@@ -1378,8 +1378,9 @@ each is W1 work and stays open in its own entry until then.
   `fields` line as its third argument so the two arches can share one expectation
   (`Boot/run.sh`, `Boot/run-arm64.sh` and `Boot/run-riscv64.sh` pass their own; x86_64
   and riscv64 share the x86 layout). CI run
-  https://github.com/ayeed-xec/ravynos/actions/runs/46912724496 on this branch ran both
-  smokes in the pinned image: `boot smokes in the pinned image (QEMU TCG)` success.
+  https://github.com/ayeed-xec/ravynos/actions/runs/46918712190 on `c3d43e5d5f` is green:
+  `gates in the pinned image` success and `boot smokes in the pinned image (QEMU TCG)`
+  success.
   Still open (BUG-02 for arm64, BUG-06): `handoff-arm64.S` still enters the kernel with
   `SCTLR_EL1.M/C/I` set, and `macho_phys` returns -2 on arm64, so an arm64 Mach-O
   kernel cannot load yet; `pciConfigSpace` is also still unset; `\ravynos\kernelcache`
