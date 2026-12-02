@@ -1285,9 +1285,18 @@ each is W1 work and stays open in its own entry until then.
   `LC_LOAD_UPWARD_DYLIB` once Apple `ld64` is in stage 1 (WP1.4a) and producers' `.tbd`
   stubs are staged before their dependents link.
 - `Boot/loader`: the device tree, `Revision` 1, the command line,
-  `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25, WP1.1); the
+  `SetVirtualAddressMap` and loader data inside `ksize` (BUG-05, BUG-25, WP1.1). The
+  device tree and the command line landed (`f31fd1b18d`): the loader builds root,
+  `/chosen` and `/cpus/cpu@0`, points `deviceTreeP`/`Length` at it, and the test
+  kernel walks it as XNU does, reporting `RVTEST dt-ok nodes=4 props=9` before
+  `handoff-ok` on x86_64 and arm64 (`Tests/boot/smoke.sh`,
+  `Tests/boot/smoke-arm64.sh`, exit 0). Still open: `Revision` 1,
+  `SetVirtualAddressMap`, loader data inside `ksize`.
+  The
   arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06, WP1.2),
-  with its layout added to `Tests/boot/boot_args_layout.c`; `\ravynos\kernelcache`
+  with its layout added to `Tests/boot/boot_args_layout.c` — the shared tree now
+  rides the arm64 hand-off too, but `PhysicalMemorySize`, `bootMemStart`/`bootMemSize`
+  and `pciConfigSpace` are still unset; `\ravynos\kernelcache`
   and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).
 - rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with
