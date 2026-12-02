@@ -152,6 +152,9 @@ not_built build -t riscv64-ravynos
 not_built build sdk
 
 step "vendored trees match their pins"
+# rv checks HEAD's tree id against VENDORS, which an uncommitted edit does not
+# change; the shell check reads the working tree as well (WP1.3).
+Tools/ci/check-xnu-pristine.sh
 "$RV" vendors check
 
 step "rv build of the whole tree, which runs the S02 Mach-O assertion after every link"

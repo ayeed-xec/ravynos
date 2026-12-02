@@ -405,6 +405,79 @@ test_commit_gate() {
 	expect_caught "$p/$gate" "commit gate refuses a committer who is not the owner" committer "$base..HEAD"
 }
 
+# WP1.3: Kernel/xnu is pristine and every local change is a patch. `rv vendors
+# check` compares HEAD's tree id with VENDORS, so an uncommitted edit passes
+# there; this gate reads the working tree as well, and holds the manifest and
+# provenance to the same pin.
+test_pristine_gate() {
+	local d gate=Tools/ci/check-xnu-pristine.sh tree src
+	d=$work/pristine
+	src=$root/Tools/ci
+	mkdir -p "$d/Tools/ci" "$d/Kernel/xnu"
+	cp "$src/check-xnu-pristine.sh" "$src/vendors.sh" "$d/Tools/ci/"
+	printf 'int x;\n' >"$d/Kernel/xnu/bsd.c"
+	git init -q "$d"
+	git -C "$d" config user.email tests@ravynos.invalid
+	git -C "$d" config user.name tests
+	commit_all "$d"
+	# The fixture pins the tree it actually has, so the clean case is clean for
+	# the same reason the real tree is: VENDORS names that tree.
+	tree=$(git -C "$d" rev-parse HEAD:Kernel/xnu)
+	cat >"$d/VENDORS" <<-EOF
+		[[vendor]]
+		name = "xnu"
+		path = "Kernel/xnu"
+		upstream = "https://github.com/apple-oss-distributions/xnu"
+		tag = "xnu-test"
+		commit = "0123456789abcdef0123456789abcdef01234567"
+		tree = "$tree"
+		license = "Apache-2.0"
+	EOF
+	printf '[vendored]\ntag = "xnu-test"\n' >"$d/Kernel/manifest.toml"
+	printf '* Tag: xnu-test\n* Commit: 0123456789abcdef0123456789abcdef01234567\n' \
+		>"$d/Kernel/_PROVENANCE"
+	commit_all "$d"
+
+	expect_clean "$d/$gate" "pristine gate passes a clean vendored tree"
+
+	# An edit that is not committed leaves HEAD's tree id alone, which is the
+	# whole reason this gate exists next to `rv vendors check`.
+	local p
+	p=$(copy_of "$d" pristine-edit)
+	printf 'int x; /* local change */\n' >"$p/Kernel/xnu/bsd.c"
+	expect_caught "$p/$gate" "pristine gate catches an uncommitted edit" \
+		Kernel/xnu/bsd.c
+
+	p=$(copy_of "$d" pristine-untracked)
+	printf 'int y;\n' >"$p/Kernel/xnu/extra.c"
+	expect_caught "$p/$gate" "pristine gate catches an untracked file" \
+		Kernel/xnu/extra.c
+
+	p=$(copy_of "$d" pristine-committed)
+	printf 'int x; /* committed change */\n' >"$p/Kernel/xnu/bsd.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "pristine gate catches a committed edit" Kernel/xnu
+
+	p=$(copy_of "$d" pristine-manifest)
+	printf '[vendored]\ntag = "xnu-other"\n' >"$p/Kernel/manifest.toml"
+	commit_all "$p"
+	expect_caught "$p/$gate" "pristine gate catches a manifest tag drift" \
+		Kernel/manifest.toml
+
+	p=$(copy_of "$d" pristine-provenance)
+	printf '* Tag: xnu-test\n* Commit: fedcba9876543210fedcba9876543210fedcba98\n' \
+		>"$p/Kernel/_PROVENANCE"
+	commit_all "$p"
+	expect_caught "$p/$gate" "pristine gate catches a provenance commit drift" \
+		Kernel/_PROVENANCE
+
+	# The gate polices the vendored tree, not the repository: work elsewhere is
+	# what the rest of the build does all day.
+	p=$(copy_of "$d" pristine-elsewhere)
+	printf 'int z;\n' >"$p/Kernel/README"
+	expect_clean "$p/$gate" "pristine gate ignores changes beside the vendored tree"
+}
+
 test_crate_licence_gate() {
 	local d
 	d=$(fresh crates check-crate-licenses.sh)
@@ -701,7 +774,6 @@ test_vendored_licence_gate() {
 		cat "$work/out" >&2
 	fi
 }
-
 test_host_tool_gate
 test_host_tool_forms
 test_testspec
@@ -711,6 +783,7 @@ test_format_gate
 test_crate_licence_gate
 test_vendored_licence_gate
 test_commit_gate
+test_pristine_gate
 
 echo "planted gate tests: $passed passed, $failed failed, $notice notice"
 [[ $failed -eq 0 ]]

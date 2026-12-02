@@ -14,9 +14,9 @@
 # reads one way cannot be skipped here.
 #
 # After vendors_read, entry i is vendor_names[i], vendor_paths[i],
-# vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_lics[i],
-# vendor_fetches[i] (true or empty) and vendor_prunes[i] (one path per line);
-# vendor_index[<name>] is its i.
+# vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_trees[i],
+# vendor_lics[i], vendor_fetches[i] (true or empty) and vendor_prunes[i] (one
+# path per line); vendor_index[<name>] is its i.
 
 vendors_die() {
 	echo "error: $*" >&2
@@ -46,6 +46,7 @@ vendor_paths=()
 vendor_upstreams=()
 vendor_tags=()
 vendor_commits=()
+vendor_trees=()
 vendor_lics=()
 vendor_fetches=()
 vendor_prunes=()
@@ -69,6 +70,7 @@ vendors_finish() {
 	vendor_upstreams+=("$upstream")
 	vendor_tags+=("$tag")
 	vendor_commits+=("$commit")
+	vendor_trees+=("$tree")
 	vendor_lics+=("$lic")
 	vendor_fetches+=("$fetch")
 	vendor_prunes+=("$prunes")
@@ -76,7 +78,7 @@ vendors_finish() {
 
 vendors_read() {
 	local file=$1 line key raw value list item in_entry=0 lineno=0 seen=''
-	local name='' path='' upstream='' tag='' commit='' lic='' fetch='' prunes=''
+	local name='' path='' upstream='' tag='' commit='' tree='' lic='' fetch='' prunes=''
 	local pair_re='^([a-z_]+)[[:space:]]*=[[:space:]]*("([^"]*)"|true|false|\[[^]]*\])[[:space:]]*$'
 	[ -r "$file" ] || vendors_die "cannot read $file"
 	while IFS= read -r line || [ -n "$line" ]; do
@@ -85,7 +87,7 @@ vendors_read() {
 		"" | "#"*) continue ;;
 		"[[vendor]]")
 			vendors_finish
-			name='' path='' upstream='' tag='' commit='' lic='' fetch='' prunes='' seen=''
+			name='' path='' upstream='' tag='' commit='' tree='' lic='' fetch='' prunes='' seen=''
 			in_entry=1
 			continue
 			;;
@@ -105,7 +107,7 @@ vendors_read() {
 		# escape this reader does not decode, so it is refused.
 		[[ $raw != *\\* ]] || vendors_die "$file:$lineno: an escape this reader cannot decode: $line"
 		case $key in
-		name | path | upstream | tag | commit | license | tree | patches | provenance | fetch | prune | subdirs) ;;
+		name | path | upstream | tag | commit | tree | license | patches | provenance | fetch | prune | subdirs) ;;
 		*) vendors_die "$file:$lineno: unknown key $key" ;;
 		esac
 		case $key in
@@ -139,6 +141,7 @@ vendors_read() {
 		upstream) upstream=$value ;;
 		tag) tag=$value ;;
 		commit) commit=$value ;;
+		tree) tree=$value ;;
 		license) lic=$value ;;
 		esac
 	done <"$file"
