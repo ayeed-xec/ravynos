@@ -89,4 +89,5 @@ timeout --foreground "$TIMEOUT" qemu-system-riscv64 \
 	-drive "if=none,file=$IMAGE,format=raw,id=hd0" \
 	-device virtio-blk-pci,drive=hd0 >/dev/null 2>&1 || STATUS=$?
 
-bash "$ROOT/expect-probe.sh" "$LOG" "run-riscv64.sh (qemu status $STATUS)"
+bash "$ROOT/expect-probe.sh" "$LOG" "run-riscv64.sh (qemu status $STATUS)" \
+	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci

@@ -1376,7 +1376,8 @@ each is W1 work and stays open in its own entry until then.
   `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt` and
   `dt-ok nodes=4 props=9`, exit 0, and `Boot/expect-probe.sh` now takes the arch's
   `fields` line as its third argument so the two arches can share one expectation
-  (`Boot/run.sh` and `Boot/run-arm64.sh` pass their own). CI run
+  (`Boot/run.sh`, `Boot/run-arm64.sh` and `Boot/run-riscv64.sh` pass their own; x86_64
+  and riscv64 share the x86 layout). CI run
   https://github.com/ayeed-xec/ravynos/actions/runs/46912724496 on this branch ran both
   smokes in the pinned image: `boot smokes in the pinned image (QEMU TCG)` success.
   Still open (BUG-02 for arm64, BUG-06): `handoff-arm64.S` still enters the kernel with
