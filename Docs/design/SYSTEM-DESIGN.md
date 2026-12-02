@@ -169,9 +169,9 @@ Tools fall into three classes by what their output becomes.
 the first class. CI runs in a container built from `Tools/ci/Containerfile`, whose
 build fails if GCC, GNU make, GNU patch, gawk, bison, flex, m4, the autotools or (in
 the gate target) GNU binutils is present (ADR-35 covers binutils in the stage-0
-target). GNU sed, mawk and perl-base are essential packages of the Ubuntu base image
-and stay installed as host environment; no build step may run them, which the
-host-tool gate enforces (ADR-40).
+target). GNU sed, mawk and perl-base are essential packages of the Ubuntu base image,
+and git depends on the full perl; all of them stay installed as host environment, and
+no build step may run them, which the host-tool gate enforces (ADR-40, ADR-41).
 
 ### 2.3 How closed behavior is specified
 

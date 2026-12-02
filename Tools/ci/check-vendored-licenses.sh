@@ -20,7 +20,8 @@
 # Where one has been fetched into the checkout (the gates fetch byacc and
 # unifdef; llvm/fetch.sh runs the same scan on llvm-project), every file in
 # it is scanned instead and any GNU-family or other prohibited licence text or
-# SPDX id fails the gate (licence_scan_tree, ADR-17).
+# SPDX id fails the gate (licence_scan_tree, ADR-17). The committed trees get
+# the same whole-tree text scan as well as their fingerprint.
 # `--write` regenerates the expectation from the working tree and refuses to
 # record an id outside the list, so a planted GPL header cannot be blessed.
 #
@@ -174,7 +175,6 @@ for i in "${!tree_names[@]}"; do
 	fi
 	[ -d "$path" ] || die "vendored tree $name is missing: $path"
 	canon_dir "$path" "vendored tree $name" >/dev/null
-
 	trees_seen=$((trees_seen + 1))
 
 	# vendors.sh has split the list and checked each path, one per line.
@@ -182,6 +182,9 @@ for i in "${!tree_names[@]}"; do
 	while IFS= read -r item; do
 		[ -z "$item" ] || pruned["$item"]=1
 	done <<<"$prunes"
+	# The fingerprint below covers licence files and SPDX headers only; a
+	# GPL grant in a README or a source comment needs the text scan too.
+	licence_scan_tree "$path" "${!pruned[@]}" || status=1
 	cands=()
 	for f in "$path"/*licen[cs]e* "$path"/*copying* \
 		"$path"/*/*licen[cs]e* "$path"/*/*copying*; do

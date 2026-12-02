@@ -26,16 +26,24 @@ bad() {
 	failed=$((failed + 1))
 }
 
+# next_out: point $out at a new file for the next case's output, so no case
+# writes over another's.
+next_out() {
+	out=$(mktemp "$WORK/out.XXXXXX")
+}
+
 expect_ok() {
 	local name=$1
 	shift
-	if "$@" >"$WORK/out" 2>&1; then ok; else bad "$name: exited non-zero: $(cat "$WORK/out")"; fi
+	next_out
+	if "$@" >"$out" 2>&1; then ok; else bad "$name: exited non-zero: $(cat "$out")"; fi
 }
 
 expect_fail() {
 	local name=$1
 	shift
-	if "$@" >"$WORK/out" 2>&1; then bad "$name: accepted bad input"; else ok; fi
+	next_out
+	if "$@" >"$out" 2>&1; then bad "$name: accepted bad input"; else ok; fi
 }
 
 # rewrite <file> <old> <new>: replace every literal occurrence, in place.
@@ -67,25 +75,25 @@ test_rvpatch() {
 +TWO
  three
 EOF
-	(cd "$d/tree" && expect_ok "rvpatch applies hunk" "$WORK/rvpatch" -p1 "$d/good.patch")
+	expect_ok "rvpatch applies hunk" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/good.patch"
 	if [[ "$(cat "$d/tree/src/a.txt")" == $'one\nTWO\nthree' ]]; then ok; else bad "rvpatch output content"; fi
 
-	(cd "$d/tree" && expect_fail "rvpatch rejects reapply" "$WORK/rvpatch" -p1 "$d/good.patch")
+	expect_fail "rvpatch rejects reapply" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/good.patch"
 
 	cp "$d/good.patch" "$d/dotdot.patch"
 	rewrite "$d/dotdot.patch" 'a/src/a.txt' 'a/../escape.txt'
 	rewrite "$d/dotdot.patch" 'b/src/a.txt' 'b/../escape.txt'
-	(cd "$d/tree" && expect_fail "rvpatch rejects .." "$WORK/rvpatch" -p1 "$d/dotdot.patch")
+	expect_fail "rvpatch rejects .." env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/dotdot.patch"
 	if [[ ! -e "$d/escape.txt" ]]; then ok; else bad "rvpatch wrote outside the tree"; fi
 
 	cp "$d/good.patch" "$d/abs.patch"
 	rewrite "$d/abs.patch" 'a/src/a.txt' '/etc/passwd'
 	rewrite "$d/abs.patch" 'b/src/a.txt' '/etc/passwd'
-	(cd "$d/tree" && expect_fail "rvpatch rejects absolute path" "$WORK/rvpatch" -p0 "$d/abs.patch")
+	expect_fail "rvpatch rejects absolute path" env -C "$d/tree" "$WORK/rvpatch" -p0 "$d/abs.patch"
 
-	(cd "$d/tree" && expect_fail "rvpatch rejects -p junk" "$WORK/rvpatch" -p1x "$d/good.patch")
-	(cd "$d/tree" && expect_fail "rvpatch rejects negative -p" "$WORK/rvpatch" -p -1 "$d/good.patch")
-	(cd "$d/tree" && expect_fail "rvpatch rejects missing patch" "$WORK/rvpatch" -p1 "$d/none.patch")
+	expect_fail "rvpatch rejects -p junk" env -C "$d/tree" "$WORK/rvpatch" -p1x "$d/good.patch"
+	expect_fail "rvpatch rejects negative -p" env -C "$d/tree" "$WORK/rvpatch" -p -1 "$d/good.patch"
+	expect_fail "rvpatch rejects missing patch" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/none.patch"
 
 	cat >"$d/add.patch" <<'EOF'
 --- /dev/null
@@ -94,9 +102,9 @@ EOF
 +alpha
 +beta
 EOF
-	(cd "$d/tree" && expect_ok "rvpatch creates a new file" "$WORK/rvpatch" -p1 "$d/add.patch")
+	expect_ok "rvpatch creates a new file" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/add.patch"
 	if [[ "$(cat "$d/tree/src/deep/new.txt" 2>/dev/null)" == $'alpha\nbeta' ]]; then ok; else bad "rvpatch new file content"; fi
-	(cd "$d/tree" && expect_fail "rvpatch refuses to overwrite" "$WORK/rvpatch" -p1 "$d/add.patch")
+	expect_fail "rvpatch refuses to overwrite" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/add.patch"
 }
 
 test_mkfat() {
@@ -211,7 +219,7 @@ test_mkkernel() {
 	# refuses <name> <message> <input> [base]: mkkernel fails, saying why.
 	refuses() {
 		expect_fail "mkkernel refuses $1" "$WORK/mkkernel" "$3" "$d/x" "${4:-$base}"
-		if grep -q -- "$2" "$WORK/out"; then ok; else bad "mkkernel refused $1 for another reason: $(cat "$WORK/out")"; fi
+		if grep -q -- "$2" "$out"; then ok; else bad "mkkernel refused $1 for another reason: $(cat "$out")"; fi
 	}
 	refuses "a PIE" "position-independent" "$d/pie"
 	# Chained fixups only come with a PIE; clear the flag to reach their check.
@@ -286,7 +294,7 @@ test_stage1_llvm_bin() {
 	printf 'stage1 %s\n' "$key" >"$good/.stage1-ok"
 
 	expect_ok "stage1-llvm-bin accepts a complete entry" bash "$check" "$good"
-	if [ "$(cat "$WORK/out")" = "$good/bin" ]; then ok; else bad "stage1-llvm-bin printed $(cat "$WORK/out")"; fi
+	if [ "$(cat "$out")" = "$good/bin" ]; then ok; else bad "stage1-llvm-bin printed $(cat "$out")"; fi
 
 	# fresh <case>: a copy of the good entry under the same key.
 	fresh() {
@@ -314,7 +322,7 @@ test_stage1_llvm_bin() {
 	# gates.sh checks the entry before any other gate runs.
 	expect_fail "gates.sh needs the LLVM directory and the range" bash "$ROOT/Tools/ci/gates.sh" HEAD
 	expect_fail "gates.sh refuses a missing LLVM entry" bash "$ROOT/Tools/ci/gates.sh" "$WORK/llvm-bin/none/$key" HEAD
-	if grep -q '== Rust' "$WORK/out"; then bad "gates.sh ran other gates before checking the LLVM entry"; else ok; fi
+	if grep -q '== Rust' "$out"; then bad "gates.sh ran other gates before checking the LLVM entry"; else ok; fi
 }
 
 test_doc_paths() {
@@ -368,7 +376,8 @@ test_stage1_key() {
 	cp "$ROOT/VENDORS" "$t/"
 	k1=$(bash "$key")
 	if [ "$k1" = "$(bash "$ROOT/Tools/toolchain/llvm/key.sh")" ]; then ok; else bad "stage1 key depends on the checkout path"; fi
-	for input in Tools/toolchain/llvm/build.sh Tools/toolchain/llvm/host-triple.cmake VENDORS; do
+	for input in Tools/toolchain/llvm/build.sh Tools/toolchain/llvm/host-triple.cmake \
+		Tools/toolchain/fetch-pruned.sh Tools/toolchain/host-tool.sh VENDORS; do
 		if [ "$input" = VENDORS ]; then
 			rewrite "$t/VENDORS" '"llvm/cmake/config.guess", ' ''
 		else
@@ -429,11 +438,11 @@ test_buildtools_key() {
 	if [ "$(bash "$t/Tools/toolchain/buildtools/key.sh")" = "$bt" ]; then ok; else bad "an unrelated VENDORS edit moved the buildtools key"; fi
 
 	expect_ok "vendor-pin reads a fetched pin" bash "$ROOT/Tools/toolchain/buildtools/vendor-pin.sh" byacc
-	if [[ $(wc -l <"$WORK/out") -eq 3 ]] && grep -qx '[0-9a-f]\{40\}' "$WORK/out"; then ok; else bad "vendor-pin output is not upstream, tag, commit"; fi
+	if [[ $(wc -l <"$out") -eq 3 ]] && grep -qx '[0-9a-f]\{40\}' "$out"; then ok; else bad "vendor-pin output is not upstream, tag, commit"; fi
 	expect_fail "vendor-pin refuses a committed tree" bash "$ROOT/Tools/toolchain/buildtools/vendor-pin.sh" xnu
 	expect_fail "vendor-pin refuses an unknown name" bash "$ROOT/Tools/toolchain/buildtools/vendor-pin.sh" no-such-tree
 	expect_fail "buildtools --verify refuses a cold cache" bash "$t/Tools/toolchain/buildtools.sh" --verify
-	if grep -q "not built" "$WORK/out"; then ok; else bad "buildtools --verify did not say the cache is cold"; fi
+	if grep -q "not built" "$out"; then ok; else bad "buildtools --verify did not say the cache is cold"; fi
 	expect_fail "buildtools rejects an unknown flag" bash "$ROOT/Tools/toolchain/buildtools.sh" --fast
 
 	# build.sh deletes nothing (AGENTS.md); it used to empty bin/, libexec/ and
@@ -442,8 +451,8 @@ test_buildtools_key() {
 	touch "$WORK/bt-used/bin/kept"
 	expect_fail "buildtools/build.sh reuses a directory that holds a file" \
 		bash "$ROOT/Tools/toolchain/buildtools/build.sh" "$WORK/bt-used" "$WORK/bt-used-obj"
-	if [ -e "$WORK/bt-used/bin/kept" ] && grep -q 'is not empty' "$WORK/out"; then ok; else
-		bad "buildtools/build.sh did not refuse a used directory: $(cat "$WORK/out")"
+	if [ -e "$WORK/bt-used/bin/kept" ] && grep -q 'is not empty' "$out"; then ok; else
+		bad "buildtools/build.sh did not refuse a used directory: $(cat "$out")"
 	fi
 }
 
@@ -453,14 +462,10 @@ test_buildtools_verify() {
 	local t="$WORK/bt-verify" bin
 	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
-	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
-	# Reuse the checkout's fetched trees when it has them; fetch.sh checks the pin.
-	for tree in byacc unifdef; do
-		[ -d "$ROOT/build/vendor/$tree" ] && cp -a "$ROOT/build/vendor/$tree" "$t/build/vendor/"
-	done
 
 	# A cache entry without a complete build is refused, not emptied: it used
 	# to be removed with everything in it.
@@ -468,8 +473,8 @@ test_buildtools_verify() {
 	mkdir -p "$bin"
 	touch "$bin/partial"
 	expect_fail "buildtools replaces an incomplete cache entry" bash "$t/Tools/toolchain/buildtools.sh"
-	if [ -e "$bin/partial" ] && grep -q 'holds no complete build' "$WORK/out"; then ok; else
-		bad "buildtools did not refuse an incomplete cache entry: $(cat "$WORK/out")"
+	if [ -e "$bin/partial" ] && grep -q 'holds no complete build' "$out"; then ok; else
+		bad "buildtools did not refuse an incomplete cache entry: $(cat "$out")"
 	fi
 	mv "$(dirname "$bin")" "$(dirname "$bin").aside"
 
@@ -494,8 +499,8 @@ SHIM
 	expect_ok "buildtools takes a complete entry another run installed first" \
 		env PATH="$shim:$PATH" REAL_MV="$(command -v mv)" RACE_CACHE="$cache" \
 		RACE_WON="$WORK/bt-race-won" bash "$t/Tools/toolchain/buildtools.sh"
-	if grep -q 'another run installed' "$WORK/out"; then ok; else
-		bad "buildtools did not say another run won: $(cat "$WORK/out")"
+	if grep -q 'another run installed' "$out"; then ok; else
+		bad "buildtools did not say another run won: $(cat "$out")"
 	fi
 
 	cp "$bin/../tools.sha256" "$WORK/tools.sha256.good"
@@ -511,7 +516,7 @@ SHIM
 
 	printf '\n' >>"$bin/unifdef"
 	expect_fail "buildtools refuses a tampered installed tool" bash "$t/Tools/toolchain/buildtools.sh"
-	if grep -q "do not match tools.sha256" "$WORK/out"; then ok; else bad "buildtools did not name the hash mismatch"; fi
+	if grep -q "do not match tools.sha256" "$out"; then ok; else bad "buildtools did not name the hash mismatch"; fi
 	expect_fail "buildtools --verify refuses a tampered installed tool" bash "$t/Tools/toolchain/buildtools.sh" --verify
 
 	touch "$t/build/vendor/byacc/stray.h"
@@ -526,6 +531,7 @@ llvm_upstream() {
 	if [ ! -d "$up" ]; then
 		mkdir -p "$up/llvm/cmake" "$up/clang" "$up/lld"
 		git -C "$up" init -q
+		git -C "$up" config uploadpack.allowFilter true
 		printf 'cmake_minimum_required(VERSION 3.20)\n' >"$up/llvm/CMakeLists.txt"
 		printf '# GNU General Public License\n' >"$up/llvm/cmake/config.guess"
 		printf 'function(get_host_triple var)\nendfunction()\n' >"$up/llvm/cmake/GetHostTriple.cmake"
@@ -579,18 +585,23 @@ test_llvm_fetch() {
 	src=$t/build/vendor/llvm-project
 	expect_ok "llvm fetch takes the pinned tag" bash "$fetch"
 	if [ -f "$src/llvm/CMakeLists.txt" ] && [ ! -e "$src/llvm/cmake/config.guess" ]; then ok; else
-		bad "llvm fetch kept a pruned path or dropped another: $(cat "$WORK/out")"
+		bad "llvm fetch kept a pruned path or dropped another: $(cat "$out")"
+	fi
+	if git -C "$src" rev-list --objects --missing=print HEAD | grep -qx "?$(git -C "$src" rev-parse HEAD:llvm/cmake/config.guess)"; then ok; else
+		bad "llvm fetch downloaded the pruned config.guess"
 	fi
 	expect_ok "llvm fetch takes its own pruned checkout" bash "$fetch"
 	printf '# GNU General Public License\n' >"$src/llvm/cmake/config.guess"
 	expect_fail "llvm fetch refuses a checkout that holds a pruned path" bash "$fetch"
-	if grep -q '?? llvm/cmake/config.guess' "$WORK/out"; then ok; else bad "llvm fetch did not name the pruned path: $(cat "$WORK/out")"; fi
+	if grep -q 'pruned path llvm/cmake/config.guess is present' "$out" && [ -f "$src/llvm/cmake/config.guess" ]; then ok; else
+		bad "llvm fetch did not refuse, and keep, a checkout holding a pruned path: $(cat "$out")"
+	fi
 
 	# --refetch replaces that checkout without deleting it.
 	expect_ok "llvm fetch --refetch replaces a checkout that holds a pruned path" bash "$fetch" --refetch
 	aside=$(ls -d "$t"/build/vendor-runs/llvm-project.*/replaced 2>/dev/null) || true
 	if [ -f "$aside/llvm/cmake/config.guess" ] && [ ! -e "$src/llvm/cmake/config.guess" ]; then ok; else
-		bad "llvm fetch --refetch did not set the old checkout aside: $(cat "$WORK/out")"
+		bad "llvm fetch --refetch did not set the old checkout aside: $(cat "$out")"
 	fi
 	touch "$src/clang/stray.h"
 	expect_fail "llvm fetch refuses a pinned tree with an untracked file" bash "$fetch"
@@ -602,7 +613,7 @@ test_llvm_fetch() {
 	# GNU-family text that the prune list does not name stops the fetch.
 	t=$(stage1_tree fetch-lgpl llvmorg-21.1.7)
 	expect_fail "llvm fetch refuses a tree with LGPL text" bash "$t/Tools/toolchain/llvm/fetch.sh"
-	if grep -q 'llvm/docs/Lib.rst: licence text names LGPL' "$WORK/out"; then ok; else bad "llvm fetch did not name the LGPL file: $(cat "$WORK/out")"; fi
+	if grep -q 'llvm/docs/Lib.rst: licence text names LGPL' "$out"; then ok; else bad "llvm fetch did not name the LGPL file: $(cat "$out")"; fi
 }
 
 test_stage1_driver() {
@@ -613,16 +624,16 @@ test_stage1_driver() {
 	t=$(stage1_tree driver)
 	s1=$t/Tools/toolchain/stage1.sh
 	expect_fail "stage1 --verify refuses a cold cache" bash "$s1" --verify
-	if grep -q 'not built' "$WORK/out"; then ok; else bad "stage1 --verify did not say the cache is cold: $(cat "$WORK/out")"; fi
+	if grep -q 'not built' "$out"; then ok; else bad "stage1 --verify did not say the cache is cold: $(cat "$out")"; fi
 	expect_ok "stage1 builds a cold entry" bash "$s1"
 	entry=$t/build/toolchain/$(bash "$t/Tools/toolchain/llvm/key.sh")
-	if [ -f "$entry/.stage1-ok" ] && [ -f "$entry/tools.sha256" ]; then ok; else bad "stage1 left no complete entry: $(cat "$WORK/out")"; fi
+	if [ -f "$entry/.stage1-ok" ] && [ -f "$entry/tools.sha256" ]; then ok; else bad "stage1 left no complete entry: $(cat "$out")"; fi
 	expect_ok "stage1 --verify passes an honest entry" bash "$s1" --verify
 
 	expect_fail "stage1 --verify refuses a rebuild that differs" env LLVM_DOUBLE_FLAVOR=other bash "$s1" --verify
 	runs=$(grep -l 'other' "$t"/build/toolchain/stage1-runs/verify-*/install/bin/clang 2>/dev/null) || true
-	if grep -q 'differs from the recorded' "$WORK/out" && [ -n "$runs" ]; then ok; else
-		bad "stage1 --verify did not keep the rebuild that differed: $(cat "$WORK/out")"
+	if grep -q 'differs from the recorded' "$out" && [ -n "$runs" ]; then ok; else
+		bad "stage1 --verify did not keep the rebuild that differed: $(cat "$out")"
 	fi
 
 	printf '/* changed */\n' >>"$entry/$(bash "$t/Tools/toolchain/llvm/hash-tools.sh" --list | grep '/$')stddef.h"
@@ -636,9 +647,9 @@ test_stage1_driver() {
 	bash "$t/Tools/toolchain/llvm/build.sh" none "$entry"
 	cp "$entry/tools.sha256" "$WORK/s1-nostamp.sha256"
 	expect_fail "stage1 builds over an entry with no stamp" env LLVM_DOUBLE_FLAVOR=other bash "$s1"
-	if grep -q 'holds no complete build' "$WORK/out" && [ ! -e "$entry/.stage1-ok" ] &&
+	if grep -q 'holds no complete build' "$out" && [ ! -e "$entry/.stage1-ok" ] &&
 		cmp -s "$entry/tools.sha256" "$WORK/s1-nostamp.sha256"; then ok; else
-		bad "stage1 did not refuse and keep an entry with no stamp: $(cat "$WORK/out")"
+		bad "stage1 did not refuse and keep an entry with no stamp: $(cat "$out")"
 	fi
 	expect_fail "stage1 --verify refuses an entry with no stamp" bash "$s1" --verify
 
@@ -661,7 +672,7 @@ SHIM
 	chmod +x "$shim/mv"
 	expect_ok "stage1 takes a complete entry another run installed first" \
 		env PATH="$shim:$PATH" REAL_MV="$(command -v mv)" RACE_CACHE="$entry" RACE_WON="$won" bash "$s1"
-	if grep -q 'another run installed' "$WORK/out"; then ok; else bad "stage1 did not say another run won: $(cat "$WORK/out")"; fi
+	if grep -q 'another run installed' "$out"; then ok; else bad "stage1 did not say another run won: $(cat "$out")"; fi
 }
 
 test_mig_deployment() {
@@ -676,17 +687,18 @@ test_mig_deployment() {
 	port03=$t/Tools/mig/patches/03-mig-sh-linux-port.patch
 	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out-$1"; }
 
-	mig_build clean >"$WORK/out" 2>&1
-	if ! grep -q 'deployment' "$WORK/out"; then ok; else bad "mig build refused a clean deployment version: $(cat "$WORK/out")"; fi
+	next_out
+	mig_build clean >"$out" 2>&1
+	if ! grep -q 'deployment' "$out"; then ok; else bad "mig build refused a clean deployment version: $(cat "$out")"; fi
 
 	rewrite "$port03" 'macosx@RV_DEPLOYMENT@"' 'macosx27.2"'
 	expect_fail "mig build takes a hard-coded target version" mig_build hardcoded
-	if grep -q 'without @RV_DEPLOYMENT@' "$WORK/out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$WORK/out")"; fi
+	if grep -q 'without @RV_DEPLOYMENT@' "$out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$out")"; fi
 	cp "$ROOT/Tools/mig/patches/03-mig-sh-linux-port.patch" "$port03"
 
 	printf '27.2&x\n' >"$t/Tools/rv/deployment-version"
 	expect_fail "mig build takes a deployment version that is not one" mig_build bad-version
-	if grep -q 'not a version' "$WORK/out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$WORK/out")"; fi
+	if grep -q 'not a version' "$out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$out")"; fi
 }
 
 test_mig_out() {
@@ -699,20 +711,25 @@ test_mig_out() {
 	touch "$t/out/work/kept"
 	expect_fail "mig build reuses a work directory that holds a file" \
 		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out"
-	if [ -e "$t/out/work/kept" ] && grep -q 'is not empty' "$WORK/out"; then ok; else
-		bad "mig build did not refuse a work directory that holds a file: $(cat "$WORK/out")"
+	if [ -e "$t/out/work/kept" ] && grep -q 'is not empty' "$out"; then ok; else
+		bad "mig build did not refuse a work directory that holds a file: $(cat "$out")"
 	fi
 	expect_fail "mig build runs without --out" \
 		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh"
-	if grep -q '^usage:' "$WORK/out" && [ ! -e "$t/Tools/mig/work" ]; then ok; else
-		bad "mig build without --out did not stop at its usage: $(cat "$WORK/out")"
+	if grep -q '^usage:' "$out" && [ ! -e "$t/Tools/mig/work" ]; then ok; else
+		bad "mig build without --out did not stop at its usage: $(cat "$out")"
 	fi
 }
 
 test_fetch_pin() {
-	# fetch.sh must refuse a tag that no longer names the pinned commit.
-	local up="$WORK/upstream" t="$WORK/fetch-tree" first second
+	# Tools/toolchain/fetch-pruned.sh, through buildtools/fetch.sh: a pruned
+	# file is never downloaded, not even into .git (the owner's rule, ADR-41),
+	# a checkout that differs from the pin is refused and never edited, and
+	# GNU text the prune list misses stops the fetch. It used to fetch every
+	# blob and git rm the pruned ones, in a new fetch and in place.
+	local up="$WORK/upstream" t="$WORK/fetch-tree" first second third gpl fetch dest aside
 	git init -q "$up"
+	git -C "$up" config uploadpack.allowFilter true
 	git -C "$up" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 	first=$(git -C "$up" rev-parse HEAD)
 	printf 'int main(void) { return 0; }\n' >"$up/main.c"
@@ -720,40 +737,68 @@ test_fetch_pin() {
 	git -C "$up" add main.c config.guess
 	git -C "$up" -c user.name=t -c user.email=t@t commit -q -m two
 	second=$(git -C "$up" rev-parse HEAD)
+	gpl=$(git -C "$up" rev-parse HEAD:config.guess)
 	git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v v1 "$second"
+	# Debian's copyright format names a licence by its short name, on a line
+	# of its own: byacc's package/debian/copyright did so for config.guess.
+	printf 'Files: config.guess\nLicense: GPL-3\n' >"$up/copyright"
+	git -C "$up" add copyright
+	git -C "$up" -c user.name=t -c user.email=t@t commit -q -m three
+	third=$(git -C "$up" rev-parse HEAD)
+	git -C "$up" -c user.name=t -c user.email=t@t tag -a -m v v2 "$third"
 
 	mkdir -p "$t/Tools/toolchain" "$t/Tools/ci"
-	cp -a "$ROOT/Tools/toolchain/buildtools" "$t/Tools/toolchain/"
-	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
+	cp -a "$ROOT/Tools/toolchain/buildtools" "$ROOT/Tools/toolchain/fetch-pruned.sh" "$t/Tools/toolchain/"
+	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
 	printf '[[vendor]]\nname     = "demo"\npath     = "build/vendor/demo"\nupstream = "file://%s"\ntag      = "v1"\ncommit   = "%s"\nlicense  = "MIT"\nprune    = ["config.guess"]\nfetch    = true\n' \
 		"$up" "$first" >"$t/VENDORS"
-	expect_fail "fetch refuses a tag that names another commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
-	if grep -q "VENDORS pins $first" "$WORK/out"; then ok; else bad "fetch did not report the pin mismatch"; fi
+	fetch=$t/Tools/toolchain/buildtools/fetch.sh
+	dest=$t/build/vendor/demo
+	expect_fail "fetch refuses a tag that names another commit" bash "$fetch" demo
+	if grep -q "$first" "$out"; then ok; else bad "fetch did not report the pin mismatch: $(cat "$out")"; fi
 
 	rewrite "$t/VENDORS" "$first" "$second"
-	expect_ok "fetch takes a tag that names the pinned commit" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
-	if [ "$(git -C "$t/build/vendor/demo" rev-parse HEAD)" = "$second" ]; then ok; else bad "fetch checked out the wrong commit"; fi
-
-	# ADR-37: a pruned path is gone after the fetch, and a copy that holds
-	# it again is refused rather than built from.
-	if [ -f "$t/build/vendor/demo/main.c" ] && [ ! -e "$t/build/vendor/demo/config.guess" ]; then ok; else
+	expect_ok "fetch takes a tag that names the pinned commit" bash "$fetch" demo
+	if [ "$(git -C "$dest" rev-parse HEAD)" = "$second" ] &&
+		[ "$(git -C "$dest" rev-parse 'HEAD^{tree}')" = "$(git -C "$up" rev-parse "$second^{tree}")" ]; then ok; else
+		bad "fetch checked out another commit or tree"
+	fi
+	if [ -f "$dest/main.c" ] && [ ! -e "$dest/config.guess" ]; then ok; else
 		bad "fetch kept a pruned path or dropped another"
 	fi
-	expect_ok "fetch takes its own pruned checkout" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
-	printf '# GNU General Public License\n' >"$t/build/vendor/demo/config.guess"
-	expect_fail "fetch refuses a checkout that holds a pruned path" bash "$t/Tools/toolchain/buildtools/fetch.sh" demo
-	if grep -q '?? config.guess' "$WORK/out"; then ok; else bad "fetch did not name the pruned path: $(cat "$WORK/out")"; fi
-
-	# --refetch replaces that checkout without deleting it: it used to be
-	# removed with rm -rf.
-	expect_ok "fetch --refetch replaces a checkout that holds a pruned path" \
-		bash "$t/Tools/toolchain/buildtools/fetch.sh" demo --refetch
-	local aside
-	aside=$(ls -d "$t"/build/vendor-runs/demo.*/replaced 2>/dev/null) || true
-	if [ -f "$aside/config.guess" ] && [ ! -e "$t/build/vendor/demo/config.guess" ] &&
-		[ -f "$t/build/vendor/demo/main.c" ]; then ok; else
-		bad "fetch --refetch did not set the old checkout aside: $(cat "$WORK/out")"
+	# The tree names the pruned blob; the object store must not hold it, and
+	# nothing may fetch it later.
+	if git -C "$dest" cat-file --batch-all-objects --batch-check='%(objectname)' | grep -qx "$gpl"; then
+		bad "fetch downloaded the pruned blob $gpl"
+	else ok; fi
+	if git -C "$dest" rev-list --objects --missing=print HEAD | grep -qx "?$gpl"; then ok; else
+		bad "the pinned tree does not name the pruned blob as missing"
 	fi
+	expect_fail "a pruned blob cannot be fetched into the checkout later" git -C "$dest" cat-file -p HEAD:config.guess
+	expect_ok "fetch takes its own pruned checkout" bash "$fetch" demo
+
+	# A checkout that holds a pruned path again is refused and left as it is.
+	printf '# GNU General Public License\n' >"$dest/config.guess"
+	expect_fail "fetch refuses a checkout that holds a pruned path" bash "$fetch" demo
+	if grep -q 'pruned path config.guess is present' "$out" && [ -f "$dest/config.guess" ]; then ok; else
+		bad "fetch did not refuse, and keep, a checkout holding a pruned path: $(cat "$out")"
+	fi
+	expect_ok "fetch --refetch replaces a checkout that holds a pruned path" bash "$fetch" demo --refetch
+	aside=$(ls -d "$t"/build/vendor-runs/demo.*/replaced 2>/dev/null) || true
+	if [ -f "$aside/config.guess" ] && [ ! -e "$dest/config.guess" ] && [ -f "$dest/main.c" ]; then ok; else
+		bad "fetch --refetch did not set the old checkout aside: $(cat "$out")"
+	fi
+
+	# A server that ignores the blob filter sends the pruned blob along.
+	git -C "$up" config uploadpack.allowFilter false
+	expect_fail "fetch refuses a download that holds the pruned blob" bash "$fetch" demo --refetch
+	if grep -q 'not exactly the pruned blobs' "$out"; then ok; else bad "fetch did not name the downloaded blob: $(cat "$out")"; fi
+	git -C "$up" config uploadpack.allowFilter true
+
+	rewrite "$t/VENDORS" "$second" "$third"
+	rewrite "$t/VENDORS" '"v1"' '"v2"'
+	expect_fail "fetch refuses GNU licence text the prune list misses" bash "$fetch" demo --refetch
+	if grep -q 'copyright: licence text names GPL' "$out"; then ok; else bad "fetch did not name the GPL short name: $(cat "$out")"; fi
 }
 
 test_commit_subjects() {

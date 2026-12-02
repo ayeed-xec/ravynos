@@ -5,8 +5,9 @@
 # Stage-1 build tools: byacc, unifdef, rvpatch, mkfat, elf2pe, mig and migcom,
 # cached in build/toolchain/buildtools-<key>/ under their own key
 # (buildtools/key.sh). This is a separate component from LLVM (stage1.sh):
-# the two keys share no repository input, so either can change without
-# rebuilding the other (each includes the version of its compiler).
+# the two keys share only the fetch and host-tool helpers, so either
+# component can change without rebuilding the other (each records the
+# compiler that builds it).
 #
 # usage: buildtools.sh [--verify] [--refetch] [--print-bin]
 #

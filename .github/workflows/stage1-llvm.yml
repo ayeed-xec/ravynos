@@ -34,6 +34,8 @@ on:
     branches: [darwin, main, darwin-clean, 'wp/**']
     paths:
       - 'Tools/toolchain/stage1.sh'
+      - 'Tools/toolchain/fetch-pruned.sh'
+      - 'Tools/toolchain/host-tool.sh'
       - 'Tools/toolchain/llvm/**'
       # The manifest names the component for rv; it is not a key input. If it
       # ever becomes one (llvm/key.sh), this exclusion must go.

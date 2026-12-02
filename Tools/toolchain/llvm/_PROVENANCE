@@ -10,9 +10,10 @@
 * License: Apache-2.0 WITH LLVM-exception (Apache License v2.0 with LLVM
   Exceptions)
 * Pruned: four files that carry GNU-family licence text, listed under `prune`
-  in VENDORS. llvm/fetch.sh removes them after the fetch and refuses a checkout
-  that differs from the commit by anything else or holds any GNU-family text;
-  `rv vendors check` fails if one is in build/vendor/llvm-project.
+  in VENDORS. llvm/fetch.sh never downloads them, not even into the checkout's
+  .git (ADR-41), and refuses a checkout that differs from the commit by
+  anything else or holds any GNU-family text; `rv vendors check` fails if one
+  is in build/vendor/llvm-project.
   - llvm/cmake/config.guess: GPL-2.0-or-later with the Autoconf exception.
     cmake ran it on every configure to guess the host triple; build.sh now
     passes LLVM_HOST_TRIPLE and host-triple.cmake answers get_host_triple

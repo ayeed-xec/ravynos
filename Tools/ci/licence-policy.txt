@@ -74,5 +74,11 @@ text GPL GNU GENERAL PUBLIC LICENSE
 text MPL MOZILLA PUBLIC LICENSE
 text CC-BY-SA ATTRIBUTION-SHAREALIKE
 text GFDL GNU FREE DOCUMENTATION LICENSE
+# The Debian copyright format names a licence by short name only, and
+# byacc's package/debian/copyright did so for config.guess.
+text GPL LICENSE: GPL
+text LGPL LICENSE: LGPL
+text AGPL LICENSE: AGPL
+text GFDL LICENSE: GFDL
 
 exception LLVM-exception

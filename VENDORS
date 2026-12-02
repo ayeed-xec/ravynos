@@ -8,9 +8,8 @@
 # `prune` lists paths, relative to `path`, that are deliberately absent because
 # the upstream tree ships generator output or other copyleft files no license
 # rule accepts (ADR-17). The pin covers the pruned tree; a listed path that
-# reappears fails the check. A fetched tree is pruned right after the fetch,
-# by Tools/toolchain/buildtools/fetch.sh or, for llvm-project,
-# Tools/toolchain/llvm/fetch.sh.
+# reappears fails the check. A fetched tree's pruned paths are never
+# downloaded: Tools/toolchain/fetch-pruned.sh fetches without them (ADR-41).
 # Pruned parsers are rebuild outputs: Tools/xnuhook plans their byacc
 # regeneration for the xnu build (S05) and reads xnu's list from here.
 # `fetch = true` trees are downloaded to `build/vendor/<name>` and verified by
@@ -25,11 +24,11 @@ path       = "Kernel/xnu"
 upstream   = "https://github.com/apple-oss-distributions/xnu"
 tag        = "xnu-12377.121.6"
 commit     = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
-tree       = "c35cb043fc736ee3b03605433566b0008fb4d067"
+tree       = "529edb04915de15bc14692b41f3d109d2b4b1060"
 license    = "APSL-2.0"
 provenance = "Kernel/_PROVENANCE"
 patches    = "Kernel/patches"
-prune      = ["libkern/c++/OSUnserialize.cpp", "iokit/System/OSUnserializeXMLSharedImplementation.h", "libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h"]
+prune      = ["libkern/c++/OSUnserialize.cpp", "iokit/System/OSUnserializeXMLSharedImplementation.h", "libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h", "bsd/crypto/doc/KernelCrypto.txt"]
 
 [[vendor]]
 name       = "migcom"
@@ -61,9 +60,9 @@ path       = "build/vendor/byacc"
 upstream   = "https://github.com/ThomasDickey/byacc-snapshots"
 tag        = "t20260126"
 commit     = "7856d035dd27104782612818630adc5011214c31"
-license    = "LicenseRef-PublicDomain"
+license    = "LicenseRef-PublicDomain AND X11"
 provenance = "Tools/toolchain/byacc/_PROVENANCE"
-prune      = ["config.guess", "config.sub"]
+prune      = ["config.guess", "config.sub", "configure", "aclocal.m4", "package/debian/byacc2.docs", "package/debian/byacc2.postinst", "package/debian/byacc2.prerm", "package/debian/changelog", "package/debian/control", "package/debian/copyright", "package/debian/rules", "package/debian/source/format", "package/debian/watch"]
 fetch      = true
 
 [[vendor]]

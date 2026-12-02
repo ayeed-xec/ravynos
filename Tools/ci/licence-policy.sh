@@ -275,20 +275,44 @@ licence_text() {
 	[ -n "$licence_text_family" ]
 }
 
-# licence_scan_tree <dir>: every file under <dir>, .git aside, that holds a
+# licence_scan_tree <dir> [<pruned>...]: every file under <dir>, .git and the
+# given tree-relative pruned paths aside (whether one is present is rv vendors
+# check's question, and the fingerprint skips them too), that holds a
 # policy phrase (licence_text) or an SPDX header naming a prohibited family,
-# reported on stderr one per line. Returns 1 if there is one. A fetched tree
-# has no committed fingerprint to compare against, so it is judged whole: no
-# prohibited text anywhere in it, documentation and build scripts included.
+# reported on stderr one per line. Returns 1 if there is one. A vendored tree
+# is judged whole: no prohibited text anywhere in it, documentation and build
+# scripts included. A phrase may run across lines and comment markers, as in
+# "GNU General\n# Public License": each file is read as one record and the
+# words of a phrase may be parted by anything that is not a letter or digit.
 licence_scan_tree() {
-	local dir=$1 args=() word families='' f hit status=0 files=()
-	for word in "${licence_policy_text_phrase[@]}"; do
-		args+=(-e "$word")
+	local dir=$1 args=() phrase word words i families='' f hit named status=0 files=()
+	local -A pruned_path=()
+	shift
+	for f in "$@"; do
+		pruned_path[$f]=1
 	done
-	licence_scan_files files "$dir" -F "${args[@]}" || return 1
+	for phrase in "${licence_policy_text_phrase[@]}"; do
+		read -r -a words <<<"$phrase"
+		hit=''
+		for word in "${words[@]}"; do
+			hit+=${hit:+'[^[:alnum:]]+'}${word//[^[:alnum:]]/'[^[:alnum:]]'}
+		done
+		args+=("$hit")
+	done
+	licence_scan_files files "$dir" -z -E "${args[@]/#/-e}" || return 1
 	for f in "${files[@]}"; do
-		licence_text "$(<"$f")"
-		echo "error: ${f#"$dir"/}: licence text names $licence_text_family" >&2
+		[ -z "${pruned_path[${f#"$dir"/}]:-}" ] || continue
+		# Every family the file names, in policy order and each once, as
+		# licence_text reports them.
+		named=''
+		for i in "${!args[@]}"; do
+			grep -qizE -e "${args[i]}" -- "$f" || continue
+			case ", $named, " in
+			*", ${licence_policy_text_family[i]}, "*) ;;
+			*) named+=${named:+, }${licence_policy_text_family[i]} ;;
+			esac
+		done
+		echo "error: ${f#"$root"/}: licence text names $named" >&2
 		status=1
 	done
 
@@ -299,13 +323,14 @@ licence_scan_tree() {
 	done
 	licence_scan_files files "$dir" -E -e "SPDX-License-Identifier:.*($families)" || return 1
 	for f in "${files[@]}"; do
+		[ -z "${pruned_path[${f#"$dir"/}]:-}" ] || continue
 		while IFS= read -r hit; do
 			spdx_value "$hit" || continue
 			hit=${spdx_expr//\// }
 			hit=${hit//[()]/ }
 			for word in $hit; do
 				if copyleft "$word"; then
-					echo "error: ${f#"$dir"/}: SPDX header names '$word'" >&2
+					echo "error: ${f#"$root"/}: SPDX header names '$word'" >&2
 					status=1
 					break
 				fi
