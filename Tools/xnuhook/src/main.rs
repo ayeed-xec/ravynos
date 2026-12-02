@@ -184,9 +184,18 @@ fn main() -> ExitCode {
 
 /// A directory of its own for each unit test and test run, under the cargo
 /// target directory the test binary was built in, which is generated and
-/// never shared with the tree. Nothing deletes it (AGENTS.md).
+/// never shared with the tree. A reused pid cannot hand a later run an old
+/// directory: the name also holds the time the process first asked. Nothing
+/// deletes it (AGENTS.md).
 #[cfg(test)]
 pub(crate) fn test_dir(test: &str) -> PathBuf {
+    static RUN: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+    let run = RUN.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    });
     let exe = std::env::current_exe().expect("the test binary has a path");
     // <target>/<profile>/deps/<binary>
     let profile = exe
@@ -195,7 +204,7 @@ pub(crate) fn test_dir(test: &str) -> PathBuf {
         .expect("the test binary lies under <target>/<profile>/deps");
     profile
         .join("tmp")
-        .join(format!("xnuhook-unit-{}-{test}", std::process::id()))
+        .join(format!("xnuhook-unit-{}-{run}-{test}", std::process::id()))
 }
 
 #[cfg(test)]

@@ -75,7 +75,41 @@ pub fn resolve(
     for comp in graph.keys() {
         visit(comp, &graph, &mut state)?;
     }
+    for m in manifests.values() {
+        for up in &m.deps.upward {
+            if *up == m.name {
+                return Err(format!(
+                    "error: E-DEP-UPWARD: {} declares itself as an upward dependency",
+                    m.name
+                ));
+            }
+            if !reaches(&graph, up, &m.name) {
+                return Err(format!(
+                    "error: E-DEP-UPWARD: {} links {up} upward, but {up} does not depend on {}; \
+                     an upward link goes to a component that depends on this one (S01)",
+                    m.name, m.name
+                ));
+            }
+        }
+    }
     Ok(graph)
+}
+
+/// Whether `from` depends on `to` through `deps.internal` edges.
+fn reaches(graph: &BTreeMap<String, Vec<String>>, from: &str, to: &str) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut stack = vec![from];
+    while let Some(comp) = stack.pop() {
+        for dep in &graph[comp] {
+            if dep == to {
+                return true;
+            }
+            if seen.insert(dep.as_str()) {
+                stack.push(dep);
+            }
+        }
+    }
+    false
 }
 
 pub fn rejected_edges(
@@ -221,6 +255,35 @@ mod tests {
             deps.join(", ")
         );
         toml::from_str(&text).expect("minimal manifest")
+    }
+
+    /// S01: an upward link goes to a component that depends on this one,
+    /// directly or through others.
+    #[test]
+    fn an_upward_link_needs_a_dependent_target() {
+        let with_upward = |name: &str, internal: &[&str], upward: &str| {
+            let mut m = manifest(name, "foundation", internal);
+            m.deps.upward = vec![upward.to_string()];
+            m
+        };
+        let graph = |ms: Vec<crate::manifest::Manifest>| {
+            let map: BTreeMap<String, _> = ms.into_iter().map(|m| (m.name.clone(), m)).collect();
+            resolve(&map)
+        };
+        graph(vec![
+            with_upward("lo", &[], "top"),
+            manifest("mid", "foundation", &["lo"]),
+            manifest("top", "foundation", &["mid"]),
+        ])
+        .expect("top reaches lo through mid");
+        let err = graph(vec![with_upward("lo", &[], "lo")]).unwrap_err();
+        assert!(err.contains("E-DEP-UPWARD: lo declares itself"), "{err}");
+        let err = graph(vec![
+            with_upward("lo", &[], "other"),
+            manifest("other", "foundation", &[]),
+        ])
+        .unwrap_err();
+        assert!(err.contains("E-DEP-UPWARD: lo links other upward"), "{err}");
     }
 
     #[test]

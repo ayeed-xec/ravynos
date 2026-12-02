@@ -293,7 +293,12 @@ fn run(
             print_graph(&manifests, &deps, flags.reverse, names)
         }
         Cmd::Shell => shell(tree, &manifests, target, names.first(), flags.print_only),
-        Cmd::Audit => audit::license(tree, &manifests),
+        Cmd::Audit => audit::license(tree, &manifests).map(|()| {
+            println!(
+                "license audit OK: {} manifests and every tracked file we own",
+                manifests.len()
+            )
+        }),
         Cmd::AuditSize => audit_size(tree, target),
         Cmd::Sdk => sdk(tree, &manifests, target),
         Cmd::Test => {
@@ -838,12 +843,30 @@ fn run_ninja(build_dir: &std::path::Path) -> Result<(), String> {
             ));
         }
     }
-    let status = std::process::Command::new("ninja")
+    // ninja prints a failed edge's output on its stdout, which rv passes on
+    // line by line and reads for a failure it can name.
+    let mut child = std::process::Command::new("ninja")
         .arg("-C")
         .arg(build_dir)
-        .status()
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("error: cannot run ninja: {e}"))?;
+    let mut output = String::new();
+    if let Some(out) = child.stdout.take() {
+        use std::io::BufRead;
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            println!("{line}");
+            output.push_str(&line);
+            output.push('\n');
+        }
+    }
+    let status = child
+        .wait()
         .map_err(|e| format!("error: cannot run ninja: {e}"))?;
     if !status.success() {
+        if let Some(named) = named_link_failure(&output) {
+            return Err(named);
+        }
         return Err(format!(
             "error: ninja failed in {} with {}",
             build_dir.display(),
@@ -851,6 +874,22 @@ fn run_ninja(build_dir: &std::path::Path) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// A link failure rv can explain. Until crt1 and libSystem exist (GAP-07),
+/// a Darwin executable enters at `__start` (`flags.rs`), so a program that
+/// defines only `main` fails in ld64.lld with an undefined entry point.
+fn named_link_failure(output: &str) -> Option<String> {
+    let lines: Vec<&str> = output.lines().collect();
+    lines
+        .windows(2)
+        .any(|w| w[0].ends_with("undefined symbol: __start") && w[1].contains("referenced by the entry point"))
+        .then(|| {
+            String::from(
+                "error: E-ENTRY: an executable for a Darwin target enters at __start, which it does \
+                 not define; there is no crt1 or libSystem to call main yet (GAP-07)",
+            )
+        })
 }
 
 fn print_graph(
@@ -1022,15 +1061,18 @@ fn sdk(
     }
     let sysroot = tree.join("build").join(target).join(flags::SYSROOT);
     // A fresh tree each run, swapped in at the end, so a header gone from
-    // the staged parts is gone from the SDK too. Both directories are rv's
-    // own output, and no component can stage into either (`usr` is refused
-    // above, and a component name never starts with a dot).
+    // the staged parts is gone from the SDK too. The tree it replaces is
+    // renamed aside, not deleted (AGENTS.md): each run leaves one
+    // `.usr-<run>` under the generated build/. No component can stage into
+    // these (`usr` is refused above, and a component name never starts with
+    // a dot).
     let usr = sysroot.join("usr");
-    let fresh = sysroot.join(".usr-merge");
-    if fresh.exists() {
-        std::fs::remove_dir_all(&fresh)
-            .map_err(|e| format!("error: clear {}: {e}", fresh.display()))?;
-    }
+    let run = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let run = format!("{}-{run}", std::process::id());
+    let fresh = sysroot.join(format!(".usr-merge-{run}"));
     let mut merged: BTreeMap<String, &str> = BTreeMap::new();
     for name in manifests.keys() {
         let part = sysroot.join(name).join("usr");
@@ -1059,8 +1101,9 @@ fn sdk(
     std::fs::create_dir_all(&fresh)
         .map_err(|e| format!("error: create {}: {e}", fresh.display()))?;
     if usr.exists() {
-        std::fs::remove_dir_all(&usr)
-            .map_err(|e| format!("error: clear {}: {e}", usr.display()))?;
+        let old = sysroot.join(format!(".usr-{run}"));
+        std::fs::rename(&usr, &old)
+            .map_err(|e| format!("error: move {} aside: {e}", usr.display()))?;
     }
     std::fs::rename(&fresh, &usr).map_err(|e| format!("error: install {}: {e}", usr.display()))?;
     let headers = merged.keys().filter(|r| r.starts_with("include/")).count();
@@ -1318,6 +1361,20 @@ mod tests {
             "{err}"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_executable_without_its_entry_point_is_named() {
+        let ld =
+            "FAILED: hello/hello\nld64.lld -arch x86_64 -e __start hello/main.c.o -o hello/hello\n\
+                  ld64.lld: error: undefined symbol: __start\n>>> referenced by the entry point\n";
+        let err = named_link_failure(ld).expect("named");
+        assert!(
+            err.starts_with("error: E-ENTRY") && err.contains("GAP-07"),
+            "{err}"
+        );
+        let other = "ld64.lld: error: undefined symbol: _puts\n>>> referenced by main.c.o\n";
+        assert_eq!(named_link_failure(other), None);
     }
 
     #[test]

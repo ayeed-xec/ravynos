@@ -200,6 +200,19 @@ fn is_safe_component(name: &str) -> bool {
         && !name.contains('\0')
 }
 
+/// A Mach-O dylib version as ld64 packs it into 32 bits: X.Y.Z in 16, 8 and
+/// 8 bits, Y and Z optional.
+fn is_dylib_version(v: &str) -> bool {
+    let parts: Vec<&str> = v.split('.').collect();
+    parts.len() <= 3
+        && parts.iter().enumerate().all(|(i, p)| {
+            let max = if i == 0 { 65535 } else { 255 };
+            !p.is_empty()
+                && p.bytes().all(|b| b.is_ascii_digit())
+                && p.parse::<u32>().is_ok_and(|n| n <= max)
+        })
+}
+
 pub fn validate(m: &Manifest) -> Result<(), String> {
     if m.name.is_empty() {
         return Err(String::from("E-SCHEMA: name must not be empty"));
@@ -263,6 +276,22 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
             return Err(format!(
                 "E-SCHEMA: component '{}' sets recipe '{}'; the recipe builds it, so it lists no sources, cargo or hook",
                 m.name, m.recipe
+            ));
+        }
+    }
+    if !m.cargo.is_empty() && m.kind != "host-tool" {
+        return Err(format!(
+            "E-SCHEMA: component '{}' sets cargo but kind is '{}'; cargo builds a host-tool",
+            m.name, m.kind
+        ));
+    }
+    for (key, version) in [
+        ("current_version", &m.current_version),
+        ("compatibility_version", &m.compatibility_version),
+    ] {
+        if !version.is_empty() && !is_dylib_version(version) {
+            return Err(format!(
+                "E-SCHEMA: {key} '{version}' is not X[.Y[.Z]] (X up to 65535, Y and Z up to 255)"
             ));
         }
     }
@@ -748,6 +777,28 @@ sources = []
         let err = parse(&format!("{BASE}install_path = \"usr/lib\"\n")).unwrap_err();
         assert!(err.contains("install_path"), "{err}");
         assert!(parse(&format!("{BASE}install_path = \"/usr/lib\"\n")).is_ok());
+    }
+
+    #[test]
+    fn cargo_builds_only_a_host_tool() {
+        let err = parse(&format!("{BASE}cargo = \"Cargo.toml\"\n")).unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("sets cargo"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn dylib_versions_are_what_ld64_packs() {
+        for good in ["1", "1.2", "1.2.3", "65535.255.255"] {
+            let text = format!("{BASE}current_version = \"{good}\"\n");
+            parse(&text).unwrap_or_else(|e| panic!("{good}: {e}"));
+        }
+        for bad in ["abc", "1.2.3.4", "1..2", "65536", "1.256", "-1", "1.2a"] {
+            let text = format!("{BASE}compatibility_version = \"{bad}\"\n");
+            let err = parse(&text).unwrap_err();
+            assert!(err.contains("compatibility_version"), "{bad}: {err}");
+        }
     }
 
     #[test]

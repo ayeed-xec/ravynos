@@ -37,10 +37,11 @@ pub struct Vendor {
 }
 
 /// The tree root, where `request` is `<root>/build/<target>/<component>/
-/// request.json`, the path S01 runs the hook on; a relative one is taken
-/// from the current directory, as the shell that ran the hook would.
+/// request.json`, the path S01 runs the hook on. The path is resolved first,
+/// `..` and symlinks included, so the root is the real tree rv canonicalized
+/// and not a name that only looks like one.
 pub fn root(request: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
-    let request = std::path::absolute(request)
+    let request = std::fs::canonicalize(request)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
     let names: Vec<_> = request.iter().rev().take(4).collect();
     match (names.as_slice(), request.ancestors().nth(4)) {
@@ -161,27 +162,32 @@ mod tests {
 
     #[test]
     fn the_request_must_lie_where_s01_runs_it() {
-        let ok = root(
-            Path::new("/r/build/x86_64-ravynos/xnu/request.json"),
-            "x86_64-ravynos",
-            "xnu",
-        );
-        assert_eq!(ok, Ok(PathBuf::from("/r")));
-        let relative = root(
-            Path::new("build/x86_64-ravynos/xnu/request.json"),
-            "x86_64-ravynos",
-            "xnu",
-        );
-        assert_eq!(relative, Ok(std::env::current_dir().unwrap()));
-        for request in [
-            "/r/build/arm64-ravynos/xnu/request.json",
-            "/r/obj/x86_64-ravynos/xnu/request.json",
-            "/r/build/x86_64-ravynos/xnu/sub/request.json",
-            "/r/build/x86_64-ravynos/xnu/req.json",
-            "/tmp/request.json",
+        let tree = std::fs::canonicalize(scratch("root")).unwrap();
+        let file = |rel: &str| {
+            let path = tree.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "{}").unwrap();
+            path
+        };
+        let request = file("build/x86_64-ravynos/xnu/request.json");
+        assert_eq!(root(&request, "x86_64-ravynos", "xnu"), Ok(tree.clone()));
+        // `..` is resolved, not counted as a directory of the layout.
+        let dotted = tree.join("build/x86_64-ravynos/xnu/../xnu/request.json");
+        assert_eq!(root(&dotted, "x86_64-ravynos", "xnu"), Ok(tree.clone()));
+        for rel in [
+            "build/arm64-ravynos/xnu/request.json",
+            "obj/x86_64-ravynos/xnu/request.json",
+            "build/x86_64-ravynos/xnu/sub/request.json",
+            "build/x86_64-ravynos/xnu/req.json",
+            "missing/request.json",
         ] {
-            let err = root(Path::new(request), "x86_64-ravynos", "xnu").unwrap_err();
-            assert!(err.starts_with("E-HOOK-REQUEST"), "{request}: {err}");
+            let request = if rel.starts_with("missing") {
+                tree.join(rel)
+            } else {
+                file(rel)
+            };
+            let err = root(&request, "x86_64-ravynos", "xnu").unwrap_err();
+            assert!(err.starts_with("E-HOOK-REQUEST"), "{rel}: {err}");
         }
     }
 

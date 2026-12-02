@@ -452,6 +452,44 @@ mod tests {
         );
     }
 
+    /// `check` refuses an include of a header that a component exports but
+    /// the includer does not declare, and accepts it once declared.
+    #[test]
+    fn check_refuses_an_undeclared_exporter() {
+        let tree = std::env::temp_dir().join(format!("rv-scan-undeclared-{}", std::process::id()));
+        let write = |rel: &str, text: &str| {
+            let path = tree.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let app = |deps: &str| {
+            format!(
+                "name = \"app\"\nlayer = \"apps\"\nkind = \"executable\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nsources = [\"main.c\"]\ndeps.internal = [{deps}]\n"
+            )
+        };
+        write(
+            "foundation/liba/manifest.toml",
+            "name = \"liba\"\nlayer = \"foundation\"\nkind = \"dylib\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nsources = [\"include/**.h\"]\n[exports]\nheaders = [\"include/**.h\"]\n",
+        );
+        write("foundation/liba/include/a.h", "#define A 1\n");
+        write("apps/app/main.c", "#include <a.h>\n");
+        write("apps/app/manifest.toml", &app(""));
+        let manifests = crate::manifest::load_all(&tree).unwrap();
+        let err = check(&tree, &manifests, &[String::from("app")]).unwrap_err();
+        assert!(
+            err.contains(
+                "E-UNDECLARED-DEP: app: apps/app/main.c includes <a.h> exported by 'liba'"
+            ),
+            "{err}"
+        );
+        write("apps/app/manifest.toml", &app("\"liba\""));
+        let manifests = crate::manifest::load_all(&tree).unwrap();
+        check(&tree, &manifests, &[String::from("app")]).expect("liba is declared");
+        std::fs::remove_dir_all(&tree).ok();
+    }
+
     #[test]
     fn self_headers_win_over_host_names() {
         let mut views = BTreeMap::new();
