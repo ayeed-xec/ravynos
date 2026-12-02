@@ -198,7 +198,8 @@ What exists, and whether it is a real implementation:
   (`fc8309b3ab`) filled with `physBase`, `virtBase`, `memSize`, `memSizeActual`,
   `topOfKernelData` and a virtual `deviceTreeP` (`ef9a22498e`), and
   `Tests/boot/smoke-arm64.sh` prints
-  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff`, exit 0.
+  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff-cnt-fp`,
+  exit 0.
   The hand-off itself is closed in `e4cf89329e`:
   `Boot/loader/main.c` cleans
   every loaded byte to the point of coherency and invalidates the I-cache
@@ -224,7 +225,10 @@ What exists, and whether it is a real implementation:
   with `Synchronous Exception at 0x000000007EA23B90`, and `Boot/expect-probe.sh`
   reported "not a passing boot (panic reason: none)"; with the fix both boots reach
   `probe-reached` (exit 0). The EL2 boot runs in the CI boot smokes job
-  (`.github/workflows/ci.yml`), beside the EL1 one. Still open: an arm64 Mach-O
+  (`.github/workflows/ci.yml`), beside the EL1 one; CI run
+  https://github.com/ayeed-xec/ravynos/actions/runs/46953598813 on `8e7ecff644` is
+  green, with `gates in the pinned image` success and `boot smokes in the pinned image
+  (QEMU TCG)` success. Still open: an arm64 Mach-O
   kernel has not been booted end to end (the arm64 smoke boots an ELF test kernel).
   W1 work (WP1.2), outside the W0 scope of WP0.9.
 - **BUG-07** Moot in the tree: `Kernel/port/arm64/` was removed with WP0.0, and the
