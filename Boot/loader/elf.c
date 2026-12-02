@@ -102,6 +102,7 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
     image->kind = RV_KERNEL_ELF;
     image->entry_paddr = entry;
     image->base_paddr = min_addr;
+    image->base_vaddr = min_addr;
     image->end_paddr = max_addr;
     return 0;
 }

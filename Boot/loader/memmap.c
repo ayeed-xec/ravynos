@@ -12,6 +12,8 @@
 static efi_status rv_memory_map_grow(struct efi_boot_services *bs, struct rv_memory_map *map,
                                      efi_uintn needed)
 {
+    if (map->fixed)
+        return EFI_BUFFER_TOO_SMALL;
     if (map->buf) {
         bs->free_pages((uint64_t)(uintptr_t)map->buf, EFI_SIZE_TO_PAGES(map->capacity));
         map->buf = 0;
@@ -50,4 +52,48 @@ efi_status rv_exit_boot_services(struct efi_boot_services *bs, efi_handle image,
             return status;
     }
     return EFI_INVALID_PARAMETER;
+}
+
+static int rv_usable_memory_type(uint32_t type)
+{
+    switch (type) {
+    case EfiConventionalMemory:
+    case EfiLoaderCode:
+    case EfiLoaderData:
+    case EfiBootServicesCode:
+    case EfiBootServicesData:
+    case EfiRuntimeServicesCode:
+    case EfiRuntimeServicesData:
+    case EfiACPIReclaimMemory:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+uint64_t rv_physical_memory_size(const struct rv_memory_map *map)
+{
+    uint64_t total = 0;
+    for (efi_uintn off = 0; off + map->descriptor_size <= map->size; off += map->descriptor_size) {
+        const struct efi_memory_descriptor *d =
+            (const struct efi_memory_descriptor *)(uintptr_t)((const uint8_t *)map->buf + off);
+        if (rv_usable_memory_type(d->type))
+            total += d->number_of_pages * EFI_PAGE_SIZE;
+    }
+    return total;
+}
+
+uint64_t rv_physical_memory_top(const struct rv_memory_map *map)
+{
+    uint64_t top = 0;
+    for (efi_uintn off = 0; off + map->descriptor_size <= map->size; off += map->descriptor_size) {
+        const struct efi_memory_descriptor *d =
+            (const struct efi_memory_descriptor *)(uintptr_t)((const uint8_t *)map->buf + off);
+        if (!rv_usable_memory_type(d->type))
+            continue;
+        uint64_t end = d->physical_start + d->number_of_pages * EFI_PAGE_SIZE;
+        if (end > top)
+            top = end;
+    }
+    return top;
 }

@@ -138,7 +138,7 @@ static const char rv_command_line[] = "rvynos w1-harness debug=0x14e";
 // so every node below carries at least one property. Only facts the loader
 // knows go in: no /memory node, because x86_64 XNU takes memory from
 // boot_args.MemoryMap, and no timebase, because the loader cannot read one.
-static efi_status rv_build_device_tree(struct rv_boot_args *ba)
+static efi_status rv_build_device_tree(struct rv_boot_args *ba, uint64_t addr, uint32_t capacity)
 {
     static struct rv_dt dt;
     rv_dt_init(&dt);
@@ -155,22 +155,29 @@ static efi_status rv_build_device_tree(struct rv_boot_args *ba)
         return EFI_BAD_BUFFER_SIZE;
 
     uint32_t size = rv_dt_size(&dt);
-    if (size == 0)
+    if (size == 0 || size > capacity)
         return EFI_BAD_BUFFER_SIZE;
-    uint64_t pages = (size + EFI_PAGE_SIZE - 1) / EFI_PAGE_SIZE;
-    uint64_t addr = RV_BELOW_4G;
-    efi_status status = gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiLoaderData, pages, &addr);
-    if (status != EFI_SUCCESS)
-        return status;
-    rv_memset((void *)addr, 0, pages * EFI_PAGE_SIZE);
-    if (rv_dt_build(&dt, (void *)addr, (uint32_t)(pages * EFI_PAGE_SIZE)) != size)
+    rv_memset((void *)addr, 0, capacity);
+    if (rv_dt_build(&dt, (void *)addr, capacity) != size)
         return EFI_BAD_BUFFER_SIZE;
+#if defined(__aarch64__)
+    // S04: the kernel reads the tree through its own virtual base.
+    ba->deviceTreeP = ba->virtBase + (addr - ba->physBase);
+#else
     ba->deviceTreeP = (uint32_t)addr;
+#endif
     ba->deviceTreeLength = size;
     return EFI_SUCCESS;
 }
 
-static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bootargs_out)
+// S04/BUG-25: every byte the kernel reads from the loader (boot_args, device
+// tree, memory map) lives in one arena the loader owns, and ksize covers it,
+// so XNU never hands that memory back out. The arena sits directly above the
+// kernel image, page aligned and below 4 GB.
+#define RV_LOADER_ARENA_PAGES 17u
+
+static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bootargs_out,
+                                     struct rv_memory_map *map)
 {
     uint32_t kaddr, ksize, system_table;
     if (rv_boot_args_range(image, &kaddr, &ksize) != 0)
@@ -178,14 +185,29 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     if (rv_phys32((uint64_t)(uintptr_t)gST, &system_table) != 0)
         return EFI_UNSUPPORTED;
 
-    uint64_t ba_addr = RV_BELOW_4G;
+    uint64_t arena = (image->end_paddr + EFI_PAGE_SIZE - 1) & ~(uint64_t)(EFI_PAGE_SIZE - 1);
+    uint64_t arena_size = (uint64_t)RV_LOADER_ARENA_PAGES * EFI_PAGE_SIZE;
+    if (arena + arena_size > UINT32_MAX)
+        return EFI_BAD_BUFFER_SIZE;
+        // EDK2 refuses a fixed-address allocation of runtime services data, and
+        // arm64 XNU keeps the arena with topOfKernelData/ksize rather than by
+        // memory type, so loader data is safe there. x86_64 XNU folds loader data
+        // into usable memory (i386_vm_init.c:506), so its arena must be a type it
+        // never hands out.
+#if defined(__aarch64__)
+    enum efi_memory_type arena_type = EfiLoaderData;
+#else
+    enum efi_memory_type arena_type = EfiRuntimeServicesData;
+#endif
     efi_status status =
-        gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiRuntimeServicesData, 1, &ba_addr);
+        gBS->allocate_pages(EFI_ALLOCATE_ADDRESS, arena_type, RV_LOADER_ARENA_PAGES, &arena);
     if (status != EFI_SUCCESS)
         return status;
-    rv_memset((void *)ba_addr, 0, EFI_PAGE_SIZE);
+    rv_memset((void *)arena, 0, arena_size);
 
+    uint64_t ba_addr = arena;
     struct rv_boot_args *ba = (struct rv_boot_args *)ba_addr;
+#if !defined(__aarch64__)
     ba->Version = RV_BOOT_ARGS_VERSION;
     ba->Revision = RV_BOOT_ARGS_REVISION;
     ba->efiMode = RV_BOOT_ARGS_EFIMODE64;
@@ -194,14 +216,34 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     for (uint32_t i = 0; i < sizeof(rv_command_line) && i < RV_BOOT_LINE_LENGTH; i++)
         ba->CommandLine[i] = rv_command_line[i];
     ba->kaddr = kaddr;
-    ba->ksize = ksize;
+    ba->ksize = (uint32_t)(arena + arena_size - kaddr);
     ba->efiSystemTable = system_table;
     ba->kslide = 0;
+    // The loader now owns the arena, so it is also the kernel's boot memory:
+    // bootMemStart/bootMemSize describe it and PhysicalMemorySize is filled
+    // from the memory map once ExitBootServices returns.
+    ba->bootMemStart = arena;
+    ba->bootMemSize = arena_size;
+#else
+    ba->Version = RV_BOOT_ARGS_VERSION;
+    ba->Revision = RV_BOOT_ARGS_REVISION;
+    for (uint32_t i = 0; i < sizeof(rv_command_line) && i < RV_BOOT_LINE_LENGTH; i++)
+        ba->CommandLine[i] = rv_command_line[i];
+    ba->physBase = image->base_paddr;
+    ba->virtBase = image->base_vaddr;
+    ba->topOfKernelData = arena + arena_size;
+#endif
 
-    efi_status dt_status = rv_build_device_tree(ba);
-    if (dt_status != EFI_SUCCESS)
-        return dt_status;
+    status = rv_build_device_tree(ba, arena + EFI_PAGE_SIZE, 4 * EFI_PAGE_SIZE);
+    if (status != EFI_SUCCESS)
+        return status;
 
+    // The memory map is written after ExitBootServices, into the rest of the
+    // arena, so it is inside ksize like the rest of the loader's data. The
+    // arena is fixed, so the map cannot grow past it.
+    map->buf = (struct efi_memory_descriptor *)(uintptr_t)(arena + 5 * EFI_PAGE_SIZE);
+    map->capacity = (RV_LOADER_ARENA_PAGES - 5) * EFI_PAGE_SIZE;
+    map->fixed = 1;
     *bootargs_out = ba_addr;
     return EFI_SUCCESS;
 }
@@ -307,6 +349,9 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     }
 
     efi_status status = rv_alloc_copy(&image, data);
+    // Release the file image before the arena claims the pages just past the
+    // kernel; the pool block from reading the file often lands there.
+    gBS->free_pool(data);
     if (status != EFI_SUCCESS) {
         rv_fail("alloc-copy", status);
         return status;
@@ -329,14 +374,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
 #endif
 
     uint64_t bootargs = 0;
-    status = rv_build_boot_args(&image, &bootargs);
+    struct rv_memory_map map;
+    rv_memset(&map, 0, sizeof(map));
+    status = rv_build_boot_args(&image, &bootargs, &map);
     if (status != EFI_SUCCESS) {
         rv_fail("boot-args", status);
         return status;
     }
 
-    struct rv_memory_map map;
-    rv_memset(&map, 0, sizeof(map));
     status = rv_exit_boot_services(gBS, image_handle, &map);
     if (status != EFI_SUCCESS) {
         rv_fail("exit-boot-services", status);
@@ -345,11 +390,19 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return status;
     }
 
+#if !defined(__aarch64__)
     struct rv_boot_args *ba = (struct rv_boot_args *)bootargs;
     ba->MemoryMap = (uint32_t)(uintptr_t)map.buf;
     ba->MemoryMapSize = (uint32_t)map.size;
     ba->MemoryMapDescriptorSize = (uint32_t)map.descriptor_size;
     ba->MemoryMapDescriptorVersion = map.descriptor_version;
+    ba->PhysicalMemorySize = rv_physical_memory_size(&map);
+#else
+    struct rv_boot_args *ba = (struct rv_boot_args *)bootargs;
+    // arm_vm_init.c takes the memory window as [physBase, physBase + memSize).
+    ba->memSize = rv_physical_memory_top(&map) - ba->physBase;
+    ba->memSizeActual = ba->memSize;
+#endif
 
     rv_serial_puts("RVLOADER ebs-ok entry=");
     rv_serial_hex64(image.entry_paddr);

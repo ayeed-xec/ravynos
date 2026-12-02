@@ -96,6 +96,7 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
         return -1;
 
     uint64_t min_addr = UINT64_MAX;
+    uint64_t min_vaddr = UINT64_MAX;
     uint64_t max_addr = 0;
     uint64_t entry_vaddr = 0;
     uint64_t text_vaddr = 0;
@@ -152,6 +153,8 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
             }
             if (paddr < min_addr)
                 min_addr = paddr;
+            if (vmaddr < min_vaddr)
+                min_vaddr = vmaddr;
             if (paddr + memsize > max_addr)
                 max_addr = paddr + memsize;
             struct rv_segment *seg = &image->segments[image->segment_count++];
@@ -220,6 +223,7 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     image->kind = RV_KERNEL_MACHO;
     image->entry_paddr = entry_paddr;
     image->base_paddr = min_addr;
+    image->base_vaddr = min_vaddr;
     image->end_paddr = max_addr;
     return 0;
 }

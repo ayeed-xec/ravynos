@@ -56,6 +56,7 @@ struct rv_kernel_image {
     int kind;
     uint64_t entry_paddr;
     uint64_t base_paddr;
+    uint64_t base_vaddr;
     uint64_t end_paddr;
     uint32_t segment_count;
     struct rv_segment segments[RV_MAX_SEGMENTS];

@@ -16,6 +16,9 @@ static void rv_print(const char *s)
     rv_serial_puts("\n");
 }
 
+// The x86_64 boot_args carry the firmware memory map; the arm64 layout does
+// not, so these helpers exist only for the x86_64 kernel.
+#if !defined(__aarch64__)
 static const struct efi_memory_descriptor *rv_descriptor(const struct rv_boot_args *ba, uint32_t i)
 {
     const uint8_t *base = (const uint8_t *)(uintptr_t)ba->MemoryMap;
@@ -23,7 +26,9 @@ static const struct efi_memory_descriptor *rv_descriptor(const struct rv_boot_ar
 }
 
 // XNU allocates from kaddr + ksize on and trusts the map for the rest, so the
-// map must show the kernel's pages as the loader's, not as free memory.
+// map must show the kernel's pages as the loader's, and the loader's own arena
+// as runtime services data. Loader and boot-services types are folded into
+// usable memory by i386_vm_init.c; runtime services data is skipped there.
 static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t end)
 {
     uint32_t entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
@@ -32,7 +37,8 @@ static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t
         for (; i < entries; i++) {
             const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
             uint64_t d_end = d->physical_start + d->number_of_pages * EFI_PAGE_SIZE;
-            if ((d->type == EfiLoaderCode || d->type == EfiLoaderData) &&
+            if ((d->type == EfiLoaderCode || d->type == EfiLoaderData ||
+                 d->type == EfiRuntimeServicesCode || d->type == EfiRuntimeServicesData) &&
                 d->physical_start <= start && start < d_end) {
                 start = d_end;
                 break;
@@ -43,6 +49,7 @@ static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t
     }
     return 1;
 }
+#endif
 
 static void rv_panic(const char *reason, struct rv_boot_args *ba);
 
@@ -221,6 +228,17 @@ __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boo
     rv_serial_hex64((uint64_t)ba);
     rv_serial_puts(" version=");
     rv_serial_hex16(ba->Version);
+#if defined(__aarch64__)
+    rv_serial_puts(" physBase=");
+    rv_serial_hex16((uint32_t)ba->physBase);
+    rv_serial_puts(" memSize=");
+    rv_serial_hex16((uint32_t)ba->memSize);
+    rv_serial_puts(" dt=");
+    rv_serial_hex16((uint32_t)ba->deviceTreeP);
+    rv_serial_puts(" dtlen=");
+    rv_serial_hex16(ba->deviceTreeLength);
+    rv_serial_puts("\n");
+#else
     rv_serial_puts(" efiMode=");
     rv_serial_hex16(ba->efiMode);
     rv_serial_puts(" mmap_size=");
@@ -248,6 +266,7 @@ __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boo
     rv_serial_puts(" conventional_pages=");
     rv_serial_hex16((uint32_t)conventional_pages);
     rv_serial_puts("\n");
+#endif
 
     for (uint32_t i = 0; i < rv_frame_count; i++) {
         rv_serial_puts("RVFRAME ");
@@ -292,6 +311,21 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("bootargs-null", ba);
     if (ba->Version != RV_BOOT_ARGS_VERSION)
         rv_panic("bootargs-version-bad", ba);
+    if (ba->Revision != RV_BOOT_ARGS_REVISION)
+        rv_panic("bootargs-revision-bad", ba);
+#if defined(__aarch64__)
+    if (ba->physBase == 0 || ba->memSize == 0)
+        rv_panic("bootargs-mem-empty", ba);
+    if (ba->topOfKernelData <= ba->physBase || ba->topOfKernelData > ba->physBase + ba->memSize)
+        rv_panic("bootargs-topofkerneldata-bad", ba);
+    if (ba->deviceTreeP == 0 || ba->deviceTreeLength == 0)
+        rv_panic("bootargs-dt-missing", ba);
+    if (ba->memSizeActual > ba->memSize)
+        rv_panic("bootargs-memsizeactual-bad", ba);
+    if (ba->bootFlags != 0)
+        rv_panic("bootargs-bootflags-set", ba);
+    rv_print("RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt");
+#else
     if (ba->efiMode != RV_BOOT_ARGS_EFIMODE64)
         rv_panic("bootargs-efimode-bad", ba);
     if (ba->MemoryMap == 0 || ba->MemoryMapSize == 0 || ba->MemoryMapDescriptorSize == 0)
@@ -300,6 +334,29 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("bootargs-kaddr-empty", ba);
     if (!rv_map_covers(ba, ba->kaddr, (uint64_t)ba->kaddr + ba->ksize))
         rv_panic("bootargs-mmap-misses-kernel", ba);
+    if (ba->PhysicalMemorySize == 0)
+        rv_panic("bootargs-physmem-zero", ba);
+    // BUG-25: the loader's own data (boot_args, device tree, memory map) must
+    // sit inside the range ksize describes, or XNU can hand it out again.
+    if (ba->bootMemStart < ba->kaddr ||
+        ba->bootMemStart + ba->bootMemSize > (uint64_t)ba->kaddr + ba->ksize)
+        rv_panic("bootargs-bootmem-outside-ksize", ba);
+    if (ba->bootMemStart > (uintptr_t)ba || (uintptr_t)ba >= ba->bootMemStart + ba->bootMemSize)
+        rv_panic("bootargs-not-in-bootmem", ba);
+    if (ba->deviceTreeP < ba->bootMemStart ||
+        (uint64_t)ba->deviceTreeP + ba->deviceTreeLength > ba->bootMemStart + ba->bootMemSize)
+        rv_panic("bootargs-dt-outside-bootmem", ba);
+    if ((uint64_t)ba->MemoryMap < ba->bootMemStart ||
+        (uint64_t)ba->MemoryMap + ba->MemoryMapSize > ba->bootMemStart + ba->bootMemSize)
+        rv_panic("bootargs-mmap-outside-bootmem", ba);
+    if (ba->pciConfigSpaceBaseAddress == 0 &&
+        (ba->pciConfigSpaceStartBusNumber != 0 || ba->pciConfigSpaceEndBusNumber != 0))
+        rv_panic("bootargs-pci-bus-without-base", ba);
+    if (ba->pciConfigSpaceBaseAddress != 0 &&
+        ba->pciConfigSpaceStartBusNumber > ba->pciConfigSpaceEndBusNumber)
+        rv_panic("bootargs-pci-bus-order", ba);
+    rv_print("RVTEST fields=revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci");
+#endif
 #if defined(RV_KERNEL_VBASE)
     if (rv_entry_cr0 & RV_CR0_PG)
         rv_panic("entry-paging-on", ba);

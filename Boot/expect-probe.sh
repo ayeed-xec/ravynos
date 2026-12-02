@@ -9,11 +9,11 @@
 # own lines are exactly, in this order: it booted, it validated the boot_args
 # hand-off, and it panicked once, on purpose, with reason "probe-reached".
 #
-# usage: expect-probe.sh <serial-log> <caller-name>
+# usage: expect-probe.sh <serial-log> <caller-name> [<fields-line>]
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-	echo "usage: expect-probe.sh <serial-log> <caller-name>" >&2
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+	echo "usage: expect-probe.sh <serial-log> <caller-name> [<fields-line>]" >&2
 	exit 2
 fi
 LOG=$1
@@ -50,7 +50,11 @@ while IFS= read -r raw; do
 	events+="${events:+$'\n'}${line}"
 done <"$LOG"
 
+# The fields line names what the arch's kernel validated; see kernel.c.
+fields=${3:-revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci}
+
 expected="RVTEST boot
+RVTEST fields=$fields
 RVTEST dt-ok nodes=0x00000004 props=0x00000009
 RVTEST handoff-ok
 RVPANIC BEGIN
