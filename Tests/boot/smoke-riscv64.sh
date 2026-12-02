@@ -28,7 +28,14 @@ command -v clang >/dev/null || {
 
 paths=$(bash "$BOOT/build.sh")
 printf '%s\n' "$paths"
-KDIR=$(sed -n 's/^build=//p' <<<"$paths")
+# The first build= line names the run directory (read in bash, no sed: 2.2).
+KDIR=""
+while IFS= read -r line; do
+	if [[ $line == build=* ]]; then
+		KDIR=${line#build=}
+		break
+	fi
+done <<<"$paths"
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTRISCV64.EFI" \
 	--test-kernel "$KDIR/testkernel-riscv64.elf" \

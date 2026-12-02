@@ -32,21 +32,35 @@ tree=${vendor_trees[i]}
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
 	fail "$path is not in a git work tree, so its pin cannot be checked"
 
-manifest_tag=$(awk '
-	/^\[vendored\]/ { section = 1; next }
-	/^\[/ { section = 0 }
-	section && $1 == "tag" {
-		sub(/^[^=]*=[[:space:]]*"/, "")
-		sub(/".*$/, "")
-		print
-		exit
-	}
-' Kernel/manifest.toml)
+# Read in bash, not awk or sed (SYSTEM-DESIGN.md 2.2): the first `tag = "…"`
+# line of the [vendored] section, and the first `* Tag:` and `* Commit:` lines
+# of _PROVENANCE.
+manifest_tag=""
+section=0
+while IFS= read -r line; do
+	case $line in
+	"[vendored]"*) section=1 ;;
+	"["*) section=0 ;;
+	*)
+		if [ "$section" -eq 1 ] && [[ $line =~ ^[[:space:]]*tag[[:space:]]*=[[:space:]]*\"([^\"]*)\" ]]; then
+			manifest_tag=${BASH_REMATCH[1]}
+			break
+		fi
+		;;
+	esac
+done <Kernel/manifest.toml
 [ "$manifest_tag" = "$tag" ] ||
 	fail "Kernel/manifest.toml [vendored] tag '$manifest_tag' is not the VENDORS tag '$tag'"
 
-provenance_tag=$(sed -n 's/^\* Tag:[[:space:]]*//p' Kernel/_PROVENANCE | head -n 1)
-provenance_commit=$(sed -n 's/^\* Commit:[[:space:]]*//p' Kernel/_PROVENANCE | head -n 1)
+provenance_tag=""
+provenance_commit=""
+while IFS= read -r line; do
+	if [ -z "$provenance_tag" ] && [[ $line =~ ^\*\ Tag:[[:space:]]*(.*)$ ]]; then
+		provenance_tag=${BASH_REMATCH[1]}
+	elif [ -z "$provenance_commit" ] && [[ $line =~ ^\*\ Commit:[[:space:]]*(.*)$ ]]; then
+		provenance_commit=${BASH_REMATCH[1]}
+	fi
+done <Kernel/_PROVENANCE
 [ "$provenance_tag" = "$tag" ] ||
 	fail "Kernel/_PROVENANCE tag '$provenance_tag' is not the VENDORS tag '$tag'"
 [ "$provenance_commit" = "$commit" ] ||

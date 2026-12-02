@@ -31,7 +31,14 @@ if [[ ! -d /usr/share/OVMF ]]; then
 fi
 
 paths=$(bash "$BOOT/build.sh")
-KDIR=$(sed -n 's/^build=//p' <<<"$paths")
+# The first build= line names the run directory (read in bash, no sed: 2.2).
+KDIR=""
+while IFS= read -r line; do
+	if [[ $line == build=* ]]; then
+		KDIR=${line#build=}
+		break
+	fi
+done <<<"$paths"
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
