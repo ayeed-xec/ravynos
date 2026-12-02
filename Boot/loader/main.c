@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 #include "boot_args.h"
+#include "dtree.h"
 #include "efi.h"
 #include "kernelimg.h"
 #include "memmap.h"
@@ -130,6 +131,45 @@ static efi_status rv_alloc_copy(struct rv_kernel_image *image, const uint8_t *da
     return EFI_SUCCESS;
 }
 
+static const char rv_command_line[] = "rvynos w1-harness debug=0x14e";
+
+// XNU finds a node's children through the "name" property and treats a node
+// with no properties as a leaf (Kernel/xnu/pexpert/gen/device_tree.c:138-228),
+// so every node below carries at least one property. Only facts the loader
+// knows go in: no /memory node, because x86_64 XNU takes memory from
+// boot_args.MemoryMap, and no timebase, because the loader cannot read one.
+static efi_status rv_build_device_tree(struct rv_boot_args *ba)
+{
+    static struct rv_dt dt;
+    rv_dt_init(&dt);
+    int root = rv_dt_root(&dt, "/");
+    int chosen = rv_dt_node(&dt, root, "chosen");
+    int cpus = rv_dt_node(&dt, root, "cpus");
+    int cpu = rv_dt_node(&dt, cpus, "cpu@0");
+    if (root < 0 || chosen < 0 || cpus < 0 || cpu < 0)
+        return EFI_BAD_BUFFER_SIZE;
+    if (rv_dt_string(&dt, root, "compatible", "ravynos,vm") != 0 ||
+        rv_dt_string(&dt, chosen, "boot-args", rv_command_line) != 0 ||
+        rv_dt_string(&dt, chosen, "firmware-vendor", "ravynOS") != 0 ||
+        rv_dt_u32(&dt, cpu, "reg", 0) != 0 || rv_dt_string(&dt, cpu, "device-type", "cpu") != 0)
+        return EFI_BAD_BUFFER_SIZE;
+
+    uint32_t size = rv_dt_size(&dt);
+    if (size == 0)
+        return EFI_BAD_BUFFER_SIZE;
+    uint64_t pages = (size + EFI_PAGE_SIZE - 1) / EFI_PAGE_SIZE;
+    uint64_t addr = RV_BELOW_4G;
+    efi_status status = gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiLoaderData, pages, &addr);
+    if (status != EFI_SUCCESS)
+        return status;
+    rv_memset((void *)addr, 0, pages * EFI_PAGE_SIZE);
+    if (rv_dt_build(&dt, (void *)addr, (uint32_t)(pages * EFI_PAGE_SIZE)) != size)
+        return EFI_BAD_BUFFER_SIZE;
+    ba->deviceTreeP = (uint32_t)addr;
+    ba->deviceTreeLength = size;
+    return EFI_SUCCESS;
+}
+
 static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bootargs_out)
 {
     uint32_t kaddr, ksize, system_table;
@@ -151,13 +191,16 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     ba->efiMode = RV_BOOT_ARGS_EFIMODE64;
     ba->debugMode = 0;
     ba->flags = 0;
-    const char cmdline[] = "rvynos w1-harness debug=0x14e";
-    for (uint32_t i = 0; i < sizeof(cmdline) && i < RV_BOOT_LINE_LENGTH; i++)
-        ba->CommandLine[i] = cmdline[i];
+    for (uint32_t i = 0; i < sizeof(rv_command_line) && i < RV_BOOT_LINE_LENGTH; i++)
+        ba->CommandLine[i] = rv_command_line[i];
     ba->kaddr = kaddr;
     ba->ksize = ksize;
     ba->efiSystemTable = system_table;
     ba->kslide = 0;
+
+    efi_status dt_status = rv_build_device_tree(ba);
+    if (dt_status != EFI_SUCCESS)
+        return dt_status;
 
     *bootargs_out = ba_addr;
     return EFI_SUCCESS;

@@ -44,6 +44,127 @@ static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t
     return 1;
 }
 
+static void rv_panic(const char *reason, struct rv_boot_args *ba);
+
+// XNU's own walker: a node is {nProperties, nChildren}, each property is a
+// 32-byte name, a 32-bit length and a value padded to a longword
+// (Kernel/xnu/pexpert/pexpert/device_tree.h:78-93).
+static uint32_t rv_dt_word(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int rv_same(const char *a, const char *b)
+{
+    while (*a != '\0' && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static const uint8_t *rv_dt_prop(const uint8_t *node, const char *name, uint32_t *length)
+{
+    uint32_t count = rv_dt_word(node);
+    const uint8_t *p = node + 8;
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t len = rv_dt_word(p + 32);
+        if (rv_same((const char *)p, name)) {
+            if (length != 0)
+                *length = len;
+            return p + 36;
+        }
+        p += 36u + ((len + 3u) & ~3u);
+    }
+    return 0;
+}
+
+static const uint8_t *rv_dt_skip(const uint8_t *node)
+{
+    uint32_t props = rv_dt_word(node);
+    uint32_t children = rv_dt_word(node + 4);
+    const uint8_t *p = node + 8;
+    for (uint32_t i = 0; i < props; i++) {
+        uint32_t len = rv_dt_word(p + 32);
+        p += 36u + ((len + 3u) & ~3u);
+    }
+    for (uint32_t i = 0; i < children; i++)
+        p = rv_dt_skip(p);
+    return p;
+}
+
+static const uint8_t *rv_dt_children(const uint8_t *node)
+{
+    uint32_t props = rv_dt_word(node);
+    const uint8_t *p = node + 8;
+    for (uint32_t i = 0; i < props; i++) {
+        uint32_t len = rv_dt_word(p + 32);
+        p += 36u + ((len + 3u) & ~3u);
+    }
+    return p;
+}
+
+static const uint8_t *rv_dt_child(const uint8_t *node, const char *name)
+{
+    uint32_t children = rv_dt_word(node + 4);
+    const uint8_t *p = rv_dt_children(node);
+    for (uint32_t i = 0; i < children; i++) {
+        uint32_t len = 0;
+        const uint8_t *child = rv_dt_prop(p, "name", &len);
+        if (child != 0 && len != 0 && rv_same((const char *)child, name))
+            return p;
+        p = rv_dt_skip(p);
+    }
+    return 0;
+}
+
+static void rv_dt_count(const uint8_t *node, uint32_t *nodes, uint32_t *props)
+{
+    uint32_t children = rv_dt_word(node + 4);
+    const uint8_t *first_child = rv_dt_children(node);
+    *nodes += 1;
+    for (const uint8_t *p = node + 8; p < first_child; (*props)++)
+        p += 36u + ((rv_dt_word(p + 32) + 3u) & ~3u);
+    for (uint32_t i = 0; i < children; i++) {
+        rv_dt_count(first_child, nodes, props);
+        first_child = rv_dt_skip(first_child);
+    }
+}
+
+static void rv_dt_check(struct rv_boot_args *ba)
+{
+    if (ba->deviceTreeP == 0 || ba->deviceTreeLength < 12)
+        rv_panic("dt-missing", ba);
+    // The tree is loader memory below 4 GB. The Mach-O kernel reads it through
+    // the high-half offset it was linked at; the ELF kernel runs identity.
+    uint64_t tree_pa = ba->deviceTreeP;
+#if defined(RV_KERNEL_VBASE)
+    tree_pa += RV_KERNEL_VBASE;
+#endif
+    const uint8_t *tree = (const uint8_t *)(uintptr_t)tree_pa;
+    uint32_t len = 0;
+    const uint8_t *name = rv_dt_prop(tree, "name", &len);
+    if (name == 0 || len < 2 || ((const char *)name)[0] != '/')
+        rv_panic("dt-root-name-bad", ba);
+    const uint8_t *chosen = rv_dt_child(tree, "chosen");
+    const uint8_t *args = chosen != 0 ? rv_dt_prop(chosen, "boot-args", &len) : 0;
+    if (args == 0 || !rv_same((const char *)args, ba->CommandLine))
+        rv_panic("dt-chosen-boot-args-bad", ba);
+    const uint8_t *cpus = rv_dt_child(tree, "cpus");
+    const uint8_t *cpu = cpus != 0 ? rv_dt_child(cpus, "cpu@0") : 0;
+    const uint8_t *reg = cpu != 0 ? rv_dt_prop(cpu, "reg", &len) : 0;
+    if (reg == 0 || len != 4 || rv_dt_word(reg) != 0)
+        rv_panic("dt-cpu-reg-bad", ba);
+    uint32_t nodes = 0;
+    uint32_t props = 0;
+    rv_dt_count(tree, &nodes, &props);
+    rv_serial_puts("RVTEST dt-ok nodes=");
+    rv_serial_hex16(nodes);
+    rv_serial_puts(" props=");
+    rv_serial_hex16(props);
+    rv_serial_puts("\n");
+}
+
 #if defined(RV_KERNEL_VBASE)
 #define RV_CR0_PG 0x80000000u
 #define RV_CR4_PAE 0x00000020u
@@ -203,6 +324,7 @@ void kmain(struct rv_boot_args *ba)
     if (ba->kaddr != RV_IMAGE_PA)
         rv_panic("bootargs-kaddr-not-image-base", ba);
 #endif
+    rv_dt_check(ba);
     rv_print("RVTEST handoff-ok");
     probe_layer1(ba);
     rv_panic("fell-off-end", ba);

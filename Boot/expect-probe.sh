@@ -51,6 +51,7 @@ while IFS= read -r raw; do
 done <"$LOG"
 
 expected="RVTEST boot
+RVTEST dt-ok nodes=0x00000004 props=0x00000009
 RVTEST handoff-ok
 RVPANIC BEGIN
 RVPSTR probe-reached
