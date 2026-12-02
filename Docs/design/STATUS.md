@@ -198,9 +198,16 @@ What exists, and whether it is a real implementation:
   (`fc8309b3ab`) filled with `physBase`, `virtBase`, `memSize`, `memSizeActual`,
   `topOfKernelData` and a virtual `deviceTreeP` (`ef9a22498e`), and
   `Tests/boot/smoke-arm64.sh` prints
-  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt`, exit 0. Still
-  open: `handoff-arm64.S` enters the kernel with `SCTLR_EL1.M/C/I` set, and
-  `macho_phys` returns -2 on arm64. W1 work (WP1.2), outside the W0 scope of WP0.9.
+  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff`, exit 0.
+  The hand-off itself is closed in this branch's commit that follows `c3d43e5d5f`:
+  `Boot/loader/main.c` cleans
+  every loaded byte to the point of coherency and invalidates the I-cache
+  (`rv_arm64_flush`), `Boot/loader/handoff-arm64.S` drops from EL2 to EL1 when firmware
+  starts it there and clears `SCTLR_EL1.M/C/I` before `br`, and the test kernel proves it
+  rather than trusting the loader: it reads `CurrentEL` and `SCTLR_EL1` and panics
+  `bootargs-not-el1` / `bootargs-mmu-or-caches-on` otherwise, then prints the
+  `el1-mmuoff` fields. Still open: `macho_phys` returns -2 on arm64. W1 work (WP1.2),
+  outside the W0 scope of WP0.9.
 - **BUG-07** Moot in the tree: `Kernel/port/arm64/` was removed with WP0.0, and the
   rule stands for its rewrite (S07). `Kernel/port/arm64/pmap.c` consisted of functions
   that ignored their arguments and returned success — stubs, which the design forbids.
@@ -1381,8 +1388,7 @@ each is W1 work and stays open in its own entry until then.
   https://github.com/ayeed-xec/ravynos/actions/runs/46918712190 on `c3d43e5d5f` is green:
   `gates in the pinned image` success and `boot smokes in the pinned image (QEMU TCG)`
   success.
-  Still open (BUG-02 for arm64, BUG-06): `handoff-arm64.S` still enters the kernel with
-  `SCTLR_EL1.M/C/I` set, and `macho_phys` returns -2 on arm64, so an arm64 Mach-O
+  Still open (BUG-02 for arm64): `macho_phys` returns -2 on arm64, so an arm64 Mach-O
   kernel cannot load yet; `pciConfigSpace` is also still unset; `\ravynos\kernelcache`
   and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).

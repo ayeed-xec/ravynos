@@ -86,4 +86,4 @@ timeout --foreground "$TIMEOUT" qemu-system-aarch64 \
 	-device virtio-blk-pci,drive=hd0 >/dev/null 2>&1 || STATUS=$?
 
 bash "$ROOT/expect-probe.sh" "$LOG" "run-arm64.sh (qemu status $STATUS)" \
-	revision-version-physbase-memsize-topofkerneldata-dt
+	revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff

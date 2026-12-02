@@ -324,7 +324,16 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("bootargs-memsizeactual-bad", ba);
     if (ba->bootFlags != 0)
         rv_panic("bootargs-bootflags-set", ba);
-    rv_print("RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt");
+    // S04: hand-off enters at EL1 with the MMU and caches off. Read it here,
+    // because the loader can only promise it.
+    uint64_t el, sctlr;
+    __asm__ volatile("mrs %0, CurrentEL" : "=r"(el));
+    __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+    if ((el & 0xc) != (1u << 2))
+        rv_panic("bootargs-not-el1", ba);
+    if ((sctlr & 0x1005) != 0)
+        rv_panic("bootargs-mmu-or-caches-on", ba);
+    rv_print("RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff");
 #else
     if (ba->efiMode != RV_BOOT_ARGS_EFIMODE64)
         rv_panic("bootargs-efimode-bad", ba);

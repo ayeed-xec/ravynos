@@ -248,6 +248,24 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     return EFI_SUCCESS;
 }
 
+#if defined(__aarch64__)
+// S04 (arm64): clean every byte the kernel and the loader wrote to the point of
+// coherency and invalidate the I-cache before the hand-off turns the MMU and
+// caches off; after that nothing can write back.
+static void rv_arm64_flush(uint64_t start, uint64_t end)
+{
+    uint64_t ctr;
+    __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
+    uint64_t line = 4ull << ((ctr >> 16) & 0xf);
+    for (uint64_t addr = start & ~(line - 1); addr < end; addr += line)
+        __asm__ volatile("dc civac, %0" ::"r"(addr) : "memory");
+    __asm__ volatile("dsb ish" ::: "memory");
+    __asm__ volatile("ic iallu" ::: "memory");
+    __asm__ volatile("dsb ish" ::: "memory");
+    __asm__ volatile("isb" ::: "memory");
+}
+#endif
+
 #if defined(__x86_64__)
 extern const uint8_t rv_handoff32[];
 extern const uint8_t rv_handoff32_end[];
@@ -413,7 +431,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
 #if defined(__x86_64__)
     if (image.kind == RV_KERNEL_MACHO)
         ((rv_handoff32_fn)handoff32)(image.entry_paddr, bootargs, handoff32);
-#else
+#elif defined(__aarch64__)
+    rv_arm64_flush(image.base_paddr, bootargs + (uint64_t)RV_LOADER_ARENA_PAGES * EFI_PAGE_SIZE);
     if (image.kind == RV_KERNEL_MACHO)
         rv_macho_handoff(image.entry_paddr, bootargs);
 #endif
