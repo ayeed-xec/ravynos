@@ -94,4 +94,5 @@ if [[ $STATUS -ne 0 && $STATUS -ne 124 ]]; then
 	exit "$STATUS"
 fi
 
-bash "$ROOT/expect-probe.sh" "$LOG" "run.sh (qemu status $STATUS)"
+bash "$ROOT/expect-probe.sh" "$LOG" "run.sh (qemu status $STATUS)" \
+	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci

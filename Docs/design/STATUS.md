@@ -145,7 +145,8 @@ What exists, and whether it is a real implementation:
   runs fourteen cases at `ad335f6fc7` (`macho parse tests: 14 passed, 0 failed`,
   https://github.com/ayeed-xec/ravynos/actions/runs/46330253714); when it ran thirteen,
   six of them failed against the parser at `a13f04b593`. Still
-  open, W1 work (WP1.2): `macho_phys` has no arm64 rule (BUG-06). Original report:
+  open, W1 work (WP1.2): `macho_phys` has no arm64 rule (BUG-06); the arm64 `boot_args`
+  layout now exists (`fc8309b3ab`) but does not give the parser that rule. Original report:
   `Boot/loader/macho.c` reads the x86 entry point from thread-state index 20 (`gs`)
   instead of 16 (`rip`); `LC_MAIN` is defined as `0x28` instead of `0x80000028` and its
   `entryoff` (a file offset) is used as a virtual address; no bounds checks on segment
@@ -187,9 +188,19 @@ What exists, and whether it is a real implementation:
   address 0 as a device tree. No device tree is built at all, so the required
   `/chosen/random-seed`, `/chosen/memory-map` and `/efi/platform` properties are absent.
   Video, runtime-services fields and `Revision` 1 (needed for a kernelcache) are unset;
-  the command line is a placeholder. W1 work (WP1.1), outside the W0 scope of WP0.9.
+  the command line is a placeholder. Closed in part: the tree and `deviceTreeP` landed
+  (`f31fd1b18d`), `Revision` 1 on x86_64 landed (`fc8309b3ab`), and arm64 hands over the
+  tree's virtual address (`ef9a22498e`, S04). Still open: the `Video` and
+  runtime-services fields, a real command line (still `rvynos w1-harness debug=0x14e`)
+  and `SetVirtualAddressMap`. W1 work (WP1.1), outside the W0 scope of WP0.9.
 - **BUG-06** The arm64 loader path passes the x86 `boot_args` and leaves the MMU and
-  caches on at hand-off. W1 work (WP1.2), outside the W0 scope of WP0.9.
+  caches on at hand-off. Closed for the `boot_args`: arm64 now gets its own layout
+  (`fc8309b3ab`) filled with `physBase`, `virtBase`, `memSize`, `memSizeActual`,
+  `topOfKernelData` and a virtual `deviceTreeP` (`ef9a22498e`), and
+  `Tests/boot/smoke-arm64.sh` prints
+  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt`, exit 0. Still
+  open: `handoff-arm64.S` enters the kernel with `SCTLR_EL1.M/C/I` set, and
+  `macho_phys` returns -2 on arm64. W1 work (WP1.2), outside the W0 scope of WP0.9.
 - **BUG-07** Moot in the tree: `Kernel/port/arm64/` was removed with WP0.0, and the
   rule stands for its rewrite (S07). `Kernel/port/arm64/pmap.c` consisted of functions
   that ignored their arguments and returned success — stubs, which the design forbids.
@@ -256,7 +267,12 @@ What exists, and whether it is a real implementation:
 - **BUG-25** `Boot/loader`: loader data the kernel reads is allocated as
   `EfiRuntimeServicesData` outside the range `ksize` covers; `SetVirtualAddressMap` is
   never called; `boot_args` `Revision` is 0 and the command line is the placeholder
-  `rvynos`. W1 work (WP1.1), outside the W0 scope of WP0.9.
+  `rvynos`. Closed for the arena and `Revision`: the arena is allocated just past the
+  kernel and `ksize` grows to cover it (`ef9a22498e`), typed `EfiRuntimeServicesData` on
+  x86_64 (XNU folds loader data into usable memory) and `EfiLoaderData` on arm64 (EDK2
+  refuses a fixed-address runtime allocation), and x86_64 reports `Revision` 1
+  (`fc8309b3ab`). Still open: `SetVirtualAddressMap` and a real command line. W1 work
+  (WP1.1), outside the W0 scope of WP0.9.
 - BUG-26 Closed. The boot smokes passed on any panic block, so a test kernel that
   panicked on bad `boot_args` was reported as a success: with the version check
   forced to fail, `Boot/run.sh` printed "structured panic block captured" and
@@ -1334,13 +1350,38 @@ each is W1 work and stays open in its own entry until then.
   `/chosen` and `/cpus/cpu@0`, points `deviceTreeP`/`Length` at it, and the test
   kernel walks it as XNU does, reporting `RVTEST dt-ok nodes=4 props=9` before
   `handoff-ok` on x86_64 and arm64 (`Tests/boot/smoke.sh`,
-  `Tests/boot/smoke-arm64.sh`, exit 0). Still open: `Revision` 1,
-  `SetVirtualAddressMap`, loader data inside `ksize`.
+  `Tests/boot/smoke-arm64.sh`, exit 0). `Revision` 1 lands on x86_64 and stays 0 on
+  riscv64, and loader data lands inside `ksize` (`fc8309b3ab`, `ef9a22498e`): the
+  loader allocates its arena just past the kernel image and reports
+  `ksize = arena + arena_size - kaddr`, so the test kernel's
+  `[kaddr, kaddr + ksize)` check sees loader memory for the whole range. The arena's
+  memory type differs by arch for the same reason: x86_64 XNU folds loader data into
+  usable memory (`Kernel/xnu/osfmk/i386/i386_vm_init.c:506`) and so gets
+  `EfiRuntimeServicesData`, while arm64 keeps the arena through `topOfKernelData` and
+  gets `EfiLoaderData`, because this EDK2 refuses a fixed-address
+  `EfiRuntimeServicesData` allocation (`Boot/loader/main.c`, the `arena_type` block;
+  the refusal is `0x800000000000000e` in the lane's first arm64 smoke). The test kernel
+  accepts both loader and runtime-services types in `rv_map_covers`, so the smoke keeps
+  failing on a loader that adds to `ksize` without covering it. Still open:
+  `SetVirtualAddressMap`, the `Video` and runtime-services fields, and a real command
+  line (the loader still passes `rvynos w1-harness debug=0x14e`).
   The
-  arm64 `boot_args`, MMU-off hand-off and Mach-O base (BUG-02 for arm64, BUG-06, WP1.2),
-  with its layout added to `Tests/boot/boot_args_layout.c` — the shared tree now
-  rides the arm64 hand-off too, but `PhysicalMemorySize`, `bootMemStart`/`bootMemSize`
-  and `pciConfigSpace` are still unset; `\ravynos\kernelcache`
+  arm64 `boot_args` layout is modelled on `Kernel/xnu/pexpert/pexpert/arm64/boot.h` and pinned
+  by `Tests/boot/boot_args_layout.c` (`fc8309b3ab`), and the hand-off now fills it
+  (`ef9a22498e`): `physBase` from the image's load address, `virtBase` from its link
+  VA (recorded by the ELF and Mach-O parsers as `base_vaddr`), `memSize` and
+  `memSizeActual` from the firmware map up to the top of usable memory,
+  `topOfKernelData` at the end of the arena, and a `deviceTreeP` in the kernel's own
+  virtual range (S04). `Tests/boot/smoke-arm64.sh` prints
+  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt` and
+  `dt-ok nodes=4 props=9`, exit 0, and `Boot/expect-probe.sh` now takes the arch's
+  `fields` line as its third argument so the two arches can share one expectation
+  (`Boot/run.sh` and `Boot/run-arm64.sh` pass their own). CI run
+  https://github.com/ayeed-xec/ravynos/actions/runs/46912724496 on this branch ran both
+  smokes in the pinned image: `boot smokes in the pinned image (QEMU TCG)` success.
+  Still open (BUG-02 for arm64, BUG-06): `handoff-arm64.S` still enters the kernel with
+  `SCTLR_EL1.M/C/I` set, and `macho_phys` returns -2 on arm64, so an arm64 Mach-O
+  kernel cannot load yet; `pciConfigSpace` is also still unset; `\ravynos\kernelcache`
   and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).
 - rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with

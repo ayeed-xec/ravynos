@@ -5,4 +5,4 @@
 name   = "boot-args-layout"
 kind   = "script"
 run    = "bash ../boot_args_layout.sh"
-expect = "boot_args layout matches pexpert/i386/boot.h"
+expect = "boot_args layout matches pexpert/i386/boot.h and pexpert/arm64/boot.h"

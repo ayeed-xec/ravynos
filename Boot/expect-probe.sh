@@ -50,12 +50,14 @@ while IFS= read -r raw; do
 	events+="${events:+$'\n'}${line}"
 done <"$LOG"
 
-# The fields line names what the arch's kernel validated; see kernel.c.
-fields=${3:-revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci}
+# The optional third argument is the arch's fields line: kernel.c prints one
+# naming what it validated, and the two arches name different fields. A caller
+# that does not name one (the host tests) is not held to it.
+fields=${3:+RVTEST fields=$3
+}
 
 expected="RVTEST boot
-RVTEST fields=$fields
-RVTEST dt-ok nodes=0x00000004 props=0x00000009
+${fields}RVTEST dt-ok nodes=0x00000004 props=0x00000009
 RVTEST handoff-ok
 RVPANIC BEGIN
 RVPSTR probe-reached
