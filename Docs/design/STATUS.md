@@ -206,9 +206,27 @@ What exists, and whether it is a real implementation:
   starts it there and clears `SCTLR_EL1.M/C/I` before `br`, and the test kernel proves it
   rather than trusting the loader: it reads `CurrentEL` and `SCTLR_EL1` and panics
   `bootargs-not-el1` / `bootargs-mmu-or-caches-on` otherwise, then prints the
-  `el1-mmuoff` fields. Still open: an arm64 Mach-O kernel has not been booted end to
-  end (the arm64 smoke boots an ELF test kernel). W1 work (WP1.2),
-  outside the W0 scope of WP0.9.
+  `el1-mmuoff` fields. The EL2 path is complete since `9a5f8fa8e3` and
+  `0dd754220f`: `Tests/boot/smoke-arm64.sh` boots the same kernel and image a second
+  time under `-machine virt,virtualization=on` (`Boot/run-arm64.sh --el2`), which is
+  the only way firmware starts at EL2, and `Boot/loader/handoff-arm64.S` now writes
+  every register the `eret` depends on instead of inheriting it from firmware:
+  `HCR_EL2` whole (`RW` only, so `E2H`, `TGE` and the trap bits are clear),
+  `SCTLR_EL1` as its ARMv8.0 RES1-only value with `M`, `C` and `I` clear,
+  `CNTHCTL_EL2` (`EL1PCTEN`|`EL1PCEN`) with `CNTVOFF_EL2` zero, `CPTR_EL2` RES1
+  with `TFP` clear, `SP_EL1` from the current stack, and `CPACR_EL1.FPEN` on the
+  EL1 path. The test kernel proves the result at EL1 rather than trusting the
+  loader: it reads `CNTPCT_EL0` twice and requires it to move
+  (`bootargs-cntpct-stuck`) and runs one FP instruction (`bootargs-fp-not-run`),
+  reported as
+  `RVTEST fields=revision-version-physbase-memsize-topofkerneldata-dt-el1-mmuoff-cnt-fp`.
+  Against the hand-off at `de6050ccc6` the EL2 boot stopped after `RVLOADER ebs-ok`
+  with `Synchronous Exception at 0x000000007EA23B90`, and `Boot/expect-probe.sh`
+  reported "not a passing boot (panic reason: none)"; with the fix both boots reach
+  `probe-reached` (exit 0). The EL2 boot runs in the CI boot smokes job
+  (`.github/workflows/ci.yml`), beside the EL1 one. Still open: an arm64 Mach-O
+  kernel has not been booted end to end (the arm64 smoke boots an ELF test kernel).
+  W1 work (WP1.2), outside the W0 scope of WP0.9.
 - **BUG-07** Moot in the tree: `Kernel/port/arm64/` was removed with WP0.0, and the
   rule stands for its rewrite (S07). `Kernel/port/arm64/pmap.c` consisted of functions
   that ignored their arguments and returned success — stubs, which the design forbids.
