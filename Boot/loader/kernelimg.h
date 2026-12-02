@@ -12,6 +12,25 @@
 // physical address.
 #define RV_PHYS_LIMIT_32 0x100000000ull
 
+// S04's VA-to-PA rule: PA = VA - base, bounded below 4 GB. The bases are the
+// kernels' VM_MIN_KERNEL_ADDRESS (osfmk/mach/i386/vm_param.h and
+// osfmk/mach/arm/vm_param.h); the arithmetic lives here so the host test can
+// check both architectures on either host.
+#define RV_KERNEL_BASE_X86_64 0xffffff8000000000ull
+#define RV_KERNEL_BASE_ARM64 0xfffffe0000000000ull
+
+// 0 on success, -1 when [vaddr, vaddr + size) breaks the rule.
+static inline int rv_kernel_slide(uint64_t vaddr, uint64_t size, uint64_t base, uint64_t *paddr)
+{
+    if (vaddr < base)
+        return -1;
+    uint64_t pa = vaddr - base;
+    if (pa >= RV_PHYS_LIMIT_32 || size > RV_PHYS_LIMIT_32 - pa)
+        return -1;
+    *paddr = pa;
+    return 0;
+}
+
 // The ELF test kernel's e_machine, and whether its image must end at or below
 // 4 GB, which S04 states for x86_64 only. The host test overrides both to
 // check the other architectures' rules.

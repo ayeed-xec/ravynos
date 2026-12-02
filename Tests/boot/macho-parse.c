@@ -287,6 +287,18 @@ int main(void)
     check(parse(&image) == 0 && image.segment_count == 1 && image.base_paddr == 0,
           "__PAGEZERO is skipped");
 
+    // S04's arm64 rule, checked where the host test can reach it: the arm64
+    // base is VM_MIN_KERNEL_ADDRESS, so the kernel's link address
+    // (MakeInc.def ARM64_LINK_ADDR 0xfffffe0007004000) slides to PA 0x7004000.
+    uint64_t pa = 0;
+    check(rv_kernel_slide(0xfffffe0007004000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == 0 &&
+              pa == 0x7004000ull,
+          "arm64: the kernel link address slides to PA 0x7004000");
+    check(rv_kernel_slide(0xfffffdfffffff000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == -1,
+          "arm64: an address below VM_MIN_KERNEL_ADDRESS is refused");
+    check(rv_kernel_slide(0xfffffe0100000000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == -1,
+          "arm64: an image at or above 4 GB is refused");
+
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

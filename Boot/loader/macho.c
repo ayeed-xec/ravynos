@@ -19,7 +19,6 @@ static uint64_t rd64(const uint8_t *p)
     return (uint64_t)rd32(p) | ((uint64_t)rd32(p + 4) << 32);
 }
 
-#define RV_KERNEL_BASE_X86_64 0xffffff8000000000ull
 #define RV_X86_THREAD_STATE64 4u
 #define RV_X86_THREAD_STATE64_COUNT 42u
 #define RV_X86_THREAD_STATE64_RIP 16
@@ -37,17 +36,16 @@ static int macho_phys(uint64_t vaddr, uint64_t size, uint64_t *paddr)
     // PA = VA - 0xffffff8000000000 (MakeInc.def). The kernel is entered in
     // 32-bit mode and boot_args carries kaddr and ksize as 32-bit fields, so
     // the whole image must also lie below 4 GB.
-    if (vaddr < RV_KERNEL_BASE_X86_64)
-        return -1;
-    uint64_t pa = vaddr - RV_KERNEL_BASE_X86_64;
-    if (pa >= RV_PHYS_LIMIT_32 || size > RV_PHYS_LIMIT_32 - pa)
-        return -1;
-    *paddr = pa;
-    return 0;
+    return rv_kernel_slide(vaddr, size, RV_KERNEL_BASE_X86_64, paddr);
+#elif defined(__aarch64__)
+    // PA = VA - 0xfffffe0000000000 (MakeInc.def's ARM64_LINK_ADDR sits at
+    // 0xfffffe0007004000, so the mach header lands at 0x7004000). The loader
+    // still reports kaddr and ksize in 32-bit fields, so the image stays below
+    // 4 GB.
+    return rv_kernel_slide(vaddr, size, RV_KERNEL_BASE_ARM64, paddr);
 #else
-    // The arm64 and riscv64 hand-off is W1 (WP1.2): neither has an
-    // arch-correct slide for a Mach-O image yet, and the x86 base would load
-    // the kernel at the wrong physical address.
+    // riscv64 has no rule yet (WP1.2): the other arches' bases would load the
+    // kernel at the wrong physical address.
     (void)vaddr;
     (void)size;
     (void)paddr;
