@@ -6,12 +6,13 @@ set -euo pipefail
 set -C
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# A run without BOOT_BUILD_DIR builds into a fresh directory under the
-# generated build/ tree rather than over an earlier one (AGENTS.md); the
+# Every run builds into a fresh directory, never over an earlier run's
+# outputs (AGENTS.md): inside BOOT_BUILD_DIR when it is set, so several runs
+# (one per smoke) can share it, else under the generated build/ tree. The
 # paths printed at the end name it.
 if [[ -n "${BOOT_BUILD_DIR:-}" ]]; then
-	BUILD=$BOOT_BUILD_DIR
-	mkdir -p "$BUILD"
+	mkdir -p "$BOOT_BUILD_DIR"
+	BUILD=$(mktemp -d "$BOOT_BUILD_DIR/build.XXXXXX")
 else
 	mkdir -p "$ROOT/../build"
 	BUILD=$(mktemp -d "$ROOT/../build/boot.XXXXXX")

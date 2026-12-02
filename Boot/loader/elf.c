@@ -23,7 +23,9 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
         return -1;
     if (data[4] != 2 || data[5] != 1)
         return -1;
-    if (rd16(data + 18) != RV_ELF_MACHINE)
+    // ET_EXEC: the loader copies segments to fixed addresses and applies no
+    // relocations, so a relocatable object or shared object cannot run.
+    if (rd16(data + 16) != 2 || rd16(data + 18) != RV_ELF_MACHINE)
         return -1;
 
     uint64_t phoff = rd64(data + 32);

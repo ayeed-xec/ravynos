@@ -10,6 +10,7 @@ BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 LOG="$BUILD/serial.log"
 ELF=""
 OUT=""
+EXPECT=""
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -23,6 +24,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--out)
 		OUT="$2"
+		shift 2
+		;;
+	--expect-frames)
+		EXPECT="$2"
 		shift 2
 		;;
 	*)
@@ -62,9 +67,14 @@ llvm-nm -n "$ELF" | while read -r addr type name; do
 	printf '%s %s\n' "$addr" "$name"
 done | sort -u >"$SYMBOLS"
 
+# Every RVFRAME is a return address: the instruction after a call. When the
+# call is a function's last instruction (arm64 and riscv64 tail position),
+# that address is already the next function's first byte, so the frame is
+# looked up at addr - 1, inside the call, and printed as an offset from the
+# calling function.
 symbolicate() {
 	local addr=$1
-	local dec=$((16#${addr#0x}))
+	local dec=$((16#${addr#0x} - 1))
 	local line=""
 	local symaddr sym
 	while read -r symaddr sym; do
@@ -79,7 +89,7 @@ symbolicate() {
 		echo "?+$addr"
 		return
 	fi
-	local off=$(( dec - base ))
+	local off=$((dec + 1 - base))
 	if [[ $off -eq 0 ]]; then
 		echo "$sym"
 	else
@@ -88,6 +98,7 @@ symbolicate() {
 }
 
 : > "$SYMBOLICATED"
+names=()
 
 while IFS= read -r line; do
 	line=${line%$'\r'}
@@ -98,8 +109,9 @@ while IFS= read -r line; do
 	RVFRAME\ *)
 		addr=${line#RVFRAME }
 		frame=$(symbolicate "$addr")
+		names+=("${frame%%+*}")
 		if [[ -n "$SYMBOLIZER" ]]; then
-			loc=$("$SYMBOLIZER" --obj="$ELF" "$addr" | head -1)
+			loc=$("$SYMBOLIZER" --obj="$ELF" "$(printf '0x%x' $((16#${addr#0x} - 1)))" | head -1)
 			echo "frame: $addr $frame ($loc)" | tee -a "$SYMBOLICATED"
 		else
 			echo "frame: $addr $frame" | tee -a "$SYMBOLICATED"
@@ -107,4 +119,9 @@ while IFS= read -r line; do
 		;;
 	esac
 done < "$LOG"
+
+if [[ -n "$EXPECT" && "${names[*]}" != "$EXPECT" ]]; then
+	echo "symbolicate.sh: frames are '${names[*]}', expected '$EXPECT'" >&2
+	exit 1
+fi
 exit 0
