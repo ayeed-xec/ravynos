@@ -47,7 +47,7 @@ UEFI_CFLAGS=(
 	-I"$ROOT/loader"
 )
 
-for src in main elf macho memmap util dtree; do
+for src in main elf macho memmap util dtree acpi; do
 	clang "${UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/loader-$src.obj"
 done
 clang --target="$UEFI_TARGET" -c "$ROOT/loader/handoff.S" -o "$BUILD/loader-handoff.obj"
@@ -167,7 +167,7 @@ A64_UEFI_CFLAGS=(
 	-I"$ROOT/loader"
 )
 
-for src in main elf macho memmap util-arm64 dtree; do
+for src in main elf macho memmap util-arm64 dtree acpi; do
 	clang "${A64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/a64-loader-$src.o"
 done
 clang --target="$A64_UEFI_TARGET" -c "$ROOT/loader/handoff-arm64.S" -o "$BUILD/a64-loader-handoff.o"
@@ -233,7 +233,7 @@ R64_UEFI_CFLAGS=(
 	-I"$ROOT/loader"
 )
 
-for src in main elf memmap util-riscv64 dtree; do
+for src in main elf memmap util-riscv64 dtree acpi; do
 	clang "${R64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/r64-loader-$src.o"
 done
 clang "${R64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/macho.c" -o "$BUILD/r64-loader-macho.o"

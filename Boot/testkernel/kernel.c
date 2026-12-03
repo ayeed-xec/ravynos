@@ -386,6 +386,13 @@ void kmain(struct rv_boot_args *ba)
     if (ba->pciConfigSpaceBaseAddress != 0 &&
         ba->pciConfigSpaceStartBusNumber > ba->pciConfigSpaceEndBusNumber)
         rv_panic("bootargs-pci-bus-order", ba);
+#if defined(__x86_64__)
+    // S04: the firmware QEMU q35 emulates describes its ECAM window in MCFG, and
+    // x86_64 XNU reaches the boot device through config space, so a smoke that
+    // finds no window means the loader did not read the table.
+    if (ba->pciConfigSpaceBaseAddress == 0)
+        rv_panic("bootargs-pci-window-missing", ba);
+#endif
     rv_print("RVTEST fields=revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci");
 #endif
 #if defined(RV_KERNEL_VBASE)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
+#include "acpi.h"
 #include "boot_args.h"
 #include "dtree.h"
 #include "efi.h"
@@ -224,6 +225,21 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     // from the memory map once ExitBootServices returns.
     ba->bootMemStart = arena;
     ba->bootMemSize = arena_size;
+    // S04: the PCI configuration window is the ECAM range the firmware's ACPI
+    // MCFG table describes; a firmware that describes none leaves it zero.
+    struct rv_pci_window pci = {0, 0, 0};
+    if (rv_acpi_pci_window(gST, &pci) != 0) {
+        ba->pciConfigSpaceBaseAddress = pci.base;
+        ba->pciConfigSpaceStartBusNumber = pci.start_bus;
+        ba->pciConfigSpaceEndBusNumber = pci.end_bus;
+    }
+    rv_serial_puts("RVLOADER pci ");
+    rv_serial_hex64(pci.base);
+    rv_serial_puts(" ");
+    rv_serial_hex16(pci.start_bus);
+    rv_serial_puts(" ");
+    rv_serial_hex16(pci.end_bus);
+    rv_serial_puts("\n");
 #else
     ba->Version = RV_BOOT_ARGS_VERSION;
     ba->Revision = RV_BOOT_ARGS_REVISION;

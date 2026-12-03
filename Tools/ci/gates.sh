@@ -85,6 +85,9 @@ Tests/boot/elf-parse.sh
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
 
+step "boot loader: only a well-formed ACPI MCFG names the PCI window"
+Tests/boot/acpi-mcfg.sh
+
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 
