@@ -74,3 +74,13 @@ commit     = "99d17074b9ba66cc9da2ce60fb29c6b1beb0370a"
 license    = "BSD-2-Clause"
 provenance = "Tools/toolchain/unifdef/_PROVENANCE"
 fetch      = true
+
+[[vendor]]
+name       = "cctools-port"
+path       = "build/vendor/cctools-port"
+upstream   = "https://github.com/tpoechtrager/cctools-port"
+tag        = "cctools-877.8-ld64-253.9-1"
+commit     = "2f128d5d369b688f7a3e872254c2079b87733c0a"
+license    = "APSL-2.0"
+provenance = "Tools/toolchain/ld64/_PROVENANCE"
+fetch      = true
