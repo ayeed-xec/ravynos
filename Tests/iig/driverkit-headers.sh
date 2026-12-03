@@ -30,4 +30,33 @@ if [[ $count -lt 18 ]]; then
 	echo "iig: only $count headers were generated" >&2
 	exit 1
 fi
+
+# The description tables must be XNU's OSClassDescription, not a private copy:
+# every field the kernel declares has to appear, in declaration order, in the
+# table the emitter writes for OSObject.
+struct_fields() {
+	awk '/^struct OSClassDescription \{/{inside=1; next} inside && /^};/{exit} inside' "$1" |
+		sed -nE 's/^[[:space:]]+[A-Za-z_][A-Za-z0-9_[:space:]]*[[:space:]*]+([A-Za-z_][A-Za-z0-9_]*)(\[[0-9]*\])?;.*/\1/p'
+}
+driverkit_fields=$(struct_fields "$ROOT/Kernel/xnu/iokit/DriverKit/IORPC.h")
+kernel_fields=$(struct_fields "$ROOT/Kernel/xnu/iokit/IOKit/IORPC.h")
+if [[ "$driverkit_fields" != "$kernel_fields" ]]; then
+	echo "iig: the two IORPC.h OSClassDescription copies disagree" >&2
+	exit 1
+fi
+table_fields=$(sed -n '/^const struct OSClassDescription_OSObject_t$/,/^};$/p' \
+	"$OUT/DriverKit/OSObject.h" |
+	sed -nE 's/^[[:space:]]*\.([A-Za-z_][A-Za-z0-9_]*) =.*/\1/p' |
+	tr '\n' ' ')
+# OSClassDescription names queueNamesSize/queueNamesOffset but, unlike its other
+# trailing arrays, declares no queueNames member; the table wrapper supplies
+# that storage, so queueNames is the one designed member without a sibling.
+expected_fields="base $(printf '%s\n' "$driverkit_fields" | sed '/^dispatchNames$/i queueNames' | tr '\n' ' ')"
+if [[ "$table_fields" != "$expected_fields" ]]; then
+	echo "iig: OSObject table does not mirror OSClassDescription" >&2
+	echo "expected: $expected_fields" >&2
+	echo "got:      $table_fields" >&2
+	exit 1
+fi
+echo "iig: OSObject table mirrors all $(printf '%s\n' "$driverkit_fields" | wc -l) OSClassDescription fields"
 echo "iig: $count generated DriverKit headers compile"

@@ -5,15 +5,13 @@
 //!
 //! Each header is self-describing: it includes `DriverKit/IOReturn.h`, the
 //! generated headers of its superclass chain, forward declarations for every
-//! class in the input set, and the `_iig_<Class>_methods` tables that mirror
+//! class in the input set, and an `OSClassDescription_<Class>` table built on
 //! the `OSClassDescription` layout in `DriverKit/IORPC.h`.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::parse::{ClassDecl, Item, Unit, OPT_INVOKEREPLY, OPT_KERNEL, OPT_LOCAL, OPT_LOCALHOST,
-    OPT_LOCALONLY, OPT_NATIVE, OPT_PORTCOPYSEND, OPT_PORTMAKESEND, OPT_REMOTE, OPT_REPLY,
-    OPT_TARGET};
+use crate::parse::{ClassDecl, Item, Unit};
 
 fn guard(stem: &str) -> String {
     let mut out = String::from("_IIG_");
@@ -68,99 +66,115 @@ fn emit_class(out: &mut String, class: &ClassDecl) {
     writeln!(out, "}};").unwrap();
 }
 
-fn emit_tables(out: &mut String, class: &ClassDecl) {
-    if class.is_forward {
-        return;
-    }
-    let methods: Vec<_> = class.methods.iter().filter(|m| !m.is_static).collect();
-    let meta: Vec<_> = class.methods.iter().filter(|m| m.is_static).collect();
-    if !methods.is_empty() {
-        writeln!(out, "static const IIGMethodEntry _iig_{}_methods[] = {{", class.name).unwrap();
-        for method in &methods {
-            writeln!(
-                out,
-                "    {{ \"{}\", 0x{:x}ull, {} }},",
-                method.name, method.options, method.argc
-            )
-            .unwrap();
+/// The queue names a class registers, in first-use order.
+fn queue_names(class: &ClassDecl) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for method in &class.methods {
+        if let Some(name) = &method.queuename {
+            if !names.contains(name) {
+                names.push(name.clone());
+            }
         }
-        writeln!(out, "}};").unwrap();
     }
-    if !meta.is_empty() {
-        writeln!(out, "static const IIGMethodEntry _iig_{}_metaMethods[] = {{", class.name).unwrap();
-        for method in &meta {
-            writeln!(
-                out,
-                "    {{ \"{}\", 0x{:x}ull, {} }},",
-                method.name, method.options, method.argc
-            )
-            .unwrap();
-        }
-        writeln!(out, "}};").unwrap();
-    }
-    let methods_ref = if methods.is_empty() {
-        "nullptr".to_string()
-    } else {
-        format!("_iig_{}_methods", class.name)
-    };
-    let meta_ref = if meta.is_empty() {
-        "nullptr".to_string()
-    } else {
-        format!("_iig_{}_metaMethods", class.name)
-    };
-    let base = class.base.clone().unwrap_or_else(|| "nullptr".to_string());
-    writeln!(out, "static const IIGClassDescription _iig_{}_description = {{", class.name)
-        .unwrap();
-    writeln!(out, "    \"{}\",", class.name).unwrap();
-    if base == "nullptr" {
-        writeln!(out, "    nullptr,").unwrap();
-    } else {
-        writeln!(out, "    \"{base}\",").unwrap();
-    }
-    writeln!(out, "    {methods_ref}, {},", methods.len()).unwrap();
-    writeln!(out, "    {meta_ref}, {},", meta.len()).unwrap();
-    writeln!(out, "}};").unwrap();
+    names
 }
 
-fn emit_descriptor_types(out: &mut String) {
-    writeln!(out, "#ifndef IIG_METHOD_DESCRIPTOR_DEFINED").unwrap();
-    writeln!(out, "#define IIG_METHOD_DESCRIPTOR_DEFINED").unwrap();
-    writeln!(out).unwrap();
-    writeln!(out, "enum IIGMethodOption : uint64_t {{").unwrap();
-    for (name, value) in [
-        ("IIG_METHOD_LOCAL", OPT_LOCAL),
-        ("IIG_METHOD_LOCALONLY", OPT_LOCALONLY),
-        ("IIG_METHOD_REMOTE", OPT_REMOTE),
-        ("IIG_METHOD_LOCALHOST", OPT_LOCALHOST),
-        ("IIG_METHOD_KERNEL", OPT_KERNEL),
-        ("IIG_METHOD_NATIVE", OPT_NATIVE),
-        ("IIG_METHOD_INVOKEREPLY", OPT_INVOKEREPLY),
-        ("IIG_METHOD_REPLY", OPT_REPLY),
-        ("IIG_METHOD_PORTMAKESEND", OPT_PORTMAKESEND),
-        ("IIG_METHOD_PORTCOPYSEND", OPT_PORTCOPYSEND),
-        ("IIG_METHOD_TARGET", OPT_TARGET),
-    ] {
-        writeln!(out, "    {name} = 0x{value:x}ull,").unwrap();
+/// A C string holding `OSClassDescription`'s length-prefixed string array.
+fn string_array(names: &[String]) -> String {
+    let mut out = String::from("\"\"");
+    for name in names {
+        write!(out, " \\\n    \"\\{:03o}{}\"", name.len(), name).unwrap();
     }
+    out
+}
+
+fn emit_names_macro(out: &mut String, name: &str, names: &[String]) {
+    writeln!(out, "#define {name} {}", string_array(names)).unwrap();
+}
+
+fn emit_tables(out: &mut String, class: &ClassDecl) {
+    if class.is_forward || class.keyword != "class" {
+        return;
+    }
+    let queues = queue_names(class);
+    let ty = format!("OSClassDescription_{}_t", class.name);
+    let object = format!("OSClassDescription_{}", class.name);
+    let qnames = format!("{}_QueueNames", class.name);
+    let mnames = format!("{}_MethodNames", class.name);
+    let metanames = format!("{}MetaClass_MethodNames", class.name);
+    let dnames = format!("{}_DispatchNames", class.name);
+
+    writeln!(out, "#if !defined(KERNEL)").unwrap();
+    emit_names_macro(out, &qnames, &queues);
+    writeln!(out, "#define {mnames} \"\"").unwrap();
+    writeln!(out, "#define {metanames} \"\"").unwrap();
+    writeln!(out, "#define {dnames} \"\"").unwrap();
+    writeln!(out).unwrap();
+    writeln!(out, "struct {ty}").unwrap();
+    writeln!(out, "{{").unwrap();
+    writeln!(out, "    OSClassDescription base;").unwrap();
+    writeln!(out, "    uint64_t methodOptions[2 * 0];").unwrap();
+    writeln!(out, "    uint64_t metaMethodOptions[2 * 0];").unwrap();
+    writeln!(out, "    char queueNames[sizeof({qnames})];").unwrap();
+    writeln!(out, "    char dispatchNames[sizeof({dnames})];").unwrap();
+    writeln!(out, "    char methodNames[sizeof({mnames})];").unwrap();
+    writeln!(out, "    char metaMethodNames[sizeof({metanames})];").unwrap();
     writeln!(out, "}};").unwrap();
     writeln!(out).unwrap();
-    writeln!(out, "struct IIGMethodEntry {{").unwrap();
-    writeln!(out, "    const char * name;").unwrap();
-    writeln!(out, "    uint64_t options;").unwrap();
-    writeln!(out, "    uint32_t argumentCount;").unwrap();
+    writeln!(out, "const struct {ty}").unwrap();
+    writeln!(out, "{object} =").unwrap();
+    writeln!(out, "{{").unwrap();
+    writeln!(out, "    .base =").unwrap();
+    writeln!(out, "    {{").unwrap();
+    writeln!(out, "        .descriptionSize = sizeof({ty}),").unwrap();
+    writeln!(out, "        .name = \"{}\",", class.name).unwrap();
+    writeln!(
+        out,
+        "        .superName = \"{}\",",
+        class.base.as_deref().unwrap_or("")
+    )
+    .unwrap();
+    writeln!(out, "        .methodOptionsSize = 2 * sizeof(uint64_t) * 0,").unwrap();
+    writeln!(
+        out,
+        "        .methodOptionsOffset = __builtin_offsetof(struct {ty}, methodOptions),"
+    )
+    .unwrap();
+    writeln!(out, "        .metaMethodOptionsSize = 2 * sizeof(uint64_t) * 0,").unwrap();
+    writeln!(
+        out,
+        "        .metaMethodOptionsOffset = __builtin_offsetof(struct {ty}, metaMethodOptions),"
+    )
+    .unwrap();
+    writeln!(out, "        .queueNamesSize = sizeof({qnames}),").unwrap();
+    writeln!(
+        out,
+        "        .queueNamesOffset = __builtin_offsetof(struct {ty}, queueNames),"
+    )
+    .unwrap();
+    writeln!(out, "        .methodNamesSize = sizeof({mnames}),").unwrap();
+    writeln!(
+        out,
+        "        .methodNamesOffset = __builtin_offsetof(struct {ty}, methodNames),"
+    )
+    .unwrap();
+    writeln!(out, "        .metaMethodNamesSize = sizeof({metanames}),").unwrap();
+    writeln!(
+        out,
+        "        .metaMethodNamesOffset = __builtin_offsetof(struct {ty}, metaMethodNames),"
+    )
+    .unwrap();
+    writeln!(out, "        .flags = 0 * kOSClassCanRemote,").unwrap();
+    writeln!(out, "        .resv1 = {{ 0 }},").unwrap();
+    writeln!(out, "    }},").unwrap();
+    writeln!(out, "    .methodOptions = {{ }},").unwrap();
+    writeln!(out, "    .metaMethodOptions = {{ }},").unwrap();
+    writeln!(out, "    .queueNames = {qnames},").unwrap();
+    writeln!(out, "    .dispatchNames = {dnames},").unwrap();
+    writeln!(out, "    .methodNames = {mnames},").unwrap();
+    writeln!(out, "    .metaMethodNames = {metanames},").unwrap();
     writeln!(out, "}};").unwrap();
-    writeln!(out).unwrap();
-    writeln!(out, "struct IIGClassDescription {{").unwrap();
-    writeln!(out, "    const char * name;").unwrap();
-    writeln!(out, "    const char * superName;").unwrap();
-    writeln!(out, "    const IIGMethodEntry * methods;").unwrap();
-    writeln!(out, "    uint32_t methodCount;").unwrap();
-    writeln!(out, "    const IIGMethodEntry * metaMethods;").unwrap();
-    writeln!(out, "    uint32_t metaMethodCount;").unwrap();
-    writeln!(out, "}};").unwrap();
-    writeln!(out).unwrap();
-    writeln!(out, "#endif").unwrap();
-    writeln!(out).unwrap();
+    writeln!(out, "#endif /* !KERNEL */").unwrap();
 }
 
 pub fn header(stem: &str, unit: &Unit, class_to_stem: &BTreeMap<String, String>) -> String {
@@ -173,6 +187,7 @@ pub fn header(stem: &str, unit: &Unit, class_to_stem: &BTreeMap<String, String>)
     writeln!(out, "#include <stdint.h>").unwrap();
     writeln!(out, "#include <stddef.h>").unwrap();
     writeln!(out, "#include <DriverKit/IOReturn.h>").unwrap();
+    writeln!(out, "#include <DriverKit/IORPC.h>").unwrap();
 
     let mut includes: Vec<String> = unit
         .includes
@@ -223,9 +238,6 @@ pub fn header(stem: &str, unit: &Unit, class_to_stem: &BTreeMap<String, String>)
         }
     }
 
-    writeln!(out).unwrap();
-    emit_descriptor_types(&mut out);
-
     for item in &unit.items {
         match item {
             Item::Free(text) => {
@@ -257,4 +269,44 @@ pub fn header(stem: &str, unit: &Unit, class_to_stem: &BTreeMap<String, String>)
 
     writeln!(out, "#endif /* {guard} */").unwrap();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse::parse_unit;
+
+    #[test]
+    fn description_table_mirrors_osclassdescription() {
+        let unit = parse_unit(
+            "class OSObject : public OSMetaClassBase {\n\
+             \x20   virtual void free() LOCALONLY;\n\
+             };\n",
+            "OSObject",
+        )
+        .unwrap();
+        let header = header("OSObject", &unit, &BTreeMap::new());
+        assert!(header.contains("struct OSClassDescription_OSObject_t"));
+        assert!(header.contains("    OSClassDescription base;"));
+        assert!(header.contains(".descriptionSize = sizeof(OSClassDescription_OSObject_t),"));
+        assert!(header.contains(
+            ".methodOptionsOffset = __builtin_offsetof(struct OSClassDescription_OSObject_t, \
+             methodOptions),"
+        ));
+        assert!(header.contains(".superName = \"OSMetaClassBase\","));
+        assert!(header.contains(".queueNamesSize = sizeof(OSObject_QueueNames),"));
+    }
+
+    #[test]
+    fn queuename_is_part_of_the_string_array() {
+        let unit = parse_unit(
+            "class A {\n\
+             \x20   virtual void go() LOCAL QUEUENAME(MyQueue);\n\
+             };\n",
+            "A",
+        )
+        .unwrap();
+        let header = header("A", &unit, &BTreeMap::new());
+        assert!(header.contains("#define A_QueueNames \"\" \\\n    \"\\007MyQueue\""));
+    }
 }

@@ -7,8 +7,8 @@
 //! struct declarations, enumerations, typedefs, `#define`d array bounds and
 //! method declarations carrying IIG attributes (`KERNEL`, `LOCAL`, `TYPE(p)`,
 //! `EXTENDS(cls)` and friends). It emits one header per input file, the
-//! superclass include chain, and the `_iig_<Class>_methods` dispatch tables
-//! that mirror `OSClassDescription` in `DriverKit/IORPC.h`.
+//! superclass include chain, and the `OSClassDescription_<Class>` tables that
+//! mirror `OSClassDescription` in `DriverKit/IORPC.h`.
 
 mod emit;
 mod parse;

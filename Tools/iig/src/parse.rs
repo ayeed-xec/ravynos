@@ -35,12 +35,13 @@ pub struct ClassDecl {
     pub is_forward: bool,
 }
 
+#[allow(dead_code)]
 pub struct Method {
     pub decl: String,
     pub name: String,
     pub argc: u32,
     pub options: u64,
-    pub is_static: bool,
+    pub queuename: Option<String>,
 }
 
 pub const OPT_LOCAL: u64 = 1 << 0;
@@ -300,6 +301,33 @@ fn option_flags(src: &str) -> u64 {
     flags
 }
 
+fn queuename(src: &str) -> Option<String> {
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_alphabetic() || bytes[i] == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            if &src[start..i] == "QUEUENAME" {
+                let rest = src[i..].trim_start();
+                if let Some(inner) = rest.strip_prefix('(') {
+                    if let Some(close) = inner.find(')') {
+                        let name = inner[..close].trim();
+                        if !name.is_empty() {
+                            return Some(name.to_string());
+                        }
+                    }
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
 fn parse_method(class: &str, chunk: &str) -> Result<Option<Method>, String> {
     let text = chunk.trim();
     // An access specifier can share the chunk when a member follows it without
@@ -390,7 +418,7 @@ fn parse_method(class: &str, chunk: &str) -> Result<Option<Method>, String> {
         name: name.to_string(),
         argc: args.len() as u32,
         options: option_flags(text),
-        is_static,
+        queuename: queuename(text),
     }))
 }
 
