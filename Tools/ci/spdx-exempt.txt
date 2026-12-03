@@ -25,6 +25,7 @@ Docs/CODE_OF_CONDUCT.md
 # write.
 Tools/rv/Cargo.lock
 Tools/xnuhook/Cargo.lock
+Tools/iig/Cargo.lock
 
 # One value, read verbatim: by rv with include_str!, by the shell scripts
 # with `read -r`.
