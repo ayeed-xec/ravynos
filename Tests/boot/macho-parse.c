@@ -11,7 +11,7 @@
 
 #include "kernelimg.h"
 
-#define BUF_SIZE 8192
+#define BUF_SIZE 32768
 
 static uint8_t buf[BUF_SIZE];
 
@@ -109,6 +109,75 @@ static void to_lc_main(uint32_t seg_count, uint64_t entryoff)
     put32(off + 4, LC_MAIN_SIZE);
     put64(off + 8, entryoff);
     put32(20, (uint32_t)(seg_count * 72 + LC_MAIN_SIZE));
+}
+
+// A kernel collection (S04, WP1.10) holds whole Mach-O members; the member's
+// segments carry file offsets that are absolute in the collection, as kt-dump
+// reads them. FILESET_SEG_DATA is where every member's one segment sits.
+#define FILESET_SEG_DATA 0x2000u
+
+static void build_member(size_t off, uint32_t filetype, uint64_t vmaddr)
+{
+    const size_t seg_cmd = 72;
+
+    memset(buf + off, 0, 32 + seg_cmd + LC_UNIXTHREAD_SIZE);
+    put32(off + 0, 0xfeedfacfu);
+    put32(off + 4, RV_MACHO_CPU_HOST);
+    put32(off + 8, 3);
+    put32(off + 12, filetype);
+    put32(off + 16, 2);
+    put32(off + 20, (uint32_t)(seg_cmd + LC_UNIXTHREAD_SIZE));
+    put32(off + 32 + 0, 0x19);
+    put32(off + 32 + 4, (uint32_t)seg_cmd);
+    put_name(off + 32 + 8, "__TEXT");
+    put64(off + 32 + 24, vmaddr);
+    put64(off + 32 + 32, 0x1000);
+    put64(off + 32 + 40, FILESET_SEG_DATA);
+    put64(off + 32 + 48, 0x1000);
+    put32(off + 32 + 56, 7);
+    put32(off + 32 + 60, 5);
+    put_thread(off + 32 + seg_cmd, vmaddr, vmaddr);
+}
+
+// put_fileset_entry writes one LC_FILESET_ENTRY naming id at fileoff, and
+// returns its cmdsize (the id padded to 8 bytes).
+static size_t put_fileset_entry(size_t off, const char *id, uint64_t fileoff)
+{
+    const size_t idlen = strlen(id) + 1;
+    const size_t cmdsize = 32 + ((idlen + 7) & ~(size_t)7);
+
+    put32(off + 0, 0x80000035u);
+    put32(off + 4, (uint32_t)cmdsize);
+    put64(off + 8, 0);
+    put64(off + 16, fileoff);
+    put32(off + 24, 32);
+    put32(off + 28, (uint32_t)(cmdsize - 32));
+    memcpy(buf + off + 32, id, idlen);
+    return cmdsize;
+}
+
+// build_fileset lays out a collection: when with_kext, a com.apple.kext member
+// at 0x1000 that the walk must skip, then an entry named kernel_id pointing at
+// the member at kernel_off, whose filetype is member_type.
+static void build_fileset(int with_kext, const char *kernel_id, uint64_t kernel_off,
+                          uint32_t member_type)
+{
+    size_t cmds = 0;
+
+    build_member(0x1000, RV_MACHO_FILETYPE_EXEC, KERNEL_BASE);
+    build_member(0x1400, member_type, KERNEL_BASE + 0x200000);
+    memset(buf, 0, 32);
+    put32(0, 0xfeedfacfu);
+    put32(4, RV_MACHO_CPU_HOST);
+    put32(8, 3);
+    put32(12, RV_MACHO_FILETYPE_FILESET);
+    put32(16, with_kext ? 1u : 0u);
+    if (with_kext) {
+        cmds += put_fileset_entry(32, "com.apple.kext", 0x1000);
+        put32(16, 2);
+    }
+    cmds += put_fileset_entry(32 + cmds, kernel_id, kernel_off);
+    put32(20, (uint32_t)cmds);
 }
 
 // Each case parses into a cleared image, so segments left by an earlier
@@ -298,6 +367,34 @@ int main(void)
           "arm64: an address below VM_MIN_KERNEL_ADDRESS is refused");
     check(rv_kernel_slide(0xfffffe0100000000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == -1,
           "arm64: an image at or above 4 GB is refused");
+
+    // WP1.10: a kernel collection. The entry before the kernel is a kext the
+    // walk must skip; the kernel's own segments give the range to load.
+    build_fileset(1, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    check(parse(&image) == 0 && image.segment_count == 1 && image.base_paddr == 0x200000 &&
+              image.entry_paddr == 0x200000 && image.end_paddr == 0x201000,
+          "a kernel collection is parsed through its com.apple.kernel member");
+
+    // The entry id is compared whole: com.apple.kernel.dfu is another member.
+    build_fileset(0, "com.apple.kernel.dfu", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    check(parse(&image) < 0,
+          "an entry id that only starts with com.apple.kernel is not the kernel");
+
+    // No kernel member at all, a collection inside a collection, and an entry
+    // pointing past the file are each refused rather than guessed at.
+    build_fileset(0, "com.apple.kext", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    check(parse(&image) < 0, "a collection with no kernel member is refused");
+    build_fileset(0, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_FILESET);
+    check(parse(&image) < 0, "a collection nested in a collection is refused");
+    build_fileset(0, "com.apple.kernel", 0x4000, RV_MACHO_FILETYPE_EXEC);
+    check(parse(&image) < 0, "a kernel entry pointing past the file is refused");
+
+    // A member's segment offsets are absolute in the collection, so a member
+    // whose segment runs past the file is refused on the collection's size.
+    build_fileset(0, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    put64(0x1400 + 32 + 40, BUF_SIZE - 0x10);
+    put64(0x1400 + 32 + 48, 0x1000);
+    check(parse(&image) < 0, "a member segment that runs past the file is refused");
 
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;

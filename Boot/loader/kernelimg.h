@@ -54,6 +54,9 @@ static inline int rv_kernel_slide(uint64_t vaddr, uint64_t size, uint64_t base, 
 // mach-o/loader.h: the header fields this loader checks and the cputype of the
 // image it can run. The host-side parser test uses the same constants.
 #define RV_MACHO_FILETYPE_EXEC 2u
+// A kernel collection (S04, WP1.10): one file whose members are whole Mach-O
+// images, the kernel found through its LC_FILESET_ENTRY id.
+#define RV_MACHO_FILETYPE_FILESET 0xcu
 #if defined(__x86_64__)
 #define RV_MACHO_CPU_HOST 0x01000007u
 #elif defined(__riscv)
