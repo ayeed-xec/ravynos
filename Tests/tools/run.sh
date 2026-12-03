@@ -216,6 +216,26 @@ test_mkkernel() {
 	if grep -q 'DYLDLINK' "$d/headers"; then bad "mkkernel: MH_DYLDLINK left set"; else ok; fi
 	if llvm-nm "$d/out" | grep -q '^ffffff8000200000 A __mh_execute_header$'; then ok; else bad "mkkernel: __mh_execute_header not moved"; fi
 
+	# arm64: ld64.lld marks the output MH_PIE and ignores -no_pie, so mkkernel
+	# accepts that bit on arm64 and clears it; the entry is an
+	# ARM_THREAD_STATE64 (flavor 6, 68 words) with the pc in the high half.
+	printf '\t.text\n\t.globl _start\n_start:\n\tret\n' >"$d/a64.S"
+	if ! clang --target="aarch64-apple-macosx$version" -c -o "$d/a64.o" "$d/a64.S" ||
+		! ld64.lld -arch arm64 -e _start -pagezero_size 0 -headerpad 0x800 \
+			-platform_version macos "$version" "$version" -no_fixup_chains \
+			-o "$d/good-a64" "$d/a64.o"; then
+		bad "mkkernel: build the arm64 fixture"
+		return
+	fi
+	local a64base=0xfffffe0040200000
+	expect_ok "mkkernel moves an arm64 static link" "$WORK/mkkernel" "$d/good-a64" "$d/out-a64" "$a64base"
+	llvm-objdump --macho --private-headers "$d/out-a64" >"$d/headers-a64"
+	if grep -q 'cmd LC_UNIXTHREAD' "$d/headers-a64"; then ok; else bad "mkkernel: no arm64 LC_UNIXTHREAD"; fi
+	if grep -q 'flavor ARM_THREAD_STATE64' "$d/headers-a64" &&
+		grep -q 'count ARM_THREAD_STATE64_COUNT' "$d/headers-a64"; then ok; else bad "mkkernel: arm64 thread state is not 68 words"; fi
+	if grep -q ' pc 0xfffffe0040200' "$d/headers-a64"; then ok; else bad "mkkernel: the arm64 pc is not in the high half"; fi
+	if grep -q 'PIE' "$d/headers-a64"; then bad "mkkernel: MH_PIE left set on the arm64 output"; else ok; fi
+
 	# refuses <name> <message> <input> [base]: mkkernel fails, saying why.
 	refuses() {
 		expect_fail "mkkernel refuses $1" "$WORK/mkkernel" "$3" "$d/x" "${4:-$base}"

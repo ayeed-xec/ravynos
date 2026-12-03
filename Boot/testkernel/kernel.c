@@ -142,10 +142,15 @@ static void rv_dt_check(struct rv_boot_args *ba)
 {
     if (ba->deviceTreeP == 0 || ba->deviceTreeLength < 12)
         rv_panic("dt-missing", ba);
-    // The tree is loader memory below 4 GB. The Mach-O kernel reads it through
-    // the high-half offset it was linked at; the ELF kernel runs identity.
+    // The tree is loader memory below 4 GB. The x86_64 Mach-O kernel reads it
+    // through the high-half offset it was linked at; the ELF kernels run
+    // identity. The arm64 loader already hands over a virtual address
+    // (virtBase + offset, Boot/loader/main.c), so the Mach-O kernel runs with
+    // the MMU off at its physical address and removes that slide.
     uint64_t tree_pa = ba->deviceTreeP;
-#if defined(RV_KERNEL_VBASE)
+#if defined(RV_KERNEL_VBASE) && defined(__aarch64__)
+    tree_pa -= RV_KERNEL_VBASE;
+#elif defined(RV_KERNEL_VBASE)
     tree_pa += RV_KERNEL_VBASE;
 #endif
     const uint8_t *tree = (const uint8_t *)(uintptr_t)tree_pa;
@@ -172,7 +177,23 @@ static void rv_dt_check(struct rv_boot_args *ba)
     rv_serial_puts("\n");
 }
 
-#if defined(RV_KERNEL_VBASE)
+// clang's arm64 Apple __builtin_return_address emits xpaci, which a QEMU CPU
+// model without pointer authentication takes as UNDEFINED. The test kernel
+// signs no return address, so on the Mach-O arm64 build the value is x30 at
+// the point of the read (each use is the first statement of its function).
+#if defined(__aarch64__) && defined(__APPLE__)
+#define RV_RETURN_ADDRESS() rv_x30()
+static __attribute__((always_inline)) inline void *rv_x30(void)
+{
+    void *lr;
+    __asm__ volatile("mov %0, x30" : "=r"(lr));
+    return lr;
+}
+#else
+#define RV_RETURN_ADDRESS() __builtin_return_address(0)
+#endif
+
+#if defined(RV_KERNEL_VBASE) && !defined(__aarch64__)
 #define RV_CR0_PG 0x80000000u
 #define RV_CR4_PAE 0x00000020u
 #define RV_CR4_PCIDE 0x00020000u
@@ -217,7 +238,7 @@ static int rv_entry_flat_data(uint16_t sel)
 
 __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boot_args *ba)
 {
-    rv_frames[rv_frame_count++] = __builtin_return_address(0);
+    rv_frames[rv_frame_count++] = RV_RETURN_ADDRESS();
 
     rv_serial_puts("RVPANIC BEGIN magic=");
     rv_serial_hex16(RV_PANIC_MAGIC);
@@ -287,19 +308,19 @@ __attribute__((noinline)) static void rv_panic(const char *reason, struct rv_boo
 
 __attribute__((noinline)) static void probe_layer3(struct rv_boot_args *ba)
 {
-    rv_frames[rv_frame_count++] = __builtin_return_address(0);
+    rv_frames[rv_frame_count++] = RV_RETURN_ADDRESS();
     rv_panic("probe-reached", ba);
 }
 
 __attribute__((noinline)) static void probe_layer2(struct rv_boot_args *ba)
 {
-    rv_frames[rv_frame_count++] = __builtin_return_address(0);
+    rv_frames[rv_frame_count++] = RV_RETURN_ADDRESS();
     probe_layer3(ba);
 }
 
 __attribute__((noinline)) static void probe_layer1(struct rv_boot_args *ba)
 {
-    rv_frames[rv_frame_count++] = __builtin_return_address(0);
+    rv_frames[rv_frame_count++] = RV_RETURN_ADDRESS();
     probe_layer2(ba);
 }
 
@@ -396,6 +417,17 @@ void kmain(struct rv_boot_args *ba)
     rv_print("RVTEST fields=revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci");
 #endif
 #if defined(RV_KERNEL_VBASE)
+    // The arm64 Mach-O kernel runs identity with the MMU off, so &kmain there
+    // resolves to the physical address; the loader's virtBase is the link
+    // base it placed the image at (S04).
+#if defined(__aarch64__)
+    if (ba->virtBase < RV_KERNEL_VBASE)
+#else
+    if ((uintptr_t)&kmain < RV_KERNEL_VBASE)
+#endif
+        rv_panic("kernel-not-high-half", ba);
+#endif
+#if defined(RV_KERNEL_VBASE) && !defined(__aarch64__)
     if (rv_entry_cr0 & RV_CR0_PG)
         rv_panic("entry-paging-on", ba);
     if (rv_entry_efer & RV_EFER_LME)
@@ -412,8 +444,6 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("entry-gs-not-flat-data", ba);
     if (!rv_entry_flat_data(rv_entry_ss))
         rv_panic("entry-ss-not-flat-data", ba);
-    if ((uintptr_t)&kmain < RV_KERNEL_VBASE)
-        rv_panic("kernel-not-high-half", ba);
     // kaddr is the physical address of the lowest segment (S04), which for
     // this kernel is where mkkernel placed its image.
     if (ba->kaddr != RV_IMAGE_PA)
