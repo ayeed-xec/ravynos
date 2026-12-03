@@ -158,7 +158,7 @@ fi
 # kernel runs with the MMU off at that physical address, as the loader hands
 # it over, so every reference has to be PC-relative as well.
 TK_A64_MACHO_BASE=0xfffffe0040200000
-A64_M64_CFLAGS=(--target=aarch64-apple-macosx$MACHO_VERSION
+A64_M64_CFLAGS=(--target=aarch64-apple-macosx"$MACHO_VERSION"
 	-ffreestanding
 	-fno-builtin
 	-fno-stack-protector
@@ -181,7 +181,7 @@ if llvm-objdump -r "$BUILD/tk-a64macho-kernel.o" "$BUILD/tk-a64macho-util.o" |
 	echo "build.sh: the arm64 Mach-O test kernel's C code holds absolute or GOT relocations (above)" >&2
 	exit 1
 fi
-clang --target=aarch64-apple-macosx$MACHO_VERSION \
+clang --target=aarch64-apple-macosx"$MACHO_VERSION" \
 	-c "$ROOT/testkernel/start-macho-arm64.S" -o "$BUILD/tk-a64macho-start.o"
 
 a64macho_needs_link=0
