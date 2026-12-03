@@ -43,8 +43,10 @@ sparse_patterns() {
     done
 }
 
-# tag_commit <url> <tag>: the commit the tag names upstream, peeled if the tag
-# is annotated.
+# tag_commit <url> <ref>: the commit the ref names upstream, peeled if the tag
+# is annotated. A tag is looked up first; a pin may also name a branch, which
+# the fork's default branch does when the version pair it carries is not cut as
+# a tag.
 tag_commit() {
     local url=$1 tag=$2 sha ref plain=""
     while read -r sha ref; do
@@ -56,7 +58,18 @@ tag_commit() {
             "refs/tags/$tag") plain=$sha ;;
         esac
     done < <(git ls-remote "$url" "refs/tags/$tag" "refs/tags/$tag^{}")
-    printf '%s\n' "$plain"
+    if [ -n "$plain" ]; then
+        printf '%s\n' "$plain"
+        return 0
+    fi
+    while read -r sha ref; do
+        case $ref in
+            "refs/heads/$tag")
+                printf '%s\n' "$sha"
+                return 0
+                ;;
+        esac
+    done < <(git ls-remote "$url" "refs/heads/$tag")
 }
 
 # check_pruned <dir> <commit> [<prune>...]: whether <dir> is the pinned tree
@@ -137,11 +150,11 @@ fetch_pruned() {
         return 1
     fi
 
-    # The tag must still name the pinned commit upstream, so the pin cannot
+    # The ref must still name the pinned commit upstream, so the pin cannot
     # claim a release it is not.
     peeled=$(tag_commit "$url" "$tag")
     if [ "$peeled" != "$commit" ]; then
-        echo "error: $name tag $tag is ${peeled:-<missing>} upstream, the pin is $commit" >&2
+        echo "error: $name ref $tag is ${peeled:-<missing>} upstream, the pin is $commit" >&2
         return 1
     fi
 

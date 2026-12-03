@@ -2,16 +2,18 @@
 # Copyright (c) 2026 The ravynOS Authors
 * Fetched from GitHub: tpoechtrager/cctools-port.git (fetch = true, never
   committed)
-* Tag: cctools-877.8-ld64-253.9-1
-* Commit: 2f128d5d369b688f7a3e872254c2079b87733c0a
+* Tag: 1035.1.102-ld64-957.1
+* Commit: ef969083aecf77dee1814d6961a06b88af23edef
 * Upstream URL: https://github.com/tpoechtrager/cctools-port
 * License: APSL-2.0 (Apple Public Source License Version 2.0)
 * Local patches: none
 #
-# The tag was resolved with:
-#   git ls-remote --tags https://github.com/tpoechtrager/cctools-port
-# and the commit is what that command prints for
-# refs/tags/cctools-877.8-ld64-253.9-1. It is the newest tag in the fork.
+# The pin was resolved with:
+#   git ls-remote https://github.com/tpoechtrager/cctools-port \
+#       refs/heads/1035.1.102-ld64-957.1
+# and the commit is what that command prints. It is the fork's default branch,
+# which names the cctools and ld64 versions Apple ships as 1035.1.102 and 957.1,
+# the pair WP1.4a asks for; the fork's cctools-877.8-ld64-253.9-1 tag is older.
 #
 # Why this fork and not apple-oss-distributions: Apple's ld64 and cctools trees
 # ship an Xcode project and no Linux build at all, so a stage-1 build cannot use
