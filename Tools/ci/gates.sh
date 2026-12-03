@@ -66,10 +66,10 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
-for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tools/mig/tests/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
 step "host-tool, SPDX, format and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -81,6 +81,9 @@ Tools/ci/check-commit-subjects.sh "$RANGE"
 
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
+
+step "iig: the DriverKit headers it generates compile (WP1.9)"
+Tests/iig/driverkit-headers.sh
 
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
