@@ -33,10 +33,21 @@ fi
 
 # The description tables must be XNU's OSClassDescription, not a private copy:
 # every field the kernel declares has to appear, in declaration order, in the
-# table the emitter writes for OSObject.
+# table the emitter writes for OSObject. No aws or sed: the host-tool gate
+# refuses both (Tools/ci/check-host-tools.sh), so this parses in bash.
 struct_fields() {
-	awk '/^struct OSClassDescription \{/{inside=1; next} inside && /^};/{exit} inside' "$1" |
-		sed -nE 's/^[[:space:]]+[A-Za-z_][A-Za-z0-9_[:space:]]*[[:space:]*]+([A-Za-z_][A-Za-z0-9_]*)(\[[0-9]*\])?;.*/\1/p'
+	local line name inside=0 member_re='^[^;]*[[:space:]]([A-Za-z_][A-Za-z0-9_]*)(\[[0-9]*\])?;$'
+	while IFS= read -r line; do
+		if [[ $line == "struct OSClassDescription {" ]]; then
+			inside=1
+			continue
+		fi
+		[[ $inside == 1 ]] || continue
+		[[ $line == "};" ]] && break
+		if [[ $line =~ $member_re ]]; then
+			printf '%s\n' "${BASH_REMATCH[1]}"
+		fi
+	done <"$1"
 }
 driverkit_fields=$(struct_fields "$ROOT/Kernel/xnu/iokit/DriverKit/IORPC.h")
 kernel_fields=$(struct_fields "$ROOT/Kernel/xnu/iokit/IOKit/IORPC.h")
@@ -44,14 +55,28 @@ if [[ "$driverkit_fields" != "$kernel_fields" ]]; then
 	echo "iig: the two IORPC.h OSClassDescription copies disagree" >&2
 	exit 1
 fi
-table_fields=$(sed -n '/^const struct OSClassDescription_OSObject_t$/,/^};$/p' \
-	"$OUT/DriverKit/OSObject.h" |
-	sed -nE 's/^[[:space:]]*\.([A-Za-z_][A-Za-z0-9_]*) =.*/\1/p' |
-	tr '\n' ' ')
+table_fields=""
+inside=0
+while IFS= read -r line; do
+	if [[ $line == "const struct OSClassDescription_OSObject_t" ]]; then
+		inside=1
+		continue
+	fi
+	[[ $inside == 1 ]] || continue
+	[[ $line == "};" ]] && break
+	if [[ $line =~ ^[[:space:]]*\.([A-Za-z_][A-Za-z0-9_]*) ]]; then
+		table_fields+="${BASH_REMATCH[1]} "
+	fi
+done <"$OUT/DriverKit/OSObject.h"
 # OSClassDescription names queueNamesSize/queueNamesOffset but, unlike its other
 # trailing arrays, declares no queueNames member; the table wrapper supplies
 # that storage, so queueNames is the one designed member without a sibling.
-expected_fields="base $(printf '%s\n' "$driverkit_fields" | sed '/^dispatchNames$/i queueNames' | tr '\n' ' ')"
+expected=""
+while IFS= read -r name; do
+	[[ $name == dispatchNames ]] && expected+="queueNames "
+	expected+="$name "
+done <<<"$driverkit_fields"
+expected_fields="base $expected"
 if [[ "$table_fields" != "$expected_fields" ]]; then
 	echo "iig: OSObject table does not mirror OSClassDescription" >&2
 	echo "expected: $expected_fields" >&2
