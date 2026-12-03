@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# The stage-1 ld64 component (S02, WP1.4a): Apple's linker for the Mach-O and
+# kext links the rest of the build needs, built from the cctools-port tree that
+# VENDORS pins. state = "incomplete": fetch.sh and build.sh exist, but the
+# build needs libdispatch, which is not in Ubuntu's archive (WP1.6 vendors it),
+# so no object or binary has been produced yet. No `recipe` until build.sh can
+# build without libdispatch: naming one here makes `rv build` run it.
+#
+#   Tools/toolchain/ld64/fetch.sh <dest>     the pinned tree, pruned
+#   Tools/toolchain/ld64/build.sh <src> <prefix> <obj> [<jobs>]
+#   Tools/toolchain/ld64/key.sh <src>        the cache key
+name    = "ld64"
+layer   = "build-toolchain"
+license = "APSL-2.0"
+state   = "incomplete"
+kind    = "host-tool"
+sources = []

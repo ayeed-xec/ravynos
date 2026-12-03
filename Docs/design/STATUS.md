@@ -710,7 +710,8 @@ has since changed, the entry says so and points at the evidence.
   gates print `== rv builds the stage-1 build tools from their manifests` and pass
   (https://github.com/ayeed-xec/ravynos/actions/runs/46330253714). Moved to W1: rvpatch,
   mkfat, elf2pe and mig are built by `buildtools.sh` without manifests of their own, and
-  swift, ld64 and cctools (W1, W2) have none yet.
+  swift, ld64 and cctools (W1, W2) have none yet; ld64's landed with WP1.4a
+  (`Tools/toolchain/ld64/manifest.toml`, `state = "incomplete"`).
 - S02 done-when (b): `rv test toolchain` builds `Tests/fixtures/toolchain` (C,
   Objective-C, assembler) for both Darwin targets with the stage-1 clang and `ld64.lld`,
   and rv's Mach-O assertion passes after each link; `rv test byacc-grammars` runs the
@@ -1433,8 +1434,25 @@ each is W1 work and stays open in its own entry until then.
   input, since any such change costs a cold LLVM build.
 - BUG-34: migcom crashes on a `PointerToIfNot` argument; no XNU `.defs` uses it, and
   `Tests/fixtures/mig/keywords.defs` leaves it out until migcom is fixed.
-- GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift, ld64 and cctools
-  when they arrive.
+- GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift and cctools
+  when they arrive (ld64's is in, `state = "incomplete"`; see the WP1.4a entry).
+- WP1.4a, partial (lane A, `wp/ld64-stage1`): Apple `ld64`/cctools are pinned to the
+  `tpoechtrager/cctools-port` branch `1035.1.102-ld64-957.1` at `ef969083ae`, because
+  neither `apple-oss-distributions/ld64` nor `cctools` has a Linux build.
+  `Tools/toolchain/ld64/fetch.sh` fetches and prunes it (6 autotools files never
+  downloaded), `key.sh` hashes the inputs into the cache key, `build.sh` drives the
+  compile with ninja instead of autotools, and `manifest.toml` declares the
+  component `state = "incomplete"` with no `recipe`, so `rv build` does not try to
+  run it. Verified: 36 of the tree's 41 C++ sources compile with
+  `-std=gnu++20 -fblocks -O2 -w` and the include set `build.sh` writes (C++20 is
+  required: `src/mach_o/ExportsTrie.h` uses `std::span`). Still open: the other five
+  (`src/ld/{InputFiles,OutputFile,Resolver}.cpp`, `src/ld/passes/{code_dedup,order}.cpp`)
+  and `src/ld/libcodedirectory.c` include `<dispatch/dispatch.h>`, and libdispatch is
+  not in Ubuntu's archive (`E: Unable to locate package libdispatch-dev`); `build.sh`
+  stops with that message unless `DISPATCH_INCLUDE`/`DISPATCH_LIB` name a tree.
+  `libblocksruntime-dev` covers `Snapshot.cpp`'s `<Block.h>`. No object or binary is
+  built yet, so the Mach-O and kext links WP1.4a wants, and the upward link that
+  replaces GAP-66's `E-NOT-BUILT S02`, are untouched.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
   `stage1-llvm.yml`, which runs the gnu build in the stage0 target.
 - Every workflow uses `actions/checkout@v4` and `actions/cache/restore@v4`, and
