@@ -134,7 +134,8 @@ static const struct rv_rsdp *rv_find_rsdp(const struct efi_system_table *st)
         if (rv_bytes_eq(ct[i].guid, rv_rsdp_v2_guid, 16)) {
             if (rv_rsdp_ok(rsdp) && rsdp->revision >= 2)
                 return rsdp;
-        } else if (rv_bytes_eq(ct[i].guid, rv_rsdp_v1_guid, 16) && v1 == 0) {
+        }
+        else if (rv_bytes_eq(ct[i].guid, rv_rsdp_v1_guid, 16) && v1 == 0) {
             if (rv_rsdp_ok(rsdp))
                 v1 = rsdp;
         }
