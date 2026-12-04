@@ -1445,8 +1445,11 @@ each is W1 work and stays open in its own entry until then.
   links against it and prints `hello from dispatch` with exit 0. With that library,
   the `wp/ld64-stage1` driver builds `ld64` (41 C++ objects plus 12 C objects) and
   `ld64 -arch x86_64 -static -e _main` produces a `Mach-O 64-bit x86_64 executable`
-  from a clang object. Still open: wiring the pair into a cache entry, the kext
-  bundle link, and `Tests/rv/upward-link` (GAP-66).
+  from a clang object, while `ld64 -arch x86_64 -kext` produces a
+  `Mach-O 64-bit x86_64 kext bundle` (flags `<NOUNDEFS|DYLDLINK|TWOLEVEL>`) from a
+  `-fapple-kext` object. That is WP1.4a's link criterion met by hand. Still open:
+  wiring the pair into a cache entry, the kext bundle link inside `rv`, and
+  `Tests/rv/upward-link` (GAP-66).
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift, ld64 and cctools
   when they arrive.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
