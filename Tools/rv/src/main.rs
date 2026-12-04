@@ -326,7 +326,7 @@ fn run(
             not_built("S09", "the boot collection and kernelcache")
         }
         Cmd::KernelCache => not_built("S09", "kernelcache"),
-        Cmd::Codesign => return codesign::run(args),
+        Cmd::Codesign => codesign::run(args),
         Cmd::Symbolicate => not_built("S34", "symbolicate"),
     }
 }
