@@ -1428,6 +1428,19 @@ each is W1 work and stays open in its own entry until then.
   layout and the `realloc` macro clash with byacc's skeleton. The
   `iokit/System` copy of the XML parser is a System.framework private header that
   the installhdrs plan stages through `unifdef` with configure's flags (W1).
+- `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and
+  writes the headers the kext build compiles (`5bbf42d56a`). It evaluates the files'
+  `#if`/`#ifdef`/`#elif`/`#else` conditionals with `__IIG` on and `KERNEL` off, so only
+  the user-side classes reach a header; a name that sits on its own line stays out of
+  the return type, and each class is declared once.
+  `Tests/iig/driverkit-headers.sh` generates all 18 headers and compiles each as C++
+  (`clang++ -fblocks -std=gnu++20 -DXNU_PLATFORM_DriverKit -D__IIG=1`), printing
+  `iig: 18 generated DriverKit headers compile`, exit 0, and the crate's four unit
+  tests pass. Still open: `DriverKit/OSObject.h` now exists for the `Tools/xnuhook`
+  parsers, but the description tables are still the tool's own
+  `IIGClassDescription`/`IIGMethodEntry` rather than XNU's `OSClassDescription`
+  (`Kernel/xnu/iokit/DriverKit/IORPC.h:241`), and there are no golden files against
+  Apple's `iig` yet.
 - GNU ld in cmake's compiler-identification and `--help` probes of the stage-1 LLVM
   configure in the stage0 image (ADR-35, GAP-40); fixed with the next change to an LLVM
   input, since any such change costs a cold LLVM build.
