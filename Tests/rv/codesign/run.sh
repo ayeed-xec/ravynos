@@ -61,7 +61,11 @@ if ! clang -O2 -std=gnu11 -Wall -Wextra -Werror -o "$mkmacho" \
 fi
 
 expect_ok "fixture" "$mkmacho" "$dir/small" 0x1000
-[ "$(stat -c %s "$dir/small")" -eq 4096 ] && ok || bad "fixture is not 4096 bytes"
+if [ "$(stat -c %s "$dir/small")" -eq 4096 ]; then
+	ok
+else
+	bad "fixture is not 4096 bytes"
+fi
 
 expect_ok "sign" "$RV" codesign "$dir/small"
 expect_contains "sign reports one page" "1 code page(s)"
