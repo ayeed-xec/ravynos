@@ -1478,6 +1478,8 @@ each is W1 work and stays open in its own entry until then.
   end to end.
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift and cctools
   when they arrive (ld64's is in, `state = "incomplete"`; see the WP1.4a entry).
+  `rvpatch` now builds from `Tools/mig/rvpatch.c` with
+  `clang -O2 -std=gnu11 -Wall -Wextra -Werror`; it has no manifest yet.
 - WP1.4a, partial (lane A, `wp/ld64-stage1`): Apple `ld64`/cctools are pinned to the
   `tpoechtrager/cctools-port` branch `1035.1.102-ld64-957.1` at `ef969083ae`, because
   neither `apple-oss-distributions/ld64` nor `cctools` has a Linux build.
@@ -1512,6 +1514,21 @@ each is W1 work and stays open in its own entry until then.
   `-fapple-kext` object. That is WP1.4a's link criterion met by hand. Still open:
   wiring the pair into a cache entry, the kext bundle link inside `rv`, and
   `Tests/rv/upward-link` (GAP-66).
+- WP1.5, measured blocker chain (lane `wp/kernel-hook`, no code change yet): with the
+  stage-1 `rvpatch` built from `Tools/mig/rvpatch.c` and on `PATH`, `rv build -t
+  x86_64-ravynos xnu` runs the hook's four byacc steps and stops at `E-NOT-BUILT S05:
+  xnu is not built yet: its hook plan ran 4 step(s) and links nothing (state =
+  "incomplete")`. Compiling XNU's own sources then fails before the first object:
+  `osfmk/kern/ast.c` needs `<os/base.h>` (present, at `libkern/os/base.h`), then
+  `<kern/ast.h>` for the `osfmk` include root, then `TargetConditionals.h`, which is
+  the AvailabilityVersions component's header (SYSTEM-DESIGN.md S09/S13) and does not
+  exist in this tree, and then `<mach/task.h>`, a mig output that no step generates.
+  With a probe-only `TargetConditionals.h` in the build dir (not in the tree), one of
+  five `libkern` sources compiles (`libkern/mkext.c`); the rest fail on `strnlen` and
+  `strncmp` declarations, i.e. the SDK's stdlib headers (S13), not on flags. So WP1.5
+  cannot produce compiling objects until the mig step (generating `mach/*.h`) and the
+  SDK header component exist; the hook correctly plans nothing rather than emitting
+  edges that would fail.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
   `stage1-llvm.yml`, which runs the gnu build in the stage0 target.
 - Every workflow uses `actions/checkout@v4` and `actions/cache/restore@v4`, and
