@@ -1446,6 +1446,21 @@ each is W1 work and stays open in its own entry until then.
   input, since any such change costs a cold LLVM build.
 - BUG-34: migcom crashes on a `PointerToIfNot` argument; no XNU `.defs` uses it, and
   `Tests/fixtures/mig/keywords.defs` leaves it out until migcom is fixed.
+- WP1.10, the loader side: `rv_parse_macho` accepts `MH_FILESET`, walks the
+  collection's `LC_FILESET_ENTRY` commands, and parses the member whose entry id is
+  exactly `com.apple.kernel` (XNU's `KERNEL_LIB`, `libkern/c++/OSKext.cpp:209`). Member
+  segments keep the collection's absolute file offsets, which is how XNU's own
+  `tools/kt-dump/kt-dump.cpp` reads a member's sections, so the parse takes a header
+  offset rather than a slice. A collection with no kernel member, an id that only
+  starts with `com.apple.kernel`, an entry pointing past the file, a nested collection
+  and a member segment that runs past the file are each refused. Verified:
+  `Tests/boot/macho-parse.sh` prints `macho parse tests: 36 passed, 0 failed` (six of
+  them the collection cases; the loader before this change refused any filetype but
+  `MH_EXECUTE`, `macho.c:83` at `0fe14f3f7d`, so a collection could not parse, and
+  that old-loader run was not repeated here), and
+  `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
+  (exit 0). Still open: building a collection with `rv kernelcache`, and booting one
+  end to end.
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift, ld64 and cctools
   when they arrive.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in

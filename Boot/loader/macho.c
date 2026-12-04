@@ -6,6 +6,9 @@
 #define RV_LC_SEGMENT64 0x19
 #define RV_LC_UNIXTHREAD 0x5
 #define RV_LC_MAIN 0x80000028
+// mtw 0x35 | LC_REQ_DYLD: a member of a kernel collection (S04, WP1.10).
+#define RV_LC_FILESET_ENTRY 0x80000035
+#define RV_MACHO_FILETYPE_FILESET 0xcu
 
 #define RV_SEGNAME_TEXT "__TEXT"
 
@@ -74,9 +77,17 @@ static int segname_is_pagezero(const uint8_t *seg)
     return name[10] == 0;
 }
 
-int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *image)
+// Parse a Mach-O image whose mach header sits at hdr inside base. A member's
+// segments carry file offsets that are absolute in the collection file, not in
+// the member (kt-dump.cpp reads a member's section offsets that way), so the
+// offsets stay absolute here and only the header and its commands move.
+static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
+                       struct rv_kernel_image *image)
 {
-    if (size < 32 || rd32(data) != RV_MACHO_MAGIC64)
+    if (hdr > size || size - hdr < 32)
+        return -1;
+    const uint8_t *data = base + hdr;
+    if (rd32(data) != RV_MACHO_MAGIC64)
         return -1;
     if (rd32(data + 4) != RV_MACHO_CPU_HOST)
         return -1;
@@ -87,10 +98,10 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     uint32_t sizeofcmds = rd32(data + 20);
     if (ncmds == 0 || sizeofcmds == 0)
         return -1;
-    // Load commands live in [32, 32 + sizeofcmds); the bytes after them are
-    // segment contents, so the command walk must not run into them.
+    // Load commands live in [32, 32 + sizeofcmds) after the header; the bytes
+    // after them are segment contents, so the walk must not run into them.
     uint64_t cmds_end = 32ull + sizeofcmds;
-    if (cmds_end > size)
+    if (hdr + cmds_end > size)
         return -1;
 
     uint64_t min_addr = UINT64_MAX;
@@ -224,4 +235,61 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
     image->base_vaddr = min_vaddr;
     image->end_paddr = max_addr;
     return 0;
+}
+
+int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *image)
+{
+    if (size < 32 || rd32(data) != RV_MACHO_MAGIC64)
+        return -1;
+    uint32_t filetype = rd32(data + 12);
+    if (filetype == RV_MACHO_FILETYPE_EXEC)
+        return parse_image(data, size, 0, image);
+    if (filetype != RV_MACHO_FILETYPE_FILESET)
+        return -1;
+    if (rd32(data + 4) != RV_MACHO_CPU_HOST)
+        return -1;
+    // A kernel collection (S04, WP1.10) is a container whose members are whole
+    // Mach-O images; its own segments only place their bytes in the file. The
+    // kernel is the member whose entry id is com.apple.kernel.
+    uint32_t ncmds = rd32(data + 16);
+    uint32_t sizeofcmds = rd32(data + 20);
+    if (ncmds == 0 || sizeofcmds == 0 || 32ull + sizeofcmds > size)
+        return -1;
+    uint64_t cmds_end = 32ull + sizeofcmds;
+    uint64_t offset = 32;
+    for (uint32_t i = 0; i < ncmds; i++) {
+        if (cmds_end - offset < 8)
+            return -1;
+        uint32_t cmd = rd32(data + offset);
+        uint32_t cmdsize = rd32(data + offset + 4);
+        if (cmdsize < 8 || cmdsize > cmds_end - offset)
+            return -1;
+        if (cmd == RV_LC_FILESET_ENTRY) {
+            // fileset_entry_command: fileoff at 16, entry_id.offset at 24.
+            if (cmdsize < 32)
+                return -1;
+            uint64_t fileoff = rd64(data + offset + 16);
+            uint32_t id_off = rd32(data + offset + 24);
+            if (id_off < 32 || id_off >= cmdsize)
+                return -1;
+            const uint8_t *id = data + offset + id_off;
+            uint64_t id_len = cmdsize - id_off;
+            static const char kernel_id[] = "com.apple.kernel";
+            uint64_t want = sizeof(kernel_id);
+            uint64_t k = 0;
+            while (id_len >= want && k < want && id[k] == (uint8_t)kernel_id[k])
+                k++;
+            if (k != want) {
+                offset += cmdsize;
+                continue;
+            }
+            // A collection inside a collection is refused, not walked twice.
+            if (fileoff >= size || size - fileoff < 32 ||
+                rd32(data + fileoff + 12) != RV_MACHO_FILETYPE_EXEC)
+                return -1;
+            return parse_image(data, size, fileoff, image);
+        }
+        offset += cmdsize;
+    }
+    return -1;
 }
