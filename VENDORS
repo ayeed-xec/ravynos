@@ -74,3 +74,14 @@ commit     = "99d17074b9ba66cc9da2ce60fb29c6b1beb0370a"
 license    = "BSD-2-Clause"
 provenance = "Tools/toolchain/unifdef/_PROVENANCE"
 fetch      = true
+
+[[vendor]]
+name       = "cctools-port"
+path       = "build/vendor/cctools-port"
+upstream   = "https://github.com/tpoechtrager/cctools-port"
+tag        = "1035.1.102-ld64-957.1"
+commit     = "ef969083aecf77dee1814d6961a06b88af23edef"
+license    = "APSL-2.0"
+provenance = "Tools/toolchain/ld64/_PROVENANCE"
+prune      = ["cctools/compile", "cctools/config.guess", "cctools/config.sub", "cctools/configure", "cctools/ltmain.sh", "cctools/missing"]
+fetch      = true
