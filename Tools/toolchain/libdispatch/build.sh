@@ -49,7 +49,7 @@ fi
 CC=${CC:-clang}
 AR=${AR:-}
 if [ -z "$AR" ]; then
-    for candidate in ar llvm-ar-21 llvm-ar; do
+    for candidate in llvm-ar-21 llvm-ar; do
         if command -v "$candidate" >/dev/null 2>&1; then
             AR=$candidate
             break
@@ -57,7 +57,7 @@ if [ -z "$AR" ]; then
     done
 fi
 if [ -z "$AR" ]; then
-    echo "error: no archiver found (set AR to ar, llvm-ar or llvm-ar-21)" >&2
+    echo "error: no archiver found (set AR to llvm-ar or llvm-ar-21)" >&2
     exit 1
 fi
 

@@ -17,7 +17,7 @@ STAGE1_DIR=$(cd "${1:-$SCRIPT_DIR/..}" && pwd)
 
 inputs=(stage1.sh fetch-pruned.sh host-tool.sh libdispatch/_PROVENANCE
     libdispatch/fetch.sh libdispatch/build.sh libdispatch/key.sh)
-host_tools=(clang clang++ ar llvm-ar llvm-ar-21)
+host_tools=(clang clang++ llvm-ar llvm-ar-21)
 
 # shellcheck source=Tools/toolchain/host-tool.sh
 . "$STAGE1_DIR/host-tool.sh"
