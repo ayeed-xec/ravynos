@@ -1495,6 +1495,23 @@ each is W1 work and stays open in its own entry until then.
   `libblocksruntime-dev` covers `Snapshot.cpp`'s `<Block.h>`. No object or binary is
   built yet, so the Mach-O and kext links WP1.4a wants, and the upward link that
   replaces GAP-66's `E-NOT-BUILT S02`, are untouched.
+- WP1.4a / WP1.6, host libdispatch (lane `wp/libdispatch`): `swift-corelibs-libdispatch`
+  is pinned in `VENDORS` at `2017c8a7ed86a201604cec55cd648b725afadab5`
+  (`swift-6.4.3-RELEASE`, Apache-2.0 WITH LLVM-exception, provenance in
+  `Tools/toolchain/libdispatch/_PROVENANCE`), with `fetch.sh`, `build.sh` and
+  `key.sh` beside it. `build.sh` writes the configuration header cmake would and
+  compiles 24 objects with clang directly, since cmake and make are denied host
+  tools. Verified: `Tools/toolchain/libdispatch/build.sh <tree> <prefix> <obj> 4`
+  prints `libdispatch: 24 object(s) -> <prefix>/lib/libdispatch.a` (499,456 bytes),
+  and a program using `dispatch_semaphore_create`, `dispatch_async` and a block
+  links against it and prints `hello from dispatch` with exit 0. With that library,
+  the `wp/ld64-stage1` driver builds `ld64` (41 C++ objects plus 12 C objects) and
+  `ld64 -arch x86_64 -static -e _main` produces a `Mach-O 64-bit x86_64 executable`
+  from a clang object, while `ld64 -arch x86_64 -kext` produces a
+  `Mach-O 64-bit x86_64 kext bundle` (flags `<NOUNDEFS|DYLDLINK|TWOLEVEL>`) from a
+  `-fapple-kext` object. That is WP1.4a's link criterion met by hand. Still open:
+  wiring the pair into a cache entry, the kext bundle link inside `rv`, and
+  `Tests/rv/upward-link` (GAP-66).
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
   `stage1-llvm.yml`, which runs the gnu build in the stage0 target.
 - Every workflow uses `actions/checkout@v4` and `actions/cache/restore@v4`, and
