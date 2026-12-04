@@ -74,3 +74,13 @@ commit     = "99d17074b9ba66cc9da2ce60fb29c6b1beb0370a"
 license    = "BSD-2-Clause"
 provenance = "Tools/toolchain/unifdef/_PROVENANCE"
 fetch      = true
+
+[[vendor]]
+name       = "libdispatch"
+path       = "build/vendor/libdispatch"
+upstream   = "https://github.com/swiftlang/swift-corelibs-libdispatch"
+tag        = "swift-6.4.3-RELEASE"
+commit     = "2017c8a7ed86a201604cec55cd648b725afadab5"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Tools/toolchain/libdispatch/_PROVENANCE"
+fetch      = true

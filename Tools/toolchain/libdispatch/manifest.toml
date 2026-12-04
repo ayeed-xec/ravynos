@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# The host libdispatch the stage-1 ld64 links against (WP1.4a, WP1.6): five of
+# ld64's C++ sources and src/ld/libcodedirectory.c include
+# <dispatch/dispatch.h>, and Ubuntu's archive has no libdispatch package. Built
+# from the swift-corelibs-libdispatch tree VENDORS pins, by build.sh, with no
+# cmake or make (both denied host tools).
+#
+#   Tools/toolchain/libdispatch/fetch.sh          the pinned tree
+#   Tools/toolchain/libdispatch/build.sh <src> <prefix> <obj> [<jobs>]
+#   Tools/toolchain/libdispatch/key.sh            the cache key
+#
+# state = "incomplete": the library builds and runs (24 objects, a dispatch
+# semaphore test prints and exits 0), but it is not wired into a cache entry
+# and ld64's own driver still needs the C sources and blocks runtime added
+# before the pair is a finished stage-1 component.
+name    = "libdispatch"
+layer   = "build-toolchain"
+license = "Apache-2.0 WITH LLVM-exception"
+state   = "incomplete"
+kind    = "host-tool"
+sources = []

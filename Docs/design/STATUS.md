@@ -1433,6 +1433,20 @@ each is W1 work and stays open in its own entry until then.
   input, since any such change costs a cold LLVM build.
 - BUG-34: migcom crashes on a `PointerToIfNot` argument; no XNU `.defs` uses it, and
   `Tests/fixtures/mig/keywords.defs` leaves it out until migcom is fixed.
+- WP1.4a / WP1.6, host libdispatch (lane `wp/libdispatch`): `swift-corelibs-libdispatch`
+  is pinned in `VENDORS` at `2017c8a7ed86a201604cec55cd648b725afadab5`
+  (`swift-6.4.3-RELEASE`, Apache-2.0 WITH LLVM-exception, provenance in
+  `Tools/toolchain/libdispatch/_PROVENANCE`), with `fetch.sh`, `build.sh` and
+  `key.sh` beside it. `build.sh` writes the configuration header cmake would and
+  compiles 24 objects with clang directly, since cmake and make are denied host
+  tools. Verified: `Tools/toolchain/libdispatch/build.sh <tree> <prefix> <obj> 4`
+  prints `libdispatch: 24 object(s) -> <prefix>/lib/libdispatch.a` (499,456 bytes),
+  and a program using `dispatch_semaphore_create`, `dispatch_async` and a block
+  links against it and prints `hello from dispatch` with exit 0. With that library,
+  the `wp/ld64-stage1` driver builds `ld64` (41 C++ objects plus 12 C objects) and
+  `ld64 -arch x86_64 -static -e _main` produces a `Mach-O 64-bit x86_64 executable`
+  from a clang object. Still open: wiring the pair into a cache entry, the kext
+  bundle link, and `Tests/rv/upward-link` (GAP-66).
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift, ld64 and cctools
   when they arrive.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
