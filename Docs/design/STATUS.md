@@ -1228,8 +1228,15 @@ that backs it:
   `host` or `qemu` (a qemu test runs a boot script until S09 builds images; a file
   without `kind` is a schema fixture), and `rv image`
   validates `Tests/images/<name>` or `Images/<name>` before reporting E-NOT-BUILT S09.
-  `kernelcache` (S09), `codesign` (S12) and `symbolicate` (S34) report E-NOT-BUILT and
-  exit 3, which CI asserts.
+  `kernelcache` (S09) and `symbolicate` (S34) report E-NOT-BUILT and exit 3, which CI
+  asserts. `codesign` (S12) is built: `rv codesign [--verify] [--identifier <id>]`
+  embeds an `LC_CODE_SIGNATURE` holding a SuperBlob whose SHA-256 `CodeDirectory`
+  (v=0x20100, ad-hoc flag, 16 KiB pages) covers the finished file, growing
+  `__LINKEDIT` to include it; `--verify` recomputes every page hash and fails with
+  `E-CODESIGN` when one differs (`Tools/rv/src/codesign.rs`). `Tests/rv/codesign`
+  signs a generated Mach-O, verifies it, flips one byte and requires the refusal;
+  the gates sign one of the whole-tree build's own link outputs and require the
+  tampered copy to fail.
 - GAP-36 **closed**: nine layer fences and same-layer dependencies hold, and the keys
   beyond `kind`/`deps` are live: `current_version`, `compatibility_version` and
   `umbrella` become linker options, `reexports` become `-reexport_library` (and must be
@@ -1371,6 +1378,11 @@ each is W1 work and stays open in its own entry until then.
 - Upward links (GAP-66, ADR-38): `Tests/rv/upward-link` must link with
   `LC_LOAD_UPWARD_DYLIB` once Apple `ld64` is in stage 1 (WP1.4a) and producers' `.tbd`
   stubs are staged before their dependents link.
+- S12 signing (WP1.11) is half done: `rv codesign` writes and checks the ad-hoc
+  signature the kernel will read (WP1.11 evidence above), but `TrustCache/API.h`,
+  the `img4`/AMFI interfaces and their registration from `Kernel/port/common/`
+  before `trust_cache_runtime_init` are still open, so XNU does not yet accept an
+  ad-hoc-signed binary at boot.
 - Boot through rv (S04 "Build and test", with WP1.12's `rv image` and `Tests/images/`):
   manifests for the loader, test kernels, `mkfat`, `elf2pe` and `mkkernel`, `rv image`
   for the ESP, and `rv test boot-smoke` for both architectures; `Boot/build.sh` and

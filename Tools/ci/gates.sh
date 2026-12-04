@@ -152,7 +152,6 @@ not_built() {
     }
 }
 not_built kernelcache
-not_built codesign
 not_built symbolicate
 not_built build -t riscv64-ravynos
 not_built build sdk
@@ -201,6 +200,30 @@ for arch in x86_64 arm64; do
         exit 1
     fi
 done
+
+step "rv codesign embeds an ad-hoc signature and --verify recomputes its pages"
+# Sign a copy of what the whole-tree build just linked: a real link output, with
+# the build's own copies left as linked. A flipped byte then has to make
+# --verify fail, or its page check is a rubber stamp.
+macho=$(while read -r word path rule _; do
+    if [ "$word" = build ] && [[ $rule == link_* ]]; then
+        printf '%s\n' "${path%:}"
+        break
+    fi
+done <"build/x86_64-ravynos/build.ninja")
+[ -n "$macho" ] || {
+    echo "error: no link output under build/x86_64-ravynos to sign" >&2
+    exit 1
+}
+signed=$(mktemp -d)/$(basename "$macho")
+cp "$macho" "$signed"
+"$RV" codesign --identifier com.ravyn.gates "$signed"
+"$RV" codesign --verify "$signed"
+printf '\377' | dd of="$signed" bs=1 seek=200 conv=notrunc status=none
+if "$RV" codesign --verify "$signed" 2>/dev/null; then
+    echo "error: rv codesign --verify accepted a tampered page" >&2
+    exit 1
+fi
 
 step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
 # rv test byacc-grammars, above, checks the parsers the plan writes.
