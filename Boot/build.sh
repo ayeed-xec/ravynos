@@ -47,7 +47,7 @@ UEFI_CFLAGS=(
 	-I"$ROOT/loader"
 )
 
-for src in main elf macho memmap util dtree; do
+for src in main elf macho memmap util dtree acpi; do
 	clang "${UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/loader-$src.obj"
 done
 clang --target="$UEFI_TARGET" -c "$ROOT/loader/handoff.S" -o "$BUILD/loader-handoff.obj"
@@ -152,6 +152,54 @@ if [[ "$macho_needs_link" == 1 ]]; then
 	"$BUILD/mkkernel" "$BUILD/testkernel-macho.linked" "$BUILD/testkernel-macho" "$TK_IMAGE_BASE"
 fi
 
+# The arm64 Mach-O test kernel takes the same shape with the arm64 slide rule
+# (S04): high half at 0xfffffe0040200000, which is 0x40200000 physical, the
+# base the ELF arm64 test kernel already boots at on QEMU's virt machine. The
+# kernel runs with the MMU off at that physical address, as the loader hands
+# it over, so every reference has to be PC-relative as well.
+TK_A64_MACHO_BASE=0xfffffe0040200000
+A64_M64_CFLAGS=(--target=aarch64-apple-macosx"$MACHO_VERSION"
+	-ffreestanding
+	-fno-builtin
+	-fno-stack-protector
+	-fno-stack-check
+	-mgeneral-regs-only
+	-O2
+	-Wall
+	-Wextra
+	-I"$ROOT/include"
+	-I"$ROOT/loader"
+	-DRV_KERNEL_VBASE=0xfffffe0000000000ull
+)
+
+clang "${A64_M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-a64macho-kernel.o"
+clang "${A64_M64_CFLAGS[@]}" -c "$ROOT/loader/util-arm64.c" -o "$BUILD/tk-a64macho-util.o"
+# Same rule as the x86_64 kernel: an absolute relocation, a GOT slot or a TLV
+# slot the linker fills in would keep the link address and break the move.
+if llvm-objdump -r "$BUILD/tk-a64macho-kernel.o" "$BUILD/tk-a64macho-util.o" |
+	grep -wE 'ARM64_RELOC_(UNSIGNED|GOT_LOAD_PAGE21|GOT_LOAD_PAGEOFF12|POINTER_TO_GOT|TLVP_LOAD_PAGE21|TLVP_LOAD_PAGEOFF12)'; then
+	echo "build.sh: the arm64 Mach-O test kernel's C code holds absolute or GOT relocations (above)" >&2
+	exit 1
+fi
+clang --target=aarch64-apple-macosx"$MACHO_VERSION" \
+	-c "$ROOT/testkernel/start-macho-arm64.S" -o "$BUILD/tk-a64macho-start.o"
+
+a64macho_needs_link=0
+[[ ! -f "$BUILD/testkernel-macho-a64" ]] && a64macho_needs_link=1
+for input in "$BUILD"/tk-a64macho-*.o "$BUILD/mkkernel"; do
+	[[ "$input" -nt "$BUILD/testkernel-macho-a64" ]] && a64macho_needs_link=1
+done
+if [[ "$a64macho_needs_link" == 1 ]]; then
+	# ld64.lld sets MH_PIE on arm64 and ignores -no_pie; mkkernel clears it
+	# once it has moved the image. The larger header pad holds the 288-byte
+	# ARM_THREAD_STATE64 LC_UNIXTHREAD that replaces LC_MAIN.
+	ld64.lld -arch arm64 -e _start -pagezero_size 0 -headerpad 0x800 \
+		-platform_version macos "$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
+		-o "$BUILD/testkernel-macho-a64.linked" \
+		"$BUILD/tk-a64macho-start.o" "$BUILD/tk-a64macho-kernel.o" "$BUILD/tk-a64macho-util.o"
+	"$BUILD/mkkernel" "$BUILD/testkernel-macho-a64.linked" "$BUILD/testkernel-macho-a64" "$TK_A64_MACHO_BASE"
+fi
+
 A64_UEFI_TARGET=aarch64-pc-windows-gnu
 A64_UEFI_CFLAGS=(
 	--target="$A64_UEFI_TARGET"
@@ -167,7 +215,7 @@ A64_UEFI_CFLAGS=(
 	-I"$ROOT/loader"
 )
 
-for src in main elf macho memmap util-arm64 dtree; do
+for src in main elf macho memmap util-arm64 dtree acpi; do
 	clang "${A64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/a64-loader-$src.o"
 done
 clang --target="$A64_UEFI_TARGET" -c "$ROOT/loader/handoff-arm64.S" -o "$BUILD/a64-loader-handoff.o"
@@ -233,7 +281,7 @@ R64_UEFI_CFLAGS=(
 	-I"$ROOT/loader"
 )
 
-for src in main elf memmap util-riscv64 dtree; do
+for src in main elf memmap util-riscv64 dtree acpi; do
 	clang "${R64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/r64-loader-$src.o"
 done
 clang "${R64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/macho.c" -o "$BUILD/r64-loader-macho.o"
@@ -283,7 +331,7 @@ if [[ "$r64_kernel_needs_link" == 1 ]]; then
 		-o "$BUILD/testkernel-riscv64.elf" "$BUILD/r64-tk-start.o" "$BUILD/r64-tk-kernel.o" "$BUILD/r64-tk-util-riscv64.o"
 fi
 
-printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
+printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\ntestkernel-macho-a64=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
 	"$BUILD" "$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" "$BUILD/testkernel-macho" \
-	"$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
+	"$BUILD/testkernel-macho-a64" "$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
 	"$BUILD/BOOTRISCV64.EFI" "$BUILD/testkernel-riscv64.elf"

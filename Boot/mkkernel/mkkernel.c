@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 //
-// mkkernel: give an x86_64 test kernel linked by ld64.lld the shape of an XNU
-// kernel link (S04, ADR-34): every segment moved to a fixed image base in the
-// high half, an LC_UNIXTHREAD entry in place of LC_MAIN, and none of the
+// mkkernel: give an x86_64 or arm64 test kernel linked by ld64.lld the shape
+// of an XNU kernel link (S04, ADR-34): every segment moved to a fixed image
+// base in the high half, an LC_UNIXTHREAD entry in place of LC_MAIN, and none of the
 // dynamic-linker commands ld64.lld adds to every executable. ld64.lld accepts
 // -image_base and -static but implements neither, and Apple ld64 only arrives
 // with WP1.4a.
@@ -61,10 +61,20 @@
 #define S_THREAD_LOCAL_VARIABLE_POINTERS 0x14u
 #define S_THREAD_LOCAL_INIT_FUNCTION_POINTERS 0x15u
 
+#define CPU_TYPE_ARM64 0x0100000cu
+
 #define X86_THREAD_STATE64 4u
 #define X86_THREAD_STATE64_COUNT 42u
 #define X86_THREAD_STATE64_RIP 16u
-#define UNIXTHREAD_CMD_SIZE (16u + X86_THREAD_STATE64_COUNT * 4u)
+
+// ARM_THREAD_STATE64 is flavor 6, 68 32-bit words (272 bytes), with pc at word
+// 32 (byte 256). Followed from Apple's <mach/arm/thread_status.h>, and the
+// loader reads the same shape (RV_ARM_THREAD_STATE64 in Boot/loader/macho.c).
+#define ARM_THREAD_STATE64 6u
+#define ARM_THREAD_STATE64_COUNT 68u
+#define ARM_THREAD_STATE64_PC 32u
+
+#define UNIXTHREAD_CMD_SIZE (16u + ARM_THREAD_STATE64_COUNT * 4u)
 
 static const char *in_path;
 static uint8_t *img;
@@ -172,9 +182,14 @@ int main(int argc, char **argv)
         die("not a 64-bit Mach-O file");
     // The CPU_SUBTYPE_LIB64 bit ld64.lld sets in cpusubtype is left as it is:
     // the loader checks only cputype.
-    if (rd32(img + 4) != CPU_TYPE_X86_64 || rd32(img + 12) != MH_EXECUTE)
-        die("not an x86_64 MH_EXECUTE image");
-    if (rd32(img + 24) & MH_PIE)
+    uint32_t cputype = rd32(img + 4);
+    if ((cputype != CPU_TYPE_X86_64 && cputype != CPU_TYPE_ARM64) || rd32(img + 12) != MH_EXECUTE)
+        die("not an x86_64 or arm64 MH_EXECUTE image");
+    // ld64.lld always marks arm64 output MH_PIE and ignores -no_pie, but the
+    // move below is sound only because no absolute or GOT relocation survives
+    // the link (Boot/build.sh checks the objects, and dyld fixups are refused
+    // here); the bit is cleared in the output.
+    if ((rd32(img + 24) & MH_PIE) && cputype != CPU_TYPE_ARM64)
         die("a position-independent image is rebased by dyld, not moved; link with -no_pie");
     uint32_t ncmds = rd32(img + 16);
     uint32_t sizeofcmds = rd32(img + 20);
@@ -302,12 +317,21 @@ int main(int argc, char **argv)
         }
     }
     uint8_t *thread = cmds + new_size;
+    uint32_t flavor = X86_THREAD_STATE64;
+    uint32_t count = X86_THREAD_STATE64_COUNT;
+    uint32_t pc_word = X86_THREAD_STATE64_RIP;
+    if (cputype == CPU_TYPE_ARM64) {
+        flavor = ARM_THREAD_STATE64;
+        count = ARM_THREAD_STATE64_COUNT;
+        pc_word = ARM_THREAD_STATE64_PC;
+    }
+    uint32_t thread_size = 16u + count * 4u;
     wr32(thread, LC_UNIXTHREAD);
-    wr32(thread + 4, UNIXTHREAD_CMD_SIZE);
-    wr32(thread + 8, X86_THREAD_STATE64);
-    wr32(thread + 12, X86_THREAD_STATE64_COUNT);
-    wr64(thread + 16 + X86_THREAD_STATE64_RIP * 8, entry);
-    new_size += UNIXTHREAD_CMD_SIZE;
+    wr32(thread + 4, thread_size);
+    wr32(thread + 8, flavor);
+    wr32(thread + 12, count);
+    wr64(thread + 16 + (uint64_t)pc_word * 8, entry);
+    new_size += thread_size;
     new_ncmds++;
 
     if (first_section_off == UINT64_MAX ||
@@ -318,7 +342,7 @@ int main(int argc, char **argv)
     free(cmds);
     wr32(img + 16, new_ncmds);
     wr32(img + 20, new_size);
-    wr32(img + 24, rd32(img + 24) & ~MH_DYLDLINK);
+    wr32(img + 24, rd32(img + 24) & ~(MH_DYLDLINK | MH_PIE));
 
     for (uint32_t i = 0; i < nsyms; i++) {
         uint8_t *sym = symbols + (uint64_t)i * NLIST_SIZE;

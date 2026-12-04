@@ -1415,7 +1415,21 @@ each is W1 work and stays open in its own entry until then.
   the kernel's `VM_MIN_KERNEL_ADDRESS`, so the link address `0xfffffe0007004000` lands at
   PA `0x7004000`, bounded below 4 GB): checked by `Tests/boot/macho-parse.c` on any host
   (30 passed, 0 failed), but an arm64 Mach-O kernel has not been booted end to end;
-  `pciConfigSpace` is also still unset; `\ravynos\kernelcache`
+  it has now, since `0b9b2f2b2f`: `mkkernel` accepts an arm64 `MH_EXECUTE` and writes an
+  `ARM_THREAD_STATE64` `LC_UNIXTHREAD` (flavor 6, 68 words, pc at word 32), and
+  `Tests/boot/smoke-macho-arm64.sh` boots that kernel under `qemu-system-aarch64 -M virt`,
+  printing `boot probe: hand-off validated` and
+  `smoke-macho-arm64: arm64 Mach-O LC_UNIXTHREAD kernel booted (pc 0xfffffe0040200b70)`,
+  exit 0, after `llvm-objdump --macho --private-headers` confirms the thread state; the
+  x86_64 `Tests/boot/smoke-macho.sh` still passes;
+  `pciConfigSpace` is filled on x86_64 since `f14cbf87c5` (`Boot/loader/acpi.c`): the UEFI
+  configuration table names the RSDP, the XSDT (or the ACPI 1.0 RSDT) names MCFG, and every
+  table is checksummed and length-bounded before it is read. `Tests/boot/acpi-mcfg.sh` covers
+  11 host cases (segment 0 preferred, inverted bus range, zero base, truncated allocation, bad
+  RSDP and MCFG checksums, RSDT fallback); the x86 smoke prints
+  `RVLOADER pci 0x00000000e0000000 0x00000000 0x000000ff` (q35's ECAM window) and the test
+  kernel panics `bootargs-pci-window-missing` when the window is zero (that arm was not run
+  with the fill disabled); the arm64 layout has no such field; `\ravynos\kernelcache`
   and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).
 - rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with
