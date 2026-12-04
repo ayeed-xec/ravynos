@@ -207,7 +207,7 @@ step "rv codesign embeds an ad-hoc signature and --verify recomputes its pages"
 # --verify fail, or its page check is a rubber stamp.
 macho=$(while read -r word path rule _; do
     if [ "$word" = build ] && [[ $rule == link_* ]]; then
-        printf '%s\n' "${path%:}"
+        printf '%s\n' "build/x86_64-ravynos/${path%:}"
         break
     fi
 done <"build/x86_64-ravynos/build.ninja")
