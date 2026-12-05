@@ -225,11 +225,9 @@ mod tests {
             assert!(!flags.contains("-nostdinc"), "{name}: {flags}");
         }
         // An ELF target keeps the strict form: no headers but its own sysroot's.
-        for name in ["riscv64-testkernel"] {
-            let flags = target(name).unwrap().compile_flags(SYSROOT);
-            assert!(flags.contains(" -nostdinc "), "{name}: {flags}");
-            assert!(!flags.contains("-nostdlibinc"), "{name}: {flags}");
-        }
+        let elf = target("riscv64-testkernel").unwrap().compile_flags(SYSROOT);
+        assert!(elf.contains(" -nostdinc "), "{elf}");
+        assert!(!elf.contains("-nostdlibinc"), "{elf}");
     }
 
     #[test]
