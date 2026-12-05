@@ -130,9 +130,20 @@ impl Target {
     /// Only the host sees host headers; every other target sees its sysroot.
     pub fn compile_flags(&self, sysroot: &str) -> String {
         match self.triple() {
-            Some(triple) => format!(
-                "--target={triple} -ffreestanding -fno-builtin -nostdinc -isysroot {sysroot}"
-            ),
+            // XNU compiles with `-nostdlibinc`: the C library's headers are
+            // dropped, clang's own are not, because XNU reaches them through
+            // EXTERNAL_HEADERS/stdarg.h and `#include_next`. `-nostdinc` would
+            // drop those too.
+            Some(triple) => {
+                let stdinc = if self.format == Format::Elf {
+                    "-nostdinc"
+                } else {
+                    "-nostdlibinc"
+                };
+                format!(
+                    "--target={triple} -ffreestanding -fno-builtin {stdinc} -isysroot {sysroot}"
+                )
+            }
             None => String::new(),
         }
     }
@@ -204,6 +215,21 @@ mod tests {
     #[test]
     fn the_deployment_version_is_the_file_without_its_newline() {
         assert_eq!(DEPLOYMENT, "27.2");
+    }
+
+    #[test]
+    fn darwin_keeps_clangs_headers_and_elf_drops_them() {
+        for name in ["x86_64-ravynos", "arm64-ravynos"] {
+            let flags = target(name).unwrap().compile_flags(SYSROOT);
+            assert!(flags.contains(" -nostdlibinc "), "{name}: {flags}");
+            assert!(!flags.contains("-nostdinc"), "{name}: {flags}");
+        }
+        // An ELF target keeps the strict form: no headers but its own sysroot's.
+        for name in ["riscv64-testkernel"] {
+            let flags = target(name).unwrap().compile_flags(SYSROOT);
+            assert!(flags.contains(" -nostdinc "), "{name}: {flags}");
+            assert!(!flags.contains("-nostdlibinc"), "{name}: {flags}");
+        }
     }
 
     #[test]

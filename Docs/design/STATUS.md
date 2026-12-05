@@ -107,8 +107,9 @@ What exists, and whether it is a real implementation:
   header comments' post-steps so far; `rv build xnu` runs it for both targets. The
   parser output is not compiled yet: the compile needs configure and `xnu-config`
   output (`meta_features.h`, the arm64 CPU and board defines), iig and mig headers,
-  the exported header layout, and clang's own headers, which rv's compile rule drops
-  with `-nostdinc` where XNU compiles with `-nostdlibinc` (`Tools/xnuhook/README.md`).
+  the exported header layout and the stage-1 SDK's headers. rv's compile rule passes
+  `-nostdlibinc` for Mach-O targets, as XNU does, so clang's own headers are
+  reachable (`Tools/rv/src/flags.rs`, `Tools/xnuhook/README.md`).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
   hand-off; the XNU hand-off proper (device tree, `Revision` 1, arm64) is W1 work
@@ -1455,10 +1456,14 @@ each is W1 work and stays open in its own entry until then.
   with the fill disabled); the arm64 layout has no such field; `\ravynos\kernelcache`
   and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
   still loaded, so an NMI there would fault (BUG-03).
-- rv's compile rule for the kernel: it passes `-nostdinc` where XNU compiles with
-  `-nostdlibinc`, which drops clang's own headers that `EXTERNAL_HEADERS/stdarg.h`
-  reaches with `#include_next` (`-nostdinc` in `Tools/rv/src/flags.rs`;
-  `Tools/xnuhook/README.md`).
+- rv's compile rule for the kernel: `Tools/rv/src/flags.rs` now passes
+  `-nostdlibinc` for every Mach-O target and keeps `-nostdinc` only for the ELF
+  test kernel, so clang's own headers stay reachable the way XNU's
+  `EXTERNAL_HEADERS/stdarg.h` and `#include_next` expect. Measured on
+  `Kernel/xnu/libkern/mkext.c` with no SDK present: under `-nostdinc` it stops at
+  `fatal error: 'stdint.h' file not found`, under `-nostdlibinc` it reads
+  `stdint.h` from clang and stops one header later at `string.h`, which needs the
+  stage-1 SDK. `cargo test` reports 170 passed, 0 failed.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the exported header

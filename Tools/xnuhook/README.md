@@ -73,8 +73,9 @@ any of the parser's own code:
 - the exported header layout (`EXPORT_HDRS`): `<string.h>`, for one, is
   `osfmk/libsa/string.h`;
 - clang's own headers: XNU compiles with `-nostdlibinc` and
-  `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`, but rv's
-  compile rule passes `-nostdinc`, which drops them.
+  `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`; rv's compile rule
+  passes `-nostdlibinc` for Mach-O targets too (`Tools/rv/src/flags.rs`), so this
+  one is closed — what is still missing is the stage-1 SDK's own headers.
 
 The parsers also need edits beyond their header comments, which only the
 compile can check:
