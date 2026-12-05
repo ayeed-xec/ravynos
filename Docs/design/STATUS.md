@@ -191,8 +191,13 @@ What exists, and whether it is a real implementation:
   Video, runtime-services fields and `Revision` 1 (needed for a kernelcache) are unset;
   the command line is a placeholder. Closed in part: the tree and `deviceTreeP` landed
   (`f31fd1b18d`), `Revision` 1 on x86_64 landed (`fc8309b3ab`), and arm64 hands over the
-  tree's virtual address (`ef9a22498e`, S04). Still open: the `Video` and
-  runtime-services fields, a real command line (still `rvynos w1-harness debug=0x14e`)
+  tree's virtual address (`ef9a22498e`, S04). The command line is the firmware's once
+  it passes one: `Boot/loader/cmdline.c` turns the UTF-16 arguments in
+  `EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` into `boot_args.CommandLine` and keeps
+  `rvynos w1-harness debug=0x14e` only when nothing was passed, which is what the
+  smokes see (`RVLOADER cmdline rvynos w1-harness debug=0x14e`; OVMF boots the image
+  with no LoadOptions). `Tests/boot/cmdline.sh` proves the conversion: `cmdline
+  tests: 14 passed, 0 failed`. Still open: the `Video` and runtime-services fields
   and `SetVirtualAddressMap`. W1 work (WP1.1), outside the W0 scope of WP0.9.
 - **BUG-06** The arm64 loader path passes the x86 `boot_args` and leaves the MMU and
   caches on at hand-off. Closed for the `boot_args`: arm64 now gets its own layout
@@ -302,7 +307,8 @@ What exists, and whether it is a real implementation:
   kernel and `ksize` grows to cover it (`ef9a22498e`), typed `EfiRuntimeServicesData` on
   x86_64 (XNU folds loader data into usable memory) and `EfiLoaderData` on arm64 (EDK2
   refuses a fixed-address runtime allocation), and x86_64 reports `Revision` 1
-  (`fc8309b3ab`). Still open: `SetVirtualAddressMap` and a real command line. W1 work
+  (`fc8309b3ab`). Still open: `SetVirtualAddressMap`. The command line now comes from
+  the firmware's `LoadOptions` when it has any (`Boot/loader/cmdline.c`). W1 work
   (WP1.1), outside the W0 scope of WP0.9.
 - BUG-26 Closed. The boot smokes passed on any panic block, so a test kernel that
   panicked on bad `boot_args` was reported as a success: with the version check

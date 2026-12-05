@@ -88,6 +88,9 @@ Tests/iig/driverkit-headers.sh
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
 
+step "boot loader: the command line is the firmware's, not a built-in one"
+Tests/boot/cmdline.sh
+
 step "boot loader: only a well-formed ACPI MCFG names the PCI window"
 Tests/boot/acpi-mcfg.sh
 

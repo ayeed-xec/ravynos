@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The ravynOS Authors
 #include "acpi.h"
 #include "boot_args.h"
+#include "cmdline.h"
 #include "dtree.h"
 #include "efi.h"
 #include "kernelimg.h"
@@ -132,7 +133,18 @@ static efi_status rv_alloc_copy(struct rv_kernel_image *image, const uint8_t *da
     return EFI_SUCCESS;
 }
 
-static const char rv_command_line[] = "rvynos w1-harness debug=0x14e";
+static const char rv_default_command_line[] = "rvynos w1-harness debug=0x14e";
+
+static char rv_command_line[RV_BOOT_LINE_LENGTH];
+
+static void rv_set_command_line(const struct efi_loaded_image_protocol *loaded)
+{
+    rv_cmdline_from_utf16((const uint16_t *)loaded->load_options, loaded->load_options_size,
+                          rv_command_line, RV_BOOT_LINE_LENGTH, rv_default_command_line);
+    rv_serial_puts("RVLOADER cmdline ");
+    rv_serial_puts(rv_command_line);
+    rv_serial_puts("\n");
+}
 
 // XNU finds a node's children through the "name" property and treats a node
 // with no properties as a leaf (Kernel/xnu/pexpert/gen/device_tree.c:138-228),
@@ -334,6 +346,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         rv_fail("filesystem", EFI_NOT_FOUND);
         return EFI_LOAD_ERROR;
     }
+    rv_set_command_line(loaded);
 
     static const char paths[] = "\\ravynos\\kernel\0\\ravynos\\kernel.elf\0"
                                 "\\kernel.elf\0\\kernel";
