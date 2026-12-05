@@ -151,7 +151,6 @@ not_built() {
         exit 1
     }
 }
-not_built kernelcache
 not_built symbolicate
 not_built build -t riscv64-ravynos
 not_built build sdk
@@ -222,6 +221,18 @@ cp "$macho" "$signed"
 printf '\377' | dd of="$signed" bs=1 seek=200 conv=notrunc status=none
 if "$RV" codesign --verify "$signed" 2>/dev/null; then
     echo "error: rv codesign --verify accepted a tampered page" >&2
+    exit 1
+fi
+
+step "rv kernelcache refuses input it cannot put in a collection"
+# The boot smoke builds and boots a real collection; here only the refusals are
+# cheap enough for the gates: an ELF, and a missing output.
+if "$RV" kernelcache -o "$(mktemp -d)/out" "$RV" 2>/dev/null; then
+    echo "error: rv kernelcache accepted an ELF member" >&2
+    exit 1
+fi
+if "$RV" kernelcache "$RV" 2>/dev/null; then
+    echo "error: rv kernelcache wrote no-named output" >&2
     exit 1
 fi
 

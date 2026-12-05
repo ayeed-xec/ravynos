@@ -69,7 +69,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     let image = pack(&members)?;
     std::fs::write(&out_path, &image).map_err(|e| fail(&format!("{out_path}: {e}")))?;
-    let kernel = &members[0];
     println!(
         "kernelcache: {out_path}: {} member(s), {} bytes; {KERNEL_ID} at 0x{:x}",
         members.len(),
