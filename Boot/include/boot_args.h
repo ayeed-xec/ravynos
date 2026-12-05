@@ -16,6 +16,9 @@
 #endif
 #define RV_BOOT_ARGS_EFIMODE64 64
 #define RV_BOOT_LINE_LENGTH 1024
+// pexpert/pexpert/boot.h: the display code Video.v_display carries. A
+// framebuffer the loader got from the firmware's GOP is GRAPHICS_MODE.
+#define RV_GRAPHICS_MODE 1
 
 struct rv_boot_video_v1 {
     uint32_t v_baseAddr;

@@ -78,12 +78,15 @@ truncate -s 64M "$VARS"
 
 : >"$LOG"
 STATUS=0
+DISPLAY_ARGS=(-display none -vga "${RV_QEMU_VGA:-none}")
+if [[ -n "${RV_QEMU_DEVICE:-}" ]]; then
+	DISPLAY_ARGS+=(-device "$RV_QEMU_DEVICE")
+fi
 timeout --foreground "$TIMEOUT" qemu-system-aarch64 \
 	-machine "$MACHINE" \
 	-cpu cortex-a57 \
 	-m "$MEM" \
-	-display none \
-	-vga none \
+	"${DISPLAY_ARGS[@]}" \
 	-monitor none \
 	-no-reboot \
 	-serial "file:$LOG" \

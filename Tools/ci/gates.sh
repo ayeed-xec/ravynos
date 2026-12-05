@@ -94,6 +94,9 @@ Tests/boot/cmdline.sh
 step "boot loader: only a well-formed ACPI MCFG names the PCI window"
 Tests/boot/acpi-mcfg.sh
 
+step "boot loader: boot_args.Video is the firmware's GOP mode (S04)"
+Tests/boot/video.sh
+
 step "boot loader: ExitBootServices retries without boot services"
 Tests/boot/exit-boot.sh
 

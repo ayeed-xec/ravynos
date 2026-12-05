@@ -76,7 +76,7 @@ timeout --foreground "$TIMEOUT" qemu-system-x86_64 \
 	-cpu max \
 	-m "$MEM" \
 	-display none \
-	-vga none \
+	-vga "${RV_QEMU_VGA:-none}" \
 	-serial "file:$LOG" \
 	-monitor none \
 	-no-reboot \

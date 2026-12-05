@@ -198,8 +198,20 @@ What exists, and whether it is a real implementation:
   `rvynos w1-harness debug=0x14e` only when nothing was passed, which is what the
   smokes see (`RVLOADER cmdline rvynos w1-harness debug=0x14e`; OVMF boots the image
   with no LoadOptions). `Tests/boot/cmdline.sh` proves the conversion: `cmdline
-  tests: 14 passed, 0 failed`. Still open: the `Video` and runtime-services fields
-  and `SetVirtualAddressMap`. W1 work (WP1.1), outside the W0 scope of WP0.9.
+  tests: 14 passed, 0 failed`. The `Video` fields are filled now: `Boot/loader/video.c`
+  reads the firmware's Graphics Output Protocol mode and writes `Video` (and `VideoV1`
+  on x86_64) as `GRAPHICS_MODE`, refusing a blit-only mode, a mode with no
+  framebuffer, and — on the 32-bit x86_64 field — a framebuffer above 4 GiB rather
+  than truncating it. `Tests/boot/video.sh` proves the conversion and the refusals
+  (`video tests: 28 passed, 0 failed`); `Tests/boot/smoke.sh` boots the image a
+  second time with `-vga std` and takes `RVLOADER video width=0x00000500
+  height=0x00000320 depth=0x00000020 base=0x0000000080000000` from OVMF's GOP,
+  while the headless boot prints `RVLOADER video none`; `Tests/boot/smoke-arm64.sh`
+  does the same with `RV_QEMU_DEVICE=ramfb`, AAVMF having no driver for a PCI
+  stdvga. The test kernel checks that a recorded mode is whole (display code,
+  depth, row ≥ width × depth/8) and that `VideoV1` agrees with `Video`. Still open:
+  the runtime-services fields and `SetVirtualAddressMap`. W1 work (WP1.1), outside
+  the W0 scope of WP0.9.
 - **BUG-06** The arm64 loader path passes the x86 `boot_args` and leaves the MMU and
   caches on at hand-off. Closed for the `boot_args`: arm64 now gets its own layout
   (`fc8309b3ab`) filled with `physBase`, `virtBase`, `memSize`, `memSizeActual`,

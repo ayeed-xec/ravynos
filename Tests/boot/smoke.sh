@@ -56,6 +56,17 @@ bash "$BOOT/symbolicate.sh" \
 	--out "$BUILD/symbolicated.txt" \
 	--expect-frames "kmain probe_layer1 probe_layer2 probe_layer3"
 
+# S04: boot_args.Video is the firmware's GOP mode, and the headless boot above
+# has no graphics device at all (-vga none), so it can only prove the empty
+# case. Boot the same image once more with a VGA device and require the loader
+# to name the mode it handed over and the kernel to accept it.
+RV_QEMU_VGA=std bash "$BOOT/run.sh" \
+	--image "$BUILD/esp.img" \
+	--log "$BUILD/serial-gop.log"
+grep -a 'RVLOADER video width=' "$BUILD/serial-gop.log"
+grep -a 'RVTEST handoff-ok' "$BUILD/serial-gop.log"
+grep -a 'RVLOADER video none' "$BUILD/serial.log"
+
 echo "==== smoke: symbolicated panic backtrace ===="
 cat "$BUILD/symbolicated.txt"
 echo "==== smoke: end ===="

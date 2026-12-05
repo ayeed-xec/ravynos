@@ -8,6 +8,7 @@
 #include "kernelimg.h"
 #include "memmap.h"
 #include "util.h"
+#include "video.h"
 
 struct efi_boot_services *gBS;
 struct efi_system_table *gST;
@@ -261,6 +262,10 @@ static efi_status rv_build_boot_args(struct rv_kernel_image *image, uint64_t *bo
     ba->virtBase = image->base_vaddr;
     ba->topOfKernelData = arena + arena_size;
 #endif
+
+    // S04: boot_args.Video is the firmware's GOP mode, read while boot services
+    // and the protocol are still there.
+    rv_video_init(gBS, ba);
 
     status = rv_build_device_tree(ba, arena + EFI_PAGE_SIZE, 4 * EFI_PAGE_SIZE);
     if (status != EFI_SUCCESS)

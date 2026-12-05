@@ -416,6 +416,26 @@ void kmain(struct rv_boot_args *ba)
 #endif
     rv_print("RVTEST fields=revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci");
 #endif
+    // S04: a Video the loader recorded must describe pixels the kernel can
+    // index. A firmware with no graphics output leaves it empty, which is what
+    // the headless smoke boots with (-vga none); a real GOP mode must be whole.
+    if (ba->Video.v_width != 0 || ba->Video.v_height != 0) {
+        if (ba->Video.v_display != RV_GRAPHICS_MODE)
+            rv_panic("bootargs-video-display-bad", ba);
+        if (ba->Video.v_baseAddr == 0 || ba->Video.v_depth % 8 != 0)
+            rv_panic("bootargs-video-mode-bad", ba);
+        if (ba->Video.v_rowBytes < (uint64_t)ba->Video.v_width * (ba->Video.v_depth / 8))
+            rv_panic("bootargs-video-row-bad", ba);
+#if !defined(__aarch64__)
+        // x86_64 carries the mode twice, once per layout; they must agree.
+        if (ba->VideoV1.v_baseAddr != ba->Video.v_baseAddr ||
+            ba->VideoV1.v_display != ba->Video.v_display ||
+            ba->VideoV1.v_rowBytes != ba->Video.v_rowBytes ||
+            ba->VideoV1.v_width != ba->Video.v_width ||
+            ba->VideoV1.v_height != ba->Video.v_height || ba->VideoV1.v_depth != ba->Video.v_depth)
+            rv_panic("bootargs-video-layout-bad", ba);
+#endif
+    }
 #if defined(RV_KERNEL_VBASE)
     // The arm64 Mach-O kernel runs identity with the MMU off, so &kmain there
     // resolves to the physical address; the loader's virtBase is the link
