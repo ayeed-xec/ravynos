@@ -160,14 +160,27 @@ sources = ["lo.c"]
 deps.upward = ["other"]'
 
 # A command whose tool is not built yet must exit 3 with E-NOT-BUILT <Sxx>, which
-# callers can tell from an ordinary failure (S01 done-when 1).
+# callers can tell from an ordinary failure (S01 done-when 1). `symbolicate` is
+# the one still unbuilt; `kernelcache` now answers with an ordinary usage error.
 mkdir -p "$WORK/not-built"
 status=0
-(cd "$WORK/not-built" && "$RV" kernelcache) >"$WORK/out" 2>&1 || status=$?
+(cd "$WORK/not-built" && "$RV" symbolicate) >"$WORK/out" 2>&1 || status=$?
 if [ "$status" -ne 3 ]; then
-    bad "not-built: rv kernelcache exited $status, expected 3"
-elif ! grep -q -- "E-NOT-BUILT S09" "$WORK/out"; then
-    bad "not-built: expected E-NOT-BUILT S09, got: $(head -1 "$WORK/out")"
+    bad "not-built: rv symbolicate exited $status, expected 3"
+elif ! grep -q -- "E-NOT-BUILT S34" "$WORK/out"; then
+    bad "not-built: expected E-NOT-BUILT S34, got: $(head -1 "$WORK/out")"
+else
+    ok
+fi
+
+# A built command is not mistaken for one of those: `kernelcache` without an
+# output is a usage error, not E-NOT-BUILT.
+status=0
+(cd "$WORK/not-built" && "$RV" kernelcache) >"$WORK/out" 2>&1 || status=$?
+if [ "$status" -ne 1 ]; then
+    bad "not-built: rv kernelcache exited $status, expected 1 (E-USAGE)"
+elif grep -q -- "E-NOT-BUILT" "$WORK/out"; then
+    bad "not-built: rv kernelcache still reports E-NOT-BUILT"
 else
     ok
 fi

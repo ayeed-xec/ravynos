@@ -7,4 +7,4 @@
 name   = "rv-negative"
 kind   = "script"
 run    = "bash run.sh"
-expect = "rv negative tests: 18 passed, 0 failed"
+expect = "rv negative tests: 19 passed, 0 failed"
