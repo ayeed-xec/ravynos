@@ -18,6 +18,7 @@ AAVMF_DIR=/usr/share/qemu-efi-aarch64
 RISCV_EFI_DIR=/usr/share/qemu-efi-riscv64
 BOOT_NAME=BOOTX64.EFI
 STARTUP=""
+CONFIG=""
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -57,6 +58,10 @@ while [[ $# -gt 0 ]]; do
 		STARTUP="$2"
 		shift 2
 		;;
+	--config)
+		CONFIG="$2"
+		shift 2
+		;;
 	*)
 		echo "image.sh: unknown option $1" >&2
 		exit 2
@@ -90,6 +95,14 @@ fi
 [[ -f "$KERNEL_FILE" ]]
 
 ESP_FILES=("EFI/BOOT/$BOOT_NAME" "$LOADER" "KERNEL.ELF" "$KERNEL_FILE")
+if [[ -n "$CONFIG" ]]; then
+	# The loader reads \rvynos.cfg from this volume for its boot arguments.
+	[[ -f "$CONFIG" ]] || {
+		echo "image.sh: --config $CONFIG is not a file" >&2
+		exit 2
+	}
+	ESP_FILES+=("RVYNOS.CFG" "$CONFIG")
+fi
 if [[ -n "$STARTUP" ]]; then
 	STARTUP_SCRIPT="$BUILD/startup.nsh"
 	printf '%s\r\n' "$STARTUP" >"$STARTUP_SCRIPT"

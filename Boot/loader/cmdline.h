@@ -17,4 +17,11 @@
 int rv_cmdline_from_utf16(const uint16_t *opts, uint64_t bytes, char *out, uint32_t cap,
                           const char *fallback);
 
+// Takes the arguments from a boot configuration file: the first line whose key
+// is `boot-args` (spaces around `=` allowed), trimmed of surrounding spaces and
+// of a carriage return. Blank lines and lines starting with `#` are skipped.
+// Returns 1 and writes the value into out when such a line carries one, and 0
+// without touching out otherwise, so the caller's fallback stands.
+int rv_cmdline_from_config(const char *text, uint32_t len, char *out, uint32_t cap);
+
 #endif

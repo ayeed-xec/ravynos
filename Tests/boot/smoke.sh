@@ -41,9 +41,15 @@ while IFS= read -r line; do
 	fi
 done <<<"$paths"
 
+# W1: a real command line. OVMF passes no LoadOptions, so the arguments come
+# from \rvynos.cfg on the ESP, and the kernel prints back what it received.
+CONFIG="$BUILD/rvynos.cfg"
+printf 'boot-args=rvynos w1-harness debug=0x800\n' >"$CONFIG"
+
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
 	--test-kernel "$KDIR/testkernel.elf" \
+	--config "$CONFIG" \
 	--output "$BUILD/esp.img"
 
 bash "$BOOT/run.sh" \
@@ -66,6 +72,10 @@ RV_QEMU_VGA=std bash "$BOOT/run.sh" \
 grep -a 'RVLOADER video width=' "$BUILD/serial-gop.log"
 grep -a 'RVTEST handoff-ok' "$BUILD/serial-gop.log"
 grep -a 'RVLOADER video none' "$BUILD/serial.log"
+# The kernel prints the line it received on its own line (rv_print ends each
+# call with CRLF), so the value is the next one.
+grep -a -A1 'RVTEST cmdline' "$BUILD/serial.log" | grep -q 'rvynos w1-harness debug=0x800'
+grep -a 'RVLOADER config ' "$BUILD/serial.log"
 
 echo "==== smoke: symbolicated panic backtrace ===="
 cat "$BUILD/symbolicated.txt"

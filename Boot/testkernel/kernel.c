@@ -334,6 +334,11 @@ void kmain(struct rv_boot_args *ba)
         rv_panic("bootargs-version-bad", ba);
     if (ba->Revision != RV_BOOT_ARGS_REVISION)
         rv_panic("bootargs-revision-bad", ba);
+    // The line the loader took from the firmware or from \rvynos.cfg, as the
+    // kernel sees it: the smoke sets one and reads this back (S04).
+    rv_print("RVTEST cmdline");
+    rv_print(ba->CommandLine);
+    rv_print("\n");
 #if defined(__aarch64__)
     if (ba->physBase == 0 || ba->memSize == 0)
         rv_panic("bootargs-mem-empty", ba);

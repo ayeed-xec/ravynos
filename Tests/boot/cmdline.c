@@ -56,10 +56,49 @@ int main(void)
           "a short buffer is filled");
     check(strcmp(out, "rvpro") == 0, "a short buffer keeps cap - 1 characters");
 
+    // The boot configuration file on the ESP: the arguments an operator sets
+    // without a firmware that passes any.
+    static const char config[] = "# ravynOS boot\n\nboot-args = rvynos debug=0x800  \n";
+    check(rv_cmdline_from_config(config, sizeof(config) - 1, out, sizeof(out)) == 1,
+          "a boot-args line is found");
+    check(strcmp(out, "rvynos debug=0x800") == 0, "the value is trimmed of spaces around =");
+
+    static const char crlf[] = "boot-args=rvprobe\r\n";
+    check(rv_cmdline_from_config(crlf, sizeof(crlf) - 1, out, sizeof(out)) == 1,
+          "a CRLF line is a line");
+    check(strcmp(out, "rvprobe") == 0, "the carriage return is trimmed");
+
+    static const char commented[] = "#boot-args=nope\nother=1\n";
+    check(rv_cmdline_from_config(commented, sizeof(commented) - 1, out, sizeof(out)) == 0,
+          "a commented boot-args line does not count");
+
+    static const char other_key[] = "boot-args-x=1\n";
+    check(rv_cmdline_from_config(other_key, sizeof(other_key) - 1, out, sizeof(out)) == 0,
+          "a key that only starts with boot-args does not count");
+
+    static const char empty_value[] = "boot-args=\n";
+    check(rv_cmdline_from_config(empty_value, sizeof(empty_value) - 1, out, sizeof(out)) == 0,
+          "an empty value leaves the fallback");
+
+    strcpy(out, fallback);
+    check(rv_cmdline_from_config(other_key, sizeof(other_key) - 1, out, sizeof(out)) == 0,
+          "no boot-args line reports nothing found");
+    check(strcmp(out, fallback) == 0, "a config without boot-args leaves the line alone");
+
+    static const char long_line[] = "boot-args=abcdefgh\n";
+    check(rv_cmdline_from_config(long_line, sizeof(long_line) - 1, out, 5) == 1,
+          "a short buffer is filled from the configuration");
+    check(strcmp(out, "abcd") == 0, "the configuration value is capped and terminated");
+
+    static const char control[] = "boot-args=a\001b\n";
+    check(rv_cmdline_from_config(control, sizeof(control) - 1, out, sizeof(out)) == 1,
+          "a control character is not fatal");
+    check(strcmp(out, "a b") == 0, "a control character becomes a space");
+
     if (failures) {
         printf("cmdline tests: %d failed\n", failures);
         return 1;
     }
-    printf("cmdline tests: 14 passed, 0 failed\n");
+    printf("cmdline tests: 26 passed, 0 failed\n");
     return 0;
 }

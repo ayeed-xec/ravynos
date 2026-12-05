@@ -57,6 +57,7 @@ fields=${3:+RVTEST fields=$3
 }
 
 expected="RVTEST boot
+RVTEST cmdline
 ${fields}RVTEST dt-ok nodes=0x00000004 props=0x00000009
 RVTEST handoff-ok
 RVPANIC BEGIN

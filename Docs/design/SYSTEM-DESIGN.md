@@ -1115,6 +1115,15 @@ holding `boot_args`. XNU relies only on these structures.
 5. `GetMemoryMap`, `ExitBootServices(key)`; on `EFI_INVALID_PARAMETER` repeat both.
 6. Call `SetVirtualAddressMap` (policy below), then enter the kernel.
 
+`boot_args.CommandLine` has three sources, in order: the firmware's
+`EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` when it passed any (UTF-16, converted by
+`Boot/loader/cmdline.c`), else the first `boot-args=` line of `\rvynos.cfg` (or
+`\RVYNOS.CFG`) on the ESP, else the built-in `rvynos w1-harness debug=0x14e`. The config
+line allows spaces around `=`, skips blank and `#` lines and replaces a non-printable
+unit with a space. The test kernel prints the line it received (`RVTEST cmdline`) and
+`Boot/expect-probe.sh` requires that event, so a loader that loses the line fails both
+boot smokes. `Boot/image.sh --config <file>` puts the config file on the ESP.
+
 The device tree is XNU's flattened format (`pexpert/pexpert/device_tree.h`), not FDT.
 `Boot/loader/dt.c` will build it from a node list (W1, WP1.1; the W0 loader passes no
 device tree). `Boot/include/boot_args.h` is our copy of

@@ -136,12 +136,46 @@ static efi_status rv_alloc_copy(struct rv_kernel_image *image, const uint8_t *da
 
 static const char rv_default_command_line[] = "rvynos w1-harness debug=0x14e";
 
+// The command line the kernel boots with: the firmware's LoadOptions when it
+// passed any, else the `boot-args` line of \rvynos.cfg on the boot volume, else
+// the built-in one (S04). W1 closed here: the line is the operator's, not a
+// constant.
 static char rv_command_line[RV_BOOT_LINE_LENGTH];
+static char rv_config_text[4096];
+static uint32_t rv_config_len;
+
+static int rv_read_config(struct efi_simple_file_system_protocol *sfs)
+{
+    static const char paths[] = "\\rvynos.cfg\0\\RVYNOS.CFG\0";
+    for (const char *p = paths; *p != 0; p += rv_strlen(p) + 1) {
+        void *file = 0;
+        if (rv_open_file(sfs, p, &file) != 0)
+            continue;
+        struct efi_file_protocol *f = file;
+        uint64_t size = sizeof(rv_config_text);
+        if (f->read(f, &size, rv_config_text) != EFI_SUCCESS) {
+            f->close(file);
+            return -1;
+        }
+        f->close(file);
+        rv_config_len = (uint32_t)size;
+        rv_serial_puts("RVLOADER config ");
+        rv_serial_puts(p);
+        rv_serial_puts(" size=");
+        rv_serial_hex16(rv_config_len);
+        rv_serial_puts("\n");
+        return 0;
+    }
+    return -1;
+}
 
 static void rv_set_command_line(const struct efi_loaded_image_protocol *loaded)
 {
-    rv_cmdline_from_utf16((const uint16_t *)loaded->load_options, loaded->load_options_size,
-                          rv_command_line, RV_BOOT_LINE_LENGTH, rv_default_command_line);
+    int from_firmware =
+        rv_cmdline_from_utf16((const uint16_t *)loaded->load_options, loaded->load_options_size,
+                              rv_command_line, RV_BOOT_LINE_LENGTH, rv_default_command_line);
+    if (!from_firmware && rv_config_len != 0)
+        rv_cmdline_from_config(rv_config_text, rv_config_len, rv_command_line, RV_BOOT_LINE_LENGTH);
     rv_serial_puts("RVLOADER cmdline ");
     rv_serial_puts(rv_command_line);
     rv_serial_puts("\n");
@@ -351,6 +385,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         rv_fail("filesystem", EFI_NOT_FOUND);
         return EFI_LOAD_ERROR;
     }
+    rv_read_config(sfs);
     rv_set_command_line(loaded);
 
     static const char paths[] = "\\ravynos\\kernel\0\\ravynos\\kernel.elf\0"

@@ -192,13 +192,19 @@ What exists, and whether it is a real implementation:
   Video, runtime-services fields and `Revision` 1 (needed for a kernelcache) are unset;
   the command line is a placeholder. Closed in part: the tree and `deviceTreeP` landed
   (`f31fd1b18d`), `Revision` 1 on x86_64 landed (`fc8309b3ab`), and arm64 hands over the
-  tree's virtual address (`ef9a22498e`, S04). The command line is the firmware's once
-  it passes one: `Boot/loader/cmdline.c` turns the UTF-16 arguments in
-  `EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` into `boot_args.CommandLine` and keeps
-  `rvynos w1-harness debug=0x14e` only when nothing was passed, which is what the
-  smokes see (`RVLOADER cmdline rvynos w1-harness debug=0x14e`; OVMF boots the image
-  with no LoadOptions). `Tests/boot/cmdline.sh` proves the conversion: `cmdline
-  tests: 14 passed, 0 failed`. The `Video` fields are filled now: `Boot/loader/video.c`
+  tree's virtual address (`ef9a22498e`, S04). The command line is real now, with three
+  sources in order: the firmware's UTF-16
+  `EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` when it passes any; else the first
+  `boot-args=` line of `\rvynos.cfg` (`\RVYNOS.CFG` is also tried) on the ESP, read by
+  `rv_read_config` in `Boot/loader/main.c` and parsed by `rv_cmdline_from_config`;
+  else `rvynos w1-harness debug=0x14e`. `Tests/boot/cmdline.sh` proves both conversions:
+  `cmdline tests: 26 passed, 0 failed`. OVMF passes no LoadOptions, so
+  `Tests/boot/smoke.sh` writes `boot-args=rvynos w1-harness debug=0x800` to
+  `rvynos.cfg`, images it with `Boot/image.sh --config`, and asserts
+  `RVLOADER config \rvynos.cfg size=0x00000028`, `RVLOADER cmdline rvynos w1-harness
+  debug=0x800` and the kernel's `RVTEST cmdline` echo of the same line; the arm64 smoke
+  passes no config file and takes the built-in line, `RVTEST cmdline` →
+  `rvynos w1-harness debug=0x14e`. The `Video` fields are filled now: `Boot/loader/video.c`
   reads the firmware's Graphics Output Protocol mode and writes `Video` (and `VideoV1`
   on x86_64) as `GRAPHICS_MODE`, refusing a blit-only mode, a mode with no
   framebuffer, and — on the 32-bit x86_64 field — a framebuffer above 4 GiB rather
@@ -329,9 +335,10 @@ What exists, and whether it is a real implementation:
   kernel and `ksize` grows to cover it (`ef9a22498e`), typed `EfiRuntimeServicesData` on
   x86_64 (XNU folds loader data into usable memory) and `EfiLoaderData` on arm64 (EDK2
   refuses a fixed-address runtime allocation), and x86_64 reports `Revision` 1
-  (`fc8309b3ab`). Still open: `SetVirtualAddressMap`. The command line now comes from
-  the firmware's `LoadOptions` when it has any (`Boot/loader/cmdline.c`). W1 work
-  (WP1.1), outside the W0 scope of WP0.9.
+  (`fc8309b3ab`). The command line also comes from `\rvynos.cfg`'s `boot-args=` when the
+  firmware passes no `LoadOptions`, and from the firmware's `LoadOptions` when it does
+  (`Boot/loader/cmdline.c`, `Boot/loader/main.c`). Still open: `SetVirtualAddressMap`. W1
+  work (WP1.1), outside the W0 scope of WP0.9.
 - BUG-26 Closed. The boot smokes passed on any panic block, so a test kernel that
   panicked on bad `boot_args` was reported as a success: with the version check
   forced to fail, `Boot/run.sh` printed "structured panic block captured" and
@@ -1449,8 +1456,11 @@ each is W1 work and stays open in its own entry until then.
   the refusal is `0x800000000000000e` in the lane's first arm64 smoke). The test kernel
   accepts both loader and runtime-services types in `rv_map_covers`, so the smoke keeps
   failing on a loader that adds to `ksize` without covering it. Still open:
-  `SetVirtualAddressMap`, the `Video` and runtime-services fields, and a real command
-  line (the loader still passes `rvynos w1-harness debug=0x14e`).
+  `SetVirtualAddressMap` and the runtime-services fields. The command line is real:
+  firmware `LoadOptions`, else the `boot-args=` line of `\rvynos.cfg` on the ESP, else
+  `rvynos w1-harness debug=0x14e` (`Boot/loader/cmdline.c`);
+  `Tests/boot/cmdline.sh` is 26 checks and the x86_64 smoke boots a config file's
+  `debug=0x800` line through to the kernel's `RVTEST cmdline` echo.
   The
   arm64 `boot_args` layout is modelled on `Kernel/xnu/pexpert/pexpert/arm64/boot.h` and pinned
   by `Tests/boot/boot_args_layout.c` (`fc8309b3ab`), and the hand-off now fills it
