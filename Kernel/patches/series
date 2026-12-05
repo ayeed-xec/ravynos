@@ -6,3 +6,4 @@
 # why:/fate: headers (SYSTEM-DESIGN.md 2.5, ADR-10).
 
 entitlements-v2-headers
+trustcache-api

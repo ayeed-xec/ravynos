@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# S12 / WP1.11: compile TrustCache/API.h the way a kernel translation unit
-# does and run the checks in check.c. Nothing here links a kernel: the point is
-# that the header gives amfi.h, pmap_cs.h, trust_caches.h and kern_trustcache.c
-# the names and signatures they read, with the values their checks assume.
+# S12 / WP1.11: the kernel build gets <TrustCache/API.h> from a patch in
+# Kernel/patches, because Kernel/xnu is vendored and stays pristine (ADR-10).
+# This applies that patch to a scratch tree and compiles check.c against it, so
+# a patch that stops applying or a header whose types drift both fail here.
 #
 # The run works in a new directory under rv-tests/ in RV_BUILD_DIR (default:
 # the generated build/) and deletes nothing (AGENTS.md).
@@ -16,8 +16,13 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 work=${RV_BUILD_DIR:-$root/build}/rv-tests
 mkdir -p "$work"
 dir=$(mktemp -d "$work/trustcache-api.XXXXXX")
+patch_file=$root/Kernel/patches/trustcache-api/0001-add-trustcache-api-header.patch
 
+grep -qx trustcache-api "$root/Kernel/patches/series" ||
+	{ echo "error: Kernel/patches/series does not list trustcache-api" >&2; exit 1; }
+
+patch -s -p1 -d "$dir" -i "$patch_file"
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
-	-I"$root/Kernel/xnu" \
+	-I"$dir" \
 	-o "$dir/check" "$root/Tests/host/trustcache-api/check.c"
 "$dir/check"

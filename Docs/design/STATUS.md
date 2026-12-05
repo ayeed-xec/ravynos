@@ -1379,13 +1379,13 @@ each is W1 work and stays open in its own entry until then.
   `LC_LOAD_UPWARD_DYLIB` once Apple `ld64` is in stage 1 (WP1.4a) and producers' `.tbd`
   stubs are staged before their dependents link.
 - S12 signing (WP1.11) is half done: `rv codesign` writes and checks the ad-hoc
-  signature the kernel will read, and `Kernel/xnu/TrustCache/API.h` declares the
-  types, enum order and the `trustCacheInitializeRuntime` signature that
-  `trust_caches.h`, `pmap_cs.h`, `amfi.h` and `kern_trustcache.c` read
-  (`Tests/host/trustcache-api` compiles the header and checks those values), but
-  the `img4`/AMFI interfaces and their registration from `Kernel/port/common/`
-  before `trust_cache_runtime_init` are still open, so XNU does not yet accept an
-  ad-hoc-signed binary at boot.
+  signature the kernel will read, and `Kernel/patches/trustcache-api` adds
+  `TrustCache/API.h` to the kernel build with the types, enum order and the
+  `trustCacheInitializeRuntime` signature that `trust_caches.h`, `pmap_cs.h`,
+  `amfi.h` and `kern_trustcache.c` read (`Tests/host/trustcache-api` applies the
+  patch and compiles the header), but the `img4`/AMFI interfaces and their
+  registration from `Kernel/port/common/` before `trust_cache_runtime_init` are
+  still open, so XNU does not yet accept an ad-hoc-signed binary at boot.
 - Boot through rv (S04 "Build and test", with WP1.12's `rv image` and `Tests/images/`):
   manifests for the loader, test kernels, `mkfat`, `elf2pe` and `mkkernel`, `rv image`
   for the ESP, and `rv test boot-smoke` for both architectures; `Boot/build.sh` and
