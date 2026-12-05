@@ -209,9 +209,18 @@ What exists, and whether it is a real implementation:
   while the headless boot prints `RVLOADER video none`; `Tests/boot/smoke-arm64.sh`
   does the same with `RV_QEMU_DEVICE=ramfb`, AAVMF having no driver for a PCI
   stdvga. The test kernel checks that a recorded mode is whole (display code,
-  depth, row ≥ width × depth/8) and that `VideoV1` agrees with `Video`. Still open:
-  the runtime-services fields and `SetVirtualAddressMap`. W1 work (WP1.1), outside
-  the W0 scope of WP0.9.
+  depth, row ≥ width × depth/8) and that `VideoV1` agrees with `Video`.
+  Still open: the runtime-services fields. `SetVirtualAddressMap` was tried and
+  does not work on either firmware this tree boots on, so no part of it is in the
+  tree: OVMF answers `EFI_INVALID_PARAMETER` for the map ExitBootServices
+  accepted (`size=0x17a0 descriptor=0x30 version=0x1`, all self-consistent), and
+  the same call on AAVMF faults (`Synchronous Exception at 0x7F1000B0`, right
+  after `RVLOADER video none`). Taking the map again after the exit — allowed on
+  paper (UEFI 2.10, 7.4) — is no better: x86_64 OVMF jumps into freed memory
+  (`#UD` at RIP `0xE0000`) and AAVMF faults in the same place. Until a route
+  exists that firmware accepts, `efiRuntimeServicesPageStart`, `PageCount` and
+  `VirtualPageStart` stay zero, which is what the kernel already boots with.
+  W1 work (WP1.1), outside the W0 scope of WP0.9.
 - **BUG-06** The arm64 loader path passes the x86 `boot_args` and leaves the MMU and
   caches on at hand-off. Closed for the `boot_args`: arm64 now gets its own layout
   (`fc8309b3ab`) filled with `physBase`, `virtBase`, `memSize`, `memSizeActual`,
