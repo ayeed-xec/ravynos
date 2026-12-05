@@ -183,6 +183,7 @@ jobs:
             PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
+            Tests/boot/smoke-kernelcache.sh
             Tests/boot/smoke-arm64.sh
             Tests/boot/smoke-riscv64.sh
           '

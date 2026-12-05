@@ -902,7 +902,14 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
 (BUG-15).
 
-**S09 kernelcache** — GAP-21: no tool.
+**S09 kernelcache** — GAP-21: `rv kernelcache -o <out> <kernel> [kext...]` writes an
+`MH_FILESET` collection with `com.apple.kernel` as the first member's entry id and one
+`fileset_entry_command` per member, appending members on 16 KiB boundaries and
+rewriting each member's segment and section file offsets to where the member lands, so
+the loader (which reads them against the whole file) finds its bytes. It refuses an
+ELF, a nested collection, a member that is neither `MH_EXECUTE` nor `MH_BUNDLE`, and
+members that disagree on the cputype. `Tests/boot/smoke-kernelcache.sh` boots one on
+x86_64; arm64 and a real XNU kernel are not covered yet.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
@@ -1489,8 +1496,21 @@ each is W1 work and stays open in its own entry until then.
   `MH_EXECUTE`, `macho.c:83` at `0fe14f3f7d`, so a collection could not parse, and
   that old-loader run was not repeated here), and
   `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
-  (exit 0). Still open: building a collection with `rv kernelcache`, and booting one
-  end to end.
+  (exit 0); the writer is in the WP1.10 tool entry below.
+- WP1.10, the tool side: `rv kernelcache` writes the collection the loader above
+  parses (`Tools/rv/src/kernelcache.rs`): the kernel is member one under
+  `com.apple.kernel`, each member is appended on a 16 KiB boundary, and every
+  member's segment and section file offsets are rewritten to the member's place in
+  the file, which is the assumption the loader's parse makes. The loader now prints
+  `RVLOADER fileset com.apple.kernel` when it takes that path, so a plain kernel
+  cannot pass for a collection. Verified: `cargo test` reports 168 passed, 0 failed
+  (two `kernelcache` unit cases pack a kernel and a kext and refuse an ELF, a nested
+  collection and a mixed cputype), and `Tests/boot/smoke-kernelcache.sh` (exit 0)
+  builds the Mach-O test kernel, wraps it, boots it from the ESP image and prints
+  `smoke-kernelcache: collection booted (RVLOADER image=0x0000000140000000
+  handoff32=0x000000007e09b000)`, with `Tests/boot/smoke-macho.sh` still booting its
+  own kernel. Still open: an arm64 collection, a collection carrying the HFS kext,
+  and a collection of the real XNU kernel.
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift and cctools
   when they arrive (ld64's is in, `state = "incomplete"`; see the WP1.4a entry).
   `rvpatch` now builds from `Tools/mig/rvpatch.c` with

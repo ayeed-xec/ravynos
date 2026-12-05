@@ -8,6 +8,7 @@ mod graph;
 mod hook;
 mod host;
 mod image;
+mod kernelcache;
 mod license;
 mod macho;
 mod manifest;
@@ -48,7 +49,8 @@ usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
 usage: rv audit [license|size] [-t <target>]
 usage: rv codesign [--verify] [--identifier <id>] <mach-o>...
-usage: rv kernelcache | symbolicate   (not built yet: exit 3, E-NOT-BUILT)
+usage: rv kernelcache -o <out> <kernel> [kext...]
+usage: rv symbolicate   (not built yet: exit 3, E-NOT-BUILT)
 usage: rv stage <from> <to>   (internal: run by ninja's stage edges)";
 
 fn help() -> ! {
@@ -325,7 +327,7 @@ fn run(
             );
             not_built("S09", "the boot collection and kernelcache")
         }
-        Cmd::KernelCache => not_built("S09", "kernelcache"),
+        Cmd::KernelCache => kernelcache::run(args),
         Cmd::Codesign => codesign::run(args),
         Cmd::Symbolicate => not_built("S34", "symbolicate"),
     }
