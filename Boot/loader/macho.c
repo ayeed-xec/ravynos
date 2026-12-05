@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 #include "kernelimg.h"
-#include "util.h"
 
 #define RV_MACHO_MAGIC64 0xfeedfacf
 #define RV_LC_SEGMENT64 0x19
@@ -288,10 +287,10 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
             if (fileoff >= size || size - fileoff < 32 ||
                 rd32(data + fileoff + 12) != RV_MACHO_FILETYPE_EXEC)
                 return -1;
-            // The boot smokes assert this line, so a plain kernel cannot pass
-            // for a collection whose member was found.
-            rv_serial_puts("RVLOADER fileset com.apple.kernel\n");
-            return parse_image(data, size, fileoff, image);
+            int ret = parse_image(data, size, fileoff, image);
+            if (ret == 0)
+                image->from_fileset = 1;
+            return ret;
         }
         offset += cmdsize;
     }

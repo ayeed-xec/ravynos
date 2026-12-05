@@ -375,6 +375,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_serial_puts(" base=");
     rv_serial_hex64(image.base_paddr);
     rv_serial_puts("\n");
+    if (image.from_fileset)
+        rv_serial_puts("RVLOADER fileset com.apple.kernel\n");
     // Refuse what boot_args cannot describe before copying anything.
     uint32_t kaddr, ksize;
     if (rv_boot_args_range(&image, &kaddr, &ksize) != 0) {

@@ -76,6 +76,9 @@ struct rv_segment {
 
 struct rv_kernel_image {
     int kind;
+    // Set when the kernel came out of a collection's fileset entry, so the
+    // loader can say which path it took.
+    int from_fileset;
     uint64_t entry_paddr;
     uint64_t base_paddr;
     uint64_t base_vaddr;
