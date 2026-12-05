@@ -56,25 +56,25 @@ mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef"
 MAPS=("-ffile-prefix-map=$ROOT=/src" "-ffile-prefix-map=$OUT=/out" "-ffile-prefix-map=$OBJ=/obj")
 CC=(clang -O2 -g0 -fuse-ld=lld "${MAPS[@]}")
 
-echo "buildtools: byacc"
-byacc_srcs=(closure.c error.c graph.c lalr.c lr0.c main.c mkpar.c mstring.c
-    output.c reader.c yaccpar.c symtab.c verbose.c warshall.c)
-(cd "$BYACC_SRC" && "${CC[@]}" -DHAVE_CONFIG_H -I"$SCRIPT_DIR/byacc" -I. \
-    -o "$OUT/bin/byacc" "${byacc_srcs[@]}")
-
-echo "buildtools: unifdef"
-# unifdef's version.h comes from a git-describe script upstream; the pin is the
-# version, so write it from VENDORS.
-mapfile -t pin < <(bash "$SCRIPT_DIR/vendor-pin.sh" unifdef)
-# shellcheck disable=SC2016 # $Version$ is an RCS keyword, not a variable
-printf '"@(#) $Version: %s $\\n"\n' "${pin[1]}" >"$OBJ/unifdef/version.h"
-"${CC[@]}" -I"$OBJ/unifdef" -I"$UNIFDEF_SRC" -o "$OUT/bin/unifdef" "$UNIFDEF_SRC/unifdef.c"
-
 echo "buildtools: rvpatch, mkfat, elf2pe"
 OURS=(-std=gnu11 -Wall -Wextra -Werror)
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/rvpatch" "$ROOT/Tools/mig/rvpatch.c"
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/mkfat" "$ROOT/Boot/mkfat/mkfat.c"
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c"
+
+# byacc comes after rvpatch: its skeleton is patched (byacc/patches/series)
+# into a copy in the object directory, applied with the rvpatch just built.
+echo "buildtools: byacc"
+RVPATCH="$OUT/bin/rvpatch" bash "$SCRIPT_DIR/byacc/build.sh" \
+    "$BYACC_SRC" "$OUT/bin/byacc" "$OBJ/byacc"
+
+# unifdef's version.h comes from a git-describe script upstream; the pin is the
+# version, so write it from VENDORS.
+echo "buildtools: unifdef"
+mapfile -t pin < <(bash "$SCRIPT_DIR/vendor-pin.sh" unifdef)
+# shellcheck disable=SC2016 # $Version$ is an RCS keyword, not a variable
+printf '"@(#) $Version: %s $\\n"\n' "${pin[1]}" >"$OBJ/unifdef/version.h"
+"${CC[@]}" -I"$OBJ/unifdef" -I"$UNIFDEF_SRC" -o "$OUT/bin/unifdef" "$UNIFDEF_SRC/unifdef.c"
 
 echo "buildtools: mig"
 mig_cflags=()

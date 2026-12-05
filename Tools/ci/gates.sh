@@ -66,6 +66,9 @@ for tool in byacc unifdef rvpatch mig; do
 done
 
 step "lint the CI and boot scripts"
+step "byacc's skeleton survives a three-argument realloc macro (S02)"
+Tests/toolchain/byacc-realloc/run.sh
+
 for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
     bash -n "$f"
 done

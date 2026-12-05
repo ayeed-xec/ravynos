@@ -105,8 +105,12 @@ The parsers also need edits beyond their header comments, which only the
 compile can check:
 
 - byacc's skeleton grows its stacks with `realloc(p, n)`, and both grammars
-  define `realloc` as a three-argument macro, so the output does not compile
-  as generated;
+  define `realloc` as a three-argument macro. Closed: byacc is built with
+  `Tools/toolchain/buildtools/byacc/patches/01-yaccpar-parenthesised-realloc.patch`,
+  which writes the skeleton's two calls as `(realloc)(…)` the way the grammars
+  already do, and `Tests/toolchain/byacc-realloc/run.sh` generates a parser from
+  a grammar with that macro, compiles it, nests 1200 deep to force the stack to
+  grow, and requires the unpatched skeleton to be refused;
 - the skeleton's `<stdlib.h>` is not a header the kernel compile exports;
 - the XML grammar redefines `yyerror` as a macro, which byacc's
   `YYERROR_DECL` then expands.

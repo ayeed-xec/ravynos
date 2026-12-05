@@ -968,8 +968,12 @@ x86_64; arm64 and a real XNU kernel are not covered yet.
   file is back in the patched copy; the W1 kernel build compiles that
   output. It cannot compile it before W1: both parsers include
   `DriverKit/OSObject.h` (iig, S10) and the mig headers of `osfmk/mach/*.defs`,
-  and byacc's two-argument `realloc` clashes with the grammars' three-argument
-  macro (`Tools/xnuhook/README.md` lists each blocker). An earlier
+  and byacc's two-argument `realloc` clashed with the grammars' three-argument
+  macro — closed by `Tools/toolchain/buildtools/byacc/patches/01-yaccpar-parenthesised-realloc.patch`,
+  which parenthesises the skeleton's two calls as the grammars do; the patched byacc's
+  output compiles and grows its stack 1200 deep, and the unpatched one is
+  refused, in `Tests/toolchain/byacc-realloc/run.sh` (`Tools/xnuhook/README.md`
+  lists each remaining blocker). An earlier
   `Kernel/build/gen-parsers.sh` ran `byacc -P` on both grammars with no prefix,
   which made `OSUnserialize.y` reentrant against its own `yylex()` and gave both
   parsers the same `yyparse`; it is gone. The `IOPCIFamily` pciutils patches
@@ -1514,7 +1518,8 @@ each is W1 work and stays open in its own entry until then.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the rest of the
-  exported header layout and the `realloc` macro clash with byacc's skeleton. The
+  exported header layout and the skeleton's `<stdlib.h>`; the `realloc` macro
+  clash is closed in byacc's patch series (S02). The
   `iokit/System` copy of the XML parser is a System.framework private header that
   the installhdrs plan stages through `unifdef` with configure's flags (W1).
 - `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and

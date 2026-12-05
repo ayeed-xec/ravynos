@@ -62,6 +62,7 @@ tag        = "t20260126"
 commit     = "7856d035dd27104782612818630adc5011214c31"
 license    = "LicenseRef-PublicDomain AND X11"
 provenance = "Tools/toolchain/byacc/_PROVENANCE"
+patches    = "Tools/toolchain/buildtools/byacc/patches"
 prune      = ["config.guess", "config.sub", "configure", "aclocal.m4", "package/debian/byacc2.docs", "package/debian/byacc2.postinst", "package/debian/byacc2.prerm", "package/debian/changelog", "package/debian/control", "package/debian/copyright", "package/debian/rules", "package/debian/source/format", "package/debian/watch"]
 fetch      = true
 
