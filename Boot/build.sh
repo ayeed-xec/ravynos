@@ -214,6 +214,18 @@ if [[ "$a64macho_needs_link" == 1 ]]; then
 	"$BUILD/mkkernel" "$BUILD/testkernel-macho-a64.linked" "$BUILD/testkernel-macho-a64" "$TK_A64_MACHO_BASE"
 fi
 
+# The arm64 kext member: the same source, linked for the arch it sits beside.
+clang --target=aarch64-apple-macosx"$MACHO_VERSION" -ffreestanding -fno-builtin \
+	-O2 -Wall -Wextra -c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext-a64.o"
+a64kext_needs_link=0
+[[ ! -f "$BUILD/testkext-macho-a64" ]] && a64kext_needs_link=1
+[[ "$BUILD/tk-kext-a64.o" -nt "$BUILD/testkext-macho-a64" ]] && a64kext_needs_link=1
+if [[ "$a64kext_needs_link" == 1 ]]; then
+	ld64.lld -arch arm64 -bundle -platform_version macos \
+		"$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
+		-o "$BUILD/testkext-macho-a64" "$BUILD/tk-kext-a64.o"
+fi
+
 A64_UEFI_TARGET=aarch64-pc-windows-gnu
 A64_UEFI_CFLAGS=(
 	--target="$A64_UEFI_TARGET"
@@ -345,7 +357,8 @@ if [[ "$r64_kernel_needs_link" == 1 ]]; then
 		-o "$BUILD/testkernel-riscv64.elf" "$BUILD/r64-tk-start.o" "$BUILD/r64-tk-kernel.o" "$BUILD/r64-tk-util-riscv64.o"
 fi
 
-printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\ntestkext-macho=%s\ntestkernel-macho-a64=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
+printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\ntestkext-macho=%s\ntestkernel-macho-a64=%s\ntestkext-macho-a64=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
 	"$BUILD" "$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" "$BUILD/testkernel-macho" \
-	"$BUILD/testkext-macho" "$BUILD/testkernel-macho-a64" "$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
+	"$BUILD/testkext-macho" "$BUILD/testkernel-macho-a64" "$BUILD/testkext-macho-a64" \
+	"$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
 	"$BUILD/BOOTRISCV64.EFI" "$BUILD/testkernel-riscv64.elf"

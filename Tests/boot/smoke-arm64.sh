@@ -68,7 +68,8 @@ command -v cargo >/dev/null || {
 RV_BIN=$BUILD/rv
 cargo build -q --manifest-path "$ROOT/Tools/rv/Cargo.toml" --target-dir "$BUILD/cargo"
 cp "$BUILD/cargo/debug/rv" "$RV_BIN"
-"$RV_BIN" kernelcache -o "$BUILD/collection-a64" "$KDIR/testkernel-macho-a64"
+"$RV_BIN" kernelcache -o "$BUILD/collection-a64" \
+	"$KDIR/testkernel-macho-a64" "$KDIR/testkext-macho-a64"
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTAA64.EFI" \
 	--kernel "$BUILD/collection-a64" \
@@ -78,5 +79,6 @@ bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64-collection.img" \
 	--log "$BUILD/serial-a64-collection.log"
 grep -a 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-a64-collection.log"
+grep -a 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-a64-collection.log"
 grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-collection.log"
 echo "smoke-arm64: kernel collection booted"

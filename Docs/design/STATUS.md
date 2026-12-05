@@ -1517,7 +1517,9 @@ each is W1 work and stays open in its own entry until then.
   real MH_BUNDLE, `rv kernelcache` packs it beside the kernel, and the loader now
   walks every entry instead of returning at the kernel, refuses a member that is
   not MH_EXECUTE, MH_BUNDLE or MH_KEXT_BUNDLE, and prints
-  `RVLOADER fileset kexts=0x00000001` and then boots the kernel as before.
+  `RVLOADER fileset kexts=0x00000001` and then boots the kernel as before. The
+  arm64 collection carries the aarch64 build of the same kext, so both arches
+  exercise the kext member.
   `Tests/boot/macho-parse.sh` prints `macho parse tests: 38 passed, 0 failed`
   (the kext is counted; a member that is an MH_DYLIB is refused). Packing that
   kext is what exposed a bug in the writer: it read MH_BUNDLE as 6, which is
