@@ -16,7 +16,8 @@ use std::path::Path;
 
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const MH_EXECUTE: u32 = 2;
-const MH_BUNDLE: u32 = 6;
+const MH_BUNDLE: u32 = 8;
+const MH_KEXT_BUNDLE: u32 = 0xb;
 const MH_FILESET: u32 = 0xc;
 const LC_SEGMENT_64: u32 = 0x19;
 const LC_FILESET_ENTRY: u32 = 0x8000_0035;
@@ -105,9 +106,9 @@ impl Member {
                 "{id}: is itself a collection; nesting is refused"
             )));
         }
-        if filetype != MH_EXECUTE && filetype != MH_BUNDLE {
+        if filetype != MH_EXECUTE && filetype != MH_BUNDLE && filetype != MH_KEXT_BUNDLE {
             return Err(fail(&format!(
-                "{id}: filetype {filetype} is neither MH_EXECUTE nor MH_BUNDLE"
+                "{id}: filetype {filetype} is not an MH_EXECUTE, MH_BUNDLE or MH_KEXT_BUNDLE"
             )));
         }
         let mut member = Member {
@@ -324,6 +325,25 @@ mod tests {
         let fileoff = rd64(&out, first + 72) as usize;
         assert_eq!(fileoff, first + 0x1000);
         assert_eq!(out[fileoff], 0x11);
+
+        // Second entry: the kext's segment points into the collection too, not
+        // at its own bundle's offset.
+        let second = 32 + entry_size(KERNEL_ID);
+        assert_eq!(rd32(&out, second), LC_FILESET_ENTRY);
+        let kext = rd64(&out, second + 16) as usize;
+        assert_eq!(kext % MEMBER_ALIGN, 0);
+        assert_eq!(rd32(&out, kext + 12), MH_BUNDLE);
+        let kext_fileoff = rd64(&out, kext + 72) as usize;
+        assert_eq!(kext_fileoff, kext + 0x1000);
+        assert_eq!(out[kext_fileoff], 0x22);
+    }
+
+    #[test]
+    fn takes_a_bundle_and_a_kext_bundle_but_not_a_dylib() {
+        assert!(Member::read("bundle", member(MH_BUNDLE, 0)).is_ok());
+        assert!(Member::read("kext", member(MH_KEXT_BUNDLE, 0)).is_ok());
+        // MH_DYLIB is 6; a dylib is not a fileset member.
+        assert!(Member::read("dylib", member(6, 0)).is_err());
     }
 
     #[test]

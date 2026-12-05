@@ -8,6 +8,8 @@
 #define RV_LC_MAIN 0x80000028
 // mtw 0x35 | LC_REQ_DYLD: a member of a kernel collection (S04, WP1.10).
 #define RV_LC_FILESET_ENTRY 0x80000035
+#define RV_MACHO_FILETYPE_BUNDLE 0x8u
+#define RV_MACHO_FILETYPE_KEXT_BUNDLE 0xbu
 #define RV_MACHO_FILETYPE_FILESET 0xcu
 
 #define RV_SEGNAME_TEXT "__TEXT"
@@ -257,6 +259,9 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
         return -1;
     uint64_t cmds_end = 32ull + sizeofcmds;
     uint64_t offset = 32;
+    uint32_t kexts = 0;
+    uint64_t kernel_off = 0;
+    int have_kernel = 0;
     for (uint32_t i = 0; i < ncmds; i++) {
         if (cmds_end - offset < 8)
             return -1;
@@ -279,20 +284,35 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
             uint64_t k = 0;
             while (id_len >= want && k < want && id[k] == (uint8_t)kernel_id[k])
                 k++;
-            if (k != want) {
-                offset += cmdsize;
-                continue;
-            }
-            // A collection inside a collection is refused, not walked twice.
-            if (fileoff >= size || size - fileoff < 32 ||
-                rd32(data + fileoff + 12) != RV_MACHO_FILETYPE_EXEC)
+            if (fileoff >= size || size - fileoff < 32)
                 return -1;
-            int ret = parse_image(data, size, fileoff, image);
-            if (ret == 0)
-                image->from_fileset = 1;
-            return ret;
+            uint32_t type = rd32(data + fileoff + 12);
+            if (k == want) {
+                // A collection inside a collection is refused, not walked twice,
+                // and the kernel is named once.
+                if (type != RV_MACHO_FILETYPE_EXEC || have_kernel)
+                    return -1;
+                have_kernel = 1;
+                kernel_off = fileoff;
+            }
+            else {
+                // The other members are kexts: a whole image of a filetype a
+                // collection holds, at an offset inside the collection. One that
+                // is not means the file is not what `rv kernelcache` wrote.
+                if (type != RV_MACHO_FILETYPE_EXEC && type != RV_MACHO_FILETYPE_BUNDLE &&
+                    type != RV_MACHO_FILETYPE_KEXT_BUNDLE)
+                    return -1;
+                kexts++;
+            }
         }
         offset += cmdsize;
     }
-    return -1;
+    if (!have_kernel)
+        return -1;
+    int ret = parse_image(data, size, kernel_off, image);
+    if (ret == 0) {
+        image->from_fileset = 1;
+        image->fileset_kexts = kexts;
+    }
+    return ret;
 }

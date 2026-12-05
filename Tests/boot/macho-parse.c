@@ -374,6 +374,13 @@ int main(void)
     check(parse(&image) == 0 && image.segment_count == 1 && image.base_paddr == 0x200000 &&
               image.entry_paddr == 0x200000 && image.end_paddr == 0x201000,
           "a kernel collection is parsed through its com.apple.kernel member");
+    check(image.fileset_kexts == 1, "the kext member beside the kernel is counted");
+
+    // A member that is not a filetype a collection holds (6 is MH_DYLIB) means
+    // the file is not what the writer produced.
+    build_fileset(1, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    put32(0x1000 + 12, 6);
+    check(parse(&image) < 0, "a collection member that is an MH_DYLIB is refused");
 
     // The entry id is compared whole: com.apple.kernel.dfu is another member.
     build_fileset(0, "com.apple.kernel.dfu", 0x1400, RV_MACHO_FILETYPE_EXEC);

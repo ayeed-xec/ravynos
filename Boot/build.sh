@@ -152,6 +152,20 @@ if [[ "$macho_needs_link" == 1 ]]; then
 	"$BUILD/mkkernel" "$BUILD/testkernel-macho.linked" "$BUILD/testkernel-macho" "$TK_IMAGE_BASE"
 fi
 
+# WP1.10: a kext to sit beside the kernel in a boot collection. It is a real
+# MH_BUNDLE, so the writer's member rule is checked against the filetype a kext
+# build produces rather than a hand-built header.
+clang --target="$MACHO_TARGET" -ffreestanding -fno-builtin -O2 -Wall -Wextra \
+	-c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext.o"
+kext_needs_link=0
+[[ ! -f "$BUILD/testkext-macho" ]] && kext_needs_link=1
+[[ "$BUILD/tk-kext.o" -nt "$BUILD/testkext-macho" ]] && kext_needs_link=1
+if [[ "$kext_needs_link" == 1 ]]; then
+	ld64.lld -arch x86_64 -bundle -platform_version macos \
+		"$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
+		-o "$BUILD/testkext-macho" "$BUILD/tk-kext.o"
+fi
+
 # The arm64 Mach-O test kernel takes the same shape with the arm64 slide rule
 # (S04): high half at 0xfffffe0040200000, which is 0x40200000 physical, the
 # base the ELF arm64 test kernel already boots at on QEMU's virt machine. The
@@ -331,7 +345,7 @@ if [[ "$r64_kernel_needs_link" == 1 ]]; then
 		-o "$BUILD/testkernel-riscv64.elf" "$BUILD/r64-tk-start.o" "$BUILD/r64-tk-kernel.o" "$BUILD/r64-tk-util-riscv64.o"
 fi
 
-printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\ntestkernel-macho-a64=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
+printf 'build=%s\nmkfat=%s\nloader=%s\ntestkernel=%s\ntestkernel-macho=%s\ntestkext-macho=%s\ntestkernel-macho-a64=%s\nloader-aarch64=%s\ntestkernel-aarch64=%s\nloader-riscv64=%s\ntestkernel-riscv64=%s\n' \
 	"$BUILD" "$BUILD/mkfat" "$BUILD/BOOTX64.EFI" "$BUILD/testkernel.elf" "$BUILD/testkernel-macho" \
-	"$BUILD/testkernel-macho-a64" "$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
+	"$BUILD/testkext-macho" "$BUILD/testkernel-macho-a64" "$BUILD/BOOTAA64.EFI" "$BUILD/testkernel-a64.elf" \
 	"$BUILD/BOOTRISCV64.EFI" "$BUILD/testkernel-riscv64.elf"

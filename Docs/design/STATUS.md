@@ -1508,12 +1508,22 @@ each is W1 work and stays open in its own entry until then.
   collection and a mixed cputype), and `Tests/boot/smoke-kernelcache.sh` (exit 0)
   builds the Mach-O test kernel, wraps it, boots it from the ESP image and prints
   `smoke-kernelcache: collection booted (RVLOADER image=0x0000000140000000
-  handoff32=0x000000007e09b000)`, with `Tests/boot/smoke-macho.sh` still booting its
+  handoff32=0x000000007e0ae000)`, with `Tests/boot/smoke-macho.sh` still booting its
   own kernel. The arm64 collection is in too: `Tests/boot/smoke-arm64.sh` (exit 0)
   wraps `testkernel-macho-a64` with the same tool, boots it under AAVMF and prints
   `RVLOADER fileset com.apple.kernel` and `RVTEST handoff-ok`, so the writer's
-  cputype-neutral path and the arm64 fileset walk agree. Still open: a collection
-  carrying the HFS kext, and a collection of the real XNU kernel.
+  cputype-neutral path and the arm64 fileset walk agree. A collection carrying a
+  kext is in as well: `Boot/testkernel/kext.c` is linked with `clang -bundle` as a
+  real MH_BUNDLE, `rv kernelcache` packs it beside the kernel, and the loader now
+  walks every entry instead of returning at the kernel, refuses a member that is
+  not MH_EXECUTE, MH_BUNDLE or MH_KEXT_BUNDLE, and prints
+  `RVLOADER fileset kexts=0x00000001` and then boots the kernel as before.
+  `Tests/boot/macho-parse.sh` prints `macho parse tests: 38 passed, 0 failed`
+  (the kext is counted; a member that is an MH_DYLIB is refused). Packing that
+  kext is what exposed a bug in the writer: it read MH_BUNDLE as 6, which is
+  MH_DYLIB, so it would have refused the HFS kext and accepted a dylib. Still
+  open: the HFS kext itself (no xnu kext builds yet), and a collection of the
+  real XNU kernel.
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift and cctools
   when they arrive (ld64's is in, `state = "incomplete"`; see the WP1.4a entry).
   `rvpatch` now builds from `Tools/mig/rvpatch.c` with

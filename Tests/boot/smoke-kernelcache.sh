@@ -3,9 +3,10 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # WP1.10: a boot collection boots. `rv kernelcache` wraps the Mach-O test kernel
-# in an MH_FILESET and image.sh puts that collection where the kernel goes, so
-# this proves the writer, the loader's fileset walk and the relocation of the
-# member's segments all agree on the same bytes.
+# and a kext made by `clang -bundle` in an MH_FILESET and image.sh puts that
+# collection where the kernel goes, so this proves the writer, the loader's
+# fileset walk (kernel and kext members) and the relocation of the member's
+# segments all agree on the same bytes.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -45,7 +46,7 @@ RV_BIN=$BUILD/rv
 cargo build -q --manifest-path "$ROOT/Tools/rv/Cargo.toml" --target-dir "$BUILD/cargo"
 cp "$BUILD/cargo/debug/rv" "$RV_BIN"
 
-"$RV_BIN" kernelcache -o "$BUILD/collection" "$KDIR/testkernel-macho"
+"$RV_BIN" kernelcache -o "$BUILD/collection" "$KDIR/testkernel-macho" "$KDIR/testkext-macho"
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
@@ -70,6 +71,10 @@ fi
 
 grep -aq 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not report walking the collection's fileset" >&2
+	exit 1
+}
+grep -aq 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || {
+	echo "smoke-kernelcache: the loader did not find the kext beside the kernel" >&2
 	exit 1
 }
 
