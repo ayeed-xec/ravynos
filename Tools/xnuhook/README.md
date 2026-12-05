@@ -10,7 +10,7 @@ it for `host`, runs it twice on `build/<target>/xnu/request.json`, builds the
 plan's edges with ninja and exits 3 with `E-NOT-BUILT S05`, because the plan
 links no kernel.
 
-State: incomplete. The plan holds one step today:
+State: incomplete. The plan holds two steps today:
 
 - **Parsers (ADR-17).** `libkern/c++/OSUnserialize.y` and
   `libkern/c++/OSUnserializeXML.y` are regenerated as their header comments
@@ -30,6 +30,30 @@ State: incomplete. The plan holds one step today:
   W1 compile adds `-I<out>/parsers/libkern` beside it. That is the S05
   destination `libkern/libkern/c++/`; it is a search path, not a file the
   plan's `install` (sysroot-relative, S01) copies anywhere.
+
+- **Exported headers (`EXPORT_HDRS`).** `makedefs/MakeInc.rule` copies every
+  header a directory lists in `EXPORT_MI_LIST` from `<source>/<name>` to
+  `<out>/EXPORT_HDRS/<component>/<EXPORT_MI_DIR>/<name>`, and the compile's
+  include path is `-I<out>/EXPORT_HDRS/<component>`. The plan reads each
+  directory it lays out, `osfmk/libsa` today, and emits one
+  `xnuhook --export <header> <EXPORT_HDRS path>` edge per header. That one
+  answers `<string.h>` with `osfmk/libsa/string.h`, the wrapper
+  `libkern/mkext.c` stops at; `Tests/boot`-side proof is `cargo test`'s
+  `clang -H` check, which resolves `<string.h>` to the exported file with the
+  layout on the path and to the C library's header without it (the header
+  itself does not compile without the stage-1 SDK's own headers).
+
+  The evaluator models the subset XNU writes export lists in: `=`, `:=`,
+  `?=` and `+=`, `export`, continuations, comments,
+  `ifeq`/`ifneq`/`ifdef`/`ifndef`/`else`/`endif`, and the functions `sort`,
+  `strip`, `filter`, `filter-out`, `empty` and `wildcard`. It skips the four
+  `makedefs/MakeInc.*` includes and seeds the values a macOS-family build
+  fixes (`PLATFORM=MacOSX`, the embedded and simulator platform lists) plus
+  the target's `CURRENT_ARCH_CONFIG` (`arm64-ravynos` is `ARM64`). Anything
+  else — a function it does not model, a generated export list, a header the
+  directory does not hold — is refused with `E-HOOK-EXPORT` rather than
+  planned, so a layout is never guessed. The rest of `EXPINC_SUBDIRS` joins
+  `exporthdrs::DIRS` as the conditionals its Makefiles carry are modelled.
 
 The third pruned copy, `iokit/System/OSUnserializeXMLSharedImplementation.h`,
 is not planned. Nothing in the kernel includes it: `iokit/System/Makefile`
@@ -70,8 +94,8 @@ any of the parser's own code:
   `mach/mach_host.h`, `mach/mach_port.h`, `mach/processor.h`,
   `mach/processor_set.h`, `mach/task.h`, `mach/thread_act.h`,
   `mach/vm_map.h`, `mach/upl.h` and the `*_server.h` files;
-- the exported header layout (`EXPORT_HDRS`): `<string.h>`, for one, is
-  `osfmk/libsa/string.h`;
+- the exported header layout (`EXPORT_HDRS`) beyond `osfmk/libsa`: the rest
+  of `EXPINC_SUBDIRS`, whose Makefiles' conditionals are not modelled yet;
 - clang's own headers: XNU compiles with `-nostdlibinc` and
   `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`; rv's compile rule
   passes `-nostdlibinc` for Mach-O targets too (`Tools/rv/src/flags.rs`), so this
@@ -116,11 +140,16 @@ usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
 - `E-HOOK-STEP`: `xnuhook --post` cannot read the grammar or the byacc
   output, finds no text in that output for the post-step to replace, or
   cannot write its output.
+- `E-HOOK-EXPORT`: an export directory's Makefile uses a construct the
+  evaluator does not model, exports headers mig generates, or lists a header
+  the directory does not hold; or `xnuhook --export` cannot copy the header.
 
 Test: `cargo test --locked` with the stage-1 byacc on `PATH` (or `BYACC` set);
 it fails, rather than skipping, when no byacc is found. It runs every plan
-edge, byacc and `xnuhook --post`, and compares the result with the grammar's
-licence header and byacc's output. The `VENDORS` lookup repeats rv's
+edge, byacc, `xnuhook --post` and `xnuhook --export`, and compares the result
+with the grammar's licence header and byacc's output, and the exported
+header with the one in `src`; a `clang -H` check resolves `<string.h>`
+through `EXPORT_HDRS` (`skipped` with a note when the host has no clang). The `VENDORS` lookup repeats rv's
 (`vendors::pin_for`); both are tested against
 `Tests/fixtures/vendors-pin.toml`. `Tools/ci/gates.sh` runs `rv build xnu`
 for both targets.

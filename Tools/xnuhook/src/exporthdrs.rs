@@ -1,0 +1,641 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 The ravynOS Authors
+
+//! The exported-header layout (`EXPORT_HDRS`), the step `<string.h>` needs.
+//! `makedefs/MakeInc.rule` copies every header a directory lists in
+//! `EXPORT_MI_LIST` from `<source>/<name>` to
+//! `<out>/EXPORT_HDRS/<component>/<EXPORT_MI_DIR>/<name>`, so that
+//! `-I<out>/EXPORT_HDRS/<component>` answers `<string.h>` with
+//! `osfmk/libsa/string.h`. Only the directories named in `DIRS` are laid
+//! out: their Makefiles are evaluated here, and a construct the evaluator
+//! does not model is refused rather than expanded to nothing (README.md).
+
+use crate::Generate;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// The source directories whose exports the plan lays out. `osfmk/libsa` is
+/// the first: `libkern/mkext.c`, the first file to compile, stops at
+/// `string.h` without it. The rest of `EXPINC_SUBDIRS` follows once the
+/// conditionals their Makefiles carry are modelled.
+pub const DIRS: &[&str] = &["osfmk/libsa"];
+
+/// The values the Makefiles under `DIRS` test that a request supplies or
+/// that XNU's own `makedefs/MakeInc.cmd` fixes for a macOS-family build.
+fn seeds(arch: &str) -> BTreeMap<String, String> {
+    let mut seeds = BTreeMap::new();
+    seeds.insert(String::from("PLATFORM"), String::from("MacOSX"));
+    seeds.insert(
+        String::from("SUPPORTED_EMBEDDED_PLATFORMS"),
+        String::from("iPhoneOS iPhoneOSNano tvOS AppleTVOS WatchOS XROS BridgeOS"),
+    );
+    seeds.insert(
+        String::from("SUPPORTED_SIMULATOR_PLATFORMS"),
+        String::from("iPhoneSimulator tvSimulator WatchSimulator"),
+    );
+    seeds.insert(String::from("CURRENT_ARCH_CONFIG"), arch.to_string());
+    seeds
+}
+
+/// XNU's `CURRENT_ARCH_CONFIG` for a target name: `arm64-ravynos` is
+/// `ARM64` and `x86_64-ravynos` is `x86_64`, the spellings XNU's Makefiles
+/// filter on.
+fn arch_config(target: &str) -> String {
+    match target.split('-').next().unwrap_or(target) {
+        "arm64" => String::from("ARM64"),
+        machine => machine.to_string(),
+    }
+}
+
+/// The plan's export edges, one per exported header, for the `DIRS`.
+pub fn plan(src: &Path, out: &Path, hook: &Path, target: &str) -> Result<Vec<Generate>, String> {
+    let mut edges = Vec::new();
+    let seeds = seeds(&arch_config(target));
+    for dir in DIRS {
+        let makefile = src.join(dir).join("Makefile");
+        let component = dir
+            .split('/')
+            .next()
+            .ok_or("E-HOOK-EXPORT: a directory in DIRS names no component")?;
+        for (subdir, names) in evaluate(&makefile, &seeds)? {
+            for name in names {
+                let from = src.join(dir).join(&name);
+                if !from.is_file() {
+                    return Err(format!(
+                        "E-HOOK-EXPORT: {} lists {name}, which {} does not hold",
+                        makefile.display(),
+                        from.display()
+                    ));
+                }
+                let mut to = out.join("EXPORT_HDRS").join(component);
+                if !subdir.is_empty() {
+                    to = to.join(&subdir);
+                }
+                let to = to.join(&name);
+                edges.push(Generate {
+                    outputs: vec![to.clone()],
+                    inputs: vec![from.clone(), makefile.clone()],
+                    argv: vec![
+                        hook.display().to_string(),
+                        String::from("--export"),
+                        from.display().to_string(),
+                        to.display().to_string(),
+                    ],
+                });
+            }
+        }
+    }
+    edges.sort_by(|a, b| a.outputs.cmp(&b.outputs));
+    Ok(edges)
+}
+
+/// `xnuhook --export`: copy one exported header into the layout.
+pub fn export(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::copy(from, to).map(|_| ()).map_err(|e| {
+        format!(
+            "E-HOOK-EXPORT: cannot copy {} to {}: {e}",
+            from.display(),
+            to.display()
+        )
+    })
+}
+
+/// The `(subdir, names)` exports one Makefile declares, for the machine
+/// independent (`EXPORT_MI_*`) and machine dependent (`EXPORT_MD_*`) lists
+/// alike. The generated lists are refused: their files come from mig, which
+/// no step produces yet.
+fn evaluate(
+    makefile: &Path,
+    seeds: &BTreeMap<String, String>,
+) -> Result<Vec<(String, Vec<String>)>, String> {
+    let text = std::fs::read_to_string(makefile)
+        .map_err(|e| format!("E-HOOK-EXPORT: cannot read {}: {e}", makefile.display()))?;
+    let vars = assignments(makefile, &text, seeds)?;
+    let mut out = Vec::new();
+    for (dir_var, list_var, gen_var) in [
+        ("EXPORT_MI_DIR", "EXPORT_MI_LIST", "EXPORT_MI_GEN_LIST"),
+        ("EXPORT_MD_DIR", "EXPORT_MD_LIST", "EXPORT_MD_GEN_LIST"),
+    ] {
+        let generated = words(&lookup(&vars, gen_var, makefile)?);
+        if !generated.is_empty() {
+            return Err(format!(
+                "E-HOOK-EXPORT: {} exports generated headers ({gen_var} = {}), which only mig's step writes",
+                makefile.display(),
+                generated.join(" ")
+            ));
+        }
+        let names = words(&lookup(&vars, list_var, makefile)?);
+        if names.is_empty() {
+            continue;
+        }
+        let subdir = lookup(&vars, dir_var, makefile)?;
+        let subdir = subdir.trim().to_string();
+        out.push((subdir, names));
+    }
+    Ok(out)
+}
+
+/// One conditional level: whether it is active, whether a branch was taken,
+/// and whether `else` has been seen.
+struct Level {
+    active: bool,
+    taken: bool,
+    else_seen: bool,
+}
+
+/// Read the Makefile into its variable values, the way `make` would, for
+/// the subset XNU writes its export lists in: `=`, `:=`, `?=` and `+=`,
+/// `export`, continuations, comments, and `ifeq`/`ifneq`/`ifdef`/`ifndef`/
+/// `else`/`endif`. `include` of `makedefs/MakeInc.*` is skipped: that is
+/// the Darwin build scaffolding, not the directory's own lists.
+fn assignments(
+    makefile: &Path,
+    text: &str,
+    seeds: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut vars = seeds.clone();
+    let mut levels: Vec<Level> = Vec::new();
+    for line in logical_lines(text) {
+        let line = strip_comment(&line);
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let active = levels.iter().all(|l| l.active);
+        let directive = trimmed.split_whitespace().next().unwrap_or_default();
+        match directive {
+            "ifeq" | "ifneq" | "ifdef" | "ifndef" => {
+                let rest = trimmed.strip_prefix(directive).unwrap_or_default();
+                let holds = if active {
+                    condition(&vars, directive, rest, makefile)?
+                } else {
+                    false
+                };
+                levels.push(Level {
+                    active: holds,
+                    taken: holds,
+                    else_seen: false,
+                });
+                continue;
+            }
+            "else" if trimmed == "else" => {
+                let level = levels.last_mut().ok_or_else(|| refuse(makefile, trimmed))?;
+                if level.else_seen {
+                    return Err(refuse(makefile, trimmed));
+                }
+                level.else_seen = true;
+                level.active = !level.taken;
+                level.taken = true;
+                continue;
+            }
+            "endif" if trimmed == "endif" => {
+                if levels.pop().is_none() {
+                    return Err(refuse(makefile, trimmed));
+                }
+                continue;
+            }
+            "include" | "-include" => {
+                let rest = trimmed.strip_prefix(directive).unwrap_or_default().trim();
+                if active && !is_makedefs(&vars, rest, makefile)? {
+                    return Err(refuse(makefile, trimmed));
+                }
+                continue;
+            }
+            _ => {}
+        }
+        if !active {
+            continue;
+        }
+        if line.starts_with('\t') {
+            return Err(refuse(makefile, &line));
+        }
+        let statement = trimmed.strip_prefix("export ").unwrap_or(trimmed);
+        let Some((name, operator, value)) = split_assignment(statement) else {
+            return Err(refuse(makefile, trimmed));
+        };
+        match operator {
+            "=" => {
+                vars.insert(name.to_string(), value.to_string());
+            }
+            ":=" => {
+                let value = expand(&vars, value, makefile)?;
+                vars.insert(name.to_string(), value);
+            }
+            "?=" => {
+                vars.entry(name.to_string())
+                    .or_insert_with(|| value.to_string());
+            }
+            "+=" => {
+                let value = match vars.get(name) {
+                    Some(old) if !old.is_empty() => format!("{old} {value}"),
+                    _ => value.to_string(),
+                };
+                vars.insert(name.to_string(), value);
+            }
+            _ => return Err(refuse(makefile, trimmed)),
+        }
+    }
+    if !levels.is_empty() {
+        return Err(format!(
+            "E-HOOK-EXPORT: {}: a conditional is not closed with endif",
+            makefile.display()
+        ));
+    }
+    Ok(vars)
+}
+
+/// `include $(MakeInc_cmd)` and its three siblings: the makedefs the Darwin
+/// build passes in, which this evaluator replaces with `seeds`.
+fn is_makedefs(
+    vars: &BTreeMap<String, String>,
+    rest: &str,
+    makefile: &Path,
+) -> Result<bool, String> {
+    let path = expand(vars, rest, makefile)?;
+    Ok([
+        "makedefs/MakeInc.cmd",
+        "makedefs/MakeInc.def",
+        "makedefs/MakeInc.rule",
+        "makedefs/MakeInc.dir",
+    ]
+    .iter()
+    .any(|file| path.trim().ends_with(file)))
+}
+
+fn split_assignment(statement: &str) -> Option<(&str, &str, &str)> {
+    let name_end =
+        statement.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))?;
+    if name_end == 0 {
+        return None;
+    }
+    let (name, rest) = statement.split_at(name_end);
+    let rest = rest.trim_start();
+    for operator in [":=", "+=", "?=", "="] {
+        if let Some(value) = rest.strip_prefix(operator) {
+            return Some((name, operator, value.trim()));
+        }
+    }
+    None
+}
+
+fn condition(
+    vars: &BTreeMap<String, String>,
+    directive: &str,
+    rest: &str,
+    makefile: &Path,
+) -> Result<bool, String> {
+    let rest = rest.trim();
+    match directive {
+        "ifdef" | "ifndef" => {
+            let value = lookup(vars, rest, makefile)?;
+            let defined = !words(&value).is_empty();
+            Ok(defined == (directive == "ifdef"))
+        }
+        _ => {
+            let inner = rest
+                .strip_prefix('(')
+                .and_then(|r| r.strip_suffix(')'))
+                .ok_or_else(|| refuse(makefile, rest))?;
+            let (left, right) =
+                split_top_level(inner, ',').ok_or_else(|| refuse(makefile, rest))?;
+            let equal = expand(vars, left, makefile)? == expand(vars, right, makefile)?;
+            Ok(equal == (directive == "ifeq"))
+        }
+    }
+}
+
+fn split_top_level(text: &str, separator: char) -> Option<(&str, &str)> {
+    let mut level = 0usize;
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' | '{' => level += 1,
+            ')' | '}' => level = level.saturating_sub(1),
+            c if c == separator && level == 0 => return Some((&text[..i], &text[i + 1..])),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The Makefile's lines with `\` continuations joined, as make reads them.
+fn logical_lines(text: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut pending: Option<String> = None;
+    for raw in text.split('\n') {
+        let continued = raw.ends_with('\\');
+        let chunk = if continued {
+            &raw[..raw.len() - 1]
+        } else {
+            raw
+        };
+        match &mut pending {
+            Some(line) => line.push_str(chunk),
+            None => pending = Some(chunk.to_string()),
+        }
+        if !continued {
+            lines.push(pending.take().unwrap_or_default());
+        }
+    }
+    if let Some(line) = pending {
+        lines.push(line);
+    }
+    lines
+}
+
+/// A `#` at the start of a line or after whitespace starts a comment.
+fn strip_comment(line: &str) -> String {
+    let bytes = line.as_bytes();
+    for (i, c) in line.char_indices() {
+        if c == '#' && (i == 0 || bytes[i - 1].is_ascii_whitespace()) {
+            return line[..i].to_string();
+        }
+    }
+    line.to_string()
+}
+
+fn lookup(vars: &BTreeMap<String, String>, name: &str, makefile: &Path) -> Result<String, String> {
+    match vars.get(name) {
+        Some(_) => expand(vars, &format!("$({name})"), makefile),
+        None => Ok(String::new()),
+    }
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(String::from).collect()
+}
+
+/// Expand `$(...)` and `${...}`: recursive variable references and the
+/// functions XNU's Makefiles use on export lists. Anything else is refused
+/// with the Makefile and the text, so a layout is never guessed.
+fn expand(vars: &BTreeMap<String, String>, text: &str, makefile: &Path) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('$') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let close = match after.chars().next() {
+            Some('(') => ')',
+            Some('{') => '}',
+            Some('$') => {
+                out.push('$');
+                rest = &after[1..];
+                continue;
+            }
+            _ => return Err(refuse(makefile, &rest[start..])),
+        };
+        let inner = &after[1..];
+        let mut level = 1usize;
+        let mut end = None;
+        for (i, c) in inner.char_indices() {
+            if c == '(' || c == '{' {
+                level += 1;
+            } else if c == ')' || c == '}' {
+                level -= 1;
+                if level == 0 {
+                    if c != close {
+                        return Err(refuse(makefile, &rest[start..]));
+                    }
+                    end = Some(i);
+                    break;
+                }
+            }
+        }
+        let Some(end) = end else {
+            return Err(refuse(makefile, &rest[start..]));
+        };
+        let body = &inner[..end];
+        let name = body.trim();
+        let value = match name.split_once(char::is_whitespace) {
+            None => match vars.get(name) {
+                Some(raw) => expand(vars, raw, makefile)?,
+                None => String::new(),
+            },
+            Some((function, arguments)) => match function {
+                "sort" => {
+                    let mut all = words(&expand(vars, arguments, makefile)?);
+                    all.sort();
+                    all.dedup();
+                    all.join(" ")
+                }
+                "strip" => words(&expand(vars, arguments, makefile)?).join(" "),
+                "filter" | "filter-out" => {
+                    let expanded = expand(vars, arguments, makefile)?;
+                    let (patterns, list) =
+                        split_top_level(&expanded, ',').ok_or_else(|| refuse(makefile, body))?;
+                    let patterns = words(patterns);
+                    let keep = |word: &String| {
+                        patterns.iter().any(|p| matches(p, word)) != (function == "filter-out")
+                    };
+                    words(list)
+                        .iter()
+                        .filter(|w| keep(w))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                }
+                "empty" => {
+                    let value = expand(vars, arguments, makefile)?;
+                    if words(&value).is_empty() {
+                        String::from("1")
+                    } else {
+                        String::new()
+                    }
+                }
+                "wildcard" => {
+                    let mut all = Vec::new();
+                    for pattern in words(&expand(vars, arguments, makefile)?) {
+                        let dir = makefile.parent().unwrap_or_else(|| Path::new("."));
+                        let (glob_dir, file) = match pattern.rsplit_once('/') {
+                            Some((glob_dir, file)) => (dir.join(glob_dir), file.to_string()),
+                            None => (dir.to_path_buf(), pattern.clone()),
+                        };
+                        let entries = std::fs::read_dir(&glob_dir).map_err(|e| {
+                            format!(
+                                "E-HOOK-EXPORT: {}: cannot read {}: {e}",
+                                makefile.display(),
+                                glob_dir.display()
+                            )
+                        })?;
+                        for entry in entries.flatten() {
+                            let name = entry.file_name().to_string_lossy().to_string();
+                            if matches(&file, &name) {
+                                all.push(match pattern.rsplit_once('/') {
+                                    Some((glob_dir, _)) => format!("{glob_dir}/{name}"),
+                                    None => name,
+                                });
+                            }
+                        }
+                    }
+                    all.join(" ")
+                }
+                _ => return Err(refuse(makefile, body)),
+            },
+        };
+        out.push_str(&value);
+        rest = &inner[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(collapse(&out))
+}
+
+/// make's `%` pattern, as `filter` uses it.
+fn matches(pattern: &str, word: &str) -> bool {
+    match pattern.split_once('%') {
+        Some((head, tail)) => {
+            word.len() >= head.len() + tail.len() && word.starts_with(head) && word.ends_with(tail)
+        }
+        None => pattern == word,
+    }
+}
+
+fn refuse(makefile: &Path, text: &str) -> String {
+    format!(
+        "E-HOOK-EXPORT: {}: the evaluator does not model {:?}; extend exporthdrs.rs before planning this directory",
+        makefile.display(),
+        text.trim()
+    )
+}
+
+/// make collapses each whitespace run in an expanded value to one space.
+fn collapse(text: &str) -> String {
+    words(text).join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn argv(edge: &Generate) -> Vec<&str> {
+        edge.argv.iter().map(String::as_str).collect()
+    }
+
+    /// A tree holding `osfmk/libsa/Makefile` and the files it lists, under a
+    /// directory of its own for each test and test run.
+    fn tree(test: &str, makefile_text: &str, files: &[&str]) -> PathBuf {
+        let root = crate::test_dir(test);
+        let dir = root.join("osfmk/libsa");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Makefile"), makefile_text).unwrap();
+        for file in files {
+            fs::write(dir.join(file), "/* exported */\n").unwrap();
+        }
+        root
+    }
+
+    /// `<string.h>` is `osfmk/libsa/string.h`: the real Makefile lists it as
+    /// its only machine independent export, and its export directory is the
+    /// component's own.
+    #[test]
+    fn the_real_libsa_makefile_exports_its_string_header() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .unwrap()
+            .join("Kernel/xnu");
+        let out = crate::test_dir("export-real");
+        let edges = plan(&src, &out, Path::new("/h"), "arm64-ravynos").unwrap();
+        assert_eq!(edges.len(), 1, "{edges:?}");
+        let edge = &edges[0];
+        assert_eq!(edge.outputs, vec![out.join("EXPORT_HDRS/osfmk/string.h")]);
+        assert_eq!(edge.inputs[0], src.join("osfmk/libsa/string.h"));
+        assert_eq!(edge.inputs[1], src.join("osfmk/libsa/Makefile"));
+        assert_eq!(
+            argv(edge),
+            vec![
+                "/h",
+                "--export",
+                edge.inputs[0].to_str().unwrap(),
+                edge.outputs[0].to_str().unwrap(),
+            ]
+        );
+    }
+
+    /// The assignment forms, continuations and references XNU's export
+    /// lists are written with, and a directory below the component's own.
+    #[test]
+    fn variables_continuations_and_sort_are_evaluated() {
+        let root = tree(
+            "export-eval",
+            "DATAFILES = \\\n\tb.h a.h\n\ntargets = \\\n\tc.h\n\nEXPORT_MI_LIST = $(sort ${DATAFILES})\nEXPORT_MI_LIST += ${targets}\nEXPORT_MI_DIR = mach\n",
+            &["a.h", "b.h", "c.h"],
+        );
+        let out = crate::test_dir("export-eval-out");
+        let edges = plan(&root, &out, Path::new("/h"), "x86_64-ravynos").unwrap();
+        let names: Vec<String> = edges
+            .iter()
+            .map(|e| {
+                e.outputs[0]
+                    .strip_prefix(&out)
+                    .unwrap()
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "EXPORT_HDRS/osfmk/mach/a.h",
+                "EXPORT_HDRS/osfmk/mach/b.h",
+                "EXPORT_HDRS/osfmk/mach/c.h",
+            ]
+        );
+    }
+
+    /// A header the Makefile lists but the directory does not hold is an
+    /// error: the plan would carry an edge that cannot run.
+    #[test]
+    fn a_listed_header_that_is_missing_is_refused() {
+        let root = tree("export-missing", "EXPORT_MI_LIST = gone.h\n", &[]);
+        let out = crate::test_dir("export-missing-out");
+        let err = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap_err();
+        assert!(err.starts_with("E-HOOK-EXPORT"), "{err}");
+        assert!(err.contains("gone.h"), "{err}");
+    }
+
+    /// Generated headers come from mig, which no step runs yet, so a
+    /// directory that exports them is refused instead of half-laid out.
+    #[test]
+    fn a_generated_export_list_is_refused() {
+        let root = tree(
+            "export-generated",
+            "EXPORT_MI_LIST = a.h\nEXPORT_MI_GEN_LIST = mig.h\n",
+            &["a.h"],
+        );
+        let out = crate::test_dir("export-generated-out");
+        let err = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap_err();
+        assert!(err.starts_with("E-HOOK-EXPORT"), "{err}");
+        assert!(err.contains("EXPORT_MI_GEN_LIST"), "{err}");
+    }
+
+    /// The evaluator plans only what it models: a function it does not know
+    /// is refused, naming it, rather than expanded to nothing.
+    #[test]
+    fn an_unmodelled_construct_is_refused() {
+        let root = tree(
+            "export-unmodelled",
+            "EXPORT_MI_LIST = $(shell ls)\n",
+            &["a.h"],
+        );
+        let out = crate::test_dir("export-unmodelled-out");
+        let err = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap_err();
+        assert!(err.starts_with("E-HOOK-EXPORT"), "{err}");
+        assert!(err.contains("shell ls"), "{err}");
+    }
+
+    /// `ifeq` and `filter` pick the branch a macOS-family build takes, the
+    /// same test the embedded-platform guard in XNU's Makefiles makes.
+    #[test]
+    fn a_conditional_takes_the_platform_branch() {
+        let root = tree(
+            "export-if",
+            "ifeq ($(filter $(SUPPORTED_EMBEDDED_PLATFORMS),$(PLATFORM)),)\nEXPORT_MI_LIST = mac.h\nelse\nEXPORT_MI_LIST = embedded.h\nendif\n",
+            &["mac.h", "embedded.h"],
+        );
+        let out = crate::test_dir("export-if-out");
+        let edges = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap();
+        assert_eq!(edges.len(), 1, "{edges:?}");
+        assert!(edges[0].outputs[0].ends_with("EXPORT_HDRS/osfmk/mac.h"));
+    }
+}

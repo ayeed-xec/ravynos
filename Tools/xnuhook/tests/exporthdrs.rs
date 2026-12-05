@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 The ravynOS Authors
+
+//! `--export` and the layout it builds: the hook's plan puts
+//! `osfmk/libsa/string.h` at `<out>/EXPORT_HDRS/osfmk/string.h`, and
+//! `clang` then answers `<string.h>` with that wrapper rather than the C
+//! library's own header. The header does not compile without XNU's sysroot,
+//! so what is proved here is resolution (`clang -H`), not a build.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .to_path_buf()
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn export() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_xnuhook"));
+    command.arg("--export");
+    command
+}
+
+#[test]
+fn export_copies_the_header_and_repeats_without_error() {
+    let dir = scratch("export-copy");
+    let from = root().join("Kernel/xnu/osfmk/libsa/string.h");
+    let to = dir.join("EXPORT_HDRS/osfmk/string.h");
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    for _ in 0..2 {
+        let out = export().arg(&from).arg(&to).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(std::fs::read(&to).unwrap(), std::fs::read(&from).unwrap());
+    }
+}
+
+#[test]
+fn export_fails_on_a_missing_header() {
+    let dir = scratch("export-missing");
+    let to = dir.join("out.h");
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = export()
+        .arg(dir.join("absent.h"))
+        .arg(&to)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("E-HOOK-EXPORT"), "{err}");
+    assert!(!to.exists());
+}
+
+/// `<string.h>` resolves to the exported wrapper with the layout on the
+/// include path and to the C library's header without it. Skipped, with a
+/// note, on a host that has no clang.
+#[test]
+fn clang_resolves_string_h_through_the_exported_layout() {
+    if Command::new("clang").arg("--version").output().is_err() {
+        eprintln!("skipping: no clang on this host");
+        return;
+    }
+    let dir = scratch("export-clang");
+    let layout = dir.join("EXPORT_HDRS/osfmk");
+    std::fs::create_dir_all(&layout).unwrap();
+    let out = export()
+        .arg(root().join("Kernel/xnu/osfmk/libsa/string.h"))
+        .arg(layout.join("string.h"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let probe = dir.join("probe.c");
+    std::fs::write(&probe, "#include <string.h>\n").unwrap();
+    let first = |arguments: &[&str]| -> String {
+        let out = Command::new("clang")
+            .arg("-H")
+            .arg("-fsyntax-only")
+            .args(arguments)
+            .arg(&probe)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .find(|line| line.starts_with(". "))
+            .unwrap_or_else(|| panic!("clang named no header for {arguments:?}"))
+            .to_string()
+    };
+
+    let with = first(&["-I", layout.to_str().unwrap()]);
+    assert_eq!(with, format!(". {}", layout.join("string.h").display()));
+    let without = first(&[]);
+    assert!(
+        without.trim_end().ends_with("string.h") && without != with,
+        "{without}"
+    );
+}

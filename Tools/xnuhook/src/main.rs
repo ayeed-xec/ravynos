@@ -11,6 +11,7 @@
 //! install are not planned yet (README.md); the manifest says
 //! `state = "incomplete"`.
 
+mod exporthdrs;
 mod parsers;
 mod vendors;
 
@@ -81,6 +82,9 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     let hook = std::env::current_exe()
         .map_err(|e| format!("E-HOOK-PLAN: cannot find the xnuhook executable: {e}"))?;
     let generate = parsers::plan(&req.src, &req.out, byacc, &hook, &pruned)?;
+    let exports = exporthdrs::plan(&req.src, &req.out, &hook, &req.target)?;
+    let mut generate = generate;
+    generate.extend(exports);
     // The grammars re-run the hook too; the parsers and the hook itself are
     // inputs of its edges only, which ninja rebuilds without a new plan.
     let mut inputs = vec![vendors, manifest];
@@ -167,9 +171,13 @@ fn main() -> ExitCode {
             from,
             to,
         ),
+        [flag, from, to] if flag == "--export" => {
+            exporthdrs::export(Path::new(from), Path::new(to))
+        }
         _ => {
             eprintln!("usage: xnuhook --request <request.json>");
             eprintln!("       xnuhook --post <grammar> <parser> <output> <from> <to>");
+            eprintln!("       xnuhook --export <header> <EXPORT_HDRS path>");
             return ExitCode::from(2);
         }
     };

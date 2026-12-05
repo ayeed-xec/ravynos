@@ -103,11 +103,12 @@ What exists, and whether it is a real implementation:
   `llvm-readtapi`) and the build tools, each with its own cache key and a
   rebuild-and-compare `--verify` (GAP-55, GAP-61); `llvm`, `byacc` and `unifdef` have
   manifests naming their recipes (ADR-36, GAP-62).
-- `Tools/xnuhook/` — the S05 hook, planning only the byacc parsers and their
-  header comments' post-steps so far; `rv build xnu` runs it for both targets. The
+- `Tools/xnuhook/` — the S05 hook, planning the byacc parsers and their header
+  comments' post-steps and the exported header layout (`EXPORT_HDRS`) for
+  `osfmk/libsa` so far; `rv build xnu` runs it for both targets. The
   parser output is not compiled yet: the compile needs configure and `xnu-config`
   output (`meta_features.h`, the arm64 CPU and board defines), iig and mig headers,
-  the exported header layout and the stage-1 SDK's headers. rv's compile rule passes
+  the rest of the exported header layout and the stage-1 SDK's headers. rv's compile rule passes
   `-nostdlibinc` for Mach-O targets, as XNU does, so clang's own headers are
   reachable (`Tools/rv/src/flags.rs`, `Tools/xnuhook/README.md`).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
@@ -1470,10 +1471,29 @@ each is W1 work and stays open in its own entry until then.
   `fatal error: 'stdint.h' file not found`, under `-nostdlibinc` it reads
   `stdint.h` from clang and stops one header later at `string.h`, which needs the
   stage-1 SDK. `cargo test` reports 170 passed, 0 failed.
+- `Tools/xnuhook` (WP1.5, exported header layout): the hook now lays out
+  `EXPORT_HDRS`, XNU's export step, for the directories in `exporthdrs::DIRS`
+  (`osfmk/libsa` today). `src/exporthdrs.rs` evaluates that directory's Makefile
+  (`=`, `:=`, `?=`, `+=`, `export`, continuations, comments, `ifeq`/`ifneq`/
+  `ifdef`/`ifndef`/`else`/`endif`, and `sort`, `strip`, `filter`, `filter-out`,
+  `empty`, `wildcard`), seeds `PLATFORM=MacOSX` and the target's
+  `CURRENT_ARCH_CONFIG`, and plans one `xnuhook --export <header>
+  <out>/EXPORT_HDRS/osfmk/<name>` edge per header the Makefile lists.
+  `osfmk/libsa/string.h` is the file `libkern/mkext.c` stops at: with the layout
+  on the include path `clang -H` resolves `<string.h>` to it, and without it to
+  the C library's header. A construct the evaluator does not model, a generated
+  (mig) export list, or a listed header the directory does not hold is refused
+  with `E-HOOK-EXPORT` rather than planned into a layout nothing can compile.
+  Checks: `cargo test` 20 + 3 + 6 passed (including the `clang -H` resolution),
+  `clippy -D warnings` clean under 1.97.0, the format, SPDX and host-tool gates
+  OK, and `rv build xnu -t arm64-ravynos` runs the export edge and writes
+  `build/arm64-ravynos/xnu/EXPORT_HDRS/osfmk/string.h` before `E-NOT-BUILT S05`
+  (exit 3). Still open: the rest of `EXPINC_SUBDIRS`, whose Makefiles'
+  conditionals are not modelled yet.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
-  `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the exported header
-  layout and the `realloc` macro clash with byacc's skeleton. The
+  `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the rest of the
+  exported header layout and the `realloc` macro clash with byacc's skeleton. The
   `iokit/System` copy of the XML parser is a System.framework private header that
   the installhdrs plan stages through `unifdef` with configure's flags (W1).
 - `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and

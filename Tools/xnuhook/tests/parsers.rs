@@ -95,17 +95,21 @@ fn plan_regenerates_both_parsers_with_byacc() {
         plan["inputs"][1],
         dir.join("Kernel/manifest.toml").to_str().unwrap()
     );
-    // Then the grammars, once each; a file an edge writes is not one.
+    // Then the grammars, once each; a file an edge writes is not one. The
+    // export step adds the header it copies and the Makefile it reads.
     let grammars = root().join("Kernel/xnu/libkern/c++");
+    let libsa = root().join("Kernel/xnu/osfmk/libsa");
     assert_eq!(
         plan["inputs"].as_array().unwrap()[2..],
         [
             grammars.join("OSUnserialize.y").to_str().unwrap(),
             grammars.join("OSUnserializeXML.y").to_str().unwrap(),
+            libsa.join("string.h").to_str().unwrap(),
+            libsa.join("Makefile").to_str().unwrap(),
         ]
     );
     let edges = plan["generate"].as_array().unwrap();
-    assert_eq!(edges.len(), 4);
+    assert_eq!(edges.len(), 5);
     for edge in edges {
         let argv: Vec<&str> = edge["argv"]
             .as_array()
@@ -127,6 +131,14 @@ fn plan_regenerates_both_parsers_with_byacc() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+
+    // The export edge laid the header out where XNU's include path looks:
+    // `<out>/EXPORT_HDRS/osfmk/string.h`.
+    let exported = out_dir(&dir).join("EXPORT_HDRS/osfmk/string.h");
+    assert_eq!(
+        std::fs::read(&exported).unwrap(),
+        std::fs::read(root().join("Kernel/xnu/osfmk/libsa/string.h")).unwrap()
+    );
 
     let parsers = out_dir(&dir).join("parsers");
     let read = |path: &str| std::fs::read_to_string(parsers.join(path)).unwrap();
