@@ -1509,8 +1509,11 @@ each is W1 work and stays open in its own entry until then.
   builds the Mach-O test kernel, wraps it, boots it from the ESP image and prints
   `smoke-kernelcache: collection booted (RVLOADER image=0x0000000140000000
   handoff32=0x000000007e09b000)`, with `Tests/boot/smoke-macho.sh` still booting its
-  own kernel. Still open: an arm64 collection, a collection carrying the HFS kext,
-  and a collection of the real XNU kernel.
+  own kernel. The arm64 collection is in too: `Tests/boot/smoke-arm64.sh` (exit 0)
+  wraps `testkernel-macho-a64` with the same tool, boots it under AAVMF and prints
+  `RVLOADER fileset com.apple.kernel` and `RVTEST handoff-ok`, so the writer's
+  cputype-neutral path and the arm64 fileset walk agree. Still open: a collection
+  carrying the HFS kext, and a collection of the real XNU kernel.
 - GAP-62: manifests for rvpatch, mkfat, elf2pe and mig, and for swift and cctools
   when they arrive (ld64's is in, `state = "incomplete"`; see the WP1.4a entry).
   `rvpatch` now builds from `Tools/mig/rvpatch.c` with

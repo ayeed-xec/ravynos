@@ -57,3 +57,26 @@ bash "$BOOT/symbolicate.sh" \
 echo "==== smoke: symbolicated panic backtrace ===="
 cat "$BUILD/symbolicated-a64.txt"
 echo "==== smoke: end ===="
+
+# WP1.10: the same kernel inside a boot collection must boot identically, so the
+# arm64 form of the writer, the loader's fileset walk and the member relocation
+# are checked on the arch they will run on.
+command -v cargo >/dev/null || {
+	echo "smoke: cargo not installed (rv kernelcache is built from Tools/rv)" >&2
+	exit 1
+}
+RV_BIN=$BUILD/rv
+cargo build -q --manifest-path "$ROOT/Tools/rv/Cargo.toml" --target-dir "$BUILD/cargo"
+cp "$BUILD/cargo/debug/rv" "$RV_BIN"
+"$RV_BIN" kernelcache -o "$BUILD/collection-a64" "$KDIR/testkernel-macho-a64"
+bash "$BOOT/image.sh" \
+	--loader "$KDIR/BOOTAA64.EFI" \
+	--kernel "$BUILD/collection-a64" \
+	--boot-name BOOTAA64.EFI \
+	--output "$BUILD/esp-a64-collection.img"
+bash "$BOOT/run-arm64.sh" \
+	--image "$BUILD/esp-a64-collection.img" \
+	--log "$BUILD/serial-a64-collection.log"
+grep -a 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-a64-collection.log"
+grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-collection.log"
+echo "smoke-arm64: kernel collection booted"
