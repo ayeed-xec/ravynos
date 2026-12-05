@@ -21,7 +21,11 @@ patch_file=$root/Kernel/patches/trustcache-api/0001-add-trustcache-api-header.pa
 grep -qx trustcache-api "$root/Kernel/patches/series" ||
 	{ echo "error: Kernel/patches/series does not list trustcache-api" >&2; exit 1; }
 
-patch -s -p1 -d "$dir" -i "$patch_file"
+# The kernel build applies the series with rvpatch (Tools/rv/src/patch.rs does
+# the same), so the test uses it too: a patch that stops applying fails here.
+rvpatch=$(command -v rvpatch) ||
+	{ echo "error: rvpatch is not on PATH (stage-1 build tools: rv bootstrap buildtools)" >&2; exit 1; }
+(cd "$dir" && "$rvpatch" -p1 "$patch_file")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$dir" \
 	-o "$dir/check" "$root/Tests/host/trustcache-api/check.c"
