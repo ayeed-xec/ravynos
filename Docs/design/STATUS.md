@@ -1539,8 +1539,9 @@ each is W1 work and stays open in its own entry until then.
   not modelled yet.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
-  `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs` and the rest of
-  the exported header layout. `bsd/sys` is laid out; the generated XML parser
+  `DriverKit/OSObject.h`, the generated `bsd/sys/_symbol_aliasing.h` and the
+  rest of the exported header layout — the mig headers of `osfmk/mach/*.defs`
+  are planned now (see the mig entry below). `bsd/sys` is laid out; the generated XML parser
   compiled against the layout now resolves `<sys/cdefs.h>` and stops at
   `bsd/sys/cdefs.h:947`, `'sys/_symbol_aliasing.h' file not found`, a header
   `bsd/sys/make_symbol_aliasing.sh` generates for the install tree (GAP-41).
@@ -1550,6 +1551,23 @@ each is W1 work and stays open in its own entry until then.
   generates and compiles under the vendored byacc. The
   `iokit/System` copy of the XML parser is a System.framework private header that
   the installhdrs plan stages through `unifdef` with configure's flags (W1).
+- `Tools/xnuhook` (WP1.5, mig over the kernel's `.defs`): the hook plans mig's
+  three runs per interface for the 37 `osfmk/mach/*.defs` that
+  `osfmk/mach/Makefile` lists (user header, `*User.c` and `*Server.c`, then the
+  server header), with the kernel's own definitions from `MakeInc.def:157`
+  beside the `mach_msg2` flags of `MakeInc.def:1246-1259`. Measured on
+  `rv build xnu -t arm64-ravynos` with the stage-1 `bin` on `PATH`, which is
+  what `Tools/ci/gates.sh:58` already does: 273 planned steps, 74 mig runs, all
+  74 exit 0 and write `out/mach/{task,vm_map,upl,vfs_nspace,...}{.h,User.c,
+  Server.c,_server.h}`. `KERNEL_PRIVATE` is what opens those interfaces:
+  without it `upl.defs:79` stops at "type `upl_t` not defined", because `upl_t`
+  lives inside `#ifdef KERNEL_PRIVATE` in `mach_types.defs:85-90`. Checks:
+  `cargo test` 24 + 5 + 6 passed with `RV_MIG` set, including a run that reads
+  `upl_t` out of the generated `upl.h`. Still open in `Tools/xnuhook`:
+  `configure` (doconf's MASTER selection, `unifdef`), the syscall and
+  libsyscall generators, `version.c`, and the compile and link edges — each is a
+  stub module today, so `rv build xnu` still reports `273 step(s)` and
+  `links nothing` (GAP-15).
 - `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and
   writes the headers the kext build compiles (`5bbf42d56a`). It evaluates the files'
   `#if`/`#ifdef`/`#elif`/`#else` conditionals with `__IIG` on and `KERNEL` off, so only

@@ -2,16 +2,44 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 //! mig over the kernel's `osfmk/mach/*.defs` (WP1.5). mig writes
-//! `mach/*.h` and the `*_server.c` sources every osfmk source includes;
-//! without them the compile stops at `<mach/task.h>`.
+//! `mach/<stem>.h`, `<stem>User.c` and `<stem>Server.c`, the headers and
+//! servers every osfmk source includes and links; without them the compile
+//! stops at `<mach/task.h>`.
 //!
-//! Not planned yet: `plan` writes no edge, and it plans nothing when the
-//! request names no `mig` (rv leaves a tool out rather than give it a path
-//! that does not run).
+//! The list is the one `osfmk/mach/Makefile` builds the kernel from,
+//! `MIG_KUHDRS`/`MIG_KUSRC` and `MIG_KSHDRS`/`MIG_KSSRC`, read from the
+//! file rather than restated here. One mig run writes all three outputs: the
+//! kernel compiles the server side and the tree keeps the user side for the
+//! header. The invocation is the one rv's own `mig` rule uses
+//! (`Tools/rv/src/ninja.rs:79`) with the kernel's flags
+//! (`makedefs/MakeInc.def:1240`): `-I` must be attached to its directory,
+//! because the driver script's option loop treats a detached `-I` as a
+//! definition and then reads the directory as a `.defs` input.
+//!
+//! Nothing is planned when the request names no `mig`: rv leaves a tool out
+//! rather than hand the plan a path that does not run.
 
 use super::Generate;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+/// The kernel flags mig needs: the kernel's own definitions
+/// (`MakeInc.def:157`, without the machine-config values that need the
+/// configure step), the kernel side of the interface and the `mach_msg2`
+/// entry points (`MakeInc.def:1246-1259`). `KERNEL_PRIVATE` is what opens
+/// the interfaces inside a `#ifdef KERNEL_PRIVATE` — without it `upl.defs`
+/// stops at "type `upl_t` not defined".
+const MIG_FLAGS: &[&str] = &[
+    "-DAPPLE",
+    "-DKERNEL",
+    "-DKERNEL_PRIVATE",
+    "-DXNU_KERNEL_PRIVATE",
+    "-DPRIVATE",
+    "-DMACH_KERNEL_PRIVATE",
+    "-DKERNEL_SERVER=1",
+    "-mach_msg2",
+    "-novouchers",
+];
 
 pub fn plan(
     src: &Path,
@@ -20,6 +48,270 @@ pub fn plan(
     hook: &Path,
     tools: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<Generate>, String> {
-    let _ = (src, out, target, hook, tools);
-    Ok(Vec::new())
+    let _ = hook;
+    let Some(mig) = tools.get("mig") else {
+        return Ok(Vec::new());
+    };
+    let makefile = src.join("osfmk/mach/Makefile");
+    let text = std::fs::read_to_string(&makefile)
+        .map_err(|e| format!("E-HOOK-MIG: cannot read {}: {e}", makefile.display()))?;
+    let arch = target
+        .split('-')
+        .next()
+        .ok_or("E-HOOK-MIG: the target names no architecture")?;
+    let include = format!("-I{}", src.join("osfmk").display());
+    let mut edges = Vec::new();
+    for stem in stems(&text) {
+        let defs = src.join("osfmk/mach").join(format!("{stem}.defs"));
+        if !defs.is_file() {
+            continue;
+        }
+        let header = out.join("mach").join(format!("{stem}.h"));
+        let user = out.join("mach").join(format!("{stem}User.c"));
+        let server = out.join("mach").join(format!("{stem}Server.c"));
+        let server_header = out.join("mach").join(format!("{stem}_server.h"));
+        let mut base: Vec<String> = vec![mig.display().to_string(), "-arch".into(), arch.into()];
+        base.push(include.clone());
+        base.extend(MIG_FLAGS.iter().map(|flag| (*flag).to_string()));
+        let mut argv = base.clone();
+        argv.extend([
+            "-header".to_string(),
+            header.display().to_string(),
+            "-user".to_string(),
+            user.display().to_string(),
+            "-server".to_string(),
+            server.display().to_string(),
+            defs.display().to_string(),
+        ]);
+        edges.push(Generate {
+            argv,
+            inputs: vec![defs.clone()],
+            outputs: vec![header, user, server],
+        });
+        // `-server` names one file per run, so the server-side header, which
+        // the kernel includes as `<mach/<stem>_server.h>`, takes its own run.
+        let mut argv = base;
+        argv.extend([
+            "-server".to_string(),
+            server_header.display().to_string(),
+            defs.display().to_string(),
+        ]);
+        edges.push(Generate {
+            argv,
+            inputs: vec![defs],
+            outputs: vec![server_header],
+        });
+    }
+    Ok(edges)
+}
+
+/// The `.defs` stems `osfmk/mach/Makefile` builds kernel sources and headers
+/// from: `task_server.c`, `task_user.c`, `task_server.h` and `task.h` all
+/// name `task`.
+fn stems(text: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let mut list = String::new();
+    let joined = text.replace("\\\n", " ");
+    for line in joined.lines() {
+        let (name, value) = match line.split_once('=') {
+            Some((name, value)) => (name.trim(), value),
+            None => continue,
+        };
+        if !matches!(
+            name,
+            "MIG_KUHDRS" | "MIG_KUSRC" | "MIG_KSHDRS" | "MIG_KSSRC"
+        ) {
+            continue;
+        }
+        list.push_str(value);
+        list.push(' ');
+    }
+    for word in list.split_whitespace() {
+        let stem = word
+            .strip_suffix("_server.c")
+            .or_else(|| word.strip_suffix("_user.c"))
+            .or_else(|| word.strip_suffix("_server.h"))
+            .or_else(|| word.strip_suffix(".h"));
+        if let Some(stem) = stem {
+            names.insert(stem.to_string());
+        }
+    }
+    names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kernel() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .unwrap()
+            .join("Kernel/xnu")
+    }
+
+    fn mig() -> Option<PathBuf> {
+        if let Some(path) = std::env::var_os("RV_MIG") {
+            return Some(PathBuf::from(path));
+        }
+        let out = std::process::Command::new("sh")
+            .args(["-c", "command -v mig"])
+            .output()
+            .ok()?;
+        let path = String::from_utf8(out.stdout).ok()?;
+        let path = path.trim();
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+
+    /// The kernel's Makefile names the interface list; the plan covers each
+    /// `.defs` the tree holds, and nothing else.
+    #[test]
+    fn every_kernel_defs_the_makefile_lists_is_planned() {
+        let src = kernel();
+        let text = std::fs::read_to_string(src.join("osfmk/mach/Makefile")).unwrap();
+        let named: Vec<String> = stems(&text)
+            .into_iter()
+            .filter(|stem| {
+                src.join("osfmk/mach")
+                    .join(format!("{stem}.defs"))
+                    .is_file()
+            })
+            .collect();
+        assert!(named.len() >= 30, "{} interfaces", named.len());
+        let out = Path::new("/out");
+        let mut tools = BTreeMap::new();
+        tools.insert("mig".to_string(), PathBuf::from("/mig"));
+        let edges = plan(&src, out, "arm64-ravynos", Path::new("/h"), &tools).unwrap();
+        assert_eq!(edges.len(), 2 * named.len(), "two mig runs per interface");
+        assert_eq!(
+            edges[0].inputs[0],
+            src.join("osfmk/mach").join(format!("{}.defs", named[0]))
+        );
+        assert_eq!(
+            edges[0].outputs,
+            vec![
+                out.join(format!("mach/{}.h", named[0])),
+                out.join(format!("mach/{}User.c", named[0])),
+                out.join(format!("mach/{}Server.c", named[0])),
+            ]
+        );
+        assert_eq!(
+            edges[1].outputs,
+            vec![out.join(format!("mach/{}_server.h", named[0]))]
+        );
+        assert_eq!(edges[0].argv[1], "-arch");
+        assert_eq!(edges[0].argv[2], "arm64");
+        assert!(edges[0].argv.contains(&"-DKERNEL".to_string()));
+        assert!(edges[0].argv[3].starts_with("-I"));
+        for edge in &edges {
+            for path in &edge.outputs {
+                assert!(
+                    !path.starts_with(&src),
+                    "{} writes into the tree",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    /// No `mig` in the request, no edges: the plan never names a tool that
+    /// does not run.
+    #[test]
+    fn without_mig_nothing_is_planned() {
+        let out = plan(
+            &kernel(),
+            Path::new("/out"),
+            "arm64-ravynos",
+            Path::new("/h"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(out.is_empty());
+    }
+
+    /// mig really writes what the plan says: `task.defs` becomes `task.h`,
+    /// `taskUser.c` and `taskServer.c`. Skipped, with a note, when the host
+    /// has no mig.
+    #[test]
+    fn mig_writes_the_task_interface() {
+        let Some(mig) = mig() else {
+            eprintln!("skipping: no mig on this host");
+            return;
+        };
+        let src = kernel();
+        let out = crate::test_dir("mig-task");
+        let mut tools = BTreeMap::new();
+        tools.insert("mig".to_string(), mig);
+        let edges = plan(&src, &out, "arm64-ravynos", Path::new("/h"), &tools).unwrap();
+        let task: Vec<&Generate> = edges
+            .iter()
+            .filter(|edge| edge.inputs[0].ends_with("task.defs"))
+            .collect();
+        assert_eq!(task.len(), 2, "the header run and the server-header run");
+        for edge in &task {
+            // The hook's runner creates each output's directory (main.rs:195);
+            // mig itself does not.
+            for path in &edge.outputs {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            }
+            let run = std::process::Command::new(&edge.argv[0])
+                .args(&edge.argv[1..])
+                .output()
+                .unwrap();
+            assert!(
+                run.status.success(),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            for path in &edge.outputs {
+                assert!(path.is_file(), "{}", path.display());
+            }
+        }
+        let server_header = std::fs::read_to_string(out.join("mach/task_server.h")).unwrap();
+        assert!(
+            server_header.contains("task_server"),
+            "no server side in task_server.h"
+        );
+        let user_header = std::fs::read_to_string(out.join("mach/task.h")).unwrap();
+        assert!(
+            user_header.contains("_task_user_"),
+            "no user side in task.h"
+        );
+    }
+
+    /// The kernel's `KERNEL_PRIVATE` definition reaches mig: `upl_t` lives
+    /// inside `#ifdef KERNEL_PRIVATE` in `mach_types.defs`, so a run without
+    /// it stops at "type `upl_t` not defined" and `upl.h` never appears.
+    /// Skipped, with a note, when the host has no mig.
+    #[test]
+    fn mig_carries_the_kernels_kernel_private_definitions() {
+        let Some(mig) = mig() else {
+            eprintln!("skipping: no mig on this host");
+            return;
+        };
+        let src = kernel();
+        let out = crate::test_dir("mig-upl");
+        let mut tools = BTreeMap::new();
+        tools.insert("mig".to_string(), mig);
+        let edges = plan(&src, &out, "arm64-ravynos", Path::new("/h"), &tools).unwrap();
+        let header = edges
+            .iter()
+            .find(|edge| edge.inputs[0].ends_with("upl.defs"))
+            .expect("upl.defs is in the Makefile's list");
+        for path in &header.outputs {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        }
+        let run = std::process::Command::new(&header.argv[0])
+            .args(&header.argv[1..])
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let text = std::fs::read_to_string(out.join("mach/upl.h")).unwrap();
+        assert!(text.contains("upl_t"), "upl_t is not in upl.h");
+    }
 }
