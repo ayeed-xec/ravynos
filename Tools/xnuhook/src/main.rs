@@ -7,13 +7,23 @@
 //! edges, among them `xnuhook --post`, the grammars' text post-steps.
 //!
 //! The plan covers the steps written so far, which are the byacc parsers
-//! (ADR-17). Configure, the system-call generators, mig, compile, link and
-//! install are not planned yet (README.md); the manifest says
-//! `state = "incomplete"`.
+//! (ADR-17) and the exported-header layout. Each remaining step has its own
+//! module, and a module that writes no edge yet says so in its own docs;
+//! README.md lists them and the manifest says `state = "incomplete"` until
+//! the link is planned.
 
+mod boards;
+mod compile;
+mod configure;
 mod exporthdrs;
+mod features;
+mod libsyscall;
+mod link;
+mod migdefs;
 mod parsers;
+mod syscalls;
 mod vendors;
+mod version;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -44,13 +54,30 @@ pub struct Generate {
     pub argv: Vec<String>,
 }
 
+/// One `compile` edge (S01): `source` built by `lang`'s rule with `flags` to
+/// `<out>/obj/<source relative to out>.o`.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Compile {
+    pub source: PathBuf,
+    pub lang: String,
+    pub flags: Vec<String>,
+}
+
+/// One `link` edge (S01): `argv` reads `inputs` and writes `output`.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Link {
+    pub output: PathBuf,
+    pub inputs: Vec<PathBuf>,
+    pub argv: Vec<String>,
+}
+
 #[derive(Debug, Serialize)]
 struct Plan {
     version: u32,
     inputs: Vec<PathBuf>,
     generate: Vec<Generate>,
-    compile: Vec<serde_json::Value>,
-    link: Vec<serde_json::Value>,
+    compile: Vec<Compile>,
+    link: Vec<Link>,
     install: Vec<serde_json::Value>,
 }
 
@@ -82,9 +109,19 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     let hook = std::env::current_exe()
         .map_err(|e| format!("E-HOOK-PLAN: cannot find the xnuhook executable: {e}"))?;
     let generate = parsers::plan(&req.src, &req.out, byacc, &hook, &pruned)?;
-    let exports = exporthdrs::plan(&req.src, &req.out, &hook, &req.target)?;
     let mut generate = generate;
-    generate.extend(exports);
+    generate.extend(exporthdrs::plan(&req.src, &req.out, &hook, &req.target)?);
+    generate.extend(features::plan(&req.src, &req.out, &req.target)?);
+    generate.extend(boards::plan(&req.src, &req.out, &req.target)?);
+    generate.extend(migdefs::plan(
+        &req.src, &req.out, &req.target, &hook, &req.tools,
+    )?);
+    generate.extend(syscalls::plan(&req.src, &req.out, &req.target, &hook)?);
+    generate.extend(libsyscall::plan(&req.src, &req.out, &req.target)?);
+    generate.extend(configure::plan(&req.src, &req.out, &req.target, &req.tools)?);
+    generate.extend(version::plan(&req.src, &req.out, &req.target)?);
+    let compile = compile::plan(&req.src, &req.out, &req.target, &req.tools)?;
+    let link = link::plan(&req.out, &req.target, &req.config, &compile, &req.tools)?;
     // The grammars re-run the hook too; the parsers and the hook itself are
     // inputs of its edges only, which ninja rebuilds without a new plan.
     let mut inputs = vec![vendors, manifest];
@@ -97,8 +134,8 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
         version: CONTRACT,
         inputs,
         generate,
-        compile: Vec::new(),
-        link: Vec::new(),
+        compile,
+        link,
         install: Vec::new(),
     })
 }
