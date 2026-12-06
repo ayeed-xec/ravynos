@@ -1570,10 +1570,19 @@ each is W1 work and stays open in its own entry until then.
   lives inside `#ifdef KERNEL_PRIVATE` in `mach_types.defs:85-90`. Checks:
   `cargo test` 24 + 5 + 6 passed with `RV_MIG` set, including a run that reads
   `upl_t` out of the generated `upl.h`. Still open in `Tools/xnuhook`:
-  `configure` (doconf's MASTER selection, `unifdef`), the syscall and
+  `configure`'s `unifdef` copies and doconf's MASTER selection, the syscall and
   libsyscall generators, `version.c`, and the compile and link edges — each is a
-  stub module today, so `rv build xnu` still reports `273 step(s)` and
+  stub module today, so `rv build xnu` still reports `274 step(s)` and
   `links nothing` (GAP-15).
+- `Tools/xnuhook/src/configure.rs` (WP1.5, `do_build_setup`): plans
+  `bsd/sys/make_posix_availability.sh <out>/bsd/sys/_posix_availability.h`, the
+  one generator in `bsd/sys/Makefile:353` that hard-codes its POSIX values and
+  needs no SDK. Measured on `rv build xnu -t arm64-ravynos`: the step runs and
+  writes a 2905-byte `_posix_availability.h` carrying the 200809 entry that
+  `bsd/sys/cdefs.h:1017` includes. `_symbol_aliasing.h` stays unplanned on
+  purpose (its generator exits without the SDK's `availability.pl`). Checks:
+  `cargo test` 26 + 5 + 6 passed, including a run of the planned edge and one
+  that fails if an aliasing edge is planned.
 - `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and
   writes the headers the kext build compiles (`5bbf42d56a`). It evaluates the files'
   `#if`/`#ifdef`/`#elif`/`#else` conditionals with `__IIG` on and `KERNEL` off, so only
