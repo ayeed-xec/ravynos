@@ -865,7 +865,7 @@ test_expect_probe() {
 	local d="$WORK/probe" check="$ROOT/Boot/expect-probe.sh"
 	mkdir -p "$d"
 	probe_log_good() {
-		printf 'RVTEST boot\r\nRVTEST dt-ok nodes=0x00000004 props=0x00000009\r\n'
+		printf 'RVTEST boot\r\nRVTEST cmdline\r\nRVTEST dt-ok nodes=0x00000004 props=0x00000009\r\n'
 		printf 'RVTEST handoff-ok\r\nRVPANIC BEGIN magic=0x52564e50 rev=1\r\n'
 		printf 'RVPSTR probe-reached\r\nRVFRAME 0x200344\r\nRVPANIC END\r\n'
 	}
