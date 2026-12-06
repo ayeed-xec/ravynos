@@ -1702,11 +1702,24 @@ each is W1 work and stays open in its own entry until then.
   `libkern/os/log.c` wants `os/firehose_buffer_private.h`; four
   `libkern/kxld/tests/` programs are host tests that want `stdio.h` and
   `assert.h`; all five are in the tree's prune list, so they are a source
-  decision (S13). `osfmk` still stops before its first object on
-  `mach_assert.h`, which `kern/assert.h:75` includes under
-  `MACH_KERNEL_PRIVATE` and `SETUP/config/mkheaders.c` writes — the doconf step
-  — and on the `security/` exports. The compile and link steps stay empty until
-  those exist: the hook plans nothing rather than edges that would fail.
+  decision (S13). `osfmk` compiled nothing until its option headers existed:
+  `kern/assert.h:75` includes `<mach_assert.h>` under `MACH_KERNEL_PRIVATE` and
+  `bsd/conf/Makefile.template:41` force-includes `meta_features.h`, both written
+  by `SETUP/config/mkheaders.c`. That step is now the hook's
+  (`Tools/xnuhook/src/features.rs`, `xnuhook --doconf`): one edge per component
+  in `MakeInc.def:78`, each writing `<out>/config/<component>/config.<SYS>_<CPU>`,
+  that component's option headers and its `meta_features.h`. Measured on
+  `arm64` `RELEASE`: 17 headers for `osfmk` and `mach_assert.h` reads
+  `#define MACH_ASSERT 0`; the same run with `DEVELOPMENT` reads
+  `#define MACH_ASSERT 1`, so the attribute expansion really selects. With the
+  headers in place `osfmk/kern/ast.c` gets past `mach_assert.h` and stops later,
+  in the compile flags: `<string.h>` resolves only with
+  `-I<src>/osfmk/libsa`, and with both roots `-nostdinc` then points
+  `osfmk/mach/port.h:704` at clang's own `stdint.h` from the resource dir, where
+  `uint64_t` is `u_bit64_t`. That is the compile step's work
+  (`Tools/xnuhook/src/compile.rs`), still empty, as are the `security/` exports.
+  The compile and link steps stay empty until those exist: the hook plans
+  nothing rather than edges that would fail.
   Re-measured 2026-12-06; `mig` is resolved from `PATH` by rv, not from
   `RV_MIG`.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in

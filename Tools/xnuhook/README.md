@@ -10,7 +10,7 @@ it for `host`, runs it twice on `build/<target>/xnu/request.json`, builds the
 plan's edges with ninja and exits 3 with `E-NOT-BUILT S05`, because the plan
 links no kernel.
 
-State: incomplete. The plan holds two steps today:
+State: incomplete. The plan holds its generate steps today:
 
 - **Parsers (ADR-17).** `libkern/c++/OSUnserialize.y` and
   `libkern/c++/OSUnserializeXML.y` are regenerated as their header comments
@@ -61,6 +61,27 @@ State: incomplete. The plan holds two steps today:
   generator that writes them owns them. The rest of `EXPINC_SUBDIRS` joins
   `exporthdrs::DIRS` as the conditionals its Makefiles carry are modelled.
 
+- **Doconf and the option headers.** `SETUP/config/doconf` builds a component's
+  `config.<SYS>_<CPU>` from `config/MASTER` and `config/MASTER.<cpu>.<platform>`
+  (here `MASTER.arm64.MacOSX`), and `SETUP/config/mkheaders.c` then writes one
+  header per `OPTIONS/<name> optional <name>` entry in the component's
+  `conf/files` and `conf/files.<machine>`: `#define <NAME> <0|1>`, plus
+  `meta_features.h` naming every one of them. The plan has one edge per
+  component (`MakeInc.def:78`) running `xnuhook --doconf`, which writes them
+  itself: it feeds both masters, a `+<SYS>` marker and the masters again through
+  the vendored `unifdef`, then does doconf's `sed` and `awk` attribute expansion
+  in Rust, because csh, sed and awk are XNU host tools we do not ship. Outputs
+  land in `<out>/config/<component>/`, the root the compile's
+  `-include meta_features.h` (`osfmk/conf/Makefile.template:19`) resolves in.
+  Measured on arm64 `RELEASE`: 17 headers for `osfmk`, `mach_assert.h` reading
+  `#define MACH_ASSERT 0`; with `DEVELOPMENT` the same run reads
+  `#define MACH_ASSERT 1`, so the attribute expansion selects rather than
+  emitting a constant. With the headers in place `osfmk/kern/ast.c` passes
+  `mach_assert.h` and stops in the compile flags instead: `<string.h>` needs
+  `-I<src>/osfmk/libsa`, and `-nostdinc` then hands
+  `osfmk/mach/port.h:704` clang's own `stdint.h` from the resource directory,
+  where `uint64_t` is `u_bit64_t`.
+
 The third pruned copy, `iokit/System/OSUnserializeXMLSharedImplementation.h`,
 is not planned. Nothing in the kernel includes it: `iokit/System/Makefile`
 installs its headers as System.framework private headers
@@ -90,7 +111,7 @@ any of the parser's own code:
 
 - `meta_features.h`, which every libkern file gets through `-include`
   (`libkern/conf/Makefile.template:19`) and which `config` writes
-  (`SETUP/config/mkheaders.c:142`), so `xnu-config` must run first;
+  (`SETUP/config/mkheaders.c:142`): planned, see the doconf step below;
 - on arm64, the CPU and board defines configure derives: without them
   `osfmk/arm64/proc_reg.h:255` stops at `#error processor not supported`;
 - `DriverKit/OSObject.h`, which `iig` (S10) generates from
@@ -145,8 +166,7 @@ compile can check:
   `#define yyerror(s) OSUnserializeerror(STATE, (s))` generates and compiles
   under the vendored byacc with `clang++ -Werror`.
 
-Not planned yet, all W1 work: configure (doconf's MASTER selection, `unifdef`
-and attribute expansion); `xnu-config` per component; the `makesyscalls.sh`,
+Not planned yet, all W1 work: the `makesyscalls.sh`,
 `create-syscalls.pl` and `compile-syscalls.pl` generators, rewritten in Rust;
 mig over the kernel `.defs`; `version.c`, export lists and symbol sets; the
 exported headers; compile, link and install.
@@ -162,7 +182,7 @@ usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
   on x86_64, `RVVIRT` on arm64).
 - `E-HOOK-VERSION`: the request is not contract version 1.
 - `E-HOOK-COMPONENT`: the request is for a component other than `xnu`.
-- `E-HOOK-TOOL`: the request's `tools` has no `byacc`.
+- `E-HOOK-TOOL`: the request's `tools` has no `byacc` or no `unifdef`.
 - `E-HOOK-MANIFEST`: `Kernel/manifest.toml` cannot be read, is not xnu's,
   has no `source_root`, or its `source_root` is not the vendored path.
 - `E-HOOK-VENDORS`: `VENDORS` cannot be read, has no entry that pins
@@ -177,6 +197,10 @@ usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
 - `E-HOOK-EXPORT`: an export directory's Makefile uses a construct the
   evaluator does not model, exports headers mig generates, or lists a header
   the directory does not hold; or `xnuhook --export` cannot copy the header.
+- `E-HOOK-DOCONF`: a master or a component's `conf/files` cannot be read,
+  an `OPTIONS` entry is not `optional`, `unifdef` cannot run or fails, the
+  `SYS` selects no line of the master, or `xnuhook --doconf` cannot write its
+  outputs.
 
 Test: `cargo test --locked` with the stage-1 byacc on `PATH` (or `BYACC` set);
 it fails, rather than skipping, when no byacc is found. It runs every plan

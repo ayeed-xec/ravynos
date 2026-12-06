@@ -111,7 +111,14 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     let generate = parsers::plan(&req.src, &req.out, byacc, &hook, &pruned)?;
     let mut generate = generate;
     generate.extend(exporthdrs::plan(&req.src, &req.out, &hook, &req.target)?);
-    generate.extend(features::plan(&req.src, &req.out, &req.target)?);
+    generate.extend(features::plan(
+        &req.src,
+        &req.out,
+        &req.target,
+        &req.config,
+        &hook,
+        &req.tools,
+    )?);
     generate.extend(boards::plan(&req.src, &req.out, &req.target)?);
     generate.extend(migdefs::plan(
         &req.src,
@@ -220,10 +227,19 @@ fn main() -> ExitCode {
         [flag, from, to] if flag == "--export" => {
             exporthdrs::export(Path::new(from), Path::new(to))
         }
+        [flag, tree, out, component, sys, arch, unifdef] if flag == "--doconf" => features::doconf(
+            Path::new(tree),
+            &Path::new(out).join("config").join(component),
+            component,
+            sys,
+            arch,
+            Path::new(unifdef),
+        ),
         _ => {
             eprintln!("usage: xnuhook --request <request.json>");
             eprintln!("       xnuhook --post <grammar> <parser> <output> <from> <to>");
             eprintln!("       xnuhook --export <header> <EXPORT_HDRS path>");
+            eprintln!("       xnuhook --doconf <tree> <out> <component> <SYS> <cpu> <unifdef>");
             return ExitCode::from(2);
         }
     };
