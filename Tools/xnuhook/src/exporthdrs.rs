@@ -43,6 +43,18 @@ pub const DIRS: &[&str] = &[
     // — the `<san/kasan.h>` that `osfmk/kern/thread.h:139` includes.
     "san/memory",
     "san/coverage",
+    // `bsd/skywalk/Makefile:9` lists six subdirectories under
+    // `INSTINC_SUBDIRS`, and each subdirectory's `Makefile` exports its own
+    // headers at the same `EXPORT_MI_DIR = skywalk`, so they all land flat in
+    // `EXPORT_HDRS/bsd/skywalk/` — the layout `<skywalk/os_channel.h>`
+    // (`bsd/skywalk/os_skywalk.h:33`) and `<skywalk/os_nexus.h>` ask for.
+    "bsd/skywalk",
+    "bsd/skywalk/core",
+    "bsd/skywalk/channel",
+    "bsd/skywalk/mem",
+    "bsd/skywalk/nexus",
+    "bsd/skywalk/packet",
+    "bsd/skywalk/namespace",
 ];
 
 /// Headers the kernel build needs that no Makefile under `DIRS` exports.

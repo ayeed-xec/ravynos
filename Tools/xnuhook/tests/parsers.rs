@@ -271,6 +271,41 @@ fn plan_regenerates_both_parsers_with_byacc() {
     }
 }
 
+/// The skywalk headers land flat: `bsd/skywalk/os_skywalk.h:33` includes
+/// `<skywalk/os_channel.h>`, and `bsd/skywalk/Makefile:9` puts the sub-
+/// directories that hold the rest of the family under the same
+/// `EXPORT_MI_DIR = skywalk`, so every one of them is exported to a single
+/// `EXPORT_HDRS/bsd/skywalk/` directory.
+#[test]
+fn plan_exports_the_skywalk_headers_flat() {
+    let dir = scratch("skywalk-plan", &vendors());
+    let req = request(&dir, &root().join("Kernel/xnu"), FIELDS);
+    let out = hook(&req);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let plan: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out_dir(&dir).join("plan.json")).unwrap()).unwrap();
+    let outputs: Vec<String> = plan["generate"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|edge| edge["outputs"].as_array().unwrap())
+        .filter_map(|path| path.as_str().map(str::to_string))
+        .collect();
+    // `os_skywalk.h` is bsd/skywalk's own export; the other three come from
+    // channel/, nexus/ and packet/ respectively.
+    for name in ["os_skywalk.h", "os_channel.h", "os_nexus.h", "os_packet.h"] {
+        let wanted = format!("EXPORT_HDRS/bsd/skywalk/{name}");
+        assert!(
+            outputs.iter().any(|path| path.ends_with(&wanted)),
+            "{wanted} is not in the plan"
+        );
+    }
+}
+
 #[test]
 fn same_request_same_plan() {
     let dir = scratch("determinism", &vendors());
