@@ -7,86 +7,100 @@
 #include <stdint.h>
 #include <string.h>
 
-static uint32_t
-rol(uint32_t x, unsigned n)
+static uint32_t rol(uint32_t x, unsigned n)
 {
-	return (x << n) | (x >> (32 - n));
+    return (x << n) | (x >> (32 - n));
 }
 
-static void
-sha1_compress(void *state, size_t nblocks, const void *data)
+static void sha1_compress(void *state, size_t nblocks, const void *data)
 {
-	uint32_t h[5];
-	const unsigned char *p = (const unsigned char *)data;
+    uint32_t h[5];
+    const unsigned char *p = (const unsigned char *)data;
 
-	memcpy(h, state, sizeof(h));
-	for (size_t block = 0; block < nblocks; block++, p += 64) {
-		uint32_t w[80];
-		uint32_t a, b, c, d, e, t;
+    memcpy(h, state, sizeof(h));
+    for (size_t block = 0; block < nblocks; block++, p += 64) {
+        uint32_t w[80];
+        uint32_t a, b, c, d, e, t;
 
-		for (int i = 0; i < 16; i++) {
-			w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 |
-			    (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
-		}
-		for (int i = 16; i < 80; i++) {
-			w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
-		}
+        for (int i = 0; i < 16; i++) {
+            w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 |
+                   (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
+        }
+        for (int i = 16; i < 80; i++) {
+            w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        }
 
-		a = h[0]; b = h[1]; c = h[2]; d = h[3]; e = h[4];
-		for (int i = 0; i < 80; i++) {
-			uint32_t f, k;
+        a = h[0];
+        b = h[1];
+        c = h[2];
+        d = h[3];
+        e = h[4];
+        for (int i = 0; i < 80; i++) {
+            uint32_t f, k;
 
-			if (i < 20) {
-				f = (b & c) | (~b & d);
-				k = 0x5a827999u;
-			} else if (i < 40) {
-				f = b ^ c ^ d;
-				k = 0x6ed9eba1u;
-			} else if (i < 60) {
-				f = (b & c) | (b & d) | (c & d);
-				k = 0x8f1bbcdcu;
-			} else {
-				f = b ^ c ^ d;
-				k = 0xca62c1d6u;
-			}
-			t = rol(a, 5) + f + e + k + w[i];
-			e = d; d = c; c = rol(b, 30); b = a; a = t;
-		}
-		h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
-	}
-	memcpy(state, h, sizeof(h));
+            if (i < 20) {
+                f = (b & c) | (~b & d);
+                k = 0x5a827999u;
+            }
+            else if (i < 40) {
+                f = b ^ c ^ d;
+                k = 0x6ed9eba1u;
+            }
+            else if (i < 60) {
+                f = (b & c) | (b & d) | (c & d);
+                k = 0x8f1bbcdcu;
+            }
+            else {
+                f = b ^ c ^ d;
+                k = 0xca62c1d6u;
+            }
+            t = rol(a, 5) + f + e + k + w[i];
+            e = d;
+            d = c;
+            c = rol(b, 30);
+            b = a;
+            a = t;
+        }
+        h[0] += a;
+        h[1] += b;
+        h[2] += c;
+        h[3] += d;
+        h[4] += e;
+    }
+    memcpy(state, h, sizeof(h));
 }
 
-static void
-sha1_init(void *state)
+static void sha1_init(void *state)
 {
-	static const uint32_t iv[5] = {
-		0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u
-	};
+    static const uint32_t iv[5] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};
 
-	memcpy(state, iv, sizeof(iv));
+    memcpy(state, iv, sizeof(iv));
 }
 
-static void
-sha1_final(void *state, unsigned char *out)
+static void sha1_final(void *state, unsigned char *out)
 {
-	const uint32_t *h = (const uint32_t *)state;
+    const uint32_t *h = (const uint32_t *)state;
 
-	for (int i = 0; i < 5; i++) {
-		out[4 * i] = (unsigned char)(h[i] >> 24);
-		out[4 * i + 1] = (unsigned char)(h[i] >> 16);
-		out[4 * i + 2] = (unsigned char)(h[i] >> 8);
-		out[4 * i + 3] = (unsigned char)h[i];
-	}
+    for (int i = 0; i < 5; i++) {
+        out[4 * i] = (unsigned char)(h[i] >> 24);
+        out[4 * i + 1] = (unsigned char)(h[i] >> 16);
+        out[4 * i + 2] = (unsigned char)(h[i] >> 8);
+        out[4 * i + 3] = (unsigned char)h[i];
+    }
 }
 
-const struct ccdigest_info ccsha1_di = {
-	.output_size = 20,
-	.state_size = 20,
-	.block_size = 64,
-	.compress = sha1_compress,
-	.init = sha1_init,
-	.final = sha1_final,
-	.initial_state = NULL,
-	.name = "sha1",
-};
+const struct ccdigest_info *ccsha1_di(void)
+{
+    static const struct ccdigest_info di = {
+        .output_size = 20,
+        .state_size = 20,
+        .block_size = 64,
+        .compress = sha1_compress,
+        .init = sha1_init,
+        .final = sha1_final,
+        .initial_state = NULL,
+        .name = "sha1",
+    };
+
+    return &di;
+}

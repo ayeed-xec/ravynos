@@ -937,13 +937,14 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   symbols cover one object only.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
   (Apache-2.0), seeded in `old:Legacy/Libraries/libfirehose_kernel`. `libcc_kext` now
-  exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): the digest family is
-  written — SHA-1/256/384/512, the `ccdigest_*` engine and `cc_clear`/`cc_cmp_safe`,
-  pinned to FIPS 180-4's examples by `Tests/host/libcc_kext` — and the remaining
-  families (HMAC, AES modes, GCM, 3DES-CBC, ChaCha20-Poly1305, CTS, DRBG, the
-  `*_di`/`*_mode` objects) are still to write. Apple's corecrypto and the
-  MPL-2.0 NeoDarwinOS/corecrypto fork are reference only: no file from either is
-  copied, and the API is implemented from XNU's own call sites.
+  exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
+  written — SHA-1/256/384/512 as `ccsha*_di()`, the `ccdigest_*` engine, `cchmac_*` and
+  `cc_clear`/`cc_cmp_safe` — pinned to FIPS 180-4's and RFC 4231's examples by
+  `Tests/host/libcc_kext`; the remaining families (AES modes, GCM, 3DES-CBC,
+  ChaCha20-Poly1305, CTS, DRBG, RSA verify, `g_crypto_funcs`) are still to write.
+  Apple's corecrypto and the MPL-2.0 NeoDarwinOS/corecrypto fork are reference only:
+  no file from either is copied, and the API is implemented from XNU's own call sites
+  (`libkern/libkern/crypto/register_crypto.h:201` lists every entry point).
 - GAP-17 Closed. The GRUB-based rig in `Kernel/build/boot/` was removed with
   `Kernel/build/` in WP0.0.
 

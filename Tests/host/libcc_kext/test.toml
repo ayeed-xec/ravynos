@@ -7,4 +7,4 @@
 name = "libcc_kext"
 kind = "host"
 command = ["Tests/host/libcc_kext/run.sh"]
-expect = "libcc_kext: 25 passed, 0 failed"
+expect = "libcc_kext: 28 passed, 0 failed"

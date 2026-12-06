@@ -16,6 +16,7 @@
 # Licence texts: the file is the licence, and its first line names it.
 LICENSE
 Foundation/libhello/LICENSE
+Kernel/libcc_kext/LICENSE
 
 # The Contributor Covenant 2.1, CC-BY-4.0, which the licence policy does not
 # list; adopting it is the owner's decision (ADR-37).
