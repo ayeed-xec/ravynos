@@ -84,13 +84,14 @@ State: incomplete. The plan holds its generate steps today:
   `<string.h>` needs `-I<src>/osfmk/libsa`; `<machine/types.h>` exists only as
   `bsd/machine/types.h` and `osfmk/libsa/machine/types.h`, so `-I<src>/bsd` is
   what makes it resolve; `<mach/task.h>` is the mig output, so its parent
-  `<out>` has to be on the path. With those, the file reaches two names the tree
-  never defines: `thread_urgency_t` (`osfmk/kern/machine.h:130`) and
-  `CPMU_PMC_COUNT` (`osfmk/arm64/cpc_arm64.h:48`). `MakeInc.def:1231` gets both
-  from `-I$(SDKROOT)/usr/local/include/kernel` and `-I$(KDKROOT)/$(KPINCDIR)`,
-  and ravynOS has no copy of either. That SDK kernel include root is the compile
-  step's first blocker and a decision — vendor that header set, or generate the
-  machine glue from `bsd/machine` — not something `compile.rs` should invent.
+  `<out>` has to be on the path. Two names looked like SDK only: `thread_urgency_t`
+  (`osfmk/kern/machine.h:130`) is `osfmk/kern/sched_urgency.h:44` behind
+  `#if defined(MACH_KERNEL_PRIVATE)` (`:32`), which osfmk's own template sets
+  (`osfmk/conf/Makefile.template:19`), and `CPMU_PMC_COUNT`
+  (`osfmk/arm64/cpc_arm64.h:48`) lives in files listed `optional
+  config_cpu_counters` (`osfmk/conf/files.arm64:107`), which the source
+  selection skips. So the SDK kernel include root `MakeInc.def:1231` names is
+  not a blocker for the kernel plan, and nothing is vendored or invented for it.
 
 The third pruned copy, `iokit/System/OSUnserializeXMLSharedImplementation.h`,
 is not planned. Nothing in the kernel includes it: `iokit/System/Makefile`

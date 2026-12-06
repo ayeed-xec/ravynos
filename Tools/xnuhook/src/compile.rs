@@ -177,7 +177,13 @@ fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, S
 
 /// The flags every source of `component` compiles with, in `MakeInc.def`'s
 /// order, then the two measured roots, then the defines and the template line.
-fn flags(src: &Path, out: &Path, component: &str, target: &str) -> Result<Vec<String>, String> {
+fn flags(
+    src: &Path,
+    out: &Path,
+    component: &str,
+    target: &str,
+    board: &str,
+) -> Result<Vec<String>, String> {
     let mut flags: Vec<String> = Vec::new();
     let include = |path: PathBuf, flags: &mut Vec<String>| {
         flags.push(String::from("-I"));
@@ -227,6 +233,7 @@ fn flags(src: &Path, out: &Path, component: &str, target: &str) -> Result<Vec<St
             ))
         }
     }
+    flags.extend(crate::boards::defines(target, board)?);
     flags.extend(template_flags(&src.join(component).join("conf"))?);
     Ok(flags)
 }
@@ -237,6 +244,7 @@ pub fn plan(
     src: &Path,
     out: &Path,
     target: &str,
+    board: &str,
     tools: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<Compile>, String> {
     if !tools.contains_key("cc") {
@@ -250,7 +258,7 @@ pub fn plan(
                 "E-HOOK-COMPILE: {component} names no standard source"
             ));
         }
-        let flags = flags(src, out, component, target)?;
+        let flags = flags(src, out, component, target, board)?;
         for source in list {
             let lang = language(&source)
                 .ok_or_else(|| format!("E-HOOK-COMPILE: {} has no language", source.display()))?;
@@ -302,7 +310,7 @@ mod tests {
     fn the_flags_follow_makeincs_order_and_carry_the_template_line() {
         let src = tree();
         let out = PathBuf::from("/obj");
-        let flags = flags(&src, &out, "libkern", "arm64-ravynos").expect("flags");
+        let flags = flags(&src, &out, "libkern", "arm64-ravynos", "RVVIRT").expect("flags");
         let text = flags.join(" ");
         let config = flags
             .iter()
@@ -323,7 +331,7 @@ mod tests {
     fn no_cc_means_no_compile_edge() {
         let src = tree();
         let out = PathBuf::from("/obj");
-        let edges = plan(&src, &out, "arm64-ravynos", &BTreeMap::new()).expect("plan");
+        let edges = plan(&src, &out, "arm64-ravynos", "RVVIRT", &BTreeMap::new()).expect("plan");
         assert!(edges.is_empty());
     }
 }

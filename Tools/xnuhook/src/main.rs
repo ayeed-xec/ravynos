@@ -136,7 +136,7 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
         &req.tools,
     )?);
     generate.extend(version::plan(&req.src, &req.out, &req.target)?);
-    let compile = compile::plan(&req.src, &req.out, &req.target, &req.tools)?;
+    let compile = compile::plan(&req.src, &req.out, &req.target, &req.board, &req.tools)?;
     let link = link::plan(&req.out, &req.target, &req.config, &compile, &req.tools)?;
     // The grammars re-run the hook too; the parsers and the hook itself are
     // inputs of its edges only, which ninja rebuilds without a new plan.
@@ -158,8 +158,7 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
 
 /// XNU builds as RELEASE or DEVELOPMENT, and the board is the one rv sends
 /// for the target (S05): the arm64 virtual board of ADR-11, none for x86_64.
-/// No step reads them yet, but a request that names another must not get a
-/// plan that ignores it.
+/// `boards::defines` turns it into the `-D` flags the compile edges carry.
 fn check_build(req: &Request) -> Result<(), String> {
     if !matches!(req.config.as_str(), "RELEASE" | "DEVELOPMENT") {
         return Err(format!(
