@@ -27,6 +27,6 @@ rvpatch=$(command -v rvpatch) ||
 	{ echo "error: rvpatch is not on PATH (stage-1 build tools: rv bootstrap buildtools)" >&2; exit 1; }
 (cd "$dir" && "$rvpatch" -p1 "$patch_file")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
-	-I"$dir" \
+	-I"$dir/EXTERNAL_HEADERS" \
 	-o "$dir/check" "$root/Tests/host/trustcache-api/check.c"
 "$dir/check"

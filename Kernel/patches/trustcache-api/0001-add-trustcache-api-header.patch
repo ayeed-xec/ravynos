@@ -7,7 +7,7 @@
 # fate: delete when the xnu pin moves to a tree that carries the header, or when
 #       a vendored TrustCache provides it.
 --- /dev/null
-+++ b/TrustCache/API.h
++++ b/EXTERNAL_HEADERS/TrustCache/API.h
 @@ -0,0 +1,118 @@
 +/* SPDX-License-Identifier: BSD-2-Clause */
 +/* Copyright (c) 2026 The ravynOS Authors */
