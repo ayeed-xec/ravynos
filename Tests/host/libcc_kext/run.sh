@@ -13,8 +13,10 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
+# One translation unit per file, wherever the family directories put it.
+mapfile -t units < <(find "$library/src" -name '*.c' | sort)
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \
-	"$library"/src/*.c "$root/Tests/host/libcc_kext/check.c"
+	"${units[@]}" "$root/Tests/host/libcc_kext/check.c"
 "$dir/check"

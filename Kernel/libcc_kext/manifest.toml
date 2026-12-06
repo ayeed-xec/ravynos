@@ -8,7 +8,7 @@ state   = "working"
 kind    = "static-lib"
 
 sources = [
-    "src/**.c",
+    "src/**/*.c",
     "include/**.h",
 ]
 

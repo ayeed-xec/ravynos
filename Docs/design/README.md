@@ -15,6 +15,7 @@ implementations of everything Apple keeps closed and an SDK shaped like Apple's.
 | [STATUS.md](STATUS.md) | Where the code stands: bugs and gaps, numbered |
 | [DECISIONS.md](DECISIONS.md) | Why each major choice was made |
 | [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md) | What may be taken from PureDarwin, studied, or avoided |
+| [LIBCC_KEXT.md](LIBCC_KEXT.md) | The kernel's corecrypto replacement: contract, file structure, per-module spec, the 9.5/10 bar and milestones |
 | [../spec/TEMPLATE.md](../spec/TEMPLATE.md) | The template for specifying closed behavior |
 
 Implementing agents: read SYSTEM-DESIGN.md sections 0–2, then your subsystem, then its
