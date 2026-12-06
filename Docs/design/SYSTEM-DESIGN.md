@@ -1389,10 +1389,13 @@ Closed link libraries replaced:
   carried.
 - `cc_kext` (`Kernel/libcc_kext/`, layer `kernel`, kind `static-lib`): implements
   the corecrypto functions the kernel references, declared in
-  `Kernel/xnu/EXTERNAL_HEADERS/corecrypto/*.h`, over BoringSSL (ADR-12). BoringSSL is
-  vendored once at `Foundation/boringssl/` (S05 vendors it in W1; S29 owns its
-  user-space use); `cc_kext` compiles the kernel subset from that tree through
-  `source_root`. The exact list is the kernel's undefined `_cc*` symbols.
+  `Kernel/xnu/EXTERNAL_HEADERS/corecrypto/*.h`. It is written from scratch in
+  BSD-2-Clause (ADR-12 as amended; `Docs/design/LIBCC_KEXT.md` holds the plan): neither
+  Apple's corecrypto nor the MPL-2.0 NeoDarwinOS fork is a source of code. The exact
+  list is `crypto_functions_t` (`libkern/libkern/crypto/register_crypto.h:201`) plus the
+  kernel's undefined `_cc*` symbols. BoringSSL keeps its own place for user space at
+  `Foundation/boringssl/` (S05 vendors it in W1; S29 owns its user-space use) and is not
+  compiled into the kernel.
 - Board library (arm64): S07 owns `Kernel/port/arm64-virt/` (`librvvirt.a`).
 
 Early boot security (S12 supplies, W1): `bsd/kern/kern_trustcache.c` is standard
@@ -5336,8 +5339,8 @@ privacy database that gates protected resources.
 
 - **BoringSSL** (ADR-12). Vendored once at `Foundation/boringssl/` (S05 vendors it in
   W1); this subsystem owns its user-space build. CommonCrypto (S13), Security and TLS
-  (S20) use it behind a corecrypto-shaped interface. `Kernel/libcc_kext` (S05) compiles
-  the kernel subset from the same tree.
+  (S20) use it behind a corecrypto-shaped interface. `Kernel/libcc_kext` (S05) does not
+  build from that tree: it is our own implementation (ADR-12 as amended).
 - **Security framework** (`Frameworks/Security`). Apple's open-source Security project
   (APSL-2.0) where it builds without corecrypto; crypto through BoringSSL.
   Excluded: every file under the MPL/GPL/LGPL tri-license (NSS-derived ASN.1 and S/MIME
