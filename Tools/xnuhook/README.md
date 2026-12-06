@@ -145,16 +145,21 @@ any of the parser's own code:
   passes `-nostdlibinc` for Mach-O targets too (`Tools/rv/src/flags.rs`), so this
   one is closed — what is still missing is the stage-1 SDK's own headers.
 
-Measured on arm64 `RELEASE` with the export layout, `config/libkern`, the
-patch series' three headers and the Mach-O flags rv emits: 27 of libkern's 31
-sources compile, up from 12 before `-fblocks` was added and from 0 before
-`osfmk/kern` was laid out. Apple's clang enables blocks by default, which is
-why XNU's Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and
-`lock_group.h` use block types unconditionally; the flag goes in
-`Tools/rv/src/flags.rs` beside `-nostdlibinc`, for Mach-O targets only. The
-four that still stop are the holes below: two on mig headers
-(`mach/clock.h`), one on `DriverKit/OSObject.h`, the header `iig` (S10)
-generates, and one on the pruned `os/firehose_buffer_private.h`.
+Measured on arm64 `RELEASE` with the export layout, the mig headers, the
+patch series' three headers and the Mach-O flags rv emits: libkern compiles 27
+of 31 sources, bsd 56 of 148, osfmk 58 of 243, security 0 of 1 — up from 0
+everywhere before `osfmk/kern` was laid out and `-fblocks` added. The prompt
+is no longer a missing header but the scheduler configuration: 83 osfmk sources
+stop at `osfmk/kern/sched_prim.h:869` ("Enable at least one scheduler
+algorithm"), which is the `config/<component>` option headers, and 12 more at
+`EXTERNAL_HEADERS/stdint.h:38`.
+sources compile. Apple's clang enables blocks by default, which is why XNU's
+Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and `lock_group.h`
+use block types unconditionally; the flag goes in `Tools/rv/src/flags.rs`
+beside `-nostdlibinc`, for Mach-O targets only. The four libkern sources that
+still stop are two on `ipc_entry_bits_t` (`osfmk/ipc/ipc_entry.h:119`), one on
+`DriverKit/OSObject.h` (the header `iig`, S10, generates) and one on the pruned
+`os/firehose_buffer_private.h`.
 
 The parsers also need edits beyond their header comments, which only the
 compile can check:

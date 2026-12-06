@@ -2,9 +2,10 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 //! mig over the kernel's `osfmk/mach/*.defs` (WP1.5). mig writes
-//! `mach/<stem>.h`, `<stem>User.c` and `<stem>Server.c`, the headers and
-//! servers every osfmk source includes and links; without them the compile
-//! stops at `<mach/task.h>`.
+//! `mach/<stem>.h`, `<stem>_user.c` and `<stem>_server.c` — the names
+//! `osfmk/mach/Makefile:350` builds — the headers and servers every osfmk
+//! source includes and links; without them the compile stops at
+//! `<mach/task.h>`.
 //!
 //! The list is the one `osfmk/mach/Makefile` builds the kernel from,
 //! `MIG_KUHDRS`/`MIG_KUSRC` and `MIG_KSHDRS`/`MIG_KSSRC`, read from the
@@ -67,8 +68,8 @@ pub fn plan(
             continue;
         }
         let header = out.join("mach").join(format!("{stem}.h"));
-        let user = out.join("mach").join(format!("{stem}User.c"));
-        let server = out.join("mach").join(format!("{stem}Server.c"));
+        let user = out.join("mach").join(format!("{stem}_user.c"));
+        let server = out.join("mach").join(format!("{stem}_server.c"));
         let server_header = out.join("mach").join(format!("{stem}_server.h"));
         let mut base: Vec<String> = vec![mig.display().to_string(), "-arch".into(), arch.into()];
         base.push(include.clone());
@@ -88,11 +89,12 @@ pub fn plan(
             inputs: vec![defs.clone()],
             outputs: vec![header, user, server],
         });
-        // `-server` names one file per run, so the server-side header, which
-        // the kernel includes as `<mach/<stem>_server.h>`, takes its own run.
+        // `-server` names a source file; the server-side *header*, which the
+        // kernel includes as `<mach/<stem>_server.h>`, takes `-sheader` and
+        // its own run.
         let mut argv = base;
         argv.extend([
-            "-server".to_string(),
+            "-sheader".to_string(),
             server_header.display().to_string(),
             defs.display().to_string(),
         ]);
@@ -214,8 +216,8 @@ mod tests {
             edges[0].outputs,
             vec![
                 out.join(format!("mach/{}.h", named[0])),
-                out.join(format!("mach/{}User.c", named[0])),
-                out.join(format!("mach/{}Server.c", named[0])),
+                out.join(format!("mach/{}_user.c", named[0])),
+                out.join(format!("mach/{}_server.c", named[0])),
             ]
         );
         assert_eq!(
@@ -253,7 +255,7 @@ mod tests {
     }
 
     /// mig really writes what the plan says: `task.defs` becomes `task.h`,
-    /// `taskUser.c` and `taskServer.c`. Skipped, with a note, when the host
+    /// `task_user.c` and `task_server.c`. Skipped, with a note, when the host
     /// has no mig.
     #[test]
     fn mig_writes_the_task_interface() {

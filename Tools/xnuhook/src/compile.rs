@@ -96,25 +96,78 @@ fn language(source: &Path) -> Option<&'static str> {
 
 /// The `CFLAGS+=` line of a component's `conf/Makefile.template`, split into
 /// words: the force-include and the per-component private define live there
-/// (`libkern/conf/Makefile.template:19`).
+/// (`libkern/conf/Makefile.template:19`). `bsd` and `iokit` write the same
+/// line across backslash continuations, so a logical line is gathered before
+/// it is split.
 fn template_flags(conf: &Path) -> Result<Vec<String>, String> {
     let path = conf.join("Makefile.template");
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("E-HOOK-COMPILE: cannot read {}: {e}", path.display()))?;
-    for line in text.lines() {
-        let line = line.trim_end();
-        let Some(rest) = line.strip_prefix("CFLAGS+=") else {
+    for joined in logical_lines(&text) {
+        let Some(rest) = joined.trim_end().strip_prefix("CFLAGS+=") else {
             continue;
         };
-        if !rest.contains("meta_features.h") || line.ends_with('\\') {
+        if !rest.contains("meta_features.h") {
             continue;
         }
         return Ok(rest.split_whitespace().map(String::from).collect());
     }
     Err(format!(
-        "E-HOOK-COMPILE: {} has no one-line CFLAGS+= with meta_features.h",
+        "E-HOOK-COMPILE: {} has no CFLAGS+= with meta_features.h",
         path.display()
     ))
+}
+
+/// `INCFLAGS_MAKEFILE` (`security/conf/Makefile.template:25`), with
+/// `$(SOURCE)` expanded to the component's own directory. `security` reaches
+/// `<bsd/bsm/audit.h>` through this line, from the source root rather than an
+/// export directory, which is why `IMPORTED` alone does not answer it.
+fn template_includes(src: &Path, component: &str) -> Vec<String> {
+    let conf = src.join(component).join("conf").join("Makefile.template");
+    let Ok(text) = std::fs::read_to_string(&conf) else {
+        return Vec::new();
+    };
+    for joined in logical_lines(&text) {
+        let Some(rest) = joined.trim_end().strip_prefix("INCFLAGS_MAKEFILE") else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let source = src.join(component).display().to_string();
+        return rest
+            .split_whitespace()
+            .map(|word| word.replace("$(SOURCE)", &source))
+            .collect();
+    }
+    Vec::new()
+}
+
+/// The text's lines with backslash continuations joined, the way make reads
+/// them.
+fn logical_lines(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        match line.strip_suffix('\\') {
+            Some(head) => {
+                current.push_str(head);
+                current.push(' ');
+            }
+            None => {
+                if current.is_empty() {
+                    out.push(String::from(line));
+                } else {
+                    current.push_str(line);
+                    out.push(std::mem::take(&mut current));
+                }
+            }
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
 }
 
 /// The sources a component's file lists name as `standard`.
@@ -190,6 +243,9 @@ fn flags(
         flags.push(path.display().to_string());
     };
     include(out.join("config").join(component), &mut flags);
+    // `INCFLAGS_MAKEFILE` follows the component's own config root
+    // (`MakeInc.def:1224-1240`); its words already carry their `-I`.
+    flags.extend(template_includes(src, component));
     let glue = out.join("config").join("machine");
     if glue.is_dir() {
         include(glue, &mut flags);
@@ -253,10 +309,11 @@ pub fn plan(
     let mut edges = Vec::new();
     for component in COMPONENTS {
         let list = sources(src, component, target)?;
+        // `san/conf/files` names only `optional` entries, so a component with
+        // no `standard` source plans no edge rather than failing: the build is
+        // not asked for something the file lists do not ask to compile.
         if list.is_empty() {
-            return Err(format!(
-                "E-HOOK-COMPILE: {component} names no standard source"
-            ));
+            continue;
         }
         let flags = flags(src, out, component, target, board)?;
         for source in list {
@@ -333,5 +390,78 @@ mod tests {
         let out = PathBuf::from("/obj");
         let edges = plan(&src, &out, "arm64-ravynos", "RVVIRT", &BTreeMap::new()).expect("plan");
         assert!(edges.is_empty());
+    }
+
+    /// `bsd` and `iokit` write `CFLAGS+=` across backslash continuations
+    /// (`bsd/conf/Makefile.template`), and the force-include sits on the
+    /// second physical line: the reader joins them before splitting.
+    #[test]
+    fn a_continued_cflags_line_is_read_as_one() {
+        let conf = crate::test_dir("compile-continued-cflags");
+        std::fs::create_dir_all(&conf).unwrap();
+        std::fs::write(
+            conf.join("Makefile.template"),
+            "CFLAGS+= -DBSD_BUILD -DKERNEL_PRIVATE \\\n\t-include meta_features.h \\\n\t-DMACH_KERNEL_PRIVATE\n",
+        )
+        .unwrap();
+        let flags = template_flags(&conf).expect("flags");
+        assert!(flags.contains(&String::from("-include")), "{flags:?}");
+        assert!(
+            flags.contains(&String::from("meta_features.h")),
+            "{flags:?}"
+        );
+        assert!(flags.contains(&String::from("-DBSD_BUILD")), "{flags:?}");
+        assert!(
+            flags.contains(&String::from("-DMACH_KERNEL_PRIVATE")),
+            "{flags:?}"
+        );
+    }
+
+    /// `bsd`'s and `iokit`'s templates wrote the force-include in a form the
+    /// reader did not accept, and the plan refused them outright; both now
+    /// plan their `standard` sources.
+    #[test]
+    fn every_component_that_names_a_standard_source_plans_one() {
+        let src = tree();
+        for component in IMPORTED {
+            let listed = sources(&src, component, "arm64-ravynos").expect(component);
+            if component == &"san" {
+                assert!(listed.is_empty(), "san names only optional entries");
+                continue;
+            }
+            assert!(!listed.is_empty(), "{component} names no source");
+            let flags = flags(
+                &src,
+                Path::new("/obj"),
+                component,
+                "arm64-ravynos",
+                "RVVIRT",
+            )
+            .unwrap_or_else(|e| panic!("{component}: {e}"));
+            assert!(
+                flags.iter().any(|f| f == "meta_features.h"),
+                "{component}: {:?}",
+                flags
+            );
+        }
+    }
+
+    /// `security` reaches `<bsd/bsm/audit.h>` through its own
+    /// `INCFLAGS_MAKEFILE` line, expanded from `$(SOURCE)`.
+    #[test]
+    fn the_security_template_include_is_expanded() {
+        let src = tree();
+        let flags = flags(
+            &src,
+            Path::new("/obj"),
+            "security",
+            "arm64-ravynos",
+            "RVVIRT",
+        )
+        .expect("security flags");
+        let root = src.join("security").join("..");
+        let expected = format!("-I{}", root.display());
+        assert!(flags.iter().any(|f| f == &expected), "{flags:?}");
+        assert!(!flags.iter().any(|f| f.contains("$(SOURCE)")), "{flags:?}");
     }
 }
