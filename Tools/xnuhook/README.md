@@ -118,8 +118,14 @@ compile can check:
   vendored tree stays pristine. `clang_resolves_stdlib_h_under_nostdlibinc`
   proves `<stdlib.h>` resolves under `-nostdlibinc` with the layout and is
   `file not found` without it;
-- the XML grammar redefines `yyerror` as a macro, which byacc's
-  `YYERROR_DECL` then expands.
+- the rest of the exported header layout. Measured: the generated XML parser
+  compiled against the layout stops in `osfmk/libsa/string.h:52` at
+  `'sys/cdefs.h' file not found`, so `bsd/sys` has to be laid out next; its
+  Makefile is refused today (`E-HOOK-EXPORT`, `$(OBJROOT)/cscope.genhdrs:` is
+  not modelled). The XML grammar's `yyerror` macro is not a blocker: a grammar
+  with the same `%pure_parser`, `YYPARSE_PARAM`/`YYLEX_PARAM` and
+  `#define yyerror(s) OSUnserializeerror(STATE, (s))` generates and compiles
+  under the vendored byacc with `clang++ -Werror`.
 
 Not planned yet, all W1 work: configure (doconf's MASTER selection, `unifdef`
 and attribute expansion); `xnu-config` per component; the `makesyscalls.sh`,

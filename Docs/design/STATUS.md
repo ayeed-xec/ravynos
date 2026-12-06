@@ -1532,10 +1532,14 @@ each is W1 work and stays open in its own entry until then.
   Makefiles' conditionals are not modelled yet.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
-  `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the rest of the
-  exported header layout (the skeleton's `<stdlib.h>` is laid out now) and the
-  XML grammar's `yyerror` macro; the `realloc` macro
-  clash is closed in byacc's patch series (S02). The
+  `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs` and the rest of
+  the exported header layout. The generated XML parser compiled against the
+  layout stops at `osfmk/libsa/string.h:52`, `'sys/cdefs.h' file not found`, so
+  `bsd/sys` is the next directory to lay out; its Makefile is refused today
+  (`$(OBJROOT)/cscope.genhdrs:` is not modelled). The skeleton's `<stdlib.h>` is
+  laid out, the `realloc` macro clash is closed in byacc's patch series (S02),
+  and the XML grammar's `yyerror` macro is not a blocker: the same pattern
+  generates and compiles under the vendored byacc. The
   `iokit/System` copy of the XML parser is a System.framework private header that
   the installhdrs plan stages through `unifdef` with configure's flags (W1).
 - `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and
