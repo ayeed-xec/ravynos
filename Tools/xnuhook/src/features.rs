@@ -297,6 +297,59 @@ pub fn options(config: &str) -> BTreeSet<String> {
     names
 }
 
+/// `mkmakefile.c:196-206`: the `options` lines become `CONFIG_DEFINES`, one
+/// `-D<NAME>` per option and `-D<NAME>="<value>"` when the line gives one. The
+/// kernel reads them before any source does, which is why `sched_prim.h:869`
+/// sees `CONFIG_SCHED_TIMESHARE_CORE` instead of nothing.
+pub fn config_defines(config: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in config.lines() {
+        let mut rest = line.trim_start();
+        let keyword = rest.split_whitespace().next().unwrap_or_default();
+        if keyword != "options" && keyword != "option" {
+            continue;
+        }
+        rest = &rest[keyword.len()..];
+        for word in option_words(rest) {
+            match word.split_once('=') {
+                // `config/MASTER` quotes a value that holds spaces
+                // (`CONFIG_NMBCLUSTERS="((1024 * 512) / MCLBYTES)"`); the
+                // quotes are the lexer's, not the compiler's.
+                Some((name, value)) => out.push(format!("-D{name}={}", value.trim_matches('"'))),
+                None => out.push(format!("-D{word}")),
+            }
+        }
+    }
+    out
+}
+
+/// The words of an option line: a quoted value stays one word and a `#` that
+/// is not inside quotes starts the comment.
+fn option_words(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    for c in text.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                current.push(c);
+            }
+            '#' if !quoted => break,
+            c if c.is_whitespace() && !quoted => {
+                if !current.is_empty() {
+                    out.push(std::mem::take(&mut current));
+                }
+            }
+            c => current.push(c),
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
 /// `do_header`'s body (`mkheaders.c:199`): `#define <NAME> <count>`, and the
 /// `meta_features.h` line that names the header. The macro skips the `N` that
 /// `tomacro` prints for a device entry because an `OPTIONS` header has no
@@ -382,6 +435,10 @@ pub fn doconf(
         meta.push_str(&format!("#include <{name}.h>\n"));
     }
     write("meta_features.h", meta)?;
+    write(
+        "config.defines",
+        format!("{}\n", config_defines(&config).join("\n")),
+    )?;
     write(&format!("config.{}", sysid(&target, sys)), config)?;
     Ok(())
 }
@@ -458,6 +515,26 @@ options		ALWAYS	this one has no attribute
 # a comment line is dropped
 options		NOTSELECTED	#		# <development_only_release>
 ";
+
+    /// `options` lines become the kernel's `CONFIG_DEFINES`, and a line's
+    /// trailing comment is not an option (`config/MASTER:677`).
+    #[test]
+    fn options_become_config_defines() {
+        let config = "\
+options\t\tCONFIG_SCHED_TIMESHARE_CORE\t# <config_sched_timeshare_core>
+options\t\tCONFIG_MAX_CLUSTERS=2
+options\t\tCONFIG_NMBCLUSTERS=\"((1024 * 512) / MCLBYTES)\"
+makeoptions\tCONF_MYFLAG
+";
+        assert_eq!(
+            config_defines(config),
+            vec![
+                "-DCONFIG_SCHED_TIMESHARE_CORE",
+                "-DCONFIG_MAX_CLUSTERS=2",
+                "-DCONFIG_NMBCLUSTERS=((1024 * 512) / MCLBYTES)",
+            ]
+        );
+    }
 
     #[test]
     fn definitions_come_from_the_comment_lines() {

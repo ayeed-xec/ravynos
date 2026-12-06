@@ -291,6 +291,20 @@ fn flags(
     }
     flags.extend(crate::boards::defines(target, board)?);
     flags.extend(template_flags(&src.join(component).join("conf"))?);
+    // `CONFIG_DEFINES` (`mkmakefile.c:196-206`), which doconf writes beside the
+    // option headers: without it no `CONFIG_SCHED_*` reaches a source and
+    // `osfmk/kern/sched_prim.h:869` refuses every osfmk compile.
+    let config_defines = out.join("config").join(component).join("config.defines");
+    if let Ok(text) = std::fs::read_to_string(&config_defines) {
+        // One definition per line: a value may hold spaces
+        // (`CONFIG_NMBCLUSTERS`), so the file cannot be split on whitespace.
+        flags.extend(
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(String::from),
+        );
+    }
     Ok(flags)
 }
 

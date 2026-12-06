@@ -146,13 +146,13 @@ any of the parser's own code:
   one is closed — what is still missing is the stage-1 SDK's own headers.
 
 Measured on arm64 `RELEASE` with the export layout, the mig headers, the
-patch series' three headers and the Mach-O flags rv emits: libkern compiles 27
-of 31 sources, bsd 56 of 148, osfmk 58 of 243, security 0 of 1 — up from 0
-everywhere before `osfmk/kern` was laid out and `-fblocks` added. The prompt
-is no longer a missing header but the scheduler configuration: 83 osfmk sources
-stop at `osfmk/kern/sched_prim.h:869` ("Enable at least one scheduler
-algorithm"), which is the `config/<component>` option headers, and 12 more at
-`EXTERNAL_HEADERS/stdint.h:38`.
+patch series' three headers, the `CONFIG_DEFINES` doconf now writes and the
+Mach-O flags rv emits: libkern compiles 27 of 31 sources, bsd 61 of 148, osfmk
+62 of 243, security 0 of 1. The prompt is no longer configuration: 157 osfmk
+sources stop at `osfmk/kern/thread.h:137` (`san/kasan.h`, a header the `san`
+component generates and the tree holds no source for), 12 at
+`EXTERNAL_HEADERS/stdint.h:38` (none of them a C source: the `.s` files reach
+it through `#include`) and 11 at `bsd/skywalk/os_skywalk.h:33`.
 sources compile. Apple's clang enables blocks by default, which is why XNU's
 Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and `lock_group.h`
 use block types unconditionally; the flag goes in `Tools/rv/src/flags.rs`
