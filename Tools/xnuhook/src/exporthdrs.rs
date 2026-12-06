@@ -23,8 +23,19 @@ use std::path::Path;
 /// until that directory is laid out. `security` is the third: the component's
 /// own `Makefile` exports `PRIVATE_KERNELFILES` (`_label.h`, `mac.h` and five
 /// more) with `EXPORT_MI_DIR = security`, and osfmk's `kern/` sources include
-/// `<security/mac.h>`. The rest of `EXPINC_SUBDIRS` follows.
-pub const DIRS: &[&str] = &["osfmk/libsa", "bsd/sys", "security"];
+/// `<security/mac.h>`. Two more the compile step asked for next are
+/// `osfmk/mach` and `osfmk/machine`: `<mach/mach_types.h>` and
+/// `<machine/trap.h>` are holes otherwise, and each lands at its own include
+/// name through `EXPORT_MI_DIR`. `osfmk/kern` waits: its `EXPORT_MI_LIST` runs
+/// `patsubst` over `$(TIGHTBEAM_MODULES)`, which the evaluator does not model
+/// yet, and it refuses rather than guessing.
+pub const DIRS: &[&str] = &[
+    "osfmk/libsa",
+    "bsd/sys",
+    "security",
+    "osfmk/mach",
+    "osfmk/machine",
+];
 
 /// Headers the kernel build needs that no Makefile under `DIRS` exports.
 /// `osfmk/libsa/Makefile` lists `string.h` alone, but byacc's skeleton
@@ -622,7 +633,7 @@ mod tests {
             fs::write(dir.join(file), "/* exported */\n").unwrap();
         }
         fs::write(dir.join("stdlib.h"), "/* exported */\n").unwrap();
-        for exported in ["bsd/sys", "security"] {
+        for exported in DIRS.iter().filter(|dir| **dir != "osfmk/libsa") {
             let at = root.join(exported);
             fs::create_dir_all(&at).unwrap();
             fs::write(at.join("Makefile"), "# no exports\n").unwrap();
@@ -646,7 +657,7 @@ mod tests {
         let edges = plan(&src, &out, Path::new("/h"), "arm64-ravynos").unwrap();
         let libsa: Vec<&Generate> = edges
             .iter()
-            .filter(|e| e.outputs[0].starts_with(out.join("EXPORT_HDRS/osfmk")))
+            .filter(|e| e.outputs[0].parent() == Some(&*out.join("EXPORT_HDRS/osfmk")))
             .collect();
         assert_eq!(libsa.len(), 2, "{libsa:?}");
         let edge = libsa[1];

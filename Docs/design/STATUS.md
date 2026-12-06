@@ -1740,11 +1740,25 @@ each is W1 work and stays open in its own entry until then.
   recorded rather than guessed at in `Tools/xnuhook/src/compile.rs`, which stays
   empty. The `security/` exports are planned now: `security` joins
   `exporthdrs::DIRS`, and the step copies its seven `PRIVATE_KERNELFILES` under
-  `EXPORT_HDRS/security/security/`, so `<security/mac.h>` resolves (202 export
-  edges in the plan today, 295 generate edges in all). The compile and link
-  steps stay empty
-  until that root exists: the hook plans nothing rather than edges that would
-  fail.
+  `EXPORT_HDRS/security/security/`, so `<security/mac.h>` resolves. `osfmk/mach`
+  and `osfmk/machine` joined too: `<mach/mach_types.h>` and `<machine/trap.h>`
+  were the compile step's next two holes, and `EXPORT_MI_DIR` lands each at its
+  own include name (321 export edges, 414 generate edges in all).
+  `osfmk/kern` cannot join yet: its `EXPORT_MI_LIST` runs `patsubst` over
+  `$(TIGHTBEAM_MODULES)`, and `exporthdrs`' evaluator refuses what it does not
+  model rather than guessing.
+  The compile step is written and off: `Tools/xnuhook/src/compile.rs` selects a
+  component's `conf/files` entries, builds the `MakeInc.def` include order plus
+  the two measured roots (`-I<out>` for mig's `<mach/task.h>`, `-I<src>/bsd` for
+  `<machine/types.h>`) and the `DEFINES`/arch lists, but `COMPONENTS` is empty.
+  Measured with those flags on `libkern`'s 31 `standard` sources: 2 objects, then
+  four holes, each named — `<kern/priority_queue.h>` needs the `osfmk/kern`
+  exports above; `osfmk/arm64/proc_reg.h:255` stops at `processor not supported`
+  without the arm64 board defines; `libkern/libkern/c++/OSObject.h:40` wants
+  `DriverKit/OSObject.h`, which the tree does not hold; and the rest reach the
+  SDK names GAP-69 records. A compile edge that fails turns the whole-tree
+  build's documented `E-NOT-BUILT` exit 3 into exit 1, so the list stays empty
+  until a component builds.
   Re-measured 2026-12-06; `mig` is resolved from `PATH` by rv, not from
   `RV_MIG`.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in

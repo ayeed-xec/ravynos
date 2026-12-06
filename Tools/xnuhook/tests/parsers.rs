@@ -152,12 +152,34 @@ fn plan_regenerates_both_parsers_with_byacc() {
         .count();
     // `osfmk/libsa` exports `<string.h>` and its `EXTRA_MI` `<stdlib.h>`;
     // `bsd/sys` exports what its Makefile lists; `security` exports its seven
-    // `PRIVATE_KERNELFILES`.
-    assert_eq!(
-        exports,
-        2 + 7 + sys_copies,
+    // `PRIVATE_KERNELFILES`; `osfmk/mach` and `osfmk/machine` export the names
+    // their `EXPORT_MI_LIST`s hold. The directories are counted, not their
+    // header counts: those move with the tree, and the plan must follow.
+    let of = |dir: &str| -> usize {
+        edges
+            .iter()
+            .filter(|e| {
+                e["outputs"][0]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("/EXPORT_HDRS/{dir}/"))
+            })
+            .count()
+    };
+    assert!(
+        exports >= 2 + 7 + sys_copies,
         "{exports} exports, {sys_copies} sys"
     );
+    assert!(
+        edges.iter().any(|e| e["outputs"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("/EXPORT_HDRS/osfmk/string.h")),
+        "osfmk/libsa exports <string.h>"
+    );
+    for dir in ["security", "osfmk/mach", "osfmk/machine"] {
+        assert!(of(dir) > 0, "{dir} exports nothing");
+    }
     assert_eq!(
         inputs
             .iter()

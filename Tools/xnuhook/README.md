@@ -178,8 +178,11 @@ compile can check:
 
 Not planned yet, all W1 work: the `makesyscalls.sh`,
 `create-syscalls.pl` and `compile-syscalls.pl` generators, rewritten in Rust;
-`version.c`, export lists and symbol sets; compile, link and install — compile
-waits on the SDK kernel include root named above.
+`version.c`, export lists and symbol sets; link and install. Compile is written
+but switched off (`compile::COMPONENTS` is empty): with `osfmk/kern` unexported,
+the arm64 board defines missing and one `DriverKit` header absent, a compile edge
+fails the whole-tree build, and that build has to keep its documented
+`E-NOT-BUILT` exit 3.
 
 Errors. Each refusal starts with a code; the hook exits 1, and 2 on bad
 usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself
