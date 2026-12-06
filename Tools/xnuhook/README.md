@@ -76,11 +76,18 @@ State: incomplete. The plan holds its generate steps today:
   Measured on arm64 `RELEASE`: 17 headers for `osfmk`, `mach_assert.h` reading
   `#define MACH_ASSERT 0`; with `DEVELOPMENT` the same run reads
   `#define MACH_ASSERT 1`, so the attribute expansion selects rather than
-  emitting a constant. With the headers in place `osfmk/kern/ast.c` passes
-  `mach_assert.h` and stops in the compile flags instead: `<string.h>` needs
-  `-I<src>/osfmk/libsa`, and `-nostdinc` then hands
-  `osfmk/mach/port.h:704` clang's own `stdint.h` from the resource directory,
-  where `uint64_t` is `u_bit64_t`.
+  emitting a constant. With the headers in place `osfmk/kern/ast.c` moves past
+  `mach_assert.h` and stops on the include roots, one header at a time:
+  `<string.h>` needs `-I<src>/osfmk/libsa`; `<machine/types.h>` exists only as
+  `bsd/machine/types.h` and `osfmk/libsa/machine/types.h`, so `-I<src>/bsd` is
+  what makes it resolve; `<mach/task.h>` is the mig output, so its parent
+  `<out>` has to be on the path. With those, the file reaches two names the tree
+  never defines: `thread_urgency_t` (`osfmk/kern/machine.h:130`) and
+  `CPMU_PMC_COUNT` (`osfmk/arm64/cpc_arm64.h:48`). `MakeInc.def:1231` gets both
+  from `-I$(SDKROOT)/usr/local/include/kernel` and `-I$(KDKROOT)/$(KPINCDIR)`,
+  and ravynOS has no copy of either. That SDK kernel include root is the compile
+  step's first blocker and a decision — vendor that header set, or generate the
+  machine glue from `bsd/machine` — not something `compile.rs` should invent.
 
 The third pruned copy, `iokit/System/OSUnserializeXMLSharedImplementation.h`,
 is not planned. Nothing in the kernel includes it: `iokit/System/Makefile`
@@ -168,8 +175,8 @@ compile can check:
 
 Not planned yet, all W1 work: the `makesyscalls.sh`,
 `create-syscalls.pl` and `compile-syscalls.pl` generators, rewritten in Rust;
-mig over the kernel `.defs`; `version.c`, export lists and symbol sets; the
-exported headers; compile, link and install.
+`version.c`, export lists and symbol sets; compile, link and install — compile
+waits on the SDK kernel include root named above.
 
 Errors. Each refusal starts with a code; the hook exits 1, and 2 on bad
 usage. rv reports a failed hook run as `E-HOOK` and checks the plan itself

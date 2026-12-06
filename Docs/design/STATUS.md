@@ -758,6 +758,18 @@ has since changed, the entry says so and points at the evidence.
   https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
   in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
   X86_64)` and `(MH_EXECUTE, ARM64)`, `ok toolchain`, `ok byacc-grammars`).
+- GAP-69: the SDK's kernel include root. `MakeInc.def:1231` gives the kernel
+  build `-I$(SDKROOT)/usr/local/include/kernel` and `-I$(KDKROOT)/$(KPINCDIR)`;
+  the tree has no copy of either, so two names osfmk needs exist nowhere in it:
+  `thread_urgency_t` (`osfmk/kern/machine.h:130`, first missing in
+  `osfmk/kern/ast.c`) and `CPMU_PMC_COUNT` (`osfmk/arm64/cpc_arm64.h:48`).
+  `<machine/types.h>` is absent for the same reason and only resolves by falling
+  through to `bsd/machine/types.h`. Measured this wave on `arm64` `RELEASE`: with
+  `<out>/config/osfmk`, `<out>` (for mig's `<mach/task.h>`), `<src>/bsd`,
+  `<src>/osfmk/libsa`, the component roots, `EXPORT_HDRS` and `-nostdlibinc`,
+  `osfmk/kern/ast.c` reaches exactly those two errors and no others. One
+  decision: vendor that header set, or generate the machine glue from
+  `bsd/machine`. `Tools/xnuhook/src/compile.rs` stays empty until it is made.
 - GAP-68 Open until stage1-llvm builds and verifies the new key on
   `wp/stage1-w0-r2`. The fetched trees downloaded every blob at the pin and then
   `git rm`'d the pruned ones, so `git cat-file -p HEAD:config.guess` printed the GPL
@@ -1712,14 +1724,23 @@ each is W1 work and stays open in its own entry until then.
   `arm64` `RELEASE`: 17 headers for `osfmk` and `mach_assert.h` reads
   `#define MACH_ASSERT 0`; the same run with `DEVELOPMENT` reads
   `#define MACH_ASSERT 1`, so the attribute expansion really selects. With the
-  headers in place `osfmk/kern/ast.c` gets past `mach_assert.h` and stops later,
-  in the compile flags: `<string.h>` resolves only with
-  `-I<src>/osfmk/libsa`, and with both roots `-nostdinc` then points
-  `osfmk/mach/port.h:704` at clang's own `stdint.h` from the resource dir, where
-  `uint64_t` is `u_bit64_t`. That is the compile step's work
-  (`Tools/xnuhook/src/compile.rs`), still empty, as are the `security/` exports.
-  The compile and link steps stay empty until those exist: the hook plans
-  nothing rather than edges that would fail.
+  headers in place `osfmk/kern/ast.c` gets past `mach_assert.h` and stops on the
+  include roots, one named header at a time: `<string.h>` needs
+  `-I<src>/osfmk/libsa`; `<machine/types.h>` is not in the tree at all (only
+  `bsd/machine/types.h` and `osfmk/libsa/machine/types.h` exist), so `-I<src>/bsd`
+  is what makes it resolve; `<mach/task.h>` is the mig output, so its parent
+  `<out>` has to be on the path; and with those roots plus
+  `-nostdlibinc` the file reaches two names nothing in the tree defines,
+  `thread_urgency_t` (`osfmk/kern/machine.h:130`) and `CPMU_PMC_COUNT`
+  (`osfmk/arm64/cpc_arm64.h:48`). Both come from the SDK's kernel headers:
+  `MakeInc.def:1231` supplies them as `-I$(SDKROOT)/usr/local/include/kernel`
+  and `-I$(KDKROOT)/$(KPINCDIR)`, and ravynOS has no copy of either. So the
+  compile step's first blocker is the SDK kernel include root — a decision
+  (vendor that header set, or generate the machine glue from `bsd/machine`),
+  recorded rather than guessed at in `Tools/xnuhook/src/compile.rs`, which stays
+  empty, as do the `security/` exports. The compile and link steps stay empty
+  until that root exists: the hook plans nothing rather than edges that would
+  fail.
   Re-measured 2026-12-06; `mig` is resolved from `PATH` by rv, not from
   `RV_MIG`.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
@@ -1754,7 +1775,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01, BUG-04 and BUG-13 closed, BUG-02 closed for x86_64, BUG-03 closed for W0 with its IDT window open for W1; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
-| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41) |
+| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41, GAP-69) |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
