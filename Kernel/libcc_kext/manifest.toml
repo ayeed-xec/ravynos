@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+name    = "libcc_kext"
+layer   = "kernel"
+license = "BSD-2-Clause"
+state   = "working"
+kind    = "static-lib"
+
+sources = [
+    "src/**.c",
+    "include/**.h",
+]
+
+deps.internal = []
+
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+# The headers the kernel includes as <corecrypto/*.h>. Apple's files of the
+# same names stay in EXTERNAL_HEADERS/corecrypto (they are under the Internal
+# Use License Agreement), so this directory has to precede that one.
+[exports]
+headers = ["include/**.h"]

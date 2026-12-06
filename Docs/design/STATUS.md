@@ -936,8 +936,14 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 - GAP-15 No link: the link step resolves against a stub object; the listed undefined
   symbols cover one object only.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
-  (Apache-2.0), seeded in `old:Legacy/Libraries/libfirehose_kernel`. `libcc_kext` has no
-  replacement; corecrypto is closed (ADR-12).
+  (Apache-2.0), seeded in `old:Legacy/Libraries/libfirehose_kernel`. `libcc_kext` now
+  exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): the digest family is
+  written — SHA-1/256/384/512, the `ccdigest_*` engine and `cc_clear`/`cc_cmp_safe`,
+  pinned to FIPS 180-4's examples by `Tests/host/libcc_kext` — and the remaining
+  families (HMAC, AES modes, GCM, 3DES-CBC, ChaCha20-Poly1305, CTS, DRBG, the
+  `*_di`/`*_mode` objects) are still to write. Apple's corecrypto and the
+  MPL-2.0 NeoDarwinOS/corecrypto fork are reference only: no file from either is
+  copied, and the API is implemented from XNU's own call sites.
 - GAP-17 Closed. The GRUB-based rig in `Kernel/build/boot/` was removed with
   `Kernel/build/` in WP0.0.
 

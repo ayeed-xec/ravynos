@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Copyright (c) 2026 The ravynOS Authors */
+
+/*
+ * The digest interface of corecrypto, as the kernel uses it: a
+ * `struct ccdigest_info` describes one hash, and `ccdigest_*` drive it over a
+ * context the caller sizes with `ccdigest_di_size()`. The layout of
+ * `struct ccdigest_ctx` is ours; callers only ever name the macros below.
+ */
+
+#ifndef _CORECRYPTO_CCDIGEST_H_
+#define _CORECRYPTO_CCDIGEST_H_
+
+#include <corecrypto/cc.h>
+
+#define CCK_MAX_BLOCK 128
+#define CCK_MAX_STATE 64
+
+struct ccdigest_info {
+	size_t output_size;     /* digest bytes */
+	size_t state_size;      /* chaining bytes */
+	size_t block_size;      /* compression bytes */
+	void (*compress)(void *state, size_t nblocks, const void *data);
+	void (*init)(void *state);
+	void (*final)(void *state, unsigned char *out);
+	const unsigned char *initial_state;
+	const char *name;
+};
+
+/* The caller's context: state, buffered block, byte count, buffered bytes. */
+struct ccdigest_ctx {
+	uint64_t nbits;
+	size_t index;
+	unsigned char buf[CCK_MAX_BLOCK];
+	unsigned char state[CCK_MAX_STATE] CC_ALIGNED(8);
+};
+
+typedef struct ccdigest_ctx *ccdigest_ctx_t;
+typedef void *ccdigest_state_t;
+
+#define ccdigest_di_size(di) ((size_t)sizeof(struct ccdigest_ctx))
+#define ccdigest_di_decl(di, name) \
+	unsigned char name[sizeof(struct ccdigest_ctx)] CC_ALIGNED(8)
+#define ccdigest_ctx_decl(di, name) ccdigest_di_decl(di, name)
+
+#define ccdigest_num(di, ctx) ((ctx)->index)
+#define ccdigest_data(di, ctx) ((ctx)->buf)
+
+void ccdigest_init(const struct ccdigest_info *di, struct ccdigest_ctx *ctx);
+void ccdigest_update(const struct ccdigest_info *di, struct ccdigest_ctx *ctx,
+    size_t len, const void *data);
+void ccdigest_final(const struct ccdigest_info *di, struct ccdigest_ctx *ctx,
+    unsigned char *digest);
+/* init, update and final in one call: `bsd/...` uses it for one-shot hashes. */
+void ccdigest(const struct ccdigest_info *di, size_t len, const void *data,
+    unsigned char *digest);
+
+#endif /* _CORECRYPTO_CCDIGEST_H_ */

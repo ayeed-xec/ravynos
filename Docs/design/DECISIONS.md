@@ -124,6 +124,16 @@ user space, and TLS. Apple's corecrypto is not used: its license is not an open-
 license. The choice of library is the first implementation task of S05's `cc_kext`
 replacement.
 
+**Amended for W1.** `libcc_kext` is not a compile of BoringSSL's subset: it is a
+from-scratch implementation of the corecrypto API the kernel calls, in
+`Kernel/libcc_kext/`, BSD-2-Clause and ours to keep. The API is fixed by XNU's own call
+sites — 31 functions and the `*_di`/`*_mode` objects — so everything above `libcc_kext`
+keeps compiling unchanged. Apple's corecrypto headers and the MPL-2.0
+NeoDarwinOS/corecrypto fork are design references only; no file from either is copied,
+and the licence reason for refusing both (ADR-24, ADR-27, ADR-33) still holds.
+BoringSSL stays where ADR-12 put it for user space: CommonCrypto, the Security framework
+and TLS.
+
 ### ADR-13 — Apple's proprietary SDK
 
 **Accepted.** Never a build input, never in the repository, never required. Headers and
