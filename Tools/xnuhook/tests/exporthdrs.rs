@@ -172,6 +172,58 @@ fn clang_resolves_sys_cdefs_h_through_the_layout() {
     );
 }
 
+/// `<security/mac.h>`, included by `osfmk/kern/` sources, resolves to
+/// `security/mac.h` through the layout, and not at all without it. That is the
+/// step `security` is in `DIRS` for: its `Makefile` sets
+/// `EXPORT_MI_DIR = security`, so the seven `PRIVATE_KERNELFILES` land under
+/// `EXPORT_HDRS/security/security/`. Only the resolution is asserted here; the
+/// header then wants the SDK's kernel headers (GAP-69). Skipped, with a note,
+/// on a host that has no clang.
+#[test]
+fn clang_resolves_security_mac_h_through_the_layout() {
+    if Command::new("clang").arg("--version").output().is_err() {
+        eprintln!("skipping: no clang on this host");
+        return;
+    }
+    let dir = scratch("export-security");
+    let import = dir.join("EXPORT_HDRS/security");
+    let layout = import.join("security");
+    std::fs::create_dir_all(&layout).unwrap();
+    let run = export()
+        .arg(root().join("Kernel/xnu/security/mac.h"))
+        .arg(layout.join("mac.h"))
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let probe = dir.join("probe.c");
+    std::fs::write(&probe, "#include <security/mac.h>\n").unwrap();
+    let headers = |arguments: &[&str]| -> String {
+        let run = Command::new("clang")
+            .args(["-H", "-fsyntax-only", "-nostdlibinc"])
+            .args(arguments)
+            .arg(&probe)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&run.stderr).to_string()
+    };
+
+    let with = headers(&["-I", import.to_str().unwrap()]);
+    let wanted = format!(". {}", layout.join("mac.h").display());
+    assert!(
+        with.lines().any(|line| line == wanted),
+        "clang did not name {wanted}: {with}"
+    );
+    let without = headers(&[]);
+    assert!(
+        without.contains("'security/mac.h' file not found"),
+        "{without}"
+    );
+}
+
 /// `<stdlib.h>` resolves to the kernel's `osfmk/libsa/stdlib.h` through the
 /// layout under XNU's own `-nostdlibinc`, and not at all without it: byacc's
 /// skeleton includes the header for the `malloc`, `realloc` and `free` it

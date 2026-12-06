@@ -20,8 +20,11 @@ use std::path::Path;
 /// the first: `libkern/mkext.c`, the first file to compile, stops at
 /// `string.h` without it. `bsd/sys` is the second: `osfmk/libsa/string.h`
 /// includes `<sys/cdefs.h>` and `<sys/types.h>`, so no osfmk source compiles
-/// until that directory is laid out. The rest of `EXPINC_SUBDIRS` follows.
-pub const DIRS: &[&str] = &["osfmk/libsa", "bsd/sys"];
+/// until that directory is laid out. `security` is the third: the component's
+/// own `Makefile` exports `PRIVATE_KERNELFILES` (`_label.h`, `mac.h` and five
+/// more) with `EXPORT_MI_DIR = security`, and osfmk's `kern/` sources include
+/// `<security/mac.h>`. The rest of `EXPINC_SUBDIRS` follows.
+pub const DIRS: &[&str] = &["osfmk/libsa", "bsd/sys", "security"];
 
 /// Headers the kernel build needs that no Makefile under `DIRS` exports.
 /// `osfmk/libsa/Makefile` lists `string.h` alone, but byacc's skeleton
@@ -607,9 +610,9 @@ mod tests {
 
     /// A tree holding `osfmk/libsa/Makefile` and the files it lists, plus the
     /// `stdlib.h` `EXTRA_MI` lays out, under a directory of its own for each
-    /// test and test run. `bsd/sys` is present with a Makefile that exports
-    /// nothing: the real tree has it, and a directory `DIRS` names without a
-    /// Makefile is not a tree the hook accepts.
+    /// test and test run. `bsd/sys` and `security` are present with a Makefile
+    /// that exports nothing: the real tree has them, and a directory `DIRS`
+    /// names without a Makefile is not a tree the hook accepts.
     fn tree(test: &str, makefile_text: &str, files: &[&str]) -> PathBuf {
         let root = crate::test_dir(test);
         let dir = root.join("osfmk/libsa");
@@ -619,9 +622,11 @@ mod tests {
             fs::write(dir.join(file), "/* exported */\n").unwrap();
         }
         fs::write(dir.join("stdlib.h"), "/* exported */\n").unwrap();
-        let sys = root.join("bsd/sys");
-        fs::create_dir_all(&sys).unwrap();
-        fs::write(sys.join("Makefile"), "# no exports\n").unwrap();
+        for exported in ["bsd/sys", "security"] {
+            let at = root.join(exported);
+            fs::create_dir_all(&at).unwrap();
+            fs::write(at.join("Makefile"), "# no exports\n").unwrap();
+        }
         root
     }
 

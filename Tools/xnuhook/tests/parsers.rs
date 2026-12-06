@@ -151,10 +151,11 @@ fn plan_regenerates_both_parsers_with_byacc() {
         })
         .count();
     // `osfmk/libsa` exports `<string.h>` and its `EXTRA_MI` `<stdlib.h>`;
-    // `bsd/sys` exports what its Makefile lists.
+    // `bsd/sys` exports what its Makefile lists; `security` exports its seven
+    // `PRIVATE_KERNELFILES`.
     assert_eq!(
         exports,
-        2 + sys_copies,
+        2 + 7 + sys_copies,
         "{exports} exports, {sys_copies} sys"
     );
     assert_eq!(

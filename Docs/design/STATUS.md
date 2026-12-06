@@ -1738,7 +1738,11 @@ each is W1 work and stays open in its own entry until then.
   compile step's first blocker is the SDK kernel include root — a decision
   (vendor that header set, or generate the machine glue from `bsd/machine`),
   recorded rather than guessed at in `Tools/xnuhook/src/compile.rs`, which stays
-  empty, as do the `security/` exports. The compile and link steps stay empty
+  empty. The `security/` exports are planned now: `security` joins
+  `exporthdrs::DIRS`, and the step copies its seven `PRIVATE_KERNELFILES` under
+  `EXPORT_HDRS/security/security/`, so `<security/mac.h>` resolves (202 export
+  edges in the plan today, 295 generate edges in all). The compile and link
+  steps stay empty
   until that root exists: the hook plans nothing rather than edges that would
   fail.
   Re-measured 2026-12-06; `mig` is resolved from `PATH` by rv, not from

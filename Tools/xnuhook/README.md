@@ -35,13 +35,16 @@ State: incomplete. The plan holds its generate steps today:
   header a directory lists in `EXPORT_MI_LIST` from `<source>/<name>` to
   `<out>/EXPORT_HDRS/<component>/<EXPORT_MI_DIR>/<name>`, and the compile's
   include path is `-I<out>/EXPORT_HDRS/<component>`. The plan reads each
-  directory it lays out — `osfmk/libsa` and `bsd/sys` — and emits one
-  `xnuhook --export <header> <EXPORT_HDRS path>` edge per header. The first
+  directory it lays out — `osfmk/libsa`, `bsd/sys` and `security` — and emits
+  one `xnuhook --export <header> <EXPORT_HDRS path>` edge per header. The first
   answers `<string.h>` with `osfmk/libsa/string.h`, the wrapper
   `libkern/mkext.c` stops at; the second answers the `<sys/cdefs.h>` that
-  wrapper includes. `cargo test` proves both with `clang -H`: `<string.h>` and
-  `<sys/cdefs.h>` resolve to the exported files with the layout on the path,
-  and `<sys/cdefs.h>` is `file not found` without `bsd/sys`.
+  wrapper includes; the third answers `<security/mac.h>`, which osfmk's
+  `kern/` sources include, from `security/Makefile`'s
+  `EXPORT_MI_DIR = security` and its seven `PRIVATE_KERNELFILES`. `cargo test`
+  proves the first two and the third with `clang -H`: `<string.h>`,
+  `<sys/cdefs.h>` and `<security/mac.h>` resolve to the exported files with the
+  layout on the path, and each is `file not found` without its directory.
 
   The evaluator models the subset XNU writes export lists in: `=`, `:=`,
   `?=` and `+=`, `export`, continuations, comments,
