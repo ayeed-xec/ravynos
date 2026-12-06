@@ -147,10 +147,10 @@ any of the parser's own code:
 
 Measured on arm64 `RELEASE` with the export layout, the mig headers, the
 patch series' three headers, `CONFIG_DEFINES` and the Mach-O flags rv emits:
-libkern compiles 27 of 31 sources, bsd 61 of 148, osfmk 148 of 243, security
-0 of 1. The frontier is the mig header `mach/resource_notify.h:64` (32
-sources), the assembler sources' `EXTERNAL_HEADERS/stdint.h` (12),
-`bsd/skywalk/os_skywalk.h` (11) and `ipc_entry_bits_t` (7).
+libkern compiles 27 of 31 sources, bsd 61 of 148, osfmk 165 of 243, security
+0 of 1. The frontier is the assembler sources' `EXTERNAL_HEADERS/stdint.h`
+(12), `bsd/skywalk/os_skywalk.h` (11), `ipc_entry_bits_t` (7) and
+`sys/sysproto.h`, the syscall generator's output (3, GAP-41).
 Apple's clang enables blocks by default, which is why XNU's
 Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and `lock_group.h`
 use block types unconditionally; the flag goes in `Tools/rv/src/flags.rs`

@@ -49,7 +49,6 @@ pub fn plan(
     hook: &Path,
     tools: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<Generate>, String> {
-    let _ = hook;
     let Some(mig) = tools.get("mig") else {
         return Ok(Vec::new());
     };
@@ -73,6 +72,10 @@ pub fn plan(
         let server_header = out.join("mach").join(format!("{stem}_server.h"));
         let mut base: Vec<String> = vec![mig.display().to_string(), "-arch".into(), arch.into()];
         base.push(include.clone());
+        // `<System/mach/…>` is the SDK's name for a header this tree keeps in
+        // `osfmk/mach`; the aliases below land under `<out>`, so mig and the
+        // compile both find them from there.
+        base.push(format!("-I{}", out.display()));
         base.extend(MIG_FLAGS.iter().map(|flag| (*flag).to_string()));
         let mut argv = base.clone();
         argv.extend([
@@ -102,6 +105,40 @@ pub fn plan(
             argv,
             inputs: vec![defs],
             outputs: vec![server_header],
+        });
+    }
+    // `resource_notify.defs:36-37` imports `<System/mach/resource_monitors.h>`
+    // and `<System/mach/clock_types.h>`: the SDK's `System` framework name for
+    // headers this tree keeps in `osfmk/mach`. The generated header carries
+    // that import into every source that includes it, so the alias has to
+    // exist under the name it uses.
+    let mut aliases: BTreeSet<String> = BTreeSet::new();
+    for stem in stems(&text) {
+        let defs = src.join("osfmk/mach").join(format!("{stem}.defs"));
+        let Ok(body) = std::fs::read_to_string(&defs) else {
+            continue;
+        };
+        for word in body.split('<').filter_map(|part| part.split('>').next()) {
+            if let Some(name) = word.strip_prefix("System/mach/") {
+                aliases.insert(name.to_string());
+            }
+        }
+    }
+    for name in aliases {
+        let from = src.join("osfmk/mach").join(&name);
+        if !from.is_file() {
+            continue;
+        }
+        let to = out.join("System/mach").join(&name);
+        edges.push(Generate {
+            argv: vec![
+                hook.display().to_string(),
+                "--export".into(),
+                from.display().to_string(),
+                to.display().to_string(),
+            ],
+            inputs: vec![from],
+            outputs: vec![to],
         });
     }
     Ok(edges)
@@ -207,7 +244,15 @@ mod tests {
         let mut tools = BTreeMap::new();
         tools.insert("mig".to_string(), PathBuf::from("/mig"));
         let edges = plan(&src, out, "arm64-ravynos", Path::new("/h"), &tools).unwrap();
-        assert_eq!(edges.len(), 2 * named.len(), "two mig runs per interface");
+        let mig_runs = edges.iter().filter(|e| e.argv[0] == "/mig").count();
+        assert_eq!(mig_runs, 2 * named.len(), "two mig runs per interface");
+        // `resource_notify.defs` imports two headers under the SDK's
+        // `<System/mach/…>` name; each gets an alias edge beside the runs.
+        let aliases: Vec<&Generate> = edges.iter().filter(|e| e.argv[1] == "--export").collect();
+        assert_eq!(aliases.len(), 2, "{:?}", aliases.len());
+        assert!(aliases
+            .iter()
+            .all(|e| e.outputs[0].display().to_string().contains("System/mach/")));
         assert_eq!(
             edges[0].inputs[0],
             src.join("osfmk/mach").join(format!("{}.defs", named[0]))
