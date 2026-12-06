@@ -1545,6 +1545,12 @@ each is W1 work and stays open in its own entry until then.
   compiled against the layout now resolves `<sys/cdefs.h>` and stops at
   `bsd/sys/cdefs.h:947`, `'sys/_symbol_aliasing.h' file not found`, a header
   `bsd/sys/make_symbol_aliasing.sh` generates for the install tree (GAP-41).
+  That script takes the SDK root and exits without
+  `$(SDKROOT)/usr/local/libexec/availability.pl`, because all it emits is a
+  version-gated list of `__DARWIN_ALIAS_STARTING_{MAC,IPHONE}_*` macros built
+  from `availability.pl --macosx`/`--ios`; the tree carries no
+  `availability.pl`, so this header needs a ravynOS-owned version list first
+  and cannot be closed as a mechanical step.
   The skeleton's `<stdlib.h>` is
   laid out, the `realloc` macro clash is closed in byacc's patch series (S02),
   and the XML grammar's `yyerror` macro is not a blocker: the same pattern

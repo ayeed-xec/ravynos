@@ -133,7 +133,13 @@ compile can check:
   `bsd/sys/Makefile:284` lists it in `INSTALL_MI_GEN_LIST` and line 350 runs
   `bsd/sys/make_symbol_aliasing.sh` — so it is another of GAP-41's shell
   generators to rewrite; the copy edges do not name it and
-  `exporthdrs::generated_exports` reports it. The XML grammar's `yyerror`
+  `exporthdrs::generated_exports` reports it. That script takes
+  `$(SDKROOT)` and refuses to run without
+  `$(SDKROOT)/usr/local/libexec/availability.pl`: its whole body is a
+  version-gated list of `__DARWIN_ALIAS_STARTING_{MAC,IPHONE}_*` macros derived
+  from `availability.pl --macosx` and `--ios`, and the tree has no
+  `availability.pl` (WP1.5 cannot generate this header until ravynOS owns a
+  version list to feed it). The XML grammar's `yyerror`
   macro is not a blocker: a grammar with the same `%pure_parser`,
   `YYPARSE_PARAM`/`YYLEX_PARAM` and
   `#define yyerror(s) OSUnserializeerror(STATE, (s))` generates and compiles
