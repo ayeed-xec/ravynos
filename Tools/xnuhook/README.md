@@ -111,7 +111,13 @@ compile can check:
   already do, and `Tests/toolchain/byacc-realloc/run.sh` generates a parser from
   a grammar with that macro, compiles it, nests 1200 deep to force the stack to
   grow, and requires the unpatched skeleton to be refused;
-- the skeleton's `<stdlib.h>` is not a header the kernel compile exports;
+- the skeleton's `<stdlib.h>`. Closed: `exporthdrs::EXTRA_MI` lays
+  `osfmk/libsa/stdlib.h` out as `<out>/EXPORT_HDRS/osfmk/stdlib.h` beside
+  `string.h`; the Makefile does not list it, but it is where the kernel
+  declares the `malloc`, `realloc` and `free` the skeleton calls, and the
+  vendored tree stays pristine. `clang_resolves_stdlib_h_under_nostdlibinc`
+  proves `<stdlib.h>` resolves under `-nostdlibinc` with the layout and is
+  `file not found` without it;
 - the XML grammar redefines `yyerror` as a macro, which byacc's
   `YYERROR_DECL` then expands.
 

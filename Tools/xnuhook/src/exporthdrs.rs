@@ -9,6 +9,8 @@
 //! `osfmk/libsa/string.h`. Only the directories named in `DIRS` are laid
 //! out: their Makefiles are evaluated here, and a construct the evaluator
 //! does not model is refused rather than expanded to nothing (README.md).
+//! `EXTRA_MI` adds the headers the kernel build needs that no Makefile in
+//! `DIRS` exports.
 
 use crate::Generate;
 use std::collections::BTreeMap;
@@ -19,6 +21,13 @@ use std::path::Path;
 /// `string.h` without it. The rest of `EXPINC_SUBDIRS` follows once the
 /// conditionals their Makefiles carry are modelled.
 pub const DIRS: &[&str] = &["osfmk/libsa"];
+
+/// Headers the kernel build needs that no Makefile under `DIRS` exports.
+/// `osfmk/libsa/Makefile` lists `string.h` alone, but byacc's skeleton
+/// includes `<stdlib.h>` for the `malloc`, `realloc` and `free` it calls, and
+/// `osfmk/libsa/stdlib.h` is where the kernel declares them. The vendored
+/// tree stays pristine, so the layout carries that header here instead.
+pub const EXTRA_MI: &[(&str, &str)] = &[("osfmk/libsa", "stdlib.h")];
 
 /// The values the Makefiles under `DIRS` test that a request supplies or
 /// that XNU's own `makedefs/MakeInc.cmd` fixes for a macOS-family build.
@@ -84,6 +93,34 @@ pub fn plan(src: &Path, out: &Path, hook: &Path, target: &str) -> Result<Vec<Gen
                 });
             }
         }
+    }
+    edges.sort_by(|a, b| a.outputs.cmp(&b.outputs));
+    for (dir, name) in EXTRA_MI {
+        let component = dir
+            .split('/')
+            .next()
+            .ok_or("E-HOOK-EXPORT: a directory in EXTRA_MI names no component")?;
+        let from = src.join(dir).join(name);
+        if !from.is_file() {
+            return Err(format!(
+                "E-HOOK-EXPORT: EXTRA_MI names {dir}/{name}, which {} does not hold",
+                from.display()
+            ));
+        }
+        let to = out.join("EXPORT_HDRS").join(component).join(name);
+        if edges.iter().any(|edge| edge.outputs == [to.clone()]) {
+            continue;
+        }
+        edges.push(Generate {
+            outputs: vec![to.clone()],
+            inputs: vec![from.clone()],
+            argv: vec![
+                hook.display().to_string(),
+                String::from("--export"),
+                from.display().to_string(),
+                to.display().to_string(),
+            ],
+        });
     }
     edges.sort_by(|a, b| a.outputs.cmp(&b.outputs));
     Ok(edges)
@@ -511,8 +548,9 @@ mod tests {
         edge.argv.iter().map(String::as_str).collect()
     }
 
-    /// A tree holding `osfmk/libsa/Makefile` and the files it lists, under a
-    /// directory of its own for each test and test run.
+    /// A tree holding `osfmk/libsa/Makefile` and the files it lists, plus the
+    /// `stdlib.h` `EXTRA_MI` lays out, under a directory of its own for each
+    /// test and test run.
     fn tree(test: &str, makefile_text: &str, files: &[&str]) -> PathBuf {
         let root = crate::test_dir(test);
         let dir = root.join("osfmk/libsa");
@@ -521,12 +559,14 @@ mod tests {
         for file in files {
             fs::write(dir.join(file), "/* exported */\n").unwrap();
         }
+        fs::write(dir.join("stdlib.h"), "/* exported */\n").unwrap();
         root
     }
 
     /// `<string.h>` is `osfmk/libsa/string.h`: the real Makefile lists it as
     /// its only machine independent export, and its export directory is the
-    /// component's own.
+    /// component's own. `<stdlib.h>` is the `EXTRA_MI` header beside it, there
+    /// for byacc's skeleton.
     #[test]
     fn the_real_libsa_makefile_exports_its_string_header() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -536,8 +576,8 @@ mod tests {
             .join("Kernel/xnu");
         let out = crate::test_dir("export-real");
         let edges = plan(&src, &out, Path::new("/h"), "arm64-ravynos").unwrap();
-        assert_eq!(edges.len(), 1, "{edges:?}");
-        let edge = &edges[0];
+        assert_eq!(edges.len(), 2, "{edges:?}");
+        let edge = &edges[1];
         assert_eq!(edge.outputs, vec![out.join("EXPORT_HDRS/osfmk/string.h")]);
         assert_eq!(edge.inputs[0], src.join("osfmk/libsa/string.h"));
         assert_eq!(edge.inputs[1], src.join("osfmk/libsa/Makefile"));
@@ -550,6 +590,9 @@ mod tests {
                 edge.outputs[0].to_str().unwrap(),
             ]
         );
+        let extra = &edges[0];
+        assert_eq!(extra.outputs, vec![out.join("EXPORT_HDRS/osfmk/stdlib.h")]);
+        assert_eq!(extra.inputs, vec![src.join("osfmk/libsa/stdlib.h")]);
     }
 
     /// The assignment forms, continuations and references XNU's export
@@ -579,6 +622,7 @@ mod tests {
                 "EXPORT_HDRS/osfmk/mach/a.h",
                 "EXPORT_HDRS/osfmk/mach/b.h",
                 "EXPORT_HDRS/osfmk/mach/c.h",
+                "EXPORT_HDRS/osfmk/stdlib.h",
             ]
         );
     }
@@ -635,7 +679,8 @@ mod tests {
         );
         let out = crate::test_dir("export-if-out");
         let edges = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap();
-        assert_eq!(edges.len(), 1, "{edges:?}");
+        assert_eq!(edges.len(), 2, "{edges:?}");
         assert!(edges[0].outputs[0].ends_with("EXPORT_HDRS/osfmk/mac.h"));
+        assert!(edges[1].outputs[0].ends_with("EXPORT_HDRS/osfmk/stdlib.h"));
     }
 }

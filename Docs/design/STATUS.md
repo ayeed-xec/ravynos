@@ -1516,19 +1516,25 @@ each is W1 work and stays open in its own entry until then.
   <out>/EXPORT_HDRS/osfmk/<name>` edge per header the Makefile lists.
   `osfmk/libsa/string.h` is the file `libkern/mkext.c` stops at: with the layout
   on the include path `clang -H` resolves `<string.h>` to it, and without it to
-  the C library's header. A construct the evaluator does not model, a generated
+  the C library's header. `exporthdrs::EXTRA_MI` adds `osfmk/libsa/stdlib.h` as
+  `<stdlib.h>`, which byacc's skeleton includes for `malloc`, `realloc` and
+  `free`; no Makefile lists it, so the layout carries it rather than the vendored
+  tree. A construct the evaluator does not model, a generated
   (mig) export list, or a listed header the directory does not hold is refused
   with `E-HOOK-EXPORT` rather than planned into a layout nothing can compile.
-  Checks: `cargo test` 20 + 3 + 6 passed (including the `clang -H` resolution),
-  `clippy -D warnings` clean under 1.97.0, the format, SPDX and host-tool gates
-  OK, and `rv build xnu -t arm64-ravynos` runs the export edge and writes
-  `build/arm64-ravynos/xnu/EXPORT_HDRS/osfmk/string.h` before `E-NOT-BUILT S05`
-  (exit 3). Still open: the rest of `EXPINC_SUBDIRS`, whose Makefiles'
-  conditionals are not modelled yet.
+  Checks: `cargo test` 20 + 4 + 6 passed (including the `clang -H` resolution of
+  both headers, and `<stdlib.h>` as `file not found` under `-nostdlibinc` without
+  the layout), `clippy -D warnings` clean under 1.97.0, the format, SPDX,
+  host-tool and commit-subject gates OK, and
+  `rv build xnu -t arm64-ravynos` runs the export edges and writes
+  `build/arm64-ravynos/xnu/EXPORT_HDRS/osfmk/{string,stdlib}.h` before
+  `E-NOT-BUILT S05` (exit 3). Still open: the rest of `EXPINC_SUBDIRS`, whose
+  Makefiles' conditionals are not modelled yet.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs`, the rest of the
-  exported header layout and the skeleton's `<stdlib.h>`; the `realloc` macro
+  exported header layout (the skeleton's `<stdlib.h>` is laid out now) and the
+  XML grammar's `yyerror` macro; the `realloc` macro
   clash is closed in byacc's patch series (S02). The
   `iokit/System` copy of the XML parser is a System.framework private header that
   the installhdrs plan stages through `unifdef` with configure's flags (W1).

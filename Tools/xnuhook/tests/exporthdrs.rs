@@ -111,3 +111,51 @@ fn clang_resolves_string_h_through_the_exported_layout() {
         "{without}"
     );
 }
+
+/// `<stdlib.h>` resolves to the kernel's `osfmk/libsa/stdlib.h` through the
+/// layout under XNU's own `-nostdlibinc`, and not at all without it: byacc's
+/// skeleton includes the header for the `malloc`, `realloc` and `free` it
+/// calls. Skipped, with a note, on a host that has no clang.
+#[test]
+fn clang_resolves_stdlib_h_under_nostdlibinc() {
+    if Command::new("clang").arg("--version").output().is_err() {
+        eprintln!("skipping: no clang on this host");
+        return;
+    }
+    let dir = scratch("export-stdlib");
+    let layout = dir.join("EXPORT_HDRS/osfmk");
+    std::fs::create_dir_all(&layout).unwrap();
+    let out = export()
+        .arg(root().join("Kernel/xnu/osfmk/libsa/stdlib.h"))
+        .arg(layout.join("stdlib.h"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let probe = dir.join("probe.c");
+    std::fs::write(&probe, "#include <stdlib.h>\n").unwrap();
+
+    let with = Command::new("clang")
+        .args(["-H", "-fsyntax-only", "-nostdlibinc", "-I"])
+        .arg(&layout)
+        .arg(&probe)
+        .output()
+        .unwrap();
+    let headers = String::from_utf8_lossy(&with.stderr);
+    let wanted = format!(". {}", layout.join("stdlib.h").display());
+    assert!(
+        headers.lines().any(|line| line == wanted),
+        "clang did not name {wanted}: {headers}"
+    );
+
+    let without = Command::new("clang")
+        .args(["-fsyntax-only", "-nostdlibinc"])
+        .arg(&probe)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&without.stderr);
+    assert!(err.contains("'stdlib.h' file not found"), "{err}");
+}

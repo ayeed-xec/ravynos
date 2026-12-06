@@ -104,12 +104,13 @@ fn plan_regenerates_both_parsers_with_byacc() {
         [
             grammars.join("OSUnserialize.y").to_str().unwrap(),
             grammars.join("OSUnserializeXML.y").to_str().unwrap(),
+            libsa.join("stdlib.h").to_str().unwrap(),
             libsa.join("string.h").to_str().unwrap(),
             libsa.join("Makefile").to_str().unwrap(),
         ]
     );
     let edges = plan["generate"].as_array().unwrap();
-    assert_eq!(edges.len(), 5);
+    assert_eq!(edges.len(), 6);
     for edge in edges {
         let argv: Vec<&str> = edge["argv"]
             .as_array()
@@ -132,13 +133,16 @@ fn plan_regenerates_both_parsers_with_byacc() {
         );
     }
 
-    // The export edge laid the header out where XNU's include path looks:
-    // `<out>/EXPORT_HDRS/osfmk/string.h`.
-    let exported = out_dir(&dir).join("EXPORT_HDRS/osfmk/string.h");
-    assert_eq!(
-        std::fs::read(&exported).unwrap(),
-        std::fs::read(root().join("Kernel/xnu/osfmk/libsa/string.h")).unwrap()
-    );
+    // The export edges laid the headers out where XNU's include path looks:
+    // `<out>/EXPORT_HDRS/osfmk/string.h`, and `<stdlib.h>` for byacc's
+    // skeleton beyond the Makefile's list.
+    for name in ["string.h", "stdlib.h"] {
+        let exported = out_dir(&dir).join("EXPORT_HDRS/osfmk").join(name);
+        assert_eq!(
+            std::fs::read(&exported).unwrap(),
+            std::fs::read(root().join("Kernel/xnu/osfmk/libsa").join(name)).unwrap()
+        );
+    }
 
     let parsers = out_dir(&dir).join("parsers");
     let read = |path: &str| std::fs::read_to_string(parsers.join(path)).unwrap();
