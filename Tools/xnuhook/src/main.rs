@@ -127,7 +127,11 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
         &hook,
         &req.tools,
     )?);
-    generate.extend(syscalls::plan(&req.src, &req.out, &req.target, &hook)?);
+    let unifdef = req
+        .tools
+        .get("unifdef")
+        .ok_or("E-HOOK-TOOL: the request names no unifdef")?;
+    generate.extend(syscalls::plan(&req.src, &req.out, &hook, unifdef)?);
     generate.extend(libsyscall::plan(&req.src, &req.out, &req.target)?);
     generate.extend(configure::plan(
         &req.src,
@@ -234,11 +238,15 @@ fn main() -> ExitCode {
             arch,
             Path::new(unifdef),
         ),
+        [flag, tree, out, unifdef] if flag == "--syscalls" => {
+            syscalls::generate(Path::new(tree), Path::new(out), Path::new(unifdef))
+        }
         _ => {
             eprintln!("usage: xnuhook --request <request.json>");
             eprintln!("       xnuhook --post <grammar> <parser> <output> <from> <to>");
             eprintln!("       xnuhook --export <header> <EXPORT_HDRS path>");
             eprintln!("       xnuhook --doconf <tree> <out> <component> <SYS> <cpu> <unifdef>");
+            eprintln!("       xnuhook --syscalls <tree> <out> <unifdef>");
             return ExitCode::from(2);
         }
     };

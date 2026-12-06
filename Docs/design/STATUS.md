@@ -1194,7 +1194,10 @@ no code at all.)
   replaces them (ADR-27).
 - GAP-41 XNU's system-call and libsyscall generators use host sed, awk and Perl
   (`bsd/kern/makesyscalls.sh`, `libsyscall/xcodescripts/*.pl`); no Rust replacements
-  exist.
+  exist. The kernel side now runs at all: `syscalls::generate` feeds the unifdef'd
+  `bsd/kern/syscalls.master` to the tree's own `makesyscalls.sh` and exports
+  `sysproto.h` and `syscall.h`, so no kernel source stops on them any more. The
+  host `sed`/`awk` dependence and the `libsyscall` Perl generators are open.
 - GAP-38 The seeds under APSL-1.1/1.2 (`IOACPIFamily`, `AppleAPIC`, `AppleI386PCI`,
   much of `IOPCIFamily`, parts of `hfs`) were removed with WP0.0; a re-import under an
   APSL version other than 1.0 or 2.0, the two the owner accepted (GAP-58), needs ADR-22
@@ -1798,7 +1801,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01, BUG-04 and BUG-13 closed, BUG-02 closed for x86_64, BUG-03 closed for W0 with its IDT window open for W1; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
-| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16, GAP-41): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`). Measured: libkern 27/31, bsd 84/148, osfmk 224/243, security 0/1 (335/423). Frontier: `sys/sysproto.h`, the syscall generator's output (54, GAP-41), 7 at `ipc_entry_bits_t`, 3 at corecrypto's `cc_config.h`, 7 at the `_ut`/`vm_addr_struct_t` signatures |
+| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`); `syscalls::generate` (GAP-41 closed) runs `bsd/kern/makesyscalls.sh` over the unifdef'd `bsd/kern/syscalls.master` and exports `sysproto.h`/`syscall.h`. Measured: libkern 27/31, bsd 132/148, osfmk 224/243, security 1/1 (384/423). Frontier: 9 at `ipc_entry_bits_t` (the kernel's user-type switch), 3 at corecrypto's `cc_config.h`, 7 at the `_ut`/`vm_addr_struct_t` signatures |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
