@@ -18,9 +18,10 @@ use std::path::Path;
 
 /// The source directories whose exports the plan lays out. `osfmk/libsa` is
 /// the first: `libkern/mkext.c`, the first file to compile, stops at
-/// `string.h` without it. The rest of `EXPINC_SUBDIRS` follows once the
-/// conditionals their Makefiles carry are modelled.
-pub const DIRS: &[&str] = &["osfmk/libsa"];
+/// `string.h` without it. `bsd/sys` is the second: `osfmk/libsa/string.h`
+/// includes `<sys/cdefs.h>` and `<sys/types.h>`, so no osfmk source compiles
+/// until that directory is laid out. The rest of `EXPINC_SUBDIRS` follows.
+pub const DIRS: &[&str] = &["osfmk/libsa", "bsd/sys"];
 
 /// Headers the kernel build needs that no Makefile under `DIRS` exports.
 /// `osfmk/libsa/Makefile` lists `string.h` alone, but byacc's skeleton
@@ -66,7 +67,7 @@ pub fn plan(src: &Path, out: &Path, hook: &Path, target: &str) -> Result<Vec<Gen
             .split('/')
             .next()
             .ok_or("E-HOOK-EXPORT: a directory in DIRS names no component")?;
-        for (subdir, names) in evaluate(&makefile, &seeds)? {
+        for (subdir, names) in evaluate(&makefile, &seeds)?.copied {
             for name in names {
                 let from = src.join(dir).join(&name);
                 if !from.is_file() {
@@ -126,6 +127,34 @@ pub fn plan(src: &Path, out: &Path, hook: &Path, target: &str) -> Result<Vec<Gen
     Ok(edges)
 }
 
+/// The exported headers no Makefile under `DIRS` holds, as paths relative to
+/// `EXPORT_HDRS` (`bsd/sys/syscall.h`): a generator owns them, and the
+/// pristine tree is right not to have them, so no copy edge may name them.
+/// `bsd/sys` lists `syscall.h` and `sysproto.h` this way; the syscalls step
+/// is what will write them.
+#[allow(dead_code)] // the system-call step is what consumes this list
+pub fn generated_exports(src: &Path, target: &str) -> Result<Vec<String>, String> {
+    let seeds = seeds(&arch_config(target));
+    let mut out = Vec::new();
+    for dir in DIRS {
+        let makefile = src.join(dir).join("Makefile");
+        let component = dir
+            .split('/')
+            .next()
+            .ok_or("E-HOOK-EXPORT: a directory in DIRS names no component")?;
+        for (subdir, name) in evaluate(&makefile, &seeds)?.generated {
+            out.push(if subdir.is_empty() {
+                format!("{component}/{name}")
+            } else {
+                format!("{component}/{subdir}/{name}")
+            });
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
 /// `xnuhook --export`: copy one exported header into the layout.
 pub fn export(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::copy(from, to).map(|_| ()).map_err(|e| {
@@ -137,39 +166,42 @@ pub fn export(from: &Path, to: &Path) -> Result<(), String> {
     })
 }
 
-/// The `(subdir, names)` exports one Makefile declares, for the machine
-/// independent (`EXPORT_MI_*`) and machine dependent (`EXPORT_MD_*`) lists
-/// alike. The generated lists are refused: their files come from mig, which
-/// no step produces yet.
-fn evaluate(
-    makefile: &Path,
-    seeds: &BTreeMap<String, String>,
-) -> Result<Vec<(String, Vec<String>)>, String> {
+/// The exports one Makefile declares, for the machine independent
+/// (`EXPORT_MI_*`) and machine dependent (`EXPORT_MD_*`) lists alike.
+/// `EXPORT_MI_GEN_LIST` names headers a generator writes rather than the
+/// tree: they are kept apart here, because the vendored tree does not hold
+/// them and a copy edge would fail on a file that is not meant to exist.
+struct Exports {
+    copied: Vec<(String, Vec<String>)>,
+    generated: Vec<(String, String)>,
+}
+
+fn evaluate(makefile: &Path, seeds: &BTreeMap<String, String>) -> Result<Exports, String> {
     let text = std::fs::read_to_string(makefile)
         .map_err(|e| format!("E-HOOK-EXPORT: cannot read {}: {e}", makefile.display()))?;
     let vars = assignments(makefile, &text, seeds)?;
-    let mut out = Vec::new();
+    let mut copied = Vec::new();
+    let mut generated = Vec::new();
     for (dir_var, list_var, gen_var) in [
         ("EXPORT_MI_DIR", "EXPORT_MI_LIST", "EXPORT_MI_GEN_LIST"),
         ("EXPORT_MD_DIR", "EXPORT_MD_LIST", "EXPORT_MD_GEN_LIST"),
     ] {
-        let generated = words(&lookup(&vars, gen_var, makefile)?);
-        if !generated.is_empty() {
-            return Err(format!(
-                "E-HOOK-EXPORT: {} exports generated headers ({gen_var} = {}), which only mig's step writes",
-                makefile.display(),
-                generated.join(" ")
-            ));
+        let subdir = lookup(&vars, dir_var, makefile)?;
+        let subdir = subdir.trim().to_string();
+        let made = words(&lookup(&vars, gen_var, makefile)?);
+        for name in &made {
+            generated.push((subdir.clone(), name.clone()));
         }
-        let names = words(&lookup(&vars, list_var, makefile)?);
+        let names: Vec<String> = words(&lookup(&vars, list_var, makefile)?)
+            .into_iter()
+            .filter(|name| !made.contains(name))
+            .collect();
         if names.is_empty() {
             continue;
         }
-        let subdir = lookup(&vars, dir_var, makefile)?;
-        let subdir = subdir.trim().to_string();
-        out.push((subdir, names));
+        copied.push((subdir, names));
     }
-    Ok(out)
+    Ok(Exports { copied, generated })
 }
 
 /// One conditional level: whether it is active, whether a branch was taken,
@@ -184,7 +216,10 @@ struct Level {
 /// the subset XNU writes its export lists in: `=`, `:=`, `?=` and `+=`,
 /// `export`, continuations, comments, and `ifeq`/`ifneq`/`ifdef`/`ifndef`/
 /// `else`/`endif`. `include` of `makedefs/MakeInc.*` is skipped: that is
-/// the Darwin build scaffolding, not the directory's own lists.
+/// the Darwin build scaffolding, not the directory's own lists. A rule
+/// (target line and its tab-indented recipe) is skipped too: a recipe runs
+/// in the shell and sets no make variable, so it cannot change an export
+/// list. A tab line with no rule above it is still refused.
 fn assignments(
     makefile: &Path,
     text: &str,
@@ -192,6 +227,7 @@ fn assignments(
 ) -> Result<BTreeMap<String, String>, String> {
     let mut vars = seeds.clone();
     let mut levels: Vec<Level> = Vec::new();
+    let mut in_rule = false;
     for line in logical_lines(text) {
         let line = strip_comment(&line);
         let trimmed = line.trim();
@@ -199,6 +235,10 @@ fn assignments(
             continue;
         }
         let active = levels.iter().all(|l| l.active);
+        let recipe = line.starts_with('\t');
+        if !recipe {
+            in_rule = false;
+        }
         let directive = trimmed.split_whitespace().next().unwrap_or_default();
         match directive {
             "ifeq" | "ifneq" | "ifdef" | "ifndef" => {
@@ -243,11 +283,18 @@ fn assignments(
         if !active {
             continue;
         }
-        if line.starts_with('\t') {
-            return Err(refuse(makefile, &line));
+        if recipe {
+            if !in_rule {
+                return Err(refuse(makefile, &line));
+            }
+            continue;
         }
         let statement = trimmed.strip_prefix("export ").unwrap_or(trimmed);
         let Some((name, operator, value)) = split_assignment(statement) else {
+            if is_rule(trimmed) {
+                in_rule = true;
+                continue;
+            }
             return Err(refuse(makefile, trimmed));
         };
         match operator {
@@ -525,6 +572,16 @@ fn matches(pattern: &str, word: &str) -> bool {
     }
 }
 
+/// A make rule's target line: `$(OBJROOT)/cscope.genhdrs:`, `syscall.h:
+/// $(TARGET)/bsd.syscalls.master`. Anything with an assignment operator
+/// before its first colon is an assignment, not this.
+fn is_rule(line: &str) -> bool {
+    match line.find(':') {
+        Some(colon) => !line[..colon].contains('='),
+        None => false,
+    }
+}
+
 fn refuse(makefile: &Path, text: &str) -> String {
     format!(
         "E-HOOK-EXPORT: {}: the evaluator does not model {:?}; extend exporthdrs.rs before planning this directory",
@@ -550,7 +607,9 @@ mod tests {
 
     /// A tree holding `osfmk/libsa/Makefile` and the files it lists, plus the
     /// `stdlib.h` `EXTRA_MI` lays out, under a directory of its own for each
-    /// test and test run.
+    /// test and test run. `bsd/sys` is present with a Makefile that exports
+    /// nothing: the real tree has it, and a directory `DIRS` names without a
+    /// Makefile is not a tree the hook accepts.
     fn tree(test: &str, makefile_text: &str, files: &[&str]) -> PathBuf {
         let root = crate::test_dir(test);
         let dir = root.join("osfmk/libsa");
@@ -560,13 +619,17 @@ mod tests {
             fs::write(dir.join(file), "/* exported */\n").unwrap();
         }
         fs::write(dir.join("stdlib.h"), "/* exported */\n").unwrap();
+        let sys = root.join("bsd/sys");
+        fs::create_dir_all(&sys).unwrap();
+        fs::write(sys.join("Makefile"), "# no exports\n").unwrap();
         root
     }
 
     /// `<string.h>` is `osfmk/libsa/string.h`: the real Makefile lists it as
     /// its only machine independent export, and its export directory is the
     /// component's own. `<stdlib.h>` is the `EXTRA_MI` header beside it, there
-    /// for byacc's skeleton.
+    /// for byacc's skeleton. `bsd/sys` is laid out in the same plan, which is
+    /// what `<sys/cdefs.h>` in `osfmk/libsa/string.h` needs.
     #[test]
     fn the_real_libsa_makefile_exports_its_string_header() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -576,8 +639,12 @@ mod tests {
             .join("Kernel/xnu");
         let out = crate::test_dir("export-real");
         let edges = plan(&src, &out, Path::new("/h"), "arm64-ravynos").unwrap();
-        assert_eq!(edges.len(), 2, "{edges:?}");
-        let edge = &edges[1];
+        let libsa: Vec<&Generate> = edges
+            .iter()
+            .filter(|e| e.outputs[0].starts_with(out.join("EXPORT_HDRS/osfmk")))
+            .collect();
+        assert_eq!(libsa.len(), 2, "{libsa:?}");
+        let edge = libsa[1];
         assert_eq!(edge.outputs, vec![out.join("EXPORT_HDRS/osfmk/string.h")]);
         assert_eq!(edge.inputs[0], src.join("osfmk/libsa/string.h"));
         assert_eq!(edge.inputs[1], src.join("osfmk/libsa/Makefile"));
@@ -590,9 +657,31 @@ mod tests {
                 edge.outputs[0].to_str().unwrap(),
             ]
         );
-        let extra = &edges[0];
+        let extra = libsa[0];
         assert_eq!(extra.outputs, vec![out.join("EXPORT_HDRS/osfmk/stdlib.h")]);
         assert_eq!(extra.inputs, vec![src.join("osfmk/libsa/stdlib.h")]);
+
+        let sys: Vec<&Generate> = edges
+            .iter()
+            .filter(|e| e.outputs[0].starts_with(out.join("EXPORT_HDRS/bsd/sys")))
+            .collect();
+        for name in ["cdefs.h", "types.h", "_types.h"] {
+            let to = out.join("EXPORT_HDRS/bsd/sys").join(name);
+            assert!(
+                sys.iter().any(|e| e.outputs == [to.clone()]),
+                "no edge for {name}"
+            );
+        }
+        for edge in &sys {
+            assert!(edge.inputs[0].is_file(), "{:?}", edge.inputs[0]);
+        }
+        assert!(
+            !edges.iter().any(|e| {
+                let out = e.outputs[0].to_string_lossy();
+                out.ends_with("syscall.h") || out.ends_with("sysproto.h")
+            }),
+            "a generated header was planned as a copy"
+        );
     }
 
     /// The assignment forms, continuations and references XNU's export
@@ -638,19 +727,29 @@ mod tests {
         assert!(err.contains("gone.h"), "{err}");
     }
 
-    /// Generated headers come from mig, which no step runs yet, so a
-    /// directory that exports them is refused instead of half-laid out.
+    /// A generated header is kept out of the copy edges and named by
+    /// `generated_exports` instead: the tree does not hold it, and the step
+    /// that writes it (mig, or the system-call generators) owns it.
     #[test]
-    fn a_generated_export_list_is_refused() {
+    fn a_generated_export_list_is_kept_apart() {
         let root = tree(
             "export-generated",
-            "EXPORT_MI_LIST = a.h\nEXPORT_MI_GEN_LIST = mig.h\n",
+            "EXPORT_MI_LIST = a.h gen.h\nEXPORT_MI_GEN_LIST = gen.h\nEXPORT_MI_DIR = mach\n",
             &["a.h"],
         );
         let out = crate::test_dir("export-generated-out");
-        let err = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap_err();
-        assert!(err.starts_with("E-HOOK-EXPORT"), "{err}");
-        assert!(err.contains("EXPORT_MI_GEN_LIST"), "{err}");
+        let edges = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap();
+        let mach: Vec<&Generate> = edges
+            .iter()
+            .filter(|e| e.outputs[0].starts_with(out.join("EXPORT_HDRS/osfmk/mach")))
+            .collect();
+        assert_eq!(mach.len(), 1, "{mach:?}");
+        assert_eq!(
+            mach[0].outputs,
+            vec![out.join("EXPORT_HDRS/osfmk/mach/a.h")]
+        );
+        let generated = generated_exports(&root, "arm64-ravynos").unwrap();
+        assert_eq!(generated, vec![String::from("osfmk/mach/gen.h")]);
     }
 
     /// The evaluator plans only what it models: a function it does not know

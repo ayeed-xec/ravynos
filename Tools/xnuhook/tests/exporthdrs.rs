@@ -112,6 +112,66 @@ fn clang_resolves_string_h_through_the_exported_layout() {
     );
 }
 
+/// `<sys/cdefs.h>`, included by `osfmk/libsa/string.h:52`, resolves to
+/// `bsd/sys/cdefs.h` through the layout and not at all without it. That is
+/// the step `bsd/sys` is in `DIRS` for: before it, every osfmk source stopped
+/// on `'sys/cdefs.h' file not found`. What the header then needs next is the
+/// generated `sys/_symbol_aliasing.h`, which no step writes yet. Skipped,
+/// with a note, on a host that has no clang.
+#[test]
+fn clang_resolves_sys_cdefs_h_through_the_layout() {
+    if Command::new("clang").arg("--version").output().is_err() {
+        eprintln!("skipping: no clang on this host");
+        return;
+    }
+    let dir = scratch("export-sys");
+    let out = dir.join("EXPORT_HDRS");
+    let osfmk = out.join("osfmk");
+    let sys = out.join("bsd/sys");
+    std::fs::create_dir_all(&osfmk).unwrap();
+    std::fs::create_dir_all(&sys).unwrap();
+    for (from, to) in [
+        ("osfmk/libsa/string.h", osfmk.join("string.h")),
+        ("bsd/sys/cdefs.h", sys.join("cdefs.h")),
+    ] {
+        let run = export()
+            .arg(root().join("Kernel/xnu").join(from))
+            .arg(&to)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+    let probe = dir.join("probe.c");
+    std::fs::write(&probe, "#include <string.h>\n").unwrap();
+    let headers = |arguments: &[&str]| -> String {
+        let run = Command::new("clang")
+            .args(["-H", "-fsyntax-only", "-nostdlibinc"])
+            .args(arguments)
+            .arg(&probe)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&run.stderr).to_string()
+    };
+
+    let bsd = out.join("bsd");
+    let with = headers(&["-I", osfmk.to_str().unwrap(), "-I", bsd.to_str().unwrap()]);
+    let wanted = format!(". {}", sys.join("cdefs.h").display());
+    assert!(
+        with.lines()
+            .any(|line| line.trim_start_matches('.') == &wanted[1..]),
+        "clang did not name {wanted}: {with}"
+    );
+    let without = headers(&["-I", osfmk.to_str().unwrap()]);
+    assert!(
+        without.contains("'sys/cdefs.h' file not found"),
+        "{without}"
+    );
+}
+
 /// `<stdlib.h>` resolves to the kernel's `osfmk/libsa/stdlib.h` through the
 /// layout under XNU's own `-nostdlibinc`, and not at all without it: byacc's
 /// skeleton includes the header for the `malloc`, `realloc` and `free` it

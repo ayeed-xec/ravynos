@@ -35,13 +35,13 @@ State: incomplete. The plan holds two steps today:
   header a directory lists in `EXPORT_MI_LIST` from `<source>/<name>` to
   `<out>/EXPORT_HDRS/<component>/<EXPORT_MI_DIR>/<name>`, and the compile's
   include path is `-I<out>/EXPORT_HDRS/<component>`. The plan reads each
-  directory it lays out, `osfmk/libsa` today, and emits one
-  `xnuhook --export <header> <EXPORT_HDRS path>` edge per header. That one
+  directory it lays out — `osfmk/libsa` and `bsd/sys` — and emits one
+  `xnuhook --export <header> <EXPORT_HDRS path>` edge per header. The first
   answers `<string.h>` with `osfmk/libsa/string.h`, the wrapper
-  `libkern/mkext.c` stops at; `Tests/boot`-side proof is `cargo test`'s
-  `clang -H` check, which resolves `<string.h>` to the exported file with the
-  layout on the path and to the C library's header without it (the header
-  itself does not compile without the stage-1 SDK's own headers).
+  `libkern/mkext.c` stops at; the second answers the `<sys/cdefs.h>` that
+  wrapper includes. `cargo test` proves both with `clang -H`: `<string.h>` and
+  `<sys/cdefs.h>` resolve to the exported files with the layout on the path,
+  and `<sys/cdefs.h>` is `file not found` without `bsd/sys`.
 
   The evaluator models the subset XNU writes export lists in: `=`, `:=`,
   `?=` and `+=`, `export`, continuations, comments,
@@ -49,10 +49,16 @@ State: incomplete. The plan holds two steps today:
   `strip`, `filter`, `filter-out`, `empty` and `wildcard`. It skips the four
   `makedefs/MakeInc.*` includes and seeds the values a macOS-family build
   fixes (`PLATFORM=MacOSX`, the embedded and simulator platform lists) plus
-  the target's `CURRENT_ARCH_CONFIG` (`arm64-ravynos` is `ARM64`). Anything
-  else — a function it does not model, a generated export list, a header the
-  directory does not hold — is refused with `E-HOOK-EXPORT` rather than
-  planned, so a layout is never guessed. The rest of `EXPINC_SUBDIRS` joins
+  the target's `CURRENT_ARCH_CONFIG` (`arm64-ravynos` is `ARM64`). It also
+  skips a rule and its recipe: `bsd/sys` carries `$(OBJROOT)/cscope.genhdrs:`
+  and the rules that build its generated headers, and a recipe runs in the
+  shell, so it sets no make variable and cannot change an export list. A tab
+  line with no rule above it, a function it does not model, and a header the
+  directory does not hold are still refused with `E-HOOK-EXPORT` rather than
+  planned, so a layout is never guessed. `EXPORT_MI_GEN_LIST` names
+  headers no file in the tree holds (`sys/syscall.h`, `sysproto.h`); they are
+  kept out of the copy edges and returned by `generated_exports`, because the
+  generator that writes them owns them. The rest of `EXPINC_SUBDIRS` joins
   `exporthdrs::DIRS` as the conditionals its Makefiles carry are modelled.
 
 The third pruned copy, `iokit/System/OSUnserializeXMLSharedImplementation.h`,
@@ -94,8 +100,9 @@ any of the parser's own code:
   `mach/mach_host.h`, `mach/mach_port.h`, `mach/processor.h`,
   `mach/processor_set.h`, `mach/task.h`, `mach/thread_act.h`,
   `mach/vm_map.h`, `mach/upl.h` and the `*_server.h` files;
-- the exported header layout (`EXPORT_HDRS`) beyond `osfmk/libsa`: the rest
-  of `EXPINC_SUBDIRS`, whose Makefiles' conditionals are not modelled yet;
+- the exported header layout (`EXPORT_HDRS`) beyond `osfmk/libsa` and
+  `bsd/sys`: the rest of `EXPINC_SUBDIRS`, whose Makefiles' conditionals are
+  not modelled yet;
 - clang's own headers: XNU compiles with `-nostdlibinc` and
   `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`; rv's compile rule
   passes `-nostdlibinc` for Mach-O targets too (`Tools/rv/src/flags.rs`), so this
@@ -118,12 +125,17 @@ compile can check:
   vendored tree stays pristine. `clang_resolves_stdlib_h_under_nostdlibinc`
   proves `<stdlib.h>` resolves under `-nostdlibinc` with the layout and is
   `file not found` without it;
-- the rest of the exported header layout. Measured: the generated XML parser
-  compiled against the layout stops in `osfmk/libsa/string.h:52` at
-  `'sys/cdefs.h' file not found`, so `bsd/sys` has to be laid out next; its
-  Makefile is refused today (`E-HOOK-EXPORT`, `$(OBJROOT)/cscope.genhdrs:` is
-  not modelled). The XML grammar's `yyerror` macro is not a blocker: a grammar
-  with the same `%pure_parser`, `YYPARSE_PARAM`/`YYLEX_PARAM` and
+- the rest of the exported header layout. `bsd/sys` is laid out: the generated
+  parser compiled against the layout now resolves `<sys/cdefs.h>` to
+  `EXPORT_HDRS/bsd/sys/cdefs.h` (it was `'sys/cdefs.h' file not found` at
+  `osfmk/libsa/string.h:52`) and stops at `bsd/sys/cdefs.h:947`,
+  `'sys/_symbol_aliasing.h' file not found`. That header is generated —
+  `bsd/sys/Makefile:284` lists it in `INSTALL_MI_GEN_LIST` and line 350 runs
+  `bsd/sys/make_symbol_aliasing.sh` — so it is another of GAP-41's shell
+  generators to rewrite; the copy edges do not name it and
+  `exporthdrs::generated_exports` reports it. The XML grammar's `yyerror`
+  macro is not a blocker: a grammar with the same `%pure_parser`,
+  `YYPARSE_PARAM`/`YYLEX_PARAM` and
   `#define yyerror(s) OSUnserializeerror(STATE, (s))` generates and compiles
   under the vendored byacc with `clang++ -Werror`.
 

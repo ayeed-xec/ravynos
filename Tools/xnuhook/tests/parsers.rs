@@ -96,21 +96,59 @@ fn plan_regenerates_both_parsers_with_byacc() {
         dir.join("Kernel/manifest.toml").to_str().unwrap()
     );
     // Then the grammars, once each; a file an edge writes is not one. The
-    // export step adds the header it copies and the Makefile it reads.
+    // export step adds the headers it copies and the Makefiles it reads,
+    // for `osfmk/libsa` and for `bsd/sys`.
     let grammars = root().join("Kernel/xnu/libkern/c++");
     let libsa = root().join("Kernel/xnu/osfmk/libsa");
-    assert_eq!(
-        plan["inputs"].as_array().unwrap()[2..],
-        [
-            grammars.join("OSUnserialize.y").to_str().unwrap(),
-            grammars.join("OSUnserializeXML.y").to_str().unwrap(),
-            libsa.join("stdlib.h").to_str().unwrap(),
-            libsa.join("string.h").to_str().unwrap(),
-            libsa.join("Makefile").to_str().unwrap(),
-        ]
-    );
+    let bsdsys = root().join("Kernel/xnu/bsd/sys");
+    let inputs: Vec<&str> = plan["inputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    for name in [
+        grammars.join("OSUnserialize.y"),
+        grammars.join("OSUnserializeXML.y"),
+        libsa.join("stdlib.h"),
+        libsa.join("string.h"),
+        libsa.join("Makefile"),
+        bsdsys.join("Makefile"),
+    ] {
+        let path = name.to_str().unwrap();
+        assert_eq!(
+            inputs.iter().filter(|i| **i == path).count(),
+            1,
+            "{} is not named exactly once",
+            name.display()
+        );
+    }
     let edges = plan["generate"].as_array().unwrap();
-    assert_eq!(edges.len(), 6);
+    let exports = edges.iter().filter(|e| e["argv"][1] == "--export").count();
+    let sys_copies = edges
+        .iter()
+        .filter(|e| {
+            e["outputs"][0]
+                .as_str()
+                .unwrap()
+                .contains("/EXPORT_HDRS/bsd/sys/")
+        })
+        .count();
+    // `osfmk/libsa` exports `<string.h>` and its `EXTRA_MI` `<stdlib.h>`;
+    // `bsd/sys` exports what its Makefile lists.
+    assert_eq!(
+        exports,
+        2 + sys_copies,
+        "{exports} exports, {sys_copies} sys"
+    );
+    assert_eq!(
+        inputs
+            .iter()
+            .filter(|p| p.starts_with(bsdsys.to_str().unwrap()) && p.ends_with(".h"))
+            .count(),
+        sys_copies,
+        "every copied bsd/sys header is an input, and nothing else"
+    );
     for edge in edges {
         let argv: Vec<&str> = edge["argv"]
             .as_array()

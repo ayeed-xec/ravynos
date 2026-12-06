@@ -114,11 +114,20 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
     generate.extend(features::plan(&req.src, &req.out, &req.target)?);
     generate.extend(boards::plan(&req.src, &req.out, &req.target)?);
     generate.extend(migdefs::plan(
-        &req.src, &req.out, &req.target, &hook, &req.tools,
+        &req.src,
+        &req.out,
+        &req.target,
+        &hook,
+        &req.tools,
     )?);
     generate.extend(syscalls::plan(&req.src, &req.out, &req.target, &hook)?);
     generate.extend(libsyscall::plan(&req.src, &req.out, &req.target)?);
-    generate.extend(configure::plan(&req.src, &req.out, &req.target, &req.tools)?);
+    generate.extend(configure::plan(
+        &req.src,
+        &req.out,
+        &req.target,
+        &req.tools,
+    )?);
     generate.extend(version::plan(&req.src, &req.out, &req.target)?);
     let compile = compile::plan(&req.src, &req.out, &req.target, &req.tools)?;
     let link = link::plan(&req.out, &req.target, &req.config, &compile, &req.tools)?;

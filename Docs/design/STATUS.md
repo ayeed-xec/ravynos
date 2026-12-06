@@ -1528,15 +1528,23 @@ each is W1 work and stays open in its own entry until then.
   host-tool and commit-subject gates OK, and
   `rv build xnu -t arm64-ravynos` runs the export edges and writes
   `build/arm64-ravynos/xnu/EXPORT_HDRS/osfmk/{string,stdlib}.h` before
-  `E-NOT-BUILT S05` (exit 3). Still open: the rest of `EXPINC_SUBDIRS`, whose
-  Makefiles' conditionals are not modelled yet.
+  `E-NOT-BUILT S05` (exit 3). The plan now lays `bsd/sys` out beside it: a
+  parser compiled against that layout resolves `<sys/cdefs.h>` to
+  `EXPORT_HDRS/bsd/sys/cdefs.h` (measured with the exported files and clang
+  `-H`, and by `cargo test`'s `clang_resolves_sys_cdefs_h_through_the_layout`)
+  and then stops at `bsd/sys/cdefs.h:947`, `'sys/_symbol_aliasing.h' file not
+  found` — a generated header (`bsd/sys/Makefile:284,350`), another GAP-41
+  generator.
+  Still open: the rest of `EXPINC_SUBDIRS`, whose Makefiles' conditionals are
+  not modelled yet.
 - `Tools/xnuhook`: the blockers to compiling the two byacc parsers, listed in its
   README: `meta_features.h` from `xnu-config`, arm64 CPU and board defines, iig's
   `DriverKit/OSObject.h`, the mig headers of `osfmk/mach/*.defs` and the rest of
-  the exported header layout. The generated XML parser compiled against the
-  layout stops at `osfmk/libsa/string.h:52`, `'sys/cdefs.h' file not found`, so
-  `bsd/sys` is the next directory to lay out; its Makefile is refused today
-  (`$(OBJROOT)/cscope.genhdrs:` is not modelled). The skeleton's `<stdlib.h>` is
+  the exported header layout. `bsd/sys` is laid out; the generated XML parser
+  compiled against the layout now resolves `<sys/cdefs.h>` and stops at
+  `bsd/sys/cdefs.h:947`, `'sys/_symbol_aliasing.h' file not found`, a header
+  `bsd/sys/make_symbol_aliasing.sh` generates for the install tree (GAP-41).
+  The skeleton's `<stdlib.h>` is
   laid out, the `realloc` macro clash is closed in byacc's patch series (S02),
   and the XML grammar's `yyerror` macro is not a blocker: the same pattern
   generates and compiles under the vendored byacc. The

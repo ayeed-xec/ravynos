@@ -10,7 +10,7 @@
 //! generated headers the kernel includes.
 
 use super::Generate;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub fn plan(src: &Path, out: &Path, target: &str, hook: &Path) -> Result<Vec<Generate>, String> {
     let _ = (src, out, target, hook);
