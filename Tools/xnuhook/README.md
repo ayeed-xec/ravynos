@@ -148,13 +148,15 @@ any of the parser's own code:
 Measured on arm64 `RELEASE` with the export layout, the mig headers, the
 patch series' three headers, `CONFIG_DEFINES`, the Mach-O flags rv emits and
 the syscall generator's two headers: libkern compiles 27 of 31 sources, bsd
-132 of 148, osfmk 224 of 243, security 1 of 1 (384 of 423). `syscalls::generate`
+132 of 148, osfmk 199 of 214, security 1 of 1 (359 of 394). `syscalls::generate`
 runs the tree's `bsd/kern/makesyscalls.sh` over the unifdef'd
 `bsd/kern/syscalls.master` and exports `sysproto.h` and `syscall.h` to
 `EXPORT_HDRS/bsd/sys/`, so no kernel source stops on them; the host `sed`/`awk`
-dependence GAP-41 records stays. The frontier is `ipc_entry_bits_t` (9, the
-kernel's user-type switch), corecrypto's `cc_config.h` (3) and the `_ut` and
-`vm_addr_struct_t` signatures (7).
+dependence GAP-41 records stays. `compile::sources` never plans
+`osfmk/corecrypto`: those files are Apple's, under the Internal Use License
+Agreement, and ADR-12 has BoringSSL's `libcc_kext` stand in for them regardless
+of whether they would compile. The frontier is `ipc_entry_bits_t` (9, the
+kernel's user-type switch) and the `_ut` and `vm_addr_struct_t` signatures (7).
 
 Apple's clang enables blocks by default, which is why XNU's
 Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and `lock_group.h`

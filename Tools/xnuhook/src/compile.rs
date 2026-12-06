@@ -176,6 +176,9 @@ fn logical_lines(text: &str) -> Vec<String> {
 /// `optional`, and a `standard` entry whose extension has no language id, both
 /// stop the plan with the entry named. An entry whose file is not in the tree
 /// is skipped: that is a pruned file, and the build is not asked to compile it.
+/// `osfmk/corecrypto` is skipped too: those files are Apple's, under the
+/// Internal Use License Agreement, and ADR-12 has BoringSSL's `libcc_kext`
+/// stand in for them.
 fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, String> {
     let conf = tree.join(component).join("conf");
     let mut lists = vec![conf.join("files")];
@@ -209,6 +212,13 @@ fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, S
                         line
                     ))
                 }
+            }
+            // Apple's corecrypto is not open source — its files carry the
+            // Internal Use License Agreement — and ADR-12 replaces it with
+            // BoringSSL's `libcc_kext` (`Docs/design/DECISIONS.md:115`), so
+            // its sources are never compiled into this kernel.
+            if entry.starts_with("osfmk/corecrypto/") {
+                continue;
             }
             // File lists name paths from the source root, not from the
             // component: `libkern/conf/files` says `libkern/mkext.c`.
@@ -456,6 +466,22 @@ mod tests {
                 flags.iter().any(|f| f == "meta_features.h"),
                 "{component}: {:?}",
                 flags
+            );
+        }
+    }
+
+    /// Apple's corecrypto is not open source, so no `osfmk/corecrypto` source
+    /// reaches the kernel: ADR-12 replaces it with BoringSSL's `libcc_kext`.
+    #[test]
+    fn no_corecrypto_source_is_planned() {
+        let src = tree();
+        let listed = sources(&src, "osfmk", "arm64-ravynos").expect("osfmk");
+        assert!(!listed.is_empty(), "osfmk names sources");
+        for source in &listed {
+            assert!(
+                !source.to_string_lossy().contains("/osfmk/corecrypto/"),
+                "{} is Apple's corecrypto",
+                source.display()
             );
         }
     }
