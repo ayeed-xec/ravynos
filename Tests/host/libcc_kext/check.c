@@ -204,6 +204,13 @@ int main(void)
         }
     }
 
+    /* Pin the number of checks: a vector or a comparison dropped by accident
+     * must fail here rather than quietly shrink the suite. */
+    if (passed + failed != 28) {
+        fprintf(stderr, "  ran %d checks, expected 28\n", passed + failed);
+        failed++;
+    }
+
     if (failed != 0) {
         printf("libcc_kext: %d passed, %d failed\n", passed, failed);
         return 1;
