@@ -278,6 +278,13 @@ pub fn expand_attributes(text: &str) -> String {
 /// any `=`, upper-cased the way `config`'s option table compares them
 /// (doconf's output is what `config` reads, and `mkmakefile.c:436` looks the
 /// option up with `allCaps`). `MACH_ASSERT` is the spelling both sides use.
+/// Options the config turns on that this target must not define, each because
+/// the board it builds for has no hardware behind it: `CONFIG_CPU_COUNTERS`
+/// compiles `cpc_arm64.h`, whose `CPMU_PMC_COUNT` (`osfmk/arm64/cpc_arm64.h:48`)
+/// only the Apple boards in `pexpert/arm64/*.h` define — `VMAPPLE.h`, the board
+/// both ravynOS targets build for, carries no CPMU.
+pub const NOT_DEFINED: &[&str] = &["CONFIG_CPU_COUNTERS"];
+
 pub fn options(config: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for line in config.lines() {
@@ -287,8 +294,11 @@ pub fn options(config: &str) -> BTreeSet<String> {
             _ => continue,
         }
         for word in words {
+            if word.starts_with('#') {
+                break;
+            }
             let name = word.split('=').next().unwrap_or(word);
-            if name.is_empty() {
+            if name.is_empty() || NOT_DEFINED.contains(&name) {
                 continue;
             }
             names.insert(name.to_uppercase());
@@ -315,7 +325,13 @@ pub fn config_defines(config: &str) -> Vec<String> {
                 // `config/MASTER` quotes a value that holds spaces
                 // (`CONFIG_NMBCLUSTERS="((1024 * 512) / MCLBYTES)"`); the
                 // quotes are the lexer's, not the compiler's.
-                Some((name, value)) => out.push(format!("-D{name}={}", value.trim_matches('"'))),
+                Some((name, value)) => {
+                    if NOT_DEFINED.contains(&name) {
+                        continue;
+                    }
+                    out.push(format!("-D{name}={}", value.trim_matches('"')));
+                }
+                None if NOT_DEFINED.contains(&word.as_str()) => {}
                 None => out.push(format!("-D{word}")),
             }
         }
