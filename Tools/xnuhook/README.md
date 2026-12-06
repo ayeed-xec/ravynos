@@ -49,7 +49,7 @@ State: incomplete. The plan holds its generate steps today:
   The evaluator models the subset XNU writes export lists in: `=`, `:=`,
   `?=` and `+=`, `export`, continuations, comments,
   `ifeq`/`ifneq`/`ifdef`/`ifndef`/`else`/`endif`, and the functions `sort`,
-  `strip`, `filter`, `filter-out`, `empty` and `wildcard`. It skips the four
+  `strip`, `filter`, `filter-out`, `patsubst`, `empty` and `wildcard`. It skips the four
   `makedefs/MakeInc.*` includes and seeds the values a macOS-family build
   fixes (`PLATFORM=MacOSX`, the embedded and simulator platform lists) plus
   the target's `CURRENT_ARCH_CONFIG` (`arm64-ravynos` is `ARM64`). It also
@@ -62,7 +62,11 @@ State: incomplete. The plan holds its generate steps today:
   headers no file in the tree holds (`sys/syscall.h`, `sysproto.h`); they are
   kept out of the copy edges and returned by `generated_exports`, because the
   generator that writes them owns them. The rest of `EXPINC_SUBDIRS` joins
-  `exporthdrs::DIRS` as the conditionals its Makefiles carry are modelled.
+  `exporthdrs::DIRS` as the conditionals its Makefiles carry are modelled;
+  `osfmk/kern` is the latest, and `patsubst` is why it can be —
+  `EXPORT_MI_LIST` words its tightbeam entries as `$(patsubst %.tbmodule,…)`
+  over a `$(TIGHTBEAM_MODULES)` the kernel's context leaves empty. It plans
+  110 edges, `<kern/priority_queue.h>` among them.
 
 - **Doconf and the option headers.** `SETUP/config/doconf` builds a component's
   `config.<SYS>_<CPU>` from `config/MASTER` and `config/MASTER.<cpu>.<platform>`
@@ -132,13 +136,25 @@ any of the parser's own code:
   `MIG_KSSRC`) and the user-side header lists (`MIG_UUHDRS`, `MIG_USHDRS`)
   together, because `mach/mach_interface.h` includes `<mach/clock_priv.h>`,
   which only `MIG_UUHDRS` names;
-- the exported header layout (`EXPORT_HDRS`) beyond `osfmk/libsa` and
-  `bsd/sys`: the rest of `EXPINC_SUBDIRS`, whose Makefiles' conditionals are
-  not modelled yet;
+- the exported header layout (`EXPORT_HDRS`) beyond the six directories in
+  `exporthdrs::DIRS` (`osfmk/libsa`, `bsd/sys`, `security`, `osfmk/mach`,
+  `osfmk/machine`, `osfmk/kern`): the rest of `EXPINC_SUBDIRS`, whose
+  Makefiles' conditionals are not modelled yet;
 - clang's own headers: XNU compiles with `-nostdlibinc` and
   `EXTERNAL_HEADERS/stdarg.h` uses `#include_next <stdarg.h>`; rv's compile rule
   passes `-nostdlibinc` for Mach-O targets too (`Tools/rv/src/flags.rs`), so this
   one is closed — what is still missing is the stage-1 SDK's own headers.
+
+Measured on arm64 `RELEASE` with the export layout, `config/libkern`, the
+patch series' three headers and the Mach-O flags rv emits: 27 of libkern's 31
+sources compile, up from 12 before `-fblocks` was added and from 0 before
+`osfmk/kern` was laid out. Apple's clang enables blocks by default, which is
+why XNU's Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and
+`lock_group.h` use block types unconditionally; the flag goes in
+`Tools/rv/src/flags.rs` beside `-nostdlibinc`, for Mach-O targets only. The
+four that still stop are the holes below: two on mig headers
+(`mach/clock.h`), one on `DriverKit/OSObject.h`, the header `iig` (S10)
+generates, and one on the pruned `os/firehose_buffer_private.h`.
 
 The parsers also need edits beyond their header comments, which only the
 compile can check:

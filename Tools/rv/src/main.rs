@@ -1208,7 +1208,8 @@ mod tests {
         let env: BTreeMap<_, _> = shell_env(&m, &m["user"], x86, build).into_iter().collect();
         assert!(
             env["CFLAGS"].ends_with(
-                " -isysroot /b/x86_64-ravynos/sysroot -I/b/x86_64-ravynos/sysroot/base/usr/include"
+                " -isysroot /b/x86_64-ravynos/sysroot -fblocks \
+                 -I/b/x86_64-ravynos/sysroot/base/usr/include",
             ),
             "{}",
             env["CFLAGS"]

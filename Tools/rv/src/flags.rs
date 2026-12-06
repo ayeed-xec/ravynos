@@ -140,8 +140,17 @@ impl Target {
                 } else {
                     "-nostdlibinc"
                 };
+                // Apple's clang enables blocks by default and XNU's headers
+                // use block types unconditionally (`osfmk/kern/zalloc.h`,
+                // `lock_group.h`); upstream clang needs `-fblocks` said out
+                // loud. XNU's Makefiles never pass it, so the default is the
+                // only place it can come from.
+                let blocks = match self.format {
+                    Format::MachO => " -fblocks",
+                    _ => "",
+                };
                 format!(
-                    "--target={triple} -ffreestanding -fno-builtin {stdinc} -isysroot {sysroot}"
+                    "--target={triple} -ffreestanding -fno-builtin {stdinc} -isysroot {sysroot}{blocks}"
                 )
             }
             None => String::new(),
@@ -223,11 +232,13 @@ mod tests {
             let flags = target(name).unwrap().compile_flags(SYSROOT);
             assert!(flags.contains(" -nostdlibinc "), "{name}: {flags}");
             assert!(!flags.contains("-nostdinc"), "{name}: {flags}");
+            assert!(flags.contains(" -fblocks"), "{name}: {flags}");
         }
         // An ELF target keeps the strict form: no headers but its own sysroot's.
         let elf = target("riscv64-testkernel").unwrap().compile_flags(SYSROOT);
         assert!(elf.contains(" -nostdinc "), "{elf}");
         assert!(!elf.contains("-nostdlibinc"), "{elf}");
+        assert!(!elf.contains("-fblocks"), "{elf}");
     }
 
     #[test]

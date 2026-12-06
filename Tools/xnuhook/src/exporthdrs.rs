@@ -26,15 +26,18 @@ use std::path::Path;
 /// `<security/mac.h>`. Two more the compile step asked for next are
 /// `osfmk/mach` and `osfmk/machine`: `<mach/mach_types.h>` and
 /// `<machine/trap.h>` are holes otherwise, and each lands at its own include
-/// name through `EXPORT_MI_DIR`. `osfmk/kern` waits: its `EXPORT_MI_LIST` runs
-/// `patsubst` over `$(TIGHTBEAM_MODULES)`, which the evaluator does not model
-/// yet, and it refuses rather than guessing.
+/// name through `EXPORT_MI_DIR`. `osfmk/kern` is the sixth: `<kern/priority_queue.h>`
+/// and `<kern/debug.h>` are what libkern's lock and analytics sources include,
+/// and its `EXPORT_MI_LIST` runs `patsubst` over `$(TIGHTBEAM_MODULES)`, which
+/// the evaluator models as make does — empty in the kernel's context, so the
+/// list is the directory's own.
 pub const DIRS: &[&str] = &[
     "osfmk/libsa",
     "bsd/sys",
     "security",
     "osfmk/mach",
     "osfmk/machine",
+    "osfmk/kern",
 ];
 
 /// Headers the kernel build needs that no Makefile under `DIRS` exports.
@@ -531,6 +534,18 @@ fn expand(vars: &BTreeMap<String, String>, text: &str, makefile: &Path) -> Resul
                         .collect::<Vec<_>>()
                         .join(" ")
                 }
+                "patsubst" => {
+                    let expanded = expand(vars, arguments, makefile)?;
+                    let (pattern, rest) =
+                        split_top_level(&expanded, ',').ok_or_else(|| refuse(makefile, body))?;
+                    let (replacement, list) =
+                        split_top_level(rest, ',').ok_or_else(|| refuse(makefile, body))?;
+                    words(list)
+                        .iter()
+                        .map(|word| substitute(pattern.trim(), replacement.trim(), word))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                }
                 "empty" => {
                     let value = expand(vars, arguments, makefile)?;
                     if words(&value).is_empty() {
@@ -574,6 +589,26 @@ fn expand(vars: &BTreeMap<String, String>, text: &str, makefile: &Path) -> Resul
     }
     out.push_str(rest);
     Ok(collapse(&out))
+}
+
+/// make's `patsubst`: a word matching `pattern`'s single `%` becomes
+/// `replacement` with that same `%` replaced by the stem; every other word is
+/// kept unchanged.
+fn substitute(pattern: &str, replacement: &str, word: &str) -> String {
+    let Some((head, tail)) = pattern.split_once('%') else {
+        return match pattern == word {
+            true => replacement.to_string(),
+            false => word.to_string(),
+        };
+    };
+    if word.len() < head.len() + tail.len() || !word.starts_with(head) || !word.ends_with(tail) {
+        return word.to_string();
+    }
+    let stem = &word[head.len()..word.len() - tail.len()];
+    match replacement.split_once('%') {
+        Some((head, tail)) => format!("{head}{stem}{tail}"),
+        None => replacement.to_string(),
+    }
 }
 
 /// make's `%` pattern, as `filter` uses it.
@@ -781,6 +816,69 @@ mod tests {
         let err = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap_err();
         assert!(err.starts_with("E-HOOK-EXPORT"), "{err}");
         assert!(err.contains("shell ls"), "{err}");
+    }
+
+    /// `patsubst` rewrites the words that match its `%` pattern and keeps the
+    /// rest as they are, which is how `osfmk/kern/Makefile` words its
+    /// tightbeam exports.
+    #[test]
+    fn patsubst_rewrites_the_matching_words_only() {
+        let root = tree(
+            "export-patsubst",
+            "MODULES = a b\nEXPORT_MI_LIST = $(patsubst %,tb_%.h,$(MODULES)) plain.h other.c\n",
+            &["tb_a.h", "tb_b.h", "plain.h", "other.c"],
+        );
+        let out = crate::test_dir("export-patsubst-out");
+        let edges = plan(&root, &out, Path::new("/h"), "arm64-ravynos").unwrap();
+        let mut names: Vec<String> = edges
+            .iter()
+            .map(|e| {
+                e.outputs[0]
+                    .strip_prefix(&out)
+                    .unwrap()
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec![
+                "EXPORT_HDRS/osfmk/other.c",
+                "EXPORT_HDRS/osfmk/plain.h",
+                "EXPORT_HDRS/osfmk/stdlib.h",
+                "EXPORT_HDRS/osfmk/tb_a.h",
+                "EXPORT_HDRS/osfmk/tb_b.h",
+            ]
+        );
+    }
+
+    /// `osfmk/kern/Makefile` derives its export list with `patsubst` over
+    /// `$(TIGHTBEAM_MODULES)`, which the kernel's context leaves empty; the
+    /// list is then its own, and `<kern/priority_queue.h>` — what libkern's
+    /// lock helpers include — is planned.
+    #[test]
+    fn the_real_kern_makefile_plans_priority_queue_h() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .unwrap()
+            .join("Kernel/xnu");
+        let out = crate::test_dir("export-real-kern");
+        let edges = plan(&src, &out, Path::new("/h"), "arm64-ravynos").unwrap();
+        let kern: Vec<&Generate> = edges
+            .iter()
+            .filter(|e| e.outputs[0].starts_with(out.join("EXPORT_HDRS/osfmk/kern")))
+            .collect();
+        assert!(
+            kern.iter()
+                .any(|e| e.outputs[0].ends_with("priority_queue.h")),
+            "no edge for kern/priority_queue.h in {} edges",
+            kern.len()
+        );
+        for edge in &kern {
+            assert!(edge.inputs[0].is_file(), "{:?}", edge.inputs[0]);
+        }
     }
 
     /// `ifeq` and `filter` pick the branch a macOS-family build takes, the

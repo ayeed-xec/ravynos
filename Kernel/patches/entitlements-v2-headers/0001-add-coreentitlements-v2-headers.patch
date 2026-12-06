@@ -23,7 +23,7 @@
 +#endif
 --- /dev/null
 +++ b/EXTERNAL_HEADERS/CoreEntitlements/V2/Kernel.h
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,26 @@
 +#ifndef _CORE_ENTITLEMENTS_V2_KERNEL_H
 +#define _CORE_ENTITLEMENTS_V2_KERNEL_H
 +
@@ -34,6 +34,13 @@
 + * CEContext_t and CEKernelAPI_t are opaque there; declare them so
 + * amfi.h's interface typedefs compile.
 + */
++
++/*
++ * CoreEntitlementsPriv.h refuses to be included without this, and amfi.h
++ * sets it only after this header is already in: the kernel is a private
++ * consumer of the API, which is the acknowledgement the macro records.
++ */
++#define CORE_ENTITLEMENTS_I_KNOW_WHAT_IM_DOING
 +
 +#include <CoreEntitlements/CoreEntitlements.h>
 +#include <CoreEntitlements/CoreEntitlementsPriv.h>
