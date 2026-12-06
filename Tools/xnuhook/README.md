@@ -146,13 +146,12 @@ any of the parser's own code:
   one is closed — what is still missing is the stage-1 SDK's own headers.
 
 Measured on arm64 `RELEASE` with the export layout, the mig headers, the
-patch series' three headers, the `CONFIG_DEFINES` doconf now writes and the
-Mach-O flags rv emits: libkern compiles 27 of 31 sources, bsd 61 of 148, osfmk
-62 of 243, security 0 of 1. The prompt is no longer configuration: 157 osfmk
-sources stop at `osfmk/kern/thread.h:137` (`san/kasan.h`, a header the `san`
-component generates and the tree holds no source for), 12 at
-`EXTERNAL_HEADERS/stdint.h:38` (none of them a C source: the `.s` files reach
-it through `#include`) and 11 at `bsd/skywalk/os_skywalk.h:33`.
+patch series' three headers, `CONFIG_DEFINES` and the Mach-O flags rv emits:
+libkern compiles 27 of 31 sources, bsd 61 of 148, osfmk 119 of 243, security
+0 of 1. The frontier is now `osfmk/arm64/cpc_arm64.h:48` (`CPMU_PMC_COUNT`,
+42 sources), the mig header `mach/resource_notify.h` (28), `bsd/skywalk/
+os_skywalk.h` (11) and the assembler sources' `EXTERNAL_HEADERS/stdint.h`
+(12).
 sources compile. Apple's clang enables blocks by default, which is why XNU's
 Makefiles never say `-fblocks` while `osfmk/kern/zalloc.h` and `lock_group.h`
 use block types unconditionally; the flag goes in `Tools/rv/src/flags.rs`

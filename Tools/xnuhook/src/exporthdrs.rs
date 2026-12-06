@@ -38,6 +38,11 @@ pub const DIRS: &[&str] = &[
     "osfmk/mach",
     "osfmk/machine",
     "osfmk/kern",
+    // `san/Makefile:13` lists `memory` under `EXPINC_SUBDIRS`, and that
+    // `Makefile` exports `kasan.h` and its neighbours at `EXPORT_MI_DIR = san`
+    // — the `<san/kasan.h>` that `osfmk/kern/thread.h:139` includes.
+    "san/memory",
+    "san/coverage",
 ];
 
 /// Headers the kernel build needs that no Makefile under `DIRS` exports.
@@ -312,6 +317,13 @@ fn assignments(
                 in_rule = true;
                 continue;
             }
+            // `$(eval $(call san_symbolset_template,…))` and its siblings
+            // (`san/memory/Makefile`) expand `define`s whose bodies are only
+            // build rules — a symbol set and a kext destination root — and no
+            // export list reads them.
+            if trimmed.starts_with("$(eval $(call san_") {
+                continue;
+            }
             return Err(refuse(makefile, trimmed));
         };
         match operator {
@@ -345,8 +357,10 @@ fn assignments(
     Ok(vars)
 }
 
-/// `include $(MakeInc_cmd)` and its three siblings: the makedefs the Darwin
-/// build passes in, which this evaluator replaces with `seeds`.
+/// `include $(MakeInc_cmd)` and its four siblings: the makedefs the Darwin
+/// build passes in, which this evaluator replaces with `seeds`. `MakeInc.san`
+/// is the sanitizer one (`san/memory/Makefile`): it defines build rules and
+/// flag variables, and no export list reads it.
 fn is_makedefs(
     vars: &BTreeMap<String, String>,
     rest: &str,
@@ -358,6 +372,7 @@ fn is_makedefs(
         "makedefs/MakeInc.def",
         "makedefs/MakeInc.rule",
         "makedefs/MakeInc.dir",
+        "makedefs/MakeInc.san",
     ]
     .iter()
     .any(|file| path.trim().ends_with(file)))
