@@ -105,9 +105,16 @@ pub fn plan(
     Ok(edges)
 }
 
-/// The `.defs` stems `osfmk/mach/Makefile` builds kernel sources and headers
-/// from: `task_server.c`, `task_user.c`, `task_server.h` and `task.h` all
-/// name `task`.
+/// The `.defs` stems `osfmk/mach/Makefile` builds sources and headers from:
+/// `task_server.c`, `task_user.c`, `task_server.h` and `task.h` all name
+/// `task`.
+///
+/// Both sides count. The kernel lists (`MIG_KUHDRS`, `MIG_KUSRC`,
+/// `MIG_KSHDRS`, `MIG_KSSRC`) name the interfaces the kernel compiles, and
+/// the user lists (`MIG_UUHDRS`, `MIG_USHDRS`) name the headers the rest of
+/// the kernel includes without a server — `mach/mach_interface.h` includes
+/// `<mach/clock_priv.h>`, which only `MIG_UUHDRS` names, so a plan from the
+/// kernel lists alone leaves that header unwritten.
 fn stems(text: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let mut list = String::new();
@@ -119,7 +126,7 @@ fn stems(text: &str) -> BTreeSet<String> {
         };
         if !matches!(
             name,
-            "MIG_KUHDRS" | "MIG_KUSRC" | "MIG_KSHDRS" | "MIG_KSSRC"
+            "MIG_KUHDRS" | "MIG_KUSRC" | "MIG_KSHDRS" | "MIG_KSSRC" | "MIG_UUHDRS" | "MIG_USHDRS"
         ) {
             continue;
         }
@@ -162,6 +169,21 @@ mod tests {
         let path = String::from_utf8(out.stdout).ok()?;
         let path = path.trim();
         (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+
+    /// The headers the kernel includes without a server come from the
+    /// user-side lists: `<mach/clock_priv.h>` (in `mach_interface.h`),
+    /// `mach_voucher_attr_control.h` and `notify_server.h` are named only by
+    /// `MIG_UUHDRS`/`MIG_USHDRS`, so a plan from the kernel lists alone
+    /// never writes them.
+    #[test]
+    fn user_side_headers_are_planned_too() {
+        let src = kernel();
+        let text = std::fs::read_to_string(src.join("osfmk/mach/Makefile")).unwrap();
+        let names = stems(&text);
+        for stem in ["clock_priv", "notify", "mach_voucher_attr_control"] {
+            assert!(names.contains(stem), "{stem}.h is never generated");
+        }
     }
 
     /// The kernel's Makefile names the interface list; the plan covers each

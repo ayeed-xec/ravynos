@@ -95,11 +95,11 @@ any of the parser's own code:
   `osfmk/arm64/proc_reg.h:255` stops at `#error processor not supported`;
 - `DriverKit/OSObject.h`, which `iig` (S10) generates from
   `iokit/DriverKit/OSObject.iig`;
-- the mig headers of `osfmk/mach/*.defs`: `mach/clock.h`,
-  `mach/clock_priv.h`, `mach/host_priv.h`, `mach/host_security.h`,
-  `mach/mach_host.h`, `mach/mach_port.h`, `mach/processor.h`,
-  `mach/processor_set.h`, `mach/task.h`, `mach/thread_act.h`,
-  `mach/vm_map.h`, `mach/upl.h` and the `*_server.h` files;
+- the mig headers of `osfmk/mach/*.defs`: generated, one pair of mig runs per
+  interface — the kernel lists (`MIG_KUHDRS`, `MIG_KUSRC`, `MIG_KSHDRS`,
+  `MIG_KSSRC`) and the user-side header lists (`MIG_UUHDRS`, `MIG_USHDRS`)
+  together, because `mach/mach_interface.h` includes `<mach/clock_priv.h>`,
+  which only `MIG_UUHDRS` names;
 - the exported header layout (`EXPORT_HDRS`) beyond `osfmk/libsa` and
   `bsd/sys`: the rest of `EXPINC_SUBDIRS`, whose Makefiles' conditionals are
   not modelled yet;

@@ -1682,21 +1682,33 @@ each is W1 work and stays open in its own entry until then.
   `-fapple-kext` object. That is WP1.4a's link criterion met by hand. Still open:
   wiring the pair into a cache entry, the kext bundle link inside `rv`, and
   `Tests/rv/upward-link` (GAP-66).
-- WP1.5, measured blocker chain (lane `wp/kernel-hook`, no code change yet): with the
-  stage-1 `rvpatch` built from `Tools/mig/rvpatch.c` and on `PATH`, `rv build -t
-  x86_64-ravynos xnu` runs the hook's four byacc steps and stops at `E-NOT-BUILT S05:
-  xnu is not built yet: its hook plan ran 4 step(s) and links nothing (state =
-  "incomplete")`. Compiling XNU's own sources then fails before the first object:
-  `osfmk/kern/ast.c` needs `<os/base.h>` (present, at `libkern/os/base.h`), then
-  `<kern/ast.h>` for the `osfmk` include root, then `TargetConditionals.h`, which is
-  the AvailabilityVersions component's header (SYSTEM-DESIGN.md S09/S13) and does not
-  exist in this tree, and then `<mach/task.h>`, a mig output that no step generates.
-  With a probe-only `TargetConditionals.h` in the build dir (not in the tree), one of
-  five `libkern` sources compiles (`libkern/mkext.c`); the rest fail on `strnlen` and
-  `strncmp` declarations, i.e. the SDK's stdlib headers (S13), not on flags. So WP1.5
-  cannot produce compiling objects until the mig step (generating `mach/*.h`) and the
-  SDK header component exist; the hook correctly plans nothing rather than emitting
-  edges that would fail.
+- WP1.5, measured (lane `wp/w1-kernel-link`): with the stage-1 build tools on
+  `PATH` (`byacc`, `unifdef`, `mig`), `rv build xnu -t arm64-ravynos` runs 280
+  planned steps — the header exports, the two byacc grammars, the configure
+  script and one pair of mig runs per kernel interface — and stops at
+  `E-NOT-BUILT S05: … ran 280 step(s) and links nothing (state = "incomplete")`.
+  The mig step is live: it read only the kernel lists before, so the user-side
+  headers were never written, and `mach/mach_interface.h`'s
+  `<mach/clock_priv.h>`, `<mach/notify_server.h>` and
+  `<mach/mach_voucher_attr_control.h>` did not exist; all three are generated
+  now (`Tools/xnuhook/src/migdefs.rs`, `stems`).
+  With those headers in place, `libkern` compiles: 69 of its 78 `.c` sources
+  produce an arm64 Mach-O object with the kernel defines
+  (`-DAPPLE -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE -DPRIVATE
+  -DARM64_BOARD_CONFIG_VMAPPLE`) and the include roots above. The nine that do
+  not are named holes, not flag problems: `libkern/amfi/amfi.c` stops on
+  `EXTERNAL_HEADERS/CoreEntitlements/EntitlementsPriv.h:18`'s private-API
+  guard; `libkern/kxld/WKdmCompress.c` and `WKdmDecompress.c` want `WKdm.h`;
+  `libkern/os/log.c` wants `os/firehose_buffer_private.h`; four
+  `libkern/kxld/tests/` programs are host tests that want `stdio.h` and
+  `assert.h`; all five are in the tree's prune list, so they are a source
+  decision (S13). `osfmk` still stops before its first object on
+  `mach_assert.h`, which `kern/assert.h:75` includes under
+  `MACH_KERNEL_PRIVATE` and `SETUP/config/mkheaders.c` writes — the doconf step
+  — and on the `security/` exports. The compile and link steps stay empty until
+  those exist: the hook plans nothing rather than edges that would fail.
+  Re-measured 2026-12-06; `mig` is resolved from `PATH` by rv, not from
+  `RV_MIG`.
 - GAP-08: an `aarch64-unknown-linux-musl` build of rv, and the musl build of rv in
   `stage1-llvm.yml`, which runs the gnu build in the stage0 target.
 - Every workflow uses `actions/checkout@v4` and `actions/cache/restore@v4`, and
