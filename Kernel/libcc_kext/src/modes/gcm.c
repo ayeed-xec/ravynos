@@ -74,6 +74,10 @@ static int gcm_set_iv(const struct ccmode_gcm *mode, void *vctx, const void *iv,
     if (!(ctx->flags & CCGCM_KEY_SET)) {
         return -1;
     }
+    /* SP 800-38D 5.2.1.1: the IV is required and has at least one bit. */
+    if (iv == NULL || iv_len == 0) {
+        return -1;
+    }
 
     if (iv_len == CCGCM_IV_SIZE) {
         memcpy(ctx->j0, iv, CCGCM_IV_SIZE);

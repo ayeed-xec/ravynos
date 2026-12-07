@@ -283,6 +283,251 @@ int main(void)
     ok(ccm_encrypt(16, kAes, kNonce, 12, kNonce, 1, NULL, 1, buf, 8) != 0,
        "ccm: text without an input pointer is refused");
 
+    /* ---- DER, the deeper rejections ------------------------------------ */
+
+    {
+        /* a tag number that overflows the accumulator */
+        static const unsigned char b[] = {0x1F, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F};
+        ok(decode_tag(b, sizeof(b)) != 0, "der: tag number past the accumulator");
+    }
+    {
+        /* an octet string with a body but no destination */
+        static const unsigned char b[] = {0x04, 0x01, 0x41};
+        p = b;
+        ok(ccder_decode_octet_string(&p, b + sizeof(b), NULL, 1, &out_len) != 0,
+           "der: octet string with no destination");
+    }
+    {
+        static const unsigned char b[] = {0x03, 0x00};
+        p = b;
+        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+           "der: bit string with an empty body");
+    }
+    {
+        static const unsigned char b[] = {0x03, 0x01, 0x01};
+        p = b;
+        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+           "der: bit string with unused bits and no data");
+    }
+    {
+        static const unsigned char b[] = {0x03, 0x02, 0x01, 0x01};
+        p = b;
+        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+           "der: bit string whose padding bits are set");
+    }
+    {
+        static const unsigned char b[] = {0x03, 0x02, 0x00, 0xFF};
+        p = b;
+        ok(ccder_decode_bit_string(&p, b + sizeof(b), NULL, 2, &out_len, &unused) != 0,
+           "der: bit string with no destination");
+    }
+    {
+        static const unsigned char b[] = {0x06, 0x01, 0x81};
+        p = b;
+        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+           "der: OID whose content ends inside an arc");
+    }
+    {
+        static const unsigned char b[] = {0x06, 0x0A, 0xFF, 0xFF, 0xFF, 0xFF,
+                                          0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F};
+        p = b;
+        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+           "der: OID arc past the accumulator");
+    }
+    {
+        static const unsigned char b[] = {0x04, 0x02, 0x2A, 0x86};
+        p = b;
+        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+           "der: OID with the wrong tag");
+    }
+    {
+        /* the first subidentifier also carries the first two arcs */
+        static const unsigned char b[] = {0x06, 0x02, 0x05, 0x01};
+        p = b;
+        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) == 0 &&
+               strcmp((char *)buf, "0.5.1") == 0,
+           "der: an OID under the first arc");
+        ok(decode_tag(b, sizeof(b)) == 0, "der: that identifier is well formed");
+    }
+    {
+        static const unsigned char b[] = {0x06, 0x02, 0x50, 0x01};
+        p = b;
+        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) == 0 &&
+               strcmp((char *)buf, "2.0.1") == 0,
+           "der: an OID under the joint arc");
+    }
+    {
+        static const unsigned char b[] = {0x06, 0x03, 0x2A, 0x86, 0x48};
+        p = b;
+        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, 5, &out_len) != 0,
+           "der: OID that outgrows the caller's buffer mid-arc");
+    }
+
+    /* ---- DER, the encoder rejections ----------------------------------- */
+
+    {
+        struct ccder_tag id = {.cls = 4, .constructed = 0, .number = 1};
+        uint8_t out[4];
+
+        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+           "der: tag with a class outside the two bits");
+        id.cls = 0;
+        id.constructed = 2;
+        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+           "der: tag with a constructed bit outside the one bit");
+    }
+    {
+        struct ccder_tag id = {.cls = 0, .constructed = 0, .number = 100000};
+        uint8_t out[1];
+
+        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+           "der: long-form tag that does not fit the buffer");
+    }
+    {
+        uint8_t out[4];
+
+        ok(ccder_encode_constructed((struct ccder_tag){0, 0, 16}, out, out + 3, out) == NULL,
+           "der: constructed header with its body after the end");
+    }
+    {
+        static const unsigned char zero_mag[] = {0x00, 0x00};
+        uint8_t out[4];
+
+        ok(ccder_encode_integer(0, zero_mag, sizeof(zero_mag), out, out + sizeof(out)) != NULL,
+           "der: an integer of leading zeros encodes as zero");
+    }
+    {
+        static const unsigned char hi[] = {0x80};
+        uint8_t out[1];
+
+        ok(ccder_encode_integer(0, hi, sizeof(hi), out, out + sizeof(out)) == NULL,
+           "der: positive integer with no room for its zero prefix");
+    }
+    {
+        static const unsigned char mag[] = {0x01};
+        uint8_t out[1];
+
+        ok(ccder_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
+           "der: negative integer with no room for its sign octet");
+    }
+    {
+        static const unsigned char body[] = {0x01};
+        uint8_t out[1];
+
+        ok(ccder_encode_bit_string(body, sizeof(body), 0, out, out + sizeof(out)) == NULL,
+           "der: bit string with no room for its unused-bits octet");
+    }
+    {
+        static const unsigned char body[] = {0x01};
+        uint8_t out[1];
+
+        ok(ccder_encode_octet_string(body, sizeof(body), out, out) == NULL,
+           "der: octet string with no room at all");
+    }
+    {
+        uint8_t out[8];
+
+        ok(ccder_encode_oid("01.2", out, out + sizeof(out)) == NULL,
+           "der: OID with a leading zero in an arc");
+        ok(ccder_encode_oid("1.", out, out + sizeof(out)) == NULL, "der: OID with an arc missing");
+        ok(ccder_encode_oid("0.40", out, out + sizeof(out)) == NULL,
+           "der: OID whose second arc is too large for the first");
+        ok(ccder_encode_oid("2.18446744073709551615", out, out + sizeof(out)) == NULL,
+           "der: OID whose joint arc overflows");
+    }
+
+    {
+        static const unsigned char b[] = {0x03, 0x05, 0x00, 1, 2, 3, 4};
+        p = b;
+        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, 3, &out_len, &unused) != 0,
+           "der: bit string wider than the caller's buffer");
+    }
+    {
+        static const unsigned char b[] = {0x04, 0x00};
+        p = b;
+        ok(ccder_decode_null(&p, b + sizeof(b)) != 0, "der: NULL with the wrong tag");
+    }
+    {
+        struct ccder_tag id = {.cls = 0, .constructed = 0, .number = 128};
+        uint8_t out[2];
+
+        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+           "der: long-form tag whose groups fill the buffer");
+    }
+    {
+        uint8_t out[0 + 1];
+
+        ok(ccder_encode_integer(0, NULL, 0, out, out) == NULL,
+           "der: zero with no room for its body");
+    }
+    {
+        static const unsigned char mag[] = {0x01, 0x02};
+        uint8_t out[1];
+
+        ok(ccder_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
+           "der: negative integer body that does not fit");
+    }
+    {
+        static const unsigned char mag[] = {0xFF};
+        uint8_t out[1];
+
+        ok(ccder_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
+           "der: negative integer with no room for its sign octet after negating");
+    }
+
+    /* ---- AEAD, the remaining state guards ------------------------------- */
+
+    {
+        const struct ccmode_chacha20poly1305 *e = ccchacha20poly1305_encrypt_mode();
+        ccchacha20poly1305_ctx_decl(e, ctx);
+        ccchacha20poly1305_ctx *c1 = (ccchacha20poly1305_ctx *)ctx;
+        unsigned char sixteen[16];
+
+        memset(sixteen, 0x11, sizeof(sixteen));
+        ok(ccchacha20poly1305_init(e, c1, 32, kKey) == 0 &&
+               ccchacha20poly1305_set_iv(e, c1, kNonce) == 0,
+           "chacha: a context for the aad guards");
+        ok(ccchacha20poly1305_aad(e, c1, 4, NULL) != 0,
+           "chacha: aad with no data pointer is refused");
+        ok(ccchacha20poly1305_aad(e, c1, sizeof(sixteen), sixteen) == 0,
+           "chacha: a full aad block is absorbed");
+        ok(ccchacha20poly1305_update(e, c1, 4, NULL, buf) != 0,
+           "chacha: text with no input pointer is refused");
+        ok(ccchacha20poly1305_finalize(e, c1, 16, NULL) != 0,
+           "chacha: finalize with no tag destination is refused");
+    }
+
+    {
+        const struct ccmode_gcm *e = ccaes_gcm_encrypt_mode();
+        ccgcm_ctx_decl(e, ctx);
+        ccgcm_ctx *c1 = (ccgcm_ctx *)ctx;
+
+        ok(ccgcm_init(e, c1, 16, kAes) == 0 && ccgcm_set_iv(e, c1, kNonce, 12) == 0,
+           "gcm: a context for the tag guards");
+        ok(ccgcm_finalize(e, c1, 17, tag) != 0, "gcm: a 17-byte tag is refused");
+        ok(ccgcm_finalize(e, c1, 16, NULL) != 0, "gcm: a missing tag destination is refused");
+
+        ok(ccgcm_one_shot_impl(e, kAes, 20, kNonce, 12, NULL, 0, NULL, 0, buf, tag, 16) != 0,
+           "gcm: one-shot with a 20-byte key is refused");
+        ok(ccgcm_one_shot_impl(e, kAes, 16, kNonce, 0, NULL, 0, NULL, 0, buf, tag, 16) != 0,
+           "gcm: one-shot with an empty IV is refused");
+        ok(ccgcm_one_shot_impl(e, kAes, 16, kNonce, 12, NULL, 0, NULL, 0, NULL, tag, 16) == 0,
+           "gcm: one-shot with no plaintext produces a tag");
+    }
+
+    {
+        static unsigned char big_aad[66000];
+        unsigned char tagbuf[16];
+
+        memset(big_aad, 0x22, sizeof(big_aad));
+        /* a nonce of seven bytes gives L = 1, so a 70000-byte aad passes any limit
+         * the length field can express only if the header takes the long form */
+        ok(ccm_encrypt(16, kAes, kNonce, 12, big_aad, sizeof(big_aad), NULL, 0, tagbuf, 16) == 0,
+           "ccm: an aad past 65280 bytes takes the long header");
+        ok(ccm_encrypt(16, kAes, kNonce, 7, NULL, 66000, NULL, 0, tagbuf, 8) != 0,
+           "ccm: an aad longer than the length field can express is refused");
+    }
+
     /* ---- RSA public-key import, malformed input ------------------------ */
 
     {
@@ -328,6 +573,12 @@ int main(void)
         ok(u == 0, "random: an unseeded generator yields zero, not a guess");
         random_generate(NULL, out, sizeof(out));
         ok(1, "random: a NULL context is refused without writing");
+        random_generate(ctx_bytes, NULL, sizeof(out));
+        ok(1, "random: a missing destination is refused");
+        random_uniform(ctx_bytes, 10, NULL);
+        ok(1, "random: a missing uniform destination is refused");
+        random_kmem_init(NULL);
+        ok(1, "random: seeding a NULL context is a no-op");
     }
 
     printf("libcc_kext_errors: %d passed, %d failed\n", passed, failed);

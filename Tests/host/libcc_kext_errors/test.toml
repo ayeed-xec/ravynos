@@ -4,4 +4,4 @@
 # The failure paths of the DER decoder and the AEAD modes.
 host = true
 description = "every documented rejection of DER and the AEAD modes"
-expect = "libcc_kext_errors: 65 passed, 0 failed"
+expect = "libcc_kext_errors: 113 passed, 0 failed"

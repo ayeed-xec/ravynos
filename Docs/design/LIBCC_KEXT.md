@@ -188,9 +188,11 @@ Item 1 also has the failure paths: `Tests/host/libcc_kext_errors` calls every
 documented rejection of the DER decoder, the three AEAD modes, RSA key import
 and the unseeded generator (65 checks). Item 4 has a measurement:
 `Tests/host/libcc_kext_coverage` reports 1790 branch outcomes with 20 uncovered
-(98%) and 4003 lines with 162 unexecuted (95%). Item 4 is **not** met - the 162
-lines are the deeper rejections inside `der.c` (31) and the state guards in the
-AEAD and random files. Items
+(98%) and 4005 lines with 115 unexecuted (97%). The branch floor of item 4 is
+met; the 20 outcomes still unexercised are the ones no input can reach: the
+2^32-block ChaCha counter overflow, size arithmetic that would need a `SIZE_MAX`
+object, the `der.c` OID total that would need one too, and the DRBG instantiate
+failure after a successful entropy read. Items
 3 and 7-9 have no evidence yet. Both harnesses need gcc and therefore run on a
 developer host, not in the gcc-free gate image.
 
