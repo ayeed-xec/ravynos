@@ -29,7 +29,12 @@ static void finish(const struct ccdigest_info *di, struct ccdigest_ctx *ctx, uns
     uint64_t nbits = ctx->nbits;
 
     for (size_t i = 0; i < 8; i++) {
-        bits[length - 1 - i] = (unsigned char)(nbits >> (8 * i));
+        if (di->le_length) {
+            bits[length - 8 + i] = (unsigned char)(nbits >> (8 * i));
+        }
+        else {
+            bits[length - 1 - i] = (unsigned char)(nbits >> (8 * i));
+        }
     }
     ccdigest_update(di, ctx, padlen, pad);
     ccdigest_update(di, ctx, length, bits);

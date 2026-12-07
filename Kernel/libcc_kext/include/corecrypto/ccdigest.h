@@ -25,6 +25,8 @@ struct ccdigest_info {
     void (*final)(void *state, unsigned char *out);
     const unsigned char *initial_state;
     const char *name;
+    /* MD5 alone writes the bit length little-endian (RFC 1321 §3.2). */
+    unsigned le_length;
 };
 
 /* The caller's context: state, buffered block, byte count, buffered bytes. */

@@ -238,6 +238,7 @@ const struct ccdigest_info *ccsha256_di(void)
         .init = sha256_init,
         .final = sha256_final,
         .initial_state = NULL,
+        .le_length = 0,
         .name = "sha256",
     };
 
@@ -254,6 +255,7 @@ const struct ccdigest_info *ccsha512_di(void)
         .init = sha512_init,
         .final = sha512_final,
         .initial_state = NULL,
+        .le_length = 0,
         .name = "sha512",
     };
 
@@ -270,6 +272,7 @@ const struct ccdigest_info *ccsha384_di(void)
         .init = sha384_init,
         .final = sha384_final,
         .initial_state = NULL,
+        .le_length = 0,
         .name = "sha384",
     };
 

@@ -11,6 +11,7 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cchmac.h>
+#include <corecrypto/ccmd5.h>
 #include <corecrypto/ccsha.h>
 
 #include <stdio.h>
@@ -78,6 +79,14 @@ static void check_aes(void);
 int main(void)
 {
     check_aes();
+    /* RFC 1321's four examples. */
+    digest(ccmd5_di(), "", "d41d8cd98f00b204e9800998ecf8427e");
+    digest(ccmd5_di(), "abc", "900150983cd24fb0d6963f7d28e17f72");
+    digest(ccmd5_di(), "message digest", "f96b697d7cb7938d525a2f31aaf161d0");
+    digest(ccmd5_di(),
+           "1234567890123456789012345678901234567890"
+           "1234567890123456789012345678901234567890",
+           "57edf4a22be3c955ac49da2e2107b67a");
     digest(ccsha1_di(), "abc", "a9993e364706816aba3e25717850c26c9cd0d89d");
     digest(ccsha1_di(), "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
            "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
@@ -210,8 +219,8 @@ int main(void)
 
     /* Pin the number of checks: a vector or a comparison dropped by accident
      * must fail here rather than quietly shrink the suite. */
-    if (passed + failed != 34) {
-        fprintf(stderr, "  ran %d checks, expected 34\n", passed + failed);
+    if (passed + failed != 38) {
+        fprintf(stderr, "  ran %d checks, expected 38\n", passed + failed);
         failed++;
     }
 

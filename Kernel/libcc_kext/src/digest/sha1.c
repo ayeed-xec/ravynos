@@ -99,6 +99,7 @@ const struct ccdigest_info *ccsha1_di(void)
         .init = sha1_init,
         .final = sha1_final,
         .initial_state = NULL,
+        .le_length = 0,
         .name = "sha1",
     };
 
