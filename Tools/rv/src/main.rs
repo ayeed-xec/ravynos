@@ -3,6 +3,7 @@
 mod audit;
 mod bootstrap;
 mod codesign;
+mod configure;
 mod flags;
 mod graph;
 mod hook;
@@ -33,6 +34,7 @@ enum Cmd {
     AuditSize,
     Sdk,
     HostInfo,
+    Configure,
     Test,
     Image,
     KernelCache,
@@ -48,6 +50,7 @@ usage: rv graph [--reverse] [--forbid] [<component>...]
 usage: rv shell [-t <target>] [--print] [<component>]
 usage: rv sdk [-t <target>]
 usage: rv hostinfo [-productName|-productVersion|-buildVersion]
+usage: rv configure [--dry-run] [-m <machine>] [-o <out>] [-c <config>] [<component>...]
 usage: rv test [<name>...]
 usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
@@ -182,6 +185,12 @@ fn main() {
             // query, so nothing here consumes rv's own -t.
             names = args.clone();
             Cmd::HostInfo
+        }
+        "configure" => {
+            // Every argument after `configure` belongs to the config front
+            // end, including -m, -o and -c, so rv's own -t is not parsed here.
+            names = args.clone();
+            Cmd::Configure
         }
         "shell" => {
             let mut rest = args.iter();
@@ -330,6 +339,7 @@ fn run(
             Some(_) => xcrun::sdk_front_end(tree, target, &names),
         },
         Cmd::HostInfo => hostinfo::run(tree, &names),
+        Cmd::Configure => configure::run(tree, &names),
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
