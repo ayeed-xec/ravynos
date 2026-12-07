@@ -60,52 +60,20 @@ pub fn plan(
         .next()
         .ok_or("E-HOOK-MIG: the target names no architecture")?;
     let include = format!("-I{}", src.join("osfmk").display());
-    let mut edges = Vec::new();
-    for stem in stems(&text) {
-        let defs = src.join("osfmk/mach").join(format!("{stem}.defs"));
-        if !defs.is_file() {
-            continue;
-        }
-        let header = out.join("mach").join(format!("{stem}.h"));
-        let user = out.join("mach").join(format!("{stem}_user.c"));
-        let server = out.join("mach").join(format!("{stem}_server.c"));
-        let server_header = out.join("mach").join(format!("{stem}_server.h"));
-        let mut base: Vec<String> = vec![mig.display().to_string(), "-arch".into(), arch.into()];
-        base.push(include.clone());
-        // `<System/mach/…>` is the SDK's name for a header this tree keeps in
-        // `osfmk/mach`; the aliases below land under `<out>`, so mig and the
-        // compile both find them from there.
-        base.push(format!("-I{}", out.display()));
-        base.extend(MIG_FLAGS.iter().map(|flag| (*flag).to_string()));
-        let mut argv = base.clone();
-        argv.extend([
-            "-header".to_string(),
-            header.display().to_string(),
-            "-user".to_string(),
-            user.display().to_string(),
-            "-server".to_string(),
-            server.display().to_string(),
-            defs.display().to_string(),
-        ]);
-        edges.push(Generate {
-            argv,
-            inputs: vec![defs.clone()],
-            outputs: vec![header, user, server],
-        });
-        // `-server` names a source file; the server-side *header*, which the
-        // kernel includes as `<mach/<stem>_server.h>`, takes `-sheader` and
-        // its own run.
-        let mut argv = base;
-        argv.extend([
-            "-sheader".to_string(),
-            server_header.display().to_string(),
-            defs.display().to_string(),
-        ]);
-        edges.push(Generate {
-            argv,
-            inputs: vec![defs],
-            outputs: vec![server_header],
-        });
+    let mut base: Vec<String> = vec![mig.display().to_string(), "-arch".into(), arch.into()];
+    base.push(include);
+    // `<System/mach/…>` is the SDK's name for a header this tree keeps in
+    // `osfmk/mach`; the aliases below land under `<out>`, so mig and the
+    // compile both find them from there.
+    base.push(format!("-I{}", out.display()));
+    base.extend(MIG_FLAGS.iter().map(|flag| (*flag).to_string()));
+    let mut edges = interfaces(src, out, &base, &text, "mach")?;
+    // `osfmk/UserNotification` lists its MIG interfaces in its own Makefile in
+    // the same shape: `UserNotification/UNDRequest.h` is what the osfmk
+    // sources include, so the stems are read from that file, not restated.
+    let notif = src.join("osfmk/UserNotification");
+    if let Ok(text) = std::fs::read_to_string(notif.join("Makefile")) {
+        edges.extend(interfaces(src, out, &base, &text, "UserNotification")?);
     }
     // `resource_notify.defs:36-37` imports `<System/mach/resource_monitors.h>`
     // and `<System/mach/clock_types.h>`: the SDK's `System` framework name for
@@ -139,6 +107,63 @@ pub fn plan(
             ],
             inputs: vec![from],
             outputs: vec![to],
+        });
+    }
+    Ok(edges)
+}
+
+/// The mig edges for one directory of `.defs` files: the stems come from that
+/// directory's own Makefile lists, and each stem gets one run that writes the
+/// header and both sources plus a second that writes the server header.
+fn interfaces(
+    src: &Path,
+    out: &Path,
+    base: &[String],
+    text: &str,
+    dir: &str,
+) -> Result<Vec<Generate>, String> {
+    let defs_dir = src.join("osfmk").join(dir);
+    let out_dir = out.join(dir);
+    let mut edges = Vec::new();
+    for stem in stems(text) {
+        let defs = defs_dir.join(format!("{stem}.defs"));
+        if !defs.is_file() {
+            continue;
+        }
+        let header = out_dir.join(format!("{stem}.h"));
+        let user = out_dir.join(format!("{stem}_user.c"));
+        let server = out_dir.join(format!("{stem}_server.c"));
+        let server_header = out_dir.join(format!("{stem}_server.h"));
+        let mut base = base.to_vec();
+        base.push(format!("-I{}", defs_dir.display()));
+        let mut argv = base.clone();
+        argv.extend([
+            "-header".to_string(),
+            header.display().to_string(),
+            "-user".to_string(),
+            user.display().to_string(),
+            "-server".to_string(),
+            server.display().to_string(),
+            defs.display().to_string(),
+        ]);
+        edges.push(Generate {
+            argv,
+            inputs: vec![defs.clone()],
+            outputs: vec![header, user, server],
+        });
+        // `-server` names a source file; the server-side *header*, which the
+        // kernel includes as `<UserNotification/<stem>_server.h>` or
+        // `<mach/<stem>_server.h>`, takes `-sheader` and its own run.
+        let mut argv = base;
+        argv.extend([
+            "-sheader".to_string(),
+            server_header.display().to_string(),
+            defs.display().to_string(),
+        ]);
+        edges.push(Generate {
+            argv,
+            inputs: vec![defs],
+            outputs: vec![server_header],
         });
     }
     Ok(edges)
@@ -245,7 +270,22 @@ mod tests {
         tools.insert("mig".to_string(), PathBuf::from("/mig"));
         let edges = plan(&src, out, "arm64-ravynos", Path::new("/h"), &tools).unwrap();
         let mig_runs = edges.iter().filter(|e| e.argv[0] == "/mig").count();
-        assert_eq!(mig_runs, 2 * named.len(), "two mig runs per interface");
+        // `osfmk/UserNotification` lists its own interfaces beside the mach
+        // ones, and each gets the same two runs.
+        let notif = std::fs::read_to_string(src.join("osfmk/UserNotification/Makefile")).unwrap();
+        let extra: Vec<String> = stems(&notif)
+            .into_iter()
+            .filter(|stem| {
+                src.join("osfmk/UserNotification")
+                    .join(format!("{stem}.defs"))
+                    .is_file()
+            })
+            .collect();
+        assert_eq!(
+            mig_runs,
+            2 * (named.len() + extra.len()),
+            "two mig runs per interface"
+        );
         // `resource_notify.defs` imports two headers under the SDK's
         // `<System/mach/…>` name; each gets an alias edge beside the runs.
         let aliases: Vec<&Generate> = edges.iter().filter(|e| e.argv[1] == "--export").collect();
