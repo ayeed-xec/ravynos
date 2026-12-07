@@ -656,6 +656,28 @@ mod tests {
             .join("xnu")
     }
 
+    /// `COMPONENTS` is a hand-written list with a documented claim — "every
+    /// component the tree carries a `conf/files` for". A ninth `conf/files`
+    /// would otherwise be planned by nobody, and a dropped name would leave
+    /// its component silently unbuilt. Both directions, from the tree.
+    #[test]
+    fn components_is_exactly_the_set_of_components_with_conf_files() {
+        let dir = tree();
+        let mut in_tree: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().join("conf/files").is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        in_tree.sort();
+        let mut listed: Vec<String> = COMPONENTS.iter().map(|c| c.to_string()).collect();
+        listed.sort();
+        assert_eq!(
+            listed, in_tree,
+            "COMPONENTS and Kernel/xnu/*/conf/files disagree"
+        );
+    }
+
     #[test]
     fn libkern_selects_every_standard_entry_that_is_in_the_tree() {
         let tree = tree();
