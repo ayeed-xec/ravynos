@@ -134,6 +134,18 @@ and the licence reason for refusing both (ADR-24, ADR-27, ADR-33) still holds.
 BoringSSL stays where ADR-12 put it for user space: CommonCrypto, the Security framework
 and TLS.
 
+**Amended again (2026-12-07).** BoringSSL is not vendored at all. ravynOS's crypto
+library is our own: `Kernel/libcc_kext` grows into the full corecrypto surface with
+Apple-level parity, written from scratch, original in code and structure — no file or
+layout copied from Apple's corecrypto, from NeoDarwinOS/corecrypto, or from BoringSSL.
+The standards (FIPS 180-4, FIPS 197, SP 800-38A/B/C/D, RFC 2104/4231/8439, SP 800-90A)
+and the kernel's own call sites are the specification; the vectors those documents
+publish are the test corpus. User space reaches the same library through a
+`Foundation/libcorecrypto` wrapper, so CommonCrypto, Security and TLS share one
+implementation rather than a second vendor's. Consequence for S20: the TLS stack now
+depends on our primitives instead of BoringSSL's, which is a larger commitment than
+ADR-12 assumed and is tracked in `Docs/design/LIBCC_KEXT.md` §12.
+
 ### ADR-13 — Apple's proprietary SDK
 
 **Accepted.** Never a build input, never in the repository, never required. Headers and

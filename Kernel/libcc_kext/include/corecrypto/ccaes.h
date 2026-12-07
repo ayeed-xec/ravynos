@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Copyright (c) 2026 The ravynOS Authors */
+
+/*
+ * AES (FIPS 197) and the three modes the kernel asks for first — ECB, CBC and
+ * CTR — in the shape corecrypto's callers use: `ccaes_cbc_encrypt_mode()`
+ * returns a `const struct ccmode_cbc *`, and the `cccbc_*` macros drive it.
+ *
+ * Our own layout throughout. A key schedule is `struct ccaes_key` (round keys
+ * and the round count); every mode carries that struct as its context, so a
+ * caller's context declaration is simply a correctly sized block of bytes.
+ */
+
+#ifndef _CORECRYPTO_CCAES_H_
+#define _CORECRYPTO_CCAES_H_
+
+#include <corecrypto/cc.h>
+
+#define CCAES_MAX_ROUND_KEYS 60
+#define CCAES_BLOCK_SIZE 16
+
+struct ccaes_key {
+    uint32_t rk[CCAES_MAX_ROUND_KEYS];
+    unsigned rounds;
+};
+
+/* CTR may be handed a length that ends mid-block, so its context also holds
+ * the unused keystream and how much of it has been consumed. */
+struct ccaes_ctr_ctx {
+    struct ccaes_key key;
+    unsigned char keystream[CCAES_BLOCK_SIZE];
+    size_t used;
+};
+
+/* One block at a time, on a schedule already expanded. */
+void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw);
+void ccaes_encrypt_block(const struct ccaes_key *key, const void *in, void *out);
+void ccaes_decrypt_block(const struct ccaes_key *key, const void *in, void *out);
+
+struct ccmode_ecb {
+    size_t size; /* sizeof this structure */
+    size_t block_size;
+    size_t key_size; /* the largest key it takes */
+    size_t custom;
+    int (*init)(const struct ccmode_ecb *mode, void *ctx, size_t key_len, const void *key);
+    void (*crypt)(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks, const void *in,
+                  void *out);
+};
+
+struct ccmode_cbc {
+    size_t size;
+    size_t block_size;
+    size_t key_size;
+    size_t custom;
+    int (*init)(const struct ccmode_cbc *mode, void *ctx, size_t key_len, const void *key);
+    void (*set_iv)(const struct ccmode_cbc *mode, void *iv, const void *raw_iv);
+    void (*crypt)(const struct ccmode_cbc *mode, const void *ctx, const void *iv, size_t nblocks,
+                  const void *in, void *out);
+};
+
+struct ccmode_ctr {
+    size_t size;
+    size_t block_size;
+    size_t key_size;
+    size_t custom;
+    int (*init)(const struct ccmode_ctr *mode, void *ctx, size_t key_len, const void *key);
+    void (*set_ctr)(const struct ccmode_ctr *mode, void *ctr, const void *raw_ctr);
+    int (*crypt)(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t nbytes, const void *in,
+                 void *out);
+};
+
+const struct ccmode_ecb *ccaes_ecb_encrypt_mode(void);
+const struct ccmode_ecb *ccaes_ecb_decrypt_mode(void);
+const struct ccmode_cbc *ccaes_cbc_encrypt_mode(void);
+const struct ccmode_cbc *ccaes_cbc_decrypt_mode(void);
+const struct ccmode_ctr *ccaes_ctr_crypt_mode(void);
+
+#define ccmode_ecb_ctx_size(mode) ((mode)->size)
+#define ccmode_cbc_ctx_size(mode) ((mode)->size)
+#define ccmode_ctr_ctx_size(mode) ((size_t)sizeof(struct ccaes_ctr_ctx))
+#define ccmode_cbc_iv_size(mode) ((mode)->block_size)
+#define ccmode_ctr_iv_size(mode) ((mode)->block_size)
+
+/* Declarations take the size the callers pass; the context is fixed-size. */
+#define ccmode_ecb_ctx_decl(_size_, _name_)                                                        \
+    unsigned char _name_[sizeof(struct ccaes_key)] CC_ALIGNED(8)
+#define ccmode_cbc_ctx_decl(_size_, _name_) ccmode_ecb_ctx_decl(_size_, _name_)
+#define ccmode_ctr_ctx_decl(_size_, _name_)                                                        \
+    unsigned char _name_[sizeof(struct ccaes_ctr_ctx)] CC_ALIGNED(8)
+#define ccmode_cbc_iv_decl(_size_, _name_) unsigned char _name_[CCAES_BLOCK_SIZE] CC_ALIGNED(8)
+#define ccmode_ctr_iv_decl(_size_, _name_) ccmode_cbc_iv_decl(_size_, _name_)
+
+#define ccecb_init(mode, ctx, key_len, key) ((mode)->init((mode), (ctx), (key_len), (key)))
+#define ccecb_update(mode, ctx, nblocks, in, out)                                                  \
+    ((mode)->crypt((mode), (ctx), (nblocks), (in), (out)))
+#define cccbc_init(mode, ctx, key_len, key) ((mode)->init((mode), (ctx), (key_len), (key)))
+#define cccbc_set_iv(mode, iv, raw_iv) ((mode)->set_iv((mode), (iv), (raw_iv)))
+#define cccbc_update(mode, ctx, iv, nblocks, in, out)                                              \
+    ((mode)->crypt((mode), (ctx), (iv), (nblocks), (in), (out)))
+#define ccctr_init(mode, ctx, key_len, key) ((mode)->init((mode), (ctx), (key_len), (key)))
+#define ccctr_set_ctr(mode, ctr, raw) ((mode)->set_ctr((mode), (ctr), (raw)))
+#define ccctr_update(mode, ctx, ctr, nbytes, in, out)                                              \
+    ((mode)->crypt((mode), (ctx), (ctr), (nbytes), (in), (out)))
+
+#endif /* _CORECRYPTO_CCAES_H_ */

@@ -194,10 +194,29 @@ it does not apply to other subsystems, whose own completion rules stay as they a
 | M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner |
 
 ## 11. Risks
-
 - **ABI drift** if XNU's headers change the `ccmode_*` shape: the table is rebuilt from
   the header, and a `_Static_assert` on every struct size catches it at compile time.
 - **Side channels** in table-based AES: acceptable only as a first step; the S-box path
   is replaced with bitsliced AES before 9.5.
 - **RSA verify** is the only asymmetric entry and must reject malformed padding
   strictly; its fuzz target runs from M7 onward.
+
+## 12. Beyond the kernel
+
+Decided 2026-12-07 (ADR-12, second amendment): ravynOS ships no third-party crypto —
+not Apple's, not NeoDarwinOS's, not BoringSSL. This library is the one implementation.
+
+- **Parity, not transcription.** "Apple-level parity" means the same algorithms, the
+  same API and comparable speed; the code, the table layouts and the file structure are
+  ours. A reviewer who knows Apple's tree should not be able to line up files.
+- **User space** reaches it through `Foundation/libcorecrypto`, a thin wrapper over the
+  same sources: CommonCrypto and the Security framework call that, and TLS builds on
+  those primitives.
+- **What parity commits us to**: SHA-1/2/3, MD5, HMAC, CMAC, AES (ECB/CBC/CTR/XTS/GCM),
+  3DES, ChaCha20-Poly1305, the NIST HMAC DRBG, RSA verify, and — for TLS later —
+  AES-GCM and ChaCha20-Poly1305 at records speed within 2× of Apple's published
+  numbers on arm64.
+- **Not in scope for 9.5/10**: TLS itself, X.509, key generation. Those sit above this
+  library and get their own designs.
+- **The bar does not move**: the whole library still needs the §9 checklist before any
+  of it merges, and that now includes the user-space wrapper's tests.

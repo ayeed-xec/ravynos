@@ -8,6 +8,7 @@
  */
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccaes.h>
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccsha.h>
@@ -72,8 +73,11 @@ static void piecewise(const struct ccdigest_info *di, const char *text, const ch
     }
 }
 
+static void check_aes(void);
+
 int main(void)
 {
+    check_aes();
     digest(ccsha1_di(), "abc", "a9993e364706816aba3e25717850c26c9cd0d89d");
     digest(ccsha1_di(), "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
            "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
@@ -206,8 +210,8 @@ int main(void)
 
     /* Pin the number of checks: a vector or a comparison dropped by accident
      * must fail here rather than quietly shrink the suite. */
-    if (passed + failed != 28) {
-        fprintf(stderr, "  ran %d checks, expected 28\n", passed + failed);
+    if (passed + failed != 34) {
+        fprintf(stderr, "  ran %d checks, expected 34\n", passed + failed);
         failed++;
     }
 
@@ -217,4 +221,139 @@ int main(void)
     }
     printf("libcc_kext: %d passed, 0 failed\n", passed);
     return 0;
+}
+
+/* FIPS 197 C.1 and C.3 (AES-128/256, one block) and SP 800-38A's CBC and CTR
+ * examples, driven through the same macros the kernel calls. */
+static void check_aes(void)
+{
+    static const unsigned char plain[16] = {
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+        0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+    };
+    static const unsigned char key128[16] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+    };
+    static const unsigned char want128[16] = {
+        0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30,
+        0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4, 0xc5, 0x5a,
+    };
+    static const unsigned char key256[32] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
+        0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+        0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+    };
+    static const unsigned char want256[16] = {
+        0x8e, 0xa2, 0xb7, 0xca, 0x51, 0x67, 0x45, 0xbf,
+        0xea, 0xfc, 0x49, 0x90, 0x4b, 0x49, 0x60, 0x89,
+    };
+    struct ccaes_key key;
+    unsigned char out[16], back[16];
+
+    ccaes_expand_key(&key, sizeof(key128), key128);
+    ccaes_encrypt_block(&key, plain, out);
+    if (memcmp(out, want128, sizeof(want128)) == 0) {
+        passed++;
+    }
+    else {
+        fprintf(stderr, "  aes-128: FIPS 197 C.1\n");
+        failed++;
+    }
+    ccaes_decrypt_block(&key, out, back);
+    if (memcmp(back, plain, sizeof(plain)) == 0) {
+        passed++;
+    }
+    else {
+        fprintf(stderr, "  aes-128: decrypt does not invert\n");
+        failed++;
+    }
+    ccaes_expand_key(&key, sizeof(key256), key256);
+    ccaes_encrypt_block(&key, plain, out);
+    if (memcmp(out, want256, sizeof(want256)) == 0) {
+        passed++;
+    }
+    else {
+        fprintf(stderr, "  aes-256: FIPS 197 C.3\n");
+        failed++;
+    }
+
+    {
+        static const unsigned char cbc_key[16] = {
+            0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
+            0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c,
+        };
+        static const unsigned char iv[16] = {
+            0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+            0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+        };
+        static const unsigned char input[64] = {
+            0x6b, 0xc1, 0xbe, 0xe2, 0x2e, 0x40, 0x9f, 0x96, 0xe9, 0x3d, 0x7e, 0x11, 0x73,
+            0x93, 0x17, 0x2a, 0xae, 0x2d, 0x8a, 0x57, 0x1e, 0x03, 0xac, 0x9c, 0x9e, 0xb7,
+            0x6f, 0xac, 0x45, 0xaf, 0x8e, 0x51, 0x30, 0xc8, 0x1c, 0x46, 0xa3, 0x5c, 0xe4,
+            0x11, 0xe5, 0xfb, 0xc1, 0x19, 0x1a, 0x0a, 0x52, 0xef, 0xf6, 0x9f, 0x24, 0x45,
+            0xdf, 0x4f, 0x9b, 0x17, 0xad, 0x2b, 0x41, 0x7b, 0xe6, 0x6c, 0x37, 0x10,
+        };
+        static const unsigned char cbc_want[64] = {
+            0x76, 0x49, 0xab, 0xac, 0x81, 0x19, 0xb2, 0x46, 0xce, 0xe9, 0x8e, 0x9b, 0x12,
+            0xe9, 0x19, 0x7d, 0x50, 0x86, 0xcb, 0x9b, 0x50, 0x72, 0x19, 0xee, 0x95, 0xdb,
+            0x11, 0x3a, 0x91, 0x76, 0x78, 0xb2, 0x73, 0xbe, 0xd6, 0xb8, 0xe3, 0xc1, 0x74,
+            0x3b, 0x71, 0x16, 0xe6, 0x9e, 0x22, 0x22, 0x95, 0x16, 0x3f, 0xf1, 0xca, 0xa1,
+            0x68, 0x1f, 0xac, 0x09, 0x12, 0x0e, 0xca, 0x30, 0x75, 0x86, 0xe1, 0xa7,
+        };
+        static const unsigned char ctr0[16] = {
+            0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7,
+            0xf8, 0xf9, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe, 0xff,
+        };
+        static const unsigned char ctr_want[64] = {
+            0x87, 0x4d, 0x61, 0x91, 0xb6, 0x20, 0xe3, 0x26, 0x1b, 0xef, 0x68, 0x64, 0x99,
+            0x0d, 0xb6, 0xce, 0x98, 0x06, 0xf6, 0x6b, 0x79, 0x70, 0xfd, 0xff, 0x86, 0x17,
+            0x18, 0x7b, 0xb9, 0xff, 0xfd, 0xff, 0x5a, 0xe4, 0xdf, 0x3e, 0xdb, 0xd5, 0xd3,
+            0x5e, 0x5b, 0x4f, 0x09, 0x02, 0x0d, 0xb0, 0x3e, 0xab, 0x1e, 0x03, 0x1d, 0xda,
+            0x2f, 0xbe, 0x03, 0xd1, 0x79, 0x21, 0x70, 0xa0, 0xf3, 0x00, 0x9c, 0xee,
+        };
+        const struct ccmode_cbc *cbc = ccaes_cbc_encrypt_mode();
+        const struct ccmode_cbc *cbc_dec = ccaes_cbc_decrypt_mode();
+        const struct ccmode_ctr *ctr = ccaes_ctr_crypt_mode();
+        ccmode_cbc_ctx_decl(ccmode_cbc_ctx_size(cbc), ctx);
+        ccmode_cbc_ctx_decl(ccmode_cbc_ctx_size(cbc_dec), dctx);
+        ccmode_ctr_ctx_decl(ccmode_ctr_ctx_size(ctr), tctx);
+        ccmode_cbc_iv_decl(ccmode_cbc_iv_size(cbc), ivbuf);
+        unsigned char out2[64];
+        unsigned char counter[16];
+
+        cccbc_init(cbc, ctx, sizeof(cbc_key), cbc_key);
+        cccbc_set_iv(cbc, ivbuf, iv);
+        cccbc_update(cbc, ctx, ivbuf, 4, input, out2);
+        if (memcmp(out2, cbc_want, sizeof(cbc_want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  aes-cbc: SP 800-38A F.2.1\n");
+            failed++;
+        }
+        cccbc_init(cbc_dec, dctx, sizeof(cbc_key), cbc_key);
+        cccbc_set_iv(cbc_dec, ivbuf, iv);
+        cccbc_update(cbc_dec, dctx, ivbuf, 4, out2, out2);
+        if (memcmp(out2, input, sizeof(input)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  aes-cbc: decrypt does not invert\n");
+            failed++;
+        }
+
+        memset(counter, 0, sizeof(counter));
+        counter[15] = 1;
+        ccctr_init(ctr, tctx, sizeof(cbc_key), cbc_key);
+        ccctr_set_ctr(ctr, counter, ctr0);
+        ccctr_update(ctr, tctx, counter, sizeof(input), input, out2);
+        if (memcmp(out2, ctr_want, sizeof(ctr_want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  aes-ctr: SP 800-38A F.5.1\n");
+            failed++;
+        }
+    }
 }
