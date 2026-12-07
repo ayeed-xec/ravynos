@@ -58,7 +58,9 @@ struct ccsha3_ctx {
 
 /* Keccak-f[1600] and the byte-level sponge, driven by keccak.c. */
 void cckeccak_f1600(uint64_t state[25]);
+/* Initialises a sponge for `rate` bytes per permutation with the given domain. */
 void cckeccak_init(struct ccsha3_ctx *ctx, size_t rate, unsigned char domain);
+/* Absorbs `len` bytes, permuting whenever `rate` fills. */
 void cckeccak_absorb(struct ccsha3_ctx *ctx, size_t len, const void *data);
 /* Pads with `domain` and 0x80, then permutes: the state is ready to squeeze. */
 void cckeccak_pad(struct ccsha3_ctx *ctx);
@@ -82,11 +84,17 @@ void ccsha3_digest(const struct ccdigest_info *di, size_t len, const void *data,
 
 /* SHAKE128/256 (FIPS 202 section 6.2): absorb, then squeeze as many bytes. */
 void ccshake128_init(struct ccsha3_ctx *ctx);
+/* See ccshake128_init; SHAKE256 uses a 136-byte rate. */
 void ccshake256_init(struct ccsha3_ctx *ctx);
+/* Absorbs input; call before ccshake_final. */
 void ccshake_update(struct ccsha3_ctx *ctx, size_t len, const void *data);
+/* Pads the sponge; no further ccshake_update is allowed afterwards. */
 void ccshake_final(struct ccsha3_ctx *ctx);
+/* Squeezes `outlen` bytes; may be called repeatedly to extend the stream. */
 void ccshake_squeeze(struct ccsha3_ctx *ctx, size_t outlen, unsigned char *out);
+/* One-shot SHAKE128: absorb `inlen` bytes, write `outlen`. */
 void ccshake128(size_t outlen, unsigned char *out, size_t inlen, const void *in);
+/* One-shot SHAKE256: absorb `inlen` bytes, write `outlen`. */
 void ccshake256(size_t outlen, unsigned char *out, size_t inlen, const void *in);
 
 #endif /* _CORECRYPTO_CCSHA3_H_ */

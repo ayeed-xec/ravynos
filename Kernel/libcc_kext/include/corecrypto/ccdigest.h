@@ -47,9 +47,12 @@ typedef void *ccdigest_state_t;
 #define ccdigest_num(di, ctx) ((ctx)->index)
 #define ccdigest_data(di, ctx) ((ctx)->buf)
 
+/* Starts a digest; the context is the caller's ccdigest_di_decl block. */
 void ccdigest_init(const struct ccdigest_info *di, struct ccdigest_ctx *ctx);
+/* Absorbs `len` bytes; any split of the message is allowed. */
 void ccdigest_update(const struct ccdigest_info *di, struct ccdigest_ctx *ctx, size_t len,
                      const void *data);
+/* Writes di->output_size bytes; the context must not be reused afterwards. */
 void ccdigest_final(const struct ccdigest_info *di, struct ccdigest_ctx *ctx,
                     unsigned char *digest);
 /* init, update and final in one call: `bsd/...` uses it for one-shot hashes. */

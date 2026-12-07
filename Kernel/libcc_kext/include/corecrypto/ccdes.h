@@ -32,14 +32,18 @@ struct ccdes_key {
 /* Expands an 8-byte (DES) or 24-byte (3DES EDE) key into `key`. */
 void ccdes_init(struct ccdes_key *key, size_t key_len, const void *raw);
 
+/* One-block DES ECB; `in` and `out` are 8 bytes and may alias. */
 void ccdes_ecb_encrypt(const struct ccdes_key *key, const void *in, void *out);
+/* See ccdes_ecb_encrypt. */
 void ccdes_ecb_decrypt(const struct ccdes_key *key, const void *in, void *out);
 void ccdes_cbc_encrypt(const struct ccdes_key *key, void *iv, size_t nblocks, const void *in,
                        void *out);
 void ccdes_cbc_decrypt(const struct ccdes_key *key, void *iv, size_t nblocks, const void *in,
                        void *out);
 
+/* One-block 3DES (EDE) ECB; `in` and `out` are 8 bytes and may alias. */
 void ccdes3_ecb_encrypt(const struct ccdes_key *key, const void *in, void *out);
+/* See ccdes3_ecb_encrypt. */
 void ccdes3_ecb_decrypt(const struct ccdes_key *key, const void *in, void *out);
 void ccdes3_cbc_encrypt(const struct ccdes_key *key, void *iv, size_t nblocks, const void *in,
                         void *out);

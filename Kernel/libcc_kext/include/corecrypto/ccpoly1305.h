@@ -28,8 +28,11 @@ struct ccpoly1305_ctx {
     size_t used;
 };
 
+/* Initialises with a 32-byte one-time key; the key is clamped per RFC 8439. */
 void ccpoly1305_init(struct ccpoly1305_ctx *ctx, const void *key);
+/* Absorbs `nbytes`; any split of the message is allowed. */
 void ccpoly1305_update(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data);
+/* Writes the 16-byte tag; the context must not be reused afterwards. */
 void ccpoly1305_finalize(struct ccpoly1305_ctx *ctx, void *tag);
 
 #endif /* _CORECRYPTO_CCPOLY1305_H_ */

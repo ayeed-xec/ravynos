@@ -45,7 +45,9 @@ void ccchacha20_setup_state(uint32_t state[CCCHACHA20_STATE_WORDS], const void *
 
 /* Key setup; the nonce defaults to zero and the counter to 0. */
 int ccchacha20_init(struct ccchacha20_ctx *ctx, size_t key_len, const void *key);
+/* Sets the 96-bit nonce and keeps the counter; returns -1 for a null nonce. */
 int ccchacha20_set_nonce(struct ccchacha20_ctx *ctx, const void *nonce);
+/* Sets the 32-bit block counter; a wrapped counter is refused at crypt time. */
 int ccchacha20_set_counter(struct ccchacha20_ctx *ctx, uint32_t counter);
 
 /*

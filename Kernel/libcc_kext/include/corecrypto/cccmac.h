@@ -32,9 +32,14 @@ struct cccmac_ctx {
     size_t used; /* bytes of the last block currently held in `buf` */
 };
 
+/* Starts a CMAC over the given key; key_len must be 16, 24 or 32. Returns
+   -1 for any other length, leaving ctx untouched. */
 int cccmac_init(struct cccmac_ctx *ctx, size_t key_len, const void *key);
+/* Absorbs `len` bytes; any split of the message is allowed. */
 void cccmac_update(struct cccmac_ctx *ctx, size_t len, const void *data);
+/* Writes the 16-byte tag into `tag`; the context must not be reused. */
 void cccmac_final(struct cccmac_ctx *ctx, void *tag);
+/* init, update, final in one call; returns -1 on a bad key length. */
 int cccmac_one_shot(size_t key_len, const void *key, size_t len, const void *data, void *tag);
 
 #define cccmac_ctx_size() ((size_t)sizeof(struct cccmac_ctx))

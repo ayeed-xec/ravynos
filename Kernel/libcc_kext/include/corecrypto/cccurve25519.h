@@ -24,6 +24,7 @@
 
 int ccx25519(uint8_t out[CCX25519_KEY_SIZE], const uint8_t scalar[CCX25519_KEY_SIZE],
              const uint8_t point[CCX25519_KEY_SIZE]);
+/* Multiplies by the base point u = 9; returns 0, the scalar is clamped here. */
 int ccx25519_base(uint8_t out[CCX25519_KEY_SIZE], const uint8_t scalar[CCX25519_KEY_SIZE]);
 
 /* Returns 1 when all 32 bytes are zero, 0 otherwise, without branching on them. */

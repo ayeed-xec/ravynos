@@ -12,6 +12,7 @@
 #include <corecrypto/ccchacha_compat.h>
 #include <corecrypto/ccder.h>
 #include <corecrypto/ccmode_compat.h>
+#include <corecrypto/ccrsa_pub.h>
 #include <string.h>
 
 static int failures;
@@ -98,6 +99,52 @@ static void check_des_ecb(void)
     }
     dec->crypt(dec, ctx.raw, 1, ct, out);
     expect_bytes(out, pt, sizeof pt);
+}
+
+/* The RSA public-key parsers must reject malformed or oversized input. */
+static void check_rsa_negative(void)
+{
+    union {
+        long long align;
+        unsigned char raw[16384];
+    } ctx;
+    struct ccrsa_pub_ctx *pubk = (struct ccrsa_pub_ctx *)ctx.raw;
+    static const unsigned char garbage[] = {0x30, 0x82, 0xff, 0xff, 0x00};
+    static const unsigned char zero_mod[4] = {0, 0, 0, 0};
+    static const unsigned char mod[3] = {0xc5, 0x1f, 0x6d};
+    static const unsigned char exp[3] = {0x01, 0x00, 0x01};
+    static unsigned char big[CCRSA_MAX_MODULUS_BYTES + 1];
+
+    if (ccrsa_make_pub(pubk, garbage, 0) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub(pubk, garbage, sizeof garbage) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(NULL, 3, exp, 3, mod) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, 3, NULL, 3, mod) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, 3, exp, 3, NULL) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, 0, exp, 3, mod) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, 3, exp, 0, mod) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, 3, exp, CCRSA_MAX_MODULUS_BYTES + 1, big) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, CCRSA_MAX_EXPONENT_BYTES + 1, big, 3, mod) == 0) {
+        failures++;
+    }
+    if (ccrsa_make_pub_exp_mod(pubk, 3, exp, sizeof zero_mod, zero_mod) == 0) {
+        failures++;
+    }
 }
 
 /*
@@ -284,6 +331,7 @@ int main(void)
     check_aes_ecb();
     check_des_ecb();
     check_der_negative();
+    check_rsa_negative();
     check_chacha_incnonce();
     return failures != 0;
 }

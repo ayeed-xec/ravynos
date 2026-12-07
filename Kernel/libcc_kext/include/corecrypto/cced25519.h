@@ -66,22 +66,32 @@ struct cced25519_ge {
 
 /* Field arithmetic. `fe_frombytes` rejects a non-canonical y (>= p). */
 int cced25519_fe_frombytes(struct cced25519_fe *h, const unsigned char s[32]);
+/* Writes the field element canonically; the input may alias the output. */
 void cced25519_fe_tobytes(unsigned char s[32], const struct cced25519_fe *h);
+/* h = f + g mod p; all three may alias. */
 void cced25519_fe_add(struct cced25519_fe *h, const struct cced25519_fe *f,
                       const struct cced25519_fe *g);
+/* h = f - g mod p; all three may alias. */
 void cced25519_fe_sub(struct cced25519_fe *h, const struct cced25519_fe *f,
                       const struct cced25519_fe *g);
+/* h = f * g mod p; all three may alias. */
 void cced25519_fe_mul(struct cced25519_fe *h, const struct cced25519_fe *f,
                       const struct cced25519_fe *g);
 
 /* Point operations: decode/encode, add, and constant-time double-and-add. */
+/* Decodes 32 bytes; returns -1 when the encoding is not on the curve. */
 int cced25519_ge_decode(struct cced25519_ge *h, const unsigned char s[32]);
+/* Writes the 32-byte compressed encoding of `h`. */
 void cced25519_ge_encode(unsigned char s[32], const struct cced25519_ge *h);
+/* r = a + b in extended coordinates; r may alias a or b. */
 void cced25519_ge_add(struct cced25519_ge *r, const struct cced25519_ge *a,
                       const struct cced25519_ge *b);
+/* Sets `h` to the base point; returns -1 if the base point fails to decode. */
 int cced25519_ge_base(struct cced25519_ge *h);
+/* r = [s]p by a fixed 256-step ladder; `s` is a 32-byte little-endian scalar. */
 void cced25519_ge_scalarmult(struct cced25519_ge *r, const struct cced25519_ge *p,
                              const unsigned char s[32]);
+/* Non-zero when `h` is a small-order point; used by verify_strict. */
 int cced25519_ge_is_small_order(const struct cced25519_ge *h);
 
 /*
@@ -91,8 +101,10 @@ int cced25519_ge_is_small_order(const struct cced25519_ge *h);
  * a*b + c. `sc_is_canonical` reports whether S < L.
  */
 void cced25519_sc_reduce(unsigned char out[32], const unsigned char *in, size_t len);
+/* out = a*b + c mod L; all four are 32 bytes and may alias. */
 void cced25519_sc_muladd(unsigned char out[32], const unsigned char a[32],
                          const unsigned char b[32], const unsigned char c[32]);
+/* Non-zero when S < L, the check that rejects a malleable signature. */
 int cced25519_sc_is_canonical(const unsigned char s[32]);
 
 #endif /* _CORECRYPTO_CCED25519_H_ */

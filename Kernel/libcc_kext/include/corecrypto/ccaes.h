@@ -34,7 +34,9 @@ struct ccaes_ctr_ctx {
 
 /* One block at a time, on a schedule already expanded. */
 void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw);
+/* One-block encryption; `in` and `out` are 16 bytes and may alias. */
 void ccaes_encrypt_block(const struct ccaes_key *key, const void *in, void *out);
+/* One-block decryption; `in` and `out` are 16 bytes and may alias. */
 void ccaes_decrypt_block(const struct ccaes_key *key, const void *in, void *out);
 
 struct ccmode_ecb {

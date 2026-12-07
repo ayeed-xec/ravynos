@@ -32,8 +32,10 @@ const struct ccmode_cbc *cctdes_cbc_decrypt_mode(void);
  * in one call, inc_iv advances the rightmost 32 bits of the counter block and
  * copies the new block to `iv`. Contexts are caller-owned and fixed size.
  */
+/* Sets the key and a 96-bit IV in one call; -1 for a key length AES rejects. */
 int ccgcm_init_with_iv(const struct ccmode_gcm *mode, void *ctx, size_t key_len, const void *key,
                        const void *iv);
+/* Adds one to the counter's low 32 bits and copies the new block to `iv`. */
 int ccgcm_inc_iv(const struct ccmode_gcm *mode, void *ctx, void *iv);
 
 #endif /* _CORECRYPTO_CCMODE_COMPAT_H_ */

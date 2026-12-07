@@ -14,7 +14,7 @@ returns on malformed input. gcov then reports over the whole source tree.
 ```
 $ bash Tests/host/libcc_kext_coverage/run.sh
 ...
-libcc_kext_coverage: 1774 branches, 22 uncovered (98%); 3916 lines, 164 unexecuted (95%)
+libcc_kext_coverage: 1774 branches, 22 uncovered (98%); 3916 lines, 159 unexecuted (95%)
 ```
 
 Build artifacts (objects, `.gcno`, `.gcda`, `.gcov`, `gcov.txt`) go to a
@@ -23,7 +23,7 @@ source tree and nothing is deleted.
 
 ## Current numbers
 
-1774 branch outcomes, 22 uncovered (98%); 3916 instrumented lines, 164
+1774 branch outcomes, 22 uncovered (98%); 3916 instrumented lines, 159
 unexecuted (95%).
 
 Most of the 22 uncovered branch outcomes are the second operand of
@@ -31,12 +31,12 @@ short-circuit guards such as `data == NULL && data_size != 0`, which gcc counts
 as separate branches but which cannot be reached once the first operand
 decides the condition. They are not untested behaviour.
 
-The 164 unexecuted lines are real gaps, concentrated in error handling:
+The 159 unexecuted lines are real gaps, concentrated in error handling:
 
 | file | unexecuted lines |
 | --- | --- |
 | `src/der/der.c` | 38 |
-| `src/rsa/rsa_make_pub.c` | 20 |
+| `src/rsa/rsa_make_pub.c` | 15 |
 | `src/modes/chacha20poly1305.c` | 15 |
 | `src/rand/random.c` | 11 |
 | `src/modes/gcm.c` | 10 |

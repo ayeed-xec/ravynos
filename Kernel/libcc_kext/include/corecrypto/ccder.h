@@ -86,18 +86,29 @@ int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, siz
                      size_t *out_len);
 
 /* Encoders. All return the new start or NULL on overflow / invalid input. */
+/* Writes the identifier octets; high tag numbers use the long form. */
 uint8_t *ccder_encode_tag(struct ccder_tag tag, uint8_t *der, uint8_t *der_end);
+/* Writes the definite length octets, shortest form, up to 8 length bytes. */
 uint8_t *ccder_encode_len(size_t len, uint8_t *der, uint8_t *der_end);
+/* Writes identifier and length octets; the body is written separately. */
 uint8_t *ccder_encode_tl(struct ccder_tag tag, size_t len, uint8_t *der, uint8_t *der_end);
+/* Copies `len` body bytes; caller sized the length octets for them. */
 uint8_t *ccder_encode_body(const uint8_t *body, size_t len, uint8_t *der, uint8_t *der_end);
+/* Wraps an already written body in identifier and length octets. */
 uint8_t *ccder_encode_constructed(struct ccder_tag tag, uint8_t *der, uint8_t *body_start,
                                   uint8_t *der_end);
+/* INTEGER from a sign and a big-endian magnitude; a leading zero is added
+   when the top bit would otherwise make a positive value look negative. */
 uint8_t *ccder_encode_integer(int negative, const uint8_t *magnitude, size_t magnitude_len,
                               uint8_t *der, uint8_t *der_end);
+/* OCTET STRING; tag, length and body in one call. */
 uint8_t *ccder_encode_octet_string(const uint8_t *body, size_t len, uint8_t *der, uint8_t *der_end);
+/* BIT STRING; `unused_bits` above 7 is rejected. */
 uint8_t *ccder_encode_bit_string(const uint8_t *body, size_t len, unsigned unused_bits,
                                  uint8_t *der, uint8_t *der_end);
+/* NULL: identifier and a zero length octet. */
 uint8_t *ccder_encode_null(uint8_t *der, uint8_t *der_end);
+/* OID from dotted decimal; an arc too large for the encoding is rejected. */
 uint8_t *ccder_encode_oid(const char *dotted, uint8_t *der, uint8_t *der_end);
 
 #endif /* _CORECRYPTO_CCDER_H_ */

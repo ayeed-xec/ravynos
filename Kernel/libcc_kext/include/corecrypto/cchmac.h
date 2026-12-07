@@ -31,6 +31,7 @@ void cchmac_init(const struct ccdigest_info *di, struct cchmac_ctx *ctx, size_t 
                  const void *key);
 void cchmac_update(const struct ccdigest_info *di, struct cchmac_ctx *ctx, size_t data_len,
                    const void *data);
+/* Writes the final MAC; `mac` receives di->output_size bytes. */
 void cchmac_final(const struct ccdigest_info *di, struct cchmac_ctx *ctx, unsigned char *mac);
 void cchmac(const struct ccdigest_info *di, size_t key_len, const void *key, size_t data_len,
             const void *data, unsigned char *mac);

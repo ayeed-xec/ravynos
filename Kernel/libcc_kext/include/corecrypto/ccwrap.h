@@ -20,10 +20,12 @@
 
 /* 16, 24 or 32-byte KEK; `nbytes` a multiple of 8, at least 16. */
 int cckw_wrap(size_t key_len, const void *key, size_t nbytes, const void *in, void *out);
+/* Checks the 8-byte integrity value; `out` zeroed when it does not match. */
 int cckw_unwrap(size_t key_len, const void *key, size_t nbytes, const void *in, void *out);
 
 /* The padded form: any non-empty `nbytes`. */
 int cckwp_wrap(size_t key_len, const void *key, size_t nbytes, const void *in, void *out);
+/* Checks the 4-byte AIV; returns -1 and zeroes `out` when it does not match. */
 int cckwp_unwrap(size_t key_len, const void *key, size_t nbytes, const void *in, void *out);
 
 /* Output length in bytes for the padded form, or 0 when `nbytes` is 0. */

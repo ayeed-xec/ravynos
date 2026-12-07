@@ -95,7 +95,9 @@ typedef bool (*crypto_hmac_verify_fn_t)(crypto_digest_alg_t alg, const void *key
 typedef size_t (*crypto_hmac_di_size_fn_t)(crypto_digest_alg_t alg);
 
 /* Digest dispatch: g_crypto_funcs.digest_*_fn. */
+/* Bytes the caller must supply for one digest context; 0 for an unknown alg. */
 size_t crypto_digest_ctx_size(crypto_digest_alg_t alg);
+/* Starts a digest; a ctx_size below crypto_digest_ctx_size() is a caller bug. */
 void crypto_digest_init(crypto_digest_alg_t alg, void *ctx, size_t ctx_size);
 void crypto_digest_update(crypto_digest_alg_t alg, void *ctx, size_t ctx_size, const void *data,
                           size_t data_size);
@@ -105,8 +107,11 @@ void crypto_digest(crypto_digest_alg_t alg, const void *data, size_t data_size, 
                    size_t digest_size);
 
 /* HMAC dispatch: g_crypto_funcs.hmac_*_fn. */
+/* Bytes for one HMAC context (inner and outer digest). */
 size_t crypto_hmac_ctx_size(crypto_digest_alg_t alg);
+/* Output size of the HMAC built on `alg`, in bytes. */
 size_t crypto_hmac_di_size(crypto_digest_alg_t alg);
+/* Starts an HMAC; ctx_size below crypto_hmac_ctx_size() is a caller bug. */
 void crypto_hmac_init(crypto_digest_alg_t alg, void *ctx, size_t ctx_size, const void *key,
                       size_t key_size);
 void crypto_hmac_update(crypto_digest_alg_t alg, void *ctx, size_t ctx_size, const void *data,
@@ -121,9 +126,13 @@ bool crypto_hmac_verify(crypto_digest_alg_t alg, const void *key, size_t key_siz
                         size_t data_size, const void *tag, size_t tag_size);
 
 /* Random dispatch: g_crypto_funcs.random_*_fn and ccrng_fn. */
+/* Fills `random`; an unseeded PRNG zeroes the buffer instead of returning data. */
 void random_generate(crypto_random_ctx_t ctx, void *random, size_t random_size);
+/* Uniform value below `bound`, rejection-sampled so a factor is not exploitable. */
 void random_uniform(crypto_random_ctx_t ctx, uint64_t bound, uint64_t *random);
+/* Bytes needed by the kernel-memory PRNG state. */
 size_t random_kmem_ctx_size(void);
+/* Seeds the kernel-memory PRNG; without entropy random_generate fails closed. */
 void random_kmem_init(crypto_random_ctx_t ctx);
 struct ccrng_state *ccrng_get_fn(int *error);
 

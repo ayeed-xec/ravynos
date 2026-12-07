@@ -30,8 +30,12 @@
 
 typedef struct ccrsa_pub_ctx *ccrsa_pub_ctx_t;
 
+/* Parses a DER SubjectPublicKeyInfo and fills the caller-owned context.
+   Returns -1 on a malformed or unsupported key; `pubk` is unusable then. */
 int ccrsa_make_pub(struct ccrsa_pub_ctx *pubk, const uint8_t *der, size_t der_nbytes);
 
+/* The same from a raw big-endian exponent and modulus; -1 when either is
+   empty or the pair does not fit the caller's context. */
 int ccrsa_make_pub_exp_mod(ccrsa_pub_ctx_t pubk, size_t exp_nbytes, const uint8_t *exp,
                            size_t mod_nbytes, const uint8_t *mod);
 
