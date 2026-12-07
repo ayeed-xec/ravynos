@@ -190,8 +190,20 @@ static int finalize(const struct ccmode_chacha20poly1305 *mode, void *vctx, size
     ccpoly1305_update(&ctx->poly, sizeof(lens), lens);
     ccpoly1305_finalize(&ctx->poly, tag);
     cc_clear(sizeof(lens), lens);
-    /* ChaCha key and counter are key material; a second finalize finds no IV. */
-    cc_clear(sizeof(*ctx), ctx);
+    /* Drop what the message derived and keep the key schedule, so `reset` can
+       start a new message from the same key (the contract in
+       ccchacha_compat.h). The IV flag goes, so a second finalize returns -1. */
+    memset(&ctx->poly, 0, sizeof(ctx->poly));
+    cc_clear(sizeof(ctx->aad_buf), ctx->aad_buf);
+    cc_clear(sizeof(ctx->text_buf), ctx->text_buf);
+    cc_clear(sizeof(ctx->chacha.keystream), ctx->chacha.keystream);
+    ctx->chacha.blocks = 0;
+    ctx->chacha.used = 0;
+    ctx->aad_len = 0;
+    ctx->text_len = 0;
+    ctx->aad_used = 0;
+    ctx->text_used = 0;
+    ctx->flags = CCCHACHA20POLY1305_KEY_SET;
     return 0;
 }
 
