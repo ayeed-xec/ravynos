@@ -7,6 +7,7 @@ mod flags;
 mod graph;
 mod hook;
 mod host;
+mod hostinfo;
 mod image;
 mod kernelcache;
 mod license;
@@ -31,6 +32,7 @@ enum Cmd {
     Audit,
     AuditSize,
     Sdk,
+    HostInfo,
     Test,
     Image,
     KernelCache,
@@ -45,6 +47,7 @@ usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]
 usage: rv graph [--reverse] [--forbid] [<component>...]
 usage: rv shell [-t <target>] [--print] [<component>]
 usage: rv sdk [-t <target>]
+usage: rv hostinfo [-productName|-productVersion|-buildVersion]
 usage: rv test [<name>...]
 usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
@@ -173,6 +176,12 @@ fn main() {
                 }
             }
             Cmd::Sdk
+        }
+        "hostinfo" => {
+            // `rv hostinfo` is the sw_vers front end; every argument is a
+            // query, so nothing here consumes rv's own -t.
+            names = args.clone();
+            Cmd::HostInfo
         }
         "shell" => {
             let mut rest = args.iter();
@@ -320,6 +329,7 @@ fn run(
             None => sdk(tree, &manifests, target),
             Some(_) => xcrun::sdk_front_end(tree, target, &names),
         },
+        Cmd::HostInfo => hostinfo::run(tree, &names),
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
