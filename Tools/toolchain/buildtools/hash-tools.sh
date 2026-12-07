@@ -11,7 +11,7 @@
 set -euo pipefail
 
 # migcom sits in libexec/ because mig.sh finds it at ../libexec/migcom.
-TOOLS=(bin/byacc bin/unifdef bin/rvpatch bin/mkfat bin/elf2pe bin/mig libexec/migcom)
+TOOLS=(bin/byacc bin/unifdef bin/bmake bin/config bin/rvpatch bin/mkfat bin/elf2pe bin/mig libexec/migcom)
 
 if [ "$#" -ne 1 ]; then
     echo "usage: $0 <install-dir>|--list" >&2

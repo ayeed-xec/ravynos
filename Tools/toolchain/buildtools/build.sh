@@ -50,7 +50,7 @@ for src in "$BYACC_SRC/main.c" "$BMAKE_SRC/main.c" "$UNIFDEF_SRC/unifdef.c"; do
     }
 done
 
-mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef" "$OBJ/bmake"
+mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef" "$OBJ/bmake" "$OBJ/config"
 
 # The prefix maps keep the checkout, install and object paths out of the
 # binaries, so a rebuild elsewhere (--verify) produces the same bytes.
@@ -81,6 +81,13 @@ mapfile -t pin < <(bash "$SCRIPT_DIR/vendor-pin.sh" unifdef)
 # shellcheck disable=SC2016 # $Version$ is an RCS keyword, not a variable
 printf '"@(#) $Version: %s $\\n"\n' "${pin[1]}" >"$OBJ/unifdef/version.h"
 "${CC[@]}" -I"$OBJ/unifdef" -I"$UNIFDEF_SRC" -o "$OUT/bin/unifdef" "$UNIFDEF_SRC/unifdef.c"
+
+# config needs byacc on PATH (its parser) but nothing from the other tools, so
+# it comes after byacc for that reason alone.
+echo "buildtools: config"
+BYACC="$OUT/bin/byacc" PATH="$OUT/bin:$PATH" \
+    bash "$SCRIPT_DIR/config/build.sh" \
+    "$ROOT/Kernel/xnu/SETUP/config" "$OUT/bin/config" "$OBJ/config"
 
 echo "buildtools: mig"
 mig_cflags=()
