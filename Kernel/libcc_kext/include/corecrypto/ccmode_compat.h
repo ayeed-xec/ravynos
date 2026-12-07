@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Copyright (c) 2026 The ravynOS Authors */
+
+/*
+ * Declarations the register_crypto.h table needs beyond the headers this
+ * library already ships. ccaes.h, ccdes.h, ccgcm.h and ccrng.h are frozen;
+ * the DES mode accessors and the two GCM helpers live here instead so no
+ * existing header has to gain a declaration.
+ */
+
+#ifndef _CORECRYPTO_CCMODE_COMPAT_H_
+#define _CORECRYPTO_CCMODE_COMPAT_H_
+
+#include <stddef.h>
+
+struct ccmode_ecb;
+struct ccmode_cbc;
+struct ccmode_gcm;
+
+/* Mode accessors, one per register_crypto.h cipher-mode field. */
+const struct ccmode_ecb *ccdes_ecb_encrypt_mode(void);
+const struct ccmode_ecb *ccdes_ecb_decrypt_mode(void);
+const struct ccmode_cbc *ccdes_cbc_encrypt_mode(void);
+const struct ccmode_cbc *ccdes_cbc_decrypt_mode(void);
+const struct ccmode_ecb *cctdes_ecb_encrypt_mode(void);
+const struct ccmode_ecb *cctdes_ecb_decrypt_mode(void);
+const struct ccmode_cbc *cctdes_cbc_encrypt_mode(void);
+const struct ccmode_cbc *cctdes_cbc_decrypt_mode(void);
+
+/*
+ * GCM helpers shaped like Apple's: init_with_iv sets the key and a 96-bit IV
+ * in one call, inc_iv advances the rightmost 32 bits of the counter block and
+ * copies the new block to `iv`. Contexts are caller-owned and fixed size.
+ */
+int ccgcm_init_with_iv(const struct ccmode_gcm *mode, void *ctx, size_t key_len, const void *key,
+                       const void *iv);
+int ccgcm_inc_iv(const struct ccmode_gcm *mode, void *ctx, void *iv);
+
+#endif /* _CORECRYPTO_CCMODE_COMPAT_H_ */

@@ -153,9 +153,17 @@ runs the tree's `bsd/kern/makesyscalls.sh` over the unifdef'd
 `bsd/kern/syscalls.master` and exports `sysproto.h` and `syscall.h` to
 `EXPORT_HDRS/bsd/sys/`, so no kernel source stops on them; the host `sed`/`awk`
 dependence GAP-41 records stays. `compile::sources` never plans
-`osfmk/corecrypto`: those files are Apple's, under the Internal Use License
-Agreement, and ADR-12 has BoringSSL's `libcc_kext` stand in for them regardless
-of whether they would compile. The frontier is `ipc_entry_bits_t` (9, the
+`osfmk/corecrypto` (or `osfmk/arm64/corecrypto`): those files are Apple's,
+under the Internal Use License Agreement, and ADR-12 has BoringSSL's
+`libcc_kext` stand in for them. The deletion is per entry:
+`compile::CORECRYPTO_REPLACEMENTS` maps each Apple file to the `libcc_kext`
+source that provides its symbols (`cc_clear.c`, `cc_cmp_safe.c` and
+`cc_abort.c` to `misc/cc_misc.c`; `ccsha*` to `digest/sha2.c`; `cchmac*` to
+`mac/hmac.c`; and so on), and an Apple crypto entry with no recorded
+replacement stops the plan instead of being skipped. The compile's include
+roots put `Kernel/libcc_kext/include` before `Kernel/xnu/EXTERNAL_HEADERS`, so
+`<corecrypto/ccsha.h>` resolves to libcc_kext's header. `libcc_kext` is its own
+manifest and plans as a static library. The frontier is `ipc_entry_bits_t` (9, the
 kernel's user-type switch) and the `_ut` and `vm_addr_struct_t` signatures (7).
 
 Apple's clang enables blocks by default, which is why XNU's

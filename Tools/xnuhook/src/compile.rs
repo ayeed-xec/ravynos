@@ -21,10 +21,12 @@
 //! component's config directory), `INCFLAGS_GEN` (`-I<src>/<comp>` and
 //! `-I<out>/EXPORT_HDRS/<comp>`), `INCFLAGS_IMPORT` (every other component's
 //! export directory), `INCFLAGS_EXTERN` (`-I<src>/EXTERNAL_HEADERS`) and
-//! `INCFLAGS_MAKEFILE`. Two roots are not in that list and are measured needs:
-//! `-I<out>` answers `<mach/task.h>` with the mig output, and `-I<src>/bsd`
+//! `INCFLAGS_MAKEFILE`. Three roots are not in that list and are measured
+//! needs: `-I<out>` answers `<mach/task.h>` with the mig output, `-I<src>/bsd`
 //! answers `<machine/types.h>` with `bsd/machine/types.h` before
-//! `osfmk/libsa/machine`'s boot copy can be found. The defines are `DEFINES`
+//! `osfmk/libsa/machine`'s boot copy can be found, and
+//! `-I<src>/../libcc_kext/include` precedes `EXTERNAL_HEADERS` so
+//! `<corecrypto/ccsha.h>` is libcc_kext's header (ADR-12). The defines are `DEFINES`
 //! (`MakeInc.def:157`) and the arch list (`MakeInc.def:432`, `:471`), minus
 //! the ones whose value is a make variable this step does not resolve.
 
@@ -170,15 +172,149 @@ fn logical_lines(text: &str) -> Vec<String> {
     out
 }
 
+/// Apple's corecrypto files, and the `libcc_kext` source that provides the
+/// symbols each one gave the kernel.
+///
+/// The key is the entry `conf/files` names; the value is relative to `Kernel/`.
+/// Apple's files carry the Internal Use License Agreement and are never
+/// compiled (ADR-12): `sources` drops each of them and the `libcc_kext`
+/// component builds the replacement. An empty value records a file whose
+/// symbols have no libcc_kext counterpart and no remaining caller:
+/// `cc_try_abort.c` serves a corecrypto-only path (`cc_try_abort_if`, which no
+/// libcc header declares) and `cc_dit.c` is the deterministic-information table
+/// Apple's own ccmode code reads. The arm64 SHA-256 compress routine is also
+/// Apple's; `digest/sha2.c` compresses in portable C.
+///
+/// One file may supply several entries: `misc/cc_misc.c` holds `cc_clear`,
+/// `cc_cmp_safe` and `cc_abort`; `digest/ccdigest.c` holds `ccdigest_init`,
+/// `ccdigest_update` and `ccdigest_final_64be`; `digest/sha2.c` holds every
+/// `ccsha256_*` and `ccsha512_*` symbol.
+pub const CORECRYPTO_REPLACEMENTS: &[(&str, &[&str])] = &[
+    (
+        "osfmk/corecrypto/cc_clear.c",
+        &["libcc_kext/src/misc/cc_misc.c"],
+    ),
+    (
+        "osfmk/corecrypto/cc_cmp_safe.c",
+        &["libcc_kext/src/misc/cc_misc.c"],
+    ),
+    (
+        "osfmk/corecrypto/cc_abort.c",
+        &["libcc_kext/src/misc/cc_misc.c"],
+    ),
+    ("osfmk/corecrypto/cc_try_abort.c", &[]),
+    ("osfmk/corecrypto/cc_dit.c", &[]),
+    (
+        "osfmk/corecrypto/cccbc.c",
+        &["libcc_kext/src/modes/ecb_cbc_ctr.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccdrbg.c",
+        &["libcc_kext/src/rand/drbg_hmac.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccdrbg_nisthmac.c",
+        &["libcc_kext/src/rand/drbg_hmac.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccdigest_init.c",
+        &["libcc_kext/src/digest/ccdigest.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccdigest_update.c",
+        &["libcc_kext/src/digest/ccdigest.c"],
+    ),
+    ("osfmk/corecrypto/ccgcm.c", &["libcc_kext/src/modes/gcm.c"]),
+    (
+        "osfmk/corecrypto/ccmode_gcm_gf_mult.c",
+        &["libcc_kext/src/modes/ghash.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccmode_gcm_mult_h.c",
+        &["libcc_kext/src/modes/ghash.c"],
+    ),
+    ("osfmk/corecrypto/cchkdf.c", &["libcc_kext/src/kdf/hkdf.c"]),
+    ("osfmk/corecrypto/cchmac.c", &["libcc_kext/src/mac/hmac.c"]),
+    (
+        "osfmk/corecrypto/cchmac_init.c",
+        &["libcc_kext/src/mac/hmac.c"],
+    ),
+    (
+        "osfmk/corecrypto/cchmac_update.c",
+        &["libcc_kext/src/mac/hmac.c"],
+    ),
+    (
+        "osfmk/corecrypto/cchmac_final.c",
+        &["libcc_kext/src/mac/hmac.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccdigest_final_64be.c",
+        &["libcc_kext/src/digest/ccdigest.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha256_di.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha256_initial_state.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha256_K.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha256_ltc_compress.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha256_ltc_di.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha512_di.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha512_initial_state.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha512_K.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha512_ltc_compress.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/corecrypto/ccsha512_ltc_di.c",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+    (
+        "osfmk/arm64/corecrypto/sha256_compress_arm64.s",
+        &["libcc_kext/src/digest/sha2.c"],
+    ),
+];
+
+/// The replacement list for an Apple corecrypto entry, or `None` when the entry
+/// is not one this table records.
+fn corecrypto_replacement(entry: &str) -> Option<&'static [&'static str]> {
+    CORECRYPTO_REPLACEMENTS
+        .iter()
+        .find(|(apple, _)| *apple == entry)
+        .map(|(_, replacement)| *replacement)
+}
+
 /// The sources a component's file lists name as `standard`.
 ///
 /// Refused rather than guessed: a keyword that is neither `standard` nor
 /// `optional`, and a `standard` entry whose extension has no language id, both
 /// stop the plan with the entry named. An entry whose file is not in the tree
 /// is skipped: that is a pruned file, and the build is not asked to compile it.
-/// `osfmk/corecrypto` is skipped too: those files are Apple's, under the
-/// Internal Use License Agreement, and ADR-12 has BoringSSL's `libcc_kext`
-/// stand in for them.
+/// Apple's corecrypto files are dropped too, but only when
+/// `CORECRYPTO_REPLACEMENTS` names the libcc_kext source that stands in for
+/// them (ADR-12); an unrecorded entry is an error, not a silent skip.
 fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, String> {
     let conf = tree.join(component).join("conf");
     let mut lists = vec![conf.join("files")];
@@ -216,8 +352,17 @@ fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, S
             // Apple's corecrypto is not open source — its files carry the
             // Internal Use License Agreement — and ADR-12 replaces it with
             // BoringSSL's `libcc_kext` (`Docs/design/DECISIONS.md:115`), so
-            // its sources are never compiled into this kernel.
-            if entry.starts_with("osfmk/corecrypto/") {
+            // the file is dropped in favour of the libcc_kext source(s)
+            // `CORECRYPTO_REPLACEMENTS` records for it. An entry the table
+            // does not name is refused rather than skipped: a new Apple
+            // crypto file must come with a decision about its replacement.
+            if entry.contains("/corecrypto/") {
+                if corecrypto_replacement(entry).is_none() {
+                    return Err(format!(
+                        "E-HOOK-COMPILE: {entry} has no libcc_kext replacement in \
+                         CORECRYPTO_REPLACEMENTS"
+                    ));
+                }
                 continue;
             }
             // File lists name paths from the source root, not from the
@@ -269,6 +414,13 @@ fn flags(
     include(src.join("bsd"), &mut flags);
     for imported in IMPORTED {
         include(out.join("EXPORT_HDRS").join(imported), &mut flags);
+    }
+    // `<corecrypto/ccsha.h>` and its neighbours resolve to libcc_kext's
+    // headers, not to Apple's copies under `EXTERNAL_HEADERS`, so ADR-12's
+    // replacement root is searched first. `src` is `Kernel/xnu`, which makes
+    // the root `Kernel/libcc_kext/include`.
+    if let Some(kernel) = src.parent() {
+        include(kernel.join("libcc_kext").join("include"), &mut flags);
     }
     include(src.join("EXTERNAL_HEADERS"), &mut flags);
     // The machine glue is written as thin headers that include their
@@ -470,8 +622,9 @@ mod tests {
         }
     }
 
-    /// Apple's corecrypto is not open source, so no `osfmk/corecrypto` source
-    /// reaches the kernel: ADR-12 replaces it with BoringSSL's `libcc_kext`.
+    /// Apple's corecrypto is not open source, so no Apple corecrypto source
+    /// reaches the kernel: ADR-12 replaces it with BoringSSL's `libcc_kext`,
+    /// whose component builds the replacement instead.
     #[test]
     fn no_corecrypto_source_is_planned() {
         let src = tree();
@@ -479,11 +632,94 @@ mod tests {
         assert!(!listed.is_empty(), "osfmk names sources");
         for source in &listed {
             assert!(
-                !source.to_string_lossy().contains("/osfmk/corecrypto/"),
+                !source.to_string_lossy().contains("/corecrypto/"),
                 "{} is Apple's corecrypto",
                 source.display()
             );
         }
+    }
+
+    /// Every Apple corecrypto entry the osfmk file lists name must have a
+    /// recorded libcc_kext replacement, and that source must exist: a new
+    /// Apple crypto file cannot be dropped without saying who replaces it.
+    #[test]
+    fn every_corecrypto_entry_names_its_libcc_kext_replacement() {
+        let src = tree();
+        let kernel = src.parent().unwrap();
+        let mut apple: Vec<String> = Vec::new();
+        for list in ["osfmk/conf/files", "osfmk/conf/files.arm64"] {
+            let text = std::fs::read_to_string(src.join(list)).unwrap();
+            for line in text.lines() {
+                let mut words = line.split_whitespace();
+                let (Some(entry), Some("standard")) = (words.next(), words.next()) else {
+                    continue;
+                };
+                if entry.contains("/corecrypto/") {
+                    apple.push(String::from(entry));
+                }
+            }
+        }
+        assert_eq!(apple.len(), 30, "the osfmk file lists name 30 crypto files");
+        for entry in &apple {
+            let replacement = corecrypto_replacement(entry)
+                .unwrap_or_else(|| panic!("{entry} has no libcc_kext replacement"));
+            for file in replacement {
+                assert!(
+                    kernel.join(file).is_file(),
+                    "{file} (for {entry}) is not in the tree"
+                );
+            }
+        }
+        for (entry, _) in CORECRYPTO_REPLACEMENTS {
+            assert!(
+                apple.iter().any(|known| known == entry),
+                "{entry} is recorded but the file lists do not name it"
+            );
+        }
+        assert_eq!(
+            corecrypto_replacement("osfmk/corecrypto/cc_clear.c"),
+            Some(&["libcc_kext/src/misc/cc_misc.c"][..]),
+            "cc_clear, cc_cmp_safe and cc_abort live in cc_misc.c"
+        );
+        assert_eq!(
+            corecrypto_replacement("osfmk/corecrypto/ccsha256_di.c"),
+            Some(&["libcc_kext/src/digest/sha2.c"][..]),
+            "ccsha256_di is libcc_kext's SHA-256 descriptor"
+        );
+    }
+
+    /// `<corecrypto/ccsha.h>` must come from libcc_kext, so its include root
+    /// is searched before Apple's `EXTERNAL_HEADERS`.
+    #[test]
+    fn the_libcc_kext_header_root_precedes_external_headers() {
+        let src = tree();
+        let flags = flags(
+            &src,
+            Path::new("/obj"),
+            "libkern",
+            "arm64-ravynos",
+            "RVVIRT",
+        )
+        .expect("flags");
+        let libcc = flags
+            .iter()
+            .position(|f| {
+                f == &src
+                    .parent()
+                    .unwrap()
+                    .join("libcc_kext/include")
+                    .display()
+                    .to_string()
+            })
+            .expect("the libcc_kext include root is on the path");
+        let external = flags
+            .iter()
+            .position(|f| f == &src.join("EXTERNAL_HEADERS").display().to_string())
+            .expect("EXTERNAL_HEADERS is on the path");
+        assert!(
+            libcc < external,
+            "libcc_kext/include at {libcc} must precede EXTERNAL_HEADERS at {external}"
+        );
     }
 
     /// `security` reaches `<bsd/bsm/audit.h>` through its own
