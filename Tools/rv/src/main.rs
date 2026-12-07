@@ -1042,12 +1042,17 @@ fn shell_env(
         .iter()
         .map(|d| format!("-L{}", under_build(d)))
         .collect();
-    vec![
+    let mut env = vec![
         ("CC", String::from("clang")),
         ("CFLAGS", cflags.join(" ").trim_start().to_string()),
         ("LDFLAGS", ldflags.join(" ")),
         ("RV_BUILD_DIR", build_dir.display().to_string()),
-    ]
+    ];
+    // makedefs asks `sw_vers` for this only when it has no origin
+    // (MakeInc.cmd:358); exporting it is what keeps Apple's binary out of the
+    // build.
+    env.extend(hostinfo::environment());
+    env
 }
 
 /// Puts a copy of `from` at `to` with `from`'s mode, unless a regular file
@@ -1250,6 +1255,9 @@ mod tests {
             env["CFLAGS"]
         );
         assert_eq!(env["LDFLAGS"], "-L/b/x86_64-ravynos/sysroot/base/usr/lib");
+        // `rv shell` is where makedefs runs by hand, and MakeInc.cmd:358 shells
+        // out to `sw_vers` for this variable only when it sees no origin.
+        assert_eq!(env["HOST_OS_VERSION"], hostinfo::values().product_version);
     }
 
     /// `rv sdk` merges what the build staged and hooks installed, each at

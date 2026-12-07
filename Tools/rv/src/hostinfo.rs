@@ -82,21 +82,49 @@ pub fn answer(query: &Query, ctx: &Context) -> Result<String, String> {
     }
 }
 
+/// The values this process answers with: the ADR-01 constants, unless the
+/// environment overrode them.
+pub struct Values {
+    pub product_name: String,
+    pub product_version: String,
+    pub build_version: String,
+}
+
+fn from_env(name: &str, default: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| default.to_string())
+}
+
+/// Read the answers once, so a caller that both prints and exports them cannot
+/// see two different values.
+pub fn values() -> Values {
+    Values {
+        product_name: from_env("RV_HOST_PRODUCT_NAME", PRODUCT_NAME),
+        product_version: from_env("RV_HOST_PRODUCT_VERSION", PRODUCT_VERSION),
+        build_version: from_env("RV_HOST_BUILD_VERSION", BUILD_VERSION),
+    }
+}
+
+/// The environment that stops makedefs calling `sw_vers` at all.
+///
+/// `MakeInc.cmd:358-359` assigns `HOST_OS_VERSION` from
+/// `$(shell sw_vers -productVersion)` only *inside*
+/// `ifeq ($(origin HOST_OS_VERSION),undefined)`, so exporting the variable
+/// makes that line unreachable. That is why this needs no entry under
+/// `Kernel/patches`: the guard is XNU's own, not something we added.
+pub fn environment() -> Vec<(&'static str, String)> {
+    vec![("HOST_OS_VERSION", values().product_version)]
+}
+
 /// `rv hostinfo [-productName|-productVersion|-buildVersion]`: the sw_vers
 /// front end makedefs can call with `SW_VERS="rv hostinfo"`. The tree is not
 /// needed for the answers, but keeping it in the signature lets this front end
 /// grow a tree-derived override without changing main's dispatch.
 pub fn run(_tree: &Path, args: &[String]) -> Result<(), String> {
-    let product_name =
-        std::env::var("RV_HOST_PRODUCT_NAME").unwrap_or_else(|_| PRODUCT_NAME.to_string());
-    let product_version =
-        std::env::var("RV_HOST_PRODUCT_VERSION").unwrap_or_else(|_| PRODUCT_VERSION.to_string());
-    let build_version =
-        std::env::var("RV_HOST_BUILD_VERSION").unwrap_or_else(|_| BUILD_VERSION.to_string());
+    let values = values();
     let ctx = Context {
-        product_name: &product_name,
-        product_version: &product_version,
-        build_version: &build_version,
+        product_name: &values.product_name,
+        product_version: &values.product_version,
+        build_version: &values.build_version,
     };
 
     let query = parse(args)?;
@@ -192,5 +220,52 @@ mod tests {
     fn an_unknown_query_is_an_error_not_an_absence() {
         let err = parse(&args(&["-frobnicate"])).unwrap_err();
         assert!(err.contains("unsupported query"), "{err}");
+    }
+
+    #[test]
+    fn the_environment_carries_the_version_makedefs_asks_for() {
+        let env = environment();
+        let version = values().product_version;
+        assert_eq!(
+            env.iter()
+                .find(|(name, _)| *name == "HOST_OS_VERSION")
+                .map(|(_, value)| value.as_str()),
+            Some(version.as_str())
+        );
+    }
+
+    /// The real guard, read from XNU's own `MakeInc.cmd`: `HOST_OS_VERSION` is
+    /// only taken from `sw_vers` when make sees no origin for it. Run GNU make
+    /// on that exact condition, with the shell command rigged to say its name
+    /// on stderr, and prove the command never runs when rv exports the value.
+    #[test]
+    fn exporting_the_version_keeps_make_off_sw_vers() {
+        let dir = std::env::temp_dir().join(format!("rv-hostinfo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let makefile = dir.join("Makefile");
+        let text = "\
+ifeq ($(origin HOST_OS_VERSION),undefined)
+export HOST_OS_VERSION := $(shell echo SHOULD-NOT-RUN 1>&2 ; echo bad)
+endif
+all:
+\t@echo $(HOST_OS_VERSION)
+";
+        std::fs::write(&makefile, text).unwrap();
+        let mut cmd = std::process::Command::new("make");
+        cmd.arg("-s").arg("-f").arg(&makefile).arg("all");
+        for (name, value) in environment() {
+            cmd.env(name, value);
+        }
+        let out = cmd.output().expect("make is needed to prove the guard");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "make failed: {stderr}");
+        assert_eq!(stdout.trim(), values().product_version);
+        assert!(
+            !stderr.contains("SHOULD-NOT-RUN"),
+            "make still ran the sw_vers line: {stderr}"
+        );
+        std::fs::remove_file(&makefile).unwrap();
+        let _ = std::fs::remove_dir(&dir);
     }
 }
