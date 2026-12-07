@@ -6,9 +6,10 @@
  *
  * Bitsliced and table-free. The 16-byte state lives in eight 32-bit words,
  * one per bit position: bit j of plane i is bit i of state byte j. SubBytes is
- * then a Boolean circuit (the Boyar-Peralta decomposition, published in "A New
- * Combinational Logic Minimization Technique with Applications to Cryptology",
- * eprint 2009/191, implemented here from its straight-line program). ShiftRows,
+ * then a Boolean circuit: the Boyar-Peralta straight-line program of "A depth-16
+ * circuit for the AES S-box" (eprint 2011/332), 115 gates over XOR/AND/XNOR,
+ * also listed by the authors as AES_SBox.txt. It is implemented here from that
+ * published program. ShiftRows,
  * MixColumns and AddRoundKey are shifts, XORs and masks over the same planes.
  * No branch and no memory address depends on the key or on the data; every loop
  * has a public bound (the round count and the key length).
