@@ -31,20 +31,19 @@
 //! the ones whose value is a make variable this step does not resolve.
 
 use crate::Compile;
-use std::collections::BTreeMap;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// The components whose compile edges this step plans. Empty until a
-/// component's every selected source builds: the whole-tree build has to end
-/// with the one documented `E-NOT-BUILT` (exit 3, `Tools/ci/gates.sh:158`), and
-/// a compile edge that fails turns it into exit 1. Measured this wave with the
-/// flags below, `libkern`'s 31 `standard` sources give 2 objects and stop on
-/// four holes, each named in `Docs/design/STATUS.md`: `osfmk/kern` is not
-/// exported (`<kern/priority_queue.h>`), the arm64 board defines are missing
-/// (`osfmk/arm64/proc_reg.h:255`, `processor not supported`), `libkern/c++`'s
-/// `DriverKit/OSObject.h` has no source in the tree, and two sources reach the
-/// SDK names GAP-69 records.
-pub const COMPONENTS: &[&str] = &[];
+/// The components whose compile edges this step plans. Every component the
+/// tree carries a `conf/files` for is selected, in `COMPONENT_LIST` order; the
+/// plan then emits one edge per source its config-selected file lists name.
+/// The whole-tree build still ends with the one documented `E-NOT-BUILT` (exit
+/// 3, `Tools/ci/gates.sh:158`) when a compile edge fails on a missing header,
+/// but the edges are real and the failures are ordinary compile errors.
+pub const COMPONENTS: &[&str] = &[
+    "osfmk", "bsd", "libkern", "iokit", "pexpert", "libsa", "security", "san",
+];
 
 /// `COMPONENT_LIST` (`MakeInc.def:78`), the components whose exported headers
 /// are on every compile's include path.
@@ -306,7 +305,130 @@ fn corecrypto_replacement(entry: &str) -> Option<&'static [&'static str]> {
         .map(|(_, replacement)| *replacement)
 }
 
-/// The sources a component's file lists name as `standard`.
+/// The first configuration file `doconf` wrote for a component, or `None`
+/// before the first generate step. `config.defines` is skipped: it holds the
+/// defines for the compile line, not the option table.
+fn config_text(out: &Path, component: &str) -> Option<String> {
+    let dir = out.join("config").join(component);
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("config.") && name != "config.defines")
+        })
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .find_map(|path| std::fs::read_to_string(path).ok())
+}
+
+/// The config's enabled names, the way `config`'s option table holds them:
+/// `options` lines through the evaluator `doconf` already uses, plus the
+/// pseudo-devices `conf/files` gates on (`optional ether`, `optional bpfilter`).
+fn enabled_options(config: &str) -> BTreeSet<String> {
+    let mut names = crate::features::options(config);
+    for line in config.lines() {
+        let mut words = line.split_whitespace();
+        if let Some(keyword) = words.next() {
+            if matches!(keyword, "pseudo-device" | "pseudo_device" | "device") {
+                if let Some(name) = words.next() {
+                    names.insert(name.to_ascii_uppercase());
+                }
+            }
+        }
+    }
+    names
+}
+
+/// What the request names about the config, for the plan-time fallback below.
+#[derive(Deserialize)]
+struct ConfigRequest {
+    target: String,
+    config: String,
+}
+
+/// The enabled option names for one component. The generated config file is
+/// preferred; on a clean output tree it does not exist yet, so the same
+/// `doconf` pass the generate edge runs is done here to obtain it. Without an
+/// `unifdef` or a readable request the set is empty and only `standard` entries
+/// are planned, which is the pre-existing behaviour.
+fn component_options(
+    src: &Path,
+    out: &Path,
+    component: &str,
+    tools: &BTreeMap<String, PathBuf>,
+) -> BTreeSet<String> {
+    if let Some(text) = config_text(out, component) {
+        return enabled_options(&text);
+    }
+    let Some(unifdef) = tools.get("unifdef") else {
+        return BTreeSet::new();
+    };
+    let Some(request) = std::fs::read_to_string(out.join("request.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<ConfigRequest>(&text).ok())
+    else {
+        return BTreeSet::new();
+    };
+    let dest = out.join("config").join(component);
+    let arch = machine(&request.target);
+    if crate::features::doconf(src, &dest, component, &request.config, arch, unifdef).is_err() {
+        return BTreeSet::new();
+    }
+    config_text(out, component)
+        .map(|text| enabled_options(&text))
+        .unwrap_or_default()
+}
+
+/// A word after `optional` that sets a flag on the entry rather than naming a
+/// config option: `bound-checks` and its variants (`mkmakefile.c:390-430`) and
+/// `profiling` (a build mode).
+fn option_modifier(word: &str) -> bool {
+    word.starts_with("bound-checks") || word == "profiling"
+}
+
+/// Whether an `optional` line is selected, the way `mkmakefile.c:431-502`
+/// reads it: every name on the line must be enabled (a missing one sends the
+/// entry to `invis`). `|` separates alternatives, each an AND-group; `not
+/// <name>` inverts one condition (`optional not no_kextd`).
+fn optional_selected<'a>(words: impl Iterator<Item = &'a str>, enabled: &BTreeSet<String>) -> bool {
+    let mut group_ok = true;
+    let mut condition = false;
+    let mut negate = false;
+    for word in words {
+        if word == "|" {
+            if group_ok && condition {
+                return true;
+            }
+            group_ok = true;
+            condition = false;
+            negate = false;
+            continue;
+        }
+        if word == "not" {
+            negate = !negate;
+            continue;
+        }
+        if option_modifier(word) {
+            continue;
+        }
+        condition = true;
+        let on = enabled.contains(&word.to_ascii_uppercase());
+        if on == negate {
+            group_ok = false;
+        }
+        negate = false;
+    }
+    // A line that names no option is gated on nothing.
+    group_ok
+}
+
+/// The sources a component's file lists select: every `standard` entry and
+/// every `optional` entry whose option the config enables.
 ///
 /// Refused rather than guessed: a keyword that is neither `standard` nor
 /// `optional`, and a `standard` entry whose extension has no language id, both
@@ -315,7 +437,12 @@ fn corecrypto_replacement(entry: &str) -> Option<&'static [&'static str]> {
 /// Apple's corecrypto files are dropped too, but only when
 /// `CORECRYPTO_REPLACEMENTS` names the libcc_kext source that stands in for
 /// them (ADR-12); an unrecorded entry is an error, not a silent skip.
-fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, String> {
+fn sources(
+    tree: &Path,
+    component: &str,
+    target: &str,
+    enabled: &BTreeSet<String>,
+) -> Result<Vec<PathBuf>, String> {
     let conf = tree.join(component).join("conf");
     let mut lists = vec![conf.join("files")];
     let arch = conf.join(format!("files.{}", machine(target)));
@@ -323,6 +450,9 @@ fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, S
         lists.push(arch);
     }
     let mut out = Vec::new();
+    // `mkmakefile.c:343` marks a repeated path invisible; `bsd/conf/files`
+    // names `bsd/kern/kern_core.c` under both coredump options, so plan it once.
+    let mut seen = BTreeSet::new();
     for list in lists {
         let text = std::fs::read_to_string(&list)
             .map_err(|e| format!("E-HOOK-COMPILE: cannot read {}: {e}", list.display()))?;
@@ -339,8 +469,11 @@ fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, S
                 continue;
             }
             match kind {
-                // No option table is read here yet: an optional source waits.
-                "optional" => continue,
+                "optional" => {
+                    if !optional_selected(words, enabled) {
+                        continue;
+                    }
+                }
                 "standard" => {}
                 other => {
                     return Err(format!(
@@ -376,6 +509,9 @@ fn sources(tree: &Path, component: &str, target: &str) -> Result<Vec<PathBuf>, S
                     "E-HOOK-COMPILE: {} has no language id in rv's table",
                     source.display()
                 ));
+            }
+            if !seen.insert(source.clone()) {
+                continue;
             }
             out.push(source);
         }
@@ -484,7 +620,8 @@ pub fn plan(
     }
     let mut edges = Vec::new();
     for component in COMPONENTS {
-        let list = sources(src, component, target)?;
+        let enabled = component_options(src, out, component, tools);
+        let list = sources(src, component, target, &enabled)?;
         // `san/conf/files` names only `optional` entries, so a component with
         // no `standard` source plans no edge rather than failing: the build is
         // not asked for something the file lists do not ask to compile.
@@ -522,7 +659,7 @@ mod tests {
     #[test]
     fn libkern_selects_every_standard_entry_that_is_in_the_tree() {
         let tree = tree();
-        let got = sources(&tree, "libkern", "arm64-ravynos").expect("sources");
+        let got = sources(&tree, "libkern", "arm64-ravynos", &BTreeSet::new()).expect("sources");
         let text = std::fs::read_to_string(tree.join("libkern/conf/files")).unwrap();
         let mut wanted = 0;
         for line in text.lines() {
@@ -537,6 +674,96 @@ mod tests {
         assert!(wanted > 0, "the list names standard sources");
         assert_eq!(got.len(), wanted, "n standard entries in the tree");
         assert!(got.iter().all(|s| s.is_file()));
+    }
+
+    /// A throwaway tree with one component, `fake`, whose `conf/files` is
+    /// `lines`; each path in `files` is created so it survives the is_file test.
+    fn fake_tree(test: &str, lines: &str, files: &[&str]) -> PathBuf {
+        let root = crate::test_dir(test);
+        std::fs::create_dir_all(root.join("fake/conf")).unwrap();
+        std::fs::write(root.join("fake/conf/files"), lines).unwrap();
+        for file in files {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "").unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn a_standard_source_is_always_selected() {
+        let root = fake_tree("compile-standard", "fake/a.c standard\n", &["fake/a.c"]);
+        let got = sources(&root, "fake", "x86_64-ravynos", &BTreeSet::new()).expect("sources");
+        assert_eq!(got, vec![root.join("fake/a.c")]);
+    }
+
+    #[test]
+    fn a_repeated_entry_is_planned_once() {
+        let root = fake_tree(
+            "compile-duplicate",
+            "fake/a.c standard\nfake/a.c standard\n",
+            &["fake/a.c"],
+        );
+        let got = sources(&root, "fake", "x86_64-ravynos", &BTreeSet::new()).expect("sources");
+        assert_eq!(got, vec![root.join("fake/a.c")]);
+    }
+
+    #[test]
+    fn an_optional_source_is_selected_when_its_option_is_on() {
+        let root = fake_tree(
+            "compile-optional-on",
+            "fake/a.c optional foo\n",
+            &["fake/a.c"],
+        );
+        let enabled = BTreeSet::from([String::from("FOO")]);
+        let got = sources(&root, "fake", "x86_64-ravynos", &enabled).expect("sources");
+        assert_eq!(got, vec![root.join("fake/a.c")]);
+    }
+
+    #[test]
+    fn an_optional_source_is_skipped_when_its_option_is_off() {
+        let root = fake_tree(
+            "compile-optional-off",
+            "fake/a.c optional foo\n",
+            &["fake/a.c"],
+        );
+        let got = sources(&root, "fake", "x86_64-ravynos", &BTreeSet::new()).expect("sources");
+        assert!(got.is_empty(), "foo is off: {:?}", got);
+    }
+
+    #[test]
+    fn a_multi_option_line_needs_every_name_it_lists() {
+        let root = fake_tree(
+            "compile-multi",
+            "fake/a.c optional foo bar\n",
+            &["fake/a.c"],
+        );
+        let partial = BTreeSet::from([String::from("BAR")]);
+        let got = sources(&root, "fake", "x86_64-ravynos", &partial).expect("sources");
+        assert!(got.is_empty(), "bar alone is not enough: {:?}", got);
+
+        let both = BTreeSet::from([String::from("FOO"), String::from("BAR")]);
+        let got = sources(&root, "fake", "x86_64-ravynos", &both).expect("sources");
+        assert_eq!(got, vec![root.join("fake/a.c")]);
+    }
+
+    #[test]
+    fn an_alternative_group_is_an_or() {
+        let root = fake_tree(
+            "compile-alternative",
+            "fake/a.c optional foo | bar\n",
+            &["fake/a.c"],
+        );
+        let enabled = BTreeSet::from([String::from("BAR")]);
+        let got = sources(&root, "fake", "x86_64-ravynos", &enabled).expect("sources");
+        assert_eq!(got, vec![root.join("fake/a.c")]);
+    }
+
+    #[test]
+    fn a_not_option_line_is_selected_when_the_option_is_off() {
+        let root = fake_tree("compile-not", "fake/a.c optional not foo\n", &["fake/a.c"]);
+        let got = sources(&root, "fake", "x86_64-ravynos", &BTreeSet::new()).expect("sources");
+        assert_eq!(got, vec![root.join("fake/a.c")]);
     }
 
     #[test]
@@ -600,7 +827,8 @@ mod tests {
     fn every_component_that_names_a_standard_source_plans_one() {
         let src = tree();
         for component in IMPORTED {
-            let listed = sources(&src, component, "arm64-ravynos").expect(component);
+            let listed =
+                sources(&src, component, "arm64-ravynos", &BTreeSet::new()).expect(component);
             if component == &"san" {
                 assert!(listed.is_empty(), "san names only optional entries");
                 continue;
@@ -628,7 +856,7 @@ mod tests {
     #[test]
     fn no_corecrypto_source_is_planned() {
         let src = tree();
-        let listed = sources(&src, "osfmk", "arm64-ravynos").expect("osfmk");
+        let listed = sources(&src, "osfmk", "arm64-ravynos", &BTreeSet::new()).expect("osfmk");
         assert!(!listed.is_empty(), "osfmk names sources");
         for source in &listed {
             assert!(
