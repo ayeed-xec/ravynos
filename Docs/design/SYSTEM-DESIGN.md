@@ -347,7 +347,7 @@ ravynos/
 ├── Tools/<tool>/               build-toolchain; see the three tool kinds below
 │   ├── rv/                     the harness itself, a cargo crate, no manifest
 │   ├── toolchain/<tool>/       stage-1 compilers and linkers: llvm, ld64,
-│   │                           libdispatch, byacc, unifdef, bmake, config (S02)
+│   │                           libdispatch, byacc, unifdef, bmake, config, xcrun (S02)
 │   ├── toolchain/buildtools/   the pins, fetch and build scripts that put
 │   │                           stage 1 on the host
 │   ├── mig/                    vendored migcom and its build.sh
