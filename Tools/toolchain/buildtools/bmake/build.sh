@@ -51,11 +51,15 @@ done
 clang $CFLAGS -fcommon "${objs[@]}" -o "$out"
 
 # -m mk makes the sys.mk directory the one this build proved, so the binary is
-# self-contained: no install step, no global default path.
-wrapper=$obj/bmake-real
+# self-contained: no install step, no global default path. The wrapper names
+# the real binary absolutely, because bmake runs from whatever directory a
+# Makefile is in.
+wrapper="$obj/bmake-real"
 mv "$out" "$wrapper"
+wrapper=$(cd "$(dirname "$wrapper")" && pwd)/$(basename "$wrapper")
+mk=$(cd "$src/mk" && pwd)
 cat > "$out" <<EOF
 #!/bin/bash
-exec "$wrapper" -m "$src/mk" "\$@"
+exec "$wrapper" -m "$mk" "\$@"
 EOF
 chmod +x "$out"
