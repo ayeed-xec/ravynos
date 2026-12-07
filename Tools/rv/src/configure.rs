@@ -205,6 +205,23 @@ pub fn dry_run(plan: &Plan) {
     }
 }
 
+/// Does `dir` hold at least one file matching a `prefix*suffix` pattern? That
+/// is the only shape [`Output::Headers`] emits, so the declared pattern is
+/// actually checked rather than merely carried.
+fn any_matching(dir: &Path, pattern: &str) -> bool {
+    let (prefix, suffix) = pattern.split_once('*').unwrap_or((pattern, ""));
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.file_name().to_str().is_some_and(|name| {
+            name.len() >= prefix.len() + suffix.len()
+                && name.starts_with(prefix)
+                && name.ends_with(suffix)
+        })
+    })
+}
+
 fn status_text(status: &std::process::ExitStatus) -> String {
     match status.code() {
         Some(code) => format!("exit status {code}"),
@@ -213,9 +230,9 @@ fn status_text(status: &std::process::ExitStatus) -> String {
 }
 
 /// Create each step's directories, run it, and stop at the first failure with
-/// the tool's stderr. After a run, every `Output::File` must exist; the header
-/// directory must at least have been created (a machine may select no optional
-/// devices).
+/// the tool's stderr. After a run, every `Output::File` must exist and the
+/// header directory must hold at least one file matching its declared pattern;
+/// an empty directory means the step reported success but generated nothing.
 pub fn execute(plan: &Plan) -> Result<(), String> {
     for step in &plan.steps {
         for dir in &step.dirs {
@@ -249,9 +266,16 @@ pub fn execute(plan: &Plan) -> Result<(), String> {
                         path.display()
                     ));
                 }
-                Output::Headers { dir, .. } if !dir.is_dir() => {
+                Output::Headers { dir, pattern } if !dir.is_dir() => {
                     return Err(format!(
                         "error: E-CONFIG-OUTPUT: {} wrote no header directory {}",
+                        step.program.display(),
+                        dir.display()
+                    ));
+                }
+                Output::Headers { dir, pattern } if !any_matching(dir, pattern) => {
+                    return Err(format!(
+                        "error: E-CONFIG-OUTPUT: {} wrote no {pattern} in {}",
                         step.program.display(),
                         dir.display()
                     ));
@@ -506,6 +530,32 @@ mod tests {
             !out.join("config").join("bsd").exists(),
             "the second component must not start"
         );
+    }
+
+    /// A step that exits 0 but leaves the header directory empty must fail.
+    /// The directory existing is not the claim; the declared pattern is.
+    #[test]
+    fn an_empty_header_directory_is_not_a_success() {
+        let dir = scratch("headers").join("out");
+        fs::create_dir_all(&dir).unwrap();
+        let step = Step {
+            program: PathBuf::from("/bin/true"),
+            argv: Vec::new(),
+            cwd: dir.clone(),
+            dirs: Vec::new(),
+            outputs: vec![Output::Headers {
+                dir: dir.clone(),
+                pattern: "config_*.h",
+            }],
+        };
+        let err = execute(&Plan {
+            steps: vec![step.clone()],
+        })
+        .unwrap_err();
+        assert!(err.contains("wrote no config_*.h"), "{err}");
+
+        fs::write(dir.join("config_alpha.h"), "").unwrap();
+        execute(&Plan { steps: vec![step] }).unwrap();
     }
 
     #[test]
