@@ -13,3 +13,4 @@ target/
 /Tools/mig/work/
 /Tools/build/
 /.scratch/
+*.bak
