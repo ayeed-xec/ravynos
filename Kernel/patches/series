@@ -8,3 +8,4 @@
 entitlements-v2-headers
 trustcache-api
 xcrun-from-environment
+kalloc-type-host-clang
