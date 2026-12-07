@@ -7,3 +7,4 @@
 
 entitlements-v2-headers
 trustcache-api
+xcrun-from-environment
