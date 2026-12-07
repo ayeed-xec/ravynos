@@ -17,6 +17,7 @@ mod patch;
 mod scan;
 mod testrun;
 mod vendors;
+mod xcrun;
 
 use std::collections::BTreeMap;
 use std::process::exit;
@@ -161,8 +162,15 @@ fn main() {
             Cmd::Bootstrap
         }
         "sdk" => {
-            if let Some(t) = args.iter().position(|a| a == "-t") {
-                target = args.get(t + 1).cloned().unwrap_or_else(|| usage());
+            // `rv sdk` with nothing else merges the tree; with a query or a
+            // tool name it is the xcrun-like front end (S03).
+            let mut rest = args.iter();
+            while let Some(arg) = rest.next() {
+                if arg == "-t" {
+                    target = rest.next().cloned().unwrap_or_else(|| usage());
+                } else {
+                    names.push(arg.clone());
+                }
             }
             Cmd::Sdk
         }
@@ -304,7 +312,14 @@ fn run(
             )
         }),
         Cmd::AuditSize => audit_size(tree, target),
-        Cmd::Sdk => sdk(tree, &manifests, target),
+        // `rv sdk` with no argument merges the SDK tree; with one it is the
+        // xcrun-like front end the design names (S03, 05-build-system): the
+        // queries makedefs asks, answered from this tree rather than Apple's
+        // binary, and `rv sdk <tool> …` to run a stage-1 tool.
+        Cmd::Sdk => match names.first().map(String::as_str) {
+            None => sdk(tree, &manifests, target),
+            Some(_) => xcrun::sdk_front_end(tree, target, &names),
+        },
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;

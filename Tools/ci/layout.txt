@@ -70,7 +70,6 @@ comp  Tools/toolchain/ld64
 comp  Tools/toolchain/libdispatch
 comp  Tools/toolchain/llvm
 comp  Tools/toolchain/unifdef
-comp  Tools/toolchain/xcrun
 comp  Tools/xnuhook
 
 dir   Tests
