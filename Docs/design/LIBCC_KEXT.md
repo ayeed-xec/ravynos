@@ -48,16 +48,16 @@ is:
 
 | Group | Entries | State |
 |---|---|---|
-| digest | `ccdigest_init/update/final`, `ccdigest`, `ccmd5_di`, `ccsha1_di`, `ccsha256_di`, `ccsha384_di`, `ccsha512_di` | SHA-1/2 done, MD5 to write |
-| HMAC | `cchmac_init/update/final`, `cchmac` | done |
-| AES modes | `ccaes_ecb_{encrypt,decrypt}`, `ccaes_cbc_{encrypt,decrypt}`, `ccaes_ctr_crypt`, `ccaes_xts_{encrypt,decrypt}`, `ccaes_gcm_{encrypt,decrypt}` | to write |
-| GCM helpers | `ccgcm_init_with_iv_fn`, `ccgcm_inc_iv_fn` | to write |
-| ChaCha20-Poly1305 | `ccchacha20poly1305_fns` | to write |
-| DES/3DES | `ccdes_{ecb,cbc}_{encrypt,decrypt}`, `cctdes_{ecb,cbc}_{encrypt,decrypt}`, `ccdes_key_is_weak`, `ccdes_key_set_odd_parity` | to write |
-| CTS3 | `ccpad_cts3_encrypt_fn`, `ccpad_cts3_decrypt_fn` | to write |
-| RNG | `ccrng_fn` (the kernel's PRNG entry), `random_generate/uniform`, `random_kmem_*` | to write |
-| RSA | `ccrsa_make_pub`, `ccrsa_verify_pkcs1v15` | to write |
-| table | `g_crypto_funcs` | last |
+| digest | `ccdigest_init/update/final`, `ccdigest`, `ccmd5_di`, `ccsha1_di`, `ccsha256_di`, `ccsha384_di`, `ccsha512_di` | done - KATs in `libcc_kext`, SHA-3 in `libcc_kext_sha3` |
+| HMAC | `cchmac_init/update/final`, `cchmac` | done - RFC 4231 in `libcc_kext` |
+| AES modes | `ccaes_ecb_{encrypt,decrypt}`, `ccaes_cbc_{encrypt,decrypt}`, `ccaes_ctr_crypt`, `ccaes_xts_{encrypt,decrypt}`, `ccaes_gcm_{encrypt,decrypt}` | done - SP 800-38A in `libcc_kext`, XTS in `libcc_kext_xts`, GCM in `libcc_kext_gcm` |
+| GCM helpers | `ccgcm_init_with_iv_fn`, `ccgcm_inc_iv_fn` | done - `libcc_kext_table` |
+| ChaCha20-Poly1305 | `ccchacha20poly1305_fns` | done - RFC 8439 in `libcc_kext_chacha` |
+| DES/3DES | `ccdes_{ecb,cbc}_{encrypt,decrypt}`, `cctdes_{ecb,cbc}_{encrypt,decrypt}`, `ccdes_key_is_weak`, `ccdes_key_set_odd_parity` | done - `libcc_kext_des` |
+| CTS3 | `ccpad_cts3_encrypt_fn`, `ccpad_cts3_decrypt_fn` | done - `libcc_kext_cts3` |
+| RNG | `ccrng_fn` (the kernel's PRNG entry), `random_generate/uniform`, `random_kmem_*` | done - `libcc_kext_dispatch`, HMAC-DRBG in `libcc_kext_drbg` |
+| RSA | `ccrsa_make_pub`, `ccrsa_verify_pkcs1v15` | verify done - `libcc_kext_rsa`; `ccrsa_make_pub` has only its success path exercised (`libcc_kext_table2`), its rejection returns are unexecuted |
+| table | `g_crypto_funcs` | `src/table/g_crypto_funcs.c` not written |
 
 Two conventions matter for drop-in compatibility and are fixed here:
 
