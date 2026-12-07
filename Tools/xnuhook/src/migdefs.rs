@@ -222,17 +222,44 @@ mod tests {
             .join("Kernel/xnu")
     }
 
+    /// The bootstrapped stage-1 bin, if one has been built: `rv bootstrap
+    /// buildtools` writes `build/toolchain/<hash>/bin`, and that is where the
+    /// pinned `mig` lives.
+    fn bootstrapped_bin() -> Option<PathBuf> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut found: Vec<PathBuf> = std::fs::read_dir(root.join("build/toolchain"))
+            .ok()?
+            .flatten()
+            .map(|entry| entry.path().join("bin"))
+            .filter(|dir| dir.is_dir())
+            .collect();
+        found.sort();
+        found.pop()
+    }
+
+    /// The first `name` found in `boot`, then in the `path` directories. Pure,
+    /// and without a shell: `command -v` needs one, and so does anything it
+    /// starts.
+    fn resolve(name: &str, boot: Option<&Path>, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        if let Some(boot) = boot {
+            dirs.push(boot.to_path_buf());
+        }
+        if let Some(path) = path {
+            dirs.extend(std::env::split_paths(path));
+        }
+        dirs.into_iter()
+            .map(|dir| dir.join(name))
+            .find(|candidate| candidate.is_file())
+    }
+
     fn mig() -> Option<PathBuf> {
         if let Some(path) = std::env::var_os("RV_MIG") {
             return Some(PathBuf::from(path));
         }
-        let out = std::process::Command::new("sh")
-            .args(["-c", "command -v mig"])
-            .output()
-            .ok()?;
-        let path = String::from_utf8(out.stdout).ok()?;
-        let path = path.trim();
-        (!path.is_empty()).then(|| PathBuf::from(path))
+        let boot = bootstrapped_bin();
+        let path = std::env::var_os("PATH");
+        resolve("mig", boot.as_deref(), path.as_deref())
     }
 
     /// The headers the kernel includes without a server come from the
@@ -322,6 +349,33 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The lookup is a pure directory walk — bootstrapped bin first, then PATH
+    /// — so it needs no shell and cannot depend on `command -v` behaviour.
+    #[test]
+    fn the_lookup_prefers_the_bootstrapped_bin() {
+        let dir = crate::test_dir("mig-lookup");
+        let boot = dir.join("boot");
+        let onpath = dir.join("path");
+        std::fs::create_dir_all(&boot).unwrap();
+        std::fs::create_dir_all(&onpath).unwrap();
+        std::fs::write(onpath.join("mig"), "").unwrap();
+        // An empty bootstrapped bin falls through to PATH rather than failing.
+        assert_eq!(
+            resolve("mig", Some(&boot), Some(onpath.as_os_str())),
+            Some(onpath.join("mig"))
+        );
+        std::fs::write(boot.join("mig"), "").unwrap();
+        assert_eq!(
+            resolve("mig", Some(&boot), Some(onpath.as_os_str())),
+            Some(boot.join("mig"))
+        );
+        assert_eq!(
+            resolve("mig", None, Some(onpath.as_os_str())),
+            Some(onpath.join("mig"))
+        );
+        assert_eq!(resolve("mig", None, None), None);
     }
 
     /// No `mig` in the request, no edges: the plan never names a tool that
