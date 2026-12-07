@@ -9,36 +9,20 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod common;
+
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    common::root()
 }
 
+/// byacc from `BYACC`, PATH, or the bootstrapped bin, as `rv` resolves it.
 fn byacc() -> PathBuf {
-    if let Some(path) = std::env::var_os("BYACC") {
-        return PathBuf::from(path);
-    }
-    std::env::var_os("PATH")
-        .and_then(|paths| {
-            std::env::split_paths(&paths)
-                .map(|dir| dir.join("byacc"))
-                .find(|p| p.is_file())
-        })
-        .expect("byacc not found: build the stage-1 tools (rv bootstrap buildtools) and put their bin on PATH")
+    common::tool_or_panic(&root(), "byacc", "BYACC")
 }
 
-/// `unifdef` for the doconf edges, found the way byacc is: `UNIFDEF`, else
-/// PATH, which the gates put the stage-1 build tools on.
+/// `unifdef` for the doconf edges, resolved the same way.
 fn unifdef() -> PathBuf {
-    if let Some(path) = std::env::var_os("UNIFDEF") {
-        return PathBuf::from(path);
-    }
-    std::env::var_os("PATH")
-        .and_then(|paths| {
-            std::env::split_paths(&paths)
-                .map(|dir| dir.join("unifdef"))
-                .find(|p| p.is_file())
-        })
-        .expect("unifdef not found: build the stage-1 tools (rv bootstrap buildtools) and put their bin on PATH")
+    common::tool_or_panic(&root(), "unifdef", "UNIFDEF")
 }
 
 /// A tree root as rv lays it out: `VENDORS` and the xnu manifest from the
