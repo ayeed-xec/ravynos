@@ -34,16 +34,18 @@ graph as everything else.
 
 ### G2 — The inherited SDK is a checked-in artifact, assembled by hand, built outside the harness
 
-`Legacy/Developer/ravynOS.sdk/_PROVENANCE` shows a hand-curated import list
-(apple-oss-distributions/distribution-macOS, CarbonHeaders, …). `Legacy/Developer/Makefile` builds
+`old:Developer/ravynOS.sdk/_PROVENANCE` (read from history at `5112c72bc`) shows a
+hand-curated import list
+(apple-oss-distributions/distribution-macOS, CarbonHeaders, …). `old:Developer/Makefile` builds
 it with BSD `bsd.subdir.mk` — the exact "component builds by invoking its own build system"
 pattern `05-build-system.md:151` bans for everything else. `05-build-system.md:200-203`
-says sysroots are build outputs, "not a checked-in binary blob." The SDK contradicts the
-design it sits inside.
+says sysroots are build outputs, "not a checked-in binary blob." The old SDK contradicted
+the design it sat inside.
 
 ### G3 — The SDK has headers but no link surface
 
-`find Legacy/Developer/ravynOS.sdk -name '*.tbd'` → 0 files. There is no `usr/lib` either. An SDK
+In the old SDK (`old:Developer/ravynOS.sdk`, from history at `5112c72bc`) there were no
+`*.tbd` files — 0 found — and no `usr/lib` either. An SDK
 that cannot state what a dylib exports cannot link an app the way the macOS SDK does —
 linking against framework sources directly is precisely the
 `-undefined dynamic_lookup` failure mode `DESIGN.md` §1 bans. The missing piece is a TAPI
@@ -52,7 +54,7 @@ from the built dylib, and the SDK links against stubs, never sources.
 
 ### G4 — The SDK impersonates Apple's SDK, which invites exactly the confusion the owner rejects
 
-`Legacy/Developer/ravynOS.sdk/SDKSettings.json` declares itself platform `macosx`, triple vendor
+`old:Developer/ravynOS.sdk/SDKSettings.json` declares itself platform `macosx`, triple vendor
 `apple`, `MACOSX_DEPLOYMENT_TARGET`, and `CODE_SIGN_IDENTITY: "Apple Development"`.
 Display name: "ravynOS 0.7 (macOS 10.15 compatible)". None of this is a license problem by
 itself (the values are uncopyrightable ABI constants), but it *looks* like a counterfeit
@@ -105,14 +107,17 @@ The amendment fixes the stragglers.
 One statically linked BSD-2-Clause binary, no interpreter to bootstrap, one dependency license
 surface gated by the §6 audit.
 
-### G7 — The inherited `Legacy/Developer/` toolchain tree is un-manifested
+### G7 — The inherited `old:Developer/` toolchain tree is un-manifested
 
-`Default.xctoolchain/` carries the raw material — swiftlang/llvm-project
+`old:Developer/Default.xctoolchain/` (from history at `5112c72bc`) carries the raw
+material — swiftlang/llvm-project
 (swift-6.0-RELEASE, Apache-2.0 WITH LLVM-exception), tapi (tapi-1600.0.11.8), cctools/ld64
-(APSL), mig, iig, rpcgen, xar, dtrace_ctf — plus darlings' xcbuild and cmake/make glue. It
-is inherited upstream structure, not a component graph: no manifests, no `rv` entry, and
-its build glue (xcbuild, cmake) is on the banned list. The material is right; the
-packaging is not.
+(APSL), mig, iig, rpcgen, xar, dtrace_ctf — plus darlings' xcbuild and cmake/make glue. That
+old tree was removed from the repository and is read only from history at `5112c72bc`. It
+was inherited upstream structure, not a component graph: no manifests, no `rv` entry, and
+its build glue (xcbuild, cmake) is on the banned list. The material is right; the packaging
+was not. The stage-1 toolchain in this design is built from `Tools/toolchain/<tool>/`
+components only.
 
 ---
 
@@ -135,7 +140,7 @@ packaging is not.
   against the rv-assembled sysroot with stage-1 tools. Later (the self-hosting milestone,
   after W8 per `12-roadmap.md`)
   the same graph builds the stage-1 toolchain *on ravynOS* — the proof that the OS is a
-  development platform, matching the two-stage pattern `Legacy/Developer/` already plans
+  development platform, matching the two-stage pattern `old:Developer/` already planned
   (`SourceMap.md:46`).
 - Each stage hashes its inputs and outputs; `rv bootstrap` runs and verifies the chain.
 - Stage-1 tools are subject to the tooling boundary in `05-build-system.md`: parser
@@ -156,8 +161,8 @@ bootstrap" out of `05-build-system.md` and into scope.
   binary at `Tools/rv/`." Python 3 remains the language of test scripts and spec tooling —
   not the harness.
 - The toolchain components (G7) join the graph as ordinary components: manifests under
-  `Legacy/Developer/`, vendored pins, `layer = build-toolchain`. xcbuild and the cmake/make glue
-  are dropped; `rv` owns the build steps for the SDK below.
+  `Tools/toolchain/<tool>/`, vendored pins, `layer = build-toolchain`. xcbuild and the
+  cmake/make glue are dropped; `rv` owns the build steps for the SDK below.
 
 ### 2.3 The SDK is a build output, assembled by `rv` (G2, G3, G4)
 
@@ -188,8 +193,8 @@ bootstrap" out of `05-build-system.md` and into scope.
    compat sysroot gets a second view laid out like macOS (`/usr/include`,
    `/System/Library/Frameworks`) so Mac-built sources build unmodified against our sysroot.
 
-The checked-in `Legacy/Developer/ravynOS.sdk` header snapshot is retired to test-fixture status;
-`_PROVENANCE` records it as historical.
+The `old:Developer/ravynOS.sdk` header snapshot (from history at `5112c72bc`) is retired
+to test-fixture status; `_PROVENANCE` records it as historical.
 
 ### 2.4 Wave 0 lane F amended — the macOS SDK becomes a test fixture, never a build input (G5)
 
@@ -231,7 +236,7 @@ All six are in force in `DESIGN.md` and `05-build-system.md` as of this revision
    pointer to §2.1 here.
 5. `05-build-system.md` "Open questions" — the sysroot-layout question is answered by
    §2.3 (two views); remove it.
-6. New components with manifests: `Legacy/Developer/toolchain/*` (llvm, cctools, tapi, mig, …),
+6. New components with manifests: `Tools/toolchain/*` (llvm, cctools, tapi, mig, …),
    `sdk` (assembler component).
 
 ## 3a. Known boundary of the W1 mig smoke test (recorded from implementation)

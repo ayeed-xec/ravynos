@@ -127,7 +127,7 @@ What exists, and whether it is a real implementation:
 - `Tests/probes/`, `Docs/spec/syscall/` — the spec room (WP0.10): a Mac runner, the
   request queue and seven system-call probes and specs; the probes ran on a Mac15,6
   (M3 Pro, macOS 26.3) and the specs cite them (WP0.10).
-- `Legacy/` — removed by WP0.0 (ADR-30, GAP-60); it is read only as the old tree
+- The old tree — removed by WP0.0 (ADR-30, GAP-60); it is read only in history
   (`old:` paths, `git show 5112c72bc:<path>`).
 
 ## Bugs
@@ -936,7 +936,7 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 - GAP-15 No link: the link step resolves against a stub object; the listed undefined
   symbols cover one object only.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
-  (Apache-2.0), seeded in `old:Legacy/Libraries/libfirehose_kernel`. `libcc_kext` now
+  (Apache-2.0), seeded in `old:Libraries/libfirehose_kernel`. `libcc_kext` now
   exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
   written — SHA-1/256/384/512 as `ccsha*_di()`, the `ccdigest_*` engine, `cchmac_*` and
   `cc_clear`/`cc_cmp_safe` — pinned to FIPS 180-4's and RFC 4231's examples by
@@ -1032,7 +1032,7 @@ trust-cache interface are registered before `trust_cache_runtime_init`
 **S13–S18 runtime and services** — GAP-50: `Kernel/IOKitUser/stubs/` held stub
 functions, which the design forbids; `Kernel/IOKitUser/` was removed with WP0.0 and
 the stubs must not come back. GAP-26: none built. Seeds are read from history
-(`old:Legacy/…`): Libsystem (macOS 12 era), dyld-1066.8 with its cache builder, objc4,
+(`old:` paths): Libsystem (macOS 12 era), dyld-1066.8 with its cache builder, objc4,
 CF (about 10.11 era), launchd-842, NextBSD libxpc (BSD-2), an os_log reimplementation
 (BSD-2), configd, mDNSResponder,
 notifyd. All need updating to current tags.
@@ -1076,8 +1076,8 @@ no code at all.)
   (`test_probe_runner` in `Tests/tools/run.sh`); the probes pass the format gate.
 
 **Repository-wide**
-- GAP-60 Closed. The tree is now the section 3.2 layout (ADR-30): `Legacy/`,
-  `Kernel/build/`, `Kernel/port/{arm64,riscv64}/`, `Kernel/kext_tools/`,
+- GAP-60 Closed. The tree is now the section 3.2 layout (ADR-30): the imported desktop
+  tree, `Kernel/build/`, `Kernel/port/{arm64,riscv64}/`, `Kernel/kext_tools/`,
   `Kernel/IOKitUser/`, the unbuilt kexts in `Kernel/Extensions/`, the Makefile-era
   files in `Tools/` and `Tests/`, and test programs under `Apps/` are removed; the
   old tree is read only from history (`old:` paths, `git show 5112c72bc:<path>`).
@@ -1092,7 +1092,7 @@ no code at all.)
   note above). Original report: `rv` rejects dependencies within one layer and knows only seven layers —
   `build-toolchain` and `test` are missing (`Tools/rv/src/graph.rs:5-13`); it checks
   `targets` on every manifest rather than the selected ones (`main.rs:139-148`);
-  manifest discovery no longer skips the removed `Legacy/`; the manifest has no keys for
+  manifest discovery no longer skips the removed old tree; the manifest has no keys for
   output kind, versions, re-exports, install path, external source roots, build hooks or
   upward links (SYSTEM-DESIGN S01).
 - GAP-37 Closed. `Kernel/build/mig/bin/migcom` was removed with `Kernel/build/` in
@@ -1131,7 +1131,7 @@ no code at all.)
   left with WP0.0: `git ls-files Kernel/Extensions | wc -l` prints `0` at `ad335f6fc7`.
   The rule stays for whatever is re-imported: a file without a stated licence is not
   used and is rewritten (ADR-27).
-- GAP-49 Closed. The `Legacy` kext build under `Kernel/Extensions` (Makefiles and
+- GAP-49 Closed. The old kext build under `Kernel/Extensions` (Makefiles and
   scripts) was dead and built nothing; removed with WP0.0.
 - GAP-57 Closed. Every tracked file outside the `VENDORS` trees names its licence in its
   first two lines, except the fifteen files `Tools/ci/spdx-exempt.txt` lists by name (the
@@ -1210,9 +1210,9 @@ no code at all.)
   APSL version other than 1.0 or 2.0, the two the owner accepted (GAP-58), needs ADR-22
   confirmed first. Still open: the CDDL DTrace files in `Kernel/xnu` need ADR-22
   confirmed.
-- GAP-30 Closed. `Legacy/` — with its GPL/LGPL/AGPL material: autotools
+- GAP-30 Closed. The old tree — with its GPL/LGPL/AGPL material: autotools
   `config.guess`/`config.sub` and m4 files, GCC dump files under
-  `Legacy/BSD/lib/ncurses/obj_s`, LGPL `dtrace_ctf`, NSS-derived tri-licensed files
+  `old:BSD/lib/ncurses/obj_s`, LGPL `dtrace_ctf`, NSS-derived tri-licensed files
   in Security, and the URW fonts — was removed with WP0.0. GAP-46, the last GPL
   item, is now closed: the migcom parser and scanner and XNU's two Bison outputs
   are pruned from the vendored trees, listed under `VENDORS.prune`, and
@@ -1226,7 +1226,7 @@ no code at all.)
   `rv audit licenses`, and `Tests/tools/run.sh` fails if any of the three returns.
   `Tests/perf/` and `Tests/kpi/` are referenced only as planned W2 paths. `Tests/apps/`
   exists (WP0.0); top-level `Libraries/`, `CoreServices/`, `BSD/`, `SysApps/` were
-  removed with `Legacy/`.
+  removed with the old tree.
 - GAP-33 Closed. CI runs `cargo test`, clippy with `-D warnings`, `rv vendors check`,
   the x86_64 and arm64 builds, the Mach-O assertion, the negative fixtures, the mig
   build and smoke, the loader build and all four boot smokes (`.github/workflows/ci.yml`).
@@ -1789,7 +1789,7 @@ each is W1 work and stays open in its own entry until then.
 
 | Criterion (SYSTEM-DESIGN section 6, ROADMAP section 3) | State |
 |---|---|
-| W0: the tree holds only the section 3.2 layout (WP0.0) | closed (GAP-60): `git ls-tree -d --name-only ad335f6fc7` lists `.cargo .github Boot Docs Foundation Kernel Tests Tools`, and `git ls-files Legacy Kernel/build Kernel/port Kernel/kext_tools Kernel/IOKitUser Apps \| wc -l` prints `0` |
+| W0: the tree holds only the section 3.2 layout (WP0.0) | closed (GAP-60): `git ls-tree -d --name-only ad335f6fc7` lists `.cargo .github Boot Docs Foundation Kernel Tests Tools`, and no pre-layout directory is tracked (`git ls-files Kernel/build Kernel/port Kernel/kext_tools Kernel/IOKitUser Apps \| wc -l` prints `0`) |
 | W0: `rv` builds the tree with no duplicate names | closed (BUG-27; the `duplicate-name` case fails with `E-DUP-NAME`; `rv negative tests: 14 passed, 0 failed`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714) |
 | W0: `rv` produces Mach-O for x86_64 and arm64 with the ADR-03 triples (WP0.2) | closed (GAP-01; `rv build` asserts the S02 Mach-O contract after every link, `Tools/rv/src/macho.rs`; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714 prints `mach-o ok: hello/hello (MH_EXECUTE, X86_64)` and `(MH_EXECUTE, ARM64)`) |
 | W0: manifest schema; `Tests/rv/` schema tests pass (WP0.1) | closed: the negative schema cases pass (`duplicate-name` `E-DUP-NAME`, `name-traversal` `E-SCHEMA`, `unknown-key` `E-UNKNOWN-KEY`, `missing-license` `E-SCHEMA`, within `rv negative tests: 14 passed, 0 failed`) and rv's unit tests pass (`test result: ok. 138 passed; 0 failed`), both in https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, and since `wp/rv-positive` the positive fixture `Tests/rv/positive-schema` runs under `rv test` (`ok   positive-schema`, `test: 10 passed, 0 failed, 0 skipped`, where it was skipped before); the gates at `a708108834`, in the gates image against stage-1 LLVM `76b9aace…`, print `all gates passed`, exit 0 (merge `34ea9f80bd`), and `darwin-clean`'s CI at `438d9aed45` prints the same (https://github.com/ayeed-xec/ravynos/actions/runs/46390626161/job/142154593510) |

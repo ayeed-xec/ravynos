@@ -15,6 +15,14 @@ base=${RV_BUILD_DIR:-$root/build}/planted
 mkdir -p "$base" || exit 1
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 
+# The layout gate's fixture is the declared layout itself, so it needs the gate,
+# its table and the prose the table is checked against. Captured here because a
+# licence check below assigns root inside a subshell, after which shellcheck
+# cannot vouch for root in this script (SC2031).
+layout_gate_src=$root/Tools/ci/check-layout.sh
+layout_table_src=$root/Tools/ci/layout.txt
+layout_doc_src=$root/Docs/design/SYSTEM-DESIGN.md
+
 passed=0
 failed=0
 out=""
@@ -808,10 +816,99 @@ test_testspec
 test_host_tool_matrix
 test_spdx_gate
 test_format_gate
+# The layout gate reads a table of directories and the prose of SYSTEM-DESIGN
+# 3.2, so its fixture is that layout materialised: every dir and group as a
+# placeholder file, every comp with a manifest.
+test_layout_gate() {
+	local d p gate=Tools/ci/check-layout.sh kind path
+	d=$(mktemp -d "$work/layout.XXXXXX") || {
+		bad "layout gate: no fixture tree"
+		return
+	}
+	mkdir -p "$d/Tools/ci" "$d/Docs/design"
+	cp "$layout_gate_src" "$layout_table_src" "$d/Tools/ci/"
+	cp "$layout_doc_src" "$d/Docs/design/"
+	while IFS= read -r line; do
+		case $line in
+		'' | '#'*) continue ;;
+		esac
+		kind='' path=''
+		read -r kind path _ <<<"$line"
+		[ "$kind" = new ] && continue
+		mkdir -p "$d/$path"
+		printf 'fixture\n' >"$d/$path/.keep"
+		if [ "$kind" = comp ]; then
+			printf 'name    = "%s"\n' "${path##*/}" >"$d/$path/manifest.toml"
+		fi
+	done <"$d/Tools/ci/layout.txt"
+	git init -q "$d"
+	git -C "$d" config user.email tests@ravynos.invalid
+	git -C "$d" config user.name tests
+	commit_all "$d"
+	expect_clean "$d/$gate" "layout gate passes the declared tree"
+
+	# A directory nobody declared: this is the drift ADR-30 exists to stop.
+	p=$(copy_of "$d" layout-top)
+	mkdir -p "$p/Extra"
+	printf 'int x;\n' >"$p/Extra/thing.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches an undeclared top-level directory" "Extra/"
+
+	p=$(copy_of "$d" layout-child)
+	mkdir -p "$p/Foundation/libnew"
+	printf 'int x;\n' >"$p/Foundation/libnew/x.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches an undeclared child of a group" \
+		"Foundation/libnew/"
+
+	# A declared component with no manifest is a directory that is not built
+	# and does not say so.
+	p=$(copy_of "$d" layout-nomanifest)
+	printf 'comp  Foundation/libnomanifest\n' >>"$p/Tools/ci/layout.txt"
+	mkdir -p "$p/Foundation/libnomanifest"
+	printf 'int x;\n' >"$p/Foundation/libnomanifest/x.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches a component without a manifest" \
+		"Foundation/libnomanifest/ is declared a component but has no manifest.toml"
+
+	# A manifest in a test subtree would make rv build a test as a component.
+	p=$(copy_of "$d" layout-partmanifest)
+	printf 'name    = "host"\n' >"$p/Tests/host/manifest.toml"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches a manifest in a part subtree" \
+		"Tests/host/ is declared a non-component subtree but holds manifest.toml"
+
+	# A directory declared new is created by its first component, not before.
+	p=$(copy_of "$d" layout-new)
+	mkdir -p "$p/Images/base"
+	printf 'name = "base"\n' >"$p/Images/base/image.toml"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches a new directory that exists" \
+		"Images/ is declared new but exists"
+
+	# There is no Legacy/ directory: the old tree is read from history.
+	p=$(copy_of "$d" layout-legacy)
+	mkdir -p "$p/Docs/spec/Legacy"
+	printf '# old\n' >"$p/Docs/spec/Legacy/old.md"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate refuses a Legacy path" \
+		"Docs/spec/Legacy/old.md: a Legacy path"
+
+	# The prose and the table are one layout in two places, and the gate is
+	# what stops one of them being edited alone.
+	p=$(copy_of "$d" layout-drift)
+	printf 'dir   Docs/extra\n' >>"$p/Tools/ci/layout.txt"
+	mkdir -p "$p/Docs/extra"
+	printf '# extra\n' >"$p/Docs/extra/a.md"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches a table entry the prose never names" \
+		"3.2 never names 'extra'"
+}
 test_crate_licence_gate
 test_vendored_licence_gate
 test_commit_gate
 test_pristine_gate
+test_layout_gate
 
 echo "planted gate tests: $passed passed, $failed failed, $notice notice"
 [[ $failed -eq 0 ]]

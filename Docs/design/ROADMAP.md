@@ -137,7 +137,8 @@ Everything else runs beside this chain. Work that is not on it should never bloc
 every gate in SYSTEM-DESIGN section 5.6 runs in CI, the repository contains no GPL
 material, and the tree holds only the SYSTEM-DESIGN section 3.2 layout (ADR-30).
 
-- **WP0.0** (L14, first, alone) Tree to the design layout (ADR-30). Remove `Legacy/`;
+- **WP0.0** (L14, first, alone) Tree to the design layout (ADR-30). The old tree is out
+  of the tree and readable only from history at `5112c72bc` as `old:<path>`; remove
   `Kernel/build/`, `Kernel/port/arm64/`, `Kernel/port/riscv64/`, `Kernel/kext_tools/`,
   `Kernel/IOKitUser/`, `Kernel/Makefile`, `Kernel/_PROVENANCE` and every directory in
   `Kernel/Extensions/` (each is re-vendored from its Apple tag or written new when its

@@ -25,7 +25,10 @@ The survey covered PureDarwin at commit `0c1990c8`, plus its external `xnu-loade
 - **Taking code** means vendoring it like any upstream: the untouched tree in
   `<component>/upstream/`, changes as patches, and a `_PROVENANCE` file naming
   PureDarwin, the commit, the files taken and their licenses. Each `_PROVENANCE` also
-  states "based on PureDarwin", as PureDarwin's NOTICE asks of derived work.
+  states "based on PureDarwin", as PureDarwin's NOTICE asks of derived work. A seed
+  comes back only as a new component in its section 3.2 layout directory, passing the
+  seed audit (recorded in `Docs/spec/<subsystem>/AUDIT.md`) and gaining a manifest
+  that `rv` builds.
 - **PureDarwin edits XNU in place**, without a patch series. Changes we want are
   re-cut, by topic, as patches in `Kernel/patches/<series>/` with `why:`/`fate:`
   headers, and reviewed one hunk at a time. Edits to Apple's files are APSL-2.0.
@@ -116,7 +119,7 @@ shared pieces in `kpi-core`, so the code is restructured as it comes in.
 Notes:
 
 - PureDarwin's AppKit descends from the same Cocotron and ravynOS code as our
-  `old:Legacy/Frameworks/AppKit`, with several hundred lines of fixes per core class
+  `old:Frameworks/AppKit`, with several hundred lines of fixes per core class
   driven by Firefox. Its MIT files are a better seed than ours for those classes.
 - Several of PureDarwin's frameworks return fake success, for example an empty window
   list from `CGWindowListCopyWindowInfo` and requirement checks in Security that always
@@ -143,8 +146,8 @@ Upstream ravynOS took several PureDarwin pieces before this survey: the IOUSBFam
 reconstruction (no license header, GAP-42), PureDarwin's changes to Apple's IOACPIFamily,
 AppleAPIC, ApplePS2Controller and IOPCIFamily (APSL), the CMake scripts and libkmod
 recorded in `Kernel/_PROVENANCE`, the toolchain import in
-`old:Legacy/Developer/Default.xctoolchain` (cctools, mig, xar, unifdef, dtrace_ctf), and the
-ISO tooling in `old:Legacy/ISO`. These were removed from the tree with the old tree
+`old:Developer/Default.xctoolchain` (cctools, mig, xar, unifdef, dtrace_ctf), and the
+ISO tooling in `old:ISO`. These were removed from the tree with the old tree
 (ADR-30); anything brought back follows section 1 as a new import.
 
 ## 7. Questions for PureDarwin's authors

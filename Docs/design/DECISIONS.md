@@ -311,11 +311,11 @@ message describes how a change was produced. Agents working on this repository s
 
 **Accepted.** The repository contains only the section 3.2 layout of SYSTEM-DESIGN.md.
 Every directory holds a component with a manifest that `rv` builds, or a tool or test
-that `rv` or CI runs. The imported upstream desktop tree (`Legacy/`) and the earlier
-kernel experiments that no build uses (`Kernel/build/`, `Kernel/port/arm64/`, the
-Makefile-era scripts in `Tools/` and `Tests/`, and kexts that are neither re-vendored
-nor built) are removed. None of it ever ran as a system, and keeping it made agents and
-readers treat dead code as a starting point.
+that `rv` or CI runs. The imported upstream desktop tree, which exists only in history
+now, and the earlier kernel experiments that no build uses (`Kernel/build/`,
+`Kernel/port/arm64/`, the Makefile-era scripts in `Tools/` and `Tests/`, and kexts that
+are neither re-vendored nor built) were removed. None of it ever ran as a system, and
+keeping it made agents and readers treat dead code as a starting point.
 
 The removed files stay in history at commit `5112c72bc` (*the old tree*). The design cites
 them as `old:<path>`. They are references, not seeds in place: a piece comes back only

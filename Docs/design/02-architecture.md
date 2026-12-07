@@ -108,31 +108,20 @@ between layers wherever the component lives. The directories follow the
 layers anyway, since the W1.5 restructure ([12-roadmap.md](12-roadmap.md)),
 so a component's neighbors in the tree are usually its layer-mates.
 
-The tree as it stands, with the layer its components declare:
+[SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) §3.2 is the one place the tree is written
+down: every directory, its layer, the subsystem that owns it, and the
+component contract a new directory has to satisfy. `Tools/ci/layout.txt`
+carries the same list in the form the `layout` gate reads, and the gate fails
+if the two disagree, so the documentation cannot drift away from the tree.
+This file does not repeat the tree, because two copies of it drift and only
+one of them gets fixed.
 
-```
-ravynos/
-├── Kernel/
-│   ├── xnu/                 vendored Apple XNU, pristine            kernel
-│   ├── port/                our per-arch port layers (arm64, riscv64) kernel
-│   ├── patches/             quilt series against xnu/ (first patch creates it)
-│   ├── Extensions/          IOKit families, FreeBSDPort shim, kexts kernel / compat
-│   ├── IOKitUser/           IOKit user library                      foundation
-│   └── build/               kernel compile/link driver until rv owns it   (tool)
-├── Boot/                    UEFI loader, mkfat, elf2pe, test kernels  bootloader
-├── Foundation/              Libc, libdispatch, objc4, dyld, CF (libhello today) foundation
-├── Apps/                    our applications, tier test apps        apps
-├── Tests/                   boot smokes, host-tool tests, ABI and perf suites (test)
-├── Tools/                   rv, mig (vendored migcom + rvpatch), CI gates (tool)
-├── Legacy/                  upstream ravynOS imports, outside the build graph
-└── Docs/                    this documentation
-```
-
-`Frameworks/`, `Server/` and `Compat/` join the tree when their first
-manifests land; nothing exists there yet. `Legacy/` holds the imported
-upstream trees (desktop sources, the old SDK snapshot); nothing in the build
-graph references it, and a tree leaves it only by gaining a manifest and
-passing the DESIGN.md §6.3 audit.
+The tree holds only that layout. A directory exists when a component in it
+has a manifest, or when it is a tool or test that `rv` or CI runs; nothing is
+kept for later use. Directories the layout names but that hold no component
+yet are created by the first component that needs them. The old ravynOS
+desktop tree is not in the tree at all: it is readable only in history at
+commit `5112c72bc`, named `old:<path>` (§3.2).
 
 ![Layers and dependency direction](diagrams/repo-layout.svg)
 
@@ -150,9 +139,13 @@ The fences, as the harness enforces them (`Tools/rv/src/graph.rs`):
 | `server` | WindowServer, launchd, configd | `foundation`, `frameworks` | `apps` (see the note below) |
 | `compat` | Linux/FreeBSD subsystems with pinned versions | `kernel` KPI surface only | nothing in-tree |
 | `apps` | our applications | `frameworks`, `foundation`, `server` | nothing |
+| `build-toolchain` | rv, the stage-1 compilers and linkers, mig, xnuhook | nothing in-tree | nothing |
+| `test` | every suite under `Tests/` | any layer | nothing |
 
-Tests and tools sit outside the fence table: a test may link anything and
-nothing links a test; a tool builds everything and links nothing in the image.
+`build-toolchain` and `test` are layers of their own rather than exceptions to
+the table: both are declared in `Tools/rv/src/graph.rs`, a tool builds
+everything and links nothing in the image, and a test may link anything while
+nothing links a test.
 
 Three entries deserve a note. `compat` never depends on `foundation`: a
 compatibility layer that depends on the platform it exists to supplement

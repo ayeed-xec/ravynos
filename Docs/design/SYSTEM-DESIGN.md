@@ -309,59 +309,112 @@ or co-author line, and no message mentions how the change was produced.
 
 ### 3.2 Project structure
 
-Every directory, its layer, and the subsystem that owns it. Directories marked *new*
-are created by the first component that needs them.
+Every directory, its layer, and the subsystem that owns it. *present* marks a directory
+that holds content today; *new* marks one created by the first component that needs it.
 
 ```
 ravynos/
-├── VENDORS                   pinned upstream sources (S01)
-├── Images/<name>/            OS image manifests for rv image (S01, S33) — new
-├── Kernel/
-│   ├── xnu/                  Apple XNU, pristine (S05)
-│   ├── patches/              patch series for xnu/ (S05, S06–S08) — new
+├── VENDORS                     pinned upstream sources (S01)            present
+├── Images/<name>/              OS image manifests for rv image (S01, S33)   new
+├── Kernel/                     kernel
+│   ├── xnu/                    Apple XNU, pristine (S05)               present
+│   ├── patches/                patch series against xnu/ (S05–S08)     present
 │   ├── port/
-│   │   ├── x86_64-pc/        PC platform code (S06) — new
-│   │   ├── arm64-virt/       RVVIRT board code (S07) — new
-│   │   ├── riscv64-virt/     riscv64 port (S08)
-│   │   └── common/           kernel-linked policy hooks (S12) — new
-│   ├── libcc_kext/           corecrypto-interface replacement (S05) — new
-│   ├── libfirehose_kernel/   kernel log buffer, from libdispatch (S05) — new
-│   ├── Extensions/<kext>/    IOKit families and drivers (S06, S07, S10, S12, S19)
-│   ├── Extensions/ForeignDrivers/<driver>/   (S11) — new
-│   └── ForeignKPI/           FreeBSD and Linux driver interfaces (S11) — new
-├── Boot/                     loader, image tools, test kernels (S04)
-├── Foundation/<component>/   Libsystem libraries, dyld, objc4, libc++,
-│                             libxpc, Swift runtime, BoringSSL (S13–S17, S29) — new
-├── Frameworks/<Name>/        CoreFoundation, Foundation, IOKit, Security,
-│                             CoreGraphics … AppKit, Metal (S15, S21–S31) — new
-├── Server/<daemon>/          launchd, WindowServer, system daemons
-│                             (S17, S18, S22, …) — new
-├── Userland/<project>/       BSD commands, zsh (S32) — new
-├── Apps/<App>/               Finder, Terminal, Settings, Dock, Installer (S32, S33)
-├── Compat/                   Linux and FreeBSD binaries (S35) — new
-├── Tools/<tool>/             rv, mig, rvpatch, kernelcache, codesign,
-│                             abi-census, driverkit-sdk, xnu host tools (S01, S02 …)
-├── Tests/
-│   ├── rv/                   harness negative tests (S01)
-│   ├── boot/                 boot smokes (S04)
-│   ├── apps/                 tier programs and app manifests (section 5)
-│   ├── images/               test image manifests (section 5.2)
-│   ├── probes/               behavior probes and REQUESTS.md (section 2.3)
-│   ├── kpi/                  driver contract tests (S11)
-│   ├── perf/                 budget benchmarks (section 5.5)
-│   └── fixtures/             hash-pinned test inputs
-├── Docs/design/              this document, STATUS, DECISIONS, background
-├── Docs/spec/<subsystem>/    behavior specifications (section 2.3)
+│   │   ├── x86_64-pc/          PC platform code (S06)                    new
+│   │   ├── arm64-virt/         RVVIRT board code (S07)                   new
+│   │   ├── riscv64-virt/       riscv64 port (S08)                        new
+│   │   └── common/             kernel-linked policy hooks (S12)          new
+│   ├── libcc_kext/             the corecrypto-interface library (S05)  present
+│   ├── libfirehose_kernel/     kernel log buffer, from libdispatch (S05)  new
+│   ├── Extensions/<kext>/      IOKit families and drivers (S06–S19)      new
+│   ├── Extensions/ForeignDrivers/<driver>/   BSD and Linux (S11)         new
+│   └── ForeignKPI/             FreeBSD and Linux driver interfaces (S11) new
+├── Boot/                       bootloader (S04)                        present
+│   ├── loader/                 UEFI loader (kite); elf2pe, mkfat, mkkernel and
+│   │                           testkernel are the build steps that make an image
+│   └── include/                boot_args contract shared by loader and kernel
+├── Foundation/<component>/     Libsystem libraries, dyld, objc4, libc++,
+│                               libxpc, Swift runtime (S13–S17); libhello is
+│                               the component that proves the dylib path today  new
+├── Frameworks/<Name>/          CoreFoundation, Foundation, IOKit, Security,
+│                               CoreGraphics … AppKit, Metal (S15, S21–S31)  new
+├── Server/<daemon>/            launchd, WindowServer, system daemons
+│                               (S17, S18, S22, …)                        new
+├── Userland/<project>/         BSD commands, zsh (S32)                   new
+├── Apps/<App>/                 Finder, Terminal, Settings, Dock, Installer (S32, S33)  new
+├── Compat/                     Linux and FreeBSD binaries (S35)          new
+├── Tools/<tool>/               build-toolchain; see the three tool kinds below
+│   ├── rv/                     the harness itself, a cargo crate, no manifest
+│   ├── toolchain/<tool>/       stage-1 compilers and linkers: llvm, ld64,
+│   │                           libdispatch, byacc, unifdef (S02)
+│   ├── toolchain/buildtools/   the pins, fetch and build scripts that put
+│   │                           stage 1 on the host
+│   ├── mig/                    vendored migcom and its build.sh
+│   ├── xnuhook/  iig/          host tools that generate kernel and IIG tables
+│   └── ci/                     the CI gates, scripts and no manifest
+├── Tests/                      test
+│   ├── rv/                     harness negative tests (S01)
+│   ├── host/                   host-side unit suites, run.sh per suite
+│   ├── boot/                   boot smokes (S04)
+│   ├── gates/                  planted-defect tests, one per CI gate
+│   ├── tools/  toolchain/  iig/ suites for the tools of those names
+│   ├── apps/                   tier programs and app manifests (section 5)
+│   ├── images/                 test image manifests (section 5.2)        new
+│   ├── probes/                 behavior probes and REQUESTS.md (section 2.3)
+│   ├── kpi/                    driver contract tests (S11)               new
+│   ├── perf/                   budget benchmarks (section 5.5)           new
+│   └── fixtures/               hash-pinned test inputs
+├── Docs/design/                this document, STATUS, DECISIONS, background;
+│   │                           diagrams/ holds the SVGs it includes and
+│   │                           .guide/ the rules for writing here
+├── Docs/design/diagrams/       figures the design documents include
+├── Docs/design/.guide/         FACTS.md and STYLE.md: how to write a design doc
+└── Docs/spec/<subsystem>/      behavior specifications (section 2.3)
 ```
 
 Layers by directory: `Kernel/` is `kernel`; `Boot/` is `bootloader`; `Foundation/` is
 `foundation`; `Frameworks/` is `frameworks`; `Server/` is `server`; `Userland/` and
 `Apps/` are `apps`; `Compat/` is `compat`; `Tools/` is `build-toolchain`; `Tests/` is
-`test`.
+`test`. `VENDORS`, `Images/` and `Docs/` declare no layer: they hold pins, image
+manifests and prose, never built code.
+
+**What is a component.** A component is a directory `rv` builds, and it holds exactly
+these parts:
+
+- `manifest.toml` at its root, with `name`, `layer`, `license`, `state`, `kind` and
+  `sources`; the full schema is `05-build-system.md`;
+- `src/`, and `include/` only when the component exports headers to other components;
+- `Tests/host/<name>/` for its host-side suite, when it has one (`run.sh`,
+  `test.toml`, `check.c`);
+- for a vendored drop, `upstream/` holding the pristine tree plus `patches/` holding our
+  changes as patch files, or a `VENDORS` pin that fetches the tree into
+  `build/vendor/<name>`; the tree is never edited in place.
+
+**What is not a component.** Three kinds of directory hold code and carry no
+`manifest.toml`, by design: a test (`Tests/<shape>/…`, which may link any layer), a CI
+gate (`Tools/ci/`, scripts that inspect the tree), and a build step (`Tools/rv`,
+`Tools/mig`, `Boot/{elf2pe,mkfat,mkkernel,testkernel}`, which run during a build but
+produce no component of their own). A directory that does not fit one of those three
+kinds and has no manifest is a layout error, not a place to park files.
+
+**Where a new test goes.** `Tests/host/<name>/` for a unit suite over C or Rust sources
+with a `run.sh`; `Tests/rv/<case>/` for a declarative harness case with its own
+fixtures; `Tests/gates/planted.sh` for the planted-defect case of a new gate;
+`Tests/boot/` for a smoke that needs an image; `Tests/probes/` for a probe that records
+observed behavior; `Tests/apps/<app>/` for a tier program with a manifest.
+
+**Enforcement.** `Tools/ci/layout.txt` is this tree in machine-readable form and
+`Tools/ci/check-layout.sh` checks the repository against it: a top-level or
+second-level directory outside the file fails the gate, a component directory without
+`manifest.toml` fails it, a `manifest.toml` outside a component directory fails it, and
+a `Legacy/` path anywhere in the tree fails it. `Tests/gates/planted.sh` plants each of
+those defects in a throwaway tree and requires the gate to fail on it. The prose above
+and `layout.txt` are checked against each other, so neither can drift alone.
 
 The tree holds only this layout (ADR-30). A directory exists when a component in it
 has a manifest that `rv` builds, or when it is a tool or test that `rv` or CI runs.
-Nothing is kept in the tree for later use, and there is no `old:Legacy/` directory.
+Nothing is kept in the tree for later use, and there is no `Legacy/` directory: the
+project has not been released, so no tree has ever been parked for a later import.
 
 The earlier ravynOS desktop tree and the earlier kernel experiments were removed. They
 stay readable in history at commit `5112c72bc`, called *the old tree*. This document names
@@ -1035,7 +1088,7 @@ and versions must equal Apple's for the same library (ADR-02).
 **Sources.** Generated from components; licenses are theirs. Availability headers:
 vendored from apple-oss-distributions/AvailabilityVersions (APSL-2.0, verify the
 generator script license) or clean-room. The SDK assembler and the CMake toolchain file
-are ours, BSD-2-Clause. `old:Legacy/Developer/ravynOS.sdk` is a seed for nothing; it
+are ours, BSD-2-Clause. `old:Developer/ravynOS.sdk` is a seed for nothing; it
 declares macOS 10.15–13.1.
 
 **Location.** Assembler in `Tools/rv/src/sdk.rs`. Availability headers in
@@ -1058,7 +1111,7 @@ Output `build/sdk/`.
 **Done when.** Wave W2.
 
 1. The T1 test program (`Tests/apps/t1`) builds against the SDK alone for arm64 and
-   x86_64, with no host headers and nothing from `old:Legacy/`.
+   x86_64, with no host headers and nothing from `old:`.
 2. All `sdk-*` tests pass.
 3. `llvm-readtapi --compare` of each TBD with its dylib reports no difference.
 
@@ -1074,7 +1127,7 @@ versions), S15 and S16 (framework headers and Swift interfaces).
 4. Emit `SDKSettings.json` and `usr/share/cmake/ravynOS.cmake`.
 5. Pull the XNU header list from the `xnu` hook's `installhdrs` plan.
 
-Read GAP-04, GAP-26. Interim: none; `old:Legacy/Developer/ravynOS.sdk` is not used.
+Read GAP-04, GAP-26. Interim: none; `old:Developer/ravynOS.sdk` is not used.
 
 **Open questions.**
 
@@ -1385,7 +1438,7 @@ Closed link libraries replaced:
   `source_root = "Kernel/libfirehose_kernel/upstream"`; compiles
   `src/firehose/firehose_buffer.c` with `-DKERNEL=1 -DDISPATCH_USE_DTRACE=0
   -DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1`. Apache-2.0. Seed for flags:
-  `old:Legacy/Libraries/libfirehose_kernel/Makefile`. `hack.s` (alias stubs) is not
+  `old:Libraries/libfirehose_kernel/Makefile`. `hack.s` (alias stubs) is not
   carried.
 - `cc_kext` (`Kernel/libcc_kext/`, layer `kernel`, kind `static-lib`): implements
   the corecrypto functions the kernel references, declared in
@@ -2255,7 +2308,7 @@ SystemExtensions.framework, launched by the kernel through the IOKit daemon.
 - XNU's own build runs `iig` on `iokit/DriverKit/*.iig`
   (`iokit/DriverKit/Makefile:60-62`: `--def`, `--header`, `--impl`, `--framework-name`,
   then clang flags after `--`). It is a W1 build dependency of S05.
-- Apple's `iig` is closed. `old:Legacy/Developer/Default.xctoolchain/iig/iig.cpp` (552
+- Apple's `iig` is closed. `old:Developer/Default.xctoolchain/iig/iig.cpp` (552
   lines, regex-based, no license header) cannot be used until its author grants a
   license; the default plan writes `Tools/iig` new, on libclang from the stage-1
   toolchain, from the public `.iig` files and the generated-code shape XNU consumes
@@ -2397,7 +2450,7 @@ S31 (Bluetooth frameworks).
 
 **Open questions.**
 
-- Whether the author of `old:Legacy/.../iig/iig.cpp` licenses it as BSD-2-Clause.
+- Whether the author of `old:.../iig/iig.cpp` licenses it as BSD-2-Clause.
 - How iig derives 64-bit method IDs (`IOService_Start_ID` style); third-party dexts
   carry them, so ours must match (verify against compiled dexts).
 
@@ -2747,7 +2800,7 @@ XML and DER entitlements (`0xfade7171`, `0xfade7172`), resource directory
 PureDarwin seeds (libsandbox): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
 - XNU code-signing paths (APSL-2.0, vendored).
-- `old:Legacy/Frameworks/Security/OSX/libsecurity_codesigning` (APSL-2.0): reference for
+- `old:Frameworks/Security/OSX/libsecurity_codesigning` (APSL-2.0): reference for
   blob layout and requirement grammar; not compiled into the tool.
 - `TrustCache/API.h`, the trust-cache library, the `img4_interface_t` implementation
   and the CoreEntitlements parser: clean-room, ours (BSD-2-Clause), from the XNU uses
@@ -2831,7 +2884,7 @@ every dynamic process.
 - Since macOS 11 the libraries exist only inside the dyld shared cache (S14). They have
   no files on disk.
 - `libSystem_initializer` runs before any other initializer and calls, in this order
-  (`old:Legacy/Libraries/Libsystem/init.c:216-271`): `__libkernel_init`,
+  (`old:Libraries/Libsystem/init.c:216-271`): `__libkernel_init`,
   `__libplatform_init`, `__pthread_init`, `_libc_initializer`, `__malloc_init`,
   `__keymgr_initializer`, `_dyld_initializer`, `libdispatch_init`,
   `_libxpc_initializer`, `_libtrace_init`, `_libsecinit_initializer` (when
@@ -2969,7 +3022,7 @@ W2 set: CoreFoundation and the T1 program need `libc++`, `libc++abi`, `libobjc` 
   `ubrk_open`. Upstream icu4c renames every symbol with a version suffix
   (`ubrk_open_78`) unless built with `U_DISABLE_RENAMING=1`. Apple's `ICU` project is
   icu4c with Apple additions (`uatimeunitformat_*`, `uplrules_*` extensions and others)
-  built without renaming. `old:Legacy/Libraries/ICU` is upstream icu4c 78.3 with suffixed
+  built without renaming. `old:Libraries/ICU` is upstream icu4c 78.3 with suffixed
   symbols and no Apple additions; it is not ABI-compatible and is not used. The ICU data
   file is installed where Apple's `ICU` project installs it (verify path).
 
@@ -2997,17 +3050,17 @@ W2 set: CoreFoundation and the T1 program need `libc++`, `libc++abi`, `libobjc` 
   libpcap (BSD-3-Clause), Heimdal (BSD-3-Clause), ncurses.
 - `libdispatch` shares its VENDORS pin with S05's `Kernel/libfirehose_kernel/upstream/`
   copy, so kernel firehose and user-space dispatch come from one release.
-- Seeds: `old:Legacy/Libraries/Libsystem` is an import of `rel/macOS-12`
-  (`old:Legacy/Libraries/_PROVENANCE`) and is replaced by current tags, not patched
-  forward. `old:Legacy/Libraries/Libsystem/libsystem_blocks` is Swift's BlocksRuntime
+- Seeds: `old:Libraries/Libsystem` is an import of `rel/macOS-12`
+  (`old:Libraries/_PROVENANCE`) and is replaced by current tags, not patched
+  forward. `old:Libraries/Libsystem/libsystem_blocks` is Swift's BlocksRuntime
   (Apache-2.0 with Runtime Library Exception), not Apple's `libclosure`; it is not
-  used. `old:Legacy/Libraries/Libsystem/libsystem_m` is a minimal MIT libm; it is not used.
-  `old:Legacy/Libraries/Libsystem/libxpc` (BSD-2-Clause, iXsystems; MIT mpack) seeds
-  `libxpc`. `old:Legacy/Libraries/Libsystem/libsystem_trace` (BSD-2-Clause) seeds
-  `libsystem_trace`. `old:Legacy/Libraries/Libsystem/libsystem_coreservices` seeds
+  used. `old:Libraries/Libsystem/libsystem_m` is a minimal MIT libm; it is not used.
+  `old:Libraries/Libsystem/libxpc` (BSD-2-Clause, iXsystems; MIT mpack) seeds
+  `libxpc`. `old:Libraries/Libsystem/libsystem_trace` (BSD-2-Clause) seeds
+  `libsystem_trace`. `old:Libraries/Libsystem/libsystem_coreservices` seeds
   `libsystem_coreservices` after a per-file license check.
 - Clean-room, BSD-2-Clause: the "ours" rows above.
-- `old:Legacy/Libraries/Libsystem/Makefile` re-exports `libCrashReporterClient`; macOS
+- `old:Libraries/Libsystem/Makefile` re-exports `libCrashReporterClient`; macOS
   links it statically into each library (verify), so it is not re-exported.
 
 **Location.** Layer `foundation`. `Foundation/Libsystem/<library>/` for each re-exported
@@ -3156,7 +3209,7 @@ build the dyld shared cache that holds the system libraries.
 - Optional-package search path and order above.
 
 **Sources.** Vendored: `dyld` (APSL-2.0) at the target-release tag, with patches for
-the Linux-hosted cache builder. Seed: `old:Legacy/Libraries/dyld` (dyld-1066.8, APSL-2.0)
+the Linux-hosted cache builder. Seed: `old:Libraries/dyld` (dyld-1066.8, APSL-2.0)
 is reference only; its `cachebuilder` shows the older builder.
 
 **Location.** `Foundation/dyld/` (name `dyld`, layer `foundation`; also produces
@@ -3230,7 +3283,7 @@ uses: CoreFoundation (C) and Foundation (Objective-C).
 - **objc4** (ADR-05): Apple's runtime at the target-release tag (verify tag), installed
   at `/usr/lib/libobjc.A.dylib`. It uses dyld SPI for the shared-cache optimizations;
   with no cache (S14 stage a) it uses the unoptimized paths already in objc4.
-  `old:Legacy/Libraries/objc4` is an older import; it is replaced, not patched forward.
+  `old:Libraries/objc4` is an older import; it is replaced, not patched forward.
 - **CoreFoundation**: Apple's last published CF (`CF-1153.18`, OS X 10.11) (verify) as
   the base, because it keeps the Darwin code paths (Mach-port run loop, `CFBundle` on
   Mach-O, `CFMessagePort`, `CFUserNotification`). Newer APIs are taken from the
@@ -3245,11 +3298,11 @@ uses: CoreFoundation (C) and Foundation (Objective-C).
   over XPC (S18). With no `cfprefsd` (W2) reads come from the plist files directly
   and writes go to the file under an advisory lock; S18 replaces this path.
 - **Foundation** is ours, Objective-C, built on CF for every bridged class. Seed:
-  `old:Legacy/Frameworks/Foundation` (Cocotron lineage, MIT). Each file enters
+  `old:Frameworks/Foundation` (Cocotron lineage, MIT). Each file enters
   `Frameworks/Foundation` only after the audit checklist:
   1. license recorded per file (SPDX header present, MIT or BSD only);
   2. the component links with no `-undefined dynamic_lookup` (the Cocotron
-     CoreGraphics Makefile uses it, `old:Legacy/Frameworks/CoreGraphics/Makefile:71`);
+     CoreGraphics Makefile uses it, `old:Frameworks/CoreGraphics/Makefile:71`);
   3. no stubs: no method that returns a placeholder, logs "unimplemented" or
      raises without documented reason;
   4. spec coverage: each class has `Docs/spec/Foundation/<Class>.md` with the
@@ -3305,8 +3358,8 @@ read-write (S19 stage b).
 
 **Sources.** Vendored: `objc4` (APSL-2.0), Apple `CF` (APSL-2.0). Imported file by file:
 `swift-corelibs-foundation` CoreFoundation (Apache-2.0). Seed:
-`old:Legacy/Frameworks/Foundation` (MIT, audit above). Reference only:
-`old:Legacy/Frameworks/CoreFoundation` (APSL, CF 855.x, OS X 10.9 era per
+`old:Frameworks/Foundation` (MIT, audit above). Reference only:
+`old:Frameworks/CoreFoundation` (APSL, CF 855.x, OS X 10.9 era per
 `CFBase.h:376-378`), `swift-foundation`. Clean-room: Foundation, BSD-2-Clause.
 
 **Location.** `Foundation/objc4/` (name `objc4`, layer `foundation`);
@@ -3487,7 +3540,7 @@ way every process finds and talks to services.
 
 **Design.**
 
-- **launchd** is ours, seeded from `old:Legacy/BSD/old-launchd`, Apple's launchd-842
+- **launchd** is ours, seeded from `old:BSD/old-launchd`, Apple's launchd-842
   (Apache-2.0). The seed's exact release is recorded in the component's `vendored`
   field and in `Docs/spec/launchd/SEED.md`.
 - The seed supplies the job model, plist parsing, Mach service registration,
@@ -3502,7 +3555,7 @@ way every process finds and talks to services.
   versioned, documented in `Docs/spec/xpc/wire.md`: a Mach message with a header
   (magic, version, flags, message id) followed by an mpack-encoded tree; ports and file
   descriptors travel as Mach port descriptors in the same message. Seed:
-  `old:Legacy/Libraries/Libsystem/libxpc` (BSD-2-Clause, MIT mpack). Both ends of every
+  `old:Libraries/Libsystem/libxpc` (BSD-2-Clause, MIT mpack). Both ends of every
   connection are our code.
 - **XPC services in bundles**: launchd synthesizes a job per `.xpc` bundle when the app
   first connects; `xpcproxy` (ours) sets up the environment and execs the service.
@@ -3526,8 +3579,8 @@ way every process finds and talks to services.
 - `Info.plist` `XPCService` dictionary keys.
 - `ServiceManagement/SMAppService.h`.
 
-**Sources.** Seed: `old:Legacy/BSD/old-launchd` (Apache-2.0; launchd, launchctl,
-liblaunch). Seed: `old:Legacy/Libraries/Libsystem/libxpc` (BSD-2-Clause; MIT mpack).
+**Sources.** Seed: `old:BSD/old-launchd` (Apache-2.0; launchd, launchctl,
+liblaunch). Seed: `old:Libraries/Libsystem/libxpc` (BSD-2-Clause; MIT mpack).
 Clean-room, BSD-2-Clause: domain model, `xpcproxy`, ServiceManagement, wire format.
 
 **Location.** `Server/launchd/` (name `launchd`, layer `server`; also `launchctl`,
@@ -3560,7 +3613,7 @@ S18 (version values for the sysctls; logd), S12 (code-signing identity of peers,
 **Start here.**
 
 1. Read GAP-26, GAP-30.
-2. Identify the seed's launchd-842 release by diffing `old:Legacy/BSD/old-launchd` against
+2. Identify the seed's launchd-842 release by diffing `old:BSD/old-launchd` against
    Apple's published launchd-842 tarballs; record it in the manifest's `vendored`
    field and `Docs/spec/launchd/SEED.md`.
 3. Build the seed launchd for both targets with our SDK; boot it as PID 1 with one
@@ -3692,7 +3745,7 @@ reporting and OS version reporting.
   extra line. Branding reads its own file
   `/System/Library/CoreServices/ravynOSVersion.plist` (keys `ProductName` =
   `ravynOS`, `ProductVersion`, `ProductBuildVersion`, `CompatibleMacOSVersion`).
-  `old:Legacy/SystemLibrary/SystemVersion.plist.in` sets `ProductName` to `ravynOS`; that
+  `old:SystemLibrary/SystemVersion.plist.in` sets `ProductName` to `ravynOS`; that
   value moves to the new file.
 
 **Contracts.** `os/log.h`, `os/activity.h`, `os/signpost.h`; `/usr/bin/log`;
@@ -3704,10 +3757,10 @@ reporting and OS version reporting.
 
 **Sources.** Vendored: `Libnotify`, `configd`, `bootp` (APSL-2.0), `mDNSResponder`
 (Apache-2.0), OpenPAM (BSD-3-Clause), tzdata and `zic` (public domain), CLDR
-(Unicode-3.0). Seeds: `old:Legacy/Libraries/Libsystem/libsystem_trace` (BSD-2-Clause);
-`old:Legacy/BSD/usr.sbin/{configd,mDNSResponder,notifyd,syslogd}` (replace with current
-tags); `old:Legacy/Libraries/CrashReporterClient` (license check);
-`old:Legacy/Frameworks/OpenDirectory`, `old:Legacy/Frameworks/DirectoryService` (license check
+(Unicode-3.0). Seeds: `old:Libraries/Libsystem/libsystem_trace` (BSD-2-Clause);
+`old:BSD/usr.sbin/{configd,mDNSResponder,notifyd,syslogd}` (replace with current
+tags); `old:Libraries/CrashReporterClient` (license check);
+`old:Frameworks/OpenDirectory`, `old:Frameworks/DirectoryService` (license check
 per file; reference only until audited). Clean-room, BSD-2-Clause: logd, `log`,
 cfprefsd, `defaults`, distnoted, opendirectoryd, `dscl`, loginwindow, fseventsd,
 timed, ReportCrash, version files.
@@ -3869,7 +3922,7 @@ mode per tier above.
 
 **Sources.** Vendored: `hfs` (APSL-1.2/2.0, kext and tools, in `upstream/`),
 `msdosfs` (APSL), `DiskArbitration` (APSL-2.0), FreeBSD `ext2fs` (BSD-2-Clause). Seeds:
-`old:Legacy/BSD/sbin/{newfs_hfs,fsck_hfs,mount_hfs}` (APSL; reference only, replaced by
+`old:BSD/sbin/{newfs_hfs,fsck_hfs,mount_hfs}` (APSL; reference only, replaced by
 the current `hfs` tag). Clean-room, BSD-2-Clause: APFS, UDIF, vnode disk driver,
 `hdiutil`, `diskutil`, `Tools/hfsimage`.
 PureDarwin seeds (root mount, ext4 (license pending)): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
@@ -3975,7 +4028,7 @@ sessions.
   challenge goes to the delegate; with default handling the task fails with
   `NSURLErrorUserCancelledAuthentication` (verify the code macOS reports).
   swift-corelibs-foundation's `URLSession` (Apache-2.0) is a reference for semantics.
-  `old:Legacy/Frameworks/CFNetwork` (APSL headers) is a reference for the C API surface.
+  `old:Frameworks/CFNetwork` (APSL headers) is a reference for the C API surface.
 - **Network.framework** (ours) by census: connections, listeners, path monitor
   (`nw_path_monitor`), browse via mDNSResponder.
 - **Bonjour**: `NSNetService`, `NSNetServiceBrowser` in Foundation over `dns_sd.h`.
@@ -3997,7 +4050,7 @@ above for HTTP/3, NTLM and NetworkExtension.
 **Sources.** Vendored: XNU stack (APSL-2.0), QuickJS (MIT). Used from S29: BoringSSL,
 the `security_certificates` root store. Clean-room, BSD-2-Clause: CFNetwork,
 NSURLSession, Network.framework, NetworkExtension stubs, CoreWLAN, `wifid`, TLS layer.
-Reference: `old:Legacy/Frameworks/CFNetwork` (APSL headers), swift-corelibs-foundation.
+Reference: `old:Frameworks/CFNetwork` (APSL headers), swift-corelibs-foundation.
 
 **Location.** Layer `frameworks`: `Frameworks/CFNetwork/`, `Frameworks/Network/`,
 `Frameworks/NetworkExtension/`, `Frameworks/CoreWLAN/`. Layer `foundation`:
@@ -4124,7 +4177,7 @@ architecture refusal message and `EBADARCH`.
 **Sources.** Vendored: `IOKitUser` (APSL-2.0, tagged release),
 `PowerManagement` (APSL-2.0, verify). Patch: `sysctl.proc_translated`. Clean-room,
 BSD-2-Clause: power source and thermal drivers for non-Mac hardware, identity policy,
-missing powerd pieces. Reference: `old:Legacy/Frameworks/IOKit`.
+missing powerd pieces. Reference: `old:Frameworks/IOKit`.
 
 **Location.** Layer `frameworks`: `Frameworks/IOKit/` (name `IOKit`). Layer `server`:
 `Server/powerd/` (name `powerd`). Layer `apps`: `Userland/pmtools/` (`caffeinate`,
@@ -4294,7 +4347,7 @@ PureDarwin seeds (IOSurface and iosurfaced): see [PUREDARWIN-SEEDS.md](PUREDARWI
 - IOSurface kext and framework: clean-room, ours, BSD-2-Clause; API from public
   headers and documentation.
 - WindowServer, SkyLight: clean-room, ours, BSD-2-Clause.
-- Not reused: `old:Legacy/CoreServices/WindowServer` (MIT, Objective-C) drives FreeBSD
+- Not reused: `old:CoreServices/WindowServer` (MIT, Objective-C) drives FreeBSD
   devices through bundled libinput (MIT), libxkbcommon and mtdev; none of that exists on
   XNU. Its `LoginWindow` and `SystemUIServer` subdirectories are UI references only.
 - Input from `Kernel/Extensions/IOHIDFamily` (APSL-2.0, Apple open source; S10).
@@ -4494,18 +4547,18 @@ through these frameworks.
 **Sources.**
 PureDarwin seeds (CoreText, CoreGraphics, CVPixelBuffer): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
-- CoreGraphics: clean-room, ours. Seeds: `old:Legacy/Frameworks/CoreGraphics` and
-  `old:Legacy/Frameworks/Onyx2D` (Cocotron, MIT); API shape only after audit; the Makefile
+- CoreGraphics: clean-room, ours. Seeds: `old:Frameworks/CoreGraphics` and
+  `old:Frameworks/Onyx2D` (Cocotron, MIT); API shape only after audit; the Makefile
   link with `-undefined dynamic_lookup` (CoreGraphics/Makefile:71) is not carried over.
-- CoreText: clean-room, ours. Seed `old:Legacy/Frameworks/CoreText` (Cocotron, MIT). Its
+- CoreText: clean-room, ours. Seed `old:Frameworks/CoreText` (Cocotron, MIT). Its
   bundled fontconfig (MIT-style, verify) is not used; `fontd` replaces it.
 - FreeType: vendored, FTL option of the FTL/GPLv2 dual license (FTL accepted by
-  ADR-24). `old:Legacy/Frameworks/Onyx2D/freetype` is 2.13.2; the vendored copy omits
+  ADR-24). `old:Frameworks/Onyx2D/freetype` is 2.13.2; the vendored copy omits
   `docs/GPLv2.TXT` and records the FTL choice in `_PROVENANCE`.
 - HarfBuzz: vendored, MIT ("Old MIT"). Little CMS: vendored, MIT.
-- Codecs: vendored as in the table. `old:Legacy/BSD/lib/libpng`, `libjpeg`, `libtiff`,
+- Codecs: vendored as in the table. `old:BSD/lib/libpng`, `libjpeg`, `libtiff`,
   `libpixman` exist as seeds; each needs `_PROVENANCE` and a version pin.
-- Fonts (ADR-16): vendored OFL-1.1 font files. `old:Legacy/SystemLibrary/Fonts` holds Inter
+- Fonts (ADR-16): vendored OFL-1.1 font files. `old:SystemLibrary/Fonts` holds Inter
   and Font Awesome (OFL-1.1) and URW base-35 fonts (Nimbus, P052, C059, URW Gothic,
   URW Bookman, Z003, D050000L, StandardSymbolsPS) whose license is AGPL-3.0 with a font
   exception (verify); those are removed (GAP-30).
@@ -4637,7 +4690,7 @@ server's render server.
 **Sources.**
 PureDarwin seeds (QuartzCore renderer (study)): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
-- Seed: `old:Legacy/Frameworks/QuartzCore` (Cocotron lineage). None of its 58 source
+- Seed: `old:Frameworks/QuartzCore` (Cocotron lineage). None of its 58 source
   files carries a license or copyright header; no file is used until the audit
   establishes its provenance and MIT license from Cocotron history (GAP-30). It renders
   through
@@ -4680,7 +4733,7 @@ PureDarwin seeds (QuartzCore renderer (study)): see [PUREDARWIN-SEEDS.md](PUREDA
 
 **Start here.**
 
-1. Audit `old:Legacy/Frameworks/QuartzCore` provenance against Cocotron history; record
+1. Audit `old:Frameworks/QuartzCore` provenance against Cocotron history; record
    result in its `_PROVENANCE`.
 2. Write probes for implicit-action lookup, transaction commit order and timing
    functions; collect on a Mac.
@@ -4797,12 +4850,12 @@ Dock, Carbon remnants and SwiftUI on top.
 **Sources.**
 PureDarwin seeds (AppKit fixes, Carbon): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
-- AppKit: clean-room, ours. Seed `old:Legacy/Frameworks/AppKit` (Cocotron, MIT, with later
+- AppKit: clean-room, ours. Seed `old:Frameworks/AppKit` (Cocotron, MIT, with later
   MIT changes; 398 entries): audit file by file; reuse API shape and simple classes
   (geometry, `NSColor` model); its window-server backend and font code are replaced.
-- LaunchServices: seed `old:Legacy/Frameworks/CoreServices/LaunchServices` (MIT, SQLite
+- LaunchServices: seed `old:Frameworks/CoreServices/LaunchServices` (MIT, SQLite
   schema `DBSchema_3_4.sql`, `UTTypes.mm`); keep the UTI tables, redesign IPC.
-- `open(1)`: seed `old:Legacy/BSD/bin/open` (audit license).
+- `open(1)`: seed `old:BSD/bin/open` (audit license).
 - CoreUI, Bom, pboard, lsd, Carbon, AE, OSA: clean-room, ours.
 - SwiftUI stack: clean-room, ours; OpenSwiftUI (MIT) read as reference.
 - SQLite (public domain) for the LaunchServices database.
@@ -4853,7 +4906,7 @@ Layer apps: `Userland/open/` (`open`). SystemUIServer is S32's.
 
 1. Run the census over the T3/T4 sets and rank AppKit classes and selectors.
 2. Write `nibarchive.md` from three third-party nibs; implement the reader with tests.
-3. Audit `old:Legacy/Frameworks/AppKit` and `old:Legacy/Frameworks/CoreServices/LaunchServices`
+3. Audit `old:Frameworks/AppKit` and `old:Frameworks/CoreServices/LaunchServices`
    licenses file by file.
 4. Implement `NSApplication`/`NSWindow`/`NSView` minimal path for T3 against SkyLight.
 5. Read GAP-26, GAP-28, GAP-30. Interim: before `lsd` exists, `open` may spawn via
@@ -4966,7 +5019,7 @@ PureDarwin seeds (Carbon text input): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS
 - Unihan readings: vendored, Unicode-3.0.
 - Emoji data: Unicode-3.0. Dictionaries and hyphenation patterns: per-file license
   check; non-permissive ones are not shipped.
-- Seed text classes in `old:Legacy/Frameworks/AppKit` (`NSTextView`, `NSLayoutManager`;
+- Seed text classes in `old:Frameworks/AppKit` (`NSTextView`, `NSLayoutManager`;
   Cocotron, MIT) for API shape after audit.
 
 **Location.** Layer frameworks: `Frameworks/AppKit/` (text classes),
@@ -5260,7 +5313,7 @@ PureDarwin seeds (OpenGL/CGL (license pending)): see [PUREDARWIN-SEEDS.md](PURED
 - Mesa NIR, GL front end, llvmpipe, GPU compilers: vendored from Mesa, MIT per file;
   files under other licenses excluded (audit list in `_PROVENANCE`).
 - LLVM: from the toolchain (S02), Apache-2.0 with LLVM exception.
-- Seed `old:Legacy/Frameworks/OpenGL` (one `OpenGL.c` and headers; audit license) for API
+- Seed `old:Frameworks/OpenGL` (one `OpenGL.c` and headers; audit license) for API
   shape only.
 
 **Location.** Layer frameworks: `Frameworks/Metal/` (`Metal`), `Frameworks/MetalKit/`,
@@ -5395,7 +5448,7 @@ privacy database that gates protected resources.
 
 - Security framework, securityd, secd, trustd, `security` tool: vendored Apple Security
   (APSL-2.0) minus the tri-licensed files, patches in `Frameworks/Security/patches/`.
-  `old:Legacy/Frameworks/Security` holds a copy containing 270 GPL/LGPL-bearing files; those
+  `old:Frameworks/Security` holds a copy containing 270 GPL/LGPL-bearing files; those
   are removed from the repository and the tag recorded (GAP-30).
 - security_certificates: vendored, APSL.
 - authd, TCC, LocalAuthentication, replacement ASN.1/CMS: clean-room, ours.
@@ -5442,7 +5495,7 @@ Layer apps: `Userland/security/` (`security` command), `Userland/tccutil/`.
 
 **Start here.**
 
-1. Remove the tri-licensed files from `old:Legacy/Frameworks/Security` and list the API
+1. Remove the tri-licensed files from `old:Frameworks/Security` and list the API
    they provided.
 2. Vendor the Security tag pinned by ADR-01's release with `_PROVENANCE`.
 3. Build `SecItem` over `secd` with SQLite; probe attribute defaults on a Mac.
@@ -5695,7 +5748,7 @@ census demands that no other subsystem owns belongs here.
 
 **Sources.**
 
-- Core Data: clean-room, ours. Seed `old:Legacy/Frameworks/CoreData` (Cocotron lineage,
+- Core Data: clean-room, ours. Seed `old:Frameworks/CoreData` (Cocotron lineage,
   MIT, XML and in-memory stores) for API shape after audit.
 - CUPS: vendored, Apache-2.0 (verify exceptions text).
 - All other frameworks and daemons: clean-room, ours, BSD-2-Clause. The Bluetooth
@@ -5820,16 +5873,16 @@ menu-bar extras and Control Center.
 **Sources.**
 PureDarwin seeds (Userspace apps): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
-- zsh: vendored, Zsh licence. `old:Legacy/BSD/usr.bin/zsh` is zsh 5.9; before import,
+- zsh: vendored, Zsh licence. `old:BSD/usr.bin/zsh` is zsh 5.9; before import,
   remove GPL files: `Completion/Unix/Command/_darcs` (GPL header), `config.guess` and
   `config.sub` (GPL with exception); `configure` is autoconf output and is replaced by a
   hand-written `config.h` (ADR-17).
 - Apple `*_cmds`: vendored, APSL-2.0/BSD per file (verify each project).
-- FreeBSD commands: vendored, BSD. `old:Legacy/BSD` holds FreeBSD-derived commands to seed
+- FreeBSD commands: vendored, BSD. `old:BSD` holds FreeBSD-derived commands to seed
   from; curl (curl licence, MIT-like, verify), OpenSSH (BSD), sudo (ISC) as present.
-- Apps: clean-room, ours. `old:Legacy/CoreServices/Dock` (MIT),
-  `old:Legacy/CoreServices/Filer` (BSD-2-Clause), `old:Legacy/SysApps/Installer`,
-  `old:Legacy/SysApps/Prefs` (MIT) are references for layout ideas only; no code is
+- Apps: clean-room, ours. `old:CoreServices/Dock` (MIT),
+  `old:CoreServices/Filer` (BSD-2-Clause), `old:SysApps/Installer`,
+  `old:SysApps/Prefs` (MIT) are references for layout ideas only; no code is
   carried over.
 
 **Location.** Layer apps: `Userland/zsh/`, `Userland/<project>/` per Apple `*_cmds`
@@ -5869,7 +5922,7 @@ S19 (disks), S22–S26 (GUI), S29 (TCC UI), S21 (battery, power).
 
 **Start here.**
 
-1. Clean `old:Legacy/BSD/usr.bin/zsh` of GPL files and import it with `_PROVENANCE`.
+1. Clean `old:BSD/usr.bin/zsh` of GPL files and import it with `_PROVENANCE`.
 2. List the commands boot scripts and the T2 test need; map each to an Apple project
    or FreeBSD.
 3. Vendor `file_cmds` and `shell_cmds` first.
@@ -5952,11 +6005,11 @@ updating and recovering the OS.
 
 **Sources.**
 
-- libarchive: vendored, BSD-2-Clause (`old:Legacy/BSD/lib/libarchive` seed).
-- xar: `old:Legacy/Developer/Default.xctoolchain/xar` (Apple xar, BSD-3-Clause, verify).
+- libarchive: vendored, BSD-2-Clause (`old:BSD/lib/libarchive` seed).
+- xar: `old:Developer/Default.xctoolchain/xar` (Apple xar, BSD-3-Clause, verify).
 - QuickJS: vendored, MIT. liblzma: vendored (verify license per file).
 - installer, pkgutil, PackageKit, Bom, OS installer: clean-room, ours.
-- `old:Legacy/SysApps/Installer` (license audit) is a UI layout reference only.
+- `old:SysApps/Installer` (license audit) is a UI layout reference only.
 
 **Location.** Layer frameworks: `Frameworks/PackageKit/` (`PackageKit`),
 `Frameworks/Bom/` (S25). Layer apps: `Userland/installer/`, `Userland/pkgutil/`,
@@ -6046,7 +6099,7 @@ other hosts, with tools shaped like Apple's command-line tools.
   `CMAKE_OSX_DEPLOYMENT_TARGET`. **SwiftPM:** with the S02 Swift toolchain.
 - **No IDE.** `xcodebuild` and `.xcodeproj` are not supported: no `xcodebuild` command
   ships, and project files are not read. Projects build with CMake or SwiftPM.
-  `old:Legacy/Developer/Default.xctoolchain/xcbuild` is not carried forward.
+  `old:Developer/Default.xctoolchain/xcbuild` is not carried forward.
 
 **Contracts.**
 
@@ -6063,7 +6116,7 @@ other hosts, with tools shaped like Apple's command-line tools.
   with LLVM exception.
 - codesign, actool, ibtool, xcrun, atos, abi-census, plutil, iconutil, rv subcommands:
   clean-room, ours, BSD-2-Clause.
-- `old:Legacy/Developer/Default.xctoolchain/cctools` (APSL, has `lipo`, `otool`): reference
+- `old:Developer/Default.xctoolchain/cctools` (APSL, has `lipo`, `otool`): reference
   only; LLVM equivalents preferred.
 - CMake (BSD-3-Clause) runs on ravynOS as a user-installed package; SwiftPM
   (Apache-2.0) ships with the S02 Swift toolchain.

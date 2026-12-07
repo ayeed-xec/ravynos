@@ -54,12 +54,13 @@ problematic file" — the audit either passes the whole directory or the
 adoption does not happen.
 
 The most important Tier 2 case is AppKit itself, and there are two candidate
-seeds. The first is already in our tree: ravynOS's own framework sources
-under `Legacy/Frameworks/` (AppKit, Foundation, CoreGraphics, CoreText and more),
-which upstream ravynOS states are clean-room originals released under BSD or
-MIT terms. DESIGN.md §6.3 makes them the first choice, each framework passing
-a license check, a quality gate (no unresolved symbols) and spec coverage
-before it is built in, and being reimplemented from spec if it fails. The
+seeds. The first sat in the old tree: ravynOS's own framework sources there
+under `old:Frameworks/` (AppKit, Foundation, CoreGraphics, CoreText and more),
+which upstream ravynOS states were clean-room originals released under BSD or
+MIT terms. They are read only in history now, and DESIGN.md §6.3 makes them the
+first choice, each framework passing a license check, a quality gate (no
+unresolved symbols) and spec coverage before it is built in, and being
+reimplemented from spec if it fails. The
 second is the mySTEP-lineage AppKit PureDarwin maintains under
 `src/Frameworks`
 ([github.com/PureDarwin/PureDarwin](https://github.com/PureDarwin/PureDarwin)),

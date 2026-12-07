@@ -288,7 +288,8 @@ operating system under it. Three classes:
 The test for a borderline tool is the artifact: if any byte of a release image, the SDK or
 a committed file was produced by the tool's code (including a generated parser skeleton or
 a bootloader embedded in an image), the tool is build tooling. Under that test the old
-GRUB rig in `Kernel/build/boot/` is a violation being retired, not an exception. The
+GRUB rig in `Kernel/build/boot/` was a violation, not an exception; it is gone, removed
+with WP0.0, and the rule stands. The
 mechanical side exists: `Tools/ci/check-host-tools.sh` fails CI when a script under
 `Boot/`, `Tools/`, `Tests/` or `.github/` invokes a GPL program (11-quality.md, "Host
 tools are gated too"). Rust crates `rv` and kite depend on are build tooling and are

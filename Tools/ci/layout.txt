@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The tree holds only the layout of SYSTEM-DESIGN.md 3.2 (ADR-30), in the form
+# Tools/ci/check-layout.sh reads. One directory per line, as "<kind> <path>".
+#
+#   dir    a container that builds nothing; it holds no manifest.toml, and
+#          every subdirectory in it is declared here
+#   group  a container whose subdirectories are declared here, and which may
+#          itself be a component (Kernel/manifest.toml describes the kernel,
+#          which is built out of xnu/, patches/ and libcc_kext/)
+#   comp   a component; it must hold manifest.toml, and its contents are
+#          free-form: src/, include/, tests/, upstream/ and patches/
+#   part   a non-component subtree: tests, CI gates and build steps, whose
+#          contents are free-form because the globs of gates.sh name them
+#   new    not created yet; it must stay absent until its first component
+#          lands, and then it becomes a comp or a group
+#
+# The gate also refuses a "Legacy" path anywhere in the tree: the old ravynOS
+# desktop tree is not parked in the tree, it is read from history at commit
+# 5112c72bc and named old:<path>. Add a directory here and in SYSTEM-DESIGN
+# 3.2 together; the gate checks the two against each other.
+
+dir   Docs
+dir   Docs/design
+part  Docs/design/.guide
+part  Docs/design/diagrams
+part  Docs/spec
+
+new   Images
+
+group Kernel
+part  Kernel/xnu
+part  Kernel/patches
+comp  Kernel/libcc_kext
+new   Kernel/port
+new   Kernel/libfirehose_kernel
+new   Kernel/Extensions
+new   Kernel/ForeignKPI
+
+dir   Boot
+part  Boot/elf2pe
+part  Boot/include
+part  Boot/loader
+part  Boot/mkfat
+part  Boot/mkkernel
+part  Boot/testkernel
+
+group Foundation
+comp  Foundation/libhello
+
+new   Frameworks
+new   Server
+new   Userland
+new   Apps
+new   Compat
+
+dir   Tools
+part  Tools/ci
+comp  Tools/iig
+part  Tools/mig
+part  Tools/rv
+group Tools/toolchain
+part  Tools/toolchain/buildtools
+comp  Tools/toolchain/byacc
+comp  Tools/toolchain/ld64
+comp  Tools/toolchain/libdispatch
+comp  Tools/toolchain/llvm
+comp  Tools/toolchain/unifdef
+comp  Tools/xnuhook
+
+dir   Tests
+part  Tests/apps
+part  Tests/boot
+part  Tests/fixtures
+part  Tests/gates
+part  Tests/host
+part  Tests/iig
+part  Tests/probes
+part  Tests/rv
+part  Tests/toolchain
+part  Tests/tools
+new   Tests/images
+new   Tests/kpi
+new   Tests/perf

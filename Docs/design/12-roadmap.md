@@ -41,8 +41,9 @@ Exit criteria:
   everything").
 - One project `.clang-format` governs our own code; vendored trees are excluded from the
   format gate and keep their upstream style (11-quality.md, Formatting).
-- Provenance records exist for every vendored tree outside `Legacy/` (`Kernel/`, `Tools/mig/`,
-  and each tree as it leaves `Legacy/`), per DESIGN.md §6.2.
+- Provenance records exist for every vendored tree (`Kernel/`, `Tools/mig/`, and each
+  tree as it is adopted from the old tree, readable from history as `old:<path>`), per
+  DESIGN.md §6.2.
 - The tier test apps exist as sources with manifests (T0 static, T1 dynamic, T3 AppKit
   window), built by our toolchain once W1 and W2 provide one, plus a recorded fixture set of
   macOS-built third-party binaries (13-toolchain-sdk.md §2.4).
@@ -97,10 +98,12 @@ The repository was reshaped to the layout in [02-architecture.md](02-architectur
 before W2 adds its first large body of code, in three slices, each a single commit with
 every gate green: `Boot/`, `Tools/`, `Tests/` and `Kernel/port/` from the old `build/`,
 `tools/`, `tests/` and `Kernel/RVOS/platform/`; `components/` and `apps/` folded into
-`Foundation/` and `Apps/`; the upstream desktop tree moved under `Legacy/` and out of the
-build graph. Its exit criteria — only target-layout directories at the top level plus
-`Legacy/`, all gates and the three boot smokes green after each slice, every move a
-`git mv` — are met. `Legacy/` empties as later waves adopt components from it (by W6).
+`Foundation/` and `Apps/`; the upstream desktop tree was removed from the tree and out of
+the build graph, and stays readable in history at `5112c72bc` as `old:<path>`. Its exit
+criteria — only target-layout directories at the top level, all gates and the three boot
+smokes green after each slice, every move a `git mv` — are met. No part of the old tree
+remains in the tree; later waves adopt components from it in history as `old:<path>` (by
+W6).
 
 ### W2 — Dynamic runtime (T1)
 

@@ -74,10 +74,11 @@ for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*
 done
 shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh
 
-step "host-tool, SPDX, format and commit-subject gates"
+step "host-tool, SPDX, format, layout and commit-subject gates"
 Tools/ci/check-host-tools.sh
 Tools/ci/check-spdx.sh
 Tools/ci/check-format.sh
+Tools/ci/check-layout.sh
 Tools/ci/check-crate-licenses.sh
 Tools/ci/check-vendored-licenses.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
