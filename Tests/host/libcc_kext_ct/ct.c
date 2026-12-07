@@ -193,16 +193,11 @@ static size_t der_build(uint8_t *out, unsigned cls, size_t idx)
     size_t l1, l2, l3, i;
 
     (void)idx;
-    if (cls == 0) {
-        l1 = 8;
-        l2 = 16;
-        l3 = 8;
-    }
-    else {
-        l1 = 1u + (size_t)(rnd64() % 8u);
-        l2 = (size_t)(rnd64() % 17u);
-        l3 = 1u + (size_t)(rnd64() % 8u);
-    }
+    /* Both classes build the same shape, so only the byte values differ; the
+       lengths of a DER are public structure, not the secret being measured. */
+    l1 = 8;
+    l2 = 16;
+    l3 = 8;
 
     body[n++] = 0x02;
     body[n++] = (uint8_t)l1;

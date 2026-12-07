@@ -342,3 +342,22 @@ The measurement itself mattered: earlier AES rows signalled because the two
 classes drew keys from a 125 KB pool, and the signal tracked cache locality,
 not the cipher. The harness now varies one block in one fixed buffer with the
 same instructions in both classes.
+
+### DER and RNG, after the 2026-12-07 pass
+
+The DER measurement was also comparing unequal work: its two classes built
+different field lengths (1-8 and 0-16 bytes against a fixed 8/16/8 shape).
+With both classes the same shape, `ccder_decode` fell from t=-610 to -129, and
+after the redundant-zero check on integers became mask arithmetic it sits at
+t=-54. What remains is the leading-zero skip and the bit-string unused-bit
+handling, both of which read DER that the kernel treats as public (certificates
+and key blobs). If DER is ever parsed from secret input, those two spots need
+the same mask treatment.
+
+`ccrng_uniform` keeps one rejection decision per draw; Lemire's method bounds
+it to one extra draw, and the branch's cost is the random value itself. A
+fully branchless draw needs a wider random source than `ccrng` exposes.
+
+Current snapshot, one run (100,000 samples per class): 2 of 22 entry points
+signal - `ccrng_uniform` (t=+163) and `ccder_decode` (t=-54). Every AES class,
+CMAC, CTS3, DES and DES3 report NO SIGNAL.

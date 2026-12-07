@@ -147,11 +147,15 @@ int ccder_decode_integer(const uint8_t **der, const uint8_t *der_end, int *negat
     }
     content = p;
     if (len >= 2) {
-        /* No redundant 0x00 before a positive value or 0xFF before a negative. */
-        if (content[0] == 0x00u && (content[1] & 0x80u) == 0) {
-            return -1;
-        }
-        if (content[0] == 0xffu && (content[1] & 0x80u) != 0) {
+        uint32_t c0 = content[0];
+        uint32_t c1 = content[1];
+        uint32_t zero = ((c0 | (0u - c0)) >> 31) ^ 1u; /* 1 when c0 == 0 */
+        uint32_t ones = ((c0 - 0xffu) >> 31) ^ 1u;     /* 1 when c0 == 0xff */
+        uint32_t top = (c1 >> 7) & 1u;                 /* bit 7 of c1 */
+
+        /* No redundant 0x00 before a positive value or 0xFF before a
+         * negative one, decided with masks so the check has one cost. */
+        if ((zero & (top ^ 1u)) | (ones & top)) {
             return -1;
         }
     }
