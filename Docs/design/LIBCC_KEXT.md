@@ -175,6 +175,17 @@ commit or CI run:
 Until then the library stays on its branch and `darwin-clean` keeps the current
 (stub-free but incomplete) state.
 
+**Evidence as of 2026-12-07.** Item 2 has a harness:
+`Tests/host/libcc_kext_sanitize` builds all 33 units with gcc
+`-fsanitize=address,undefined` and runs 2,960 randomized cases (10,846
+assertions, zero findings); three harness bugs were fixed, none in the library.
+Item 4 has a measurement: `Tests/host/libcc_kext_coverage` reports 1774 branch
+outcomes with 22 uncovered (98%) and 3916 lines with 164 unexecuted (95%). Item
+4 is **not** met - the 164 lines include public error paths the suites never
+call, mainly `der.c` 38, `rsa_make_pub.c` 20 and `chacha20poly1305.c` 15. Items
+3 and 7-9 have no evidence yet. Both harnesses need gcc and therefore run on a
+developer host, not in the gcc-free gate image.
+
 **Merge gate (decided 2026-12-06).** The gate is the whole library: all eight milestones
 and every item in the list above hold before any part of `libcc_kext` merges. There are
 no per-milestone slices to `darwin-clean`. The bar is scoped to this library alone —

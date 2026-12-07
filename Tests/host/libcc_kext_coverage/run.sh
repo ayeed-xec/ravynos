@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# Branch coverage for the kernel crypto library (Kernel/libcc_kext).
+#
+# The library is compiled once with gcc's --coverage, every host suite's
+# check.c is linked against those same objects and run, and then gcov is
+# asked for branch coverage over the whole source tree. extra.c adds the
+# calls no suite makes (ECB through the mode accessors and the ChaCha20
+# nonce increment). The reported numbers are what gcov measured; nothing is
+# rounded in the library's favour.
+#
+# Coverage is a regression floor, not a correctness proof. The run fails when
+# branch coverage falls below COVERAGE_MIN (percent, default 78), so a change
+# that stops exercising code is caught. Uncovered branches are always listed.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_coverage.XXXXXX")}
+obj="$dir/obj"
+mkdir -p "$obj" "$dir/bin"
+dir=$(cd "$dir" && pwd)
+obj="$dir/obj"
+library="$root/Kernel/libcc_kext"
+floor=${COVERAGE_MIN:-98}
+line_floor=${COVERAGE_MIN_LINES:-95}
+
+cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include")
+
+mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+objs=()
+for src in "${units[@]}"; do
+	rel=${src#"$library/src/"}
+	o="$obj/${rel%.c}.o"
+	mkdir -p "$(dirname "$o")"
+	"${cc[@]}" -c "$src" -o "$o"
+	objs+=("$o")
+done
+
+suites=(
+	libcc_kext libcc_kext_ccm libcc_kext_chacha libcc_kext_cmac
+	libcc_kext_cts3 libcc_kext_der libcc_kext_des libcc_kext_dispatch
+	libcc_kext_drbg libcc_kext_ed25519 libcc_kext_gcm libcc_kext_hkdf
+	libcc_kext_kw libcc_kext_pbkdf2 libcc_kext_rsa libcc_kext_sha3
+	libcc_kext_table libcc_kext_table2 libcc_kext_x25519 libcc_kext_xts
+)
+for s in "${suites[@]}"; do
+	"${cc[@]}" -o "$dir/bin/$s" "$root/Tests/host/$s/check.c" "${objs[@]}" -lm
+	if ! "$dir/bin/$s" >"$dir/bin/$s.log" 2>&1; then
+		echo "libcc_kext_coverage: suite $s failed" >&2
+		cat "$dir/bin/$s.log" >&2
+		exit 1
+	fi
+done
+
+# Functions no suite reaches, called here so their branches are measured.
+"${cc[@]}" -o "$dir/bin/extra" "$root/Tests/host/libcc_kext_coverage/extra.c" "${objs[@]}" -lm
+if ! "$dir/bin/extra" >"$dir/bin/extra.log" 2>&1; then
+	echo "libcc_kext_coverage: suite extra failed" >&2
+	cat "$dir/bin/extra.log" >&2
+	exit 1
+fi
+
+for src in "${units[@]}"; do
+	rel=${src#"$library/src/"}
+	(cd "$dir" && gcov -b -c -o "$obj/${rel%/*}" "$src" >>"$dir/gcov.txt" 2>&1)
+done
+
+total=$(cat "$dir"/*.gcov | grep -c '^branch ' || true)
+uncovered=$(cat "$dir"/*.gcov | grep -Ec '^branch .*(never executed|taken 0(\.0+)?%)' || true)
+covered=$((total - uncovered))
+percent=$((covered * 100 / (total ? total : 1)))
+
+lines_run=$(cat "$dir"/*.gcov | grep -cE '^ *[0-9]+\*?:' || true)
+lines_off=$(cat "$dir"/*.gcov | grep -cE '^ *#####:' || true)
+lines_total=$((lines_run + lines_off))
+lines_percent=$((lines_run * 100 / (lines_total ? lines_total : 1)))
+
+echo "libcc_kext_coverage: per-file unexecuted lines"
+for f in "$dir"/*.gcov; do
+	n=$(grep -cE '^ *#####:' "$f" || true)
+	[ "$n" -eq 0 ] || printf '  %4d  %s\n' "$n" "$(basename "$f" .gcov)"
+done | sort -rn
+
+echo "libcc_kext_coverage: artifacts in $dir"
+
+status=0
+if [ "$percent" -lt "$floor" ]; then
+	echo "libcc_kext_coverage: branch coverage ${percent}% is below the ${floor}% floor" >&2
+	status=1
+fi
+if [ "$lines_percent" -lt "$line_floor" ]; then
+	echo "libcc_kext_coverage: line coverage ${lines_percent}% is below the ${line_floor}% floor" >&2
+	status=1
+fi
+echo "libcc_kext_coverage: $total branches, $uncovered uncovered (${percent}%); $lines_total lines, $lines_off unexecuted (${lines_percent}%)"
+exit "$status"

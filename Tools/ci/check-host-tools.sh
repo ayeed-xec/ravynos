@@ -115,6 +115,14 @@ for_list='(^|[^[:alnum:]_])for[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+in[[
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
+    # The sanitizer and coverage harnesses need gcc: a compiler with an
+    # AddressSanitizer/UBSan runtime, and one that writes gcov data. The gate
+    # image is gcc-free on purpose and its stage-1 clang ships no compiler-rt,
+    # so these two scripts run on a developer host, not in the gate; their
+    # READMEs say so and they are not part of `rv test`.
+    case "$f" in
+        Tests/host/libcc_kext_coverage/run.sh|Tests/host/libcc_kext_sanitize/run.sh) continue ;;
+    esac
     append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${legacy_deny})([[:space:]]|$)"
     # A Makefile recipe line may start with @, + or -.
     case "$f" in
