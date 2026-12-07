@@ -420,6 +420,7 @@ mod tests {
             }
             let run = std::process::Command::new(&edge.argv[0])
                 .args(&edge.argv[1..])
+                .current_dir(&out)
                 .output()
                 .unwrap();
             assert!(
@@ -467,6 +468,7 @@ mod tests {
         }
         let run = std::process::Command::new(&header.argv[0])
             .args(&header.argv[1..])
+            .current_dir(&out)
             .output()
             .unwrap();
         assert!(
