@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# g_crypto_funcs milestone M8, second half: the table this library hands to
+# register_crypto_functions(). Compiled against XNU's own register_crypto.h
+# (with this library's headers in front of the vendored corecrypto ones), so
+# the header flip is checked by the same build that checks every field.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_registry.XXXXXX")}
+mkdir -p "$dir"
+
+library="$root/Kernel/libcc_kext"
+xnu="$root/Kernel/xnu"
+mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+
+# Our include directory first: that is the order the kernel build uses, and it
+# is what makes <corecrypto/ccmode.h> resolve to this library's aggregate.
+clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
+	-I"$library/include" \
+	-I"$xnu/EXTERNAL_HEADERS" \
+	-I"$xnu/libkern" \
+	-o "$dir/check" \
+	"${units[@]}" "$root/Tests/host/libcc_kext_registry/check.c"
+"$dir/check"

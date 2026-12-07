@@ -59,5 +59,12 @@ five-field subset each test needs, and the real proof is the kernel link.
   `void *` that `ccdes_cbc_*` (correctly) advances.
 - Test: `Tests/host/libcc_kext_table` asserts the 8 accessors are non-NULL,
   pairwise distinct, correctly sized, and agree with `ccdes.c`; it also drives
-  both GCM helpers. It does not compile `register_crypto.h` (that header cannot
-  be built on the Linux host), so it cannot assert table completeness yet.
+  both GCM helpers.
+- The table itself is `src/table/g_crypto_funcs.c`, behind
+  `cckeckext_crypto_functions()` in `<corecrypto/cckext.h>`: XNU keeps the
+  symbol and fills it with `register_crypto_functions()`, so the provider hands
+  the table over rather than defining it. `register_crypto.h` does compile on
+  the host once this library's include directory precedes the vendored
+  corecrypto one, and `Tests/host/libcc_kext_registry` compiles the provider
+  against it: all 56 fields non-NULL, the size asserted, and SHA-256 driven
+  through the one-shot, the split and the dispatch entry points.

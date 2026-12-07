@@ -46,6 +46,8 @@ struct ccgcm_ctx {
     unsigned flags;
 };
 
+typedef struct ccgcm_ctx ccgcm_ctx;
+
 struct ccmode_gcm {
     size_t size; /* sizeof this structure */
     size_t block_size;

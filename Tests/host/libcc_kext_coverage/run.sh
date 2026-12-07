@@ -42,8 +42,9 @@ suites=(
 	libcc_kext libcc_kext_ccm libcc_kext_chacha libcc_kext_cmac
 	libcc_kext_cts3 libcc_kext_der libcc_kext_des libcc_kext_dispatch
 	libcc_kext_drbg libcc_kext_ed25519 libcc_kext_gcm libcc_kext_hkdf
-	libcc_kext_kw libcc_kext_pbkdf2 libcc_kext_rsa libcc_kext_sha3
-	libcc_kext_table libcc_kext_table2 libcc_kext_x25519 libcc_kext_xts
+	libcc_kext_kw libcc_kext_pbkdf2 libcc_kext_registry libcc_kext_rsa
+	libcc_kext_sha3 libcc_kext_table libcc_kext_table2 libcc_kext_x25519
+	libcc_kext_xts
 )
 for s in "${suites[@]}"; do
 	"${cc[@]}" -o "$dir/bin/$s" "$root/Tests/host/$s/check.c" "${objs[@]}" -lm

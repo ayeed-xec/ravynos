@@ -58,4 +58,17 @@ void ccdigest_final(const struct ccdigest_info *di, struct ccdigest_ctx *ctx,
 /* init, update and final in one call: `bsd/...` uses it for one-shot hashes. */
 void ccdigest(const struct ccdigest_info *di, size_t len, const void *data, unsigned char *digest);
 
+/*
+ * The DER encoding of each digest's OID, tag and length included, at the names
+ * XNU names them (register_crypto.h, chunklist.c). A verification call names
+ * its digest this way rather than by descriptor.
+ */
+#define OID_DEF(_VALUE_) ((const unsigned char *)_VALUE_)
+#define CC_DIGEST_OID_MD5 OID_DEF("\x06\x08\x2A\x86\x48\x86\xF7\x0D\x02\x05")
+#define CC_DIGEST_OID_SHA1 OID_DEF("\x06\x05\x2b\x0e\x03\x02\x1a")
+#define CC_DIGEST_OID_SHA224 OID_DEF("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x04")
+#define CC_DIGEST_OID_SHA256 OID_DEF("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01")
+#define CC_DIGEST_OID_SHA384 OID_DEF("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x02")
+#define CC_DIGEST_OID_SHA512 OID_DEF("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x03")
+
 #endif /* _CORECRYPTO_CCDIGEST_H_ */

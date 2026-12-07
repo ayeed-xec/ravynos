@@ -31,6 +31,7 @@
 #define _CORECRYPTO_CCPAD_H_
 
 #include <corecrypto/ccaes.h>
+#include <corecrypto/ccpad_compat.h> /* cccbc_ctx, cccbc_iv, the name XNU calls */
 
 #define CCPAD_CTS3_MIN_SIZE CCAES_BLOCK_SIZE
 

@@ -45,6 +45,8 @@ struct ccchacha20poly1305_ctx {
     unsigned flags;
 };
 
+typedef struct ccchacha20poly1305_ctx ccchacha20poly1305_ctx;
+
 struct ccmode_chacha20poly1305 {
     size_t size; /* sizeof this structure */
     size_t block_size;

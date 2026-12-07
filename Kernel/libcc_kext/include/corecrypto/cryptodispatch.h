@@ -29,16 +29,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <corecrypto/ccdigest.h>
-#include <corecrypto/cchmac.h>
-#include <corecrypto/ccrand.h>
-
+/* First, so the headers below know whether XNU's own declarations are in force
+ * (register_crypto.h defines some of the same types, guarded by its own name). */
 #if defined(__has_include)
 #if __has_include(<libkern/crypto/register_crypto.h>)
 #include <libkern/crypto/register_crypto.h>
 #define CCK_CRYPTODISPATCH_XNU_TYPES 1
 #endif
 #endif
+
+#include <corecrypto/ccaes.h>
+#include <corecrypto/ccchacha_compat.h>
+#include <corecrypto/ccdes.h>
+#include <corecrypto/ccdigest.h>
+#include <corecrypto/ccgcm.h>
+#include <corecrypto/cchmac.h>
+#include <corecrypto/ccmode_compat.h>
+#include <corecrypto/ccpad_compat.h>
+#include <corecrypto/ccrand.h>
+#include <corecrypto/ccrsa.h>
+#include <corecrypto/ccxts.h>
 
 #ifndef CCK_CRYPTODISPATCH_XNU_TYPES
 /* Host-only mirror of the relevant register_crypto.h / rand.h declarations. */
@@ -88,6 +98,91 @@ typedef void (*crypto_hmac_generate_fn_t)(crypto_digest_alg_t alg, const void *k
 typedef bool (*crypto_hmac_verify_fn_t)(crypto_digest_alg_t alg, const void *key, size_t key_size,
                                         const void *data, size_t data_size, const void *tag,
                                         size_t tag_size);
+
+/*
+ * The full table as XNU declares it (register_crypto.h): fifty-six pointers, no
+ * field of any other kind. Written field for field with the same names and the
+ * same shapes, so the one provider source compiles against either declaration;
+ * the size assert fails the moment the two drift, and the shape is proved
+ * against the real header by Tests/host/libcc_kext_registry.
+ */
+struct crypto_functions {
+    void (*ccdigest_init_fn)(const struct ccdigest_info *, ccdigest_ctx_t);
+    void (*ccdigest_update_fn)(const struct ccdigest_info *, ccdigest_ctx_t, unsigned long,
+                               const void *);
+    void (*ccdigest_final_fn)(const struct ccdigest_info *, ccdigest_ctx_t, void *);
+    void (*ccdigest_fn)(const struct ccdigest_info *, unsigned long, const void *, void *);
+    const struct ccdigest_info *ccmd5_di;
+    const struct ccdigest_info *ccsha1_di;
+    const struct ccdigest_info *ccsha256_di;
+    const struct ccdigest_info *ccsha384_di;
+    const struct ccdigest_info *ccsha512_di;
+
+    void (*cchmac_init_fn)(const struct ccdigest_info *, cchmac_ctx_t, unsigned long, const void *);
+    void (*cchmac_update_fn)(const struct ccdigest_info *, cchmac_ctx_t, unsigned long,
+                             const void *);
+    void (*cchmac_final_fn)(const struct ccdigest_info *, cchmac_ctx_t, unsigned char *);
+    void (*cchmac_fn)(const struct ccdigest_info *, unsigned long, const void *, unsigned long,
+                      const void *, unsigned char *);
+
+    const struct ccmode_ecb *ccaes_ecb_encrypt;
+    const struct ccmode_ecb *ccaes_ecb_decrypt;
+    const struct ccmode_cbc *ccaes_cbc_encrypt;
+    const struct ccmode_cbc *ccaes_cbc_decrypt;
+    const struct ccmode_ctr *ccaes_ctr_crypt;
+    const struct ccmode_xts *ccaes_xts_encrypt;
+    const struct ccmode_xts *ccaes_xts_decrypt;
+    const struct ccmode_gcm *ccaes_gcm_encrypt;
+    const struct ccmode_gcm *ccaes_gcm_decrypt;
+
+    int (*ccgcm_init_with_iv_fn)(const struct ccmode_gcm *, ccgcm_ctx *, size_t, const void *,
+                                 const void *);
+    int (*ccgcm_inc_iv_fn)(const struct ccmode_gcm *, ccgcm_ctx *, void *);
+
+    const struct ccchacha20poly1305_fns *ccchacha20poly1305_fns;
+
+    const struct ccmode_ecb *ccdes_ecb_encrypt;
+    const struct ccmode_ecb *ccdes_ecb_decrypt;
+    const struct ccmode_cbc *ccdes_cbc_encrypt;
+    const struct ccmode_cbc *ccdes_cbc_decrypt;
+    const struct ccmode_ecb *cctdes_ecb_encrypt;
+    const struct ccmode_ecb *cctdes_ecb_decrypt;
+    const struct ccmode_cbc *cctdes_cbc_encrypt;
+    const struct ccmode_cbc *cctdes_cbc_decrypt;
+    int (*ccdes_key_is_weak_fn)(void *, unsigned long);
+    void (*ccdes_key_set_odd_parity_fn)(void *, unsigned long);
+    size_t (*ccpad_cts3_encrypt_fn)(const struct ccmode_cbc *, cccbc_ctx *, cccbc_iv *, size_t,
+                                    const void *, void *);
+    size_t (*ccpad_cts3_decrypt_fn)(const struct ccmode_cbc *, cccbc_ctx *, cccbc_iv *, size_t,
+                                    const void *, void *);
+
+    ccrng_fn_t ccrng_fn;
+
+    int (*ccrsa_make_pub_fn)(ccrsa_pub_ctx_t, size_t, const uint8_t *, size_t, const uint8_t *);
+    int (*ccrsa_verify_pkcs1v15_fn)(ccrsa_pub_ctx_t, const uint8_t *, size_t, const uint8_t *,
+                                    size_t, const uint8_t *, bool *);
+
+    crypto_random_generate_fn_t random_generate_fn;
+    crypto_random_uniform_fn_t random_uniform_fn;
+    crypto_random_kmem_ctx_size_fn_t random_kmem_ctx_size_fn;
+    crypto_random_kmem_init_fn_t random_kmem_init_fn;
+
+    crypto_digest_ctx_size_fn_t digest_ctx_size_fn;
+    crypto_digest_init_fn_t digest_init_fn;
+    crypto_digest_update_fn_t digest_update_fn;
+    crypto_digest_final_fn_t digest_final_fn;
+    crypto_digest_fn_t digest_fn;
+
+    crypto_hmac_ctx_size_fn_t hmac_ctx_size_fn;
+    crypto_hmac_init_fn_t hmac_init_fn;
+    crypto_hmac_update_fn_t hmac_update_fn;
+    crypto_hmac_final_generate_fn_t hmac_final_generate_fn;
+    crypto_hmac_final_verify_fn_t hmac_final_verify_fn;
+    crypto_hmac_generate_fn_t hmac_generate_fn;
+    crypto_hmac_verify_fn_t hmac_verify_fn;
+};
+
+typedef struct crypto_functions *crypto_functions_t;
 #endif /* !CCK_CRYPTODISPATCH_XNU_TYPES */
 
 /* The size query for a full HMAC context; no table field carries it, but the

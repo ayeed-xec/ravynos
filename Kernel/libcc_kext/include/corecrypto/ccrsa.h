@@ -27,6 +27,8 @@
 /* 65537 is three bytes; leave room for larger public exponents. */
 #define CCRSA_MAX_EXPONENT_BYTES 64
 
+typedef struct ccrsa_pub_ctx *ccrsa_pub_ctx_t;
+
 struct ccrsa_pub_ctx {
     size_t modulus_bits;
     size_t modulus_len; /* bytes, ceil(modulus_bits / 8) */

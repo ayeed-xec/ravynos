@@ -175,14 +175,19 @@ commit or CI run:
 Until then the library stays on its branch and `darwin-clean` keeps the current
 (stub-free but incomplete) state.
 
-**Evidence as of 2026-12-07.** Item 2 has a harness:
-`Tests/host/libcc_kext_sanitize` builds all 33 units with gcc
+**Evidence as of 2026-12-07.** Item 1 has the registry:
+`Tests/host/libcc_kext_registry` compiles `src/table/g_crypto_funcs.c` against
+XNU's own `register_crypto.h`, 67 checks, every one of the 56 fields non-NULL
+and SHA-256 driven through the one-shot, the split and the dispatch entries;
+`register_crypto.h` builds on the host because this library's include directory
+precedes the vendored corecrypto one. Item 2 has a harness:
+`Tests/host/libcc_kext_sanitize` builds all units with gcc
 `-fsanitize=address,undefined` and runs 2,960 randomized cases (10,846
 assertions, zero findings); three harness bugs were fixed, none in the library.
-Item 4 has a measurement: `Tests/host/libcc_kext_coverage` reports 1774 branch
-outcomes with 22 uncovered (98%) and 3916 lines with 159 unexecuted (95%). Item
-4 is **not** met - the 159 lines include public error paths the suites never
-call, mainly `der.c` 38, `rsa_make_pub.c` 15 and `chacha20poly1305.c` 15. Items
+Item 4 has a measurement: `Tests/host/libcc_kext_coverage` reports 1790 branch
+outcomes with 24 uncovered (98%) and 4003 lines with 184 unexecuted (95%). Item
+4 is **not** met - the 184 lines include public error paths the suites never
+call, mainly `der.c` 38, `rsa_make_pub.c` 15 and `chacha20poly1305.c` 14. Items
 3 and 7-9 have no evidence yet. Both harnesses need gcc and therefore run on a
 developer host, not in the gcc-free gate image.
 
@@ -202,7 +207,7 @@ it does not apply to other subsystems, whose own completion rules stay as they a
 | M5 | DES/3DES + CMAC | NIST vectors, weak-key and odd-parity cases | done — `_des` 306, `_cmac` 55 |
 | M6 | DRBG (HMAC), `ccrng`, random uniforms | SP 800-90A vectors, reseed and prediction-resistance paths | done — `_drbg` 69 |
 | M7 | MD5, DER, RSA PKCS#1 v1.5 verify | RFC 1321, DER round trips, an openssl-made signature | done — `_der` 376, `_rsa` 30 |
-| M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner | in progress — every field has a provider (`src/table/README.md`), the table file itself is unwritten, and the link and boot are unproven |
+| M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner | in progress — the table is written (`src/table/g_crypto_funcs.c`) and checked against XNU's `register_crypto.h` (`libcc_kext_registry`, 67 checks, all 56 fields non-NULL); the kernel link and the boot are unproven |
 
 ## 11. Risks
 - **ABI drift** if XNU's headers change the `ccmode_*` shape: the table is rebuilt from
