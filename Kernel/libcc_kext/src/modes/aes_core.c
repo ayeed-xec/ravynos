@@ -4,72 +4,376 @@
 /*
  * The AES block cipher (FIPS 197): key expansion and one block at a time.
  *
- * Written as the standard describes it — SubBytes, ShiftRows, MixColumns,
- * AddRoundKey — with the S-box and its inverse held in `static const` tables.
- * That is a byte-at-a-time implementation, not a constant-time one: the table
- * lookups move with the data. `Docs/design/LIBCC_KEXT.md` §11 records that the
- * table path is a first step and bitslicing replaces it before the 9.5 bar.
+ * Bitsliced and table-free. The 16-byte state lives in eight 32-bit words,
+ * one per bit position: bit j of plane i is bit i of state byte j. SubBytes is
+ * then a Boolean circuit (the Boyar-Peralta decomposition, published in "A New
+ * Combinational Logic Minimization Technique with Applications to Cryptology",
+ * eprint 2009/191, implemented here from its straight-line program). ShiftRows,
+ * MixColumns and AddRoundKey are shifts, XORs and masks over the same planes.
+ * No branch and no memory address depends on the key or on the data; every loop
+ * has a public bound (the round count and the key length).
+ *
+ * The key schedule is the FIPS 197 word recurrence with the S-box evaluated by
+ * the same circuit, so expansion is constant time too. Decryption is the
+ * inverse cipher: InvShiftRows, InvSubBytes, AddRoundKey, InvMixColumns over
+ * the same round keys in reverse order, with the last round unmixed.
+ *
+ * The inverse S-box is not a second circuit: since S(x) = A(x^-1) with A the
+ * affine map, InvSbox(y) = A^-1(S(A^-1(y))), and A^-1 is linear.
  */
 
 #include <corecrypto/ccaes.h>
 #include <string.h>
 
-static const uint8_t sbox[256] = {
-    0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
-    0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
-    0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
-    0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07, 0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75,
-    0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3, 0x29, 0xe3, 0x2f, 0x84,
-    0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58, 0xcf,
-    0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8,
-    0x51, 0xa3, 0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2,
-    0xcd, 0x0c, 0x13, 0xec, 0x5f, 0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73,
-    0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb,
-    0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79,
-    0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08,
-    0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a,
-    0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e,
-    0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
-    0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16,
-};
+#define PLANE_BITS 0xffffu
 
-static const uint8_t inv_sbox[256] = {
-    0x52, 0x09, 0x6a, 0xd5, 0x30, 0x36, 0xa5, 0x38, 0xbf, 0x40, 0xa3, 0x9e, 0x81, 0xf3, 0xd7, 0xfb,
-    0x7c, 0xe3, 0x39, 0x82, 0x9b, 0x2f, 0xff, 0x87, 0x34, 0x8e, 0x43, 0x44, 0xc4, 0xde, 0xe9, 0xcb,
-    0x54, 0x7b, 0x94, 0x32, 0xa6, 0xc2, 0x23, 0x3d, 0xee, 0x4c, 0x95, 0x0b, 0x42, 0xfa, 0xc3, 0x4e,
-    0x08, 0x2e, 0xa1, 0x66, 0x28, 0xd9, 0x24, 0xb2, 0x76, 0x5b, 0xa2, 0x49, 0x6d, 0x8b, 0xd1, 0x25,
-    0x72, 0xf8, 0xf6, 0x64, 0x86, 0x68, 0x98, 0x16, 0xd4, 0xa4, 0x5c, 0xcc, 0x5d, 0x65, 0xb6, 0x92,
-    0x6c, 0x70, 0x48, 0x50, 0xfd, 0xed, 0xb9, 0xda, 0x5e, 0x15, 0x46, 0x57, 0xa7, 0x8d, 0x9d, 0x84,
-    0x90, 0xd8, 0xab, 0x00, 0x8c, 0xbc, 0xd3, 0x0a, 0xf7, 0xe4, 0x58, 0x05, 0xb8, 0xb3, 0x45, 0x06,
-    0xd0, 0x2c, 0x1e, 0x8f, 0xca, 0x3f, 0x0f, 0x02, 0xc1, 0xaf, 0xbd, 0x03, 0x01, 0x13, 0x8a, 0x6b,
-    0x3a, 0x91, 0x11, 0x41, 0x4f, 0x67, 0xdc, 0xea, 0x97, 0xf2, 0xcf, 0xce, 0xf0, 0xb4, 0xe6, 0x73,
-    0x96, 0xac, 0x74, 0x22, 0xe7, 0xad, 0x35, 0x85, 0xe2, 0xf9, 0x37, 0xe8, 0x1c, 0x75, 0xdf, 0x6e,
-    0x47, 0xf1, 0x1a, 0x71, 0x1d, 0x29, 0xc5, 0x89, 0x6f, 0xb7, 0x62, 0x0e, 0xaa, 0x18, 0xbe, 0x1b,
-    0xfc, 0x56, 0x3e, 0x4b, 0xc6, 0xd2, 0x79, 0x20, 0x9a, 0xdb, 0xc0, 0xfe, 0x78, 0xcd, 0x5a, 0xf4,
-    0x1f, 0xdd, 0xa8, 0x33, 0x88, 0x07, 0xc7, 0x31, 0xb1, 0x12, 0x10, 0x59, 0x27, 0x80, 0xec, 0x5f,
-    0x60, 0x51, 0x7f, 0xa9, 0x19, 0xb5, 0x4a, 0x0d, 0x2d, 0xe5, 0x7a, 0x9f, 0x93, 0xc9, 0x9c, 0xef,
-    0xa0, 0xe0, 0x3b, 0x4d, 0xae, 0x2a, 0xf5, 0xb0, 0xc8, 0xeb, 0xbb, 0x3c, 0x83, 0x53, 0x99, 0x61,
-    0x17, 0x2b, 0x04, 0x7e, 0xba, 0x77, 0xd6, 0x26, 0xe1, 0x69, 0x14, 0x63, 0x55, 0x21, 0x0c, 0x7d,
-};
+/* ---- the S-box circuit, over eight bit planes ---- */
 
-/* Multiplication in GF(2^8) by x, 2x and 3x, and by the inverse-mix constants. */
-static uint8_t xtime(uint8_t a)
+static void sub_bytes(uint32_t p[8])
 {
-    return (uint8_t)((a << 1) ^ ((a & 0x80) ? 0x1b : 0x00));
+    uint32_t u0 = p[7], u1 = p[6], u2 = p[5], u3 = p[4];
+    uint32_t u4 = p[3], u5 = p[2], u6 = p[1], u7 = p[0];
+    uint32_t y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14;
+    uint32_t y15, y16, y17, y18, y19, y20, y21;
+    uint32_t t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14;
+    uint32_t t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27;
+    uint32_t t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40;
+    uint32_t t41, t42, t43, t44, t45;
+    uint32_t z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14;
+    uint32_t z15, z16, z17;
+    uint32_t c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14;
+    uint32_t c16, c17, c18, c20, c21, c26;
+    uint32_t s0, s1, s2, s3, s4, s5, s6, s7;
+
+    y14 = u3 ^ u5;
+    y13 = u0 ^ u6;
+    y9 = u0 ^ u3;
+    y8 = u0 ^ u5;
+    t0 = u1 ^ u2;
+    y1 = t0 ^ u7;
+    y4 = y1 ^ u3;
+    y12 = y13 ^ y14;
+    y2 = y1 ^ u0;
+    y5 = y1 ^ u6;
+    y3 = y5 ^ y8;
+    t1 = u4 ^ y12;
+    y15 = t1 ^ u5;
+    y20 = t1 ^ u1;
+    y6 = y15 ^ u7;
+    y10 = y15 ^ t0;
+    y11 = y20 ^ y9;
+    y7 = u7 ^ y11;
+    y17 = y10 ^ y11;
+    y19 = y10 ^ y8;
+    y16 = t0 ^ y11;
+    y21 = y13 ^ y16;
+    y18 = u0 ^ y16;
+    t2 = y12 & y15;
+    t3 = y3 & y6;
+    t4 = t3 ^ t2;
+    t5 = y4 & u7;
+    t6 = t5 ^ t2;
+    t7 = y13 & y16;
+    t8 = y5 & y1;
+    t9 = t8 ^ t7;
+    t10 = y2 & y7;
+    t11 = t10 ^ t7;
+    t12 = y9 & y11;
+    t13 = y14 & y17;
+    t14 = t13 ^ t12;
+    t15 = y8 & y10;
+    t16 = t15 ^ t12;
+    t17 = t4 ^ y20;
+    t18 = t6 ^ t16;
+    t19 = t9 ^ t14;
+    t20 = t11 ^ t16;
+    t21 = t17 ^ t14;
+    t22 = t18 ^ y19;
+    t23 = t19 ^ y21;
+    t24 = t20 ^ y18;
+    t25 = t21 ^ t22;
+    t26 = t21 & t23;
+    t27 = t24 ^ t26;
+    t28 = t25 & t27;
+    t29 = t28 ^ t22;
+    t30 = t23 ^ t24;
+    t31 = t22 ^ t26;
+    t32 = t31 & t30;
+    t33 = t32 ^ t24;
+    t34 = t23 ^ t33;
+    t35 = t27 ^ t33;
+    t36 = t24 & t35;
+    t37 = t36 ^ t34;
+    t38 = t27 ^ t36;
+    t39 = t29 & t38;
+    t40 = t25 ^ t39;
+    t41 = t40 ^ t37;
+    t42 = t29 ^ t33;
+    t43 = t29 ^ t40;
+    t44 = t33 ^ t37;
+    t45 = t42 ^ t41;
+    z0 = t44 & y15;
+    z1 = t37 & y6;
+    z2 = t33 & u7;
+    z3 = t43 & y16;
+    z4 = t40 & y1;
+    z5 = t29 & y7;
+    z6 = t42 & y11;
+    z7 = t45 & y17;
+    z8 = t41 & y10;
+    z9 = t44 & y12;
+    z10 = t37 & y3;
+    z11 = t33 & y4;
+    z12 = t43 & y13;
+    z13 = t40 & y5;
+    z14 = t29 & y2;
+    z15 = t42 & y9;
+    z16 = t45 & y14;
+    z17 = t41 & y8;
+    c1 = z15 ^ z16;
+    c2 = z10 ^ c1;
+    c3 = z9 ^ c2;
+    c4 = z0 ^ z2;
+    c5 = z1 ^ z0;
+    c6 = z3 ^ z4;
+    c7 = z12 ^ c4;
+    c8 = z7 ^ c6;
+    c9 = z8 ^ c7;
+    c10 = c8 ^ c9;
+    c11 = c6 ^ c5;
+    c12 = z3 ^ z5;
+    c13 = z13 ^ c1;
+    c14 = c4 ^ c12;
+    s3 = c3 ^ c11;
+    c16 = z6 ^ c8;
+    c17 = z14 ^ c10;
+    c18 = c13 ^ c14;
+    s7 = ~(z12 ^ c18) & PLANE_BITS;
+    c20 = z15 ^ c16;
+    c21 = c2 ^ z11;
+    s0 = c3 ^ c16;
+    s6 = ~(c10 ^ c18) & PLANE_BITS;
+    s4 = c14 ^ s3;
+    s1 = ~(s3 ^ c16) & PLANE_BITS;
+    c26 = c17 ^ c20;
+    s2 = ~(c26 ^ z17) & PLANE_BITS;
+    s5 = c21 ^ c17;
+
+    /* The published circuit numbers its outputs from the most significant
+     * bit; our plane i is bit i, so the assignment is reversed. */
+    p[0] = s7;
+    p[1] = s6;
+    p[2] = s5;
+    p[3] = s4;
+    p[4] = s3;
+    p[5] = s2;
+    p[6] = s1;
+    p[7] = s0;
 }
 
-static uint8_t gmul(uint8_t a, uint8_t b)
+/* A^-1, the inverse affine transform, over planes: b = rotl(y,1) ^ rotl(y,3)
+ * ^ rotl(y,6) ^ 0x05. Rotating a byte by k maps plane i to plane i-k. */
+static void inv_affine(uint32_t p[8])
 {
-    uint8_t p = 0;
+    uint32_t a[8];
+    unsigned i;
 
-    for (int i = 0; i < 8; i++) {
-        if (b & 1) {
-            p ^= a;
-        }
-        b >>= 1;
-        a = xtime(a);
+    for (i = 0; i < 8; i++) {
+        a[i] = p[i];
     }
-    return p;
+    for (i = 0; i < 8; i++) {
+        uint32_t v = a[(i + 7) & 7] ^ a[(i + 5) & 7] ^ a[(i + 2) & 7];
+
+        if (i == 0 || i == 2) {
+            v ^= PLANE_BITS; /* 0x05 */
+        }
+        p[i] = v & PLANE_BITS;
+    }
+}
+
+static void inv_sub_bytes(uint32_t p[8])
+{
+    inv_affine(p);
+    sub_bytes(p);
+    inv_affine(p);
+}
+
+/* ---- state operations over the bit planes ---- */
+
+static void add_round_key(uint32_t p[8], const uint32_t *rk)
+{
+    unsigned i;
+
+    for (i = 0; i < 16; i++) {
+        uint32_t word = rk[i >> 2];
+        unsigned shift = 24u - 8u * (i & 3u);
+        uint32_t b = (word >> shift) & 0xffu;
+        unsigned bit;
+
+        for (bit = 0; bit < 8; bit++) {
+            p[bit] ^= ((b >> bit) & 1u) << i;
+        }
+    }
+}
+
+/* Row r is the four byte positions {r, 4+r, 8+r, 12+r}; rotating those bits by
+ * 4r within the 16-bit plane is ShiftRows (right) or InvShiftRows (left). */
+static void shift_rows_mask(uint32_t p[8], unsigned left)
+{
+    unsigned r;
+    unsigned i;
+
+    for (r = 1; r < 4; r++) {
+        uint32_t mask = 0x1111u << r;
+        unsigned k = 4u * r;
+
+        for (i = 0; i < 8; i++) {
+            uint32_t m = p[i] & mask;
+
+            if (left) {
+                p[i] = ((p[i] & ~mask) | ((m << k) | (m >> (16u - k)))) & PLANE_BITS;
+            }
+            else {
+                p[i] = ((p[i] & ~mask) | ((m >> k) | (m << (16u - k)))) & PLANE_BITS;
+            }
+        }
+    }
+}
+
+/* Multiplication by x in GF(2^8) over planes: shift the planes, then fold the
+ * top bit back with the reduction polynomial 0x1b (bits 0, 1, 3 and 4). */
+static void xtime_planes(const uint32_t in[8], uint32_t out[8])
+{
+    uint32_t top = in[7];
+    unsigned i;
+
+    out[0] = top;
+    out[1] = in[0] ^ top;
+    out[2] = in[1];
+    out[3] = in[2] ^ top;
+    out[4] = in[3] ^ top;
+    out[5] = in[4];
+    out[6] = in[5];
+    out[7] = in[6];
+    for (i = 0; i < 8; i++) {
+        out[i] &= PLANE_BITS;
+    }
+}
+
+/* Byte position j moves to its neighbour in the next column: rot_col(x) byte r
+ * is x byte (r+1) of the same column. */
+static uint32_t rot_col(uint32_t x)
+{
+    return ((x & 0xeeeeu) >> 1) | ((x & 0x1111u) << 3);
+}
+
+static void mix_columns(uint32_t p[8])
+{
+    uint32_t a1[8], a2[8], a3[8];
+    uint32_t x[8], x1[8], x2[8], x3[8];
+    unsigned i;
+
+    for (i = 0; i < 8; i++) {
+        p[i] &= PLANE_BITS;
+        a1[i] = rot_col(p[i]);
+        a2[i] = rot_col(a1[i]);
+        a3[i] = rot_col(a2[i]);
+    }
+    xtime_planes(p, x);
+    xtime_planes(a1, x1);
+    xtime_planes(a2, x2);
+    xtime_planes(a3, x3);
+    /* out_r = 2*a_r ^ 3*a_(r+1) ^ a_(r+2) ^ a_(r+3) */
+    for (i = 0; i < 8; i++) {
+        p[i] = (x[i] ^ x1[i] ^ a1[i] ^ a2[i] ^ a3[i]) & PLANE_BITS;
+    }
+}
+
+static void inv_mix_columns(uint32_t p[8])
+{
+    uint32_t a1[8], a2[8], a3[8];
+    uint32_t x[8], x2[8], x4[8];
+    uint32_t r0[8], r1[8], r2[8], r3[8];
+    unsigned i;
+
+    for (i = 0; i < 8; i++) {
+        p[i] &= PLANE_BITS;
+        a1[i] = rot_col(p[i]);
+        a2[i] = rot_col(a1[i]);
+        a3[i] = rot_col(a2[i]);
+    }
+    xtime_planes(p, x);   /* 2a */
+    xtime_planes(x, x2);  /* 4a */
+    xtime_planes(x2, x4); /* 8a */
+    /* 9 = 8+1 (r0), 11 = 8+2+1 (r1), 13 = 8+4+1 (r2), 14 = 8+4+2 (r3) */
+    for (i = 0; i < 8; i++) {
+        r0[i] = x4[i] ^ p[i];
+        r1[i] = x4[i] ^ x[i] ^ p[i];
+        r2[i] = x4[i] ^ x2[i] ^ p[i];
+        r3[i] = x4[i] ^ x2[i] ^ x[i];
+    }
+    /* out_r = 14*a_r ^ 11*a_(r+1) ^ 13*a_(r+2) ^ 9*a_(r+3) */
+    for (i = 0; i < 8; i++) {
+        uint32_t v =
+            r3[i] ^ rot_col(r1[i]) ^ rot_col(rot_col(r2[i])) ^ rot_col(rot_col(rot_col(r0[i])));
+
+        p[i] = v & PLANE_BITS;
+    }
+}
+
+/* ---- bitslice helpers ---- */
+
+static void load_state(uint32_t p[8], const uint8_t s[16])
+{
+    unsigned j;
+
+    for (j = 0; j < 8; j++) {
+        p[j] = 0;
+    }
+    for (j = 0; j < 16; j++) {
+        unsigned bit;
+
+        for (bit = 0; bit < 8; bit++) {
+            p[bit] |= (uint32_t)((s[j] >> bit) & 1u) << j;
+        }
+    }
+}
+
+static void store_state(uint8_t s[16], const uint32_t p[8])
+{
+    unsigned j;
+
+    for (j = 0; j < 16; j++) {
+        uint8_t v = 0;
+        unsigned bit;
+
+        for (bit = 0; bit < 8; bit++) {
+            v = (uint8_t)(v | (((p[bit] >> j) & 1u) << bit));
+        }
+        s[j] = v;
+    }
+}
+
+/* A single byte through the same circuit, for the key schedule. */
+static uint8_t sbox_byte(uint8_t x)
+{
+    uint32_t p[8];
+    uint8_t out = 0;
+    unsigned bit;
+
+    for (bit = 0; bit < 8; bit++) {
+        p[bit] = (uint32_t)((x >> bit) & 1u);
+    }
+    sub_bytes(p);
+    for (bit = 0; bit < 8; bit++) {
+        out = (uint8_t)(out | ((p[bit] & 1u) << bit));
+    }
+    return out;
+}
+
+static uint8_t xtime(uint8_t a)
+{
+    return (uint8_t)((unsigned)(a << 1) ^ (0x1bu & (uint8_t)(0u - (a >> 7))));
 }
 
 static uint32_t be32(const uint8_t *p)
@@ -77,169 +381,91 @@ static uint32_t be32(const uint8_t *p)
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
+static uint32_t sub_word(uint32_t w)
+{
+    return (uint32_t)sbox_byte((uint8_t)(w >> 24)) << 24 |
+           (uint32_t)sbox_byte((uint8_t)(w >> 16)) << 16 |
+           (uint32_t)sbox_byte((uint8_t)(w >> 8)) << 8 | sbox_byte((uint8_t)w);
+}
+
+/* ---- public entry points ---- */
+
 void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw)
 {
     const uint8_t *in = (const uint8_t *)raw;
     size_t nk = key_len / 4;
-    unsigned total = 0;
+    unsigned total;
     uint8_t rcon = 1;
+    unsigned i;
 
     if (key_len != 16 && key_len != 24 && key_len != 32) {
         cc_abort("aes: key length is not 16, 24 or 32 bytes");
     }
     key->rounds = (unsigned)(nk + 6);
 
-    for (size_t i = 0; i < nk; i++) {
+    for (i = 0; i < nk; i++) {
         key->rk[i] = be32(in + 4 * i);
     }
-    total = (unsigned)(4 * (key->rounds + 1));
-    for (size_t i = nk; i < total; i++) {
+    total = 4 * (key->rounds + 1);
+    for (i = (unsigned)nk; i < total; i++) {
         uint32_t t = key->rk[i - 1];
-        uint8_t b[4];
 
         if (i % nk == 0) {
-            t = (t << 8) | (t >> 24);
-            b[0] = sbox[(t >> 24) & 0xff];
-            b[1] = sbox[(t >> 16) & 0xff];
-            b[2] = sbox[(t >> 8) & 0xff];
-            b[3] = sbox[t & 0xff];
-            t = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+            t = sub_word((t << 8) | (t >> 24));
             t ^= (uint32_t)rcon << 24;
             rcon = xtime(rcon);
         }
         else if (nk > 6 && i % nk == 4) {
-            b[0] = sbox[(t >> 24) & 0xff];
-            b[1] = sbox[(t >> 16) & 0xff];
-            b[2] = sbox[(t >> 8) & 0xff];
-            b[3] = sbox[t & 0xff];
-            t = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+            t = sub_word(t);
         }
-        key->rk[i] = key->rk[i - nk] ^ t;
-    }
-}
-
-static void add_round_key(uint8_t s[16], const uint32_t *rk)
-{
-    for (int c = 0; c < 4; c++) {
-        s[4 * c] ^= (uint8_t)(rk[c] >> 24);
-        s[4 * c + 1] ^= (uint8_t)(rk[c] >> 16);
-        s[4 * c + 2] ^= (uint8_t)(rk[c] >> 8);
-        s[4 * c + 3] ^= (uint8_t)rk[c];
-    }
-}
-
-static void sub_bytes(uint8_t s[16], const uint8_t box[256])
-{
-    for (int i = 0; i < 16; i++) {
-        s[i] = box[s[i]];
-    }
-}
-
-/* Row r rotates left by r; the state is column-major as FIPS 197 writes it. */
-static void shift_rows(uint8_t s[16])
-{
-    uint8_t t;
-
-    t = s[1];
-    s[1] = s[5];
-    s[5] = s[9];
-    s[9] = s[13];
-    s[13] = t;
-    t = s[2];
-    s[2] = s[10];
-    s[10] = t;
-    t = s[6];
-    s[6] = s[14];
-    s[14] = t;
-    t = s[15];
-    s[15] = s[11];
-    s[11] = s[7];
-    s[7] = s[3];
-    s[3] = t;
-}
-
-static void inv_shift_rows(uint8_t s[16])
-{
-    uint8_t t;
-
-    t = s[13];
-    s[13] = s[9];
-    s[9] = s[5];
-    s[5] = s[1];
-    s[1] = t;
-    t = s[2];
-    s[2] = s[10];
-    s[10] = t;
-    t = s[6];
-    s[6] = s[14];
-    s[14] = t;
-    t = s[3];
-    s[3] = s[7];
-    s[7] = s[11];
-    s[11] = s[15];
-    s[15] = t;
-}
-
-static void mix_columns(uint8_t s[16])
-{
-    for (int c = 0; c < 4; c++) {
-        uint8_t *p = s + 4 * c;
-        uint8_t a0 = p[0], a1 = p[1], a2 = p[2], a3 = p[3];
-
-        p[0] = xtime(a0) ^ (xtime(a1) ^ a1) ^ a2 ^ a3;
-        p[1] = a0 ^ xtime(a1) ^ (xtime(a2) ^ a2) ^ a3;
-        p[2] = a0 ^ a1 ^ xtime(a2) ^ (xtime(a3) ^ a3);
-        p[3] = (xtime(a0) ^ a0) ^ a1 ^ a2 ^ xtime(a3);
-    }
-}
-
-static void inv_mix_columns(uint8_t s[16])
-{
-    for (int c = 0; c < 4; c++) {
-        uint8_t *p = s + 4 * c;
-        uint8_t a0 = p[0], a1 = p[1], a2 = p[2], a3 = p[3];
-
-        p[0] = gmul(a0, 14) ^ gmul(a1, 11) ^ gmul(a2, 13) ^ gmul(a3, 9);
-        p[1] = gmul(a0, 9) ^ gmul(a1, 14) ^ gmul(a2, 11) ^ gmul(a3, 13);
-        p[2] = gmul(a0, 13) ^ gmul(a1, 9) ^ gmul(a2, 14) ^ gmul(a3, 11);
-        p[3] = gmul(a0, 11) ^ gmul(a1, 13) ^ gmul(a2, 9) ^ gmul(a3, 14);
+        key->rk[i] = key->rk[i - (unsigned)nk] ^ t;
     }
 }
 
 void ccaes_encrypt_block(const struct ccaes_key *key, const void *in, void *out)
 {
     uint8_t s[16];
+    uint32_t p[8];
+    unsigned round;
 
     memcpy(s, in, sizeof(s));
-    add_round_key(s, key->rk);
-    for (unsigned round = 1; round < key->rounds; round++) {
-        sub_bytes(s, sbox);
-        shift_rows(s);
-        mix_columns(s);
-        add_round_key(s, key->rk + 4 * round);
+    load_state(p, s);
+    add_round_key(p, key->rk);
+    for (round = 1; round < key->rounds; round++) {
+        sub_bytes(p);
+        shift_rows_mask(p, 0);
+        mix_columns(p);
+        add_round_key(p, key->rk + 4 * round);
     }
-    sub_bytes(s, sbox);
-    shift_rows(s);
-    add_round_key(s, key->rk + 4 * key->rounds);
+    sub_bytes(p);
+    shift_rows_mask(p, 0);
+    add_round_key(p, key->rk + 4 * key->rounds);
+    store_state(s, p);
     memcpy(out, s, sizeof(s));
     cc_clear(sizeof(s), s);
+    cc_clear(sizeof(p), p);
 }
 
 void ccaes_decrypt_block(const struct ccaes_key *key, const void *in, void *out)
 {
     uint8_t s[16];
+    uint32_t p[8];
+    unsigned round;
 
     memcpy(s, in, sizeof(s));
-    add_round_key(s, key->rk + 4 * key->rounds);
-    for (unsigned round = key->rounds; round > 1; round--) {
-        inv_shift_rows(s);
-        sub_bytes(s, inv_sbox);
-        add_round_key(s, key->rk + 4 * (round - 1));
-        inv_mix_columns(s);
+    load_state(p, s);
+    add_round_key(p, key->rk + 4 * key->rounds);
+    for (round = key->rounds - 1; round >= 1; round--) {
+        shift_rows_mask(p, 1);
+        inv_sub_bytes(p);
+        add_round_key(p, key->rk + 4 * round);
+        inv_mix_columns(p);
     }
-    inv_shift_rows(s);
-    sub_bytes(s, inv_sbox);
-    add_round_key(s, key->rk);
+    shift_rows_mask(p, 1);
+    inv_sub_bytes(p);
+    add_round_key(p, key->rk);
+    store_state(s, p);
     memcpy(out, s, sizeof(s));
     cc_clear(sizeof(s), s);
+    cc_clear(sizeof(p), p);
 }

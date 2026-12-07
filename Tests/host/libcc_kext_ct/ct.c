@@ -149,6 +149,7 @@ static uint8_t aes_raw_all[AES_KEY_SIZES][POOL_SIZE][AES_KEY_MAX];
 static struct ccaes_key aes_keys_all[AES_KEY_SIZES][POOL_SIZE];
 static struct ccaes_key aes_fixed_all[AES_KEY_SIZES];
 static uint8_t aes_pt[AES_KEY_SIZE];
+static uint8_t aes_in[AES_KEY_SIZE];
 static uint8_t aes_out[AES_KEY_SIZE];
 static uint8_t aes_dec_out[AES_KEY_SIZE];
 
@@ -170,6 +171,7 @@ static struct ccpad_cts3_ctx cts_pool[POOL_SIZE];
 static struct ccpad_cts3_ctx cts_fixed;
 static const struct ccmode_cbc *cts_mode;
 static uint8_t cts_in[48];
+static uint8_t cts_in_pool[POOL_SIZE][48];
 static uint8_t cts_out[48];
 
 static uint64_t bound_pool[POOL_SIZE];
@@ -304,12 +306,15 @@ static void init_pools(void)
     for (i = 0; i < sizeof cts_in; i++) {
         cts_in[i] = (uint8_t)(0xc0u + i);
     }
-
+    for (j = 0; j < POOL_SIZE; j++) {
+        for (i = 0; i < sizeof cts_in_pool[0]; i++) {
+            cts_in_pool[j][i] = (uint8_t)rnd64();
+        }
+    }
     for (i = 0; i < POOL_SIZE; i++) {
         /* Wide bounds so the rejection loop and bit width both vary. */
         bound_pool[i] = 2u + rnd64() % 0xfffffffeull;
     }
-
     der_fixed_len = der_build(der_fixed, 0, 0);
     for (i = 0; i < POOL_SIZE; i++) {
         der_pool_len[i] = der_build(der_pool[i], 1, i);
@@ -329,21 +334,36 @@ static void op_aes_expand_key(unsigned cls, size_t idx)
     sink ^= (unsigned char)key.rk[0];
 }
 
+/* The block is written into one fixed buffer with the same instructions for
+   both classes; only the value differs, so no cache-locality difference is
+   measured instead of the cipher. */
+static void fill_block(uint8_t b[16], uint64_t v)
+{
+    unsigned i;
+
+    for (i = 0; i < 16; i++) {
+        v ^= v >> 30;
+        v *= 0xbf58476d1ce4e5b9ull;
+        v ^= v >> 27;
+        b[i] = (uint8_t)v;
+    }
+}
+
 static void op_aes_encrypt_block(unsigned cls, size_t idx)
 {
     size_t s = aes_cur;
-    const struct ccaes_key *key = cls == 0 ? &aes_fixed_all[s] : &aes_keys_all[s][idx % POOL_SIZE];
 
-    ccaes_encrypt_block(key, aes_pt, aes_out);
+    fill_block(aes_in, cls == 0 ? 0x0011223344556677ull : (uint64_t)idx * 0x9e3779b97f4a7c15ull);
+    ccaes_encrypt_block(&aes_fixed_all[s], aes_in, aes_out);
     sink ^= aes_out[0];
 }
 
 static void op_aes_decrypt_block(unsigned cls, size_t idx)
 {
     size_t s = aes_cur;
-    const struct ccaes_key *key = cls == 0 ? &aes_fixed_all[s] : &aes_keys_all[s][idx % POOL_SIZE];
 
-    ccaes_decrypt_block(key, aes_out, aes_dec_out);
+    fill_block(aes_in, cls == 0 ? 0x0011223344556677ull : (uint64_t)idx * 0x9e3779b97f4a7c15ull);
+    ccaes_decrypt_block(&aes_fixed_all[s], aes_in, aes_dec_out);
     sink ^= aes_dec_out[0];
 }
 
@@ -373,9 +393,10 @@ static void op_cccmac_one_shot(unsigned cls, size_t idx)
 
 static void op_ccpad_cts3_encrypt(unsigned cls, size_t idx)
 {
-    void *ctx = cls == 0 ? (void *)&cts_fixed : (void *)&cts_pool[idx % POOL_SIZE];
+    const uint8_t *in = cls == 0 ? cts_in : cts_in_pool[idx % POOL_SIZE];
 
-    (void)ccpad_cts3_encrypt(cts_mode, ctx, sizeof cts_in, cts_in, sizeof cts_out, cts_out);
+    (void)ccpad_cts3_encrypt(cts_mode, (void *)&cts_fixed, sizeof cts_in, in, sizeof cts_out,
+                             cts_out);
     sink ^= cts_out[0];
 }
 

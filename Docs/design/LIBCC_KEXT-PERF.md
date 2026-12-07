@@ -138,3 +138,18 @@ the same rows, so the cost of the constant-time change is visible.
 A bitsliced core is expected to cost roughly 2-4x against these numbers on
 x86_64 without AES-NI; that trade is the price of removing the cache-timing
 channel and is recorded here so it is a decision, not a surprise.
+
+### After the bitsliced rewrite (2026-12-07)
+
+| Row | KiB | MiB/s | cycles/byte |
+| --- | --- | --- | --- |
+| AES-128 ECB blockwise | 1024 | 12.96 | 213.3 |
+| AES-256 ECB blockwise | 1024 | 9.58 | 288.6 |
+| AES-128 CBC 1 MiB | 1024 | 12.87 | 214.9 |
+| AES-128 CBC 64 KiB | 64 | 12.88 | 214.7 |
+| AES-256 GCM 64 KiB | 64 | 8.19 | 337.5 |
+
+The measured cost of constant time is 6.5x on AES-128 ECB (84.18 to 12.96
+MiB/s) and 6.2x on GCM. That is the bitsliced C path alone; an AES-NI/ARMv8
+crypto-extension path is the next optimization and would keep the bitsliced
+code as the portable constant-time fallback.

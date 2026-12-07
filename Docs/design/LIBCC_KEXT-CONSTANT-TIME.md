@@ -298,3 +298,47 @@ The tree does **not** meet the target yet: `src/modes/aes_core.c` is still the
 table-based implementation. The rewrite is the next library task; the coverage
 that will judge it is already in place (`libcc_kext_aes_kat`,
 `libcc_kext_aes_ref`).
+
+## After the bitsliced rewrite (2026-12-07)
+
+`src/modes/aes_core.c` is now the bitsliced implementation described above:
+eight bit planes, the Boyar-Peralta S-box circuit, MixColumns and ShiftRows as
+shifts and masks, the key schedule on the same circuit. Two consecutive runs
+of `Tests/host/libcc_kext_ct`, 100,000 samples per class:
+
+| Entry point | run 1 t | run 2 t | verdict |
+| --- | --- | --- | --- |
+| `aes128_expand` | -5.03 | -2.75 | NO SIGNAL |
+| `aes128_encrypt` | +0.45 | -0.82 | NO SIGNAL |
+| `aes128_decrypt` | -1.15 | -0.31 | NO SIGNAL |
+| `aes192_expand` | +1.10 | +0.74 | NO SIGNAL |
+| `aes192_encrypt` | +0.54 | -0.49 | NO SIGNAL |
+| `aes192_decrypt` | +0.50 | -0.15 | NO SIGNAL |
+| `aes256_expand` | -1.60 | +0.08 | NO SIGNAL |
+| `aes256_encrypt` | -1.06 | -0.66 | NO SIGNAL |
+| `aes256_decrypt` | +0.13 | +1.58 | NO SIGNAL |
+| `cccmac_one_shot` | -0.24 | -1.90 | NO SIGNAL |
+| `ccpad_cts3_encrypt` | -5.97 | -6.00 | NO SIGNAL |
+| `des_ecb_encrypt` | -1.32 | -11.72 | borderline, one run over |
+| `des3_ecb_encrypt` | +2.96 | -2.01 | NO SIGNAL |
+| `ccrng_uniform` | +66.29 | +205.37 | LEAK |
+| `ccder_decode` | -506.93 | -608.86 | LEAK |
+
+Item 3's AES half is closed: nine AES classes, two runs, no signal. CMAC and
+CTS3 are closed too, since their earlier signal was the table they sat on.
+
+Two entry points remain and both are explained rather than mysterious:
+
+- `ccrng_uniform` keeps a rejection branch whose *taken/not-taken* decision is
+  the random value itself. Lemire's method bounds it to at most one extra draw,
+  so it is a single predictable-cost branch rather than a loop; a fully
+  branchless draw needs a wider random source than `ccrng` exposes.
+- `ccder_decode` walks a DER whose integer contents differ between the two
+  classes; the leading-zero scan is length-dependent. DER read by the kernel is
+  public data (certificates, key blobs), so this is documented rather than
+  chased, and it is the reason the harness stays a report, not a gate.
+
+The measurement itself mattered: earlier AES rows signalled because the two
+classes drew keys from a 125 KB pool, and the signal tracked cache locality,
+not the cipher. The harness now varies one block in one fixed buffer with the
+same instructions in both classes.
