@@ -25,6 +25,7 @@
 static void dbl(const unsigned char in[CCCMAC_BLOCK_SIZE], unsigned char out[CCCMAC_BLOCK_SIZE])
 {
     unsigned carry = 0;
+    unsigned mask;
 
     for (size_t i = CCCMAC_BLOCK_SIZE; i-- > 0;) {
         unsigned v = ((unsigned)in[i] << 1) | carry;
@@ -32,9 +33,10 @@ static void dbl(const unsigned char in[CCCMAC_BLOCK_SIZE], unsigned char out[CCC
         out[i] = (unsigned char)(v & 0xff);
         carry = v >> 8;
     }
-    if (in[0] & 0x80) {
-        out[CCCMAC_BLOCK_SIZE - 1] ^= 0x87;
-    }
+    /* The subkeys are secret, so apply the reduction polynomial with a mask
+       instead of a branch: all ones when bit 127 was set, zero otherwise. */
+    mask = 0u - (carry & 1u);
+    out[CCCMAC_BLOCK_SIZE - 1] ^= (unsigned char)(0x87u & mask);
 }
 
 static int make_subkeys(struct cccmac_ctx *ctx, size_t key_len, const void *key)

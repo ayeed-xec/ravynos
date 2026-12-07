@@ -62,35 +62,45 @@ int ccrng_reseed(size_t entropy_len, const void *entropy, size_t additional_len,
 uint64_t ccrng_uniform(struct ccrng_state *rng, uint64_t bound)
 {
     unsigned char buf[8];
-    uint64_t mask;
-    uint64_t value;
-    unsigned bits = 0;
-    size_t nbytes;
-    size_t i;
+    uint64_t threshold;
+    unsigned attempt;
 
     if (bound <= 1) {
         return 0;
     }
 
-    /* The smallest power-of-two width covering [0, bound). */
-    for (uint64_t range = bound - 1; range != 0; range >>= 1) {
-        bits++;
-    }
-    nbytes = ((size_t)bits + 7) / 8;
-    mask = (bits >= 64) ? ~(uint64_t)0 : (((uint64_t)1 << bits) - 1);
+    /*
+     * Lemire's multiply-and-reject method. For a full-width draw x the product
+     * x * bound is taken in 128 bits; its high 64 bits are floor(x*bound/2^64),
+     * an unbiased map onto [0, bound). The only correction is to reject the
+     * `threshold` low fractions where the rounding would favour small outputs,
+     * where threshold = 2^64 mod bound. `bound` is public, so the two-draw cap
+     * leaks nothing and the probability of a second draw is at most 1/2.
+     */
+    threshold = (uint64_t)(0 - bound) % bound;
 
-    for (;;) {
-        if (ccrng_generate(rng, nbytes, buf) != 0) {
+    for (attempt = 0; attempt < 2; attempt++) {
+        uint64_t x = 0;
+        __uint128_t product;
+        uint64_t low;
+
+        if (ccrng_generate(rng, sizeof(buf), buf) != 0) {
+            cc_clear(sizeof(buf), buf);
             return 0;
         }
-        value = 0;
-        for (i = 0; i < nbytes; i++) {
-            value |= (uint64_t)buf[i] << ((unsigned)i * 8);
+        for (size_t i = 0; i < sizeof(buf); i++) {
+            x |= (uint64_t)buf[i] << ((unsigned)i * 8);
         }
-        value &= mask;
-        if (value < bound) {
+        product = (__uint128_t)x * bound;
+        low = (uint64_t)product;
+        if (low >= threshold || attempt == 1) {
+            uint64_t high = (uint64_t)(product >> 64);
+
             cc_clear(sizeof(buf), buf);
-            return value;
+            return high;
         }
     }
+
+    cc_clear(sizeof(buf), buf);
+    return 0;
 }

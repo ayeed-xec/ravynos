@@ -46,6 +46,8 @@
 #define T_LEAK 10.0
 
 #define AES_KEY_SIZE 16u
+#define AES_KEY_MAX 32u
+#define AES_KEY_SIZES 3u
 #define DER_BUF_SIZE 64u
 
 struct sample {
@@ -142,11 +144,13 @@ static void setup_classes(void)
 /* ------------------------------------------------------------------ */
 /* input pools                                                         */
 
-static uint8_t aes_raw[POOL_SIZE][AES_KEY_SIZE];
-static struct ccaes_key aes_keys[POOL_SIZE];
-static struct ccaes_key aes_fixed;
+static const size_t aes_sizes[AES_KEY_SIZES] = {16u, 24u, 32u};
+static uint8_t aes_raw_all[AES_KEY_SIZES][POOL_SIZE][AES_KEY_MAX];
+static struct ccaes_key aes_keys_all[AES_KEY_SIZES][POOL_SIZE];
+static struct ccaes_key aes_fixed_all[AES_KEY_SIZES];
 static uint8_t aes_pt[AES_KEY_SIZE];
 static uint8_t aes_out[AES_KEY_SIZE];
+static uint8_t aes_dec_out[AES_KEY_SIZE];
 
 static uint8_t des_raw[POOL_SIZE][8];
 static struct ccdes_key des_keys[POOL_SIZE];
@@ -221,26 +225,36 @@ static size_t der_build(uint8_t *out, unsigned cls, size_t idx)
     return n + 2u;
 }
 
+/* The AES entry points are measured once per key size; the op under test reads
+   this selector, which is set before the measurement and never during it. */
+static size_t aes_cur;
+
 static void init_pools(void)
 {
-    static const char *aes_key_hex = "2b7e151628aed2a6abf7158809cf4f3c";
     static const char *des_key_hex = "133457799BBCDFF1";
     static const char *des3_key_hex = "0123456789ABCDEF23456789ABCDEF01456789ABCDEF0123";
     uint8_t raw[24];
     uint8_t iv[CCAES_BLOCK_SIZE];
-    size_t i, j;
+    size_t i, j, k, s;
 
-    from_hex(aes_key_hex, aes_raw[0], AES_KEY_SIZE);
-    memcpy(raw, aes_raw[0], AES_KEY_SIZE);
-    ccaes_expand_key(&aes_fixed, AES_KEY_SIZE, raw);
     from_hex("00112233445566778899aabbccddeeff", aes_pt, AES_KEY_SIZE);
-    for (i = 0; i < POOL_SIZE; i++) {
-        if (i != 0) {
-            for (j = 0; j < AES_KEY_SIZE; j++) {
-                aes_raw[i][j] = (uint8_t)rnd64();
+    for (s = 0; s < AES_KEY_SIZES; s++) {
+        size_t len = aes_sizes[s];
+
+        for (i = 0; i < POOL_SIZE; i++) {
+            if (i == 0) {
+                for (k = 0; k < len; k++) {
+                    aes_raw_all[s][i][k] = (uint8_t)(s * 0x40u + k);
+                }
             }
+            else {
+                for (k = 0; k < len; k++) {
+                    aes_raw_all[s][i][k] = (uint8_t)rnd64();
+                }
+            }
+            ccaes_expand_key(&aes_keys_all[s][i], len, aes_raw_all[s][i]);
         }
-        ccaes_expand_key(&aes_keys[i], AES_KEY_SIZE, aes_raw[i]);
+        ccaes_expand_key(&aes_fixed_all[s], len, aes_raw_all[s][0]);
     }
 
     from_hex(des_key_hex, des_raw[0], 8);
@@ -268,8 +282,8 @@ static void init_pools(void)
         ccdes_init(&des3_keys[i], 24, des3_raw[i]);
     }
 
-    memcpy(cmac_fixed, aes_raw[0], AES_KEY_SIZE);
-    memcpy(cmac_raw[0], aes_raw[0], AES_KEY_SIZE);
+    memcpy(cmac_fixed, aes_raw_all[0][0], AES_KEY_SIZE);
+    memcpy(cmac_raw[0], aes_raw_all[0][0], AES_KEY_SIZE);
     for (i = 1; i < POOL_SIZE; i++) {
         for (j = 0; j < AES_KEY_SIZE; j++) {
             cmac_raw[i][j] = (uint8_t)rnd64();
@@ -278,14 +292,14 @@ static void init_pools(void)
 
     cts_mode = ccaes_cbc_encrypt_mode();
     memset(iv, 0, sizeof iv);
-    (void)ccpad_cts3_init(cts_mode, &cts_fixed, AES_KEY_SIZE, aes_raw[0], iv);
+    (void)ccpad_cts3_init(cts_mode, &cts_fixed, AES_KEY_SIZE, aes_raw_all[0][0], iv);
     for (i = 0; i < POOL_SIZE; i++) {
         if (i != 0) {
             for (j = 0; j < CCAES_BLOCK_SIZE; j++) {
                 iv[j] = (uint8_t)rnd64();
             }
         }
-        (void)ccpad_cts3_init(cts_mode, &cts_pool[i], AES_KEY_SIZE, aes_raw[i], iv);
+        (void)ccpad_cts3_init(cts_mode, &cts_pool[i], AES_KEY_SIZE, aes_raw_all[0][i], iv);
     }
     for (i = 0; i < sizeof cts_in; i++) {
         cts_in[i] = (uint8_t)(0xc0u + i);
@@ -308,22 +322,29 @@ static void init_pools(void)
 static void op_aes_expand_key(unsigned cls, size_t idx)
 {
     struct ccaes_key key;
+    size_t s = aes_cur;
+    const uint8_t *raw = cls == 0 ? aes_raw_all[s][0] : aes_raw_all[s][idx % POOL_SIZE];
 
-    if (cls == 0) {
-        ccaes_expand_key(&key, AES_KEY_SIZE, aes_raw[0]);
-    }
-    else {
-        ccaes_expand_key(&key, AES_KEY_SIZE, aes_raw[idx % POOL_SIZE]);
-    }
+    ccaes_expand_key(&key, aes_sizes[s], raw);
     sink ^= (unsigned char)key.rk[0];
 }
 
 static void op_aes_encrypt_block(unsigned cls, size_t idx)
 {
-    const struct ccaes_key *key = cls == 0 ? &aes_fixed : &aes_keys[idx % POOL_SIZE];
+    size_t s = aes_cur;
+    const struct ccaes_key *key = cls == 0 ? &aes_fixed_all[s] : &aes_keys_all[s][idx % POOL_SIZE];
 
     ccaes_encrypt_block(key, aes_pt, aes_out);
     sink ^= aes_out[0];
+}
+
+static void op_aes_decrypt_block(unsigned cls, size_t idx)
+{
+    size_t s = aes_cur;
+    const struct ccaes_key *key = cls == 0 ? &aes_fixed_all[s] : &aes_keys_all[s][idx % POOL_SIZE];
+
+    ccaes_decrypt_block(key, aes_out, aes_dec_out);
+    sink ^= aes_dec_out[0];
 }
 
 static void op_des_ecb_encrypt(unsigned cls, size_t idx)
@@ -657,8 +678,17 @@ int main(void)
 
     printf("  %-20s %7s  %8s  %8s   %s\n", "module", "samples", "t", "max |t|", "verdict");
 
-    measure("aes_expand_key", op_aes_expand_key);
-    measure("aes_encrypt_block", op_aes_encrypt_block);
+    for (aes_cur = 0; aes_cur < AES_KEY_SIZES; aes_cur++) {
+        static const char *const sizes[AES_KEY_SIZES] = {"aes128", "aes192", "aes256"};
+        char name[24];
+
+        snprintf(name, sizeof name, "%s_expand", sizes[aes_cur]);
+        measure(name, op_aes_expand_key);
+        snprintf(name, sizeof name, "%s_encrypt", sizes[aes_cur]);
+        measure(name, op_aes_encrypt_block);
+        snprintf(name, sizeof name, "%s_decrypt", sizes[aes_cur]);
+        measure(name, op_aes_decrypt_block);
+    }
     measure("des_ecb_encrypt", op_des_ecb_encrypt);
     measure("des3_ecb_encrypt", op_des3_ecb_encrypt);
     measure("cccmac_one_shot", op_cccmac_one_shot);
@@ -666,7 +696,8 @@ int main(void)
     measure("ccrng_uniform", op_ccrng_uniform);
     measure("ccder_decode", op_ccder_decode);
 
-    printf("libcc_kext_ct: %d of 8 modules report a timing signal\n", leak_count);
+    printf("libcc_kext_ct: %d of %d entry points report a timing signal\n", leak_count,
+           passed + failed);
     printf("libcc_kext_ct: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

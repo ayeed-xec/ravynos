@@ -118,3 +118,23 @@ the code; it is why no absolute threshold is asserted.
 To reopen or refresh the record, rerun the command above with a fresh
 `RV_BUILD_DIR` and replace the table. Do not delete the previous build
 directory; use a new run path.
+
+## AES block throughput (2026-12-07, added with the benchmark extension)
+
+The same harness now runs AES-128 and AES-256 ECB over a 1 MiB buffer one
+block at a time, and AES-128-CBC over 1 MiB through the ccmode API. Host:
+x86_64 VM, clang, TSC 2.900 GHz. These are the **table-based baseline**; the
+bitsliced constant-time core that replaces the table will be measured with
+the same rows, so the cost of the constant-time change is visible.
+
+| Row | KiB | MiB/s | cycles/byte |
+| --- | --- | --- | --- |
+| AES-128 ECB blockwise | 1024 | 84.18 | 32.854 |
+| AES-256 ECB blockwise | 1024 | 59.77 | 46.269 |
+| AES-128 CBC 1 MiB | 1024 | 81.37 | 33.990 |
+| AES-128 CBC 64 KiB | 64 | 81.53 | 33.923 |
+| AES-256 GCM 64 KiB | 64 | 29.80 | 92.821 |
+
+A bitsliced core is expected to cost roughly 2-4x against these numbers on
+x86_64 without AES-NI; that trade is the price of removing the cache-timing
+channel and is recorded here so it is a decision, not a surprise.

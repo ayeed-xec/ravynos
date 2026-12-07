@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 69
+#define EXPECTED_CHECKS 70
 #define MAXBYTES 192
 
 static int failed;
@@ -372,38 +372,45 @@ static void fake_init(struct fake_rng *fake, const unsigned char *bytes, size_t 
 
 static void test_uniform(void)
 {
-    static const unsigned char reject_then_accept[] = {0xfa, 0x35};
-    static const unsigned char wide_reject[] = {0xff, 0x03, 0x10, 0x00};
-    static const unsigned char one_byte[] = {0xab};
-    static const unsigned char four_bytes[] = {0x34, 0x12, 0x00, 0x00};
+    /* Each attempt draws 8 little-endian bytes (Lemire's method):
+       result = floor(x * bound / 2^64), with the low `2^64 mod bound`
+       fractions rejected. */
+    static const unsigned char accept_5[] = {0x01, 0, 0, 0, 0, 0, 0, 0x80};
+    static const unsigned char reject_then_accept[] = {
+        0x00, 0, 0, 0, 0, 0, 0, 0x80, /* x = 2^63: low 0 < 6, rejected */
+        0x01, 0, 0, 0, 0, 0, 0, 0x80, /* x = 2^63+1: low 10, accepted */
+    };
+    static const unsigned char wide_reject[] = {
+        0x00, 0, 0, 0, 0, 0, 0, 0x40, /* x = 2^62: low 0 < 616, rejected */
+        0x00, 0, 0, 0, 0, 0, 0, 0x80, /* x = 2^63: 500 */
+    };
+    static const unsigned char all_ones[] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
     struct fake_rng fake;
-    uint64_t got;
 
-    /* bound 10 needs 4 bits: 0x0a is >= 10 and is rejected, 0x05 is taken. */
+    fake_init(&fake, accept_5, sizeof(accept_5));
+    expect_true("uniform 10 maps one draw to 5", ccrng_uniform(&fake.base, 10) == 5);
+    expect_true("uniform 10 took one draw", fake.calls == 1);
+
     fake_init(&fake, reject_then_accept, sizeof(reject_then_accept));
-    got = ccrng_uniform(&fake.base, 10);
-    expect_true("uniform 10 rejects the biased draw", got == 5);
+    expect_true("uniform 10 rejects the biased draw", ccrng_uniform(&fake.base, 10) == 5);
     expect_true("uniform 10 drew twice", fake.calls == 2);
 
-    fake_init(&fake, one_byte, sizeof(one_byte));
-    expect_true("uniform 256 takes the whole byte", ccrng_uniform(&fake.base, 256) == 0xab);
+    fake_init(&fake, wide_reject, sizeof(wide_reject));
+    expect_true("uniform 1000 rejects the biased draw", ccrng_uniform(&fake.base, 1000) == 500);
+    expect_true("uniform 1000 drew twice", fake.calls == 2);
 
-    fake_init(&fake, one_byte, sizeof(one_byte));
+    fake_init(&fake, all_ones, sizeof(all_ones));
+    expect_true("uniform max bound reaches the top of the range",
+                ccrng_uniform(&fake.base, UINT64_MAX) == UINT64_MAX - 1);
+
+    fake_init(&fake, all_ones, sizeof(all_ones));
     expect_true("uniform 1 returns 0", ccrng_uniform(&fake.base, 1) == 0);
     expect_true("uniform 1 draws nothing", fake.calls == 0);
 
-    fake_init(&fake, one_byte, sizeof(one_byte));
+    fake_init(&fake, all_ones, sizeof(all_ones));
     expect_true("uniform 0 returns 0", ccrng_uniform(&fake.base, 0) == 0);
 
-    /* bound 1000 needs 10 bits: 0x03ff is >= 1000 and is rejected, 0x0010 taken. */
-    fake_init(&fake, wide_reject, sizeof(wide_reject));
-    expect_true("uniform 1000 rejects the biased draw", ccrng_uniform(&fake.base, 1000) == 16);
-    expect_true("uniform 1000 drew twice", fake.calls == 2);
-
-    fake_init(&fake, four_bytes, sizeof(four_bytes));
-    expect_true("uniform 100000 uses four bytes", ccrng_uniform(&fake.base, 100000) == 0x1234);
-
-    fake_init(&fake, one_byte, sizeof(one_byte));
+    fake_init(&fake, all_ones, sizeof(all_ones));
     fake.fail = 1;
     expect_true("uniform propagates a source failure", ccrng_uniform(&fake.base, 7) == 0);
     expect_true("uniform failure drew once", fake.calls == 1);

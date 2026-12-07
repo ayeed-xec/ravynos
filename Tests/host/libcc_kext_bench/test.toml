@@ -6,4 +6,4 @@
 # numbers; it does not gate on them.
 host = true
 description = "libcc_kext throughput baseline (x86_64 host; arm64 still pending)"
-expect = "libcc_kext_bench: 17 passed, 0 failed"
+expect = "libcc_kext_bench: 20 passed, 0 failed"

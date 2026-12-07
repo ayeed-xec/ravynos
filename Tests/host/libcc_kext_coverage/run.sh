@@ -47,8 +47,11 @@ suites=(
 	libcc_kext_hkdf
 	libcc_kext_kw libcc_kext_pbkdf2 libcc_kext_registry libcc_kext_rsa
 	libcc_kext_sha3 libcc_kext_table libcc_kext_table2 libcc_kext_x25519
-	libcc_kext_xts
+	libcc_kext_xts libcorecrypto_smoke
 )
+# The timing (`libcc_kext_ct`) and throughput (`libcc_kext_bench`) suites are
+# deliberately absent: they run hundreds of thousands of timed calls and would
+# multiply this harness's runtime without covering a line the others miss.
 for s in "${suites[@]}"; do
 	# a suite may hold more than its check.c (the registry's flip.c is one)
 	mapfile -t ssrc < <(find "$root/Tests/host/$s" -maxdepth 1 -name '*.c' | sort)

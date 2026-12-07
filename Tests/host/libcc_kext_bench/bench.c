@@ -7,6 +7,12 @@
  * published known-answer vector, then timed over 64 KiB with one warm-up and
  * three timed repetitions; the table reports the best repetition.
  *
+ * The AES block rows are a separate 1 MiB measurement: AES-128/256 ECB call
+ * ccaes_encrypt_block one block at a time, and AES-128-CBC goes through the
+ * ccmode API, matching the shape a caller that hashes or encrypts a bulk
+ * buffer uses. They exist as the pre-change baseline for the table-based AES
+ * core; the 64 KiB rows above are unchanged.
+ *
  * cycles/byte comes from the TSC, whose rate is calibrated against
  * CLOCK_MONOTONIC once per run. This is a measurement for the record, not a
  * gate: the quality bar's 2x target is judged against Apple's arm64 numbers,
@@ -43,6 +49,7 @@ static uint64_t read_cycles(void)
 #endif
 
 #define BENCH_BYTES ((size_t)64 * 1024)
+#define BENCH_AES_BYTES ((size_t)1024 * 1024)
 #define BENCH_REPS 3
 
 typedef void (*bench_body)(void);
@@ -55,6 +62,7 @@ struct bench_result {
 struct bench_row {
     const char *name;
     bench_body body;
+    size_t bytes;
 };
 
 static int passed;
@@ -62,6 +70,8 @@ static int failed;
 
 static unsigned char bench_in[BENCH_BYTES];
 static unsigned char bench_out[BENCH_BYTES];
+static unsigned char aes_in[BENCH_AES_BYTES];
+static unsigned char aes_out[BENCH_AES_BYTES];
 static volatile unsigned char bench_sink;
 
 static const struct ccdigest_info *sha256_di;
@@ -71,6 +81,8 @@ static const struct ccdigest_info *md5_di;
 static const struct ccmode_cbc *cbc_mode;
 static const struct ccmode_gcm *gcm_mode;
 static const struct ccmode_chacha20poly1305 *chacha_mode;
+static struct ccaes_key aes128_schedule;
+static struct ccaes_key aes256_schedule;
 static unsigned char aes128_key[16];
 static unsigned char aes256_key[32];
 static unsigned char cbc_iv_raw[16];
@@ -209,14 +221,12 @@ static void check_chacha20poly1305(void)
     ok = ok && ccchacha20poly1305_finalize(mode, ctx, sizeof(tag), tag) == 0;
 
     memcpy(got + sizeof(plain) - 1, tag, sizeof(tag));
-    check_bytes(
-        "ChaCha20-Poly1305 (RFC 8439 2.8.2)",
-        ok, got, (sizeof(plain) - 1) + sizeof(tag),
-        "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6"
-        "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
-        "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
-        "3ff4def08e4b7a9de576d26586cec64b6116"
-        "1ae10b594f09e26a7e902ecbd0600691");
+    check_bytes("ChaCha20-Poly1305 (RFC 8439 2.8.2)", ok, got, (sizeof(plain) - 1) + sizeof(tag),
+                "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6"
+                "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
+                "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
+                "3ff4def08e4b7a9de576d26586cec64b6116"
+                "1ae10b594f09e26a7e902ecbd0600691");
 }
 
 static void check_hmac_sha256(void)
@@ -271,6 +281,34 @@ static void bench_aes128_cbc(void)
     cccbc_set_iv(cbc_mode, iv, cbc_iv_raw);
     cccbc_update(cbc_mode, ctx, iv, BENCH_BYTES / CCAES_BLOCK_SIZE, bench_in, bench_out);
     bench_sink ^= bench_out[BENCH_BYTES / 2];
+}
+
+/* One block at a time, as a caller doing bulk AES-ECB without a mode would. */
+static void bench_aes128_ecb_blockwise(void)
+{
+    for (size_t off = 0; off < BENCH_AES_BYTES; off += CCAES_BLOCK_SIZE) {
+        ccaes_encrypt_block(&aes128_schedule, aes_in + off, aes_out + off);
+    }
+    bench_sink ^= aes_out[BENCH_AES_BYTES / 2];
+}
+
+static void bench_aes256_ecb_blockwise(void)
+{
+    for (size_t off = 0; off < BENCH_AES_BYTES; off += CCAES_BLOCK_SIZE) {
+        ccaes_encrypt_block(&aes256_schedule, aes_in + off, aes_out + off);
+    }
+    bench_sink ^= aes_out[BENCH_AES_BYTES / 2];
+}
+
+static void bench_aes128_cbc_1mib(void)
+{
+    ccmode_cbc_ctx_decl(cbc_mode->size, ctx);
+    ccmode_cbc_iv_decl(cbc_mode->block_size, iv);
+
+    (void)cccbc_init(cbc_mode, ctx, sizeof(aes128_key), aes128_key);
+    cccbc_set_iv(cbc_mode, iv, cbc_iv_raw);
+    cccbc_update(cbc_mode, ctx, iv, BENCH_AES_BYTES / CCAES_BLOCK_SIZE, aes_in, aes_out);
+    bench_sink ^= aes_out[BENCH_AES_BYTES / 2];
 }
 
 static void bench_aes256_gcm(void)
@@ -346,8 +384,14 @@ static double calibrate_cycles_per_second(void)
 }
 #endif
 
+/* A reported number is sane when it is finite, positive and not absurd. */
+static int ok(double value, double maximum)
+{
+    return value > 0.0 && value == value && value < maximum;
+}
+
 /* One warm-up, then BENCH_REPS timed runs; the fastest run is reported. */
-static struct bench_result measure(bench_body body)
+static struct bench_result measure(bench_body body, size_t bytes)
 {
     struct bench_result result;
     double best_seconds = -1.0;
@@ -368,27 +412,22 @@ static struct bench_result measure(bench_body body)
         }
     }
 
-    result.mib_per_second =
-        ((double)BENCH_BYTES / best_seconds) / (1024.0 * 1024.0);
-    result.cycles_per_byte = (double)best_cycles / (double)BENCH_BYTES;
+    result.mib_per_second = ((double)bytes / best_seconds) / (1024.0 * 1024.0);
+    result.cycles_per_byte = (double)best_cycles / (double)bytes;
     return result;
 }
 
 static void run_row(const struct bench_row *row)
 {
-    struct bench_result result = measure(row->body);
-    int sane = result.mib_per_second > 0.0 &&
-               result.mib_per_second == result.mib_per_second &&
-               result.mib_per_second < 1e12;
+    struct bench_result result = measure(row->body, row->bytes);
+    int sane = ok(result.mib_per_second, 1e12);
 
 #if BENCH_HAVE_TSC
-    printf("%-24s %10.2f %12.3f\n", row->name, result.mib_per_second,
+    printf("%-24s %6zu %10.2f %12.3f\n", row->name, row->bytes / 1024, result.mib_per_second,
            result.cycles_per_byte);
-    sane = sane && result.cycles_per_byte > 0.0 &&
-           result.cycles_per_byte == result.cycles_per_byte &&
-           result.cycles_per_byte < 1e9;
+    sane = sane && ok(result.cycles_per_byte, 1e9);
 #else
-    printf("%-24s %10.2f %12s\n", row->name, result.mib_per_second, "n/a");
+    printf("%-24s %6zu %10.2f %12s\n", row->name, row->bytes / 1024, result.mib_per_second, "n/a");
 #endif
     record(row->name, sane);
 }
@@ -396,14 +435,17 @@ static void run_row(const struct bench_row *row)
 int main(void)
 {
     static const struct bench_row rows[] = {
-        {"SHA-256", bench_sha256},
-        {"SHA-512", bench_sha512},
-        {"SHA-1 (reference)", bench_sha1},
-        {"MD5 (reference)", bench_md5},
-        {"AES-128-CBC encrypt", bench_aes128_cbc},
-        {"AES-256-GCM encrypt", bench_aes256_gcm},
-        {"ChaCha20-Poly1305", bench_chacha20poly1305},
-        {"HMAC-SHA256", bench_hmac_sha256},
+        {"SHA-256", bench_sha256, BENCH_BYTES},
+        {"SHA-512", bench_sha512, BENCH_BYTES},
+        {"SHA-1 (reference)", bench_sha1, BENCH_BYTES},
+        {"MD5 (reference)", bench_md5, BENCH_BYTES},
+        {"AES-128-CBC encrypt", bench_aes128_cbc, BENCH_BYTES},
+        {"AES-256-GCM encrypt", bench_aes256_gcm, BENCH_BYTES},
+        {"ChaCha20-Poly1305", bench_chacha20poly1305, BENCH_BYTES},
+        {"HMAC-SHA256", bench_hmac_sha256, BENCH_BYTES},
+        {"AES-128-ECB blockwise", bench_aes128_ecb_blockwise, BENCH_AES_BYTES},
+        {"AES-256-ECB blockwise", bench_aes256_ecb_blockwise, BENCH_AES_BYTES},
+        {"AES-128-CBC 1 MiB", bench_aes128_cbc_1mib, BENCH_AES_BYTES},
     };
 
     sha256_di = ccsha256_di();
@@ -423,16 +465,19 @@ int main(void)
     for (size_t i = 0; i < BENCH_BYTES; i++) {
         bench_in[i] = (unsigned char)(i * 31u + 7u);
     }
+    for (size_t i = 0; i < BENCH_AES_BYTES; i++) {
+        aes_in[i] = (unsigned char)(i * 31u + 7u);
+    }
+    ccaes_expand_key(&aes128_schedule, sizeof(aes128_key), aes128_key);
+    ccaes_expand_key(&aes256_schedule, sizeof(aes256_key), aes256_key);
 
     check_digest("SHA-256 (FIPS 180-4 \"abc\")", sha256_di,
                  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     check_digest("SHA-512 (FIPS 180-4 \"abc\")", sha512_di,
                  "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
                  "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
-    check_digest("SHA-1 (FIPS 180-4 \"abc\")", sha1_di,
-                 "a9993e364706816aba3e25717850c26c9cd0d89d");
-    check_digest("MD5 (RFC 1321 \"abc\")", md5_di,
-                 "900150983cd24fb0d6963f7d28e17f72");
+    check_digest("SHA-1 (FIPS 180-4 \"abc\")", sha1_di, "a9993e364706816aba3e25717850c26c9cd0d89d");
+    check_digest("MD5 (RFC 1321 \"abc\")", md5_di, "900150983cd24fb0d6963f7d28e17f72");
     check_aes128_cbc();
     check_aes256_gcm();
     check_chacha20poly1305();
@@ -442,16 +487,19 @@ int main(void)
     double cycles_per_second = calibrate_cycles_per_second();
     double gigahertz = cycles_per_second / 1e9;
 
-    printf("libcc_kext bench: %zu KiB per operation, best of %d runs after one warm-up\n",
-           BENCH_BYTES / 1024, BENCH_REPS);
+    printf("libcc_kext bench: 64 KiB per operation (AES block rows: 1 MiB), best of %d runs "
+           "after one warm-up\n",
+           BENCH_REPS);
     printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n\n", gigahertz);
 #else
-    printf("libcc_kext bench: %zu KiB per operation, best of %d runs after one warm-up\n",
-           BENCH_BYTES / 1024, BENCH_REPS);
+    printf("libcc_kext bench: 64 KiB per operation (AES block rows: 1 MiB), best of %d runs "
+           "after one warm-up\n",
+           BENCH_REPS);
     printf("TSC: unavailable on this architecture; cycles/byte not reported\n\n");
 #endif
-    printf("%-24s %10s %12s\n", "primitive", "MiB/s", "cycles/byte");
-    printf("%-24s %10s %12s\n", "------------------------", "----------", "------------");
+    printf("%-24s %6s %10s %12s\n", "primitive", "KiB", "MiB/s", "cycles/byte");
+    printf("%-24s %6s %10s %12s\n", "------------------------", "------", "----------",
+           "------------");
 
     for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         run_row(&rows[i]);

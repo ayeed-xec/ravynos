@@ -123,8 +123,12 @@ int ccder_decode_tl(struct ccder_tag *tag, size_t *len, const uint8_t **der, con
 
 static int is_tag(const struct ccder_tag *tag, uint32_t number, uint8_t constructed)
 {
-    return tag->cls == CCDER_CLASS_UNIVERSAL && tag->number == number &&
-           tag->constructed == constructed;
+    uint32_t diff = (uint32_t)tag->cls ^ (uint32_t)CCDER_CLASS_UNIVERSAL;
+
+    diff |= (uint32_t)tag->number ^ number;
+    diff |= (uint32_t)tag->constructed ^ (uint32_t)constructed;
+    /* (diff - 1) >> 31 is 1 only when diff is zero; no branch, no early exit. */
+    return (int)((diff - 1u) >> 31);
 }
 
 int ccder_decode_integer(const uint8_t **der, const uint8_t *der_end, int *negative, uint8_t *out,

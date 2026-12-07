@@ -23,7 +23,8 @@ static void ok(int cond, const char *what)
 {
     if (cond) {
         passed++;
-    } else {
+    }
+    else {
         failed++;
         printf("FAIL: %s\n", what);
     }
@@ -47,8 +48,8 @@ int main(void)
     unsigned char out[64];
     unsigned char want[64];
     unsigned char key[32];
-    unsigned char ctx_bytes[512];
-    struct cchmac_ctx *hmac = (struct cchmac_ctx *)ctx_bytes;
+    cchmac_ctx_decl(0, hmac_storage);
+    struct cchmac_ctx *hmac = (struct cchmac_ctx *)hmac_storage;
     struct ccaes_key aes;
     unsigned char block[16];
 
@@ -68,7 +69,7 @@ int main(void)
     ok(memcmp(out, want, 16) == 0, "AES-128 FIPS-197 block");
 
     /* RFC 4231 case 2: HMAC-SHA-256 over "Jefe" with key "Jefe" */
-    memset(ctx_bytes, 0, sizeof(ctx_bytes));
+    memset(hmac_storage, 0, sizeof(hmac_storage));
     cchmac_init(sha256, hmac, 4, "Jefe");
     cchmac_update(sha256, hmac, 16, "what do ya want ");
     cchmac_update(sha256, hmac, 12, "for nothing?");

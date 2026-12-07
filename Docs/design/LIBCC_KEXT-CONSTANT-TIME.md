@@ -230,3 +230,71 @@ verdict needs the source read that the audit above already did. The measured
 result agrees with the source verdicts; closing the four variable-time modules
 needs a bitsliced AES round (which also removes the table) and a constant-time
 uniform-draw loop, both of which are library changes, not test changes.
+
+## Re-measured after the CMAC, RNG and DER passes (2026-12-07)
+
+`Tests/host/libcc_kext_ct` now measures AES at all three key sizes, expands
+included, and it was rerun after three library changes: CMAC's subkey doubling
+became arithmetic, `ccrng_uniform` became Lemire's multiply-and-reject, and the
+DER `is_tag` predicate became branchless. 100,000 samples per class, |t| > 10.
+
+| Entry point | samples | t | max \|t\| | verdict |
+| --- | --- | --- | --- | --- |
+| `aes128_expand` | 198535 | -28.88 | +4.59 | LEAK |
+| `aes128_encrypt` | 198110 | -1.92 | +13.41 | LEAK |
+| `aes128_decrypt` | 198265 | -301.17 | +13.29 | LEAK |
+| `aes192_expand` | 198956 | -5.37 | +2.76 | NO SIGNAL |
+| `aes192_encrypt` | 198267 | -2.14 | +25.06 | LEAK |
+| `aes192_decrypt` | 198074 | -245.19 | +14.39 | LEAK |
+| `aes256_expand` | 198291 | +0.11 | +6.67 | NO SIGNAL |
+| `aes256_encrypt` | 198580 | -4.25 | +23.10 | LEAK |
+| `aes256_decrypt` | 198251 | -147.54 | +20.54 | LEAK |
+| `des_ecb_encrypt` | 198324 | -0.07 | +3.42 | NO SIGNAL |
+| `des3_ecb_encrypt` | 198115 | -1.17 | +3.51 | NO SIGNAL |
+| `cccmac_one_shot` | 199032 | +0.71 | +2.98 | NO SIGNAL |
+| `ccpad_cts3_encrypt` | 198027 | -16.09 | +20.10 | LEAK |
+| `ccrng_uniform` | 199631 | -1.10 | +73.24 | LEAK |
+| `ccder_decode` | 198114 | -503.43 | +34.36 | LEAK |
+
+Reading: CMAC is now clean, so its earlier signal was its own doubling branch
+and not only AES. AES itself still leaks in every direction, which is the
+table-based S-box and nothing else. `ccrng_uniform` still shows one class over
+the line, and `ccder_decode` did not move: `is_tag` was only one of its
+branches, and the integer and length decoders remain.
+
+## The bitsliced AES target
+
+The AES round must stop touching memory per byte. The target implementation is
+a 32-bit bitslice, the shape BearSSL's `ct32` backend popularised:
+
+- **Representation.** The 16-byte state becomes four `uint32_t` words. Word
+  `w` holds bytes `w`, `w+4`, `w+8`, `w+12` with byte `w` in bits 24..31,
+  `w+4` in 16..23, `w+8` in 8..15 and `w+12` in 0..7. One byte-lane per word,
+  so a whole SubBytes layer is a handful of word operations.
+- **S-box.** The Boyar-Peralta Boolean decomposition: roughly 113 XOR/AND/NOT
+  gates over the four words, no table and no memory address that depends on
+  data. The inverse S-box is the same construction applied to the inverse
+  circuit.
+- **MixColumns.** `xtime` as `(x << 1) ^ (0x1f1f1f1f & -(x >> 31))` on each
+  word, then the published byte permutation; InvMixColumns uses the 0x09/0x0b/
+  ǀ0x0d/0x0e decomposition over the same words.
+- **Key schedule.** FIPS-197's word recurrence computed with shifts and XORs,
+  then bitsliced into the round-key array. The decryption schedule is the
+  encryption schedule with round keys 1..Nr-1 passed through InvMixColumns, so
+  decryption is the equivalent inverse cipher and needs no extra tables.
+- **What constant time then means here.** No branch and no memory address may
+  depend on the key or the block; every loop has a public bound (key size and
+  round count). That is exactly what the S-box and schedule above guarantee.
+
+**Closure condition for §9 item 3:** every AES class (`*_expand`, `*_encrypt`,
+`*_decrypt` at 128/192/256) shows NO SIGNAL on two consecutive runs of
+`Tests/host/libcc_kext_ct`, and the same holds for `ccpad_cts3_encrypt`,
+`ccrng_uniform` and `ccder_decode`, or the remaining signal is explained in
+this document with the source line that causes it. A NO SIGNAL from a single
+shared-VM run is indicative, not proof; the two-run rule and the source audit
+together are the evidence.
+
+The tree does **not** meet the target yet: `src/modes/aes_core.c` is still the
+table-based implementation. The rewrite is the next library task; the coverage
+that will judge it is already in place (`libcc_kext_aes_kat`,
+`libcc_kext_aes_ref`).

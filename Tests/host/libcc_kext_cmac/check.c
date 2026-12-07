@@ -21,7 +21,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 55
+#define EXPECTED_CHECKS 75
 #define MAXBYTES 128
 
 static int failed;
@@ -192,9 +192,13 @@ int main(void)
               "bc72cc168ec5a1434dcdb20bc1a2c2a4");
     /* SP 800-38B appendix D.2 (AES-192). */
     test_case("D.2 empty message", key192, "", "d17ddf46adaacde531cac483de7a9367");
+    test_case("D.2 one block", key192, msg16, "9e99a7bf31e710900662f65e617c5184");
+    test_case("D.2 40 bytes", key192, msg40, "8a1de5be2eb31aad089a82e6ee908b0e");
     test_case("D.2 64 bytes", key192, msg64, "a1d5df0eed790f794d77589659f39a11");
     /* SP 800-38B appendix D.3 (AES-256). */
     test_case("D.3 empty message", key256, "", "028962f61b7bf89efc6b551f4667d983");
+    test_case("D.3 one block", key256, msg16, "28a7023f452e8f82bd4bf28d8c37c35c");
+    test_case("D.3 40 bytes", key256, msg40, "aaf3d8f1de5640c232f5b169b9c911e6");
     test_case("D.3 64 bytes", key256, msg64, "e1992190549f6ed5696a2c056c315410");
 
     test_subkeys();
