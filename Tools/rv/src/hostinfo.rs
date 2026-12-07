@@ -115,10 +115,11 @@ pub fn environment() -> Vec<(&'static str, String)> {
     vec![("HOST_OS_VERSION", values().product_version)]
 }
 
-/// `rv hostinfo [-productName|-productVersion|-buildVersion]`: the sw_vers
-/// front end makedefs can call with `SW_VERS="rv hostinfo"`. The tree is not
-/// needed for the answers, but keeping it in the signature lets this front end
-/// grow a tree-derived override without changing main's dispatch.
+/// `rv hostinfo [-productName|-productVersion|-buildVersion]`: the answers
+/// `sw_vers` would give, for a person or a script. The build does not call
+/// this front end — [`environment`] is what keeps makedefs off `sw_vers` — and
+/// the tree is unused, which keeps the signature stable if an answer ever
+/// needs to come from it.
 pub fn run(_tree: &Path, args: &[String]) -> Result<(), String> {
     let values = values();
     let ctx = Context {
