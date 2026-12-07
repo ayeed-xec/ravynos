@@ -696,6 +696,62 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Ninja runs a rule's `command` through `/bin/sh -c`, and a hook step's
+    /// command is exactly the plan's argv (`RULES`). Quoting is therefore
+    /// load-bearing: an argument holding a space, `$`, a backtick, `;`, `*` or
+    /// a quote must reach the process as one literal word. The test above
+    /// compares text; this one runs the text the way ninja will.
+    #[test]
+    fn a_generate_argv_reaches_the_process_as_the_words_it_was() {
+        let out = Path::new(OUT);
+        let words = ["a b", "$HOME", "`id`", "x;y", "*", "'q'", ""];
+        let mut argv = vec!["printf".to_string(), "%s\\n".to_string()];
+        argv.extend(words.iter().map(|w| w.to_string()));
+        let p: Plan = serde_json::from_value(serde_json::json!({
+            "version": 1,
+            "inputs": [],
+            "generate": [{
+                "outputs": [format!("{OUT}/gen.txt")],
+                "inputs": [],
+                "argv": argv
+            }],
+            "compile": [], "link": [], "install": []
+        }))
+        .unwrap();
+
+        let text = edges("xnu", &p, &out.join("src"), out, "").unwrap();
+        let command = text
+            .lines()
+            .find_map(|line| line.strip_prefix("  argv = "))
+            .unwrap_or_else(|| panic!("no argv line in {text}"));
+
+        // Two decoders stand between the plan and the process: ninja turns
+        // `$$` into `$` before it runs the command, then `/bin/sh -c` parses
+        // the single quotes. Both are exercised here.
+        let command = command.replace("$$", "$");
+
+        let run = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(command)
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "sh: {run:?}");
+        let got: Vec<String> = String::from_utf8(run.stdout)
+            .unwrap()
+            .split('\n')
+            .map(str::to_string)
+            .collect();
+        let want: Vec<String> = words
+            .iter()
+            .map(|w| w.to_string())
+            .chain([String::new()])
+            .collect();
+        assert_eq!(
+            got, want,
+            "argv through ninja and sh was not the plan's words"
+        );
+    }
+
     /// The request carries exactly the contract's fields, and a hook that
     /// writes the same plan twice is accepted.
     #[test]
