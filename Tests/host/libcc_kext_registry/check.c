@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Defined in flip.c, which includes the headers in XNU's order. */
+const struct ccmode_ecb *cckext_flip_ecb(void);
+
 static int passed;
 static int failed;
 
@@ -56,6 +59,8 @@ int main(void)
     unsigned char weak[8] = {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01};
 
     ok(t != NULL, "registry: the table is returned");
+    ok(cckext_flip_ecb() == t->ccaes_ecb_encrypt,
+       "registry: the flipped headers describe one mode table");
     ok(sizeof(struct crypto_functions) == 56 * sizeof(void *),
        "registry: fifty-six pointer fields, no others");
 

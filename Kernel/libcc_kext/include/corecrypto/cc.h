@@ -91,4 +91,107 @@ int cc_cmp_safe(size_t num, const void *s1, const void *s2);
 /* Reports an internal inconsistency and stops: crypto never continues on it. */
 void cc_abort(const char *msg) __attribute__((noreturn));
 
+/*
+ * The helpers XNU's own crypto code calls from this header. Apple's cc.h is
+ * replaced by this file, so every name the kernel uses has to exist here; the
+ * shapes are the ones the call sites rely on. A zero input to clz/ctz/ffs is
+ * defined (the width, or zero for ffs), because a helper that traps is worse
+ * than one that answers.
+ */
+#define cc_byte(x) ((uint8_t)(x))
+#define cc_ceiling(a, b) (((a) + (b) - 1) / (b))
+#define cc_ctx_sizeof(type) (sizeof(type))
+
+#ifndef cc_counted_by
+#define cc_counted_by(p, n) ((p))
+#endif
+#ifndef cc_sized_by
+#define cc_sized_by(p, n) ((p))
+#endif
+#ifndef cc_sized_by_or_null
+#define cc_sized_by_or_null(p, n) ((p) == NULL ? NULL : cc_sized_by(p, n))
+#endif
+#ifndef cc_unsafe_forge_bidi_indexable
+#define cc_unsafe_forge_bidi_indexable(p, n) ((p))
+#endif
+
+#define cc_clz32(x) ((unsigned)((x) == 0u ? 32u : (unsigned)__builtin_clz((unsigned)(x))))
+#define cc_clz64(x)                                                                                \
+    ((unsigned)((x) == 0u ? 64u : (unsigned)__builtin_clzll((unsigned long long)(x))))
+#define cc_ctz32(x) ((unsigned)((x) == 0u ? 32u : (unsigned)__builtin_ctz((unsigned)(x))))
+#define cc_ctz64(x)                                                                                \
+    ((unsigned)((x) == 0u ? 64u : (unsigned)__builtin_ctzll((unsigned long long)(x))))
+#define cc_ffs32(x) ((unsigned)((x) == 0u ? 0u : (unsigned)__builtin_ffs((int)(x))))
+#define cc_ffs64(x) ((unsigned)((x) == 0u ? 0u : (unsigned)__builtin_ffsll((long long)(x))))
+#define cc_popcount32(x) ((unsigned)__builtin_popcount((unsigned)(x)))
+#define cc_popcount64(x) ((unsigned)__builtin_popcountll((unsigned long long)(x)))
+
+#define cc_clz32_fallback(x) cc_clz32(x)
+#define cc_clz64_fallback(x) cc_clz64(x)
+#define cc_ctz32_fallback(x) cc_ctz32(x)
+#define cc_ctz64_fallback(x) cc_ctz64(x)
+#define cc_ffs32_fallback(x) cc_ffs32(x)
+#define cc_ffs64_fallback(x) cc_ffs64(x)
+#define cc_popcount32_fallback(x) cc_popcount32(x)
+#define cc_popcount64_fallback(x) cc_popcount64(x)
+
+#define cc_load32_be(p)                                                                            \
+    ((uint32_t)(((uint32_t)((const uint8_t *)(p))[0] << 24) |                                      \
+                ((uint32_t)((const uint8_t *)(p))[1] << 16) |                                      \
+                ((uint32_t)((const uint8_t *)(p))[2] << 8) | (uint32_t)((const uint8_t *)(p))[3]))
+#define cc_load64_be(p)                                                                            \
+    (((uint64_t)cc_load32_be(p) << 32) | (uint64_t)cc_load32_be((const uint8_t *)(p) + 4))
+#define cc_store32_be(p, v)                                                                        \
+    do {                                                                                           \
+        uint32_t _cc_v32 = (v);                                                                    \
+        ((uint8_t *)(p))[0] = (uint8_t)(_cc_v32 >> 24);                                            \
+        ((uint8_t *)(p))[1] = (uint8_t)(_cc_v32 >> 16);                                            \
+        ((uint8_t *)(p))[2] = (uint8_t)(_cc_v32 >> 8);                                             \
+        ((uint8_t *)(p))[3] = (uint8_t)_cc_v32;                                                    \
+    } while (0)
+#define cc_store64_be(p, v)                                                                        \
+    do {                                                                                           \
+        uint64_t _cc_v64 = (v);                                                                    \
+        cc_store32_be((uint8_t *)(p), (uint32_t)(_cc_v64 >> 32));                                  \
+        cc_store32_be((uint8_t *)(p) + 4, (uint32_t)_cc_v64);                                      \
+    } while (0)
+#define cc_load_le(p)                                                                              \
+    ((uint32_t)((uint32_t)((const uint8_t *)(p))[0] | ((uint32_t)((const uint8_t *)(p))[1] << 8) | \
+                ((uint32_t)((const uint8_t *)(p))[2] << 16) |                                      \
+                ((uint32_t)((const uint8_t *)(p))[3] << 24)))
+#define cc_store_le(p, v)                                                                          \
+    do {                                                                                           \
+        uint32_t _cc_vle = (v);                                                                    \
+        ((uint8_t *)(p))[0] = (uint8_t)_cc_vle;                                                    \
+        ((uint8_t *)(p))[1] = (uint8_t)(_cc_vle >> 8);                                             \
+        ((uint8_t *)(p))[2] = (uint8_t)(_cc_vle >> 16);                                            \
+        ((uint8_t *)(p))[3] = (uint8_t)(_cc_vle >> 24);                                            \
+    } while (0)
+
+#define cc_mul_overflow(a, b, r) __builtin_mul_overflow((a), (b), (r))
+#define cc_memcpy(dst, src, n) memcpy((dst), (src), (n))
+#define cc_memset(dst, c, n) memset((dst), (c), (n))
+#define cc_memcmp(a, b, n) memcmp((a), (b), (n))
+
+/* The same contract as cc_assert, with a message and an explicit stop. */
+#ifndef cc_require
+#define cc_require(cond, msg)                                                                      \
+    do {                                                                                           \
+        if (!(cond))                                                                               \
+            cc_abort(msg);                                                                         \
+    } while (0)
+#endif
+#define cc_require_action(cond, msg, action)                                                       \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            action;                                                                                \
+            cc_abort(msg);                                                                         \
+        }                                                                                          \
+    } while (0)
+#define cc_require_or_return(cond, ret)                                                            \
+    do {                                                                                           \
+        if (!(cond))                                                                               \
+            return (ret);                                                                          \
+    } while (0)
+
 #endif /* _CORECRYPTO_CC_H_ */

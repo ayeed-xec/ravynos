@@ -151,9 +151,21 @@ least once (line coverage 100 %, branch coverage ≥ 95 % on `src/`).
 - Header order: `Kernel/libcc_kext/include` precedes `Kernel/xnu/EXTERNAL_HEADERS`, so
   `<corecrypto/ccsha.h>` resolves to ours. Apple's directory stays until the last entry
   is implemented, then the include order is flipped and Apple's headers are pruned.
-- `g_crypto_funcs` is filled last, in `src/table/g_crypto_funcs.c`, with designated
-  initializers so a missing field is a warning, and the file is only added once every
-  field is real.
+- `g_crypto_funcs` is the table `src/table/g_crypto_funcs.c` hands to
+  `register_crypto_functions()`; every field is real, and the registry suite checks them.
+- Names XNU includes are shipped under Apple's own file names once their content is ours:
+  `ccmode.h` and `ccmode_impl.h` (the mode structures, so both names describe one type),
+  `ccrng.h`, `cckext.h`. A translation unit including the pairs builds; the registry's
+  `flip.c` is that translation unit.
+- `<corecrypto/cc.h>` is what XNU's crypto code calls into, so it carries the helpers the
+  call sites use (`cc_clz*`, `cc_ctz*`, `cc_ffs*`, `cc_popcount*` and their fallbacks,
+  `cc_load32_be`/`cc_store*_be`, `cc_load_le`/`cc_store_le`, `cc_mul_overflow`,
+  `cc_byte`, `cc_ceiling`, `cc_ctx_sizeof`, `cc_require*`, `cc_mem*`), each guarded so a
+  build with Apple's `cc_config.h` keeps Apple's definition. The kernel and firmware
+  facilities XNU also uses - `cc_rdrand`, `cc_rand_generate`, `cc_current_arch`,
+  `cc_is_vmm_present`, `cc_dit_*`, `cc_key_schedule_create`, `cc_malloc_clear`,
+  `cc_print*` - belong to kernel glue, not to a portable library header, and are not
+  here; the kernel link is where they get supplied.
 
 ## 9. Quality bar: 9.5/10, defined
 

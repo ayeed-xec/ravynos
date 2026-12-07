@@ -5,4 +5,4 @@
 # register_crypto.h. Needs the XNU headers, which the tree vendors.
 host = true
 description = "g_crypto_funcs provider through XNU's register_crypto.h"
-expect = "libcc_kext_registry: 67 passed, 0 failed"
+expect = "libcc_kext_registry: 68 passed, 0 failed"

@@ -23,5 +23,7 @@ clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$xnu/EXTERNAL_HEADERS" \
 	-I"$xnu/libkern" \
 	-o "$dir/check" \
-	"${units[@]}" "$root/Tests/host/libcc_kext_registry/check.c"
+	"${units[@]}" \
+	"$root/Tests/host/libcc_kext_registry/check.c" \
+	"$root/Tests/host/libcc_kext_registry/flip.c"
 "$dir/check"

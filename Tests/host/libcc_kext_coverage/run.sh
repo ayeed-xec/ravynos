@@ -26,7 +26,9 @@ library="$root/Kernel/libcc_kext"
 floor=${COVERAGE_MIN:-98}
 line_floor=${COVERAGE_MIN_LINES:-95}
 
-cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include")
+# The vendored headers are on the path after ours, the order the kernel uses:
+# the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h.
+cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$root/Kernel/xnu/EXTERNAL_HEADERS")
 
 mapfile -t units < <(find "$library/src" -name '*.c' | sort)
 objs=()
@@ -39,7 +41,7 @@ for src in "${units[@]}"; do
 done
 
 suites=(
-	libcc_kext libcc_kext_ccm libcc_kext_chacha libcc_kext_cmac
+	libcc_kext libcc_kext_cc libcc_kext_ccm libcc_kext_chacha libcc_kext_cmac
 	libcc_kext_cts3 libcc_kext_der libcc_kext_des libcc_kext_dispatch
 	libcc_kext_drbg libcc_kext_ed25519 libcc_kext_errors libcc_kext_gcm
 	libcc_kext_hkdf
@@ -48,7 +50,9 @@ suites=(
 	libcc_kext_xts
 )
 for s in "${suites[@]}"; do
-	"${cc[@]}" -o "$dir/bin/$s" "$root/Tests/host/$s/check.c" "${objs[@]}" -lm
+	# a suite may hold more than its check.c (the registry's flip.c is one)
+	mapfile -t ssrc < <(find "$root/Tests/host/$s" -maxdepth 1 -name '*.c' | sort)
+	"${cc[@]}" -o "$dir/bin/$s" "${ssrc[@]}" "${objs[@]}" -lm
 	if ! "$dir/bin/$s" >"$dir/bin/$s.log" 2>&1; then
 		echo "libcc_kext_coverage: suite $s failed" >&2
 		cat "$dir/bin/$s.log" >&2
