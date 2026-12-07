@@ -641,6 +641,61 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// A tool the shell does not carry is taken from the bin
+    /// `rv bootstrap buildtools` wrote — the case that made every `rv build`
+    /// need a hand-edited PATH.
+    #[test]
+    fn a_tool_missing_from_path_is_taken_from_the_bootstrapped_bin() {
+        let dir = std::env::temp_dir().join(format!("rv-hook-bootstrap-{}", std::process::id()));
+        let path_dir = dir.join("path");
+        let bin = dir.join("buildtools/bin");
+        std::fs::create_dir_all(&path_dir).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        for tool in [&bin.join("unifdef"), &bin.join("byacc")] {
+            std::fs::write(tool, "").unwrap();
+            std::fs::set_permissions(tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let found = tools_on(path_dir.as_os_str(), Some(&bin));
+        assert_eq!(
+            found.get("unifdef"),
+            Some(&std::fs::canonicalize(&bin).unwrap().join("unifdef"))
+        );
+        assert_eq!(
+            found.get("byacc"),
+            Some(&std::fs::canonicalize(&bin).unwrap().join("byacc"))
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// PATH first: a host tool explicitly put in front of the bootstrapped bin
+    /// stays in front of it, so a pinned buildtools directory cannot silently
+    /// override an operator's choice.
+    #[test]
+    fn a_tool_on_path_wins_over_the_bootstrapped_bin() {
+        let dir = std::env::temp_dir().join(format!("rv-hook-precedence-{}", std::process::id()));
+        let path_dir = dir.join("path");
+        let bin = dir.join("buildtools/bin");
+        std::fs::create_dir_all(&path_dir).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        for tool in [&path_dir.join("byacc"), &bin.join("byacc")] {
+            std::fs::write(tool, "").unwrap();
+            std::fs::set_permissions(tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let found = tools_on(path_dir.as_os_str(), Some(&bin));
+        assert_eq!(
+            found.get("byacc"),
+            Some(&std::fs::canonicalize(&path_dir).unwrap().join("byacc"))
+        );
+        assert_eq!(
+            found.get("unifdef"),
+            None,
+            "a tool in neither place is left out, not pointed at a file that cannot run"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// The request carries exactly the contract's fields, and a hook that
     /// writes the same plan twice is accepted.
     #[test]
