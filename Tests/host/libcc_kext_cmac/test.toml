@@ -7,6 +7,6 @@
 # subkeys, streaming calls in odd chunks, a flipped tag bit and rejected
 # key lengths.
 name = "libcc_kext_cmac"
-kind = "host"
-command = ["Tests/host/libcc_kext_cmac/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_cmac: 55 passed, 0 failed"

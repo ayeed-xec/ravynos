@@ -6,6 +6,6 @@
 # boundary, rejection one byte past it and a canary that expansion does not
 # write past okm_len.
 name = "libcc_kext_hkdf"
-kind = "host"
-command = ["Tests/host/libcc_kext_hkdf/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_hkdf: 52 passed, 0 failed"

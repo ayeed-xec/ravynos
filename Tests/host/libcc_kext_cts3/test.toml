@@ -5,6 +5,6 @@
 # AES-CTS known answers and to the addendum's own algorithm over the SP
 # 800-38A F.2.1 inputs, plus in-place round trips.
 name = "libcc_kext_cts3"
-kind = "host"
-command = ["Tests/host/libcc_kext_cts3/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_cts3: 166 passed, 0 failed"

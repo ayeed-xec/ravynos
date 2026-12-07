@@ -7,6 +7,6 @@
 # The two example ciphertexts were cross-checked with Python's `cryptography`
 # AESCCM before being written into the test.
 name = "libcc_kext_ccm"
-kind = "host"
-command = ["Tests/host/libcc_kext_ccm/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_ccm: 59 passed, 0 failed"

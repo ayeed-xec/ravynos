@@ -6,6 +6,6 @@
 # round trips for every padded length 1..40, in-place wrap, and tampered or
 # badly sized input rejected with no plaintext left behind.
 name = "libcc_kext_kw"
-kind = "host"
-command = ["Tests/host/libcc_kext_kw/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_kw: 82 passed, 0 failed"

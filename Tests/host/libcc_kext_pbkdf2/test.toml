@@ -5,6 +5,6 @@
 # the 25-byte partial block and the embedded-NUL case) and RFC 7914 §11
 # (HMAC-SHA256, both cases), plus the rejections and the write canary.
 name = "libcc_kext_pbkdf2"
-kind = "host"
-command = ["Tests/host/libcc_kext_pbkdf2/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_pbkdf2: 28 passed, 0 failed"

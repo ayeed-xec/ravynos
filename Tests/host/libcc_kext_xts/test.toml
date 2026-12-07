@@ -4,6 +4,6 @@
 # AES-XTS (IEEE 1619) in Kernel/libcc_kext against the standard's published
 # vectors, including data units that need ciphertext stealing.
 name = "libcc_kext_xts"
-kind = "host"
-command = ["Tests/host/libcc_kext_xts/run.sh"]
+kind   = "script"
+run    = "bash run.sh"
 expect = "libcc_kext_xts: 47 passed, 0 failed"
