@@ -218,4 +218,7 @@ void ccpoly1305_finalize(struct ccpoly1305_ctx *ctx, void *tag)
         out[14] = (unsigned char)(w3 >> 16);
         out[15] = (unsigned char)(w3 >> 24);
     }
+
+    /* The one-time key and the accumulator are key material. */
+    cc_clear(sizeof(*ctx), ctx);
 }

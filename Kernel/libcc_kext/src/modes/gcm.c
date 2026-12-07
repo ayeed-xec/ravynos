@@ -245,6 +245,9 @@ static int gcm_finalize(const struct ccmode_gcm *mode, void *vctx, size_t tag_si
     cc_clear(sizeof(full), full);
     cc_clear(sizeof(mask), mask);
     cc_clear(sizeof(lenblock), lenblock);
+    /* The key schedule, GHASH key and counter are key material; a second
+       finalize finds no IV and returns -1 instead of producing a wrong tag. */
+    cc_clear(sizeof(*ctx), ctx);
     return 0;
 }
 

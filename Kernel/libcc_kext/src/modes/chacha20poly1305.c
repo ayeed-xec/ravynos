@@ -189,6 +189,9 @@ static int finalize(const struct ccmode_chacha20poly1305 *mode, void *vctx, size
     }
     ccpoly1305_update(&ctx->poly, sizeof(lens), lens);
     ccpoly1305_finalize(&ctx->poly, tag);
+    cc_clear(sizeof(lens), lens);
+    /* ChaCha key and counter are key material; a second finalize finds no IV. */
+    cc_clear(sizeof(*ctx), ctx);
     return 0;
 }
 
