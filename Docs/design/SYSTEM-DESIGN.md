@@ -335,7 +335,8 @@ ravynos/
 │   └── include/                boot_args contract shared by loader and kernel
 ├── Foundation/<component>/     Libsystem libraries, dyld, objc4, libc++,
 │                               libxpc, Swift runtime (S13–S17); libhello is
-│                               the component that proves the dylib path today  new
+│                               the component that proves the dylib path today;
+│                               libcorecrypto is corecrypto for user space    new
 ├── Frameworks/<Name>/          CoreFoundation, Foundation, IOKit, Security,
 │                               CoreGraphics … AppKit, Metal (S15, S21–S31)  new
 ├── Server/<daemon>/            launchd, WindowServer, system daemons
@@ -2951,8 +2952,8 @@ the W2 set.
 | `libcopyfile` | `copyfile` | APSL-2.0 | yes |
 | `libremovefile` | `removefile` | APSL-2.0 | yes |
 | `libsystem_dnssd` | `mDNSResponder` | Apache-2.0 | no |
-| `libcommonCrypto` | `CommonCrypto` over BoringSSL | APSL-2.0 | no |
-| `libcorecrypto` | not shipped (ADR-12) | — | no |
+| `libcommonCrypto` | `CommonCrypto` over `Foundation/libcorecrypto` | APSL-2.0 | no |
+| `libcorecrypto` | ours (`Foundation/libcorecrypto`) | BSD-2-Clause | no |
 | `libsystem_configuration` | `configd` | APSL-2.0 | no |
 | `libsystem_sandbox` | ours (S12) | BSD-2-Clause | no |
 | `libquarantine` | ours (S12, S33) | BSD-2-Clause | no |
@@ -2964,10 +2965,11 @@ the W2 set.
 | `libsystem_eligibility` | ours (verify present) | BSD-2-Clause | no |
 | `libsystem_sanitizers` | ours (verify present) | BSD-2-Clause | no |
 
-- `libcorecrypto`: ADR-12 forbids corecrypto. `libcommonCrypto` links BoringSSL
-  (ADR-12), vendored once at `Foundation/boringssl/` and owned by S29. If the census
-  finds applications importing `cc*` symbols through `libSystem`, a
-  `libcorecrypto.dylib` over BoringSSL is added.
+- `libcorecrypto`: ours, at `Foundation/libcorecrypto`. ADR-12 was amended on
+  2026-12-07: BoringSSL is not vendored at all, and the crypto is written from
+  scratch in `Kernel/libcc_kext`, which the Foundation dylib builds from the same
+  sources. `libcommonCrypto` and the Security framework link this library, not a
+  third-party one.
 - `libsystem_m`: Apple's `Libm` is not published for current releases (verify). FreeBSD
   `msun` supplies the C99 functions; the Apple-only entry points (`__sincos_stret`,
   `__exp10`, `__sincospi_stret` and others the census lists) are ours.

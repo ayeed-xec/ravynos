@@ -1,0 +1,462 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Copyright (c) 2026 The ravynOS Authors */
+
+/*
+ * A local performance baseline for Kernel/libcc_kext, through the public
+ * entry points the kernel calls. Every primitive is first checked against one
+ * published known-answer vector, then timed over 64 KiB with one warm-up and
+ * three timed repetitions; the table reports the best repetition.
+ *
+ * cycles/byte comes from the TSC, whose rate is calibrated against
+ * CLOCK_MONOTONIC once per run. This is a measurement for the record, not a
+ * gate: the quality bar's 2x target is judged against Apple's arm64 numbers,
+ * which this x86_64 host cannot supply.
+ */
+
+#include <corecrypto/cc.h>
+#include <corecrypto/ccchacha20poly1305.h>
+#include <corecrypto/ccdigest.h>
+#include <corecrypto/ccgcm.h>
+#include <corecrypto/cchmac.h>
+#include <corecrypto/ccmd5.h>
+#include <corecrypto/ccmode.h>
+#include <corecrypto/ccsha.h>
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#if defined(__x86_64__) || defined(__i386__)
+#include <x86intrin.h>
+#define BENCH_HAVE_TSC 1
+static uint64_t read_cycles(void)
+{
+    return __rdtsc();
+}
+#else
+#define BENCH_HAVE_TSC 0
+static uint64_t read_cycles(void)
+{
+    return 0;
+}
+#endif
+
+#define BENCH_BYTES ((size_t)64 * 1024)
+#define BENCH_REPS 3
+
+typedef void (*bench_body)(void);
+
+struct bench_result {
+    double mib_per_second;
+    double cycles_per_byte;
+};
+
+struct bench_row {
+    const char *name;
+    bench_body body;
+};
+
+static int passed;
+static int failed;
+
+static unsigned char bench_in[BENCH_BYTES];
+static unsigned char bench_out[BENCH_BYTES];
+static volatile unsigned char bench_sink;
+
+static const struct ccdigest_info *sha256_di;
+static const struct ccdigest_info *sha512_di;
+static const struct ccdigest_info *sha1_di;
+static const struct ccdigest_info *md5_di;
+static const struct ccmode_cbc *cbc_mode;
+static const struct ccmode_gcm *gcm_mode;
+static const struct ccmode_chacha20poly1305 *chacha_mode;
+static unsigned char aes128_key[16];
+static unsigned char aes256_key[32];
+static unsigned char cbc_iv_raw[16];
+static unsigned char gcm_iv_raw[12];
+static unsigned char chacha_nonce[12];
+static unsigned char hmac_key[32];
+
+static void hex(const unsigned char *in, size_t len, char *out)
+{
+    static const char digits[] = "0123456789abcdef";
+
+    for (size_t i = 0; i < len; i++) {
+        out[2 * i] = digits[in[i] >> 4];
+        out[2 * i + 1] = digits[in[i] & 0xf];
+    }
+    out[2 * len] = '\0';
+}
+
+static unsigned char nibble(char c)
+{
+    return (unsigned char)((c <= '9') ? (c - '0') : (c - 'a' + 10));
+}
+
+static size_t unhex(const char *text, unsigned char *out)
+{
+    size_t n = 0;
+
+    while (text[0] != '\0' && text[1] != '\0') {
+        out[n++] = (unsigned char)((nibble(text[0]) << 4) | nibble(text[1]));
+        text += 2;
+    }
+    return n;
+}
+
+static void record(const char *what, int ok)
+{
+    if (ok) {
+        passed++;
+    }
+    else {
+        fprintf(stderr, "  %s: did not hold\n", what);
+        failed++;
+    }
+}
+
+/* One check: `ok` and the bytes must both match the vector. */
+static void check_bytes(const char *what, int ok, const unsigned char *got, size_t len,
+                        const char *want_hex)
+{
+    char text[2 * 160 + 1];
+
+    if (len > 160) {
+        fprintf(stderr, "  %s: vector too long\n", what);
+        failed++;
+        return;
+    }
+    hex(got, len, text);
+    if (ok && strcmp(text, want_hex) == 0) {
+        passed++;
+        return;
+    }
+    fprintf(stderr, "  %s\n    want %s\n    got  %s\n", what, want_hex, text);
+    failed++;
+}
+
+static void check_digest(const char *what, const struct ccdigest_info *di, const char *want_hex)
+{
+    unsigned char digest[CCK_MAX_STATE];
+
+    ccdigest(di, 3, "abc", digest);
+    check_bytes(what, 1, digest, di->output_size, want_hex);
+}
+
+static void check_aes128_cbc(void)
+{
+    const struct ccmode_cbc *mode = ccaes_cbc_encrypt_mode();
+    unsigned char key[16];
+    unsigned char raw_iv[16];
+    unsigned char plain[16];
+    unsigned char got[16];
+
+    unhex("2b7e151628aed2a6abf7158809cf4f3c", key);
+    unhex("000102030405060708090a0b0c0d0e0f", raw_iv);
+    unhex("6bc1bee22e409f96e93d7e117393172a", plain);
+
+    ccmode_cbc_ctx_decl(mode->size, ctx);
+    ccmode_cbc_iv_decl(mode->block_size, iv);
+    int ok = cccbc_init(mode, ctx, sizeof(key), key) == 0;
+    cccbc_set_iv(mode, iv, raw_iv);
+    cccbc_update(mode, ctx, iv, 1, plain, got);
+    check_bytes("AES-128-CBC (NIST SP 800-38A F.2.1, block 1)", ok, got, sizeof(got),
+                "7649abac8119b246cee98e9b12e9197d");
+}
+
+static void check_aes256_gcm(void)
+{
+    const struct ccmode_gcm *mode = ccaes_gcm_encrypt_mode();
+    unsigned char key[32] = {0};
+    unsigned char raw_iv[12] = {0};
+    unsigned char plain[16] = {0};
+    unsigned char got[16];
+    unsigned char tag[CCGCM_TAG_SIZE];
+
+    ccgcm_ctx_decl(mode, ctx);
+    int ok = ccgcm_init(mode, ctx, sizeof(key), key) == 0;
+    ok = ok && ccgcm_set_iv(mode, ctx, raw_iv, sizeof(raw_iv)) == 0;
+    ok = ok && ccgcm_update(mode, ctx, sizeof(plain), plain, got) == 0;
+    ok = ok && ccgcm_finalize(mode, ctx, sizeof(tag), tag) == 0;
+    check_bytes("AES-256-GCM ciphertext (NIST GCM, zero key/IV)", ok, got, sizeof(got),
+                "cea7403d4d606b6e074ec5d3baf39d18");
+    check_bytes("AES-256-GCM tag (NIST GCM, zero key/IV)", ok, tag, sizeof(tag),
+                "d0d1c8a799996bf0265b98b5d48ab919");
+}
+
+static void check_chacha20poly1305(void)
+{
+    const struct ccmode_chacha20poly1305 *mode = ccchacha20poly1305_encrypt_mode();
+    unsigned char key[32];
+    unsigned char nonce[12];
+    unsigned char aad[12];
+    static const char plain[] =
+        "Ladies and Gentlemen of the class of '99: If I could offer you only "
+        "one tip for the future, sunscreen would be it.";
+    unsigned char got[160];
+    unsigned char tag[CCCHACHA20POLY1305_TAG_SIZE];
+
+    unhex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f", key);
+    unhex("070000004041424344454647", nonce);
+    unhex("50515253c0c1c2c3c4c5c6c7", aad);
+
+    ccchacha20poly1305_ctx_decl(mode, ctx);
+    int ok = ccchacha20poly1305_init(mode, ctx, sizeof(key), key) == 0;
+    ok = ok && ccchacha20poly1305_set_iv(mode, ctx, nonce) == 0;
+    ok = ok && ccchacha20poly1305_aad(mode, ctx, sizeof(aad), aad) == 0;
+    ok = ok && ccchacha20poly1305_update(mode, ctx, sizeof(plain) - 1, plain, got) == 0;
+    ok = ok && ccchacha20poly1305_finalize(mode, ctx, sizeof(tag), tag) == 0;
+
+    memcpy(got + sizeof(plain) - 1, tag, sizeof(tag));
+    check_bytes(
+        "ChaCha20-Poly1305 (RFC 8439 2.8.2)",
+        ok, got, (sizeof(plain) - 1) + sizeof(tag),
+        "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6"
+        "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
+        "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc"
+        "3ff4def08e4b7a9de576d26586cec64b6116"
+        "1ae10b594f09e26a7e902ecbd0600691");
+}
+
+static void check_hmac_sha256(void)
+{
+    unsigned char key[4];
+    unsigned char mac[64];
+
+    unhex("4a656665", key); /* "Jefe" */
+    cchmac(sha256_di, sizeof(key), key, 28, "what do ya want for nothing?", mac);
+    check_bytes("HMAC-SHA256 (RFC 4231 case 2)", 1, mac, sha256_di->output_size,
+                "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+}
+
+static void bench_sha256(void)
+{
+    unsigned char digest[CCK_MAX_STATE];
+
+    ccdigest(sha256_di, BENCH_BYTES, bench_in, digest);
+    bench_sink ^= digest[0];
+}
+
+static void bench_sha512(void)
+{
+    unsigned char digest[CCK_MAX_STATE];
+
+    ccdigest(sha512_di, BENCH_BYTES, bench_in, digest);
+    bench_sink ^= digest[0];
+}
+
+static void bench_sha1(void)
+{
+    unsigned char digest[CCK_MAX_STATE];
+
+    ccdigest(sha1_di, BENCH_BYTES, bench_in, digest);
+    bench_sink ^= digest[0];
+}
+
+static void bench_md5(void)
+{
+    unsigned char digest[CCK_MAX_STATE];
+
+    ccdigest(md5_di, BENCH_BYTES, bench_in, digest);
+    bench_sink ^= digest[0];
+}
+
+static void bench_aes128_cbc(void)
+{
+    ccmode_cbc_ctx_decl(cbc_mode->size, ctx);
+    ccmode_cbc_iv_decl(cbc_mode->block_size, iv);
+
+    (void)cccbc_init(cbc_mode, ctx, sizeof(aes128_key), aes128_key);
+    cccbc_set_iv(cbc_mode, iv, cbc_iv_raw);
+    cccbc_update(cbc_mode, ctx, iv, BENCH_BYTES / CCAES_BLOCK_SIZE, bench_in, bench_out);
+    bench_sink ^= bench_out[BENCH_BYTES / 2];
+}
+
+static void bench_aes256_gcm(void)
+{
+    unsigned char tag[CCGCM_TAG_SIZE];
+
+    ccgcm_ctx_decl(gcm_mode, ctx);
+    (void)ccgcm_init(gcm_mode, ctx, sizeof(aes256_key), aes256_key);
+    (void)ccgcm_set_iv(gcm_mode, ctx, gcm_iv_raw, sizeof(gcm_iv_raw));
+    (void)ccgcm_update(gcm_mode, ctx, BENCH_BYTES, bench_in, bench_out);
+    (void)ccgcm_finalize(gcm_mode, ctx, sizeof(tag), tag);
+    bench_sink ^= tag[0];
+}
+
+static void bench_chacha20poly1305(void)
+{
+    unsigned char tag[CCCHACHA20POLY1305_TAG_SIZE];
+
+    ccchacha20poly1305_ctx_decl(chacha_mode, ctx);
+    (void)ccchacha20poly1305_init(chacha_mode, ctx, sizeof(aes256_key), aes256_key);
+    (void)ccchacha20poly1305_set_iv(chacha_mode, ctx, chacha_nonce);
+    (void)ccchacha20poly1305_update(chacha_mode, ctx, BENCH_BYTES, bench_in, bench_out);
+    (void)ccchacha20poly1305_finalize(chacha_mode, ctx, sizeof(tag), tag);
+    bench_sink ^= tag[0];
+}
+
+static void bench_hmac_sha256(void)
+{
+    unsigned char mac[CCK_MAX_STATE];
+
+    cchmac(sha256_di, sizeof(hmac_key), hmac_key, BENCH_BYTES, bench_in, mac);
+    bench_sink ^= mac[0];
+}
+
+static double monotonic_seconds(void)
+{
+    struct timespec ts;
+
+    (void)clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+#if BENCH_HAVE_TSC
+/* Median of five 50 ms samples, so a scheduling hiccup cannot set the rate. */
+static double calibrate_cycles_per_second(void)
+{
+    enum { samples = 5 };
+    double rates[samples];
+
+    for (int i = 0; i < samples; i++) {
+        uint64_t cycle0 = read_cycles();
+        double start = monotonic_seconds();
+        double now;
+
+        do {
+            now = monotonic_seconds();
+        } while (now - start < 0.05);
+        uint64_t cycle1 = read_cycles();
+        rates[i] = (double)(cycle1 - cycle0) / (now - start);
+    }
+
+    for (int i = 1; i < samples; i++) {
+        double value = rates[i];
+        int j = i - 1;
+
+        while (j >= 0 && rates[j] > value) {
+            rates[j + 1] = rates[j];
+            j--;
+        }
+        rates[j + 1] = value;
+    }
+    return rates[samples / 2];
+}
+#endif
+
+/* One warm-up, then BENCH_REPS timed runs; the fastest run is reported. */
+static struct bench_result measure(bench_body body)
+{
+    struct bench_result result;
+    double best_seconds = -1.0;
+    uint64_t best_cycles = 0;
+
+    body();
+    for (int rep = 0; rep < BENCH_REPS; rep++) {
+        uint64_t cycle0 = read_cycles();
+        double start = monotonic_seconds();
+
+        body();
+        double elapsed = monotonic_seconds() - start;
+        uint64_t cycle1 = read_cycles();
+
+        if (best_seconds < 0.0 || elapsed < best_seconds) {
+            best_seconds = elapsed;
+            best_cycles = cycle1 - cycle0;
+        }
+    }
+
+    result.mib_per_second =
+        ((double)BENCH_BYTES / best_seconds) / (1024.0 * 1024.0);
+    result.cycles_per_byte = (double)best_cycles / (double)BENCH_BYTES;
+    return result;
+}
+
+static void run_row(const struct bench_row *row)
+{
+    struct bench_result result = measure(row->body);
+    int sane = result.mib_per_second > 0.0 &&
+               result.mib_per_second == result.mib_per_second &&
+               result.mib_per_second < 1e12;
+
+#if BENCH_HAVE_TSC
+    printf("%-24s %10.2f %12.3f\n", row->name, result.mib_per_second,
+           result.cycles_per_byte);
+    sane = sane && result.cycles_per_byte > 0.0 &&
+           result.cycles_per_byte == result.cycles_per_byte &&
+           result.cycles_per_byte < 1e9;
+#else
+    printf("%-24s %10.2f %12s\n", row->name, result.mib_per_second, "n/a");
+#endif
+    record(row->name, sane);
+}
+
+int main(void)
+{
+    static const struct bench_row rows[] = {
+        {"SHA-256", bench_sha256},
+        {"SHA-512", bench_sha512},
+        {"SHA-1 (reference)", bench_sha1},
+        {"MD5 (reference)", bench_md5},
+        {"AES-128-CBC encrypt", bench_aes128_cbc},
+        {"AES-256-GCM encrypt", bench_aes256_gcm},
+        {"ChaCha20-Poly1305", bench_chacha20poly1305},
+        {"HMAC-SHA256", bench_hmac_sha256},
+    };
+
+    sha256_di = ccsha256_di();
+    sha512_di = ccsha512_di();
+    sha1_di = ccsha1_di();
+    md5_di = ccmd5_di();
+    cbc_mode = ccaes_cbc_encrypt_mode();
+    gcm_mode = ccaes_gcm_encrypt_mode();
+    chacha_mode = ccchacha20poly1305_encrypt_mode();
+
+    unhex("000102030405060708090a0b0c0d0e0f", aes128_key);
+    unhex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", aes256_key);
+    unhex("000102030405060708090a0b0c0d0e0f", cbc_iv_raw);
+    unhex("000102030405060708090a0b", gcm_iv_raw);
+    unhex("000102030405060708090a0b", chacha_nonce);
+    unhex("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20", hmac_key);
+    for (size_t i = 0; i < BENCH_BYTES; i++) {
+        bench_in[i] = (unsigned char)(i * 31u + 7u);
+    }
+
+    check_digest("SHA-256 (FIPS 180-4 \"abc\")", sha256_di,
+                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    check_digest("SHA-512 (FIPS 180-4 \"abc\")", sha512_di,
+                 "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+                 "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+    check_digest("SHA-1 (FIPS 180-4 \"abc\")", sha1_di,
+                 "a9993e364706816aba3e25717850c26c9cd0d89d");
+    check_digest("MD5 (RFC 1321 \"abc\")", md5_di,
+                 "900150983cd24fb0d6963f7d28e17f72");
+    check_aes128_cbc();
+    check_aes256_gcm();
+    check_chacha20poly1305();
+    check_hmac_sha256();
+
+#if BENCH_HAVE_TSC
+    double cycles_per_second = calibrate_cycles_per_second();
+    double gigahertz = cycles_per_second / 1e9;
+
+    printf("libcc_kext bench: %zu KiB per operation, best of %d runs after one warm-up\n",
+           BENCH_BYTES / 1024, BENCH_REPS);
+    printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n\n", gigahertz);
+#else
+    printf("libcc_kext bench: %zu KiB per operation, best of %d runs after one warm-up\n",
+           BENCH_BYTES / 1024, BENCH_REPS);
+    printf("TSC: unavailable on this architecture; cycles/byte not reported\n\n");
+#endif
+    printf("%-24s %10s %12s\n", "primitive", "MiB/s", "cycles/byte");
+    printf("%-24s %10s %12s\n", "------------------------", "----------", "------------");
+
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        run_row(&rows[i]);
+    }
+
+    printf("\nlibcc_kext_bench: %d passed, %d failed\n", passed, failed);
+    return failed == 0 ? 0 : 1;
+}

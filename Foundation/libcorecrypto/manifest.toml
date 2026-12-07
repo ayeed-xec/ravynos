@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# User-space corecrypto: the Foundation dylib built from the same corecrypto
+# sources the kernel uses (Kernel/libcc_kext). Foundation may not depend on the
+# kernel layer, so there is no dependency on libcc_kext; `source_root` shares
+# the sources and the exported <corecrypto/*.h> surface with a second tree
+# instead of forking them into Foundation/, exactly as Kernel/xnu/libsyscall
+# shares XNU's sources (SYSTEM-DESIGN S01).
+
+name = "libcorecrypto"
+layer = "foundation"
+license = "BSD-2-Clause"
+state = "working"
+kind = "dylib"
+
+source_root = "Kernel/libcc_kext"
+
+sources = [
+	"src/**/*.c",
+	"include/**.h",
+]
+
+install_name = "/usr/lib/libcorecrypto.dylib"
+current_version = "1.0.0"
+compatibility_version = "1.0.0"
+
+deps.internal = []
+
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+[exports]
+headers = ["include/**.h"]
+libs = ["libcorecrypto.dylib"]

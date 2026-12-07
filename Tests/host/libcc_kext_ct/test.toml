@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# dudect-style timing measurements (Welch t-test, |t| > 10) of the libcc_kext
+# modules the constant-time audit marks variable-time: AES/DES/3DES blocks,
+# CMAC, CBC-CS3, ccrng_uniform and the DER decoder.  The pass line counts the
+# known-answer guards and the completed measurements; the per-module |t| and
+# verdict are printed and recorded in Docs/design/LIBCC_KEXT-CONSTANT-TIME.md.
+host = true
+expect = "libcc_kext_ct: 15 passed, 0 failed"

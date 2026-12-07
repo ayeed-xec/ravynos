@@ -48,6 +48,7 @@ part  Boot/testkernel
 
 group Foundation
 comp  Foundation/libhello
+comp  Foundation/libcorecrypto
 
 new   Frameworks
 new   Server

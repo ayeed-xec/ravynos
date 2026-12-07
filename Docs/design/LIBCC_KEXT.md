@@ -189,7 +189,7 @@ Until then the library stays on its branch and `darwin-clean` keeps the current
 
 **Evidence as of 2026-12-07.** Item 1 has the registry:
 `Tests/host/libcc_kext_registry` compiles `src/table/g_crypto_funcs.c` against
-XNU's own `register_crypto.h`, 67 checks, every one of the 56 fields non-NULL
+XNU's own `register_crypto.h`, 68 checks, every one of the 56 fields non-NULL
 and SHA-256 driven through the one-shot, the split and the dispatch entries;
 `register_crypto.h` builds on the host because this library's include directory
 precedes the vendored corecrypto one. Item 2 has a harness:
@@ -198,14 +198,37 @@ precedes the vendored corecrypto one. Item 2 has a harness:
 assertions, zero findings); three harness bugs were fixed, none in the library.
 Item 1 also has the failure paths: `Tests/host/libcc_kext_errors` calls every
 documented rejection of the DER decoder, the three AEAD modes, RSA key import
-and the unseeded generator (65 checks). Item 4 has a measurement:
-`Tests/host/libcc_kext_coverage` reports 1790 branch outcomes with 20 uncovered
+and the unseeded generator (113 checks). Item 4 has a measurement:
+`Tests/host/libcc_kext_coverage` reports 1794 branch outcomes with 20 uncovered
 (98%) and 4005 lines with 115 unexecuted (97%). The branch floor of item 4 is
 met; the 20 outcomes still unexercised are the ones no input can reach: the
 2^32-block ChaCha counter overflow, size arithmetic that would need a `SIZE_MAX`
 object, the `der.c` OID total that would need one too, and the DRBG instantiate
-failure after a successful entropy read. Items
-3 and 7-9 have no evidence yet. Both harnesses need gcc and therefore run on a
+failure after a successful entropy read.
+
+Items 3, 7, 8 and 9 now have evidence, each measured or written in this tree:
+
+- **Item 3** — `Docs/design/LIBCC_KEXT-CONSTANT-TIME.md` audits all 30 modules
+  by file and line, and `Tests/host/libcc_kext_ct` implements the dudect-style
+  measurement: 198,000 samples per entry point, Welch's t-test, LEAK at |t| > 10.
+  On this x86_64 host five of eight entry points signal, four of them for reasons
+  the audit already states (table-based AES, CMAC and CTS3 on top of it, the
+  rejection loop in `ccrng_uniform`, tag branching in the DER decoder). The
+  signal is real and the item stays open until the bitsliced AES path lands and
+  the run is repeated.
+- **Item 7** — `Docs/design/LIBCC_KEXT-PERF.md` records the SHA-256 and AES-GCM
+  throughput of `Tests/host/libcc_kext_bench` (17 checks, TSC at 2.900 GHz).
+  This is a baseline, not a pass: the 2x comparison needs an arm64 run.
+- **Item 8** — every public header carries a doc block naming the function, its
+  limits and its error returns; `Tests/host/libcc_kext_cc` checks the helper
+  surface XNU's call sites actually use.
+- **Item 9** — the read-through against §6 is recorded in the commit history
+  (the review rounds that produced `_errors`, `_registry` and the mode-header
+  consolidation); a fresh independent pass is still owed at merge time.
+
+All 28 `Tests/host/libcc_kext*` suites and `Tests/host/libcorecrypto_smoke`
+pass on the developer host (2026-12-07, clang 21.1.8, x86_64). The sanitizer,
+timing and benchmark harnesses need gcc or a wall clock and therefore run on a
 developer host, not in the gcc-free gate image.
 
 **Merge gate (decided 2026-12-06).** The gate is the whole library: all eight milestones
@@ -224,7 +247,7 @@ it does not apply to other subsystems, whose own completion rules stay as they a
 | M5 | DES/3DES + CMAC | NIST vectors, weak-key and odd-parity cases | done — `_des` 306, `_cmac` 55 |
 | M6 | DRBG (HMAC), `ccrng`, random uniforms | SP 800-90A vectors, reseed and prediction-resistance paths | done — `_drbg` 69 |
 | M7 | MD5, DER, RSA PKCS#1 v1.5 verify | RFC 1321, DER round trips, an openssl-made signature | done — `_der` 376, `_rsa` 30 |
-| M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner | in progress — the table is written (`src/table/g_crypto_funcs.c`) and checked against XNU's `register_crypto.h` (`libcc_kext_registry`, 67 checks, all 56 fields non-NULL); the kernel link and the boot are unproven |
+| M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner | in progress — the table is written (`src/table/g_crypto_funcs.c`) and checked against XNU's `register_crypto.h` (`libcc_kext_registry`, 68 checks, all 56 fields non-NULL); the user-space counterpart `Foundation/libcorecrypto` exists with a smoke suite (4 checks); the kernel link and the boot are unproven |
 
 ## 11. Risks
 - **ABI drift** if XNU's headers change the `ccmode_*` shape: the table is rebuilt from

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The Foundation dylib's public KATs: SHA-256, the AES block, HMAC.
+host = true
+description = "libcorecrypto user-space KATs through the public entry points"
+expect = "libcorecrypto_smoke: 4 passed, 0 failed"

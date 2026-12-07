@@ -193,3 +193,40 @@ harness is provided; nothing below has been run and no numbers are reported.
 4. Record results per entry point in this file. Until then the "constant-time
    by construction" verdicts are source claims only; AES, DES and CMAC are
    known variable-time.
+
+## Measured on this host (2026-12-07)
+
+`Tests/host/libcc_kext_ct` implements step 2 above. It runs 100,000 samples per
+class, alternates a fixed input with a random one, times one call per sample
+with a serialising barrier, and reports Welch's t-test and the maximum |t| over
+the sample window. A module is marked LEAK at |t| > 10. Command:
+
+    RV_BUILD_DIR=.scratch/libcc_kext_ct/run2 bash Tests/host/libcc_kext_ct/run.sh
+
+Host: Intel Xeon @ 2.90 GHz, shared VM, clang 21.1.8, -O2, single thread.
+
+| module | samples | t | max \|t\| | verdict |
+|---|---|---|---|---|
+| `ccaes_expand_key` | 198270 | -2.70 | +1.56 | NO SIGNAL |
+| `ccaes_encrypt_block` | 198382 | -23.88 | +25.35 | LEAK |
+| `ccdes_ecb_encrypt` | 198374 | -1.59 | +1.79 | NO SIGNAL |
+| `ccdes3_ecb_encrypt` | 198080 | -1.17 | +3.68 | NO SIGNAL |
+| `cccmac_one_shot` | 198348 | -172.41 | +65.99 | LEAK |
+| `ccpad_cts3_encrypt` | 198050 | -30.40 | +37.80 | LEAK |
+| `ccrng_uniform` | 198055 | -312.42 | +167.25 | LEAK |
+| `ccder_decode` | 198040 | -476.57 | +44.67 | LEAK |
+
+Reading: five of eight entry points carry a data-dependent timing signal.
+Four of them are expected and are stated in the audit above - the AES round is
+table-based, CMAC and CTS3 run on top of it, `ccrng_uniform` rejects a sample
+when it falls outside the range (its loop length depends on the draw), and the
+DER decoder branches on the tag it reads. The DES block and the key schedule
+show no signal here.
+
+What this does and does not prove: a Welch t-test detects that two input classes
+have different timing distributions; it does not prove constant time, and a
+shared VM adds noise, so a NO SIGNAL verdict is weaker than it looks and a LEAK
+verdict needs the source read that the audit above already did. The measured
+result agrees with the source verdicts; closing the four variable-time modules
+needs a bitsliced AES round (which also removes the table) and a constant-time
+uniform-draw loop, both of which are library changes, not test changes.

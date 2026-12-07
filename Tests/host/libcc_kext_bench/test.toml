@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# Quality-bar item 7's local baseline: one known vector per primitive, then a
+# 64 KiB throughput measurement through the public entry points. It records
+# numbers; it does not gate on them.
+host = true
+description = "libcc_kext throughput baseline (x86_64 host; arm64 still pending)"
+expect = "libcc_kext_bench: 17 passed, 0 failed"
