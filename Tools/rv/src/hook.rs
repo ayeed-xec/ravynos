@@ -98,18 +98,26 @@ const TOOLS: &[(&str, &str)] = &[
     ("config", "xnu-config"),
 ];
 
-pub fn tools() -> BTreeMap<String, PathBuf> {
-    tools_on(&std::env::var_os("PATH").unwrap_or_default())
+pub fn tools(tree: &Path) -> BTreeMap<String, PathBuf> {
+    tools_on(
+        &std::env::var_os("PATH").unwrap_or_default(),
+        crate::bootstrap::buildtools_bin(tree).as_deref(),
+    )
 }
 
-/// Each tool found on `path`, as an absolute path without `..` (S01: the
-/// request holds absolute paths), whatever form the PATH entry had. Only the
-/// directory is resolved: the file keeps the name it was found under, because
-/// `ld64.lld` picks its flavour from that name and is a link to `lld`.
-fn tools_on(path: &std::ffi::OsStr) -> BTreeMap<String, PathBuf> {
+/// Each tool found on `path`, then in the bootstrapped `buildtools` bin, as an
+/// absolute path without `..` (S01: the request holds absolute paths), whatever
+/// form the PATH entry had. Only the directory is resolved: the file keeps the
+/// name it was found under, because `ld64.lld` picks its flavour from that name
+/// and is a link to `lld`.
+fn tools_on(path: &std::ffi::OsStr, bootstrap_bin: Option<&Path>) -> BTreeMap<String, PathBuf> {
     let mut found = BTreeMap::new();
+    let dirs: Vec<PathBuf> = path_dirs(path)
+        .chain(bootstrap_bin.map(Path::to_path_buf))
+        .collect();
     for (name, program) in TOOLS {
-        let hit = path_dirs(path)
+        let hit = dirs
+            .iter()
             .find(|dir| is_executable(&dir.join(program)))
             .and_then(|dir| std::fs::canonicalize(dir).ok())
             .map(|dir| dir.join(program));
@@ -600,7 +608,7 @@ mod tests {
         let cwd = std::env::current_dir().unwrap();
         let up = "../".repeat(cwd.components().count() - 1);
         let relative = format!("{up}{}", dir.strip_prefix("/").unwrap().display());
-        let found = tools_on(std::ffi::OsStr::new(&relative));
+        let found = tools_on(std::ffi::OsStr::new(&relative), None);
         assert_eq!(
             found.get("cc"),
             Some(&std::fs::canonicalize(&clang).unwrap())
@@ -625,7 +633,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&lld, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::os::unix::fs::symlink("lld", dir.join("ld64.lld")).unwrap();
-        let found = tools_on(dir.as_os_str());
+        let found = tools_on(dir.as_os_str(), None);
         assert_eq!(
             found.get("ld"),
             Some(&std::fs::canonicalize(&dir).unwrap().join("ld64.lld"))

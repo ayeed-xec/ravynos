@@ -9,8 +9,30 @@
 //! LLVM tools from upstream llvm-project) takes hours. Neither key reads the
 //! other's inputs, so one can change without rebuilding the other.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// The `bin` directory of the newest `rv bootstrap buildtools` run under
+/// `tree`, if one is there. Both the patch series and the hook tools resolve
+/// against it, so a bootstrapped tree builds without a PATH edit.
+pub fn buildtools_bin(tree: &Path) -> Option<PathBuf> {
+    let tools = tree.join("build").join("toolchain");
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in std::fs::read_dir(&tools).ok()?.flatten() {
+        let bin = entry.path().join("bin");
+        if !bin.is_dir() {
+            continue;
+        }
+        let when = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        if best.as_ref().is_none_or(|(t, _)| when > *t) {
+            best = Some((when, bin));
+        }
+    }
+    best.map(|(_, bin)| bin)
+}
 
 const USAGE: &str = "usage: rv bootstrap [--verify] [--refetch] [-j <jobs>] [buildtools|llvm...]";
 

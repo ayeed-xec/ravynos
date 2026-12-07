@@ -24,11 +24,29 @@ const STAMP: &str = ".rv-copy-stamp";
 /// tree id from VENDORS, not the files on disk: an uncommitted edit under the
 /// vendored path does not reach the copy.
 pub fn copy(tree: &Path, pin: &Pin, dest: &Path) -> Result<(), String> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let rvpatch = std::env::split_paths(&path)
-        .map(|d| d.join("rvpatch"))
-        .find(|p| p.is_file());
+    let rvpatch = find_rvpatch(tree);
     copy_with(tree, pin, dest, rvpatch.as_deref())
+}
+
+/// `rvpatch` from PATH, else from the `rv bootstrap buildtools` output, whose
+/// directory `rv` names in its own success line. Searching it here means a
+/// bootstrapped tree needs no PATH edit before `rv build xnu` works.
+fn find_rvpatch(tree: &Path) -> Option<PathBuf> {
+    on_path().or_else(|| from_build_tree(tree))
+}
+
+fn on_path() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|d| d.join("rvpatch"))
+        .find(|p| p.is_file())
+}
+
+/// The newest `build/toolchain/buildtools-*/bin/rvpatch`.
+fn from_build_tree(tree: &Path) -> Option<PathBuf> {
+    let bin = crate::bootstrap::buildtools_bin(tree)?;
+    let rvpatch = bin.join("rvpatch");
+    rvpatch.is_file().then_some(rvpatch)
 }
 
 fn copy_with(tree: &Path, pin: &Pin, dest: &Path, rvpatch: Option<&Path>) -> Result<(), String> {
@@ -310,6 +328,23 @@ mod tests {
             assert_eq!(fs::read_to_string(copy.join("mark")).unwrap(), "ran\n");
         }
         assert_eq!(fs::read_dir(root.join("build")).unwrap().count(), 2);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    /// After `rv bootstrap buildtools`, `rv` finds rvpatch in the tree it
+    /// built them in, so `rv build xnu` works with no PATH edit; a tree that
+    /// never bootstrapped reports none rather than guessing.
+    #[test]
+    fn rvpatch_comes_from_the_bootstrapped_toolchain() {
+        let root = std::env::temp_dir().join(format!("rv-patch-tree-{}", std::process::id()));
+        let bin = root
+            .join("build/toolchain")
+            .join("buildtools-t1")
+            .join("bin");
+        assert_eq!(from_build_tree(&root), None);
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("rvpatch"), "").unwrap();
+        assert_eq!(from_build_tree(&root), Some(bin.join("rvpatch")));
         fs::remove_dir_all(&root).ok();
     }
 }

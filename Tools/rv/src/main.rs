@@ -715,7 +715,7 @@ fn run_hooks(
             board: hook::board(target).to_string(),
             src: src.clone(),
             out: out.clone(),
-            tools: hook::tools(),
+            tools: hook::tools(tree),
         };
         let plan = hook::run(name, &hook_bin, &request)?;
         planned.push(Planned {
