@@ -3,11 +3,11 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # Print the cache key of the stage-1 build tools: a hash over every file that
-# decides what build.sh produces, the byacc and unifdef pins, and the host
-# compiler that builds them. The two keys share only the fetch and host-tool
-# helpers (Tools/toolchain/fetch-pruned.sh, host-tool.sh), so a change to
-# these tools never moves the LLVM key and an LLVM change never rebuilds
-# these. The key records the clang and ld.lld that build them (in CI the
+# decides what build.sh produces, the byacc, bmake and unifdef pins, and the
+# host compiler that builds them. The two keys share only the fetch and
+# host-tool helpers (Tools/toolchain/fetch-pruned.sh, host-tool.sh), so a
+# change to these tools never moves the LLVM key and an LLVM change never
+# rebuilds these. The key records the clang and ld.lld that build them (in CI
 # stage-1 ones) as llvm/key.sh records its host tools: the version line, the
 # bytes of the program and of every shared object it loads. Every stage-1
 # LLVM build reports the same "clang version 21.1.6", so a version line alone
@@ -45,6 +45,7 @@ done
     sha256sum "${inputs[@]}"
     bash "$SCRIPT_DIR/vendor-pin.sh" byacc
     bash "$SCRIPT_DIR/vendor-pin.sh" unifdef
+    bash "$SCRIPT_DIR/vendor-pin.sh" bmake
     # The first line of `clang --version` is the same on x86_64 and arm64
     # hosts; the target triple and machine tell the binaries apart.
     printf 'host %s %s\n' "$(uname -sm)" "$(clang -dumpmachine 2>/dev/null || echo none)"

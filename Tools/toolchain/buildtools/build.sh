@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
-# Build the stage-1 build tools that are not LLVM: byacc and unifdef from their
-# fetched pins, rvpatch, mkfat and elf2pe from our sources, and mig/migcom from
-# Tools/mig with the byacc and rvpatch built here (SYSTEM-DESIGN.md S02).
+# Build the stage-1 build tools that are not LLVM: byacc, bmake and unifdef from
+# their fetched pins, rvpatch, mkfat and elf2pe from our sources, and mig/migcom
+# from Tools/mig with the byacc and rvpatch built here (SYSTEM-DESIGN.md S02).
 # The clang and lld on PATH compile them (in CI, the cached stage-1 LLVM
 # component); nothing runs configure, make, bison or flex.
 #
 # usage: build.sh <install-dir> <obj-dir>
 #
-# The fetched trees must already be in build/vendor/{byacc,unifdef}
+# The fetched trees must already be in build/vendor/{byacc,bmake,unifdef}
 # (fetch.sh). <install-dir> receives bin/, libexec/ and tools.sha256, and
 # <obj-dir> the intermediate files. Both must be new or empty: nothing here
 # deletes files (AGENTS.md).
@@ -34,6 +34,7 @@ mkdir -p "$1" "$2"
 OUT="$(cd "$1" && pwd -P)"
 OBJ="$(cd "$2" && pwd -P)"
 BYACC_SRC="$ROOT/build/vendor/byacc"
+BMAKE_SRC="$ROOT/build/vendor/bmake"
 UNIFDEF_SRC="$ROOT/build/vendor/unifdef"
 
 for tool in clang ld.lld; do
@@ -42,14 +43,14 @@ for tool in clang ld.lld; do
         exit 1
     }
 done
-for src in "$BYACC_SRC/main.c" "$UNIFDEF_SRC/unifdef.c"; do
+for src in "$BYACC_SRC/main.c" "$BMAKE_SRC/main.c" "$UNIFDEF_SRC/unifdef.c"; do
     [ -f "$src" ] || {
         echo "error: $src is missing; fetch the tree first (fetch.sh)" >&2
         exit 1
     }
 done
 
-mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef"
+mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef" "$OBJ/bmake"
 
 # The prefix maps keep the checkout, install and object paths out of the
 # binaries, so a rebuild elsewhere (--verify) produces the same bytes.
@@ -67,6 +68,11 @@ OURS=(-std=gnu11 -Wall -Wextra -Werror)
 echo "buildtools: byacc"
 RVPATCH="$OUT/bin/rvpatch" bash "$SCRIPT_DIR/byacc/build.sh" \
     "$BYACC_SRC" "$OUT/bin/byacc" "$OBJ/byacc"
+
+# bmake needs nothing from byacc; it comes after it only so the order of the
+# tools that do not depend on each other stays stable.
+echo "buildtools: bmake"
+bash "$SCRIPT_DIR/bmake/build.sh" "$BMAKE_SRC" "$OUT/bin/bmake" "$OBJ/bmake"
 
 # unifdef's version.h comes from a git-describe script upstream; the pin is the
 # version, so write it from VENDORS.

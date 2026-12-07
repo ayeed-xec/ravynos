@@ -96,3 +96,17 @@ commit     = "2017c8a7ed86a201604cec55cd648b725afadab5"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Tools/toolchain/libdispatch/_PROVENANCE"
 fetch      = true
+
+# Sits at the upstream master tip (the project tags nothing); the tag field
+# carries the short commit for the pin checker.
+[[vendor]]
+name       = "bmake"
+path       = "build/vendor/bmake"
+upstream   = "https://github.com/arichardson/bmake"
+tag        = "master"
+commit     = "2804df52f8f85eeefed64670bbb44895cd703478"
+license    = "BSD-3-Clause"
+provenance = "Tools/toolchain/bmake/_PROVENANCE"
+patches    = "Tools/toolchain/buildtools/bmake/patches"
+prune      = ["configure", "configure.in", "boot-strap", "aclocal.m4", "PSD.doc/Makefile", "PSD.doc/tutorial.ms", "mk/ChangeLog"]
+fetch      = true
