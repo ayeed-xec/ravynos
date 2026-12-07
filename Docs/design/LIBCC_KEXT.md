@@ -184,10 +184,13 @@ precedes the vendored corecrypto one. Item 2 has a harness:
 `Tests/host/libcc_kext_sanitize` builds all units with gcc
 `-fsanitize=address,undefined` and runs 2,960 randomized cases (10,846
 assertions, zero findings); three harness bugs were fixed, none in the library.
-Item 4 has a measurement: `Tests/host/libcc_kext_coverage` reports 1790 branch
-outcomes with 24 uncovered (98%) and 4003 lines with 184 unexecuted (95%). Item
-4 is **not** met - the 184 lines include public error paths the suites never
-call, mainly `der.c` 38, `rsa_make_pub.c` 15 and `chacha20poly1305.c` 14. Items
+Item 1 also has the failure paths: `Tests/host/libcc_kext_errors` calls every
+documented rejection of the DER decoder, the three AEAD modes, RSA key import
+and the unseeded generator (65 checks). Item 4 has a measurement:
+`Tests/host/libcc_kext_coverage` reports 1790 branch outcomes with 20 uncovered
+(98%) and 4003 lines with 162 unexecuted (95%). Item 4 is **not** met - the 162
+lines are the deeper rejections inside `der.c` (31) and the state guards in the
+AEAD and random files. Items
 3 and 7-9 have no evidence yet. Both harnesses need gcc and therefore run on a
 developer host, not in the gcc-free gate image.
 

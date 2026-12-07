@@ -26,7 +26,8 @@ static void ok(int cond, const char *what)
 {
     if (cond) {
         passed++;
-    } else {
+    }
+    else {
         failed++;
         printf("FAIL: %s\n", what);
     }
