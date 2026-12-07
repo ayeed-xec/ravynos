@@ -8,8 +8,12 @@ This table maps each field to what `Kernel/libcc_kext` provides. "This change"
 marks an accessor added in `src/table/modes_compat.c`, declared in
 `include/corecrypto/ccmode_compat.h` (no frozen header was edited).
 
-`g_crypto_funcs.c` was **not written**: 21 fields are still NULL, and the
-design forbids a table with holes.
+`g_crypto_funcs.c` was **not written** in the first pass, when 21 fields were
+still NULL and the design forbids a table with holes. Two later lanes closed
+those 21 — see "Fields that were missing and are now bridged" below — so every
+field now has a provider and the table file is unblocked. It is still not
+written here because `register_crypto.h` cannot be compiled on the Linux host;
+the file must be added and checked by a kernel-mode build.
 
 ## Fields that are filled (35)
 
@@ -28,17 +32,22 @@ design forbids a table with holes.
 (25 of these existed before this change; 10 are the DES/3DES mode accessors
 and the two GCM helpers added here.)
 
-## Fields still missing (21)
+## Fields that were missing and are now bridged (21)
 
-| Field | Why it is not a wrapper |
+| Field | Now provided by |
 |---|---|
-| ccchacha20poly1305_fns | library exposes `ccmode_chacha20poly1305` (`ccchacha20poly1305_encrypt_mode()`), not Apple's `struct ccchacha20poly1305_fns` vtable with `info()`; a bridge would be a new layer, not an accessor |
-| ccpad_cts3_encrypt, ccpad_cts3_decrypt | our `ccpad_cts3_*` take `(mode, cts3_ctx, nbytes, in, out)`; the table type takes `(mode, cbc_key, cbc_iv, nbytes, in, out)` — 5 vs 6 arguments, different context shape |
-| ccrng_fn | table type returns `struct ccrng_state *(*)(int *error)`; `ccrng_get()` takes no error argument |
-| ccrsa_make_pub | no `ccrsa_make_pub` in `ccrsa.h`; only `ccrsa_pub_ctx_init` (raw modulus) and verify |
-| random_generate, random_uniform, random_kmem_ctx_size, random_kmem_init | the `crypto_random_*` API is absent; `ccrand.h` offers `ccrng_get/generate/uniform` with different signatures |
-| crypto_digest_ctx_size, crypto_digest_init, crypto_digest_update, crypto_digest_final, crypto_digest | no algorithm-dispatch (`crypto_digest_alg_t`) layer in the library |
-| crypto_hmac_ctx_size, crypto_hmac_di_size, crypto_hmac_init, crypto_hmac_update, crypto_hmac_final, crypto_hmac_oneshot, crypto_hmac_verify | same: no `crypto_hmac_*` dispatch layer |
+| ccchacha20poly1305_fns | `src/table/chacha_fns.c` (ten-member vtable over `ccmode_chacha20poly1305`; `info()` is zeroed and documented, since our mode has no `info`) |
+| ccpad_cts3_encrypt, ccpad_cts3_decrypt | `src/table/cts3_compat.c`, six-argument shape; carries forward C_{n-1} |
+| ccrng_fn | `src/table/random.c`, `struct ccrng_state *(*)(int *error)` over the seeded DRBG |
+| ccrsa_make_pub | `src/table/rsa_make_pub.c`, SPKI or raw exp/mod, OID and 4096-bit checks |
+| random_generate, random_uniform, random_kmem_ctx_size, random_kmem_init | `src/table/random.c` over `ccdrbg_hmac` + `ccrng_state` |
+| crypto_digest_ctx_size, crypto_digest_init, crypto_digest_update, crypto_digest_final, crypto_digest | `src/table/cryptodispatch.c` over `crypto_digest_alg_t` |
+| crypto_hmac_ctx_size, crypto_hmac_di_size, crypto_hmac_init, crypto_hmac_update, crypto_hmac_final, crypto_hmac_oneshot, crypto_hmac_verify | `src/table/cryptodispatch.c` over `cchmac`, constant-time verify |
+
+The tests for these live in `Tests/host/libcc_kext_dispatch` (119 checks) and
+`Tests/host/libcc_kext_table2` (133 checks). Neither compiles
+`register_crypto.h`: the struct shapes there are a verbatim excerpt of the
+five-field subset each test needs, and the real proof is the kernel link.
 
 ## Notes
 

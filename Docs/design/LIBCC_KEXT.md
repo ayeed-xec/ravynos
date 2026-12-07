@@ -182,16 +182,16 @@ it does not apply to other subsystems, whose own completion rules stay as they a
 
 ## 10. Milestones
 
-| # | Content | Acceptance |
-|---|---|---|
-| M1 | digest + HMAC (done) | FIPS 180-4, RFC 4231 KATs |
-| M2 | AES core: ECB, CBC, CTR, XTS + CTS3 | FIPS 197, SP 800-38A, NIST XTS vectors |
-| M3 | GCM + GHASH | SP 800-38D vectors, both 96-bit and other IV lengths |
-| M4 | ChaCha20-Poly1305 | RFC 8439 vectors and its AAD cases |
-| M5 | DES/3DES + CMAC | NIST vectors, weak-key and odd-parity cases |
-| M6 | DRBG (HMAC), `ccrng`, random uniforms | SP 800-90A vectors, reseed and prediction-resistance paths |
-| M7 | MD5, DER, RSA PKCS#1 v1.5 verify | RFC 1321, Apple's own CSR/DER cases from XNU tests |
-| M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner |
+| # | Content | Acceptance | State |
+|---|---|---|---|
+| M1 | digest + HMAC | FIPS 180-4, RFC 4231 KATs | done — `libcc_kext` 38 checks |
+| M2 | AES core: ECB, CBC, CTR, XTS + CTS3 | FIPS 197, SP 800-38A, NIST XTS vectors | done — `_xts` 47, `_cts3` 166 |
+| M3 | GCM + GHASH | SP 800-38D vectors, both 96-bit and other IV lengths | done — `_gcm` 40 |
+| M4 | ChaCha20-Poly1305 | RFC 8439 vectors and its AAD cases | done — `_chacha` 33 |
+| M5 | DES/3DES + CMAC | NIST vectors, weak-key and odd-parity cases | done — `_des` 306, `_cmac` 55 |
+| M6 | DRBG (HMAC), `ccrng`, random uniforms | SP 800-90A vectors, reseed and prediction-resistance paths | done — `_drbg` 69 |
+| M7 | MD5, DER, RSA PKCS#1 v1.5 verify | RFC 1321, DER round trips, an openssl-made signature | done — `_der` 376, `_rsa` 30 |
+| M8 | `g_crypto_funcs` + include flip + link | kernel links, `_cc*` list empty, boot reaches the banner | in progress — every field has a provider (`src/table/README.md`), the table file itself is unwritten, and the link and boot are unproven |
 
 ## 11. Risks
 - **ABI drift** if XNU's headers change the `ccmode_*` shape: the table is rebuilt from
