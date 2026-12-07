@@ -3,9 +3,9 @@
 
 /* SHA-1 (FIPS 180-4): the compression function `ccsha1_di` runs. */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
 #include <stdint.h>
-#include <string.h>
 
 static uint32_t rol(uint32_t x, unsigned n)
 {

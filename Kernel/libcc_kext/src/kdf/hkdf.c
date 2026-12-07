@@ -9,8 +9,8 @@
 
 #include <corecrypto/cchkdf.h>
 #include <corecrypto/cchmac.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
-#include <string.h>
 
 int cchkdf_extract(const struct ccdigest_info *di, size_t salt_len, const void *salt,
                    size_t ikm_len, const void *ikm, unsigned char *prk)

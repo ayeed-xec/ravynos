@@ -7,7 +7,7 @@
  */
 
 #include <corecrypto/ccmd5.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static const uint32_t md5_k[64] = {
     0xd76aa478u, 0xe8c7b756u, 0x242070dbu, 0xc1bdceeeu, 0xf57c0fafu, 0x4787c62au, 0xa8304613u,

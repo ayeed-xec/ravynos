@@ -12,7 +12,7 @@
  */
 
 #include <corecrypto/cchacha.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define QR(a, b, c, d)                                                                             \
     do {                                                                                           \

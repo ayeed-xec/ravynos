@@ -3,9 +3,9 @@
 
 /* SHA-256, SHA-384 and SHA-512 (FIPS 180-4). */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
 #include <stdint.h>
-#include <string.h>
 
 #define ROR32(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 #define ROR64(x, n) (((x) >> (n)) | ((x) << (64 - (n))))

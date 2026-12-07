@@ -23,7 +23,7 @@
 #include <corecrypto/cc.h>
 #include <corecrypto/cccurve25519.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 typedef uint64_t fe[5];
 

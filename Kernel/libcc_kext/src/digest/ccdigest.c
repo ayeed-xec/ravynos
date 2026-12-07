@@ -7,8 +7,8 @@
  */
 
 #include <corecrypto/ccdigest.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
-#include <string.h>
 
 void ccdigest_init(const struct ccdigest_info *di, struct ccdigest_ctx *ctx)
 {

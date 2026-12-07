@@ -13,8 +13,8 @@
  * caller owns the key material.
  */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccpoly1305.h>
-#include <string.h>
 
 static uint32_t load32(const unsigned char *p)
 {

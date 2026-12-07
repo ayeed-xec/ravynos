@@ -13,8 +13,8 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccdes.h>
 #include <corecrypto/ccgcm.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccmode_compat.h>
-#include <string.h>
 
 /* --- DES ------------------------------------------------------------- */
 

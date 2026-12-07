@@ -10,7 +10,7 @@
  */
 
 #include <corecrypto/ccdes.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static uint64_t load_be64(const unsigned char *p)
 {

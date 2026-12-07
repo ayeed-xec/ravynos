@@ -14,7 +14,7 @@
 
 #include <corecrypto/ccglue.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static void *(*glue_alloc)(size_t size);
 static void (*glue_putc)(int c);
@@ -150,3 +150,25 @@ void cc_print(const char *label, size_t count, const uint8_t *s)
         glue_putc((unsigned char)hex[s[i] & 0xfu]);
     }
 }
+
+#if !defined(__STDC_HOSTED__) || !__STDC_HOSTED__
+/*
+ * cc_abort's message sink, for the freestanding kernel build. A hosted build
+ * has stdio and no console to install, so it leaves the weak hook undefined.
+ */
+bool cc_glue_puts(const char *s)
+{
+    if (glue_putc == NULL || s == NULL) {
+        return false;
+    }
+    while (*s != '\0') {
+        glue_putc((unsigned char)*s++);
+    }
+    return true;
+}
+
+void cc_platform_log(const char *msg)
+{
+    (void)cc_glue_puts(msg);
+}
+#endif

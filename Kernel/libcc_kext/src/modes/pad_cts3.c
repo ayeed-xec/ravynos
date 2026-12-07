@@ -13,8 +13,8 @@
  * is written over them, so `in == out` is safe.
  */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccpad.h>
-#include <string.h>
 
 int ccpad_cts3_init(const struct ccmode_cbc *mode, struct ccpad_cts3_ctx *ctx, size_t key_len,
                     const void *key, const void *iv)

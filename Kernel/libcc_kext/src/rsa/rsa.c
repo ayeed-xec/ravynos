@@ -12,7 +12,7 @@
 #include <corecrypto/ccrsa.h>
 #include <corecrypto/ccsha.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static const uint8_t digest_info_sha256[] = {
     0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,

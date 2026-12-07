@@ -8,8 +8,8 @@
  */
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
-#include <string.h>
 
 static const struct ccsha3_info sha3_224_info = {
     .di = {.output_size = 28,

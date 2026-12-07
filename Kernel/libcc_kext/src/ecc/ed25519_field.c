@@ -22,7 +22,7 @@
 #include <corecrypto/cc.h>
 #include <corecrypto/cced25519.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define MASK51 0x7ffffffffffffULL
 #define CARRY51(x) ((x) >> 51)

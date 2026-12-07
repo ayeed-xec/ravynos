@@ -9,8 +9,8 @@
  */
 
 #include <corecrypto/cchmac.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
-#include <string.h>
 
 void cchmac_init(const struct ccdigest_info *di, struct cchmac_ctx *ctx, size_t key_len,
                  const void *key)

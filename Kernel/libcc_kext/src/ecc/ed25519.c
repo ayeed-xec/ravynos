@@ -15,7 +15,7 @@
 #include <corecrypto/cced25519.h>
 #include <corecrypto/ccsha.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define HALF_HASH 32
 #define HASH_SIZE 64

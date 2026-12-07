@@ -13,7 +13,7 @@
  */
 
 #include <corecrypto/ccchacha20poly1305.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static int setkey(const struct ccmode_chacha20poly1305 *mode, void *vctx, size_t key_len,
                   const void *key)

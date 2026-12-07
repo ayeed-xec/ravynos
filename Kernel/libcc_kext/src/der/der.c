@@ -9,8 +9,7 @@
 
 #include <corecrypto/ccder.h>
 
-#include <stdio.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 /* ------------------------------------------------------------------ */
 /* Decoding                                                            */
@@ -358,6 +357,30 @@ static int oid_arcs(uint64_t *a0, uint64_t *a1, const uint8_t **p, const uint8_t
     return 0;
 }
 
+/*
+ * Writes `v` in decimal at out[0..cap) and returns the digit count, or 0 when
+ * the buffer cannot hold it. There is no <stdio.h> on the kernel target, so the
+ * OID formatter carries its own; the widest uint64 is 20 digits.
+ */
+static size_t der_u64_dec(char *out, size_t cap, uint64_t v)
+{
+    char tmp[20];
+    size_t n = 0;
+    size_t i;
+
+    do {
+        tmp[n++] = (char)('0' + (int)(v % 10u));
+        v /= 10u;
+    } while (v != 0);
+    if (n > cap) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        out[i] = tmp[n - 1 - i];
+    }
+    return n;
+}
+
 int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, size_t cap,
                      size_t *out_len)
 {
@@ -369,7 +392,7 @@ int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, siz
     size_t used;
     uint64_t a0;
     uint64_t a1;
-    int n;
+    size_t n;
 
     if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCDER_TAG_OID, 0u)) {
         return -1;
@@ -383,23 +406,37 @@ int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, siz
     if (oid_arcs(&a0, &a1, &p, content_end) != 0) {
         return -1;
     }
-    n = snprintf(out, cap, "%llu.%llu", (unsigned long long)a0, (unsigned long long)a1);
-    if (n < 0 || (size_t)n >= cap) {
+    used = der_u64_dec(out, cap - 1, a0);
+    if (used == 0 || cap - used < 3) {
         return -1;
     }
-    used = (size_t)n;
+    out[used++] = '.';
+    n = der_u64_dec(out + used, cap - used - 1, a1);
+    if (n == 0) {
+        return -1;
+    }
+    used += n;
     while (p < content_end) {
         uint64_t arc;
 
         if (oid_subid(&arc, &p, content_end) != 0) {
             return -1;
         }
-        n = snprintf(out + used, cap - used, ".%llu", (unsigned long long)arc);
-        if (n < 0 || (size_t)n >= cap - used) {
+        if (cap - used < 3) {
             return -1;
         }
-        used += (size_t)n;
+        out[used++] = '.';
+        n = der_u64_dec(out + used, cap - used - 1, arc);
+        if (n == 0) {
+            return -1;
+        }
+        used += n;
     }
+    /*
+     * Every write above reserved one byte, so out[] always has room for the
+     * terminator the caller expects from this string-returning decode.
+     */
+    out[used] = '\0';
     *out_len = used;
     *der = content_end;
     return 0;

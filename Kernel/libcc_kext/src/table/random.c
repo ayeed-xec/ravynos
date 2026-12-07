@@ -19,7 +19,7 @@
  * closed (clears the caller's buffer) rather than emit predictable bytes.
  */
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #include <corecrypto/cc.h>
 #include <corecrypto/ccdrbg.h>

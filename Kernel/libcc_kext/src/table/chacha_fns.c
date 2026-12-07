@@ -8,7 +8,7 @@
 
 #include <corecrypto/ccchacha_compat.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static const struct ccchacha20poly1305_info info_stub = {0};
 

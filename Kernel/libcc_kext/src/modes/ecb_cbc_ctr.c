@@ -11,7 +11,7 @@
  */
 
 #include <corecrypto/ccaes.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static int ecb_init(const struct ccmode_ecb *mode, void *ctx, size_t key_len, const void *key)
 {

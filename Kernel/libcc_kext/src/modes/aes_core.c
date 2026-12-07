@@ -24,7 +24,7 @@
  */
 
 #include <corecrypto/ccaes.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define PLANE_BITS 0xffffu
 

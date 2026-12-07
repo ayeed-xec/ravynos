@@ -12,7 +12,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 
 /*
  * In a kernel or user-space build Apple's <cc_config.h> and <cc_impl.h> sit on
@@ -169,9 +168,11 @@ void cc_abort(const char *msg) __attribute__((noreturn));
     } while (0)
 
 #define cc_mul_overflow(a, b, r) __builtin_mul_overflow((a), (b), (r))
-#define cc_memcpy(dst, src, n) memcpy((dst), (src), (n))
-#define cc_memset(dst, c, n) memset((dst), (c), (n))
-#define cc_memcmp(a, b, n) memcmp((a), (b), (n))
+/* Builtins, not <string.h>: the kernel target has no libc header search. */
+#define cc_memcpy(dst, src, n) __builtin_memcpy((dst), (src), (n))
+#define cc_memmove(dst, src, n) __builtin_memmove((dst), (src), (n))
+#define cc_memset(dst, c, n) __builtin_memset((dst), (c), (n))
+#define cc_memcmp(a, b, n) __builtin_memcmp((a), (b), (n))
 
 /* The same contract as cc_assert, with a message and an explicit stop. */
 #ifndef cc_require

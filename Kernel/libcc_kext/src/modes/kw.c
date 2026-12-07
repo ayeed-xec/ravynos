@@ -18,7 +18,7 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccwrap.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define SEMI 8       /* a 64-bit semiblock */
 #define AES_BLOCK 16 /* one AES call covers two of them */

@@ -352,6 +352,29 @@ static void test_strings(void)
     w = ccder_encode_oid("2.999.3", out, end);
     ok("oid: 2.999.3 encodes", w != NULL && (size_t)(end - w) == 5 && w[0] == 0x06 &&
                                    w[1] == 0x03 && w[2] == 0x88 && w[3] == 0x37 && w[4] == 0x03);
+
+    /*
+     * The decode produces a C string, so every buffer shorter than the text
+     * plus its terminator must be refused rather than overrun, and the exact
+     * fit must decode and terminate.
+     */
+    for (size_t cap = 1; cap <= sizeof("1.2.840.113549.1.1.1"); cap++) {
+        char short_out[32];
+        size_t short_len;
+        const uint8_t *q = rsa_oid;
+
+        memset(short_out, 0xAA, sizeof short_out);
+        if (cap < sizeof("1.2.840.113549.1.1.1")) {
+            ok("oid: short buffer refused",
+               ccder_decode_oid(&q, rsa_oid + sizeof rsa_oid, short_out, cap, &short_len) != 0);
+        }
+        else {
+            ok("oid: exact buffer accepted",
+               ccder_decode_oid(&q, rsa_oid + sizeof rsa_oid, short_out, cap, &short_len) == 0 &&
+                   strcmp(short_out, "1.2.840.113549.1.1.1") == 0 &&
+                   short_len == sizeof("1.2.840.113549.1.1.1") - 1);
+        }
+    }
 }
 
 /* ------------------------------ rejections ----------------------------- */

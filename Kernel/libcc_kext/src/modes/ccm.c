@@ -18,7 +18,7 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccccm.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define BLOCK 16
 

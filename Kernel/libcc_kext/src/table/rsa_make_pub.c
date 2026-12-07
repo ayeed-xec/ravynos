@@ -8,7 +8,7 @@
 #include <corecrypto/ccder.h>
 #include <corecrypto/ccrsa_pub.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define RSA_ALGORITHM_OID "1.2.840.113549.1.1.1"
 

@@ -19,8 +19,8 @@
  */
 
 #include <corecrypto/cchmac.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccpbkdf2.h>
-#include <string.h>
 
 /* Largest value of INT(i): the block index is four bytes on the wire. */
 #define PBKDF2_MAX_BLOCK 0xffffffffu

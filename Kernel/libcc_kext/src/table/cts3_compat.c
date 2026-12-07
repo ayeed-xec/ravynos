@@ -10,7 +10,7 @@
 
 #include <corecrypto/ccpad_compat.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static size_t cts3_run(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_key, cccbc_iv *iv,
                        size_t nbytes, const void *in, void *out, int encrypt)

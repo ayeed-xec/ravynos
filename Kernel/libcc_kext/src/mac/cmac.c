@@ -19,7 +19,7 @@
  */
 
 #include <corecrypto/cccmac.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 /* Multiply by x in GF(2^128) with SP 800-38B's reduction polynomial. */
 static void dbl(const unsigned char in[CCCMAC_BLOCK_SIZE], unsigned char out[CCCMAC_BLOCK_SIZE])

@@ -16,7 +16,7 @@
  */
 
 #include <corecrypto/ccgcm.h>
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #include "ghash.h"
 

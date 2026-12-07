@@ -8,8 +8,8 @@
  * FIPS 202 defines absorbing and squeezing.
  */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
-#include <string.h>
 
 #define ROTL64(x, n) (((x) << (n)) | ((x) >> (64 - (n))))
 

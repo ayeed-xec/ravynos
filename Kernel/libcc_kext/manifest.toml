@@ -21,3 +21,5 @@ targets = ["x86_64-ravynos", "arm64-ravynos"]
 # Use License Agreement), so this directory has to precede that one.
 [exports]
 headers = ["include/**.h"]
+# The archive the kernel links as -lcc_kext (Kernel/xnu/makedefs/MakeInc.def).
+libs    = ["libcc_kext.a"]

@@ -37,7 +37,7 @@
 #include <corecrypto/ccxts.h>
 #include <corecrypto/cryptodispatch.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 /* ---- digests ------------------------------------------------------------ */
 
@@ -120,6 +120,15 @@ static const struct gcf_oid gcf_oids[] = {
     {CC_DIGEST_OID_SHA256, ccsha256_di},
 };
 
+static bool gcf_oid_eq(const unsigned char *a, const unsigned char *b)
+{
+    size_t i = 0;
+
+    while (a[i] != 0 && a[i] == b[i])
+        i++;
+    return a[i] == b[i];
+}
+
 static const struct ccdigest_info *gcf_di_for_oid(const uint8_t *oid)
 {
     size_t i;
@@ -127,7 +136,7 @@ static const struct ccdigest_info *gcf_di_for_oid(const uint8_t *oid)
     if (oid == NULL)
         return NULL;
     for (i = 0; i < sizeof(gcf_oids) / sizeof(gcf_oids[0]); i++) {
-        if (strcmp((const char *)oid, (const char *)gcf_oids[i].oid) == 0)
+        if (gcf_oid_eq(oid, gcf_oids[i].oid))
             return gcf_oids[i].di();
     }
     return NULL;

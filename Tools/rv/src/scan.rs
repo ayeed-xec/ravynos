@@ -24,6 +24,10 @@ const SYSTEM_HEADER_ROOTS: &[&str] = &[
     "aarch64-linux-gnu",
     "i386-linux-gnu",
 ];
+/// Headers that belong to the build host's C library. The freestanding ones
+/// (stddef.h, stdint.h, stdbool.h, stdarg.h, float.h, limits.h) are not here:
+/// the compiler provides them for any target, kernel targets included, and
+/// corecrypto's public headers legitimately need the fixed-width types.
 const SYSTEM_HEADERS: &[&str] = &[
     "assert.h",
     "ctype.h",
@@ -31,9 +35,7 @@ const SYSTEM_HEADERS: &[&str] = &[
     "dlfcn.h",
     "errno.h",
     "fcntl.h",
-    "float.h",
     "inttypes.h",
-    "limits.h",
     "locale.h",
     "math.h",
     "pthread.h",
@@ -41,10 +43,6 @@ const SYSTEM_HEADERS: &[&str] = &[
     "semaphore.h",
     "setjmp.h",
     "signal.h",
-    "stdarg.h",
-    "stdbool.h",
-    "stddef.h",
-    "stdint.h",
     "stdio.h",
     "stdlib.h",
     "string.h",
@@ -94,6 +92,11 @@ pub fn check(
                         ));
                     }
                     Origin::Host if manifest.is_host() => {}
+                    // A component's own sources may use the platform's C
+                    // library (XNU includes <string.h> in 77 kernel sources),
+                    // but an exported header must not drag the build host's
+                    // headers into a Darwin target.
+                    Origin::Host if !file.to_str().map(is_header).unwrap_or(false) => {}
                     Origin::Host => {
                         return Err(format!(
                             "error: E-HOST-HEADER: {name}: {} includes <{include}>, which is a build-host header (Darwin targets see the sysroot only)",
@@ -308,8 +311,22 @@ fn matches_include(header: &str, include: &str) -> bool {
     header == include || header.ends_with(&format!("/{include}"))
 }
 
+/// Headers the C implementation must provide even when freestanding; a kernel
+/// target's headers may include them, and they are not the build host's.
+const FREESTANDING_HEADERS: &[&str] = &[
+    "float.h",
+    "limits.h",
+    "stdarg.h",
+    "stdbool.h",
+    "stddef.h",
+    "stdint.h",
+];
+
 fn is_host_header(include: &str) -> bool {
     let first = include.split('/').next().unwrap_or("");
+    if !include.contains('/') && FREESTANDING_HEADERS.contains(&include) {
+        return false;
+    }
     if include.contains('/') && SYSTEM_HEADER_ROOTS.contains(&first) {
         return true;
     }
