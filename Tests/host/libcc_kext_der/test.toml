@@ -8,4 +8,4 @@
 name = "libcc_kext_der"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_der: 376 passed, 0 failed"
+expect = "libcc_kext_der: 397 passed, 0 failed"

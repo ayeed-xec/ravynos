@@ -21,7 +21,7 @@
 
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccchacha_compat.h>
-#include <corecrypto/ccder.h>
+#include <corecrypto/cck_der.h>
 #include <corecrypto/ccpad.h>
 #include <corecrypto/ccpad_compat.h>
 #include <corecrypto/ccrsa_pub.h>
@@ -303,42 +303,42 @@ static uint8_t *build_spki(const char *oid, const uint8_t *mod, size_t mod_len, 
 {
     uint8_t *w;
     uint8_t *bs_start;
-    struct ccder_tag seq;
+    struct cck_der_tag seq;
 
-    seq.cls = CCDER_CLASS_UNIVERSAL;
+    seq.cls = CCK_DER_CLASS_UNIVERSAL;
     seq.constructed = 1;
-    seq.number = CCDER_TAG_SEQUENCE;
+    seq.number = CCK_DER_TAG_SEQUENCE;
 
-    w = ccder_encode_integer(0, exp, exp_len, out, out_end);
+    w = cck_der_encode_integer(0, exp, exp_len, out, out_end);
     if (w == NULL) {
         return NULL;
     }
-    w = ccder_encode_integer(0, mod, mod_len, out, w);
+    w = cck_der_encode_integer(0, mod, mod_len, out, w);
     if (w == NULL) {
         return NULL;
     }
-    w = ccder_encode_constructed(seq, out, w, out_end);
+    w = cck_der_encode_constructed(seq, out, w, out_end);
     if (w == NULL) {
         return NULL;
     }
-    w = ccder_encode_bit_string(w, (size_t)(out_end - w), 0, out, out_end);
+    w = cck_der_encode_bit_string(w, (size_t)(out_end - w), 0, out, out_end);
     if (w == NULL) {
         return NULL;
     }
     bs_start = w;
-    w = ccder_encode_null(out, w);
+    w = cck_der_encode_null(out, w);
     if (w == NULL) {
         return NULL;
     }
-    w = ccder_encode_oid(oid, out, w);
+    w = cck_der_encode_oid(oid, out, w);
     if (w == NULL) {
         return NULL;
     }
-    w = ccder_encode_constructed(seq, out, w, bs_start);
+    w = cck_der_encode_constructed(seq, out, w, bs_start);
     if (w == NULL) {
         return NULL;
     }
-    w = ccder_encode_constructed(seq, out, w, out_end);
+    w = cck_der_encode_constructed(seq, out, w, out_end);
     if (w == NULL) {
         return NULL;
     }
@@ -394,12 +394,12 @@ static void test_rsa(void)
     /* Bare PKCS#1 RSAPublicKey is accepted too. */
     {
         uint8_t pkcs1[512];
-        struct ccder_tag seq = {CCDER_CLASS_UNIVERSAL, 1, CCDER_TAG_SEQUENCE};
+        struct cck_der_tag seq = {CCK_DER_CLASS_UNIVERSAL, 1, CCK_DER_TAG_SEQUENCE};
         uint8_t *w;
 
-        w = ccder_encode_integer(0, exponent, sizeof(exponent), pkcs1, pkcs1 + sizeof(pkcs1));
-        w = ccder_encode_integer(0, mod, mod_len, pkcs1, w);
-        w = ccder_encode_constructed(seq, pkcs1, w, pkcs1 + sizeof(pkcs1));
+        w = cck_der_encode_integer(0, exponent, sizeof(exponent), pkcs1, pkcs1 + sizeof(pkcs1));
+        w = cck_der_encode_integer(0, mod, mod_len, pkcs1, w);
+        w = cck_der_encode_constructed(seq, pkcs1, w, pkcs1 + sizeof(pkcs1));
         ok(w != NULL, "rsa: PKCS#1 encodes");
         memset(&ctx, 0, sizeof(ctx));
         ok(w != NULL && ccrsa_make_pub(&ctx, w, (size_t)(pkcs1 + sizeof(pkcs1) - w)) == 0,

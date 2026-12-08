@@ -15,7 +15,7 @@
  * INTEGER, BIT STRING, NULL and OID form gets its own rejection check.
  */
 
-#include <corecrypto/ccder.h>
+#include <corecrypto/cck_der.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -108,63 +108,64 @@ static void test_spki(void)
     uint8_t *out_end = out + sizeof out;
     uint8_t *bs_start = NULL;
     uint8_t *w;
-    struct ccder_tag seq = {CCDER_CLASS_UNIVERSAL, 1, CCDER_TAG_SEQUENCE};
+    struct cck_der_tag seq = {CCK_DER_CLASS_UNIVERSAL, 1, CCK_DER_TAG_SEQUENCE};
     size_t i;
 
-    ok("spki: outer SEQUENCE", ccder_decode_sequence(&p, end, &alg, &alg_end) == 0 && p == end);
-    ok("spki: algorithm SEQUENCE", ccder_decode_sequence(&alg, alg_end, &params, &params_end) == 0);
+    ok("spki: outer SEQUENCE", cck_der_decode_sequence(&p, end, &alg, &alg_end) == 0 && p == end);
+    ok("spki: algorithm SEQUENCE",
+       cck_der_decode_sequence(&alg, alg_end, &params, &params_end) == 0);
     ok("spki: rsaEncryption OID",
-       ccder_decode_oid(&params, params_end, oid, sizeof oid, &oid_len) == 0 &&
+       cck_der_decode_oid(&params, params_end, oid, sizeof oid, &oid_len) == 0 &&
            strcmp(oid, "1.2.840.113549.1.1.1") == 0);
     ok("spki: NULL parameters",
-       ccder_decode_null(&params, params_end) == 0 && params == params_end);
+       cck_der_decode_null(&params, params_end) == 0 && params == params_end);
     ok("spki: BIT STRING wraps RSAPublicKey",
-       ccder_decode_bit_string(&alg, alg_end, bits, sizeof bits, &bits_len, &unused) == 0 &&
+       cck_der_decode_bit_string(&alg, alg_end, bits, sizeof bits, &bits_len, &unused) == 0 &&
            unused == 0);
     ok("spki: no bytes after bit string", alg == alg_end);
 
     q = bits;
     q_end = bits + bits_len;
     ok("rsa: RSAPublicKey SEQUENCE",
-       ccder_decode_sequence(&q, q_end, &rsa, &rsa_end) == 0 && q == q_end);
+       cck_der_decode_sequence(&q, q_end, &rsa, &rsa_end) == 0 && q == q_end);
     ok("rsa: modulus INTEGER",
-       ccder_decode_integer(&rsa, rsa_end, &neg, modulus, sizeof modulus, &modulus_len) == 0 &&
+       cck_der_decode_integer(&rsa, rsa_end, &neg, modulus, sizeof modulus, &modulus_len) == 0 &&
            neg == 0 && modulus_len == 256);
     ok("rsa: exponent INTEGER is 65537",
-       ccder_decode_integer(&rsa, rsa_end, &neg, exponent, sizeof exponent, &exponent_len) == 0 &&
+       cck_der_decode_integer(&rsa, rsa_end, &neg, exponent, sizeof exponent, &exponent_len) == 0 &&
            neg == 0 && exponent_len == 3 && exponent[0] == 1 && exponent[1] == 0 &&
            exponent[2] == 1);
     ok("rsa: key sequence fully consumed", rsa == rsa_end);
 
-    w = ccder_encode_integer(0, exponent, exponent_len, out, out_end);
+    w = cck_der_encode_integer(0, exponent, exponent_len, out, out_end);
     ok("rsa: encode exponent", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_integer(0, modulus, modulus_len, out, w);
+        w = cck_der_encode_integer(0, modulus, modulus_len, out, w);
     }
     ok("rsa: encode modulus", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_constructed(seq, out, w, out_end);
+        w = cck_der_encode_constructed(seq, out, w, out_end);
     }
     ok("rsa: wrap RSAPublicKey", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_bit_string(w, (size_t)(out_end - w), 0, out, out_end);
+        w = cck_der_encode_bit_string(w, (size_t)(out_end - w), 0, out, out_end);
         bs_start = w;
     }
     ok("rsa: wrap BIT STRING", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_null(out, w);
+        w = cck_der_encode_null(out, w);
     }
     ok("rsa: encode NULL", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_oid("1.2.840.113549.1.1.1", out, w);
+        w = cck_der_encode_oid("1.2.840.113549.1.1.1", out, w);
     }
     ok("rsa: encode algorithm OID", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_constructed(seq, out, w, bs_start);
+        w = cck_der_encode_constructed(seq, out, w, bs_start);
     }
     ok("rsa: wrap AlgorithmIdentifier", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_constructed(seq, out, w, out_end);
+        w = cck_der_encode_constructed(seq, out, w, out_end);
     }
     ok("rsa: wrap SubjectPublicKeyInfo", w != NULL);
     if (w != NULL) {
@@ -177,7 +178,7 @@ static void test_spki(void)
         const uint8_t *tp = spki;
         const uint8_t *tc;
         const uint8_t *tce;
-        int r = ccder_decode_sequence(&tp, spki + i, &tc, &tce);
+        int r = cck_der_decode_sequence(&tp, spki + i, &tc, &tce);
 
         if (r == 0 || tp != spki) {
             fprintf(stderr, "  spki truncation at %zu bytes was accepted\n", i);
@@ -205,43 +206,43 @@ static void test_integer(void)
     const uint8_t *p;
     const uint8_t *after;
 
-    w = ccder_encode_integer(0, (const uint8_t *)"\x80", 1, out, end);
+    w = cck_der_encode_integer(0, (const uint8_t *)"\x80", 1, out, end);
     ok("integer: 0x80 gains a leading zero",
        w != NULL && (size_t)(end - w) == 4 && memcmp(w, high_bit, 4) == 0);
     p = high_bit;
     after = high_bit + sizeof high_bit;
     ok("integer: decode 0x80",
-       ccder_decode_integer(&p, after, &neg, mag, sizeof mag, &mag_len) == 0 && p == after &&
+       cck_der_decode_integer(&p, after, &neg, mag, sizeof mag, &mag_len) == 0 && p == after &&
            neg == 0 && mag_len == 1 && mag[0] == 0x80);
 
     p = minus_one;
     after = minus_one + sizeof minus_one;
     ok("integer: decode -1",
-       ccder_decode_integer(&p, after, &neg, mag, sizeof mag, &mag_len) == 0 && p == after &&
+       cck_der_decode_integer(&p, after, &neg, mag, sizeof mag, &mag_len) == 0 && p == after &&
            neg == 1 && mag_len == 1 && mag[0] == 0x01);
-    w = ccder_encode_integer(1, mag, mag_len, out, end);
+    w = cck_der_encode_integer(1, mag, mag_len, out, end);
     ok("integer: -1 re-encodes",
        w != NULL && (size_t)(end - w) == 3 && memcmp(w, minus_one, 3) == 0);
 
     mag[0] = 0x81;
-    w = ccder_encode_integer(1, mag, 1, out, end);
+    w = cck_der_encode_integer(1, mag, 1, out, end);
     ok("integer: -129 is FF 7F", w != NULL && (size_t)(end - w) == 4 && w[0] == 0x02 &&
                                      w[1] == 0x02 && w[2] == 0xff && w[3] == 0x7f);
     p = w;
     ok("integer: -129 decodes back",
-       ccder_decode_integer(&p, end, &neg, mag, sizeof mag, &mag_len) == 0 && neg == 1 &&
+       cck_der_decode_integer(&p, end, &neg, mag, sizeof mag, &mag_len) == 0 && neg == 1 &&
            mag_len == 1 && mag[0] == 0x81);
 
-    w = ccder_encode_integer(0, NULL, 0, out, end);
+    w = cck_der_encode_integer(0, NULL, 0, out, end);
     ok("integer: zero is 02 01 00", w != NULL && (size_t)(end - w) == 3 && memcmp(w, zero, 3) == 0);
     p = zero;
     after = zero + sizeof zero;
     ok("integer: decode zero",
-       ccder_decode_integer(&p, after, &neg, mag, sizeof mag, &mag_len) == 0 && neg == 0 &&
+       cck_der_decode_integer(&p, after, &neg, mag, sizeof mag, &mag_len) == 0 && neg == 0 &&
            mag_len == 0);
 
     /* No room for the leading zero. */
-    w = ccder_encode_integer(0, (const uint8_t *)"\x80", 1, out, out + 2);
+    w = cck_der_encode_integer(0, (const uint8_t *)"\x80", 1, out, out + 2);
     ok("integer: overflow returns NULL", w == NULL);
 }
 
@@ -275,48 +276,48 @@ static void test_strings(void)
     int neg = 0;
     size_t int_len = 0;
 
-    w = ccder_encode_octet_string(NULL, 0, out, end);
+    w = cck_der_encode_octet_string(NULL, 0, out, end);
     ok("octet: empty", w != NULL && (size_t)(end - w) == 2 && memcmp(w, empty_octet, 2) == 0);
     p = empty_octet;
     after = empty_octet + sizeof empty_octet;
     ok("octet: decode empty",
-       ccder_decode_octet_string(&p, after, body, sizeof body, &body_len) == 0 && p == after &&
+       cck_der_decode_octet_string(&p, after, body, sizeof body, &body_len) == 0 && p == after &&
            body_len == 0);
 
-    w = ccder_encode_octet_string((const uint8_t *)"\x00\xff", 2, out, end);
+    w = cck_der_encode_octet_string((const uint8_t *)"\x00\xff", 2, out, end);
     ok("octet: 00 FF", w != NULL && (size_t)(end - w) == 4 && memcmp(w, octet, 4) == 0);
     p = octet;
     after = octet + sizeof octet;
     ok("octet: decode 00 FF",
-       ccder_decode_octet_string(&p, after, body, sizeof body, &body_len) == 0 && body_len == 2 &&
+       cck_der_decode_octet_string(&p, after, body, sizeof body, &body_len) == 0 && body_len == 2 &&
            body[0] == 0 && body[1] == 0xff);
 
-    w = ccder_encode_bit_string(NULL, 0, 0, out, end);
+    w = cck_der_encode_bit_string(NULL, 0, 0, out, end);
     ok("bits: empty", w != NULL && (size_t)(end - w) == 3 && memcmp(w, empty_bits, 3) == 0);
-    w = ccder_encode_bit_string((const uint8_t *)"\xa0", 1, 3, out, end);
+    w = cck_der_encode_bit_string((const uint8_t *)"\xa0", 1, 3, out, end);
     ok("bits: A0 with 3 unused", w != NULL && (size_t)(end - w) == 4 && memcmp(w, bits, 4) == 0);
     p = bits;
     after = bits + sizeof bits;
     ok("bits: decode unused count",
-       ccder_decode_bit_string(&p, after, body, sizeof body, &body_len, &unused) == 0 &&
+       cck_der_decode_bit_string(&p, after, body, sizeof body, &body_len, &unused) == 0 &&
            p == after && body_len == 1 && body[0] == 0xa0 && unused == 3);
-    w = ccder_encode_bit_string((const uint8_t *)"\xa1", 1, 3, out, end);
+    w = cck_der_encode_bit_string((const uint8_t *)"\xa1", 1, 3, out, end);
     ok("bits: nonzero padding bits are refused", w == NULL);
 
-    w = ccder_encode_octet_string((const uint8_t *)"\x61\x62\x63", 3, out, end);
+    w = cck_der_encode_octet_string((const uint8_t *)"\x61\x62\x63", 3, out, end);
     ok("sequence: encode inner OCTET STRING", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_integer(0, (const uint8_t *)"\x05", 1, out, w);
+        w = cck_der_encode_integer(0, (const uint8_t *)"\x05", 1, out, w);
     }
     ok("sequence: encode inner INTEGER", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_constructed(
-            (struct ccder_tag){CCDER_CLASS_UNIVERSAL, 1, CCDER_TAG_SEQUENCE}, out, w, end);
+        w = cck_der_encode_constructed(
+            (struct cck_der_tag){CCK_DER_CLASS_UNIVERSAL, 1, CCK_DER_TAG_SEQUENCE}, out, w, end);
     }
     ok("sequence: wrap inner", w != NULL);
     if (w != NULL) {
-        w = ccder_encode_constructed(
-            (struct ccder_tag){CCDER_CLASS_UNIVERSAL, 1, CCDER_TAG_SEQUENCE}, out, w, end);
+        w = cck_der_encode_constructed(
+            (struct cck_der_tag){CCK_DER_CLASS_UNIVERSAL, 1, CCK_DER_TAG_SEQUENCE}, out, w, end);
     }
     ok("sequence: wrap outer", w != NULL);
     if (w != NULL) {
@@ -325,31 +326,31 @@ static void test_strings(void)
 
     p = nested;
     after = nested + sizeof nested;
-    ok("sequence: decode outer", ccder_decode_sequence(&p, after, &c, &ce) == 0 && p == after);
-    ok("sequence: decode inner", ccder_decode_sequence(&c, ce, &ic, &ice) == 0);
+    ok("sequence: decode outer", cck_der_decode_sequence(&p, after, &c, &ce) == 0 && p == after);
+    ok("sequence: decode inner", cck_der_decode_sequence(&c, ce, &ic, &ice) == 0);
     ok("sequence: inner INTEGER",
-       ccder_decode_integer(&ic, ice, &neg, body, sizeof body, &int_len) == 0 && int_len == 1 &&
+       cck_der_decode_integer(&ic, ice, &neg, body, sizeof body, &int_len) == 0 && int_len == 1 &&
            body[0] == 0x05);
     ok("sequence: inner OCTET STRING",
-       ccder_decode_octet_string(&ic, ice, body, sizeof body, &body_len) == 0 && body_len == 3 &&
+       cck_der_decode_octet_string(&ic, ice, body, sizeof body, &body_len) == 0 && body_len == 3 &&
            memcmp(body, "abc", 3) == 0);
     ok("sequence: inner fully consumed", ic == ice);
 
-    w = ccder_encode_null(out, end);
+    w = cck_der_encode_null(out, end);
     ok("null: encode", w != NULL && (size_t)(end - w) == 2 && memcmp(w, null_der, 2) == 0);
     p = null_der;
     after = null_der + sizeof null_der;
-    ok("null: decode", ccder_decode_null(&p, after) == 0 && p == after);
+    ok("null: decode", cck_der_decode_null(&p, after) == 0 && p == after);
 
-    w = ccder_encode_oid("1.2.840.113549.1.1.1", out, end);
+    w = cck_der_encode_oid("1.2.840.113549.1.1.1", out, end);
     ok("oid: encode rsaEncryption",
        w != NULL && (size_t)(end - w) == sizeof rsa_oid && memcmp(w, rsa_oid, sizeof rsa_oid) == 0);
     p = rsa_oid;
     after = rsa_oid + sizeof rsa_oid;
     ok("oid: decode rsaEncryption",
-       ccder_decode_oid(&p, after, text, sizeof text, &text_len) == 0 && p == after &&
+       cck_der_decode_oid(&p, after, text, sizeof text, &text_len) == 0 && p == after &&
            strcmp(text, "1.2.840.113549.1.1.1") == 0);
-    w = ccder_encode_oid("2.999.3", out, end);
+    w = cck_der_encode_oid("2.999.3", out, end);
     ok("oid: 2.999.3 encodes", w != NULL && (size_t)(end - w) == 5 && w[0] == 0x06 &&
                                    w[1] == 0x03 && w[2] == 0x88 && w[3] == 0x37 && w[4] == 0x03);
 
@@ -366,11 +367,11 @@ static void test_strings(void)
         memset(short_out, 0xAA, sizeof short_out);
         if (cap < sizeof("1.2.840.113549.1.1.1")) {
             ok("oid: short buffer refused",
-               ccder_decode_oid(&q, rsa_oid + sizeof rsa_oid, short_out, cap, &short_len) != 0);
+               cck_der_decode_oid(&q, rsa_oid + sizeof rsa_oid, short_out, cap, &short_len) != 0);
         }
         else {
             ok("oid: exact buffer accepted",
-               ccder_decode_oid(&q, rsa_oid + sizeof rsa_oid, short_out, cap, &short_len) == 0 &&
+               cck_der_decode_oid(&q, rsa_oid + sizeof rsa_oid, short_out, cap, &short_len) == 0 &&
                    strcmp(short_out, "1.2.840.113549.1.1.1") == 0 &&
                    short_len == sizeof("1.2.840.113549.1.1.1") - 1);
         }
@@ -384,7 +385,7 @@ static void reject_seq(const char *what, const uint8_t *b, size_t n)
     const uint8_t *p = b;
     const uint8_t *c;
     const uint8_t *ce;
-    int r = ccder_decode_sequence(&p, b + n, &c, &ce);
+    int r = cck_der_decode_sequence(&p, b + n, &c, &ce);
 
     ok(what, r != 0 && p == b);
 }
@@ -396,7 +397,7 @@ static void reject_int(const char *what, const uint8_t *b, size_t n)
     size_t out_len;
     int neg;
 
-    ok(what, ccder_decode_integer(&p, b + n, &neg, out, sizeof out, &out_len) != 0 && p == b);
+    ok(what, cck_der_decode_integer(&p, b + n, &neg, out, sizeof out, &out_len) != 0 && p == b);
 }
 
 static void reject_oct(const char *what, const uint8_t *b, size_t n)
@@ -405,7 +406,7 @@ static void reject_oct(const char *what, const uint8_t *b, size_t n)
     uint8_t out[16];
     size_t out_len;
 
-    ok(what, ccder_decode_octet_string(&p, b + n, out, sizeof out, &out_len) != 0 && p == b);
+    ok(what, cck_der_decode_octet_string(&p, b + n, out, sizeof out, &out_len) != 0 && p == b);
 }
 
 static void reject_bits(const char *what, const uint8_t *b, size_t n)
@@ -415,14 +416,15 @@ static void reject_bits(const char *what, const uint8_t *b, size_t n)
     size_t out_len;
     unsigned unused;
 
-    ok(what, ccder_decode_bit_string(&p, b + n, out, sizeof out, &out_len, &unused) != 0 && p == b);
+    ok(what,
+       cck_der_decode_bit_string(&p, b + n, out, sizeof out, &out_len, &unused) != 0 && p == b);
 }
 
 static void reject_null(const char *what, const uint8_t *b, size_t n)
 {
     const uint8_t *p = b;
 
-    ok(what, ccder_decode_null(&p, b + n) != 0 && p == b);
+    ok(what, cck_der_decode_null(&p, b + n) != 0 && p == b);
 }
 
 static void reject_oid(const char *what, const uint8_t *b, size_t n)
@@ -431,7 +433,7 @@ static void reject_oid(const char *what, const uint8_t *b, size_t n)
     char out[32];
     size_t out_len;
 
-    ok(what, ccder_decode_oid(&p, b + n, out, sizeof out, &out_len) != 0 && p == b);
+    ok(what, cck_der_decode_oid(&p, b + n, out, sizeof out, &out_len) != 0 && p == b);
 }
 
 static void test_rejections(void)
@@ -480,7 +482,7 @@ static void test_rejections(void)
 }
 
 /* High tag numbers: the continuation bit belongs on every group but the most
- * significant, which the first version of ccder_encode_tag left off above 127. */
+ * significant, which the first version of cck_der_encode_tag left off above 127. */
 static void test_high_tag(void)
 {
     static const struct {
@@ -498,9 +500,9 @@ static void test_high_tag(void)
     uint8_t buf[16];
 
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-        struct ccder_tag tag = {CCDER_CLASS_CONTEXT, 1, cases[i].number};
-        struct ccder_tag back;
-        uint8_t *start = ccder_encode_tag(tag, buf, buf + sizeof(buf));
+        struct cck_der_tag tag = {CCK_DER_CLASS_CONTEXT, 1, cases[i].number};
+        struct cck_der_tag back;
+        uint8_t *start = cck_der_encode_tag(tag, buf, buf + sizeof(buf));
         const uint8_t *p;
         char what[80];
 
@@ -514,8 +516,8 @@ static void test_high_tag(void)
 
         p = start;
         snprintf(what, sizeof(what), "high tag %u round trips", cases[i].number);
-        ok(what, ccder_decode_tag(&back, &p, buf + sizeof(buf)) == 0 &&
-                     back.cls == CCDER_CLASS_CONTEXT && back.constructed == 1 &&
+        ok(what, cck_der_decode_tag(&back, &p, buf + sizeof(buf)) == 0 &&
+                     back.cls == CCK_DER_CLASS_CONTEXT && back.constructed == 1 &&
                      back.number == cases[i].number && p == buf + sizeof(buf));
     }
 }

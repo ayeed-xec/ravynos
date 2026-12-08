@@ -25,8 +25,8 @@
 
 #include <corecrypto/ccaes.h>
 #include <corecrypto/cccmac.h>
-#include <corecrypto/ccder.h>
 #include <corecrypto/ccdes.h>
+#include <corecrypto/cck_der.h>
 #include <corecrypto/ccmode.h>
 #include <corecrypto/ccpad.h>
 #include <corecrypto/ccrand.h>
@@ -421,7 +421,7 @@ static void op_ccrng_uniform(unsigned cls, size_t idx)
     sink ^= (unsigned char)ccrng_uniform(&rng.base, bound);
 }
 
-static void op_ccder_decode(unsigned cls, size_t idx)
+static void op_cck_der_decode(unsigned cls, size_t idx)
 {
     const uint8_t *buf = cls == 0 ? der_fixed : der_pool[idx % POOL_SIZE];
     size_t len = cls == 0 ? der_fixed_len : der_pool_len[idx % POOL_SIZE];
@@ -431,11 +431,11 @@ static void op_ccder_decode(unsigned cls, size_t idx)
     size_t out_len = 0;
     int negative = 0;
 
-    if (ccder_decode_sequence(&p, end, &content, &content_end) == 0 && p == end) {
+    if (cck_der_decode_sequence(&p, end, &content, &content_end) == 0 && p == end) {
         q = content;
-        if (ccder_decode_integer(&q, content_end, &negative, mag, sizeof mag, &out_len) == 0 &&
-            ccder_decode_octet_string(&q, content_end, oct, sizeof oct, &out_len) == 0 &&
-            ccder_decode_bit_string(&q, content_end, bits, sizeof bits, &out_len, &unused) == 0) {
+        if (cck_der_decode_integer(&q, content_end, &negative, mag, sizeof mag, &out_len) == 0 &&
+            cck_der_decode_octet_string(&q, content_end, oct, sizeof oct, &out_len) == 0 &&
+            cck_der_decode_bit_string(&q, content_end, bits, sizeof bits, &out_len, &unused) == 0) {
             sink ^= (unsigned char)(mag[0] ^ bits[0] ^ (uint8_t)unused);
         }
     }
@@ -656,13 +656,13 @@ static void guard_der(void)
     int negative = 1;
     int ok;
 
-    ok = ccder_decode_sequence(&p, end, &content, &content_end) == 0 && p == end;
+    ok = cck_der_decode_sequence(&p, end, &content, &content_end) == 0 && p == end;
     q = content;
-    ok = ok && ccder_decode_integer(&q, content_end, &negative, mag, sizeof mag, &mag_len) == 0 &&
+    ok = ok && cck_der_decode_integer(&q, content_end, &negative, mag, sizeof mag, &mag_len) == 0 &&
          mag_len == 3 && mag[0] == 0x01 && mag[1] == 0x02 && mag[2] == 0x03 && negative == 0;
-    ok = ok && ccder_decode_octet_string(&q, content_end, oct, sizeof oct, &oct_len) == 0 &&
+    ok = ok && cck_der_decode_octet_string(&q, content_end, oct, sizeof oct, &oct_len) == 0 &&
          oct_len == 2 && oct[0] == 0xaa && oct[1] == 0xbb && q == content_end;
-    check(ok, "ccder_decode SEQUENCE/INTEGER/OCTET STRING known encoding");
+    check(ok, "cck_der_decode SEQUENCE/INTEGER/OCTET STRING known encoding");
 }
 
 /* ------------------------------------------------------------------ */
@@ -710,7 +710,7 @@ int main(void)
     measure("cccmac_one_shot", op_cccmac_one_shot);
     measure("ccpad_cts3_encrypt", op_ccpad_cts3_encrypt);
     measure("ccrng_uniform", op_ccrng_uniform);
-    measure("ccder_decode", op_ccder_decode);
+    measure("cck_der_decode", op_cck_der_decode);
 
     printf("libcc_kext_ct: %d of %d entry points report a timing signal\n", leak_count,
            passed + failed);

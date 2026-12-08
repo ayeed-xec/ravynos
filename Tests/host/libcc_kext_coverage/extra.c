@@ -10,7 +10,7 @@
 
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccchacha_compat.h>
-#include <corecrypto/ccder.h>
+#include <corecrypto/cck_der.h>
 #include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccrsa_pub.h>
 #include <string.h>
@@ -155,18 +155,18 @@ static void check_rsa_negative(void)
 static int der_rejected(const uint8_t *der, size_t len)
 {
     const uint8_t *p = der;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t n;
     uint8_t out[32];
     int neg;
     size_t out_len;
 
     p = der;
-    if (ccder_decode_tl(&tag, &n, &p, der + len) != 0) {
+    if (cck_der_decode_tl(&tag, &n, &p, der + len) != 0) {
         return 1;
     }
     p = der;
-    if (ccder_decode_integer(&p, der + len, &neg, out, sizeof out, &out_len) == 0 &&
+    if (cck_der_decode_integer(&p, der + len, &neg, out, sizeof out, &out_len) == 0 &&
         p == der + len) {
         return 0;
     }
@@ -197,7 +197,7 @@ static void check_der_negative(void)
     static const uint8_t oid_empty[] = {0x06, 0x00};
 
     const uint8_t *p;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t n = 0;
     uint8_t out[8];
     size_t out_len;
@@ -222,79 +222,79 @@ static void check_der_negative(void)
     }
 
     p = int_pad;
-    if (ccder_decode_integer(&p, int_pad + sizeof int_pad, &neg, out, 0, &out_len) == 0) {
+    if (cck_der_decode_integer(&p, int_pad + sizeof int_pad, &neg, out, 0, &out_len) == 0) {
         failures++;
     }
     p = (const uint8_t *)"\x02\x01\x05";
-    if (ccder_decode_integer(&p, p + 3, &neg, NULL, sizeof out, &out_len) == 0) {
+    if (cck_der_decode_integer(&p, p + 3, &neg, NULL, sizeof out, &out_len) == 0) {
         failures++;
     }
     p = (const uint8_t *)"\x02\x01\x85";
-    if (ccder_decode_integer(&p, p + 3, &neg, out, 0, &out_len) == 0) {
+    if (cck_der_decode_integer(&p, p + 3, &neg, out, 0, &out_len) == 0) {
         failures++;
     }
     p = (const uint8_t *)"\x02\x01\x85";
-    if (ccder_decode_integer(&p, p + 3, &neg, NULL, sizeof out, &out_len) == 0) {
+    if (cck_der_decode_integer(&p, p + 3, &neg, NULL, sizeof out, &out_len) == 0) {
         failures++;
     }
 
     p = null_len;
-    if (ccder_decode_null(&p, null_len + sizeof null_len) == 0) {
+    if (cck_der_decode_null(&p, null_len + sizeof null_len) == 0) {
         failures++;
     }
     p = seq_primitive;
-    if (ccder_decode_sequence(&p, seq_primitive + sizeof seq_primitive, &content, &content_end) ==
+    if (cck_der_decode_sequence(&p, seq_primitive + sizeof seq_primitive, &content, &content_end) ==
         0) {
         failures++;
     }
     p = bits_unused;
-    if (ccder_decode_bit_string(&p, bits_unused + sizeof bits_unused, out, sizeof out, &out_len,
-                                &unused) == 0) {
+    if (cck_der_decode_bit_string(&p, bits_unused + sizeof bits_unused, out, sizeof out, &out_len,
+                                  &unused) == 0) {
         failures++;
     }
     p = oid_trunc;
-    if (ccder_decode_oid(&p, oid_trunc + sizeof oid_trunc, dotted, sizeof dotted, &dotted_len) ==
+    if (cck_der_decode_oid(&p, oid_trunc + sizeof oid_trunc, dotted, sizeof dotted, &dotted_len) ==
         0) {
         failures++;
     }
     p = oid_empty;
-    if (ccder_decode_oid(&p, oid_empty + sizeof oid_empty, dotted, sizeof dotted, &dotted_len) ==
+    if (cck_der_decode_oid(&p, oid_empty + sizeof oid_empty, dotted, sizeof dotted, &dotted_len) ==
         0) {
         failures++;
     }
 
     /* Encoders must report overflow rather than write past the buffer. */
-    tag.cls = CCDER_CLASS_UNIVERSAL;
+    tag.cls = CCK_DER_CLASS_UNIVERSAL;
     tag.constructed = 0;
-    tag.number = CCDER_TAG_INTEGER;
-    if (ccder_encode_tag(tag, buf, buf + 0) != NULL) {
+    tag.number = CCK_DER_TAG_INTEGER;
+    if (cck_der_encode_tag(tag, buf, buf + 0) != NULL) {
         failures++;
     }
-    if (ccder_encode_len(128, buf, buf + 1) != NULL) {
+    if (cck_der_encode_len(128, buf, buf + 1) != NULL) {
         failures++;
     }
-    if (ccder_encode_tl(tag, 5, buf, buf + 1) != NULL) {
+    if (cck_der_encode_tl(tag, 5, buf, buf + 1) != NULL) {
         failures++;
     }
-    if (ccder_encode_null(buf, buf) != NULL) {
+    if (cck_der_encode_null(buf, buf) != NULL) {
         failures++;
     }
-    if (ccder_encode_oid("1.2.840.113549", buf, buf + 1) != NULL) {
+    if (cck_der_encode_oid("1.2.840.113549", buf, buf + 1) != NULL) {
         failures++;
     }
-    if (ccder_encode_octet_string((const uint8_t *)"\x01\x02", 2, buf, buf + 1) != NULL) {
+    if (cck_der_encode_octet_string((const uint8_t *)"\x01\x02", 2, buf, buf + 1) != NULL) {
         failures++;
     }
-    if (ccder_encode_bit_string((const uint8_t *)"\x01", 1, 8, buf, buf + 8) != NULL) {
+    if (cck_der_encode_bit_string((const uint8_t *)"\x01", 1, 8, buf, buf + 8) != NULL) {
         failures++;
     }
-    if (ccder_encode_integer(0, (const uint8_t *)"\x01", 1, buf, buf) != NULL) {
+    if (cck_der_encode_integer(0, (const uint8_t *)"\x01", 1, buf, buf) != NULL) {
         failures++;
     }
-    if (ccder_encode_body((const uint8_t *)"\x01", 1, buf, buf) != NULL) {
+    if (cck_der_encode_body((const uint8_t *)"\x01", 1, buf, buf) != NULL) {
         failures++;
     }
-    if (ccder_encode_constructed(tag, buf, buf, buf) != NULL) {
+    if (cck_der_encode_constructed(tag, buf, buf, buf) != NULL) {
         failures++;
     }
     (void)n;

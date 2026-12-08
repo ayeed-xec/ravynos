@@ -7,7 +7,7 @@
  * 8.19 (OID) and 8.9 (SEQUENCE). No allocation; no input is trusted.
  */
 
-#include <corecrypto/ccder.h>
+#include <corecrypto/cck_der.h>
 
 #include <corecrypto/ccmem.h>
 
@@ -15,7 +15,7 @@
 /* Decoding                                                            */
 /* ------------------------------------------------------------------ */
 
-int ccder_decode_tag(struct ccder_tag *tag, const uint8_t **der, const uint8_t *der_end)
+int cck_der_decode_tag(struct cck_der_tag *tag, const uint8_t **der, const uint8_t *der_end)
 {
     const uint8_t *p = *der;
     uint8_t first;
@@ -63,7 +63,7 @@ int ccder_decode_tag(struct ccder_tag *tag, const uint8_t **der, const uint8_t *
     return 0;
 }
 
-int ccder_decode_len(size_t *len, const uint8_t **der, const uint8_t *der_end)
+int cck_der_decode_len(size_t *len, const uint8_t **der, const uint8_t *der_end)
 {
     const uint8_t *p = *der;
     uint8_t first;
@@ -106,23 +106,24 @@ int ccder_decode_len(size_t *len, const uint8_t **der, const uint8_t *der_end)
     return 0;
 }
 
-int ccder_decode_tl(struct ccder_tag *tag, size_t *len, const uint8_t **der, const uint8_t *der_end)
+int cck_der_decode_tl(struct cck_der_tag *tag, size_t *len, const uint8_t **der,
+                      const uint8_t *der_end)
 {
     const uint8_t *p = *der;
 
-    if (ccder_decode_tag(tag, &p, der_end) != 0) {
+    if (cck_der_decode_tag(tag, &p, der_end) != 0) {
         return -1;
     }
-    if (ccder_decode_len(len, &p, der_end) != 0) {
+    if (cck_der_decode_len(len, &p, der_end) != 0) {
         return -1;
     }
     *der = p;
     return 0;
 }
 
-static int is_tag(const struct ccder_tag *tag, uint32_t number, uint8_t constructed)
+static int is_tag(const struct cck_der_tag *tag, uint32_t number, uint8_t constructed)
 {
-    uint32_t diff = (uint32_t)tag->cls ^ (uint32_t)CCDER_CLASS_UNIVERSAL;
+    uint32_t diff = (uint32_t)tag->cls ^ (uint32_t)CCK_DER_CLASS_UNIVERSAL;
 
     diff |= (uint32_t)tag->number ^ number;
     diff |= (uint32_t)tag->constructed ^ (uint32_t)constructed;
@@ -130,15 +131,15 @@ static int is_tag(const struct ccder_tag *tag, uint32_t number, uint8_t construc
     return (int)((diff - 1u) >> 31);
 }
 
-int ccder_decode_integer(const uint8_t **der, const uint8_t *der_end, int *negative, uint8_t *out,
-                         size_t cap, size_t *out_len)
+int cck_der_decode_integer(const uint8_t **der, const uint8_t *der_end, int *negative, uint8_t *out,
+                           size_t cap, size_t *out_len)
 {
     const uint8_t *p = *der;
     const uint8_t *content;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t len;
 
-    if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCDER_TAG_INTEGER, 0u)) {
+    if (cck_der_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCK_DER_TAG_INTEGER, 0u)) {
         return -1;
     }
     if (len == 0 || (size_t)(der_end - p) < len) {
@@ -202,15 +203,15 @@ int ccder_decode_integer(const uint8_t **der, const uint8_t *der_end, int *negat
     return 0;
 }
 
-int ccder_decode_octet_string(const uint8_t **der, const uint8_t *der_end, uint8_t *out, size_t cap,
-                              size_t *out_len)
+int cck_der_decode_octet_string(const uint8_t **der, const uint8_t *der_end, uint8_t *out,
+                                size_t cap, size_t *out_len)
 {
     const uint8_t *p = *der;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t len;
 
-    if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 ||
-        !is_tag(&tag, CCDER_TAG_OCTET_STRING, 0u)) {
+    if (cck_der_decode_tl(&tag, &len, &p, der_end) != 0 ||
+        !is_tag(&tag, CCK_DER_TAG_OCTET_STRING, 0u)) {
         return -1;
     }
     if ((size_t)(der_end - p) < len || len > cap) {
@@ -227,17 +228,18 @@ int ccder_decode_octet_string(const uint8_t **der, const uint8_t *der_end, uint8
     return 0;
 }
 
-int ccder_decode_bit_string(const uint8_t **der, const uint8_t *der_end, uint8_t *out, size_t cap,
-                            size_t *out_len, unsigned *unused_bits)
+int cck_der_decode_bit_string(const uint8_t **der, const uint8_t *der_end, uint8_t *out, size_t cap,
+                              size_t *out_len, unsigned *unused_bits)
 {
     const uint8_t *p = *der;
     const uint8_t *content;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t len;
     size_t bytes;
     unsigned unused;
 
-    if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCDER_TAG_BIT_STRING, 0u)) {
+    if (cck_der_decode_tl(&tag, &len, &p, der_end) != 0 ||
+        !is_tag(&tag, CCK_DER_TAG_BIT_STRING, 0u)) {
         return -1;
     }
     if (len == 0 || (size_t)(der_end - p) < len) {
@@ -271,13 +273,13 @@ int ccder_decode_bit_string(const uint8_t **der, const uint8_t *der_end, uint8_t
     return 0;
 }
 
-int ccder_decode_null(const uint8_t **der, const uint8_t *der_end)
+int cck_der_decode_null(const uint8_t **der, const uint8_t *der_end)
 {
     const uint8_t *p = *der;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t len;
 
-    if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCDER_TAG_NULL, 0u)) {
+    if (cck_der_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCK_DER_TAG_NULL, 0u)) {
         return -1;
     }
     if (len != 0) {
@@ -287,14 +289,15 @@ int ccder_decode_null(const uint8_t **der, const uint8_t *der_end)
     return 0;
 }
 
-int ccder_decode_sequence(const uint8_t **der, const uint8_t *der_end, const uint8_t **content,
-                          const uint8_t **content_end)
+int cck_der_decode_sequence(const uint8_t **der, const uint8_t *der_end, const uint8_t **content,
+                            const uint8_t **content_end)
 {
     const uint8_t *p = *der;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     size_t len;
 
-    if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCDER_TAG_SEQUENCE, 1u)) {
+    if (cck_der_decode_tl(&tag, &len, &p, der_end) != 0 ||
+        !is_tag(&tag, CCK_DER_TAG_SEQUENCE, 1u)) {
         return -1;
     }
     if ((size_t)(der_end - p) < len) {
@@ -381,11 +384,11 @@ static size_t der_u64_dec(char *out, size_t cap, uint64_t v)
     return n;
 }
 
-int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, size_t cap,
-                     size_t *out_len)
+int cck_der_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, size_t cap,
+                       size_t *out_len)
 {
     const uint8_t *p = *der;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     const uint8_t *content;
     const uint8_t *content_end;
     size_t len;
@@ -394,7 +397,7 @@ int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, siz
     uint64_t a1;
     size_t n;
 
-    if (ccder_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCDER_TAG_OID, 0u)) {
+    if (cck_der_decode_tl(&tag, &len, &p, der_end) != 0 || !is_tag(&tag, CCK_DER_TAG_OID, 0u)) {
         return -1;
     }
     if (len == 0 || (size_t)(der_end - p) < len || out == NULL || cap == 0) {
@@ -446,7 +449,7 @@ int ccder_decode_oid(const uint8_t **der, const uint8_t *der_end, char *out, siz
 /* Encoding (write-backwards)                                          */
 /* ------------------------------------------------------------------ */
 
-uint8_t *ccder_encode_tag(struct ccder_tag tag, uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_tag(struct cck_der_tag tag, uint8_t *der, uint8_t *der_end)
 {
     uint8_t first;
 
@@ -490,7 +493,7 @@ uint8_t *ccder_encode_tag(struct ccder_tag tag, uint8_t *der, uint8_t *der_end)
     }
 }
 
-uint8_t *ccder_encode_len(size_t len, uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_len(size_t len, uint8_t *der, uint8_t *der_end)
 {
     size_t value = len;
     size_t n = 0;
@@ -518,17 +521,17 @@ uint8_t *ccder_encode_len(size_t len, uint8_t *der, uint8_t *der_end)
     return der_end;
 }
 
-uint8_t *ccder_encode_tl(struct ccder_tag tag, size_t len, uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_tl(struct cck_der_tag tag, size_t len, uint8_t *der, uint8_t *der_end)
 {
-    uint8_t *p = ccder_encode_len(len, der, der_end);
+    uint8_t *p = cck_der_encode_len(len, der, der_end);
 
     if (p == NULL) {
         return NULL;
     }
-    return ccder_encode_tag(tag, der, p);
+    return cck_der_encode_tag(tag, der, p);
 }
 
-uint8_t *ccder_encode_body(const uint8_t *body, size_t len, uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_body(const uint8_t *body, size_t len, uint8_t *der, uint8_t *der_end)
 {
     if (len > (size_t)(der_end - der)) {
         return NULL;
@@ -540,8 +543,8 @@ uint8_t *ccder_encode_body(const uint8_t *body, size_t len, uint8_t *der, uint8_
     return der_end;
 }
 
-uint8_t *ccder_encode_constructed(struct ccder_tag tag, uint8_t *der, uint8_t *body_start,
-                                  uint8_t *der_end)
+uint8_t *cck_der_encode_constructed(struct cck_der_tag tag, uint8_t *der, uint8_t *body_start,
+                                    uint8_t *der_end)
 {
     size_t len;
     uint8_t *p;
@@ -550,38 +553,38 @@ uint8_t *ccder_encode_constructed(struct ccder_tag tag, uint8_t *der, uint8_t *b
         return NULL;
     }
     len = (size_t)(der_end - body_start);
-    p = ccder_encode_len(len, der, body_start);
+    p = cck_der_encode_len(len, der, body_start);
     if (p == NULL) {
         return NULL;
     }
-    return ccder_encode_tag(tag, der, p);
+    return cck_der_encode_tag(tag, der, p);
 }
 
-uint8_t *ccder_encode_integer(int negative, const uint8_t *magnitude, size_t magnitude_len,
-                              uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_integer(int negative, const uint8_t *magnitude, size_t magnitude_len,
+                                uint8_t *der, uint8_t *der_end)
 {
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     uint8_t *p;
 
     while (magnitude_len > 0 && magnitude[0] == 0x00u) {
         magnitude++;
         magnitude_len--;
     }
-    tag.cls = CCDER_CLASS_UNIVERSAL;
+    tag.cls = CCK_DER_CLASS_UNIVERSAL;
     tag.constructed = 0;
-    tag.number = CCDER_TAG_INTEGER;
+    tag.number = CCK_DER_TAG_INTEGER;
     if (magnitude_len == 0) {
-        p = ccder_encode_body((const uint8_t *)"\x00", 1, der, der_end);
+        p = cck_der_encode_body((const uint8_t *)"\x00", 1, der, der_end);
         if (p == NULL) {
             return NULL;
         }
-        return ccder_encode_tl(tag, 1, der, p);
+        return cck_der_encode_tl(tag, 1, der, p);
     }
     if (!negative) {
         size_t extra = (magnitude[0] & 0x80u) != 0 ? 1u : 0u;
         size_t len = magnitude_len + extra;
 
-        p = ccder_encode_body(magnitude, magnitude_len, der, der_end);
+        p = cck_der_encode_body(magnitude, magnitude_len, der, der_end);
         if (p == NULL) {
             return NULL;
         }
@@ -591,14 +594,14 @@ uint8_t *ccder_encode_integer(int negative, const uint8_t *magnitude, size_t mag
             }
             *--p = 0x00u;
         }
-        return ccder_encode_tl(tag, len, der, p);
+        return cck_der_encode_tl(tag, len, der, p);
     }
     else {
         size_t i;
         unsigned carry = 1;
         size_t len = magnitude_len;
 
-        p = ccder_encode_body(magnitude, magnitude_len, der, der_end);
+        p = cck_der_encode_body(magnitude, magnitude_len, der, der_end);
         if (p == NULL) {
             return NULL;
         }
@@ -615,28 +618,29 @@ uint8_t *ccder_encode_integer(int negative, const uint8_t *magnitude, size_t mag
             *--p = 0xffu;
             len++;
         }
-        return ccder_encode_tl(tag, len, der, p);
+        return cck_der_encode_tl(tag, len, der, p);
     }
 }
 
-uint8_t *ccder_encode_octet_string(const uint8_t *body, size_t len, uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_octet_string(const uint8_t *body, size_t len, uint8_t *der,
+                                     uint8_t *der_end)
 {
-    struct ccder_tag tag;
-    uint8_t *p = ccder_encode_body(body, len, der, der_end);
+    struct cck_der_tag tag;
+    uint8_t *p = cck_der_encode_body(body, len, der, der_end);
 
     if (p == NULL) {
         return NULL;
     }
-    tag.cls = CCDER_CLASS_UNIVERSAL;
+    tag.cls = CCK_DER_CLASS_UNIVERSAL;
     tag.constructed = 0;
-    tag.number = CCDER_TAG_OCTET_STRING;
-    return ccder_encode_tl(tag, len, der, p);
+    tag.number = CCK_DER_TAG_OCTET_STRING;
+    return cck_der_encode_tl(tag, len, der, p);
 }
 
-uint8_t *ccder_encode_bit_string(const uint8_t *body, size_t len, unsigned unused_bits,
-                                 uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_bit_string(const uint8_t *body, size_t len, unsigned unused_bits,
+                                   uint8_t *der, uint8_t *der_end)
 {
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     uint8_t *p;
 
     if (unused_bits > 7u || (len == 0 && unused_bits != 0u)) {
@@ -649,25 +653,25 @@ uint8_t *ccder_encode_bit_string(const uint8_t *body, size_t len, unsigned unuse
             return NULL;
         }
     }
-    p = ccder_encode_body(body, len, der, der_end);
+    p = cck_der_encode_body(body, len, der, der_end);
     if (p == NULL || p == der) {
         return NULL;
     }
     *--p = (uint8_t)unused_bits;
-    tag.cls = CCDER_CLASS_UNIVERSAL;
+    tag.cls = CCK_DER_CLASS_UNIVERSAL;
     tag.constructed = 0;
-    tag.number = CCDER_TAG_BIT_STRING;
-    return ccder_encode_tl(tag, len + 1u, der, p);
+    tag.number = CCK_DER_TAG_BIT_STRING;
+    return cck_der_encode_tl(tag, len + 1u, der, p);
 }
 
-uint8_t *ccder_encode_null(uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_null(uint8_t *der, uint8_t *der_end)
 {
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
 
-    tag.cls = CCDER_CLASS_UNIVERSAL;
+    tag.cls = CCK_DER_CLASS_UNIVERSAL;
     tag.constructed = 0;
-    tag.number = CCDER_TAG_NULL;
-    return ccder_encode_tl(tag, 0, der, der_end);
+    tag.number = CCK_DER_TAG_NULL;
+    return cck_der_encode_tl(tag, 0, der, der_end);
 }
 
 /* "0" to "18446744073709551615"; no sign, no leading zero. */
@@ -724,9 +728,9 @@ static void write_subid(uint8_t *out, uint64_t v)
     }
 }
 
-uint8_t *ccder_encode_oid(const char *dotted, uint8_t *der, uint8_t *der_end)
+uint8_t *cck_der_encode_oid(const char *dotted, uint8_t *der, uint8_t *der_end)
 {
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     const char *s = dotted;
     uint64_t a0;
     uint64_t a1;
@@ -789,8 +793,8 @@ uint8_t *ccder_encode_oid(const char *dotted, uint8_t *der, uint8_t *der_end)
         write_subid(out + used, v);
         used += subid_size(v);
     }
-    tag.cls = CCDER_CLASS_UNIVERSAL;
+    tag.cls = CCK_DER_CLASS_UNIVERSAL;
     tag.constructed = 0;
-    tag.number = CCDER_TAG_OID;
-    return ccder_encode_tl(tag, total, der, out);
+    tag.number = CCK_DER_TAG_OID;
+    return cck_der_encode_tl(tag, total, der, out);
 }

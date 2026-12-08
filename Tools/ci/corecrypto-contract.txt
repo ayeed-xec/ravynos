@@ -6,7 +6,6 @@
 # Regenerate with: Tools/ci/check-corecrypto-contract.sh --write
 # The list may only shrink: a unit that compiles against the
 # contract must be removed from it.
-Kernel/libcc_kext/src/der/der.c
 Kernel/libcc_kext/src/glue/kernel_glue.c
 Kernel/libcc_kext/src/mac/cmac.c
 Kernel/libcc_kext/src/modes/aes_core.c

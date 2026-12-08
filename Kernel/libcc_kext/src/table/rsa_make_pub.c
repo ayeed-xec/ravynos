@@ -5,7 +5,7 @@
  * DER to ccrsa_pub_ctx, and the table's exponent/modulus entry point.
  */
 
-#include <corecrypto/ccder.h>
+#include <corecrypto/cck_der.h>
 #include <corecrypto/ccrsa_pub.h>
 
 #include <corecrypto/ccmem.h>
@@ -53,19 +53,19 @@ static int decode_rsa_key(const uint8_t *der, const uint8_t *der_end, struct rsa
     if (der == NULL || der_end < der || key == NULL) {
         return -1;
     }
-    if (ccder_decode_sequence(&p, der_end, &content, &content_end) != 0) {
+    if (cck_der_decode_sequence(&p, der_end, &content, &content_end) != 0) {
         return -1;
     }
     if (p != der_end) { /* trailing bytes after RSAPublicKey */
         return -1;
     }
-    if (ccder_decode_integer(&content, content_end, &negative, key->modulus, sizeof(key->modulus),
-                             &key->modulus_len) != 0 ||
+    if (cck_der_decode_integer(&content, content_end, &negative, key->modulus, sizeof(key->modulus),
+                               &key->modulus_len) != 0 ||
         negative != 0) {
         return -1;
     }
-    if (ccder_decode_integer(&content, content_end, &negative, key->exponent, sizeof(key->exponent),
-                             &key->exponent_len) != 0 ||
+    if (cck_der_decode_integer(&content, content_end, &negative, key->exponent,
+                               sizeof(key->exponent), &key->exponent_len) != 0 ||
         negative != 0) {
         return -1;
     }
@@ -81,7 +81,7 @@ static int import_der(const uint8_t *der, const uint8_t *der_end, struct ccrsa_p
     const uint8_t *content;
     const uint8_t *content_end;
     const uint8_t *peek;
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     struct rsa_key_der key;
     size_t bits;
     int rc;
@@ -89,18 +89,18 @@ static int import_der(const uint8_t *der, const uint8_t *der_end, struct ccrsa_p
     if (der == NULL || der_end <= der || pubk == NULL) {
         return -1;
     }
-    if (ccder_decode_sequence(&p, der_end, &content, &content_end) != 0 || p != der_end) {
+    if (cck_der_decode_sequence(&p, der_end, &content, &content_end) != 0 || p != der_end) {
         return -1;
     }
 
     /* PKCS#1 starts with the modulus INTEGER; SubjectPublicKeyInfo starts
      * with the AlgorithmIdentifier SEQUENCE. */
     peek = content;
-    if (ccder_decode_tag(&tag, &peek, content_end) != 0) {
+    if (cck_der_decode_tag(&tag, &peek, content_end) != 0) {
         return -1;
     }
 
-    if (tag.cls == CCDER_CLASS_UNIVERSAL && tag.number == CCDER_TAG_INTEGER) {
+    if (tag.cls == CCK_DER_CLASS_UNIVERSAL && tag.number == CCK_DER_TAG_INTEGER) {
         rc = decode_rsa_key(der, der_end, &key);
     }
     else {
@@ -112,22 +112,22 @@ static int import_der(const uint8_t *der, const uint8_t *der_end, struct ccrsa_p
         unsigned unused = 0;
         char oid[64];
 
-        if (tag.cls != CCDER_CLASS_UNIVERSAL || tag.number != CCDER_TAG_SEQUENCE) {
+        if (tag.cls != CCK_DER_CLASS_UNIVERSAL || tag.number != CCK_DER_TAG_SEQUENCE) {
             return -1;
         }
-        if (ccder_decode_sequence(&content, content_end, &alg, &alg_end) != 0) {
+        if (cck_der_decode_sequence(&content, content_end, &alg, &alg_end) != 0) {
             return -1;
         }
-        if (ccder_decode_oid(&alg, alg_end, oid, sizeof(oid), &oid_len) != 0 ||
+        if (cck_der_decode_oid(&alg, alg_end, oid, sizeof(oid), &oid_len) != 0 ||
             oid_len != sizeof(RSA_ALGORITHM_OID) - 1 ||
             memcmp(oid, RSA_ALGORITHM_OID, oid_len) != 0) {
             return -1;
         }
-        if (ccder_decode_null(&alg, alg_end) != 0 || alg != alg_end) {
+        if (cck_der_decode_null(&alg, alg_end) != 0 || alg != alg_end) {
             return -1;
         }
-        if (ccder_decode_bit_string(&content, content_end, key_der, sizeof(key_der), &key_der_len,
-                                    &unused) != 0 ||
+        if (cck_der_decode_bit_string(&content, content_end, key_der, sizeof(key_der), &key_der_len,
+                                      &unused) != 0 ||
             unused != 0) {
             return -1;
         }

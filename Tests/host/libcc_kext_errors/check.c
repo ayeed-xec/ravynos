@@ -10,8 +10,8 @@
 
 #include <corecrypto/ccccm.h>
 #include <corecrypto/ccchacha20poly1305.h>
-#include <corecrypto/ccder.h>
 #include <corecrypto/ccgcm.h>
+#include <corecrypto/cck_der.h>
 #include <corecrypto/ccrsa_pub.h>
 #include <corecrypto/cryptodispatch.h>
 
@@ -34,10 +34,10 @@ static void ok(int cond, const char *what)
 
 static int decode_tag(const unsigned char *b, size_t n)
 {
-    struct ccder_tag tag;
+    struct cck_der_tag tag;
     const uint8_t *p = b;
 
-    return ccder_decode_tag(&tag, &p, b + n);
+    return cck_der_decode_tag(&tag, &p, b + n);
 }
 
 static int decode_len(const unsigned char *b, size_t n)
@@ -45,7 +45,7 @@ static int decode_len(const unsigned char *b, size_t n)
     size_t len;
     const uint8_t *p = b;
 
-    return ccder_decode_len(&len, &p, b + n);
+    return cck_der_decode_len(&len, &p, b + n);
 }
 
 int main(void)
@@ -108,25 +108,25 @@ int main(void)
     {
         static const unsigned char b[] = {0x02, 0x02, 0x00, 0x05};
         p = b;
-        ok(ccder_decode_integer(&p, b + sizeof(b), &negative, buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_integer(&p, b + sizeof(b), &negative, buf, sizeof(buf), &out_len) != 0,
            "der: non-minimal integer");
     }
     {
         static const unsigned char b[] = {0x02, 0x05, 0x01};
         p = b;
-        ok(ccder_decode_integer(&p, b + sizeof(b), &negative, buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_integer(&p, b + sizeof(b), &negative, buf, sizeof(buf), &out_len) != 0,
            "der: integer content past the end");
     }
     {
         static const unsigned char b[] = {0x02, 0x02, 0x01, 0x02};
         p = b;
-        ok(ccder_decode_integer(&p, b + sizeof(b), &negative, buf, 1, &out_len) != 0,
+        ok(cck_der_decode_integer(&p, b + sizeof(b), &negative, buf, 1, &out_len) != 0,
            "der: integer wider than the caller's buffer");
     }
     {
         static const unsigned char b[] = {0x02, 0x01, 0x00};
         p = b;
-        ok(ccder_decode_integer(&p, b + sizeof(b), &negative, NULL, 0, &out_len) == 0 &&
+        ok(cck_der_decode_integer(&p, b + sizeof(b), &negative, NULL, 0, &out_len) == 0 &&
                out_len == 0 && !negative,
            "der: zero is magnitude length zero");
     }
@@ -136,25 +136,25 @@ int main(void)
     {
         static const unsigned char b[] = {0x03, 0x01, 0x00};
         p = b;
-        ok(ccder_decode_octet_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_octet_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len) != 0,
            "der: octet string with the wrong tag");
     }
     {
         static const unsigned char b[] = {0x04, 0x02, 1, 2};
         p = b;
-        ok(ccder_decode_octet_string(&p, b + sizeof(b), buf, 1, &out_len) != 0,
+        ok(cck_der_decode_octet_string(&p, b + sizeof(b), buf, 1, &out_len) != 0,
            "der: octet string wider than the caller's buffer");
     }
     {
         static const unsigned char b[] = {0x03, 0x02, 0x08, 0xff};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
            "der: bit string with eight unused bits");
     }
     {
         static const unsigned char b[] = {0x04, 0x02, 0x00, 0xff};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
            "der: bit string with the wrong tag");
     }
 
@@ -163,18 +163,18 @@ int main(void)
     {
         static const unsigned char b[] = {0x05, 0x01, 0x00};
         p = b;
-        ok(ccder_decode_null(&p, b + sizeof(b)) != 0, "der: NULL with a body");
+        ok(cck_der_decode_null(&p, b + sizeof(b)) != 0, "der: NULL with a body");
     }
     {
         static const unsigned char b[] = {0x04, 0x02, 0x30, 0x00};
         p = b;
-        ok(ccder_decode_sequence(&p, b + sizeof(b), &c, &cend) != 0,
+        ok(cck_der_decode_sequence(&p, b + sizeof(b), &c, &cend) != 0,
            "der: sequence with the wrong tag");
     }
     {
         static const unsigned char b[] = {0x30, 0x05, 0x00};
         p = b;
-        ok(ccder_decode_sequence(&p, b + sizeof(b), &c, &cend) != 0,
+        ok(cck_der_decode_sequence(&p, b + sizeof(b), &c, &cend) != 0,
            "der: sequence content past the end");
     }
 
@@ -183,13 +183,13 @@ int main(void)
     {
         static const unsigned char b[] = {0x06, 0x01, 0x80};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
            "der: OID cut inside an arc");
     }
     {
         static const unsigned char b[] = {0x06, 0x02, 0x2a, 0x86};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, 2, &out_len) != 0,
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, 2, &out_len) != 0,
            "der: OID wider than the caller's buffer");
     }
 
@@ -197,31 +197,31 @@ int main(void)
 
     {
         uint8_t small[1];
-        ok(ccder_encode_len(65536, small, small + sizeof(small)) == NULL,
+        ok(cck_der_encode_len(65536, small, small + sizeof(small)) == NULL,
            "der: length that does not fit the buffer");
     }
     {
         uint8_t small[1];
         uint8_t body[1] = {0};
-        ok(ccder_encode_octet_string(body, 1, small, small + sizeof(small)) == NULL,
+        ok(cck_der_encode_octet_string(body, 1, small, small + sizeof(small)) == NULL,
            "der: octet string that does not fit the buffer");
     }
     {
         uint8_t small[3];
         uint8_t body[1] = {0};
-        ok(ccder_encode_bit_string(body, 1, 8, small, small + sizeof(small)) == NULL,
+        ok(cck_der_encode_bit_string(body, 1, 8, small, small + sizeof(small)) == NULL,
            "der: bit string with eight unused bits refused");
     }
     {
         uint8_t small[8];
-        ok(ccder_encode_oid("1", small, small + sizeof(small)) == NULL,
+        ok(cck_der_encode_oid("1", small, small + sizeof(small)) == NULL,
            "der: OID with one arc refused");
-        ok(ccder_encode_oid("1.2.999999999999999999999", small, small + sizeof(small)) == NULL,
+        ok(cck_der_encode_oid("1.2.999999999999999999999", small, small + sizeof(small)) == NULL,
            "der: OID arc too large refused");
     }
     {
         uint8_t small[1];
-        ok(ccder_encode_null(small, small + 1) == NULL, "der: NULL that does not fit the buffer");
+        ok(cck_der_encode_null(small, small + 1) == NULL, "der: NULL that does not fit the buffer");
     }
 
     /* ---- ChaCha20-Poly1305, calls out of order ------------------------- */
@@ -294,57 +294,57 @@ int main(void)
         /* an octet string with a body but no destination */
         static const unsigned char b[] = {0x04, 0x01, 0x41};
         p = b;
-        ok(ccder_decode_octet_string(&p, b + sizeof(b), NULL, 1, &out_len) != 0,
+        ok(cck_der_decode_octet_string(&p, b + sizeof(b), NULL, 1, &out_len) != 0,
            "der: octet string with no destination");
     }
     {
         static const unsigned char b[] = {0x03, 0x00};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
            "der: bit string with an empty body");
     }
     {
         static const unsigned char b[] = {0x03, 0x01, 0x01};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
            "der: bit string with unused bits and no data");
     }
     {
         static const unsigned char b[] = {0x03, 0x02, 0x01, 0x01};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), buf, sizeof(buf), &out_len, &unused) != 0,
            "der: bit string whose padding bits are set");
     }
     {
         static const unsigned char b[] = {0x03, 0x02, 0x00, 0xFF};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), NULL, 2, &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), NULL, 2, &out_len, &unused) != 0,
            "der: bit string with no destination");
     }
     {
         static const unsigned char b[] = {0x06, 0x01, 0x81};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
            "der: OID whose content ends inside an arc");
     }
     {
         static const unsigned char b[] = {0x06, 0x0A, 0xFF, 0xFF, 0xFF, 0xFF,
                                           0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
            "der: OID arc past the accumulator");
     }
     {
         static const unsigned char b[] = {0x04, 0x02, 0x2A, 0x86};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) != 0,
            "der: OID with the wrong tag");
     }
     {
         /* the first subidentifier also carries the first two arcs */
         static const unsigned char b[] = {0x06, 0x02, 0x05, 0x01};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) == 0 &&
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) == 0 &&
                strcmp((char *)buf, "0.5.1") == 0,
            "der: an OID under the first arc");
         ok(decode_tag(b, sizeof(b)) == 0, "der: that identifier is well formed");
@@ -352,126 +352,127 @@ int main(void)
     {
         static const unsigned char b[] = {0x06, 0x02, 0x50, 0x01};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) == 0 &&
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, sizeof(buf), &out_len) == 0 &&
                strcmp((char *)buf, "2.0.1") == 0,
            "der: an OID under the joint arc");
     }
     {
         static const unsigned char b[] = {0x06, 0x03, 0x2A, 0x86, 0x48};
         p = b;
-        ok(ccder_decode_oid(&p, b + sizeof(b), (char *)buf, 5, &out_len) != 0,
+        ok(cck_der_decode_oid(&p, b + sizeof(b), (char *)buf, 5, &out_len) != 0,
            "der: OID that outgrows the caller's buffer mid-arc");
     }
 
     /* ---- DER, the encoder rejections ----------------------------------- */
 
     {
-        struct ccder_tag id = {.cls = 4, .constructed = 0, .number = 1};
+        struct cck_der_tag id = {.cls = 4, .constructed = 0, .number = 1};
         uint8_t out[4];
 
-        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_tag(id, out, out + sizeof(out)) == NULL,
            "der: tag with a class outside the two bits");
         id.cls = 0;
         id.constructed = 2;
-        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_tag(id, out, out + sizeof(out)) == NULL,
            "der: tag with a constructed bit outside the one bit");
     }
     {
-        struct ccder_tag id = {.cls = 0, .constructed = 0, .number = 100000};
+        struct cck_der_tag id = {.cls = 0, .constructed = 0, .number = 100000};
         uint8_t out[1];
 
-        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_tag(id, out, out + sizeof(out)) == NULL,
            "der: long-form tag that does not fit the buffer");
     }
     {
         uint8_t out[4];
 
-        ok(ccder_encode_constructed((struct ccder_tag){0, 0, 16}, out, out + 3, out) == NULL,
+        ok(cck_der_encode_constructed((struct cck_der_tag){0, 0, 16}, out, out + 3, out) == NULL,
            "der: constructed header with its body after the end");
     }
     {
         static const unsigned char zero_mag[] = {0x00, 0x00};
         uint8_t out[4];
 
-        ok(ccder_encode_integer(0, zero_mag, sizeof(zero_mag), out, out + sizeof(out)) != NULL,
+        ok(cck_der_encode_integer(0, zero_mag, sizeof(zero_mag), out, out + sizeof(out)) != NULL,
            "der: an integer of leading zeros encodes as zero");
     }
     {
         static const unsigned char hi[] = {0x80};
         uint8_t out[1];
 
-        ok(ccder_encode_integer(0, hi, sizeof(hi), out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_integer(0, hi, sizeof(hi), out, out + sizeof(out)) == NULL,
            "der: positive integer with no room for its zero prefix");
     }
     {
         static const unsigned char mag[] = {0x01};
         uint8_t out[1];
 
-        ok(ccder_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
            "der: negative integer with no room for its sign octet");
     }
     {
         static const unsigned char body[] = {0x01};
         uint8_t out[1];
 
-        ok(ccder_encode_bit_string(body, sizeof(body), 0, out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_bit_string(body, sizeof(body), 0, out, out + sizeof(out)) == NULL,
            "der: bit string with no room for its unused-bits octet");
     }
     {
         static const unsigned char body[] = {0x01};
         uint8_t out[1];
 
-        ok(ccder_encode_octet_string(body, sizeof(body), out, out) == NULL,
+        ok(cck_der_encode_octet_string(body, sizeof(body), out, out) == NULL,
            "der: octet string with no room at all");
     }
     {
         uint8_t out[8];
 
-        ok(ccder_encode_oid("01.2", out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_oid("01.2", out, out + sizeof(out)) == NULL,
            "der: OID with a leading zero in an arc");
-        ok(ccder_encode_oid("1.", out, out + sizeof(out)) == NULL, "der: OID with an arc missing");
-        ok(ccder_encode_oid("0.40", out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_oid("1.", out, out + sizeof(out)) == NULL,
+           "der: OID with an arc missing");
+        ok(cck_der_encode_oid("0.40", out, out + sizeof(out)) == NULL,
            "der: OID whose second arc is too large for the first");
-        ok(ccder_encode_oid("2.18446744073709551615", out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_oid("2.18446744073709551615", out, out + sizeof(out)) == NULL,
            "der: OID whose joint arc overflows");
     }
 
     {
         static const unsigned char b[] = {0x03, 0x05, 0x00, 1, 2, 3, 4};
         p = b;
-        ok(ccder_decode_bit_string(&p, b + sizeof(b), buf, 3, &out_len, &unused) != 0,
+        ok(cck_der_decode_bit_string(&p, b + sizeof(b), buf, 3, &out_len, &unused) != 0,
            "der: bit string wider than the caller's buffer");
     }
     {
         static const unsigned char b[] = {0x04, 0x00};
         p = b;
-        ok(ccder_decode_null(&p, b + sizeof(b)) != 0, "der: NULL with the wrong tag");
+        ok(cck_der_decode_null(&p, b + sizeof(b)) != 0, "der: NULL with the wrong tag");
     }
     {
-        struct ccder_tag id = {.cls = 0, .constructed = 0, .number = 128};
+        struct cck_der_tag id = {.cls = 0, .constructed = 0, .number = 128};
         uint8_t out[2];
 
-        ok(ccder_encode_tag(id, out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_tag(id, out, out + sizeof(out)) == NULL,
            "der: long-form tag whose groups fill the buffer");
     }
     {
         uint8_t out[0 + 1];
 
-        ok(ccder_encode_integer(0, NULL, 0, out, out) == NULL,
+        ok(cck_der_encode_integer(0, NULL, 0, out, out) == NULL,
            "der: zero with no room for its body");
     }
     {
         static const unsigned char mag[] = {0x01, 0x02};
         uint8_t out[1];
 
-        ok(ccder_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
            "der: negative integer body that does not fit");
     }
     {
         static const unsigned char mag[] = {0xFF};
         uint8_t out[1];
 
-        ok(ccder_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
+        ok(cck_der_encode_integer(1, mag, sizeof(mag), out, out + sizeof(out)) == NULL,
            "der: negative integer with no room for its sign octet after negating");
     }
 

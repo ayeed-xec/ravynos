@@ -19,7 +19,6 @@
 #include <corecrypto/ccccm.h>
 #include <corecrypto/ccchacha20poly1305.h>
 #include <corecrypto/cccmac.h>
-#include <corecrypto/ccder.h>
 #include <corecrypto/ccdes.h>
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cced25519.h>
@@ -27,6 +26,7 @@
 #include <corecrypto/cchacha.h>
 #include <corecrypto/cchkdf.h>
 #include <corecrypto/cchmac.h>
+#include <corecrypto/cck_der.h>
 #include <corecrypto/ccmd5.h>
 #include <corecrypto/ccpad.h>
 #include <corecrypto/ccpbkdf2.h>
@@ -745,17 +745,17 @@ static void der_suite(void)
         size_t len = rnd(sizeof(data));
         const uint8_t *der = data;
         const uint8_t *end = data + len;
-        struct ccder_tag tag;
+        struct cck_der_tag tag;
         size_t tlen;
 
         fill(data, len);
 
         /* Random input must never crash a decoder. */
-        (void)ccder_decode_tag(&tag, &der, end);
+        (void)cck_der_decode_tag(&tag, &der, end);
         der = data;
-        (void)ccder_decode_len(&tlen, &der, end);
+        (void)cck_der_decode_len(&tlen, &der, end);
         der = data;
-        (void)ccder_decode_null(&der, end);
+        (void)cck_der_decode_null(&der, end);
         der = data;
         {
             uint8_t out[64];
@@ -763,20 +763,20 @@ static void der_suite(void)
             int negative;
             unsigned unused;
 
-            (void)ccder_decode_integer(&der, end, &negative, out, sizeof(out), &out_len);
+            (void)cck_der_decode_integer(&der, end, &negative, out, sizeof(out), &out_len);
             der = data;
-            (void)ccder_decode_octet_string(&der, end, out, sizeof(out), &out_len);
+            (void)cck_der_decode_octet_string(&der, end, out, sizeof(out), &out_len);
             der = data;
-            (void)ccder_decode_bit_string(&der, end, out, sizeof(out), &out_len, &unused);
+            (void)cck_der_decode_bit_string(&der, end, out, sizeof(out), &out_len, &unused);
             der = data;
             {
                 const uint8_t *c, *ce;
-                (void)ccder_decode_sequence(&der, end, &c, &ce);
+                (void)cck_der_decode_sequence(&der, end, &c, &ce);
             }
             der = data;
             {
                 char oid[80];
-                (void)ccder_decode_oid(&der, end, oid, sizeof(oid), &out_len);
+                (void)cck_der_decode_oid(&der, end, oid, sizeof(oid), &out_len);
             }
         }
 
@@ -786,11 +786,11 @@ static void der_suite(void)
             uint8_t body[64], enc[160];
             size_t out_len, used;
 
-            if (ccder_decode_octet_string(&der, end, body, sizeof(body), &out_len) == 0) {
+            if (cck_der_decode_octet_string(&der, end, body, sizeof(body), &out_len) == 0) {
                 uint8_t *start;
 
                 used = (size_t)(der - data);
-                start = ccder_encode_octet_string(body, out_len, enc, enc + sizeof(enc));
+                start = cck_der_encode_octet_string(body, out_len, enc, enc + sizeof(enc));
                 ok("der octet re-encode", start != NULL &&
                                               (size_t)(enc + sizeof(enc) - start) == used &&
                                               memcmp(start, data, used) == 0);
@@ -804,11 +804,11 @@ static void der_suite(void)
             size_t out_len, used;
             int negative = 0;
 
-            if (ccder_decode_integer(&der, end, &negative, mag, sizeof(mag), &out_len) == 0) {
+            if (cck_der_decode_integer(&der, end, &negative, mag, sizeof(mag), &out_len) == 0) {
                 uint8_t *start;
 
                 used = (size_t)(der - data);
-                start = ccder_encode_integer(negative, mag, out_len, enc, enc + sizeof(enc));
+                start = cck_der_encode_integer(negative, mag, out_len, enc, enc + sizeof(enc));
                 ok("der integer re-encode", start != NULL &&
                                                 (size_t)(enc + sizeof(enc) - start) == used &&
                                                 memcmp(start, data, used) == 0);
@@ -828,14 +828,15 @@ static void der_suite(void)
 
         p = huge_len;
         ok("der huge length rejected",
-           ccder_decode_octet_string(&p, huge_len + sizeof(huge_len), body, sizeof(body),
-                                     &out_len) != 0);
+           cck_der_decode_octet_string(&p, huge_len + sizeof(huge_len), body, sizeof(body),
+                                       &out_len) != 0);
         p = truncated;
         ok("der truncated length rejected",
-           ccder_decode_sequence(&p, truncated + sizeof(truncated), &content, &content_end) != 0);
+           cck_der_decode_sequence(&p, truncated + sizeof(truncated), &content, &content_end) != 0);
         p = short_len;
-        ok("der short body rejected", ccder_decode_octet_string(&p, short_len + sizeof(short_len),
-                                                                body, sizeof(body), &out_len) != 0);
+        ok("der short body rejected",
+           cck_der_decode_octet_string(&p, short_len + sizeof(short_len), body, sizeof(body),
+                                       &out_len) != 0);
     }
 
     /* Encoder/decoder round trip on structured values, all lengths 0..32. */
@@ -844,16 +845,16 @@ static void der_suite(void)
         size_t out_len;
         const uint8_t *end = enc + sizeof(enc);
         const uint8_t *p;
-        struct ccder_tag seq = {CCDER_CLASS_UNIVERSAL, 1, CCDER_TAG_SEQUENCE};
+        struct cck_der_tag seq = {CCK_DER_CLASS_UNIVERSAL, 1, CCK_DER_TAG_SEQUENCE};
         uint8_t *start;
 
         fill(body, len);
-        start = ccder_encode_octet_string(body, len, enc, (uint8_t *)end);
+        start = cck_der_encode_octet_string(body, len, enc, (uint8_t *)end);
         if (start == NULL) {
             ok("der octet encode", 0);
             continue;
         }
-        start = ccder_encode_constructed(seq, enc, start, (uint8_t *)end);
+        start = cck_der_encode_constructed(seq, enc, start, (uint8_t *)end);
         if (start == NULL) {
             ok("der constructed encode", 0);
             continue;
@@ -862,9 +863,9 @@ static void der_suite(void)
         {
             const uint8_t *content, *content_end;
 
-            if (ccder_decode_sequence(&p, end, &content, &content_end) == 0) {
-                if (ccder_decode_octet_string(&content, content_end, back, sizeof(back),
-                                              &out_len) == 0) {
+            if (cck_der_decode_sequence(&p, end, &content, &content_end) == 0) {
+                if (cck_der_decode_octet_string(&content, content_end, back, sizeof(back),
+                                                &out_len) == 0) {
                     ok("der sequence round trip", out_len == len && memcmp(body, back, len) == 0);
                 }
             }
