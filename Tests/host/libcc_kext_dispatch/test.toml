@@ -4,4 +4,4 @@
 name   = "libcc_kext_dispatch"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_dispatch: N passed, 0 failed"
+expect = "libcc_kext_dispatch: 127 passed, 0 failed"

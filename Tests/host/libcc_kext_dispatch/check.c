@@ -21,7 +21,10 @@
 #include <string.h>
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccaes.h>
+#include <corecrypto/ccchacha20poly1305.h>
 #include <corecrypto/ccdigest.h>
+#include <corecrypto/ccgcm.h>
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccmd5.h>
 #include <corecrypto/ccrand.h>
@@ -299,6 +302,21 @@ static void test_unknown_alg(void)
     CHECK(!crypto_hmac_final_verify(unknown, hctx, sizeof(hctx), tag, sizeof(tag)));
 }
 
+static void test_mode_sizes(void)
+{
+    /* `size` is the context bytes a caller must declare, not the vtable's
+     * size: every `*_ctx_decl` allocates exactly this many bytes. Getting it
+     * from the vtable type under-allocated every mode context. */
+    CHECK(ccaes_ecb_encrypt_mode()->size >= sizeof(struct ccaes_key));
+    CHECK(ccaes_ecb_decrypt_mode()->size >= sizeof(struct ccaes_key));
+    CHECK(ccaes_cbc_encrypt_mode()->size >= sizeof(struct ccaes_key));
+    CHECK(ccaes_cbc_decrypt_mode()->size >= sizeof(struct ccaes_key));
+    CHECK(ccaes_ctr_crypt_mode()->size >= sizeof(struct ccaes_ctr_ctx));
+    CHECK(ccaes_gcm_encrypt_mode()->size >= sizeof(struct ccgcm_ctx));
+    CHECK(ccaes_gcm_decrypt_mode()->size >= sizeof(struct ccgcm_ctx));
+    CHECK(ccchacha20poly1305_encrypt_mode()->size >= sizeof(struct ccchacha20poly1305_ctx));
+}
+
 static void test_drbg(void)
 {
     static const char expected[] =
@@ -396,6 +414,7 @@ int main(void)
     CHECK(bindings.random_kmem_init == random_kmem_init);
     CHECK(bindings.ccrng == ccrng_get_fn);
 
+    test_mode_sizes();
     test_digests();
     test_hmacs();
     test_unknown_alg();

@@ -162,7 +162,7 @@ static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t
 }
 
 static const struct ccmode_ecb ecb_encrypt_mode = {
-    .size = sizeof(struct ccmode_ecb),
+    .size = sizeof(struct ccaes_key),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,
@@ -171,7 +171,7 @@ static const struct ccmode_ecb ecb_encrypt_mode = {
 };
 
 static const struct ccmode_ecb ecb_decrypt_mode = {
-    .size = sizeof(struct ccmode_ecb),
+    .size = sizeof(struct ccaes_key),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,
@@ -180,7 +180,7 @@ static const struct ccmode_ecb ecb_decrypt_mode = {
 };
 
 static const struct ccmode_cbc cbc_encrypt_mode = {
-    .size = sizeof(struct ccmode_cbc),
+    .size = sizeof(struct ccaes_key),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,
@@ -190,7 +190,7 @@ static const struct ccmode_cbc cbc_encrypt_mode = {
 };
 
 static const struct ccmode_cbc cbc_decrypt_mode = {
-    .size = sizeof(struct ccmode_cbc),
+    .size = sizeof(struct ccaes_key),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,
@@ -200,7 +200,7 @@ static const struct ccmode_cbc cbc_decrypt_mode = {
 };
 
 static const struct ccmode_ctr ctr_mode = {
-    .size = sizeof(struct ccmode_ctr),
+    .size = sizeof(struct ccaes_ctr_ctx),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,

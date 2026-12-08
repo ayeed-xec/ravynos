@@ -77,29 +77,29 @@ static void check_des_modes(void)
         CHECK(distinct);
     }
 
-    CHECK(ecb_enc->size == sizeof(struct ccmode_ecb));
+    CHECK(ecb_enc->size >= sizeof(struct ccdes_key));
     CHECK(ecb_enc->block_size == CCDES_BLOCK_SIZE);
     CHECK(ecb_enc->key_size == CCDES_KEY_SIZE);
-    CHECK(ecb_dec->size == sizeof(struct ccmode_ecb));
+    CHECK(ecb_dec->size >= sizeof(struct ccdes_key));
     CHECK(ecb_dec->block_size == CCDES_BLOCK_SIZE);
     CHECK(ecb_dec->key_size == CCDES_KEY_SIZE);
-    CHECK(t_ecb_enc->size == sizeof(struct ccmode_ecb));
+    CHECK(t_ecb_enc->size >= sizeof(struct ccdes_key));
     CHECK(t_ecb_enc->block_size == CCDES_BLOCK_SIZE);
     CHECK(t_ecb_enc->key_size == CCDES3_KEY_SIZE);
-    CHECK(t_ecb_dec->size == sizeof(struct ccmode_ecb));
+    CHECK(t_ecb_dec->size >= sizeof(struct ccdes_key));
     CHECK(t_ecb_dec->block_size == CCDES_BLOCK_SIZE);
     CHECK(t_ecb_dec->key_size == CCDES3_KEY_SIZE);
 
-    CHECK(cbc_enc->size == sizeof(struct ccmode_cbc));
+    CHECK(cbc_enc->size >= sizeof(struct ccdes_key));
     CHECK(cbc_enc->block_size == CCDES_BLOCK_SIZE);
     CHECK(cbc_enc->key_size == CCDES_KEY_SIZE);
-    CHECK(cbc_dec->size == sizeof(struct ccmode_cbc));
+    CHECK(cbc_dec->size >= sizeof(struct ccdes_key));
     CHECK(cbc_dec->block_size == CCDES_BLOCK_SIZE);
     CHECK(cbc_dec->key_size == CCDES_KEY_SIZE);
-    CHECK(t_cbc_enc->size == sizeof(struct ccmode_cbc));
+    CHECK(t_cbc_enc->size >= sizeof(struct ccdes_key));
     CHECK(t_cbc_enc->block_size == CCDES_BLOCK_SIZE);
     CHECK(t_cbc_enc->key_size == CCDES3_KEY_SIZE);
-    CHECK(t_cbc_dec->size == sizeof(struct ccmode_cbc));
+    CHECK(t_cbc_dec->size >= sizeof(struct ccdes_key));
     CHECK(t_cbc_dec->block_size == CCDES_BLOCK_SIZE);
     CHECK(t_cbc_dec->key_size == CCDES3_KEY_SIZE);
 }

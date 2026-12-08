@@ -52,11 +52,14 @@ static int gcm_setkey(const struct ccmode_gcm *mode, void *vctx, size_t key_len,
     unsigned char hbytes[CCAES_BLOCK_SIZE];
 
     (void)mode;
+    /* Clear before validating: a rejected key must leave a defined context
+     * ("no key"), not the caller's uninitialised storage. gcm_set_iv reads
+     * ctx->flags, so the error path has to write it. */
+    memset(ctx, 0, sizeof(*ctx));
     if (key_len != 16 && key_len != 24 && key_len != 32) {
         return -1;
     }
 
-    memset(ctx, 0, sizeof(*ctx));
     ccaes_expand_key(&ctx->key, key_len, key);
     ccaes_encrypt_block(&ctx->key, zero, hbytes);
     ccghash_init(ctx->h, ctx->y, hbytes);
@@ -256,13 +259,13 @@ static int gcm_finalize(const struct ccmode_gcm *mode, void *vctx, size_t tag_si
 }
 
 static const struct ccmode_gcm gcm_encrypt_mode = {
-    sizeof(struct ccmode_gcm), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_set_iv, gcm_aad,
-    gcm_crypt_encrypt,         gcm_finalize,
+    sizeof(struct ccgcm_ctx), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_set_iv, gcm_aad,
+    gcm_crypt_encrypt,        gcm_finalize,
 };
 
 static const struct ccmode_gcm gcm_decrypt_mode = {
-    sizeof(struct ccmode_gcm), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_set_iv, gcm_aad,
-    gcm_crypt_decrypt,         gcm_finalize,
+    sizeof(struct ccgcm_ctx), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_set_iv, gcm_aad,
+    gcm_crypt_decrypt,        gcm_finalize,
 };
 
 const struct ccmode_gcm *ccaes_gcm_encrypt_mode(void)

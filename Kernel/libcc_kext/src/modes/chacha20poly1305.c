@@ -208,7 +208,7 @@ static int finalize(const struct ccmode_chacha20poly1305 *mode, void *vctx, size
 }
 
 static const struct ccmode_chacha20poly1305 encrypt_mode = {
-    sizeof(struct ccmode_chacha20poly1305),
+    sizeof(struct ccchacha20poly1305_ctx),
     CCCHACHA20_BLOCK_SIZE,
     CCCHACHA20POLY1305_KEY_SIZE,
     CCCHACHA20POLY1305_NONCE_SIZE,
@@ -220,7 +220,7 @@ static const struct ccmode_chacha20poly1305 encrypt_mode = {
 };
 
 static const struct ccmode_chacha20poly1305 decrypt_mode = {
-    sizeof(struct ccmode_chacha20poly1305),
+    sizeof(struct ccchacha20poly1305_ctx),
     CCCHACHA20_BLOCK_SIZE,
     CCCHACHA20POLY1305_KEY_SIZE,
     CCCHACHA20POLY1305_NONCE_SIZE,

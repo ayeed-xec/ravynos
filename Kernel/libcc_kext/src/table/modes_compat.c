@@ -149,7 +149,7 @@ static void tdes_cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, con
 }
 
 static const struct ccmode_ecb des_ecb_encrypt_mode = {
-    .size = sizeof(struct ccmode_ecb),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES_KEY_SIZE,
     .init = des_ecb_init,
@@ -157,7 +157,7 @@ static const struct ccmode_ecb des_ecb_encrypt_mode = {
 };
 
 static const struct ccmode_ecb des_ecb_decrypt_mode = {
-    .size = sizeof(struct ccmode_ecb),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES_KEY_SIZE,
     .init = des_ecb_init,
@@ -165,7 +165,7 @@ static const struct ccmode_ecb des_ecb_decrypt_mode = {
 };
 
 static const struct ccmode_cbc des_cbc_encrypt_mode = {
-    .size = sizeof(struct ccmode_cbc),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES_KEY_SIZE,
     .init = des_cbc_init,
@@ -174,7 +174,7 @@ static const struct ccmode_cbc des_cbc_encrypt_mode = {
 };
 
 static const struct ccmode_cbc des_cbc_decrypt_mode = {
-    .size = sizeof(struct ccmode_cbc),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES_KEY_SIZE,
     .init = des_cbc_init,
@@ -183,7 +183,7 @@ static const struct ccmode_cbc des_cbc_decrypt_mode = {
 };
 
 static const struct ccmode_ecb tdes_ecb_encrypt_mode = {
-    .size = sizeof(struct ccmode_ecb),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES3_KEY_SIZE,
     .init = tdes_ecb_init,
@@ -191,7 +191,7 @@ static const struct ccmode_ecb tdes_ecb_encrypt_mode = {
 };
 
 static const struct ccmode_ecb tdes_ecb_decrypt_mode = {
-    .size = sizeof(struct ccmode_ecb),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES3_KEY_SIZE,
     .init = tdes_ecb_init,
@@ -199,7 +199,7 @@ static const struct ccmode_ecb tdes_ecb_decrypt_mode = {
 };
 
 static const struct ccmode_cbc tdes_cbc_encrypt_mode = {
-    .size = sizeof(struct ccmode_cbc),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES3_KEY_SIZE,
     .init = tdes_cbc_init,
@@ -208,7 +208,7 @@ static const struct ccmode_cbc tdes_cbc_encrypt_mode = {
 };
 
 static const struct ccmode_cbc tdes_cbc_decrypt_mode = {
-    .size = sizeof(struct ccmode_cbc),
+    .size = sizeof(struct ccdes_key),
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES3_KEY_SIZE,
     .init = tdes_cbc_init,
