@@ -1,30 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# libcc_kext units still written against libcc_kext's own headers
-# instead of the contract in Kernel/xnu/EXTERNAL_HEADERS/corecrypto.
+# libcc_kext units that do not compile against the shipped
+# corecrypto headers in Kernel/libcc_kext/include/corecrypto alone.
 # Regenerate with: Tools/ci/check-corecrypto-contract.sh --write
-# The list may only shrink: a unit that compiles against the
-# contract must be removed from it.
-Kernel/libcc_kext/src/glue/kernel_glue.c
-Kernel/libcc_kext/src/mac/cmac.c
-Kernel/libcc_kext/src/modes/aes_core.c
-Kernel/libcc_kext/src/modes/ccm.c
-Kernel/libcc_kext/src/modes/chacha20poly1305.c
-Kernel/libcc_kext/src/modes/des.c
-Kernel/libcc_kext/src/modes/ecb_cbc_ctr.c
-Kernel/libcc_kext/src/modes/gcm.c
-Kernel/libcc_kext/src/modes/kw.c
-Kernel/libcc_kext/src/modes/pad_cts3.c
-Kernel/libcc_kext/src/modes/xts.c
-Kernel/libcc_kext/src/rand/drbg_hmac.c
-Kernel/libcc_kext/src/rand/rng.c
-Kernel/libcc_kext/src/rsa/bn.c
-Kernel/libcc_kext/src/rsa/rsa.c
-Kernel/libcc_kext/src/table/chacha_fns.c
-Kernel/libcc_kext/src/table/cryptodispatch.c
-Kernel/libcc_kext/src/table/cts3_compat.c
-Kernel/libcc_kext/src/table/g_crypto_funcs.c
-Kernel/libcc_kext/src/table/modes_compat.c
-Kernel/libcc_kext/src/table/random.c
-Kernel/libcc_kext/src/table/rsa_make_pub.c
+# The list may only shrink: a unit that compiles must be removed
+# from it, and the gate fails on an entry that is stale.

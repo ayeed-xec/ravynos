@@ -10,8 +10,10 @@ here is merged until the quality bar in §9 is met.
 
 XNU's kernel calls Apple's `corecrypto` through two doors:
 
-1. the functions and objects declared in `Kernel/xnu/EXTERNAL_HEADERS/corecrypto/*.h`
-   (`ccsha256_di()`, `ccdigest_*`, `cchmac_*`, `ccaes_cbc_encrypt`, …);
+1. the functions and objects declared in `Kernel/libcc_kext/include/corecrypto/*.h`
+   (`ccsha256_di()`, `ccdigest_*`, `cchmac_*`, `ccaes_cbc_encrypt`, …) — our headers
+   are the only declaration of that interface in the tree, because Apple's 42 headers
+   and 44 sources are pruned (`VENDORS`);
 2. one table, `crypto_functions_t g_crypto_funcs`, declared at
    `Kernel/xnu/libkern/libkern/crypto/register_crypto.h:201` and read all over `bsd/`
    as `g_crypto_funcs->ccsha256_di` (`bsd/netinet6/ah_core.c:388`).

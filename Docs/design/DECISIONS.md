@@ -134,6 +134,15 @@ and the licence reason for refusing both (ADR-24, ADR-27, ADR-33) still holds.
 BoringSSL stays where ADR-12 put it for user space: CommonCrypto, the Security framework
 and TLS.
 
+**Amended again (2026-12-08).** Apple's corecrypto files are gone from the tree, not
+merely unused: the 44 sources under `osfmk/corecrypto/` and the 42 headers under
+`EXTERNAL_HEADERS/corecrypto/` carry Apple's Internal Use License Agreement, which
+forbids redistribution, so all 86 paths are pruned in `VENDORS` and the vendored tree
+carries none of them. `Kernel/libcc_kext/include/corecrypto/` is therefore the
+interface, not a shadow of one, and
+`Tools/ci/check-corecrypto-contract.sh` compiles every unit against it — with no other
+include path — as the gate that keeps the implementations honest to it.
+
 **Amended again (2026-12-07).** BoringSSL is not vendored at all. ravynOS's crypto
 library is our own: `Kernel/libcc_kext` grows into the full corecrypto surface with
 Apple-level parity, written from scratch, original in code and structure — no file or

@@ -4,7 +4,7 @@
 /* SHA-256, SHA-384 and SHA-512 (FIPS 180-4). */
 
 #include <corecrypto/ccmem.h>
-#include <corecrypto/ccsha.h>
+#include <corecrypto/ccsha2.h>
 #include <stdint.h>
 
 #include "pad.h"
@@ -220,44 +220,44 @@ static void sha384_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uns
     be64_out((const uint64_t *)ccdigest_state(di, ctx), out, 6);
 }
 
+const struct ccdigest_info ccsha256_ltc_di = {
+    .output_size = CCSHA256_OUTPUT_SIZE,
+    .state_size = CCSHA256_STATE_SIZE,
+    .block_size = CCSHA256_BLOCK_SIZE,
+    .compress = sha256_compress,
+    .final = sha256_final,
+    .initial_state = sha256_iv,
+};
+
 const struct ccdigest_info *ccsha256_di(void)
 {
-    static const struct ccdigest_info di = {
-        .output_size = 32,
-        .state_size = 32,
-        .block_size = 64,
-        .compress = sha256_compress,
-        .final = sha256_final,
-        .initial_state = sha256_iv,
-    };
-
-    return &di;
+    return &ccsha256_ltc_di;
 }
+
+const struct ccdigest_info ccsha512_ltc_di = {
+    .output_size = CCSHA512_OUTPUT_SIZE,
+    .state_size = CCSHA512_STATE_SIZE,
+    .block_size = CCSHA512_BLOCK_SIZE,
+    .compress = sha512_compress,
+    .final = sha512_final,
+    .initial_state = sha512_iv,
+};
 
 const struct ccdigest_info *ccsha512_di(void)
 {
-    static const struct ccdigest_info di = {
-        .output_size = 64,
-        .state_size = 64,
-        .block_size = 128,
-        .compress = sha512_compress,
-        .final = sha512_final,
-        .initial_state = sha512_iv,
-    };
-
-    return &di;
+    return &ccsha512_ltc_di;
 }
+
+static const struct ccdigest_info ccsha384_ltc_di = {
+    .output_size = CCSHA384_OUTPUT_SIZE,
+    .state_size = CCSHA384_STATE_SIZE,
+    .block_size = CCSHA384_BLOCK_SIZE,
+    .compress = sha512_compress,
+    .final = sha384_final,
+    .initial_state = sha384_iv,
+};
 
 const struct ccdigest_info *ccsha384_di(void)
 {
-    static const struct ccdigest_info di = {
-        .output_size = 48,
-        .state_size = 64,
-        .block_size = 128,
-        .compress = sha512_compress,
-        .final = sha384_final,
-        .initial_state = sha384_iv,
-    };
-
-    return &di;
+    return &ccsha384_ltc_di;
 }

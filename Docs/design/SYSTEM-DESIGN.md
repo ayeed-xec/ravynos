@@ -1443,7 +1443,9 @@ Closed link libraries replaced:
   carried.
 - `cc_kext` (`Kernel/libcc_kext/`, layer `kernel`, kind `static-lib`): implements
   the corecrypto functions the kernel references, declared in
-  `Kernel/xnu/EXTERNAL_HEADERS/corecrypto/*.h`. It is written from scratch in
+  `Kernel/libcc_kext/include/corecrypto/*.h` — its own headers, which are the only
+  declaration of that interface in the tree: Apple's 44 corecrypto sources and 42
+  headers are pruned from the vendored xnu (`VENDORS`). It is written from scratch in
   BSD-2-Clause (ADR-12 as amended; `Docs/design/LIBCC_KEXT.md` holds the plan): neither
   Apple's corecrypto nor the MPL-2.0 NeoDarwinOS fork is a source of code. The exact
   list is `crypto_functions_t` (`libkern/libkern/crypto/register_crypto.h:201`) plus the

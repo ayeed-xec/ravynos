@@ -25,8 +25,11 @@
 //! needs: `-I<out>` answers `<mach/task.h>` with the mig output, `-I<src>/bsd`
 //! answers `<machine/types.h>` with `bsd/machine/types.h` before
 //! `osfmk/libsa/machine`'s boot copy can be found, and
-//! `-I<src>/../libcc_kext/include` precedes `EXTERNAL_HEADERS` so
-//! `<corecrypto/ccsha.h>` is libcc_kext's header (ADR-12). The defines are `DEFINES`
+//! `-I<src>/../libcc_kext/include` answers every `<corecrypto/...>` the kernel
+//! includes: Apple's corecrypto files are pruned from the vendored tree
+//! (`VENDORS`), so libcc_kext's headers are the only declaration of that
+//! interface the kernel can see (ADR-12, proved by
+//! `the_libcc_kext_root_is_the_corecrypto_interface`). The defines are `DEFINES`
 //! (`MakeInc.def:157`) and the arch list (`MakeInc.def:432`, `:471`), minus
 //! the ones whose value is a make variable this step does not resolve.
 
@@ -631,13 +634,10 @@ pub(crate) fn flags(
             include(out.join("EXPORT_HDRS").join(imported), &mut flags);
         }
     }
-    // Apple's `EXTERNAL_HEADERS` is the interface the kernel is written
-    // against, so it is searched before ADR-12's replacement root: those
-    // headers (`ccdigest.h`, `ccrng.h`, `ccdrbg.h`, ...) are the contract, and
-    // our copies only supply the names Apple's pruned tree does not carry
-    // (`ccsha.h`, `ccmem.h`, `ccrand.h`, ...). With the root ahead of this one,
-    // our two-argument `ccdigest_ctx_decl` shadowed Apple's three-argument one
-    // and every `kdp` source stopped compiling.
+    // `EXTERNAL_HEADERS` keeps its `INCFLAGS_EXTERN` place for the headers that
+    // are still there (`stdint.h`, `machine/...`); corecrypto is not one of
+    // them: Apple's files are pruned, so falling through to libcc_kext is what
+    // answers `<corecrypto/...>` and there is nothing left to shadow.
     include(src.join("EXTERNAL_HEADERS"), &mut flags);
     if let Some(include_root) = libcc_include(src) {
         include(include_root, &mut flags);
@@ -1073,11 +1073,11 @@ mod tests {
         );
     }
 
-    /// Apple's `EXTERNAL_HEADERS` is the kernel's corecrypto interface and is
-    /// searched first; libcc_kext's root follows it and still answers the names
-    /// Apple's pruned tree does not carry.
+    /// ADR-12's replacement is the only corecrypto in the vendored tree: Apple's
+    /// 44 sources and 42 headers are pruned (`VENDORS`), so libcc_kext's root is
+    /// what answers `<corecrypto/...>` and no copy of ours is shadowed.
     #[test]
-    fn external_headers_precede_the_libcc_kext_root() {
+    fn the_libcc_kext_root_is_the_corecrypto_interface() {
         let src = tree();
         let flags = flags(
             &src,
@@ -1104,14 +1104,110 @@ mod tests {
             .expect("EXTERNAL_HEADERS is on the path");
         assert!(
             external < libcc,
-            "EXTERNAL_HEADERS at {external} must precede libcc_kext/include at {libcc}"
+            "EXTERNAL_HEADERS at {external} precedes libcc_kext/include at {libcc}"
         );
-        // Why the second root is still needed: these are ours alone.
+        assert!(
+            !src.join("EXTERNAL_HEADERS/corecrypto").exists(),
+            "Apple's corecrypto headers must be pruned (VENDORS); a reappearing file \
+             would shadow libcc_kext's declaration of the same name"
+        );
+        assert!(
+            !src.join("osfmk/corecrypto").exists(),
+            "Apple's corecrypto sources must be pruned (VENDORS); they are \
+             Internal Use License Agreement files and are in no build edge"
+        );
+    }
+
+    /// The names the kernel includes that only libcc_kext answers, i.e. the
+    /// whole corecrypto interface Apple's pruned tree no longer carries. Kept as
+    /// an explicit list so the set is a written claim: a header appearing or
+    /// vanishing without this list changing fails the test below.
+    const OURS_ALONE_HEADERS: &[&str] = &[
+        "cc.h",
+        "ccaes.h",
+        "ccchacha20poly1305.h",
+        "ccdes.h",
+        "ccdigest.h",
+        "ccdigest_priv.h",
+        "ccdrbg.h",
+        "cchmac.h",
+        "cckprng.h",
+        "ccmode.h",
+        "ccn.h",
+        "ccpad.h",
+        "ccrng.h",
+        "ccrsa.h",
+        "ccsha1.h",
+        "ccsha2.h",
+    ];
+
+    /// Every `<corecrypto/NAME>` the kernel's own sources include is answered by
+    /// exactly one of the two roots, in the order the flags put them on the path.
+    #[test]
+    fn the_kernel_corecrypto_header_names_all_resolve() {
+        let src = tree();
+        let kernel = src.parent().unwrap();
         let apple = src.join("EXTERNAL_HEADERS/corecrypto");
-        let ours = src.parent().unwrap().join("libcc_kext/include/corecrypto");
-        for header in ["ccsha.h", "ccmem.h", "ccrand.h"] {
-            assert!(!apple.join(header).exists(), "{header} must not be Apple's");
-            assert!(ours.join(header).exists(), "{header} must be libcc_kext's");
+        let ours = kernel.join("libcc_kext/include/corecrypto");
+
+        let mut included: BTreeSet<String> = BTreeSet::new();
+        fn scan(dir: &Path, out: &mut BTreeSet<String>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    scan(&path, out);
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                for line in text.lines() {
+                    let Some(rest) = line.trim_start().strip_prefix("#include <corecrypto/") else {
+                        continue;
+                    };
+                    let Some(name) = rest.strip_suffix('>') else {
+                        continue;
+                    };
+                    out.insert(String::from(name));
+                }
+            }
+        }
+        for dir in ["osfmk", "bsd", "libkern"] {
+            scan(&src.join(dir), &mut included);
+        }
+
+        let mut ours_alone: Vec<&str> = Vec::new();
+        for name in &included {
+            assert!(
+                ours.join(name).is_file(),
+                "<corecrypto/{name}> is included by the kernel and libcc_kext does not \
+                 carry it; Apple's headers are pruned (VENDORS)"
+            );
+            if !apple.join(name).exists() {
+                ours_alone.push(name);
+            }
+        }
+        ours_alone.sort_unstable();
+        let mut expected = OURS_ALONE_HEADERS.to_vec();
+        expected.sort_unstable();
+        assert_eq!(
+            ours_alone, expected,
+            "the corecrypto names the kernel includes changed; update \
+             OURS_ALONE_HEADERS and say which header moved"
+        );
+
+        // libcc_kext's own sources resolve against the same root.
+        let mut needed: BTreeSet<String> = BTreeSet::new();
+        scan(&kernel.join("libcc_kext/src"), &mut needed);
+        for name in &needed {
+            assert!(
+                ours.join(name).is_file(),
+                "libcc_kext's own sources include <corecrypto/{name}>, which it does \
+                 not carry"
+            );
         }
     }
 
