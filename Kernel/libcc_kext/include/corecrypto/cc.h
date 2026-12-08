@@ -51,7 +51,7 @@
 #define CC_MAX_ALIGNMENT ((size_t)16)
 #endif
 
-#define cc_pad_align(_size_) ((_size_) + CC_MAX_ALIGNMENT - 1) & ~(CC_MAX_ALIGNMENT - 1)
+#define cc_pad_align(_size_) (((_size_) + CC_MAX_ALIGNMENT - 1) & ~(CC_MAX_ALIGNMENT - 1))
 
 #define cc_ctx_n(_type_, _size_) ((_size_) + sizeof(_type_) - 1) / sizeof(_type_)
 

@@ -3,21 +3,29 @@
 
 /*
  * HMAC (RFC 2104) in the shape the kernel builds it (RFC 4231's own examples
- * are the vectors). `cchmac_init` hashes a key longer than one block first and
- * keeps the outer pad until `cchmac_final`, so `cchmac_update` may be called
- * any number of times in between.
+ * are the vectors). `cchmac_init` hashes a key longer than one block first,
+ * absorbs the inner pad, and leaves the outer pad already compressed into the
+ * outer state; `cchmac_update` may then be called any number of times before
+ * `cchmac_final` puts the two halves together.
+ *
+ * The context layout is `cchmac.h`'s, which is the contract's. `HMAC_MAX_*`
+ * below are this file's bound on a block and a chaining value, so the file
+ * compiles against either header without needing a VLA in kernel code.
  */
 
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
 
-void cchmac_init(const struct ccdigest_info *di, struct cchmac_ctx *ctx, size_t key_len,
-                 const void *key)
+#define HMAC_MAX_BLOCK 128
+#define HMAC_MAX_STATE 64
+
+void cchmac_init(const struct ccdigest_info *di, cchmac_ctx_t ctx, size_t key_len, const void *key)
 {
-    unsigned char k[CCK_MAX_BLOCK];
-    unsigned char hashed[CCK_MAX_STATE];
-    unsigned char ipad[CCK_MAX_BLOCK];
+    unsigned char k[HMAC_MAX_BLOCK];
+    unsigned char hashed[HMAC_MAX_STATE];
+    unsigned char pad[HMAC_MAX_BLOCK];
+    ccdigest_state_t ostate = cchmac_ostate(di, ctx);
 
     memset(k, 0, sizeof(k));
     if (key_len > di->block_size) {
@@ -30,40 +38,53 @@ void cchmac_init(const struct ccdigest_info *di, struct cchmac_ctx *ctx, size_t 
     }
 
     for (size_t i = 0; i < di->block_size; i++) {
-        ipad[i] = (unsigned char)(k[i] ^ 0x36);
-        ctx->opad[i] = (unsigned char)(k[i] ^ 0x5c);
+        pad[i] = (unsigned char)(k[i] ^ 0x36);
     }
-    ccdigest_init(di, (ccdigest_ctx_t)ctx->inner);
-    ccdigest_update(di, (ccdigest_ctx_t)ctx->inner, di->block_size, ipad);
-    ccdigest_init(di, (ccdigest_ctx_t)ctx->outer);
-    ccdigest_update(di, (ccdigest_ctx_t)ctx->outer, di->block_size, ctx->opad);
-    cc_clear(sizeof(ipad), ipad);
+    ccdigest_init(di, cchmac_digest_ctx(di, ctx));
+    ccdigest_update(di, cchmac_digest_ctx(di, ctx), di->block_size, pad);
+
+    for (size_t i = 0; i < di->block_size; i++) {
+        pad[i] = (unsigned char)(k[i] ^ 0x5c);
+    }
+    memcpy(ostate, di->initial_state, di->state_size);
+    di->compress(ostate, 1, pad);
+
+    cc_clear(sizeof(pad), pad);
     cc_clear(sizeof(k), k);
 }
 
-void cchmac_update(const struct ccdigest_info *di, struct cchmac_ctx *ctx, size_t data_len,
+void cchmac_update(const struct ccdigest_info *di, cchmac_ctx_t ctx, size_t data_len,
                    const void *data)
 {
-    ccdigest_update(di, (ccdigest_ctx_t)ctx->inner, data_len, data);
+    ccdigest_update(di, cchmac_digest_ctx(di, ctx), data_len, data);
 }
 
-void cchmac_final(const struct ccdigest_info *di, struct cchmac_ctx *ctx, unsigned char *mac)
+void cchmac_final(const struct ccdigest_info *di, cchmac_ctx_t ctx, unsigned char *mac)
 {
-    unsigned char inner[CCK_MAX_STATE];
+    unsigned char inner[HMAC_MAX_STATE];
+    ccdigest_di_decl(di, outer);
 
-    ccdigest_final(di, (ccdigest_ctx_t)ctx->inner, inner);
-    ccdigest_update(di, (ccdigest_ctx_t)ctx->outer, di->output_size, inner);
-    ccdigest_final(di, (ccdigest_ctx_t)ctx->outer, mac);
+    ccdigest_final(di, cchmac_digest_ctx(di, ctx), inner);
+
+    /* The outer hash has absorbed its pad block already: give a fresh context
+     * that state, that bit count, and the inner digest as the rest. */
+    ccdigest_init(di, outer);
+    memcpy(ccdigest_state(di, outer), cchmac_ostate(di, ctx), di->state_size);
+    ccdigest_nbits(di, outer) = (uint64_t)di->block_size * 8;
+    ccdigest_update(di, outer, di->output_size, inner);
+    ccdigest_final(di, outer, mac);
+
+    ccdigest_di_clear(di, outer);
     cc_clear(sizeof(inner), inner);
-    cc_clear(sizeof(*ctx), ctx);
+    cchmac_di_clear(di, ctx);
 }
 
 void cchmac(const struct ccdigest_info *di, size_t key_len, const void *key, size_t data_len,
             const void *data, unsigned char *mac)
 {
-    struct cchmac_ctx ctx;
+    cchmac_di_decl(di, ctx);
 
-    cchmac_init(di, &ctx, key_len, key);
-    cchmac_update(di, &ctx, data_len, data);
-    cchmac_final(di, &ctx, mac);
+    cchmac_init(di, ctx, key_len, key);
+    cchmac_update(di, ctx, data_len, data);
+    cchmac_final(di, ctx, mac);
 }

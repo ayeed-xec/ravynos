@@ -48,8 +48,7 @@ int main(void)
     unsigned char out[64];
     unsigned char want[64];
     unsigned char key[32];
-    cchmac_ctx_decl(0, hmac_storage);
-    struct cchmac_ctx *hmac = (struct cchmac_ctx *)hmac_storage;
+    cchmac_di_decl(sha256, hmac);
     struct ccaes_key aes;
     unsigned char block[16];
 
@@ -69,7 +68,7 @@ int main(void)
     ok(memcmp(out, want, 16) == 0, "AES-128 FIPS-197 block");
 
     /* RFC 4231 case 2: HMAC-SHA-256 over "Jefe" with key "Jefe" */
-    memset(hmac_storage, 0, sizeof(hmac_storage));
+    memset(hmac, 0, cchmac_di_size(sha256));
     cchmac_init(sha256, hmac, 4, "Jefe");
     cchmac_update(sha256, hmac, 16, "what do ya want ");
     cchmac_update(sha256, hmac, 12, "for nothing?");

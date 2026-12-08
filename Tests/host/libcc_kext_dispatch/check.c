@@ -126,7 +126,7 @@ static int all_zero(const void *buf, size_t len)
 }
 
 static unsigned char dctx[CCK_MAX_CTX] CC_ALIGNED(8);
-static unsigned char hctx[sizeof(struct cchmac_ctx)] CC_ALIGNED(8);
+static unsigned char hctx[CCK_MAX_HMAC_CTX] CC_ALIGNED(8);
 static unsigned char rngctx[CRYPTO_RANDOM_MAX_CTX_SIZE] CC_ALIGNED(8);
 
 static const struct kat {

@@ -28,8 +28,10 @@
 int ccpbkdf2(const struct ccdigest_info *di, size_t password_len, const void *password,
              size_t salt_len, const void *salt, unsigned iterations, size_t dk_len, void *dk)
 {
-    struct cchmac_ctx base;
-    struct cchmac_ctx ctx;
+    unsigned char base_storage[CCK_MAX_HMAC_CTX] CC_ALIGNED(8);
+    unsigned char ctx_storage[CCK_MAX_HMAC_CTX] CC_ALIGNED(8);
+    cchmac_ctx_t base = (cchmac_ctx_t)base_storage;
+    cchmac_ctx_t ctx = (cchmac_ctx_t)ctx_storage;
     unsigned char u[CCK_MAX_STATE];
     unsigned char t[CCK_MAX_STATE];
     size_t hlen;
@@ -67,7 +69,7 @@ int ccpbkdf2(const struct ccdigest_info *di, size_t password_len, const void *pa
         return -1;
     }
 
-    cchmac_init(di, &base, password_len, password);
+    cchmac_init(di, base, password_len, password);
 
     for (size_t b = 0; b < blocks; b++) {
         uint32_t index = (uint32_t)(b + 1);
@@ -79,19 +81,19 @@ int ccpbkdf2(const struct ccdigest_info *di, size_t password_len, const void *pa
         ibuf[3] = (unsigned char)index;
 
         /* U_1 = PRF(P, S || INT(i)); T = U_1. */
-        ctx = base;
+        memcpy(ctx_storage, base_storage, cchmac_di_size(di));
         if (salt_len != 0) {
-            cchmac_update(di, &ctx, salt_len, salt);
+            cchmac_update(di, ctx, salt_len, salt);
         }
-        cchmac_update(di, &ctx, sizeof(ibuf), ibuf);
-        cchmac_final(di, &ctx, u);
+        cchmac_update(di, ctx, sizeof(ibuf), ibuf);
+        cchmac_final(di, ctx, u);
         memcpy(t, u, hlen);
 
         /* U_j = PRF(P, U_{j-1}); T ^= U_j. */
         for (unsigned j = 1; j < iterations; j++) {
-            ctx = base;
-            cchmac_update(di, &ctx, hlen, u);
-            cchmac_final(di, &ctx, u);
+            memcpy(ctx_storage, base_storage, cchmac_di_size(di));
+            cchmac_update(di, ctx, hlen, u);
+            cchmac_final(di, ctx, u);
             for (size_t k = 0; k < hlen; k++) {
                 t[k] ^= u[k];
             }
@@ -101,8 +103,8 @@ int ccpbkdf2(const struct ccdigest_info *di, size_t password_len, const void *pa
         memcpy((unsigned char *)dk + done, t, (dk_len - done < hlen) ? dk_len - done : hlen);
     }
 
-    cc_clear(sizeof(base), &base);
-    cc_clear(sizeof(ctx), &ctx);
+    cc_clear(sizeof(base), base);
+    cc_clear(sizeof(ctx), ctx);
     cc_clear(sizeof(u), u);
     cc_clear(sizeof(t), t);
     return 0;

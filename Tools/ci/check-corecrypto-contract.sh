@@ -74,6 +74,9 @@ done
 
 if [ "$write" -eq 1 ]; then
 	{
+		printf '# SPDX-License-Identifier: BSD-2-Clause\n'
+		printf '# Copyright (c) 2026 The ravynOS Authors\n'
+		printf '#\n'
 		printf '# libcc_kext units still written against libcc_kext'"'"'s own headers\n'
 		printf '# instead of the contract in %s.\n' "$contract/corecrypto"
 		printf '# Regenerate with: Tools/ci/check-corecrypto-contract.sh --write\n'

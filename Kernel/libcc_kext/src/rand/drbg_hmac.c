@@ -30,15 +30,15 @@ struct drbg_part {
 static void hmac_seq(const struct ccdigest_info *di, const unsigned char *key, size_t key_len,
                      const struct drbg_part *part, size_t count, unsigned char *out)
 {
-    struct cchmac_ctx ctx;
+    cchmac_di_decl(di, ctx);
 
-    cchmac_init(di, &ctx, key_len, key);
+    cchmac_init(di, ctx, key_len, key);
     for (size_t i = 0; i < count; i++) {
         if (part[i].len != 0) {
-            cchmac_update(di, &ctx, part[i].len, part[i].ptr);
+            cchmac_update(di, ctx, part[i].len, part[i].ptr);
         }
     }
-    cchmac_final(di, &ctx, out);
+    cchmac_final(di, ctx, out);
 }
 
 /*

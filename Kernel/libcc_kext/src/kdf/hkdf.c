@@ -32,7 +32,7 @@ int cchkdf_extract(const struct ccdigest_info *di, size_t salt_len, const void *
 int cchkdf_expand(const struct ccdigest_info *di, const unsigned char *prk, size_t info_len,
                   const void *info, size_t okm_len, unsigned char *okm)
 {
-    struct cchmac_ctx ctx;
+    cchmac_di_decl(di, ctx);
     unsigned char t[CCK_MAX_STATE];
     size_t t_len = 0;
     size_t done = 0;
@@ -46,15 +46,15 @@ int cchkdf_expand(const struct ccdigest_info *di, const unsigned char *prk, size
         unsigned char counter = (unsigned char)n;
         size_t take = okm_len - done;
 
-        cchmac_init(di, &ctx, di->output_size, prk);
+        cchmac_init(di, ctx, di->output_size, prk);
         if (t_len != 0) {
-            cchmac_update(di, &ctx, t_len, t);
+            cchmac_update(di, ctx, t_len, t);
         }
         if (info_len != 0) {
-            cchmac_update(di, &ctx, info_len, info);
+            cchmac_update(di, ctx, info_len, info);
         }
-        cchmac_update(di, &ctx, 1, &counter);
-        cchmac_final(di, &ctx, t);
+        cchmac_update(di, ctx, 1, &counter);
+        cchmac_final(di, ctx, t);
         t_len = di->output_size;
 
         if (take > t_len) {

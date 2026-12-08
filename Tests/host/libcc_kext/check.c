@@ -179,16 +179,16 @@ int main(void)
 
         /* The streaming form must equal the one-shot form. */
         {
-            struct cchmac_ctx ctx;
+            cchmac_di_decl(ccsha256_di(), ctx);
 
             memset(key, 0x4a, 20);
-            cchmac_init(ccsha256_di(), &ctx, 20, key);
+            cchmac_init(ccsha256_di(), ctx, 20, key);
             for (size_t at = 0; at < strlen(long_text); at += 7) {
                 size_t take = strlen(long_text) - at < 7 ? strlen(long_text) - at : 7;
 
-                cchmac_update(ccsha256_di(), &ctx, take, long_text + at);
+                cchmac_update(ccsha256_di(), ctx, take, long_text + at);
             }
-            cchmac_final(ccsha256_di(), &ctx, mac);
+            cchmac_final(ccsha256_di(), ctx, mac);
             {
                 unsigned char one_shot[64];
 
