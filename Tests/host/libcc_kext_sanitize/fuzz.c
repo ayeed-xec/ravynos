@@ -264,9 +264,10 @@ static void kdf_suite(void)
         fill(info, info_len);
 
         ok("hkdf one-shot",
-           cchkdf(di, salt_len, salt, ikm_len, ikm, info_len, info, okm_len, okm1) == 0);
+           cchkdf(di, ikm_len, ikm, salt_len, salt, info_len, info, okm_len, okm1) == 0);
         ok("hkdf extract", cchkdf_extract(di, salt_len, salt, ikm_len, ikm, prk) == 0);
-        ok("hkdf expand", cchkdf_expand(di, prk, info_len, info, okm_len, okm2) == 0);
+        ok("hkdf expand",
+           cchkdf_expand(di, di->output_size, prk, info_len, info, okm_len, okm2) == 0);
         ok("hkdf stable", memcmp(okm1, okm2, okm_len) == 0);
     }
 

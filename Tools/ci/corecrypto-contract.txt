@@ -8,8 +8,6 @@
 # contract must be removed from it.
 Kernel/libcc_kext/src/der/der.c
 Kernel/libcc_kext/src/glue/kernel_glue.c
-Kernel/libcc_kext/src/kdf/hkdf.c
-Kernel/libcc_kext/src/kdf/pbkdf2.c
 Kernel/libcc_kext/src/mac/cmac.c
 Kernel/libcc_kext/src/modes/aes_core.c
 Kernel/libcc_kext/src/modes/ccm.c

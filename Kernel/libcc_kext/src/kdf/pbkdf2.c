@@ -25,15 +25,23 @@
 /* Largest value of INT(i): the block index is four bytes on the wire. */
 #define PBKDF2_MAX_BLOCK 0xffffffffu
 
+/* This file's bound on a chaining value and on an HMAC context: 64 bytes of
+ * state and a 128-byte block give a 204-byte digest context, 208 aligned,
+ * plus the outer state, so 272. Enough for SHA-512; no VLA, no macro from
+ * libcc_kext's own headers, so this compiles against the contract too. */
+#define PBKDF2_MAX_STATE 64
+#define PBKDF2_MAX_BLOCK_SIZE 128
+#define PBKDF2_MAX_HMAC_CTX 272
+
 int ccpbkdf2(const struct ccdigest_info *di, size_t password_len, const void *password,
              size_t salt_len, const void *salt, unsigned iterations, size_t dk_len, void *dk)
 {
-    unsigned char base_storage[CCK_MAX_HMAC_CTX] CC_ALIGNED(8);
-    unsigned char ctx_storage[CCK_MAX_HMAC_CTX] CC_ALIGNED(8);
+    unsigned char base_storage[PBKDF2_MAX_HMAC_CTX] CC_ALIGNED(8);
+    unsigned char ctx_storage[PBKDF2_MAX_HMAC_CTX] CC_ALIGNED(8);
     cchmac_ctx_t base = (cchmac_ctx_t)base_storage;
     cchmac_ctx_t ctx = (cchmac_ctx_t)ctx_storage;
-    unsigned char u[CCK_MAX_STATE];
-    unsigned char t[CCK_MAX_STATE];
+    unsigned char u[PBKDF2_MAX_STATE];
+    unsigned char t[PBKDF2_MAX_STATE];
     size_t hlen;
     size_t blocks;
     size_t done;
@@ -52,7 +60,7 @@ int ccpbkdf2(const struct ccdigest_info *di, size_t password_len, const void *pa
     }
 
     hlen = di->output_size;
-    if (hlen == 0 || hlen > sizeof(u) || di->block_size > CCK_MAX_BLOCK) {
+    if (hlen == 0 || hlen > sizeof(u) || di->block_size > PBKDF2_MAX_BLOCK_SIZE) {
         return -1;
     }
 

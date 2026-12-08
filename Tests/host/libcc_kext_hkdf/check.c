@@ -93,12 +93,12 @@ static void test_case(const char *name, const struct ccdigest_info *di, const ch
     expect(what, prk_hex, prk, prk_len);
 
     snprintf(what, sizeof(what), "%s: expand", name);
-    expect_true(what, cchkdf_expand(di, want_prk, info_len, info_len == 0 ? NULL : info, okm_len,
-                                    okm) == 0);
+    expect_true(what, cchkdf_expand(di, di->output_size, want_prk, info_len,
+                                    info_len == 0 ? NULL : info, okm_len, okm) == 0);
     expect(what, okm_hex, okm, okm_len);
 
     snprintf(what, sizeof(what), "%s: one-shot", name);
-    expect_true(what, cchkdf(di, salt_len, salt_len == 0 ? NULL : salt, ikm_len, ikm, info_len,
+    expect_true(what, cchkdf(di, ikm_len, ikm, salt_len, salt_len == 0 ? NULL : salt, info_len,
                              info_len == 0 ? NULL : info, okm_len, okm) == 0);
     expect(what, okm_hex, okm, okm_len);
 }
@@ -120,7 +120,7 @@ static void test_max_okm(void)
 
     unhex(a1_prk, prk);
     expect_true("max: 255*32 accepted",
-                cchkdf_expand(ccsha256_di(), prk, info_len, info, 255 * 32, big) == 0);
+                cchkdf_expand(ccsha256_di(), 32, prk, info_len, info, 255 * 32, big) == 0);
     expect("max: first block", a1_okm, big, 42);
 }
 
@@ -132,12 +132,12 @@ static void test_overlong(void)
     unhex(a1_prk, prk);
     memset(big, 0xaa, sizeof(big));
     expect_true("overlong: 255*32+1 refused",
-                cchkdf_expand(ccsha256_di(), prk, 0, NULL, 255 * 32 + 1, big) != 0);
+                cchkdf_expand(ccsha256_di(), 32, prk, 0, NULL, 255 * 32 + 1, big) != 0);
     expect_true("overlong: SHA-256 okm untouched", big[0] == 0xaa && big[255 * 32] == 0xaa);
 
     unhex("9b6c18c432a7bf8f0e71c8eb88f4b30baa2ba243", prk);
     expect_true("overlong: SHA-1 255*20+1 refused",
-                cchkdf_expand(ccsha1_di(), prk, 0, NULL, 255 * 20 + 1, big) != 0);
+                cchkdf_expand(ccsha1_di(), 20, prk, 0, NULL, 255 * 20 + 1, big) != 0);
     expect_true("overlong: SHA-1 okm untouched", big[0] == 0xaa && big[255 * 20] == 0xaa);
 }
 
@@ -148,7 +148,7 @@ static void test_empty_okm(void)
 
     unhex(a1_prk, prk);
     memset(buf, 0xaa, sizeof(buf));
-    expect_true("empty okm: accepted", cchkdf_expand(ccsha256_di(), prk, 0, NULL, 0, buf) == 0);
+    expect_true("empty okm: accepted", cchkdf_expand(ccsha256_di(), 32, prk, 0, NULL, 0, buf) == 0);
     expect_true("empty okm: untouched", buf[0] == 0xaa && buf[7] == 0xaa);
 }
 
@@ -161,7 +161,7 @@ static void test_canary(void)
     unhex(a1_prk, prk);
     memset(buf, 0xaa, sizeof(buf));
     expect_true("canary: 42 bytes accepted",
-                cchkdf_expand(ccsha256_di(), prk, 10, a1_info, 42, buf) == 0);
+                cchkdf_expand(ccsha256_di(), 32, prk, 10, a1_info, 42, buf) == 0);
     for (size_t i = 42; i < sizeof(buf); i++) {
         if (buf[i] != 0xaa) {
             clean = 0;
