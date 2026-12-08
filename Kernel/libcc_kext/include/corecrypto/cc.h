@@ -14,19 +14,13 @@
 #include <stdint.h>
 
 /*
- * In a kernel or user-space build Apple's <cc_config.h> and <cc_impl.h> sit on
- * the include path and own the configuration and implementation kinds; take
- * their answers when they are there and fall back below when they are not, so
- * this header, and the library, also compile alone on the host.
+ * Apple's <cc_config.h> and <cc_impl.h> used to be included here when present
+ * (`__has_include`) because they owned the configuration and implementation
+ * kinds. Those files are pruned from the vendored tree (VENDORS), and this
+ * header defines every macro below itself, so taking a foreign definition would
+ * only reintroduce the shape mismatch that broke `ccdigest_ctx_decl` before:
+ * one declaration of the interface, in this directory.
  */
-#if defined(__has_include)
-#if __has_include(<corecrypto/cc_config.h>)
-#include <corecrypto/cc_config.h>
-#endif
-#if __has_include(<corecrypto/cc_impl.h>)
-#include <corecrypto/cc_impl.h>
-#endif
-#endif
 
 #ifndef CC_ALIGNED
 #define CC_ALIGNED(x) __attribute__((aligned(x)))
@@ -56,12 +50,13 @@
 #define cc_ctx_n(_type_, _size_) ((_size_) + sizeof(_type_) - 1) / sizeof(_type_)
 
 /* A context of `_size_` bytes declared as an array of `_type_`, named
- * `_name_`: the contract's macro, so a header that sizes a context here and
- * a translation unit that sizes it with the contract agree on the bytes. */
+ * `_name_`: the contract's macro, one member declaration, so it is valid both
+ * at block scope (where the array decays to the pointer the call sites pass)
+ * and inside a `typedef struct` — `libkern/libkern/crypto/sha2.h` declares
+ * `SHA256_CTX` with it, and a pointer-plus-initialiser expansion is not a
+ * declarator there. */
 #ifndef cc_ctx_decl
-#define cc_ctx_decl(_type_, _size_, _name_)                                                        \
-    _type_ _name_##_array[cc_ctx_n(_type_, (_size_))];                                             \
-    _type_ *_name_ = _name_##_array
+#define cc_ctx_decl(_type_, _size_, _name_) _type_ _name_[cc_ctx_n(_type_, (_size_))]
 #endif
 #ifndef cc_ctx_decl_vla
 #define cc_ctx_decl_vla(_type_, _size_, _name_) cc_ctx_decl(_type_, _size_, _name_)
@@ -113,11 +108,11 @@ void cc_abort(const char *msg) __attribute__((noreturn));
 #define cc_ceiling(a, b) (((a) + (b) - 1) / (b))
 #define cc_ctx_sizeof(type) (sizeof(type))
 
-/* cc_sized_by, cc_counted_by and cc_unsafe_forge_bidi_indexable are the
- * standard's annotations and come from <corecrypto/cc_config.h>, included
- * above. They are not restated here: `cc_priv.h` declares `uint8_t
- * cc_sized_by(8) *y`, one argument, so a second shape for the same name broke
- * every Apple header that annotates a length. */
+/* cc_sized_by, cc_counted_by and cc_unsafe_forge_bidi_indexable were the
+ * pointer-check annotations Apple's `cc_config.h` and `cc_priv.h` supplied, and
+ * no header left in the vendored tree or in this directory uses them: they are
+ * not restated, because a second definition of an annotation that appears
+ * nowhere is dead weight, and a wrong one breaks the headers that do use it. */
 
 #define cc_clz32(x) ((unsigned)((x) == 0u ? 32u : (unsigned)__builtin_clz((unsigned)(x))))
 #define cc_clz64(x)                                                                                \
@@ -145,9 +140,40 @@ void cc_abort(const char *msg) __attribute__((noreturn));
  * argument order made that header's own declarations expand into statements. */
 
 #define cc_mul_overflow(a, b, r) __builtin_mul_overflow((a), (b), (r))
-/* cc_memcpy, cc_memmove, cc_memset and cc_memcmp are `cc_priv.h`'s: it defines
- * them for the `_chk` builtins and the kernel's `random.h` includes it. Our
- * sources call memcpy and friends, which <corecrypto/ccmem.h> maps. */
+
+/*
+ * The memory helpers the kernel's crypto sources call. They used to come from
+ * Apple's `cc_priv.h`, which enumerated the kernel's crypto files and included
+ * them one by one at the bottom of this header. That file is pruned (VENDORS),
+ * and a source that reaches `cc_memcpy` through `<corecrypto/cc.h>` —
+ * `osfmk/prng/prng_random.c:98` — has to find it here. `string.h` is on the
+ * path in the kernel tree and on the host, so these are the C functions.
+ */
+#include <string.h>
+#ifndef cc_memcpy
+#define cc_memcpy(dst, src, len) memcpy((dst), (src), (len))
+#endif
+#ifndef cc_memcpy_nochk
+#define cc_memcpy_nochk(dst, src, len) memcpy((dst), (src), (len))
+#endif
+#ifndef cc_memmove
+#define cc_memmove(dst, src, len) memmove((dst), (src), (len))
+#endif
+#ifndef cc_memset
+#define cc_memset(dst, val, len) memset((dst), (val), (len))
+#endif
+#ifndef cc_memcmp
+#define cc_memcmp(s1, s2, len) memcmp((s1), (s2), (len))
+#endif
+#ifndef CC_MEMCPY
+#define CC_MEMCPY(D, S, L) cc_memcpy((D), (S), (L))
+#endif
+#ifndef CC_MEMSET
+#define CC_MEMSET(D, V, L) cc_memset((D), (V), (L))
+#endif
+#ifndef cc_zero
+#define cc_zero(size, dst) cc_clear((size), (dst))
+#endif
 
 /* The same contract as cc_assert, with a message and an explicit stop. */
 #ifndef cc_require

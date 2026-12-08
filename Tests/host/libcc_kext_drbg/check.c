@@ -26,7 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 70
+#define EXPECTED_CHECKS 79
 #define MAXBYTES 192
 
 static int failed;
@@ -106,14 +106,14 @@ static void test_instantiate_generate(void)
                               sizeof(personal) - 1, personal));
     /* Instantiate(entropy, nonce, personal); Generate(64). */
     expect_status("generate 64", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(out), out, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect("first 64 bytes",
            "0250b163b7eb12de806a1db452c935238e137a45f9588ddc1fc19e3c1d3f755e"
            "99ddc32b07a677ea1af94ee86f085987d159303ef16121f38c7d650eda8a2fb0",
            out, sizeof(out));
     /* The same instance continues its sequence. */
     expect_status("generate 32 more", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(next), next, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(next), next, 0, NULL));
     expect("next 32 bytes", "8f17d0246dcaca6117c4c7b073a552076d91f9f0159b08117812f022fa521312",
            next, sizeof(next));
     expect_true("reseed counter counts requests", state.reseed_counter == 3);
@@ -138,13 +138,14 @@ static void test_additional_input(void)
                               sizeof(personal) - 1, personal));
     /* Generate(32, additional="additional input"). */
     expect_status("generate with additional input", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(out), out, sizeof("additional input") - 1,
+                  ccdrbg_generate(&info, &state, sizeof(out), out, sizeof("additional input") - 1,
                                   "additional input"));
     expect("additional input output",
            "f9c4dc2a39dbd63a37f2397036195d57190d810874d9353581ed22c374a20c53", out, sizeof(out));
     /* Generate(16, additional="second"). */
-    expect_status("generate with second additional input", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(next), next, sizeof("second") - 1, "second"));
+    expect_status(
+        "generate with second additional input", CCDRBG_STATUS_OK,
+        ccdrbg_generate(&info, &state, sizeof(next), next, sizeof("second") - 1, "second"));
     expect("second additional input output", "a3daa71d736f508f74904bd3a79a3c5a", next,
            sizeof(next));
     expect_true("additional: reseed counter", state.reseed_counter == 3);
@@ -169,13 +170,13 @@ static void test_reseed(void)
                   ccdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce,
                               sizeof(personal) - 1, personal));
     expect_status("reseed: generate 16", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, 16, out, 0, NULL));
-    expect_status(
-        "reseed call", CCDRBG_STATUS_OK,
-        ccdrbg_reseed(&state, sizeof(fresh), fresh, sizeof("reseed input") - 1, "reseed input"));
+                  ccdrbg_generate(&info, &state, 16, out, 0, NULL));
+    expect_status("reseed call", CCDRBG_STATUS_OK,
+                  ccdrbg_reseed(&info, &state, sizeof(fresh), fresh, sizeof("reseed input") - 1,
+                                "reseed input"));
     /* Generate(48) after the reseed above. */
     expect_status("reseed: generate 48", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(out), out, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect("output after reseed",
            "386e7b0d110fd0decfaf090fb5fbcd6f16e3b4604ed33c739d992faba5785e94"
            "a8db19746b8ab01ef9ed8161fde40826",
@@ -205,7 +206,7 @@ static void test_uninstantiate(void)
     expect_true("uninstantiate wipes Key, V and counter",
                 memcmp(&state, &zero, sizeof(state)) == 0);
     expect_status("generate after uninstantiate", CCDRBG_STATUS_ERR_PARAM,
-                  ccdrbg_generate(&state, sizeof(out), out, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect_status("short entropy refused", CCDRBG_STATUS_ERR_PARAM,
                   ccdrbg_init(&info, &state, sizeof(entropy) - 1, entropy, 0, NULL, 0, NULL));
     expect_status("NULL entropy refused", CCDRBG_STATUS_ERR_PARAM,
@@ -230,17 +231,18 @@ static void test_request_limit(void)
                   ccdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce,
                               sizeof(personal) - 1, personal));
     expect_status("limit: generate 16", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(first), first, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(first), first, 0, NULL));
     expect("limit: baseline 16", "0250b163b7eb12de806a1db452c93523", first, sizeof(first));
     /* One byte over 2^19 bits must be refused without advancing the state. */
-    expect_status("limit: 65537 bytes refused", CCDRBG_STATUS_ERR_REQUEST,
-                  ccdrbg_generate(&state, (size_t)CCDRBG_MAX_REQUEST_BYTES + 1, big, 0, NULL));
+    expect_status(
+        "limit: 65537 bytes refused", CCDRBG_STATUS_ERR_REQUEST,
+        ccdrbg_generate(&info, &state, (size_t)CCDRBG_MAX_REQUEST_BYTES + 1, big, 0, NULL));
     expect_status("limit: 16 after refusal", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(next), next, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(next), next, 0, NULL));
     expect("limit: state unchanged by refusal", "70c72375973c54c0c63298ce44d49c2b", next,
            sizeof(next));
     expect_status("limit: exactly 65536 bytes allowed", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, CCDRBG_MAX_REQUEST_BYTES, big, 0, NULL));
+                  ccdrbg_generate(&info, &state, CCDRBG_MAX_REQUEST_BYTES, big, 0, NULL));
     ccdrbg_uninstantiate(&state);
 }
 
@@ -269,16 +271,16 @@ static void test_determinism(void)
         "determinism: second instance", CCDRBG_STATUS_OK,
         ccdrbg_init(&info, &two, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("determinism: generate one", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&one, sizeof(a), a, 0, NULL));
+                  ccdrbg_generate(&info, &one, sizeof(a), a, 0, NULL));
     expect_status("determinism: generate two", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&two, sizeof(b), b, 0, NULL));
+                  ccdrbg_generate(&info, &two, sizeof(b), b, 0, NULL));
     expect_true("same seed gives the same stream", memcmp(a, b, sizeof(a)) == 0);
 
     expect_status("determinism: other nonce", CCDRBG_STATUS_OK,
                   ccdrbg_init(&info, &other, sizeof(entropy), entropy, sizeof(alt_nonce), alt_nonce,
                               0, NULL));
     expect_status("determinism: generate other", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&other, sizeof(c), c, 0, NULL));
+                  ccdrbg_generate(&info, &other, sizeof(c), c, 0, NULL));
     expect_true("a different nonce gives a different stream", memcmp(a, c, sizeof(a)) != 0);
 
     ccdrbg_uninstantiate(&one);
@@ -303,11 +305,11 @@ static void test_reseed_interval(void)
     /* The counter is state; drive it to the boundary without 2^48 requests. */
     state.reseed_counter = CCDRBG_MAX_RESEED_INTERVAL + 1;
     expect_status("interval: past the limit needs a reseed", CCDRBG_STATUS_NEED_RESEED,
-                  ccdrbg_generate(&state, sizeof(out), out, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect_status("interval: reseed allowed", CCDRBG_STATUS_OK,
-                  ccdrbg_reseed(&state, sizeof(fresh), fresh, 0, NULL));
+                  ccdrbg_reseed(&info, &state, sizeof(fresh), fresh, 0, NULL));
     expect_status("interval: generate after reseed", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(out), out, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     ccdrbg_uninstantiate(&state);
 }
 
@@ -328,7 +330,7 @@ static void test_sha512(void)
                               sizeof(personal) - 1, personal));
     /* Generate(96) with SHA-512. */
     expect_status("sha512: generate 96", CCDRBG_STATUS_OK,
-                  ccdrbg_generate(&state, sizeof(out), out, 0, NULL));
+                  ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect("sha512 output",
            "15beacaf897d77abd882321a76c668a26c794ba9af5787481cf1fbbbc8be04bd"
            "ebaa138ace8480442512b08b5b2ffa9bfcde8916b402ec63e121d87596c915f6"
@@ -488,6 +490,52 @@ static void test_ccrng_singleton(void)
     expect_true("ccrng_uniform on the live instance stays in range", small < 100);
 }
 
+static void test_factory_nisthmac(void)
+{
+    struct ccdrbg_nisthmac_custom custom = {
+        .di = ccsha256_di(),
+        .strictFIPS = 0,
+    };
+    struct ccdrbg_info info;
+    struct ccdrbg_info wrong;
+    struct ccdrbg_state state;
+    unsigned char entropy[32];
+    unsigned char out[16];
+
+    fill(entropy, sizeof(entropy), 0x00);
+
+    /* The factory is what `osfmk/prng/prng_random.c` calls: it reports the
+     * state size the caller must allocate (asserted <= 264 there) and names
+     * the digest both later calls are checked against. */
+    ccdrbg_factory_nisthmac(&info, &custom);
+    expect_true("factory sizes the caller's state", info.size == sizeof(struct ccdrbg_state));
+    expect_true("factory names the custom digest", info.di == ccsha256_di());
+    expect_true("factory keeps the custom block", info.custom == &custom);
+
+    /* A NULL info is ignored rather than dereferenced: a caller that forgot
+     * the factory gets no state, not a fault in the kernel. */
+    ccdrbg_factory_nisthmac(NULL, &custom);
+    expect_true("factory tolerates a NULL info", 1);
+
+    ccdrbg_factory_nisthmac(&wrong, NULL);
+    expect_true("factory tolerates a NULL custom", wrong.di == NULL);
+
+    expect_status("instantiate through the factory", CCDRBG_STATUS_OK,
+                  ccdrbg_init(&info, &state, sizeof(entropy), entropy, 0, NULL, 0, NULL));
+
+    /* Calls that disagree with the instantiated digest are refused instead of
+     * reading a state laid out for another one. */
+    ccdrbg_factory_nisthmac(&wrong,
+                            &(struct ccdrbg_nisthmac_custom){.di = ccsha512_di(), .strictFIPS = 0});
+    expect_status("generate refuses a NULL info", CCDRBG_STATUS_ERR_PARAM,
+                  ccdrbg_generate(NULL, &state, sizeof(out), out, 0, NULL));
+    expect_status("generate refuses another digest", CCDRBG_STATUS_ERR_PARAM,
+                  ccdrbg_generate(&wrong, &state, sizeof(out), out, 0, NULL));
+    expect_status("reseed refuses a NULL info", CCDRBG_STATUS_ERR_PARAM,
+                  ccdrbg_reseed(NULL, &state, sizeof(entropy), entropy, 0, NULL));
+    ccdrbg_uninstantiate(&state);
+}
+
 int main(void)
 {
     test_instantiate_generate();
@@ -501,6 +549,7 @@ int main(void)
     test_uniform();
     test_uniform_distribution();
     test_ccrng_singleton();
+    test_factory_nisthmac();
 
     if (passed + failed != EXPECTED_CHECKS) {
         fprintf(stderr, "  expected %d checks, ran %d\n", EXPECTED_CHECKS, passed + failed);

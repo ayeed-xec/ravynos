@@ -34,6 +34,7 @@
  * the HMAC_DRBG state it drives. Kept under CRYPTO_RANDOM_MAX_CTX_SIZE. */
 struct cck_rng {
     struct ccrng_state state;
+    struct ccdrbg_info info;
     struct ccdrbg_state drbg;
     uint64_t magic;
 };
@@ -48,7 +49,8 @@ static int cck_rng_generate(struct ccrng_state *state, size_t out_len, void *out
     if (rng == NULL || rng->magic != CCK_RNG_MAGIC) {
         return -1;
     }
-    return ccdrbg_generate(&rng->drbg, out_len, out, 0, NULL) == CCDRBG_STATUS_OK ? 0 : -1;
+    return ccdrbg_generate(&rng->info, &rng->drbg, out_len, out, 0, NULL) == CCDRBG_STATUS_OK ? 0
+                                                                                              : -1;
 }
 
 size_t random_kmem_ctx_size(void)
@@ -60,7 +62,6 @@ void random_kmem_init(crypto_random_ctx_t ctx)
 {
     struct cck_rng *rng = (struct cck_rng *)ctx;
     struct ccrng_state *system;
-    struct ccdrbg_info info;
     unsigned char seed[CCK_RNG_SEED_LEN];
     int status;
 
@@ -80,8 +81,8 @@ void random_kmem_init(crypto_random_ctx_t ctx)
         cc_clear(sizeof(seed), seed);
         return;
     }
-    ccdrbg_init_info(&info, ccsha256_di());
-    status = ccdrbg_init(&info, &rng->drbg, sizeof(seed), seed, 0, NULL, 0, NULL);
+    ccdrbg_init_info(&rng->info, ccsha256_di());
+    status = ccdrbg_init(&rng->info, &rng->drbg, sizeof(seed), seed, 0, NULL, 0, NULL);
     cc_clear(sizeof(seed), seed);
     if (status != CCDRBG_STATUS_OK) {
         ccdrbg_uninstantiate(&rng->drbg);

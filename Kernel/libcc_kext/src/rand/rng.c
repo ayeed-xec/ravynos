@@ -13,6 +13,7 @@
 #include <corecrypto/ccrand.h>
 #include <corecrypto/ccsha.h>
 
+static struct ccdrbg_info system_info;
 static struct ccdrbg_state system_drbg;
 static int system_seeded;
 
@@ -22,7 +23,9 @@ static int system_generate(struct ccrng_state *rng, size_t out_len, void *out)
     if (!system_seeded) {
         return -1;
     }
-    return ccdrbg_generate(&system_drbg, out_len, out, 0, NULL) == CCDRBG_STATUS_OK ? 0 : -1;
+    return ccdrbg_generate(&system_info, &system_drbg, out_len, out, 0, NULL) == CCDRBG_STATUS_OK
+               ? 0
+               : -1;
 }
 
 static struct ccrng_state system_rng = {system_generate};
@@ -35,11 +38,11 @@ struct ccrng_state *ccrng_get(void)
 int ccrng_seed(size_t entropy_len, const void *entropy, size_t nonce_len, const void *nonce,
                size_t personalization_len, const void *personalization)
 {
-    struct ccdrbg_info info;
+    struct ccdrbg_info *info = &system_info;
     int status;
 
-    ccdrbg_init_info(&info, ccsha256_di());
-    status = ccdrbg_init(&info, &system_drbg, entropy_len, entropy, nonce_len, nonce,
+    ccdrbg_init_info(info, ccsha256_di());
+    status = ccdrbg_init(info, &system_drbg, entropy_len, entropy, nonce_len, nonce,
                          personalization_len, personalization);
     if (status != CCDRBG_STATUS_OK) {
         ccdrbg_uninstantiate(&system_drbg);
@@ -56,7 +59,8 @@ int ccrng_reseed(size_t entropy_len, const void *entropy, size_t additional_len,
     if (!system_seeded) {
         return CCDRBG_STATUS_ERR_PARAM;
     }
-    return ccdrbg_reseed(&system_drbg, entropy_len, entropy, additional_len, additional);
+    return ccdrbg_reseed(&system_info, &system_drbg, entropy_len, entropy, additional_len,
+                         additional);
 }
 
 uint64_t ccrng_uniform(struct ccrng_state *rng, uint64_t bound)

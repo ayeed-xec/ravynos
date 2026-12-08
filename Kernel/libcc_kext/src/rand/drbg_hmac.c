@@ -81,8 +81,20 @@ static void drbg_update(struct ccdrbg_state *state, const struct drbg_part *prov
 void ccdrbg_init_info(struct ccdrbg_info *info, const struct ccdigest_info *di)
 {
     if (info != NULL) {
+        info->size = sizeof(struct ccdrbg_state);
         info->di = di;
+        info->custom = NULL;
     }
+}
+
+void ccdrbg_factory_nisthmac(struct ccdrbg_info *info, const struct ccdrbg_nisthmac_custom *custom)
+{
+    if (info == NULL) {
+        return;
+    }
+    info->size = sizeof(struct ccdrbg_state);
+    info->di = custom != NULL ? custom->di : NULL;
+    info->custom = custom;
 }
 
 int ccdrbg_init(const struct ccdrbg_info *info, struct ccdrbg_state *state, size_t entropy_len,
@@ -119,15 +131,21 @@ int ccdrbg_init(const struct ccdrbg_info *info, struct ccdrbg_state *state, size
     return CCDRBG_STATUS_OK;
 }
 
-int ccdrbg_generate(struct ccdrbg_state *state, size_t out_len, void *out, size_t additional_len,
-                    const void *additional)
+int ccdrbg_generate(const struct ccdrbg_info *info, struct ccdrbg_state *state, size_t out_len,
+                    void *out, size_t additional_len, const void *additional)
 {
     struct drbg_part parts[3];
     unsigned char block[CCK_MAX_STATE];
     size_t n;
     size_t done = 0;
 
-    if (state == NULL || state->di == NULL || state->magic != CCDRBG_MAGIC) {
+    /* `info` is the factory's output and may be the same on every call; the
+     * digest it named is already in the state, so a mismatched or NULL `info`
+     * is caught here rather than by reading a stale field. */
+    if (info == NULL || info->di == NULL) {
+        return CCDRBG_STATUS_ERR_PARAM;
+    }
+    if (state == NULL || state->di != info->di || state->magic != CCDRBG_MAGIC) {
         return CCDRBG_STATUS_ERR_PARAM;
     }
     if (out_len != 0 && out == NULL) {
@@ -172,12 +190,15 @@ int ccdrbg_generate(struct ccdrbg_state *state, size_t out_len, void *out, size_
     return CCDRBG_STATUS_OK;
 }
 
-int ccdrbg_reseed(struct ccdrbg_state *state, size_t entropy_len, const void *entropy,
-                  size_t additional_len, const void *additional)
+int ccdrbg_reseed(const struct ccdrbg_info *info, struct ccdrbg_state *state, size_t entropy_len,
+                  const void *entropy, size_t additional_len, const void *additional)
 {
     struct drbg_part parts[3];
 
-    if (state == NULL || state->di == NULL || state->magic != CCDRBG_MAGIC) {
+    if (info == NULL || info->di == NULL) {
+        return CCDRBG_STATUS_ERR_PARAM;
+    }
+    if (state == NULL || state->di != info->di || state->magic != CCDRBG_MAGIC) {
         return CCDRBG_STATUS_ERR_PARAM;
     }
     if (entropy == NULL || entropy_len < state->di->output_size) {

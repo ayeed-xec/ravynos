@@ -36,35 +36,30 @@ struct cckprng_ctx;
  * written, and the return value says whether the sample is usable. `arg` is
  * the value passed beside the callback.
  */
-typedef int32_t (*cckprng_getentropy_fn)(size_t *entropy_size, void *entropy,
-    void *arg);
+typedef int32_t (*cckprng_getentropy_fn)(size_t *entropy_size, void *entropy, void *arg);
 
 struct cckprng_funcs {
-	/*
-	 * `prng_random.c:343`: ctx, generator count (MAX_CPUS), seed length and
-	 * seed, nonce length and nonce, the entropy callback, its argument.
-	 */
-	void (*init_with_getentropy)(struct cckprng_ctx *ctx,
-	    unsigned max_ngens,
-	    size_t seed_nbytes, const void *seed,
-	    size_t nonce_nbytes, const void *nonce,
-	    cckprng_getentropy_fn getentropy, void *getentropy_arg);
+    /*
+     * `prng_random.c:343`: ctx, generator count (MAX_CPUS), seed length and
+     * seed, nonce length and nonce, the entropy callback, its argument.
+     */
+    void (*init_with_getentropy)(struct cckprng_ctx *ctx, unsigned max_ngens, size_t seed_nbytes,
+                                 const void *seed, size_t nonce_nbytes, const void *nonce,
+                                 cckprng_getentropy_fn getentropy, void *getentropy_arg);
 
-	/* `prng_random.c:344` and `:366`: ctx, generator index. */
-	void (*initgen)(struct cckprng_ctx *ctx, unsigned gen_idx);
+    /* `prng_random.c:344` and `:366`: ctx, generator index. */
+    void (*initgen)(struct cckprng_ctx *ctx, unsigned gen_idx);
 
-	/* `prng_random.c:349` and `:431`: ctx, entropy length, entropy. */
-	void (*reseed)(struct cckprng_ctx *ctx, size_t entropy_nbytes,
-	    const void *entropy);
+    /* `prng_random.c:349` and `:431`: ctx, entropy length, entropy. */
+    void (*reseed)(struct cckprng_ctx *ctx, size_t entropy_nbytes, const void *entropy);
 
-	/* `prng_random.c:373`: ctx. */
-	void (*refresh)(struct cckprng_ctx *ctx);
+    /* `prng_random.c:373`: ctx. */
+    void (*refresh)(struct cckprng_ctx *ctx);
 
-	/*
-	 * `prng_random.c:405`: ctx, generator index, output length, output.
-	 */
-	void (*generate)(struct cckprng_ctx *ctx, unsigned gen_idx,
-	    size_t out_nbytes, void *out);
+    /*
+     * `prng_random.c:405`: ctx, generator index, output length, output.
+     */
+    void (*generate)(struct cckprng_ctx *ctx, unsigned gen_idx, size_t out_nbytes, void *out);
 };
 
 /*

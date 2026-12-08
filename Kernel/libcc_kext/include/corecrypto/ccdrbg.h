@@ -37,14 +37,36 @@
 #define CCDRBG_MAX_REQUEST_BYTES ((size_t)65536)
 #define CCDRBG_MAX_RESEED_INTERVAL ((uint64_t)1 << 48)
 
+struct ccdrbg_nisthmac_custom;
+
 /*
  * Names the digest and the least entropy input it accepts. The security
  * strength of HMAC_DRBG is bounded by the digest, so an entropy input shorter
  * than one digest output is refused.
+ *
+ * `size` is what a caller needs for its state buffer: `osfmk/prng/prng_random.c`
+ * declares `uint8_t drbg_state[264]` and asserts `info.size <=` that, which is
+ * why the factory fills it rather than leaving the caller to guess.
  */
 struct ccdrbg_info {
+    size_t size;
     const struct ccdigest_info *di;
+    const struct ccdrbg_nisthmac_custom *custom;
 };
+
+/*
+ * What `ccdrbg_factory_nisthmac()` is configured with: the digest to run
+ * HMAC_DRBG over. `strictFIPS` keeps the NIST reseed interval mandatory
+ * (`CCDRBG_STATUS_NEED_RESEED`); the kernel sets it to 0, so its DRBG never
+ * asks to be reseeded and a failure is a panic rather than a reseed.
+ */
+struct ccdrbg_nisthmac_custom {
+    const struct ccdigest_info *di;
+    int strictFIPS;
+};
+
+/* Fills `info` from `custom`, including the state size the caller must provide. */
+void ccdrbg_factory_nisthmac(struct ccdrbg_info *info, const struct ccdrbg_nisthmac_custom *custom);
 
 /*
  * The whole DRBG state: Key and V are one digest output each. The caller
@@ -75,12 +97,12 @@ int ccdrbg_init(const struct ccdrbg_info *info, struct ccdrbg_state *state, size
  * optional additional input (NULL when absent). At most
  * CCDRBG_MAX_REQUEST_BYTES bytes may be asked for in one call.
  */
-int ccdrbg_generate(struct ccdrbg_state *state, size_t out_len, void *out, size_t additional_len,
-                    const void *additional);
+int ccdrbg_generate(const struct ccdrbg_info *info, struct ccdrbg_state *state, size_t out_len,
+                    void *out, size_t additional_len, const void *additional);
 
 /* HMAC_DRBG_Reseed_algorithm(); resets the reseed counter to 1. */
-int ccdrbg_reseed(struct ccdrbg_state *state, size_t entropy_len, const void *entropy,
-                  size_t additional_len, const void *additional);
+int ccdrbg_reseed(const struct ccdrbg_info *info, struct ccdrbg_state *state, size_t entropy_len,
+                  const void *entropy, size_t additional_len, const void *additional);
 
 /* Wipes the state, including Key and V. Safe on an already wiped state. */
 void ccdrbg_uninstantiate(struct ccdrbg_state *state);
