@@ -23,4 +23,28 @@
 #include <corecrypto/ccwrap.h>        /* ccmode_kw */
 #include <corecrypto/ccxts.h>         /* ccmode_xts */
 
+/*
+ * The context-declaration macros the kernel's own mode users size their
+ * contexts with: `libkern/libkern/crypto/aes.h` declares `aes_decrypt_ctx` with
+ * `cccbc_ctx_decl()`, and `bsd/dev/random`, `osfmk/kern/kcdata` and the XTS
+ * users name the rest. Apple's `ccmode.h` carried them; ours did not, so every
+ * one of those declarations expanded to an undeclared identifier.
+ *
+ * The type is a pointer typedef, as in the contract: `cc_ctx_n()` divides by its
+ * size, so an array of pointers gives the requested bytes rounded up to 8, and
+ * `cc_ctx_decl()` yields one member declaration valid at block scope and inside
+ * a struct. The pointed-to types stay incomplete — the macros only need their
+ * size, and this library's accessors do not allocate them.
+ */
+typedef struct ccecb_ctx *ccecb_ctx_t;
+typedef struct cccbc_ctx *cccbc_ctx_t;
+typedef struct cccbc_iv *cccbc_iv_t;
+
+#define ccecb_ctx_n(_size_) cc_ctx_n(struct ccecb_ctx *, (_size_))
+#define ccecb_ctx_decl(_size_, _name_) cc_ctx_decl(struct ccecb_ctx *, (_size_), _name_)
+#define cccbc_ctx_n(_size_) cc_ctx_n(struct cccbc_ctx *, (_size_))
+#define cccbc_ctx_decl(_size_, _name_) cc_ctx_decl(struct cccbc_ctx *, (_size_), _name_)
+#define cccbc_iv_n(_size_) cc_ctx_n(struct cccbc_iv *, (_size_))
+#define cccbc_iv_decl(_size_, _name_) cc_ctx_decl(struct cccbc_iv *, (_size_), _name_)
+
 #endif /* _CORECRYPTO_CCMODE_H_ */

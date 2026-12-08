@@ -146,24 +146,28 @@ void cc_abort(const char *msg) __attribute__((noreturn));
  * Apple's `cc_priv.h`, which enumerated the kernel's crypto files and included
  * them one by one at the bottom of this header. That file is pruned (VENDORS),
  * and a source that reaches `cc_memcpy` through `<corecrypto/cc.h>` —
- * `osfmk/prng/prng_random.c:98` — has to find it here. `string.h` is on the
- * path in the kernel tree and on the host, so these are the C functions.
+ * `osfmk/prng/prng_random.c:98` — has to find it here.
+ *
+ * The compiler builtins, not `<string.h>`: the kernel compiles with
+ * `-nostdlibinc -isysroot sysroot`, where `string.h` does not exist, and adding
+ * the include made every kernel source that includes this header fail to
+ * compile. `__builtin_memcpy` needs no header and lowers to the same code the
+ * kernel's `memcpy` does.
  */
-#include <string.h>
 #ifndef cc_memcpy
-#define cc_memcpy(dst, src, len) memcpy((dst), (src), (len))
+#define cc_memcpy(dst, src, len) __builtin_memcpy((dst), (src), (len))
 #endif
 #ifndef cc_memcpy_nochk
-#define cc_memcpy_nochk(dst, src, len) memcpy((dst), (src), (len))
+#define cc_memcpy_nochk(dst, src, len) __builtin_memcpy((dst), (src), (len))
 #endif
 #ifndef cc_memmove
-#define cc_memmove(dst, src, len) memmove((dst), (src), (len))
+#define cc_memmove(dst, src, len) __builtin_memmove((dst), (src), (len))
 #endif
 #ifndef cc_memset
-#define cc_memset(dst, val, len) memset((dst), (val), (len))
+#define cc_memset(dst, val, len) __builtin_memset((dst), (val), (len))
 #endif
 #ifndef cc_memcmp
-#define cc_memcmp(s1, s2, len) memcmp((s1), (s2), (len))
+#define cc_memcmp(s1, s2, len) __builtin_memcmp((s1), (s2), (len))
 #endif
 #ifndef CC_MEMCPY
 #define CC_MEMCPY(D, S, L) cc_memcpy((D), (S), (L))
