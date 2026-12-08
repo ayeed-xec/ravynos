@@ -9,9 +9,9 @@
  * copied bytes, the untouched bytes around them, and the returned pointer.
  */
 
-#include <stdio.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 void *test_memcpy(void *dst, const void *src, size_t n);
 void *test_memmove(void *dst, const void *src, size_t n);
@@ -140,8 +140,7 @@ int main(void)
     ok(all, "memmove shifts left over an overlap");
 
     fence(&f);
-    ok(test_memmove(f.body, src, 32) == f.body && f.body[0] == src[0]
-           && f.body[31] == src[31],
+    ok(test_memmove(f.body, src, 32) == f.body && f.body[0] == src[0] && f.body[31] == src[31],
        "memmove copies a range that does not overlap and returns its destination");
 
     for (i = 0; i < 8; i++) {
@@ -176,16 +175,13 @@ int main(void)
     /* memcmp: sign only; the standard fixes the order, not the magnitude but
      * for two unsigned bytes the difference is exact. */
     {
-        const unsigned char a[4] = { 1, 2, 3, 0x80 };
-        const unsigned char b[4] = { 1, 2, 3, 0x80 };
-        const unsigned char c[4] = { 1, 2, 3, 0x7F };
-        const unsigned char d[4] = { 1, 2, 4, 0x00 };
+        const unsigned char a[4] = {1, 2, 3, 0x80};
+        const unsigned char b[4] = {1, 2, 3, 0x80};
+        const unsigned char c[4] = {1, 2, 3, 0x7F};
+        const unsigned char d[4] = {1, 2, 4, 0x00};
 
-        ok(test_memcmp(a, b, 4) == 0
-           && test_memcmp(a, c, 4) > 0
-           && test_memcmp(c, a, 4) < 0
-           && test_memcmp(a, d, 4) < 0
-           && test_memcmp(a, d, 2) == 0,
+        ok(test_memcmp(a, b, 4) == 0 && test_memcmp(a, c, 4) > 0 && test_memcmp(c, a, 4) < 0 &&
+               test_memcmp(a, d, 4) < 0 && test_memcmp(a, d, 2) == 0,
            "memcmp orders unsigned bytes and stops at the first difference");
     }
 

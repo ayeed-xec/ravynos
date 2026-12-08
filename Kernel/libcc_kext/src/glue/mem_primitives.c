@@ -62,7 +62,8 @@ void *memmove(void *dst, const void *src, size_t n)
             *d++ = *s++;
             n--;
         }
-    } else {
+    }
+    else {
         while (n >= sizeof(uint64_t)) {
             n -= sizeof(uint64_t);
             __builtin_memcpy(d + n, s + n, sizeof(uint64_t));

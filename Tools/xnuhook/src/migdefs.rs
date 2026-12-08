@@ -47,6 +47,17 @@ const MIG_FLAGS: &[&str] = &[
     "-novouchers",
 ];
 
+/// The kernel-user half of `MakeInc.def:1256-1262`: the same interface built as
+/// the caller sees it, with the routine names unsuffixed. It replaces
+/// `-DKERNEL_SERVER=1` rather than adding to it.
+const MIG_KUFLAGS: &[&str] = &[
+    "-DKERNEL_USER=1",
+    "-DEXC_SERVER_AUDITTOKEN=1",
+    "-DMACH_EXC_SERVER_AUDITTOKEN=1",
+    "-maxonstack",
+    "1024",
+];
+
 pub fn plan(
     src: &Path,
     out: &Path,
@@ -139,31 +150,64 @@ fn interfaces(
             continue;
         }
         let header = out_dir.join(format!("{stem}.h"));
+        // `notify.defs` is a MIG interface whose *numbers* live only in
+        // comments (`/* MACH_NOTIFY_PORT_DESTROYED: 0105 */`), so mig cannot
+        // write the header `ipc_policy.c` needs: the constants are in the
+        // hand-written `osfmk/mach/notify.h`, and a generated `mach/notify.h`
+        // in the out directory shadows it. The server source is still generated.
+        let client_header = if stem == "notify" {
+            String::from("/dev/null")
+        } else {
+            header.display().to_string()
+        };
         let user = out_dir.join(format!("{stem}_user.c"));
         let server = out_dir.join(format!("{stem}_server.c"));
         let server_header = out_dir.join(format!("{stem}_server.h"));
         let mut base = base.to_vec();
         base.push(format!("-I{}", defs_dir.display()));
-        let mut argv = base.clone();
-        argv.extend([
-            "-header".to_string(),
-            header.display().to_string(),
+        // `osfmk/mach/Makefile:442-460` runs mig twice per interface: the
+        // kernel-user run writes the client header and `_user.c`, the kernel
+        // server run writes `_server.c` and `_server.h`. One run cannot write
+        // both, because `-DKERNEL_SERVER=1` renames the routines it declares:
+        // `mach_vm_remap` becomes `mach_vm_remap_external`, and a source that
+        // calls the client name (`kern_stackshot.c`) has no declaration left.
+        let mut client = base
+            .iter()
+            .filter(|flag| flag.as_str() != "-DKERNEL_SERVER=1")
+            .cloned()
+            .collect::<Vec<_>>();
+        client.extend(MIG_KUFLAGS.iter().map(|flag| (*flag).to_string()));
+        client.extend([
             "-user".to_string(),
             user.display().to_string(),
+            "-header".to_string(),
+            client_header,
             "-server".to_string(),
-            server.display().to_string(),
+            String::from("/dev/null"),
+            "-sheader".to_string(),
+            String::from("/dev/null"),
             defs.display().to_string(),
         ]);
         edges.push(Generate {
-            argv,
+            argv: client,
             inputs: vec![defs.clone()],
-            outputs: vec![header, user, server],
+            outputs: if stem == "notify" {
+                vec![user]
+            } else {
+                vec![header, user]
+            },
         });
-        // `-server` names a source file; the server-side *header*, which the
-        // kernel includes as `<UserNotification/<stem>_server.h>` or
-        // `<mach/<stem>_server.h>`, takes `-sheader` and its own run.
+        // The server run names its source with `-server` and its header with
+        // `-sheader`; the kernel compiles the source and includes the header as
+        // `<mach/<stem>_server.h>`.
         let mut argv = base;
         argv.extend([
+            "-user".to_string(),
+            String::from("/dev/null"),
+            "-header".to_string(),
+            String::from("/dev/null"),
+            "-server".to_string(),
+            server.display().to_string(),
             "-sheader".to_string(),
             server_header.display().to_string(),
             defs.display().to_string(),
@@ -171,7 +215,7 @@ fn interfaces(
         edges.push(Generate {
             argv,
             inputs: vec![defs],
-            outputs: vec![server_header],
+            outputs: vec![server, server_header],
         });
     }
     Ok(edges)
@@ -553,17 +597,34 @@ mod tests {
             edges[0].inputs[0],
             src.join("osfmk/mach").join(format!("{}.defs", named[0]))
         );
+        // `osfmk/mach/Makefile:442-460`: the kernel-user run writes the client
+        // header and `_user.c`, the kernel server run the server source and its
+        // header.
         assert_eq!(
             edges[0].outputs,
             vec![
                 out.join(format!("mach/{}.h", named[0])),
                 out.join(format!("mach/{}_user.c", named[0])),
-                out.join(format!("mach/{}_server.c", named[0])),
             ]
         );
         assert_eq!(
             edges[1].outputs,
-            vec![out.join(format!("mach/{}_server.h", named[0]))]
+            vec![
+                out.join(format!("mach/{}_server.c", named[0])),
+                out.join(format!("mach/{}_server.h", named[0])),
+            ]
+        );
+        assert!(
+            !edges[0].argv.contains(&"-DKERNEL_SERVER=1".to_string())
+                && edges[0].argv.contains(&"-DKERNEL_USER=1".to_string()),
+            "the client run must not be built as the server: {:?}",
+            edges[0].argv
+        );
+        assert!(
+            edges[1].argv.contains(&"-DKERNEL_SERVER=1".to_string())
+                && !edges[1].argv.contains(&"-DKERNEL_USER=1".to_string()),
+            "the server run must not be built as the client: {:?}",
+            edges[1].argv
         );
         assert_eq!(edges[0].argv[1], "-arch");
         assert_eq!(edges[0].argv[2], "arm64");
