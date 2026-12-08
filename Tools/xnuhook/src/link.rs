@@ -38,7 +38,13 @@ pub fn plan(
     let release = config.eq_ignore_ascii_case("release");
 
     let output = out.join(format!("kernel.{}", config.to_lowercase()));
-    let inputs: Vec<PathBuf> = compile.iter().map(|c| object(&c.source, out)).collect();
+    // Only edges that write an object are linked: an `emit = "assembly"` edge
+    // exists to feed a rewrite (`assym.s`) and contributes no code.
+    let inputs: Vec<PathBuf> = compile
+        .iter()
+        .filter(|c| c.emit.is_none())
+        .map(|c| object(&c.source, out))
+        .collect();
 
     let mut argv = vec![ld.display().to_string()];
     argv.push(String::from("-arch"));
@@ -399,6 +405,7 @@ mod tests {
                 source: out.join("src").join(source),
                 lang: String::from("c"),
                 flags: Vec::new(),
+                emit: None,
             })
             .collect()
     }

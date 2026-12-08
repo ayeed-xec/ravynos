@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const CONTRACT: u32 = 1;
+pub const CONTRACT: u32 = 2;
 
 /// The request, field for field as S01 lists it.
 #[derive(Serialize)]
@@ -69,6 +69,10 @@ pub struct Compile {
     pub source: PathBuf,
     pub lang: String,
     pub flags: Vec<String>,
+    /// `assembly` asks for `-S` output at `...s` instead of an object; absent
+    /// is an object, which is every edge but the kernel's `assym.s`.
+    #[serde(default)]
+    pub emit: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -303,35 +307,73 @@ pub fn edges(
             shell_words(&g.argv)?
         ));
     }
+    // Exported and generated headers have to be in place before a source that
+    // includes one is compiled. Upstream gets this from `exportheaders` being a
+    // prerequisite of the build; here it is one phony target that every compile
+    // edge takes as an order-only dependency, so the headers are staged first
+    // without their timestamps having anything to do with a source's.
+    let staged: Vec<PathBuf> = plan
+        .generate
+        .iter()
+        .flat_map(|g| g.outputs.iter())
+        .filter(|p| inside(p, &out.join("EXPORT_HDRS")) || p.extension().is_some_and(|e| e == "h"))
+        .cloned()
+        .collect();
+    let stamp = out.join("exports.stamp");
+    if !staged.is_empty() {
+        text.push_str(&format!(
+            "build {}: phony {}\n",
+            esc(&stamp.display().to_string())?,
+            paths(&staged)?
+        ));
+    }
     for c in &plan.compile {
-        let rule = match c.lang.as_str() {
-            "c" => "cc",
-            "c++" => "cxx",
-            "objective-c" => "objc",
-            "objective-c++" => "objcxx",
-            "assembler" | "assembler-with-cpp" => "as",
-            other => {
+        let rule = match (c.emit.as_deref(), c.lang.as_str()) {
+            // `emit = "assembly"` asks for the preprocessor's output instead of
+            // an object: a rule of its own, because it must keep the same
+            // `$cflags` every other edge of the component is built with.
+            (Some("assembly"), "c") => "ccs",
+            (Some(other), _) => {
+                return Err(bad(format!(
+                    "unknown emit '{other}' for {}",
+                    c.source.display()
+                )))
+            }
+            (None, "c") => "cc",
+            (None, "c++") => "cxx",
+            (None, "objective-c") => "objc",
+            (None, "objective-c++") => "objcxx",
+            (None, "assembler") | (None, "assembler-with-cpp") => "as",
+            (None, other) => {
                 return Err(bad(format!(
                     "unknown lang '{other}' for {}",
                     c.source.display()
                 )))
             }
         };
-        let obj = object(&c.source, src, out).ok_or_else(|| {
+        let mut obj = object(&c.source, src, out).ok_or_else(|| {
             bad(format!(
                 "compile source {} is under neither src nor out",
                 c.source.display()
             ))
         })?;
+        if c.emit.as_deref() == Some("assembly") {
+            obj.set_extension("s");
+        }
         let flags = [shell_words(&c.flags)?, cflags.to_string()]
             .into_iter()
             .filter(|f| !f.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
         text.push_str(&format!(
-            "build {}: {rule} {}\n  cflags = {flags}\n",
+            "build {}: {rule} {}{}\n  cflags = {flags}\n",
             esc(&obj.display().to_string())?,
-            esc(&c.source.display().to_string())?
+            esc(&c.source.display().to_string())?,
+            if staged.is_empty() {
+                String::new()
+            } else {
+                format!(" || {}", esc(&stamp.display().to_string())?)
+            }
         ));
     }
     for l in &plan.link {
@@ -761,7 +803,9 @@ mod tests {
         let hook = dir.join("hook");
         std::fs::write(
             &hook,
-            "#!/bin/sh\nd=$(dirname \"$2\")\nprintf '{\"version\": 1, \"inputs\": [], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}' >\"$d/plan.json\"\n",
+            format!(
+                "#!/bin/sh\nd=$(dirname \"$2\")\nprintf '{{\"version\": {CONTRACT}, \"inputs\": [], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}}' >\"$d/plan.json\"\n"
+            ),
         )
         .unwrap();
         use std::os::unix::fs::PermissionsExt;

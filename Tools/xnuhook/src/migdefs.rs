@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 
-//! mig over the kernel's `osfmk/mach/*.defs` (WP1.5). mig writes
-//! `mach/<stem>.h`, `<stem>_user.c` and `<stem>_server.c` — the names
+//! mig over the kernel's `.defs` interfaces (WP1.5). For `osfmk/mach` mig
+//! writes `mach/<stem>.h`, `<stem>_user.c` and `<stem>_server.c` — the names
 //! `osfmk/mach/Makefile:350` builds — the headers and servers every osfmk
 //! source includes and links; without them the compile stops at
 //! `<mach/task.h>`.
+//!
+//! The other osfmk directories name their output in their own rules
+//! (`device_server.h` from `device.defs`, `UNDReplyServer.h` from
+//! `UNDReply.defs`), so those edges are read from the rule's flags rather
+//! than assembled from the stem.
 //!
 //! The list is the one `osfmk/mach/Makefile` builds the kernel from,
 //! `MIG_KUHDRS`/`MIG_KUSRC` and `MIG_KSHDRS`/`MIG_KSSRC`, read from the
@@ -68,12 +73,15 @@ pub fn plan(
     base.push(format!("-I{}", out.display()));
     base.extend(MIG_FLAGS.iter().map(|flag| (*flag).to_string()));
     let mut edges = interfaces(src, out, &base, &text, "mach")?;
-    // `osfmk/UserNotification` lists its MIG interfaces in its own Makefile in
-    // the same shape: `UserNotification/UNDRequest.h` is what the osfmk
-    // sources include, so the stems are read from that file, not restated.
-    let notif = src.join("osfmk/UserNotification");
-    if let Ok(text) = std::fs::read_to_string(notif.join("Makefile")) {
-        edges.extend(interfaces(src, out, &base, &text, "UserNotification")?);
+    // The other osfmk directories write MIG output too, and none of them uses
+    // `mach`'s names: `device_server.h` carries no `device.defs` stem,
+    // `UNDReplyServer.h` has no `_server` infix. Each one states its outputs
+    // in its own rule, so they are read from the rule rather than guessed.
+    for dir in ["device", "kextd", "gssd", "lockd", "UserNotification"] {
+        let makefile = src.join("osfmk").join(dir).join("Makefile");
+        if let Ok(text) = std::fs::read_to_string(&makefile) {
+            edges.extend(rule_edges(src, out, &base, &text, dir)?);
+        }
     }
     // `resource_notify.defs:36-37` imports `<System/mach/resource_monitors.h>`
     // and `<System/mach/clock_types.h>`: the SDK's `System` framework name for
@@ -165,6 +173,185 @@ fn interfaces(
             inputs: vec![defs],
             outputs: vec![server_header],
         });
+    }
+    Ok(edges)
+}
+
+/// One makefile rule: its target list, the pattern target when it is a
+/// pattern rule, the prerequisite, and the recipe lines under it.
+struct Rule {
+    targets: String,
+    pattern: Option<String>,
+    prereq: Option<String>,
+    recipe: Vec<String>,
+}
+
+fn rules(text: &str) -> Vec<Rule> {
+    let joined = text.replace("\\\n", " ");
+    let mut out: Vec<Rule> = Vec::new();
+    for line in joined.lines() {
+        if line.starts_with('\t') {
+            if let Some(rule) = out.last_mut() {
+                rule.recipe.push(line.trim().to_string());
+            }
+            continue;
+        }
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some((head, _)) = line.split_once('=') {
+            if !head.contains(':') {
+                continue;
+            }
+        }
+        let Some((head, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let parts: Vec<&str> = rest.split(':').collect();
+        let (pattern, prereq) = if parts.len() >= 2 {
+            (
+                Some(parts[0].trim().to_string()),
+                Some(parts[1].trim().to_string()),
+            )
+        } else {
+            (None, Some(parts[0].trim().to_string()))
+        };
+        out.push(Rule {
+            targets: head.trim().to_string(),
+            pattern,
+            prereq,
+            recipe: Vec::new(),
+        });
+    }
+    out
+}
+
+fn variables(text: &str) -> BTreeMap<String, String> {
+    let joined = text.replace("\\\n", " ");
+    let mut vars = BTreeMap::new();
+    for line in joined.lines() {
+        if line.starts_with('\t') {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        let name = name.trim();
+        if name.is_empty() || name.contains(char::is_whitespace) || name.contains(':') {
+            continue;
+        }
+        vars.insert(name.to_string(), value.trim().to_string());
+    }
+    vars
+}
+
+/// Expand the makefile variables named in `text`, bounded so a self-naming
+/// variable cannot spin.
+fn expand(text: &str, vars: &BTreeMap<String, String>) -> Vec<String> {
+    let mut value = text.to_string();
+    for _ in 0..8 {
+        let mut changed = false;
+        for (name, replacement) in vars {
+            for form in [format!("${{{name}}}"), format!("$({name})")] {
+                if value.contains(&form) {
+                    value = value.replace(&form, replacement);
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    value.split_whitespace().map(String::from).collect()
+}
+
+/// The `-header`/`-user`/`-server`/`-sheader` arguments of a MIG rule, as the
+/// flag and the name it writes. `/dev/null` is mig's "write nothing here".
+fn mig_outputs(recipe: &[String]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in recipe {
+        if !line.contains("MIG") {
+            continue;
+        }
+        let words: Vec<&str> = line.split_whitespace().collect();
+        for (i, word) in words.iter().enumerate() {
+            if !matches!(*word, "-header" | "-user" | "-server" | "-sheader") {
+                continue;
+            }
+            let Some(name) = words.get(i + 1) else {
+                continue;
+            };
+            if *name == "/dev/null" {
+                continue;
+            }
+            out.push(((*word).to_string(), (*name).to_string()));
+        }
+    }
+    out
+}
+
+fn match_pattern(pattern: &str, target: &str) -> Option<String> {
+    let (pre, post) = pattern.split_once('%')?;
+    let stem = target.strip_prefix(pre)?.strip_suffix(post)?;
+    (!stem.is_empty()).then(|| stem.to_string())
+}
+
+/// The mig edges for a directory whose makefile states its own output names:
+/// `device` writes `device_server.h` from `device.defs`, and
+/// `UserNotification` writes `UNDReplyServer.h` from `UNDReply.defs`, so a
+/// name assembled from the stem alone would miss both.
+fn rule_edges(
+    src: &Path,
+    out: &Path,
+    base: &[String],
+    text: &str,
+    dir: &str,
+) -> Result<Vec<Generate>, String> {
+    let defs_dir = src.join("osfmk").join(dir);
+    let out_dir = out.join(dir);
+    let vars = variables(text);
+    let mut edges = Vec::new();
+    for rule in rules(text) {
+        let outputs = mig_outputs(&rule.recipe);
+        if outputs.is_empty() {
+            continue;
+        }
+        let pattern = rule.pattern.as_deref().unwrap_or("");
+        let mut stems: BTreeSet<String> = BTreeSet::new();
+        if pattern.contains('%') {
+            for target in expand(&rule.targets, &vars) {
+                if let Some(stem) = match_pattern(pattern, &target) {
+                    stems.insert(stem);
+                }
+            }
+        } else if let Some(first) = expand(rule.prereq.as_deref().unwrap_or(""), &vars).first() {
+            if let Some(stem) = first.strip_suffix(".defs") {
+                stems.insert(stem.to_string());
+            }
+        }
+        for stem in stems {
+            let defs = defs_dir.join(format!("{stem}.defs"));
+            if !defs.is_file() {
+                continue;
+            }
+            let mut base = base.to_vec();
+            base.push(format!("-I{}", defs_dir.display()));
+            let mut argv = base.clone();
+            let mut written = Vec::new();
+            for (flag, name) in &outputs {
+                let path = out_dir.join(name.replace("$*", &stem));
+                argv.push(flag.clone());
+                argv.push(path.display().to_string());
+                written.push(path);
+            }
+            argv.push(defs.display().to_string());
+            edges.push(Generate {
+                argv,
+                inputs: vec![defs],
+                outputs: written,
+            });
+        }
     }
     Ok(edges)
 }
@@ -279,6 +466,36 @@ mod tests {
 
     /// The kernel's Makefile names the interface list; the plan covers each
     /// `.defs` the tree holds, and nothing else.
+    /// `device.defs` writes `device_server.h` and `UNDReply.defs` writes
+    /// `UNDReplyServer.h`: neither name is the stem the `.defs` file has, so
+    /// both come from the rule's `-sheader`.
+    #[test]
+    fn a_rule_names_the_header_its_defs_writes() {
+        let src = kernel();
+        let out = Path::new("/out");
+        let base: Vec<String> = vec!["/mig".to_string()];
+
+        for (dir, defs, header) in [
+            ("device", "device.defs", "device_server.h"),
+            ("kextd", "kextd_mach.defs", "kextd_mach.h"),
+            ("UserNotification", "UNDReply.defs", "UNDReplyServer.h"),
+        ] {
+            let text = std::fs::read_to_string(src.join("osfmk").join(dir).join("Makefile"))
+                .expect("the makefile is in the tree");
+            let edges = rule_edges(&src, out, &base, &text, dir).unwrap();
+            let edge = edges
+                .iter()
+                .find(|e| e.outputs.iter().any(|o| o.ends_with(header)))
+                .unwrap_or_else(|| panic!("{dir}: no edge writes {header}"));
+            assert!(
+                edge.inputs.iter().any(|i| i.ends_with(defs)),
+                "{dir}: {header} is not read from {defs}: {:?}",
+                edge.inputs
+            );
+            assert_eq!(edge.argv[0], "/mig");
+        }
+    }
+
     #[test]
     fn every_kernel_defs_the_makefile_lists_is_planned() {
         let src = kernel();
@@ -297,22 +514,34 @@ mod tests {
         tools.insert("mig".to_string(), PathBuf::from("/mig"));
         let edges = plan(&src, out, "arm64-ravynos", Path::new("/h"), &tools).unwrap();
         let mig_runs = edges.iter().filter(|e| e.argv[0] == "/mig").count();
-        // `osfmk/UserNotification` lists its own interfaces beside the mach
-        // ones, and each gets the same two runs.
-        let notif = std::fs::read_to_string(src.join("osfmk/UserNotification/Makefile")).unwrap();
-        let extra: Vec<String> = stems(&notif)
-            .into_iter()
-            .filter(|stem| {
-                src.join("osfmk/UserNotification")
-                    .join(format!("{stem}.defs"))
-                    .is_file()
-            })
-            .collect();
+        let mach_runs = edges
+            .iter()
+            .filter(|e| e.argv[0] == "/mig" && e.argv.iter().any(|a| a.contains("osfmk/mach")))
+            .count();
         assert_eq!(
-            mig_runs,
-            2 * (named.len() + extra.len()),
-            "two mig runs per interface"
+            mach_runs,
+            2 * named.len(),
+            "two mig runs per mach interface"
         );
+        assert!(
+            mig_runs > mach_runs,
+            "the other osfmk interfaces are planned"
+        );
+        // `device`, `kextd` and `UserNotification` name their outputs in their
+        // own rules, and no name follows the mach convention.
+        for (dir, header) in [
+            ("device", "device_server.h"),
+            ("kextd", "kextd_mach.h"),
+            ("UserNotification", "UNDReplyServer.h"),
+        ] {
+            let wanted = format!("{dir}/{header}");
+            assert!(
+                edges
+                    .iter()
+                    .any(|e| e.outputs.iter().any(|o| o.ends_with(&wanted))),
+                "{dir}/{header} is never generated"
+            );
+        }
         // `resource_notify.defs` imports two headers under the SDK's
         // `<System/mach/…>` name; each gets an alias edge beside the runs.
         let aliases: Vec<&Generate> = edges.iter().filter(|e| e.argv[1] == "--export").collect();

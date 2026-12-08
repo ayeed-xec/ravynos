@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 //! The `xnu` build hook (SYSTEM-DESIGN.md S05), following the S01 hook
-//! contract, version 1: `xnuhook --request <request.json>` reads the request
+//! contract, version 2: `xnuhook --request <request.json>` reads the request
 //! and writes `<out>/plan.json`. The hook only plans; ninja runs the plan's
 //! edges, among them `xnuhook --post`, the grammars' text post-steps.
 //!
@@ -12,6 +12,7 @@
 //! README.md lists them and the manifest says `state = "incomplete"` until
 //! the link is planned.
 
+mod assym;
 mod boards;
 mod compile;
 mod configure;
@@ -30,7 +31,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const CONTRACT: u32 = 1;
+const CONTRACT: u32 = 2;
 
 /// The request, field for field as S01 lists it; rv writes every field.
 #[derive(Debug, Deserialize)]
@@ -55,12 +56,16 @@ pub struct Generate {
 }
 
 /// One `compile` edge (S01): `source` built by `lang`'s rule with `flags` to
-/// `<out>/obj/<source relative to out>.o`.
+/// `<out>/obj/src/<source relative to src>.o`, or `...s` when `emit` is
+/// `assembly`. The rule adds the target's flag table, which is why a step that
+/// needs `-isysroot` and `--target` belongs here rather than in `generate`.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Compile {
     pub source: PathBuf,
     pub lang: String,
     pub flags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emit: Option<String>,
 }
 
 /// One `link` edge (S01): `argv` reads `inputs` and writes `output`.
@@ -140,7 +145,21 @@ fn plan(req: &Request, request: &Path) -> Result<Plan, String> {
         &req.tools,
     )?);
     generate.extend(version::plan(&req.src, &req.out, &req.target)?);
-    let compile = compile::plan(&req.src, &req.out, &req.target, &req.board, &req.tools)?;
+    let mut compile = compile::plan(&req.src, &req.out, &req.target, &req.board, &req.tools)?;
+    // `assym.s` is compiled with the `osfmk` sources' own flags, taken from the
+    // edge this plan already carries, and as a compile edge of its own so the
+    // target's flag table reaches it exactly as it reaches every other source.
+    let osfmk_flags = compile
+        .iter()
+        .find(|edge| edge.source.starts_with(req.src.join("osfmk")) && edge.lang == "c")
+        .map(|edge| edge.flags.clone());
+    if let Some(flags) = osfmk_flags {
+        if let Some((edge, rewrite)) = assym::plan(&req.src, &req.out, &req.target, &flags, &hook)?
+        {
+            compile.push(edge);
+            generate.push(rewrite);
+        }
+    }
     let link = link::plan(&req.out, &req.target, &req.config, &compile, &req.tools)?;
     // The grammars re-run the hook too; the parsers and the hook itself are
     // inputs of its edges only, which ninja rebuilds without a new plan.
@@ -241,12 +260,14 @@ fn main() -> ExitCode {
         [flag, tree, out, unifdef] if flag == "--syscalls" => {
             syscalls::generate(Path::new(tree), Path::new(out), Path::new(unifdef))
         }
+        [flag, from, to] if flag == "--assym" => assym::generate(Path::new(from), Path::new(to)),
         _ => {
             eprintln!("usage: xnuhook --request <request.json>");
             eprintln!("       xnuhook --post <grammar> <parser> <output> <from> <to>");
             eprintln!("       xnuhook --export <header> <EXPORT_HDRS path>");
             eprintln!("       xnuhook --doconf <tree> <out> <component> <SYS> <cpu> <unifdef>");
             eprintln!("       xnuhook --syscalls <tree> <out> <unifdef>");
+            eprintln!("       xnuhook --assym <genassym.o> <assym.s>");
             return ExitCode::from(2);
         }
     };
@@ -302,7 +323,7 @@ mod tests {
             tools: BTreeMap::new(),
         };
         let path = Path::new("/r/build/x86_64-ravynos/xnu/request.json");
-        let err = plan(&request(2, "xnu"), path).unwrap_err();
+        let err = plan(&request(CONTRACT + 1, "xnu"), path).unwrap_err();
         assert!(err.starts_with("E-HOOK-VERSION"), "{err}");
         let err = plan(&request(CONTRACT, "libhello"), path).unwrap_err();
         assert!(err.starts_with("E-HOOK-COMPONENT"), "{err}");

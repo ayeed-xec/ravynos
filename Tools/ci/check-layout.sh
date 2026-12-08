@@ -158,7 +158,15 @@ done
 
 # The prose and the table are two copies of one layout, so check them against
 # each other: a directory renamed in one place only is caught here.
-section=$(awk '/^### 3\.2 /{ f = 1; next } /^### /{ f = 0 } f' "$doc")
+section=''
+in_section=0
+while IFS= read -r line || [ -n "$line" ]; do
+	case $line in
+	'### 3.2 '*) in_section=1; continue ;;
+	'### '*) in_section=0 ;;
+	esac
+	[ "$in_section" -eq 1 ] && section+="$line"$'\n'
+done <"$doc"
 if [ -z "$section" ]; then
 	err "$doc: section 3.2 is missing, so the layout has no prose to agree with"
 else

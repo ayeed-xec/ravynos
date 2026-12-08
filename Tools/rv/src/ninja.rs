@@ -66,6 +66,11 @@ pub fn emit(
             "rule {rule}\n  command = clang {base}{dialect}-MD -MF $out.d $includes $cflags -c $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
         ));
     }
+    // The same flags with `-S` in place of `-c`: the preprocessor's output as
+    // text, which is what the kernel's `assym.s` is rewritten from.
+    out.push_str(&format!(
+        "rule ccs\n  command = clang {base}-MD -MF $out.d $includes $cflags -S $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
+    ));
     // `rv stage` leaves a copy whose bytes did not change alone, and restat
     // then spares the dependents: a touched header or a relink that wrote the
     // same dylib rebuilds nothing downstream. `$rv` is set by `rv build`.
@@ -527,7 +532,8 @@ fn bundle(m: &Manifest, ext: &str, rule: String) -> Artifact {
     if !m.info_plist.is_empty() {
         let plist = format!("{base}/Contents/Info.plist");
         a.extras = format!(
-            "build {plist}: plist ../../{}/{}\n",
+            "build {plist}: plist {}{}/{}\n",
+            prefix(),
             m.dir.display(),
             m.info_plist
         );
@@ -735,13 +741,30 @@ fn wildcard(pat: &str, s: &str) -> bool {
     pi == p.len()
 }
 
-/// A tree path as ninja, running in `build/<target>/`, reaches it.
+/// A tree path as ninja, running in the build directory, reaches it.
 fn from_build(path: &Path) -> String {
     if path.is_absolute() {
         path.display().to_string()
     } else {
-        format!("../../{}", path.display())
+        format!("{}{}", prefix(), path.display())
     }
+}
+
+/// How far above the tree ninja's working directory sits. `build/<target>/` is
+/// the default and two levels up; `RV_BUILD_DIR=.scratch/<what>/<run>` is
+/// deeper, so the answer is measured rather than assumed.
+static PREFIX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub(crate) fn set_build_dir(build_dir: &Path, tree: &Path) {
+    let depth = build_dir
+        .strip_prefix(tree)
+        .map(|p| p.components().count())
+        .unwrap_or(2);
+    let _ = PREFIX.set("../".repeat(depth.max(1)));
+}
+
+fn prefix() -> &'static str {
+    PREFIX.get().map(String::as_str).unwrap_or("../../")
 }
 
 /// A path in a `build` line: ninja splits on spaces and colons there.

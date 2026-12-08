@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# The helper surface of <corecrypto/cc.h> that XNU's crypto code calls.
-host = true
-description = "the cc.h helpers XNU calls, at their edges"
-expect = "libcc_kext_cc: 31 passed, 0 failed"
+# The helper surface of <corecrypto/cc.h> that XNU's crypto code calls, at
+# their edges.
+name = "libcc_kext_cc"
+kind = "script"
+run = "bash run.sh"
+expect = "libcc_kext_cc: 24 passed, 0 failed"

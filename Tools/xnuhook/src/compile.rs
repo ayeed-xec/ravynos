@@ -78,7 +78,7 @@ const ARM64_DEFINES: &[&str] = &[
 /// The x86_64 counterpart, `CFLAGS_X86_64` (`MakeInc.def:432`).
 const X86_64_DEFINES: &[&str] = &["-Dx86_64", "-DX86_64", "-D__X86_64__", "-DLP64"];
 
-fn machine(target: &str) -> &str {
+pub(crate) fn machine(target: &str) -> &str {
     target.split('-').next().unwrap_or(target)
 }
 
@@ -120,9 +120,12 @@ fn template_flags(conf: &Path) -> Result<Vec<String>, String> {
 }
 
 /// `INCFLAGS_MAKEFILE` (`security/conf/Makefile.template:25`), with
-/// `$(SOURCE)` expanded to the component's own directory. `security` reaches
-/// `<bsd/bsm/audit.h>` through this line, from the source root rather than an
-/// export directory, which is why `IMPORTED` alone does not answer it.
+/// `$(SOURCE)` expanded to the component's own directory and its trailing
+/// separator (`MakeInc.dir:51`): `osfmk`'s `-I$(SOURCE)libsa` names
+/// `osfmk/libsa/`, not `osfmklibsa`. A template that writes `$(SOURCE)/x`
+/// keeps one separator. `security` reaches `<bsd/bsm/audit.h>` through this
+/// line, from the source root rather than an export directory, which is why
+/// `IMPORTED` alone does not answer it.
 fn template_includes(src: &Path, component: &str) -> Vec<String> {
     let conf = src.join(component).join("conf").join("Makefile.template");
     let Ok(text) = std::fs::read_to_string(&conf) else {
@@ -135,10 +138,13 @@ fn template_includes(src: &Path, component: &str) -> Vec<String> {
         let Some(rest) = rest.trim_start().strip_prefix('=') else {
             continue;
         };
-        let source = src.join(component).display().to_string();
+        let source = format!("{}/", src.join(component).display());
         return rest
             .split_whitespace()
-            .map(|word| word.replace("$(SOURCE)", &source))
+            .map(|word| {
+                word.replace("$(SOURCE)/", &source)
+                    .replace("$(SOURCE)", &source)
+            })
             .collect();
     }
     Vec::new()
@@ -521,7 +527,81 @@ fn sources(
 
 /// The flags every source of `component` compiles with, in `MakeInc.def`'s
 /// order, then the two measured roots, then the defines and the template line.
-fn flags(
+/// The `EXPORT_HDRS` roots the plan actually lays headers under: the first
+/// segment of every directory the export step walks (`exporthdrs::DIRS`), and
+/// `libkern`, where `version.rs` writes `EXPORT_HDRS/libkern/libkern/version.h`
+/// from the source template. A component outside this set (`iokit`,
+/// `pexpert`, `libsa`) has no exported header to find, so its export root is
+/// not a flag; its source root in `IMPORTED` still answers `<pexpert/...>`.
+fn exported_roots(src: &Path) -> BTreeSet<String> {
+    let mut roots: BTreeSet<String> = crate::exporthdrs::DIRS
+        .iter()
+        .filter_map(|dir| dir.split('/').next())
+        .map(String::from)
+        .collect();
+    if src.join("libkern/libkern/version.h.template").is_file() {
+        roots.insert(String::from("libkern"));
+    }
+    roots
+}
+
+/// `<corecrypto/ccsha.h>`'s root. `src` is `Kernel/xnu` when the hook runs
+/// against the tree, which puts `libcc_kext` beside it, but a staged build
+/// hands the hook `<out>/xnu/src`; there the assembly root is the repository's
+/// `Kernel/libcc_kext`, so both layouts are tried from each ancestor.
+fn libcc_include(src: &Path) -> Option<PathBuf> {
+    for root in src.ancestors() {
+        for candidate in [
+            root.join("libcc_kext").join("include"),
+            root.join("Kernel").join("libcc_kext").join("include"),
+        ] {
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Refuse a `-I` that can never resolve: neither a directory in the source
+/// tree, nor one a generate edge writes before this compile (`<out>` for mig,
+/// `<out>/config/<component>` for doconf), nor one an export edge fills.
+fn check_include_roots(
+    out: &Path,
+    component: &str,
+    flags: &[String],
+    exported: &BTreeSet<String>,
+) -> Result<(), String> {
+    let mut planned = vec![out.to_path_buf(), out.join("config").join(component)];
+    planned.extend(
+        exported
+            .iter()
+            .map(|root| out.join("EXPORT_HDRS").join(root)),
+    );
+    let mut previous = "";
+    for word in flags {
+        let path = match word.strip_prefix("-I") {
+            Some(rest) if !rest.is_empty() => Some(Path::new(rest)),
+            Some(_) => None,
+            None if previous == "-I" => Some(Path::new(word)),
+            None => None,
+        };
+        previous = word;
+        let Some(path) = path else {
+            continue;
+        };
+        if path.is_dir() || planned.iter().any(|dir| dir == path) {
+            continue;
+        }
+        return Err(format!(
+            "E-HOOK-COMPILE: {component} includes {}, which is neither in the source tree nor produced by its generate or export edges",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn flags(
     src: &Path,
     out: &Path,
     component: &str,
@@ -534,9 +614,6 @@ fn flags(
         flags.push(path.display().to_string());
     };
     include(out.join("config").join(component), &mut flags);
-    // `INCFLAGS_MAKEFILE` follows the component's own config root
-    // (`MakeInc.def:1224-1240`); its words already carry their `-I`.
-    flags.extend(template_includes(src, component));
     let glue = out.join("config").join("machine");
     if glue.is_dir() {
         include(glue, &mut flags);
@@ -548,17 +625,29 @@ fn flags(
     // `<machine/types.h>`: `bsd/machine/types.h` is the kernel's copy, and it
     // has to be found before `osfmk/libsa/machine`'s boot copy.
     include(src.join("bsd"), &mut flags);
+    let exported = exported_roots(src);
     for imported in IMPORTED {
-        include(out.join("EXPORT_HDRS").join(imported), &mut flags);
+        if exported.contains(*imported) {
+            include(out.join("EXPORT_HDRS").join(imported), &mut flags);
+        }
     }
-    // `<corecrypto/ccsha.h>` and its neighbours resolve to libcc_kext's
-    // headers, not to Apple's copies under `EXTERNAL_HEADERS`, so ADR-12's
-    // replacement root is searched first. `src` is `Kernel/xnu`, which makes
-    // the root `Kernel/libcc_kext/include`.
-    if let Some(kernel) = src.parent() {
-        include(kernel.join("libcc_kext").join("include"), &mut flags);
-    }
+    // Apple's `EXTERNAL_HEADERS` is the interface the kernel is written
+    // against, so it is searched before ADR-12's replacement root: those
+    // headers (`ccdigest.h`, `ccrng.h`, `ccdrbg.h`, ...) are the contract, and
+    // our copies only supply the names Apple's pruned tree does not carry
+    // (`ccsha.h`, `ccmem.h`, `ccrand.h`, ...). With the root ahead of this one,
+    // our two-argument `ccdigest_ctx_decl` shadowed Apple's three-argument one
+    // and every `kdp` source stopped compiling.
     include(src.join("EXTERNAL_HEADERS"), &mut flags);
+    if let Some(include_root) = libcc_include(src) {
+        include(include_root, &mut flags);
+    }
+    // `INCFLAGS_MAKEFILE` follows `INCFLAGS_EXTERN` (`MakeInc.def:1225`), not
+    // the component's own root: `osfmk`'s `-I$(SOURCE)libsa`
+    // (`osfmk/conf/Makefile.template:33`) answers `<machine/types.h>` with
+    // `osfmk/libsa/machine/types.h`, the 32-bit boot copy, if it is searched
+    // before `bsd/machine/types.h`. Its words already carry their `-I`.
+    flags.extend(template_includes(src, component));
     // The machine glue is written as thin headers that include their
     // arch-local sibling (`osfmk/machine/trap.h` includes `arm/trap.h`), so
     // the osfmk source root is on every compile's path, not only osfmk's.
@@ -603,6 +692,7 @@ fn flags(
                 .map(String::from),
         );
     }
+    check_include_roots(out, component, &flags, &exported)?;
     Ok(flags)
 }
 
@@ -636,6 +726,7 @@ pub fn plan(
                 source,
                 lang: String::from(lang),
                 flags: flags.clone(),
+                emit: None,
             });
         }
     }
@@ -809,6 +900,50 @@ mod tests {
         assert!(text.contains(&format!("-I {}", src.join("bsd").display())));
     }
 
+    /// `INCFLAGS_MAKEFILE` is searched after `INCFLAGS_EXTERN`
+    /// (`MakeInc.def:1225`), and `osfmk`'s entry is `-I$(SOURCE)libsa`
+    /// (`osfmk/conf/Makefile.template:33`). Searched earlier, it answered
+    /// `<machine/types.h>` with `osfmk/libsa/machine/types.h` — the 32-bit boot
+    /// copy, whose `bit64_t` is a pair of `int` — instead of the kernel's
+    /// `bsd/machine/types.h`, and every osfmk compile failed in
+    /// `EXTERNAL_HEADERS/stdint.h` on `u_int8_t`.
+    #[test]
+    fn the_template_include_root_is_searched_after_the_exported_headers() {
+        let src = tree();
+        let out = PathBuf::from("/obj");
+        let flags = flags(&src, &out, "osfmk", "arm64-ravynos", "RVVIRT").expect("flags");
+        // Both forms are emitted: `INCFLAGS_MAKEFILE` carries `-I` on the word.
+        let dirs: Vec<String> = flags
+            .iter()
+            .enumerate()
+            .filter_map(|(i, flag)| {
+                if flag == "-I" {
+                    flags.get(i + 1).cloned()
+                } else {
+                    flag.strip_prefix("-I").map(String::from)
+                }
+            })
+            .filter(|dir| !dir.is_empty())
+            .collect();
+        let position = |want: &Path| {
+            let want = want.display().to_string();
+            dirs.iter()
+                .position(|dir| *dir == want)
+                .unwrap_or_else(|| panic!("no -I {want} in {dirs:?}"))
+        };
+        let libsa = position(&src.join("osfmk").join("libsa"));
+        let bsd = position(&src.join("bsd"));
+        let extern_headers = position(&src.join("EXTERNAL_HEADERS"));
+        assert!(
+            bsd < libsa,
+            "the kernel's bsd root is searched first: {dirs:?}"
+        );
+        assert!(
+            extern_headers < libsa,
+            "INCFLAGS_MAKEFILE follows INCFLAGS_EXTERN: {dirs:?}"
+        );
+    }
+
     #[test]
     fn no_cc_means_no_compile_edge() {
         let src = tree();
@@ -938,10 +1073,11 @@ mod tests {
         );
     }
 
-    /// `<corecrypto/ccsha.h>` must come from libcc_kext, so its include root
-    /// is searched before Apple's `EXTERNAL_HEADERS`.
+    /// Apple's `EXTERNAL_HEADERS` is the kernel's corecrypto interface and is
+    /// searched first; libcc_kext's root follows it and still answers the names
+    /// Apple's pruned tree does not carry.
     #[test]
-    fn the_libcc_kext_header_root_precedes_external_headers() {
+    fn external_headers_precede_the_libcc_kext_root() {
         let src = tree();
         let flags = flags(
             &src,
@@ -967,13 +1103,21 @@ mod tests {
             .position(|f| f == &src.join("EXTERNAL_HEADERS").display().to_string())
             .expect("EXTERNAL_HEADERS is on the path");
         assert!(
-            libcc < external,
-            "libcc_kext/include at {libcc} must precede EXTERNAL_HEADERS at {external}"
+            external < libcc,
+            "EXTERNAL_HEADERS at {external} must precede libcc_kext/include at {libcc}"
         );
+        // Why the second root is still needed: these are ours alone.
+        let apple = src.join("EXTERNAL_HEADERS/corecrypto");
+        let ours = src.parent().unwrap().join("libcc_kext/include/corecrypto");
+        for header in ["ccsha.h", "ccmem.h", "ccrand.h"] {
+            assert!(!apple.join(header).exists(), "{header} must not be Apple's");
+            assert!(ours.join(header).exists(), "{header} must be libcc_kext's");
+        }
     }
 
     /// `security` reaches `<bsd/bsm/audit.h>` through its own
-    /// `INCFLAGS_MAKEFILE` line, expanded from `$(SOURCE)`.
+    /// `INCFLAGS_MAKEFILE` line, expanded from `$(SOURCE)`. The flag is
+    /// `security/..` — the source root — with one separator, not `security//..`.
     #[test]
     fn the_security_template_include_is_expanded() {
         let src = tree();
@@ -987,7 +1131,112 @@ mod tests {
         .expect("security flags");
         let root = src.join("security").join("..");
         let expected = format!("-I{}", root.display());
-        assert!(flags.iter().any(|f| f == &expected), "{flags:?}");
+        let flag = flags
+            .iter()
+            .find(|f| *f == &expected)
+            .unwrap_or_else(|| panic!("{expected} is missing from {flags:?}"));
         assert!(!flags.iter().any(|f| f.contains("$(SOURCE)")), "{flags:?}");
+        let expanded = Path::new(flag.trim_start_matches("-I"));
+        assert_eq!(
+            std::fs::canonicalize(expanded).unwrap(),
+            std::fs::canonicalize(&src).unwrap(),
+            "security/.. is the xnu source root"
+        );
+    }
+
+    /// `osfmk`'s template writes `-I$(SOURCE)libsa`, and `$(SOURCE)` ends in a
+    /// separator the way `MakeInc.dir:51` sets it: the flag names the
+    /// `osfmk/libsa` directory, not `osfmklibsa`.
+    #[test]
+    fn the_osfmk_template_include_resolves_libsa() {
+        let src = tree();
+        let flags = flags(&src, Path::new("/obj"), "osfmk", "arm64-ravynos", "RVVIRT")
+            .expect("osfmk flags");
+        let libsa = src.join("osfmk").join("libsa");
+        let expected = format!("-I{}", libsa.display());
+        assert!(flags.iter().any(|f| f == &expected), "{flags:?}");
+        assert!(libsa.is_dir(), "{} is a directory", libsa.display());
+        assert!(!flags.iter().any(|f| f.contains("osfmklibsa")), "{flags:?}");
+    }
+
+    /// Only an export root the export step fills is a flag. `iokit`,
+    /// `pexpert` and `libsa` export no header the plan lays, so their
+    /// `EXPORT_HDRS` directories would never exist; their source roots in
+    /// `IMPORTED` still answer `<pexpert/pexpert.h>`.
+    #[test]
+    fn the_flags_name_only_export_roots_the_export_step_lays() {
+        let src = tree();
+        let flags = flags(
+            &src,
+            Path::new("/obj"),
+            "libkern",
+            "arm64-ravynos",
+            "RVVIRT",
+        )
+        .expect("flags");
+        assert!(
+            flags.iter().any(|f| f == "/obj/EXPORT_HDRS/osfmk"),
+            "{flags:?}"
+        );
+        for dead in ["iokit", "pexpert", "libsa"] {
+            let root = format!("/obj/EXPORT_HDRS/{dead}");
+            assert!(!flags.iter().any(|f| f == &root), "{root}: {flags:?}");
+        }
+    }
+
+    /// Every `-I` on a real compile edge either names a directory the source
+    /// tree has or one a generate/export edge writes.
+    #[test]
+    fn the_real_plan_names_no_dead_include_root() {
+        let src = tree();
+        let flags = flags(&src, Path::new("/obj"), "osfmk", "arm64-ravynos", "RVVIRT")
+            .expect("osfmk flags");
+        let mut previous = "";
+        for word in &flags {
+            let path = match word.strip_prefix("-I") {
+                Some(rest) if !rest.is_empty() => Some(Path::new(rest)),
+                Some(_) => None,
+                None if previous == "-I" => Some(Path::new(word)),
+                None => None,
+            };
+            previous = word;
+            let Some(path) = path else {
+                continue;
+            };
+            if path.starts_with("/obj") {
+                continue;
+            }
+            assert!(path.is_dir(), "dead include root {}", path.display());
+        }
+        assert!(!flags.iter().any(|f| f.contains("osfmklibsa")), "{flags:?}");
+    }
+
+    /// A template that names a path no directory and no edge provides is a
+    /// plan error naming the component and the path, not a clang flag that
+    /// cannot resolve.
+    #[test]
+    fn a_template_include_with_no_directory_is_refused() {
+        let root = crate::test_dir("compile-dead-include");
+        std::fs::create_dir_all(root.join("fake")).unwrap();
+        std::fs::write(root.join("fake/x.c"), "").unwrap();
+        std::fs::create_dir_all(root.join("EXTERNAL_HEADERS")).unwrap();
+        std::fs::create_dir_all(root.join("osfmk/libsa")).unwrap();
+        for component in COMPONENTS {
+            let conf = root.join(component).join("conf");
+            std::fs::create_dir_all(&conf).unwrap();
+            std::fs::write(conf.join("files"), "fake/x.c standard\n").unwrap();
+            let mut template =
+                String::from("CFLAGS+= -include $(OBJDIR)/config/$(COMPONENT)/meta_features.h\n");
+            if *component == "osfmk" {
+                template.push_str("INCFLAGS_MAKEFILE= -I$(SOURCE)missing\n");
+            }
+            std::fs::write(conf.join("Makefile.template"), template).unwrap();
+        }
+        let tools = BTreeMap::from([("cc".to_string(), PathBuf::from("/usr/bin/cc"))]);
+        let err = plan(&root, Path::new("/obj"), "x86_64-ravynos", "none", &tools)
+            .expect_err("a dead include root is refused");
+        assert!(err.contains("E-HOOK-COMPILE"), "{err}");
+        assert!(err.contains("osfmk"), "{err}");
+        assert!(err.contains("missing"), "{err}");
     }
 }

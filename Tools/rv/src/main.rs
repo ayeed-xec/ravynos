@@ -6,6 +6,7 @@ mod codesign;
 mod configure;
 mod flags;
 mod graph;
+mod hdrs;
 mod hook;
 mod host;
 mod hostinfo;
@@ -13,6 +14,7 @@ mod image;
 mod kernelcache;
 mod license;
 mod macho;
+mod make;
 mod manifest;
 mod ninja;
 mod patch;
@@ -35,6 +37,7 @@ enum Cmd {
     Sdk,
     HostInfo,
     Configure,
+    Make,
     Test,
     Image,
     KernelCache,
@@ -51,6 +54,9 @@ usage: rv shell [-t <target>] [--print] [<component>]
 usage: rv sdk [-t <target>]
 usage: rv hostinfo [-productName|-productVersion|-buildVersion]
 usage: rv configure [--dry-run] [-m <machine>] [-o <out>] [-c <config>] [<component>...]
+usage: rv hdrs --root <dir> [--root <dir>] [--generated <path>]
+usage: rv preflight <plan.json> [--strict]
+usage: rv make [-C <dir>] [-f <file>] [-p <var>] [<target>...] [<name>=<value>...]
 usage: rv test [<name>...]
 usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
@@ -78,8 +84,59 @@ fn not_built(stage: &str, what: &str) -> Result<(), String> {
     ))
 }
 
+/// The tree is the nearest ancestor holding the manifest graph, or failing that
+/// its own `build/`. makedefs runs its host tools from inside
+/// `build/<target>/xnu/src`, where `current_dir` is a build directory, not the
+/// tree; a fixture tree has a `build/` but no manifests, and must not be
+/// widened to the checkout that contains it.
+fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
+    for dir in from.ancestors() {
+        if dir.join("Kernel").join("manifest.toml").is_file() {
+            return dir.to_path_buf();
+        }
+        // A tree whose manifests are not there yet, or a fixture tree: its own
+        // `build/` is the anchor. Nearest wins, so a fixture is never widened
+        // to the checkout that happens to contain it.
+        if dir.join("build").is_dir() {
+            return dir.to_path_buf();
+        }
+    }
+    from
+}
+
+/// Where outputs go: `RV_BUILD_DIR` when it is set (a relative value is taken
+/// from the tree), else `<tree>/build`. A per-run directory is what
+/// AGENTS.md asks for, and this variable is how a run names one.
+fn build_root(tree: &std::path::Path) -> std::path::PathBuf {
+    match std::env::var("RV_BUILD_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => {
+            let dir = std::path::PathBuf::from(dir);
+            if dir.is_absolute() {
+                dir
+            } else {
+                tree.join(dir)
+            }
+        }
+        _ => tree.join("build"),
+    }
+}
+
+/// A binary installed under another name answers as that tool: `rv` linked to
+/// `xcrun` is the front end Apple's makefiles call, not a wrapper around one.
+fn invoked_as(argv0: &std::path::Path, name: &str) -> bool {
+    argv0
+        .file_name()
+        .map(|n| n.to_string_lossy() == name)
+        .unwrap_or(false)
+}
+
 fn main() {
+    let argv0 = std::env::args_os()
+        .next()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let argv = args.clone();
     let mut root: Option<std::path::PathBuf> = None;
     while args.first().map(String::as_str) == Some("--root") {
         args.remove(0);
@@ -98,10 +155,30 @@ fn main() {
         println!("rv {}", env!("CARGO_PKG_VERSION"));
         return;
     }
+
+    // Both read plans and directories of their own, so they answer before the
+    // tree's manifest graph is loaded and do not need a tree at all.
+    if cmd_arg == "hdrs" {
+        report(hdrs::run(&args));
+        return;
+    }
+    if cmd_arg == "preflight" {
+        report(hdrs::preflight_run(&args));
+        return;
+    }
     let tree = match root {
         Some(dir) => dir,
-        None => std::env::current_dir().expect("rv must run from the tree root"),
+        None => tree_root(std::env::current_dir().expect("rv must run from the tree root")),
     };
+
+    // `MakeInc.cmd:106,111` assigns `XCRUN = /usr/bin/xcrun` with no PATH
+    // lookup, so the front end answers under that name too: the binary is the
+    // implementation, and Apple's makefiles reach it without a shell in between
+    // (SYSTEM-DESIGN.md:6070).
+    if invoked_as(&argv0, "xcrun") {
+        report(xcrun::sdk_front_end(&tree, "x86_64-ravynos", &argv));
+        return;
+    }
 
     // ninja's `stage` edges run this (S01): copy only when the bytes differ,
     // so restat sees an unchanged file as unchanged.
@@ -185,6 +262,12 @@ fn main() {
             // query, so nothing here consumes rv's own -t.
             names = args.clone();
             Cmd::HostInfo
+        }
+        "make" => {
+            // Everything after `make` belongs to the makefile reader,
+            // including -C, -f, -p and NAME=value, so names is the argv.
+            names = args.clone();
+            Cmd::Make
         }
         "configure" => {
             // Every argument after `configure` belongs to the config front
@@ -340,6 +423,7 @@ fn run(
         },
         Cmd::HostInfo => hostinfo::run(tree, &names),
         Cmd::Configure => configure::run(tree, &names),
+        Cmd::Make => make::run(tree, &names),
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
@@ -557,7 +641,7 @@ fn build(
             m.deps.upward.join(", ")
         ));
     }
-    let build_dir = tree.join("build").join(target);
+    let build_dir = build_root(tree).join(target);
     // Every compile names the sysroot, which a build whose components stage
     // nothing would otherwise never create.
     std::fs::create_dir_all(build_dir.join(flags::SYSROOT))
@@ -585,6 +669,7 @@ fn build(
         })
         .collect();
     let ar = archiver();
+    ninja::set_build_dir(&build_dir, tree);
     let mut emitted = ninja::emit(
         tree,
         manifests,
@@ -799,7 +884,7 @@ fn host_program(
         return Ok(host::binary(tree, m));
     }
     ninja::output_path(m, host)
-        .map(|rel| tree.join("build").join("host").join(rel))
+        .map(|rel| build_root(tree).join("host").join(rel))
         .ok_or_else(|| {
             format!(
                 "error: {}: kind '{}' builds no host program",
@@ -986,6 +1071,13 @@ fn graph_lines(
     lines
 }
 
+/// `MakeInc.cmd:106,111` assigns `XCRUN = /usr/bin/xcrun` with no PATH lookup.
+/// The shell hands makedefs this instead: the binary that answers the four
+/// queries natively, so no `/usr/bin/xcrun` has to exist on the host.
+fn xcrun_env(rv: &std::path::Path) -> (&'static str, String) {
+    ("XCRUN", format!("{} sdk", rv.display()))
+}
+
 fn shell(
     tree: &std::path::Path,
     manifests: &BTreeMap<String, manifest::Manifest>,
@@ -1003,8 +1095,10 @@ fn shell(
             "error: E-SCHEMA: unknown target '{target}' (S01 target table)"
         ));
     };
-    let build_dir = tree.join("build").join(target);
-    let env = shell_env(manifests, &manifests[&comp], table, &build_dir);
+    let build_dir = build_root(tree).join(target);
+    let mut env = shell_env(manifests, &manifests[&comp], table, &build_dir);
+    let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
+    env.push(xcrun_env(&rv));
     if print_only {
         for (k, v) in &env {
             println!("export {k}={v}");
@@ -1103,7 +1197,7 @@ fn sdk(
             "error: E-SCHEMA: a component named usr stages into sysroot/usr/, where rv sdk merges every component",
         ));
     }
-    let sysroot = tree.join("build").join(target).join(flags::SYSROOT);
+    let sysroot = build_root(tree).join(target).join(flags::SYSROOT);
     // A fresh tree each run, swapped in at the end, so a header gone from
     // the staged parts is gone from the SDK too. The tree it replaces is
     // renamed aside, not deleted (AGENTS.md): each run leaves one
@@ -1180,7 +1274,7 @@ fn collect_files(
 /// Reported sizes of this target's build outputs, so a change that doubles a
 /// binary is visible (GAP-06).
 fn audit_size(tree: &std::path::Path, target: &str) -> Result<(), String> {
-    let build_dir = tree.join("build").join(target);
+    let build_dir = build_root(tree).join(target);
     if !build_dir.is_dir() {
         return Err(format!(
             "error: nothing built for {target} ({} does not exist)",
@@ -1556,5 +1650,52 @@ mod tests {
         std::fs::write(dir.join("ld64"), "").unwrap();
         assert!(needs_unbuilt_ld64(&m, &order, x86, dir.as_os_str()).is_none());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn root_is_the_nearest_ancestor_with_a_manifest_graph() {
+        let base = std::env::temp_dir().join(format!("rv-root-{}", std::process::id()));
+        let deep = base
+            .join("build")
+            .join("x86_64-ravynos")
+            .join("xnu")
+            .join("src");
+        std::fs::create_dir_all(base.join("Kernel")).unwrap();
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(base.join("Kernel").join("manifest.toml"), "").unwrap();
+        assert_eq!(tree_root(deep.clone()), base);
+
+        // A fixture tree inside the checkout: its own `build/` stops the walk,
+        // so it never answers with the enclosing tree's sysroot.
+        let fixture = base.join("fixture");
+        let staged = fixture.join("build").join("x86_64-ravynos").join("sysroot");
+        std::fs::create_dir_all(&staged).unwrap();
+        assert_eq!(tree_root(staged.clone()), fixture);
+
+        // No manifest anywhere above it: the start directory stands, so a
+        // mistaken call fails where the caller pointed instead of elsewhere.
+        let orphan = std::env::temp_dir().join(format!("rv-orphan-{}", std::process::id()));
+        std::fs::create_dir_all(&orphan).unwrap();
+        assert_eq!(tree_root(orphan.clone()), orphan);
+        std::fs::remove_dir_all(&base).ok();
+        std::fs::remove_dir_all(&orphan).ok();
+    }
+
+    #[test]
+    fn a_binary_named_xcrun_answers_as_xcrun() {
+        assert!(invoked_as(std::path::Path::new("/usr/bin/xcrun"), "xcrun"));
+        assert!(invoked_as(std::path::Path::new("xcrun"), "xcrun"));
+        assert!(!invoked_as(std::path::Path::new("/usr/bin/rv"), "xcrun"));
+        assert!(!invoked_as(
+            std::path::Path::new("/usr/bin/xcrun-tool"),
+            "xcrun"
+        ));
+    }
+
+    #[test]
+    fn the_shell_hands_makedefs_this_binary_as_xcrun() {
+        let (key, value) = xcrun_env(std::path::Path::new("/usr/local/bin/rv"));
+        assert_eq!(key, "XCRUN");
+        assert_eq!(value, "/usr/local/bin/rv sdk");
     }
 }

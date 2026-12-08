@@ -3,7 +3,8 @@
 #
 # Quality-bar item 7's local baseline: one known vector per primitive, then a
 # 64 KiB throughput measurement through the public entry points. It records
-# numbers; it does not gate on them.
-host = true
-description = "libcc_kext throughput baseline (x86_64 host; arm64 still pending)"
+# numbers; it does not gate on them. x86_64 host; arm64 still pending.
+name = "libcc_kext_bench"
+kind = "script"
+run = "bash run.sh"
 expect = "libcc_kext_bench: 20 passed, 0 failed"

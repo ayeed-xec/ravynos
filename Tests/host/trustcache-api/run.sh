@@ -23,8 +23,20 @@ grep -qx trustcache-api "$root/Kernel/patches/series" ||
 
 # The kernel build applies the series with rvpatch (Tools/rv/src/patch.rs does
 # the same), so the test uses it too: a patch that stops applying fails here.
-rvpatch=$(command -v rvpatch) ||
-	{ echo "error: rvpatch is not on PATH (stage-1 build tools: rv bootstrap buildtools)" >&2; exit 1; }
+# The stage-1 tools are not on PATH unless the shell was opened through `rv
+# shell`, so resolve them as the build does: explicit override, then PATH, then
+# the newest staged buildtools (`rv bootstrap buildtools`).
+rvpatch=${RVPATCH:-}
+if [ -z "$rvpatch" ]; then
+	rvpatch=$(command -v rvpatch || true)
+fi
+if [ -z "$rvpatch" ]; then
+	for candidate in "$root"/build/toolchain/buildtools-*/bin/rvpatch; do
+		[ -x "$candidate" ] && rvpatch=$candidate
+	done
+fi
+[ -n "$rvpatch" ] ||
+	{ echo "error: rvpatch is neither on PATH nor under build/toolchain/buildtools-*/bin (stage-1 build tools: rv bootstrap buildtools)" >&2; exit 1; }
 (cd "$dir" && "$rvpatch" -p1 "$patch_file")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$dir/EXTERNAL_HEADERS" \

@@ -52,7 +52,7 @@ fn request(dir: &Path, src: &Path, fields: &str) -> PathBuf {
     std::fs::create_dir_all(out_dir(dir)).unwrap();
     let req = out_dir(dir).join("request.json");
     let text = format!(
-        r#"{{"version": 1, "component": "xnu", "target": "x86_64-ravynos",
+        r#"{{"version": 2, "component": "xnu", "target": "x86_64-ravynos",
             {fields} "src": "{}", "out": "{}",
             "tools": {{"byacc": "{}", "unifdef": "{}"}}}}"#,
         src.display(),
@@ -87,7 +87,9 @@ fn plan_regenerates_both_parsers_with_byacc() {
 
     let plan: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out_dir(&dir).join("plan.json")).unwrap()).unwrap();
-    assert_eq!(plan["version"], 1);
+    // The plan's contract version (`CONTRACT` in `src/main.rs`); rv refuses a
+    // plan that does not carry it.
+    assert_eq!(plan["version"], 2);
     // The pruned list comes from VENDORS, through the manifest's
     // source_root, so a change to either must re-run the hook.
     assert_eq!(plan["inputs"][0], dir.join("VENDORS").to_str().unwrap());

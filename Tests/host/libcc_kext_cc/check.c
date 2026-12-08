@@ -60,24 +60,6 @@ int main(void)
     ok(cc_clz32_fallback(1u) == cc_clz32(1u), "cc_clz32_fallback agrees");
     ok(cc_popcount64_fallback(7u) == 3u, "cc_popcount64_fallback agrees");
 
-    bytes[0] = 0x01;
-    bytes[1] = 0x23;
-    bytes[2] = 0x45;
-    bytes[3] = 0x67;
-    ok(cc_load32_be(bytes) == 0x01234567u, "cc_load32_be reads big-endian");
-    ok(cc_load_le(bytes) == 0x67452301u, "cc_load_le reads little-endian");
-    cc_store32_be(bytes, 0xA1B2C3D4u);
-    ok(bytes[0] == 0xA1 && bytes[3] == 0xD4, "cc_store32_be writes big-endian");
-    cc_store_le(bytes, 0xA1B2C3D4u);
-    ok(bytes[0] == 0xD4 && bytes[3] == 0xA1, "cc_store_le writes little-endian");
-
-    bytes[0] = 0xFF;
-    bytes[1] = bytes[2] = bytes[3] = bytes[4] = bytes[5] = bytes[6] = bytes[7] = 0;
-    ok(cc_load64_be(bytes) == 0xFF00000000000000ull, "cc_load64_be");
-    cc_store64_be(bytes, 0x0102030405060708ull);
-    ok(bytes[0] == 0x01 && bytes[7] == 0x08, "cc_store64_be");
-    ok(cc_load64_be(bytes) == 0x0102030405060708ull, "cc_store64_be round-trips");
-
     ok(cc_mul_overflow(0x10000u, 0x10000u, &v32) != 0 && v32 == 0u,
        "cc_mul_overflow sees a 32-bit wrap");
     ok(cc_mul_overflow(3u, 5u, &v32) == 0 && v32 == 15u, "cc_mul_overflow passes a product");

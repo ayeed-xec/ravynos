@@ -101,18 +101,11 @@ void cc_abort(const char *msg) __attribute__((noreturn));
 #define cc_ceiling(a, b) (((a) + (b) - 1) / (b))
 #define cc_ctx_sizeof(type) (sizeof(type))
 
-#ifndef cc_counted_by
-#define cc_counted_by(p, n) ((p))
-#endif
-#ifndef cc_sized_by
-#define cc_sized_by(p, n) ((p))
-#endif
-#ifndef cc_sized_by_or_null
-#define cc_sized_by_or_null(p, n) ((p) == NULL ? NULL : cc_sized_by(p, n))
-#endif
-#ifndef cc_unsafe_forge_bidi_indexable
-#define cc_unsafe_forge_bidi_indexable(p, n) ((p))
-#endif
+/* cc_sized_by, cc_counted_by and cc_unsafe_forge_bidi_indexable are the
+ * standard's annotations and come from <corecrypto/cc_config.h>, included
+ * above. They are not restated here: `cc_priv.h` declares `uint8_t
+ * cc_sized_by(8) *y`, one argument, so a second shape for the same name broke
+ * every Apple header that annotates a length. */
 
 #define cc_clz32(x) ((unsigned)((x) == 0u ? 32u : (unsigned)__builtin_clz((unsigned)(x))))
 #define cc_clz64(x)                                                                                \
@@ -134,45 +127,15 @@ void cc_abort(const char *msg) __attribute__((noreturn));
 #define cc_popcount32_fallback(x) cc_popcount32(x)
 #define cc_popcount64_fallback(x) cc_popcount64(x)
 
-#define cc_load32_be(p)                                                                            \
-    ((uint32_t)(((uint32_t)((const uint8_t *)(p))[0] << 24) |                                      \
-                ((uint32_t)((const uint8_t *)(p))[1] << 16) |                                      \
-                ((uint32_t)((const uint8_t *)(p))[2] << 8) | (uint32_t)((const uint8_t *)(p))[3]))
-#define cc_load64_be(p)                                                                            \
-    (((uint64_t)cc_load32_be(p) << 32) | (uint64_t)cc_load32_be((const uint8_t *)(p) + 4))
-#define cc_store32_be(p, v)                                                                        \
-    do {                                                                                           \
-        uint32_t _cc_v32 = (v);                                                                    \
-        ((uint8_t *)(p))[0] = (uint8_t)(_cc_v32 >> 24);                                            \
-        ((uint8_t *)(p))[1] = (uint8_t)(_cc_v32 >> 16);                                            \
-        ((uint8_t *)(p))[2] = (uint8_t)(_cc_v32 >> 8);                                             \
-        ((uint8_t *)(p))[3] = (uint8_t)_cc_v32;                                                    \
-    } while (0)
-#define cc_store64_be(p, v)                                                                        \
-    do {                                                                                           \
-        uint64_t _cc_v64 = (v);                                                                    \
-        cc_store32_be((uint8_t *)(p), (uint32_t)(_cc_v64 >> 32));                                  \
-        cc_store32_be((uint8_t *)(p) + 4, (uint32_t)_cc_v64);                                      \
-    } while (0)
-#define cc_load_le(p)                                                                              \
-    ((uint32_t)((uint32_t)((const uint8_t *)(p))[0] | ((uint32_t)((const uint8_t *)(p))[1] << 8) | \
-                ((uint32_t)((const uint8_t *)(p))[2] << 16) |                                      \
-                ((uint32_t)((const uint8_t *)(p))[3] << 24)))
-#define cc_store_le(p, v)                                                                          \
-    do {                                                                                           \
-        uint32_t _cc_vle = (v);                                                                    \
-        ((uint8_t *)(p))[0] = (uint8_t)_cc_vle;                                                    \
-        ((uint8_t *)(p))[1] = (uint8_t)(_cc_vle >> 8);                                             \
-        ((uint8_t *)(p))[2] = (uint8_t)(_cc_vle >> 16);                                            \
-        ((uint8_t *)(p))[3] = (uint8_t)(_cc_vle >> 24);                                            \
-    } while (0)
+/* cc_load32_be, cc_load64_be, cc_store32_be, cc_store64_be, cc_load_le and
+ * cc_store_le are `cc_priv.h`'s: it declares them as static inline functions
+ * whose value comes first. Restating them here as macros with the other
+ * argument order made that header's own declarations expand into statements. */
 
 #define cc_mul_overflow(a, b, r) __builtin_mul_overflow((a), (b), (r))
-/* Builtins, not <string.h>: the kernel target has no libc header search. */
-#define cc_memcpy(dst, src, n) __builtin_memcpy((dst), (src), (n))
-#define cc_memmove(dst, src, n) __builtin_memmove((dst), (src), (n))
-#define cc_memset(dst, c, n) __builtin_memset((dst), (c), (n))
-#define cc_memcmp(a, b, n) __builtin_memcmp((a), (b), (n))
+/* cc_memcpy, cc_memmove, cc_memset and cc_memcmp are `cc_priv.h`'s: it defines
+ * them for the `_chk` builtins and the kernel's `random.h` includes it. Our
+ * sources call memcpy and friends, which <corecrypto/ccmem.h> maps. */
 
 /* The same contract as cc_assert, with a message and an explicit stop. */
 #ifndef cc_require

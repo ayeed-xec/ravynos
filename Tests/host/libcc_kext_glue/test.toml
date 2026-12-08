@@ -5,5 +5,7 @@
 # cc_is_vmm_present, cc_dit_supported, cc_rdrand, cc_rand_generate,
 # cc_malloc_clear and cc_print. The CPU answers are checked for consistency
 # with the target; the injected allocator and console for what they receive.
-host = true
+name = "libcc_kext_glue"
+kind = "script"
+run = "bash run.sh"
 expect = "libcc_kext_glue: 11 passed, 0 failed"

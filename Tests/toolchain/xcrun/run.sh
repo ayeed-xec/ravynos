@@ -84,7 +84,7 @@ while read -r tool; do
 		;;
 	esac
 	status=0
-done < <(grep -o '\-find [a-z+]*' "$makeinc" | awk '{print $2}' | sort -u)
+done < <(grep -o '\-find [a-z+]*' "$makeinc" | while read -r flag tool; do printf '%s\n' "$tool"; done | sort -u)
 
 # An unknown query is a mistake in the caller, not an absent tool.
 if (cd "$tree" && "$rv" sdk --frobnicate) > /dev/null 2>&1; then

@@ -97,16 +97,17 @@ license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Tools/toolchain/libdispatch/_PROVENANCE"
 fetch      = true
 
-# Sits at the upstream master tip (the project tags nothing); the tag field
-# carries the short commit for the pin checker.
+# The mirror publishes no git tags (`api.github.com/repos/arichardson/bmake/tags`
+# returns an empty list), so there is no tag to name and the pin is the commit,
+# whose message names the release ("Update to bmake-20200212.tar.gz"). `none`
+# says that; it does not stand for a tag anyone could fetch.
 [[vendor]]
 name       = "bmake"
 path       = "build/vendor/bmake"
 upstream   = "https://github.com/arichardson/bmake"
-tag        = "master"
+tag        = "none"
 commit     = "2804df52f8f85eeefed64670bbb44895cd703478"
 license    = "BSD-3-Clause"
 provenance = "Tools/toolchain/bmake/_PROVENANCE"
-patches    = "Tools/toolchain/buildtools/bmake/patches"
 prune      = ["configure", "configure.in", "boot-strap", "aclocal.m4", "PSD.doc/Makefile", "PSD.doc/tutorial.ms", "mk/ChangeLog"]
 fetch      = true

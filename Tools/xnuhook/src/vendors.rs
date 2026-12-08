@@ -36,25 +36,37 @@ pub struct Vendor {
     fetch: bool,
 }
 
-/// The tree root, where `request` is `<root>/build/<target>/<component>/
+/// The tree root, where `request` is `<root>/<build>/<target>/<component>/
 /// request.json`, the path S01 runs the hook on. The path is resolved first,
 /// `..` and symlinks included, so the root is the real tree rv canonicalized
-/// and not a name that only looks like one.
+/// and not a name that only looks like one. The directory the root is built in
+/// carries no meaning here: `build/` is the default, `RV_BUILD_DIR` names
+/// another, and both give the same `<root>/<target>/<component>/request.json`.
 pub fn root(request: &Path, target: &str, component: &str) -> Result<PathBuf, String> {
     let request = std::fs::canonicalize(request)
         .map_err(|e| format!("E-HOOK-REQUEST: {}: {e}", request.display()))?;
-    let names: Vec<_> = request.iter().rev().take(4).collect();
-    match (names.as_slice(), request.ancestors().nth(4)) {
-        ([r, c, t, b], Some(root))
-            if *r == "request.json" && *c == component && *t == target && *b == "build" =>
-        {
-            Ok(root.to_path_buf())
+    let names: Vec<_> = request.iter().rev().take(3).collect();
+    match names.as_slice() {
+        [r, c, t] if *r == "request.json" && *c == component && *t == target => {}
+        _ => {
+            return Err(format!(
+                "E-HOOK-REQUEST: {} does not end in <build>/{target}/{component}/request.json",
+                request.display()
+            ))
         }
-        _ => Err(format!(
-            "E-HOOK-REQUEST: {} does not end in build/{target}/{component}/request.json",
-            request.display()
-        )),
     }
+    // The build directory may be more than one component
+    // (`RV_BUILD_DIR=.scratch/<what>/<run>`), so the tree is found the way rv
+    // finds it: the nearest ancestor holding the manifest graph.
+    for dir in request.ancestors().skip(3) {
+        if dir.join("Kernel").join("manifest.toml").is_file() {
+            return Ok(dir.to_path_buf());
+        }
+    }
+    Err(format!(
+        "E-HOOK-REQUEST: {} is not under a tree holding Kernel/manifest.toml",
+        request.display()
+    ))
 }
 
 fn read<T: serde::de::DeserializeOwned>(path: &Path, code: &str) -> Result<T, String> {
@@ -163,6 +175,8 @@ mod tests {
     #[test]
     fn the_request_must_lie_where_s01_runs_it() {
         let tree = std::fs::canonicalize(scratch("root")).unwrap();
+        std::fs::create_dir_all(tree.join("Kernel")).unwrap();
+        std::fs::write(tree.join("Kernel/manifest.toml"), "").unwrap();
         let file = |rel: &str| {
             let path = tree.join(rel);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -174,9 +188,13 @@ mod tests {
         // `..` is resolved, not counted as a directory of the layout.
         let dotted = tree.join("build/x86_64-ravynos/xnu/../xnu/request.json");
         assert_eq!(root(&dotted, "x86_64-ravynos", "xnu"), Ok(tree.clone()));
+        // The directory the root is built in is not part of the contract:
+        // `RV_BUILD_DIR` may name any of them (AGENTS.md), and the answer is
+        // still the same tree root.
+        let elsewhere = file("obj/x86_64-ravynos/xnu/request.json");
+        assert_eq!(root(&elsewhere, "x86_64-ravynos", "xnu"), Ok(tree.clone()));
         for rel in [
             "build/arm64-ravynos/xnu/request.json",
-            "obj/x86_64-ravynos/xnu/request.json",
             "build/x86_64-ravynos/xnu/sub/request.json",
             "build/x86_64-ravynos/xnu/req.json",
             "missing/request.json",

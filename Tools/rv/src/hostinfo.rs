@@ -235,38 +235,28 @@ mod tests {
         );
     }
 
-    /// The real guard, read from XNU's own `MakeInc.cmd`: `HOST_OS_VERSION` is
-    /// only taken from `sw_vers` when make sees no origin for it. Run GNU make
-    /// on that exact condition, with the shell command rigged to say its name
-    /// on stderr, and prove the command never runs when rv exports the value.
+    /// The guard and the export are two halves of one fact: `MakeInc.cmd:358`
+    /// takes `HOST_OS_VERSION` from `sw_vers` only when make sees no origin for
+    /// it, and the shell rv hands a build supplies that origin. Both sides are
+    /// read, so dropping either one fails here rather than halfway through a
+    /// build. It reads the guard instead of running make because running GNU
+    /// make from a test is what `Tools/ci/check-host-tools.sh` forbids
+    /// (ADR-17).
     #[test]
-    fn exporting_the_version_keeps_make_off_sw_vers() {
-        let dir = std::env::temp_dir().join(format!("rv-hostinfo-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let makefile = dir.join("Makefile");
-        let text = "\
-ifeq ($(origin HOST_OS_VERSION),undefined)
-export HOST_OS_VERSION := $(shell echo SHOULD-NOT-RUN 1>&2 ; echo bad)
-endif
-all:
-\t@echo $(HOST_OS_VERSION)
-";
-        std::fs::write(&makefile, text).unwrap();
-        let mut cmd = std::process::Command::new("make");
-        cmd.arg("-s").arg("-f").arg(&makefile).arg("all");
-        for (name, value) in environment() {
-            cmd.env(name, value);
-        }
-        let out = cmd.output().expect("make is needed to prove the guard");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "make failed: {stderr}");
-        assert_eq!(stdout.trim(), values().product_version);
+    fn the_origin_guard_and_the_export_keep_make_off_sw_vers() {
+        let cmd =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Kernel/xnu/makedefs/MakeInc.cmd");
+        let text = std::fs::read_to_string(&cmd).expect("the vendored MakeInc.cmd");
         assert!(
-            !stderr.contains("SHOULD-NOT-RUN"),
-            "make still ran the sw_vers line: {stderr}"
+            text.contains("ifeq ($(origin HOST_OS_VERSION),undefined)"),
+            "the origin guard is gone from {}",
+            cmd.display()
         );
-        std::fs::remove_file(&makefile).unwrap();
-        let _ = std::fs::remove_dir(&dir);
+        assert!(
+            environment()
+                .iter()
+                .any(|(name, _)| *name == "HOST_OS_VERSION"),
+            "the shell no longer exports the value the guard looks for"
+        );
     }
 }

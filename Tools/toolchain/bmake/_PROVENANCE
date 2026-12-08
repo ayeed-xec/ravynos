@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Fetched from GitHub: arichardson/bmake.git (fetch = true, never committed)
-* Tag: v20200212
+* Tag: none
 * Commit: 2804df52f8f85eeefed64670bbb44895cd703478
-* Upstream URL: https://github.com/arichardson/bmake (a mirror of NetBSD's
-  bmake with Simon Gerraty's mk/ materialised, which github.com/NetBSD/bmake
-  does not provide — that repository does not exist)
-* Files fetched: the upstream tree at the tag, under build/vendor/bmake,
+* Upstream URL: https://github.com/arichardson/bmake
+* Upstream, in plain words: this mirror publishes no git tags (its tag list is
+  empty), so no tag can be named and the pin is the commit above, whose message
+  is "Update to bmake-20200212.tar.gz". It is a mirror of NetBSD's bmake with
+  Simon Gerraty's mk/ materialised, which github.com/NetBSD/bmake does not
+  provide — that repository does not exist.
+* Local patches: none
+* Files fetched: the upstream tree at that commit, under build/vendor/bmake,
   without the pruned paths below; Tools/toolchain/buildtools/fetch.sh refuses
   a checkout that is not that tree
 * License: BSD-3-Clause (main.c and the rest carry the UCB/regents 3-clause
@@ -27,5 +31,5 @@
   (sys.mk)" before it reads any Makefile.
 
 Tools/toolchain/buildtools/build.sh compiles bmake with clang alone
-(SYSTEM-DESIGN.md S02). `rv vendors check` holds this file's tag, commit and
-licence to the VENDORS entry.
+(SYSTEM-DESIGN.md S02). `rv vendors check` holds this file's upstream URL, tag,
+commit and licence to the VENDORS entry.
