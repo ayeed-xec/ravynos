@@ -74,25 +74,42 @@ pub fn plan(
 pub fn rewrite(text: &str) -> String {
     const MARKER: &str = "DEFINITION__define__";
     let mut out = String::new();
+    let mut pending: Option<String> = None;
     for line in text.lines() {
-        let Some(pos) = line.find(MARKER) else {
-            continue;
-        };
-        let rest = &line[pos + MARKER.len()..];
-        let Some((name, tail)) = rest.split_once(':') else {
-            continue;
-        };
-        let name = name.trim();
-        let Some(value) = last_number(tail) else {
-            continue;
-        };
-        if name.is_empty() {
+        let named = line.split_once(MARKER).map(|(_, rest)| rest);
+        if let Some(rest) = named {
+            let (name, tail) = match rest.split_once(':') {
+                Some(parts) => parts,
+                None => {
+                    continue;
+                }
+            };
+            let name = name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            match last_number(tail) {
+                Some(value) => emit(&mut out, name, value),
+                // clang writes the label and the value on separate lines:
+                // `DEFINITION__define__AST_URGENT:` then `.ascii "$4"`. The
+                // gcc shape the sed rule rewrote had both on one.
+                None => pending = Some(name.to_string()),
+            }
             continue;
         }
-        out.push_str(&format!("#define {name} {value}\n"));
-        out.push_str(&format!("#define {name}_NUM {value}\n"));
+        if let Some(name) = pending.take() {
+            match last_number(line) {
+                Some(value) => emit(&mut out, &name, value),
+                None => pending = Some(name),
+            }
+        }
     }
     out
+}
+
+fn emit(out: &mut String, name: &str, value: &str) {
+    out.push_str(&format!("#define {name} {value}\n"));
+    out.push_str(&format!("#define {name}_NUM {value}\n"));
 }
 
 /// The offset is the last number on the line: the assembler writes it as
@@ -143,6 +160,45 @@ _foo:
 \t.ascii\t\"DEFINITION__define__IKM_HDR_SIZE: .ascii \\\"16\\\"\"
 \t.ascii\t\"something else\"
 ";
+
+    /// What `clang -S` actually writes for `genassym.c`: the label, then the
+    /// value as a separate `.ascii`, in AT&T immediate syntax.
+    const CLANG: &str = "\
+\t## InlineAsm Start
+DEFINITION__define__AST_URGENT:
+\t.ascii\t\"$4\"
+\t## InlineAsm End
+\t## InlineAsm Start
+DEFINITION__define__AST_BSD:
+\t.ascii\t\"$128\"
+\t## InlineAsm End
+";
+
+    #[test]
+    fn the_shape_clang_writes_is_read() {
+        let rewritten = rewrite(CLANG);
+        assert!(rewritten.contains("#define AST_URGENT 4\n"), "{rewritten}");
+        assert!(
+            rewritten.contains("#define AST_URGENT_NUM 4\n"),
+            "{rewritten}"
+        );
+        assert!(rewritten.contains("#define AST_BSD 128\n"), "{rewritten}");
+    }
+
+    #[test]
+    fn generate_writes_the_header_from_clang_output() {
+        let dir = std::env::temp_dir().join(format!("assym-clang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let object = dir.join("genassym.c.s");
+        let header = dir.join("assym.s");
+        std::fs::write(&object, CLANG).unwrap();
+        generate(&object, &header).unwrap();
+        let written = std::fs::read_to_string(&header).unwrap();
+        assert!(written.contains("#define AST_URGENT 4"), "{written}");
+        std::fs::remove_file(&object).ok();
+        std::fs::remove_file(&header).ok();
+        std::fs::remove_dir(&dir).ok();
+    }
 
     #[test]
     fn a_definition_becomes_two_defines() {
