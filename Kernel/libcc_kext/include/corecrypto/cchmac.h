@@ -14,9 +14,12 @@
 
 #include <corecrypto/ccdigest.h>
 
+/* The two digest contexts are declared as storage of the widest context the
+ * library can produce, because `struct ccdigest_ctx` is the contract's opaque
+ * one-byte type and cannot be held by value. */
 struct cchmac_ctx {
-    struct ccdigest_ctx inner;
-    struct ccdigest_ctx outer;
+    unsigned char inner[CCK_MAX_CTX] CC_ALIGNED(8);
+    unsigned char outer[CCK_MAX_CTX] CC_ALIGNED(8);
     unsigned char opad[CCK_MAX_BLOCK];
 };
 

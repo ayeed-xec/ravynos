@@ -55,6 +55,18 @@
 
 #define cc_ctx_n(_type_, _size_) ((_size_) + sizeof(_type_) - 1) / sizeof(_type_)
 
+/* A context of `_size_` bytes declared as an array of `_type_`, named
+ * `_name_`: the contract's macro, so a header that sizes a context here and
+ * a translation unit that sizes it with the contract agree on the bytes. */
+#ifndef cc_ctx_decl
+#define cc_ctx_decl(_type_, _size_, _name_)                                                        \
+    _type_ _name_##_array[cc_ctx_n(_type_, (_size_))];                                             \
+    _type_ *_name_ = _name_##_array
+#endif
+#ifndef cc_ctx_decl_vla
+#define cc_ctx_decl_vla(_type_, _size_, _name_) cc_ctx_decl(_type_, _size_, _name_)
+#endif
+
 #ifndef cc_aligned_struct
 #define cc_aligned_struct(_alignment_)                                                             \
     typedef struct {                                                                               \

@@ -7,6 +7,8 @@
 #include <corecrypto/ccsha.h>
 #include <stdint.h>
 
+#include "pad.h"
+
 #define ROR32(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 #define ROR64(x, n) (((x) >> (n)) | ((x) << (64 - (n))))
 
@@ -56,7 +58,7 @@ static uint64_t be64(const unsigned char *p)
     return (uint64_t)be32(p) << 32 | be32(p + 4);
 }
 
-static void sha256_compress(void *state, size_t nblocks, const void *data)
+static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint32_t h[8];
     const unsigned char *p = (const unsigned char *)data;
@@ -110,7 +112,7 @@ static void sha256_compress(void *state, size_t nblocks, const void *data)
     memcpy(state, h, sizeof(h));
 }
 
-static void sha512_compress(void *state, size_t nblocks, const void *data)
+static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint64_t h[8];
     const unsigned char *p = (const unsigned char *)data;
@@ -179,21 +181,6 @@ static const uint64_t sha384_iv[8] = {
     0x67332667ffc00b31ull, 0x8eb44a8768581511ull, 0xdb0c2e0d64f98fa7ull, 0x47b5481dbefa4fa4ull,
 };
 
-static void sha256_init(void *state)
-{
-    memcpy(state, sha256_iv, sizeof(sha256_iv));
-}
-
-static void sha512_init(void *state)
-{
-    memcpy(state, sha512_iv, sizeof(sha512_iv));
-}
-
-static void sha384_init(void *state)
-{
-    memcpy(state, sha384_iv, sizeof(sha384_iv));
-}
-
 static void be32_out(const uint32_t *h, unsigned char *out, size_t words)
 {
     for (size_t i = 0; i < words; i++) {
@@ -213,19 +200,24 @@ static void be64_out(const uint64_t *h, unsigned char *out, size_t words)
     }
 }
 
-static void sha256_final(void *state, unsigned char *out)
+/* FIPS 180-4 §5.1: the length field is 64 bits for SHA-256 and 128 for the
+ * 512-bit family; all of them keep it big-endian. */
+static void sha256_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *out)
 {
-    be32_out((const uint32_t *)state, out, 8);
+    cck_digest_pad(di, ctx, 8, 0);
+    be32_out((const uint32_t *)ccdigest_state(di, ctx), out, 8);
 }
 
-static void sha512_final(void *state, unsigned char *out)
+static void sha512_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *out)
 {
-    be64_out((const uint64_t *)state, out, 8);
+    cck_digest_pad(di, ctx, 16, 0);
+    be64_out((const uint64_t *)ccdigest_state(di, ctx), out, 8);
 }
 
-static void sha384_final(void *state, unsigned char *out)
+static void sha384_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *out)
 {
-    be64_out((const uint64_t *)state, out, 6);
+    cck_digest_pad(di, ctx, 16, 0);
+    be64_out((const uint64_t *)ccdigest_state(di, ctx), out, 6);
 }
 
 const struct ccdigest_info *ccsha256_di(void)
@@ -235,11 +227,8 @@ const struct ccdigest_info *ccsha256_di(void)
         .state_size = 32,
         .block_size = 64,
         .compress = sha256_compress,
-        .init = sha256_init,
         .final = sha256_final,
-        .initial_state = NULL,
-        .le_length = 0,
-        .name = "sha256",
+        .initial_state = sha256_iv,
     };
 
     return &di;
@@ -252,11 +241,8 @@ const struct ccdigest_info *ccsha512_di(void)
         .state_size = 64,
         .block_size = 128,
         .compress = sha512_compress,
-        .init = sha512_init,
         .final = sha512_final,
-        .initial_state = NULL,
-        .le_length = 0,
-        .name = "sha512",
+        .initial_state = sha512_iv,
     };
 
     return &di;
@@ -269,11 +255,8 @@ const struct ccdigest_info *ccsha384_di(void)
         .state_size = 64,
         .block_size = 128,
         .compress = sha512_compress,
-        .init = sha384_init,
         .final = sha384_final,
-        .initial_state = NULL,
-        .le_length = 0,
-        .name = "sha384",
+        .initial_state = sha384_iv,
     };
 
     return &di;

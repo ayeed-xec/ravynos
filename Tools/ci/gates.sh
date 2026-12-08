@@ -81,6 +81,7 @@ Tools/ci/check-format.sh
 Tools/ci/check-layout.sh
 Tools/ci/check-crate-licenses.sh
 Tools/ci/check-vendored-licenses.sh
+Tools/ci/check-corecrypto-contract.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
 
 step "boot loader: malformed ELF is refused"

@@ -45,12 +45,34 @@ static void expect(const char *what, const char *want, const unsigned char *got,
     }
 }
 
+/* The contract's descriptor has no name field, so the label comes from which
+ * descriptor this is. */
+static const char *di_name(const struct ccdigest_info *di)
+{
+    if (di == ccmd5_di()) {
+        return "md5";
+    }
+    if (di == ccsha1_di()) {
+        return "sha1";
+    }
+    if (di == ccsha256_di()) {
+        return "sha256";
+    }
+    if (di == ccsha384_di()) {
+        return "sha384";
+    }
+    if (di == ccsha512_di()) {
+        return "sha512";
+    }
+    return "digest";
+}
+
 static void digest(const struct ccdigest_info *di, const char *text, const char *want)
 {
     unsigned char out[64];
 
     ccdigest(di, strlen(text), text, out);
-    expect(di->name, want, out, di->output_size);
+    expect(di_name(di), want, out, di->output_size);
 }
 
 /* The same input fed in awkward pieces must give the same digest. */
@@ -60,17 +82,17 @@ static void piecewise(const struct ccdigest_info *di, const char *text, const ch
     unsigned char out[64];
 
     for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++) {
-        struct ccdigest_ctx ctx;
+        ccdigest_di_decl(di, ctx);
         size_t len = strlen(text);
 
-        ccdigest_init(di, &ctx);
+        ccdigest_init(di, ctx);
         for (size_t at = 0; at < len; at += sizes[s]) {
             size_t take = len - at < sizes[s] ? len - at : sizes[s];
 
-            ccdigest_update(di, &ctx, take, text + at);
+            ccdigest_update(di, ctx, take, text + at);
         }
-        ccdigest_final(di, &ctx, out);
-        expect(di->name, want, out, di->output_size);
+        ccdigest_final(di, ctx, out);
+        expect(di_name(di), want, out, di->output_size);
     }
 }
 

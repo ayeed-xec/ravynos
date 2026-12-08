@@ -7,12 +7,14 @@
 #include <corecrypto/ccsha.h>
 #include <stdint.h>
 
+#include "pad.h"
+
 static uint32_t rol(uint32_t x, unsigned n)
 {
     return (x << n) | (x >> (32 - n));
 }
 
-static void sha1_compress(void *state, size_t nblocks, const void *data)
+static void sha1_compress(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint32_t h[5];
     const unsigned char *p = (const unsigned char *)data;
@@ -70,17 +72,16 @@ static void sha1_compress(void *state, size_t nblocks, const void *data)
     memcpy(state, h, sizeof(h));
 }
 
-static void sha1_init(void *state)
+/* FIPS 180-4 §5.3.1: the five words `state` starts from. */
+static const uint32_t sha1_iv[5] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u,
+                                    0xc3d2e1f0u};
+
+static void sha1_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *out)
 {
-    static const uint32_t iv[5] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};
+    const uint32_t *h;
 
-    memcpy(state, iv, sizeof(iv));
-}
-
-static void sha1_final(void *state, unsigned char *out)
-{
-    const uint32_t *h = (const uint32_t *)state;
-
+    cck_digest_pad(di, ctx, 8, 0);
+    h = (const uint32_t *)ccdigest_state(di, ctx);
     for (int i = 0; i < 5; i++) {
         out[4 * i] = (unsigned char)(h[i] >> 24);
         out[4 * i + 1] = (unsigned char)(h[i] >> 16);
@@ -96,11 +97,8 @@ const struct ccdigest_info *ccsha1_di(void)
         .state_size = 20,
         .block_size = 64,
         .compress = sha1_compress,
-        .init = sha1_init,
         .final = sha1_final,
-        .initial_state = NULL,
-        .le_length = 0,
-        .name = "sha1",
+        .initial_state = sha1_iv,
     };
 
     return &di;

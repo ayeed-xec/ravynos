@@ -62,6 +62,25 @@ static void expect_true(const char *what, int condition)
 }
 
 /* One digest: empty, "abc", a million 'a's, and a 300-byte streaming call. */
+/* The contract's descriptor has no name field, so the label comes from which
+ * descriptor this is. */
+static const char *sha3_name(const struct ccdigest_info *di)
+{
+    if (di == ccsha3_224_di()) {
+        return "sha3-224";
+    }
+    if (di == ccsha3_256_di()) {
+        return "sha3-256";
+    }
+    if (di == ccsha3_384_di()) {
+        return "sha3-384";
+    }
+    if (di == ccsha3_512_di()) {
+        return "sha3-512";
+    }
+    return "sha3";
+}
+
 static void test_digest(const struct ccdigest_info *di, const char *empty_hex, const char *abc_hex,
                         const char *million_hex, const char *repeat_hex,
                         const unsigned char *million)
@@ -79,19 +98,19 @@ static void test_digest(const struct ccdigest_info *di, const char *empty_hex, c
         repeat[i] = (unsigned char)"abc"[i % 3];
     }
 
-    snprintf(what, sizeof(what), "%s: empty", di->name);
+    snprintf(what, sizeof(what), "%s: empty", sha3_name(di));
     ccsha3_digest(di, 0, NULL, out);
     expect(what, empty_hex, out, di->output_size);
 
-    snprintf(what, sizeof(what), "%s: abc", di->name);
+    snprintf(what, sizeof(what), "%s: abc", sha3_name(di));
     ccsha3_digest(di, 3, "abc", out);
     expect(what, abc_hex, out, di->output_size);
 
-    snprintf(what, sizeof(what), "%s: million a", di->name);
+    snprintf(what, sizeof(what), "%s: million a", sha3_name(di));
     ccsha3_digest(di, MILLION, million, out);
     expect(what, million_hex, out, di->output_size);
 
-    snprintf(what, sizeof(what), "%s: abc x100 streaming", di->name);
+    snprintf(what, sizeof(what), "%s: abc x100 streaming", sha3_name(di));
     ccsha3_init(di, &ctx);
     while (off < repeat_len) {
         size_t n = chunks[chunk++ % (sizeof(chunks) / sizeof(chunks[0]))];
@@ -111,11 +130,11 @@ static void test_description(const struct ccdigest_info *di, size_t bytes, size_
 {
     char what[64];
 
-    snprintf(what, sizeof(what), "%s: output_size", di->name);
+    snprintf(what, sizeof(what), "%s: output_size", sha3_name(di));
     expect_true(what, di->output_size == bytes);
-    snprintf(what, sizeof(what), "%s: block_size is the rate", di->name);
+    snprintf(what, sizeof(what), "%s: block_size is the rate", sha3_name(di));
     expect_true(what, di->block_size == rate);
-    snprintf(what, sizeof(what), "%s: 200-byte state", di->name);
+    snprintf(what, sizeof(what), "%s: 200-byte state", sha3_name(di));
     expect_true(what, di->state_size == CCSHA3_STATE_BYTES);
 }
 

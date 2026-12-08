@@ -12,57 +12,57 @@
 #include <corecrypto/ccsha3.h>
 
 static const struct ccsha3_info sha3_224_info = {
-    .di = {.output_size = 28,
-           .state_size = CCSHA3_STATE_BYTES,
-           .block_size = 144,
-           .compress = NULL,
-           .init = NULL,
-           .final = NULL,
-           .initial_state = NULL,
-           .le_length = 0,
-           .name = "sha3-224"},
+    .di =
+        {
+            .output_size = 28,
+            .state_size = CCSHA3_STATE_BYTES,
+            .block_size = 144,
+            .compress = NULL,
+            .final = NULL,
+            .initial_state = NULL,
+        },
     .rate = 144,
     .domain = CCSHA3_DOMAIN_SHA3,
 };
 
 static const struct ccsha3_info sha3_256_info = {
-    .di = {.output_size = 32,
-           .state_size = CCSHA3_STATE_BYTES,
-           .block_size = 136,
-           .compress = NULL,
-           .init = NULL,
-           .final = NULL,
-           .initial_state = NULL,
-           .le_length = 0,
-           .name = "sha3-256"},
+    .di =
+        {
+            .output_size = 32,
+            .state_size = CCSHA3_STATE_BYTES,
+            .block_size = 136,
+            .compress = NULL,
+            .final = NULL,
+            .initial_state = NULL,
+        },
     .rate = 136,
     .domain = CCSHA3_DOMAIN_SHA3,
 };
 
 static const struct ccsha3_info sha3_384_info = {
-    .di = {.output_size = 48,
-           .state_size = CCSHA3_STATE_BYTES,
-           .block_size = 104,
-           .compress = NULL,
-           .init = NULL,
-           .final = NULL,
-           .initial_state = NULL,
-           .le_length = 0,
-           .name = "sha3-384"},
+    .di =
+        {
+            .output_size = 48,
+            .state_size = CCSHA3_STATE_BYTES,
+            .block_size = 104,
+            .compress = NULL,
+            .final = NULL,
+            .initial_state = NULL,
+        },
     .rate = 104,
     .domain = CCSHA3_DOMAIN_SHA3,
 };
 
 static const struct ccsha3_info sha3_512_info = {
-    .di = {.output_size = 64,
-           .state_size = CCSHA3_STATE_BYTES,
-           .block_size = 72,
-           .compress = NULL,
-           .init = NULL,
-           .final = NULL,
-           .initial_state = NULL,
-           .le_length = 0,
-           .name = "sha3-512"},
+    .di =
+        {
+            .output_size = 64,
+            .state_size = CCSHA3_STATE_BYTES,
+            .block_size = 72,
+            .compress = NULL,
+            .final = NULL,
+            .initial_state = NULL,
+        },
     .rate = 72,
     .domain = CCSHA3_DOMAIN_SHA3,
 };

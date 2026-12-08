@@ -24,20 +24,20 @@ static void hash512(unsigned char out[HASH_SIZE], const void *a, size_t alen, co
                     size_t blen, const void *c, size_t clen)
 {
     const struct ccdigest_info *di = ccsha512_di();
-    struct ccdigest_ctx ctx;
+    ccdigest_di_decl(di, ctx);
 
-    ccdigest_init(di, &ctx);
+    ccdigest_init(di, (ccdigest_ctx_t)ctx);
     if (alen != 0) {
-        ccdigest_update(di, &ctx, alen, a);
+        ccdigest_update(di, (ccdigest_ctx_t)ctx, alen, a);
     }
     if (blen != 0) {
-        ccdigest_update(di, &ctx, blen, b);
+        ccdigest_update(di, (ccdigest_ctx_t)ctx, blen, b);
     }
     if (clen != 0) {
-        ccdigest_update(di, &ctx, clen, c);
+        ccdigest_update(di, (ccdigest_ctx_t)ctx, clen, c);
     }
-    ccdigest_final(di, &ctx, out);
-    cc_clear(sizeof(ctx), &ctx);
+    ccdigest_final(di, (ccdigest_ctx_t)ctx, out);
+    cc_clear(sizeof(ctx), ctx);
 }
 
 static void clamp_scalar(unsigned char a[HALF_HASH])

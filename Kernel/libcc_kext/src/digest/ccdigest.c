@@ -3,90 +3,100 @@
 
 /*
  * The buffering engine every digest in <corecrypto/ccsha.h> shares: it keeps a
- * partial block and a bit count, and hands whole blocks to `di->compress`.
+ * partial block and a bit count in the caller's context and hands whole blocks
+ * to `di->compress`.
+ *
+ * The context's shape is the contract's, not this file's: `ccdigest_nbits()`,
+ * `ccdigest_state()`, `ccdigest_data()` and `ccdigest_num()` name the offsets
+ * `Kernel/xnu/EXTERNAL_HEADERS/corecrypto/ccdigest.h` gives them, because the
+ * caller sized the block with that header's macros.
  */
 
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
 
-void ccdigest_init(const struct ccdigest_info *di, struct ccdigest_ctx *ctx)
+#include "pad.h"
+
+void ccdigest_init(const struct ccdigest_info *di, ccdigest_ctx_t ctx)
 {
-    memset(ctx, 0, sizeof(*ctx));
-    di->init(ctx->state);
+    cc_clear(ccdigest_di_size(di), ctx);
+    memcpy(ccdigest_state(di, ctx), di->initial_state, di->state_size);
 }
 
-/* The length field is 64 bits wide for SHA-1/256 and 128 for SHA-512; the
- * kernel's inputs never approach 2^64 bits, so one 64-bit count serves all. */
-static void finish(const struct ccdigest_info *di, struct ccdigest_ctx *ctx, unsigned char *digest)
+void cck_digest_pad(const struct ccdigest_info *di, ccdigest_ctx_t ctx, size_t len_bytes, int le)
 {
     static const unsigned char pad[CCK_MAX_BLOCK] = {0x80};
-    size_t length = di->block_size == 128 ? 16 : 8;
-    size_t used = ctx->index;
-    size_t padlen = (used < di->block_size - length) ? di->block_size - length - used
-                                                     : 2 * di->block_size - length - used;
+    size_t used = ccdigest_num(di, ctx);
+    size_t padlen = (used < di->block_size - len_bytes) ? di->block_size - len_bytes - used
+                                                        : 2 * di->block_size - len_bytes - used;
     unsigned char bits[16] = {0};
-    uint64_t nbits = ctx->nbits;
+    uint64_t nbits = ccdigest_nbits(di, ctx);
 
     for (size_t i = 0; i < 8; i++) {
-        if (di->le_length) {
-            bits[length - 8 + i] = (unsigned char)(nbits >> (8 * i));
+        if (le) {
+            bits[len_bytes - 8 + i] = (unsigned char)(nbits >> (8 * i));
         }
         else {
-            bits[length - 1 - i] = (unsigned char)(nbits >> (8 * i));
+            bits[len_bytes - 1 - i] = (unsigned char)(nbits >> (8 * i));
         }
     }
     ccdigest_update(di, ctx, padlen, pad);
-    ccdigest_update(di, ctx, length, bits);
-    di->final(ctx->state, digest);
-    cc_clear(sizeof(*ctx), ctx);
+    ccdigest_update(di, ctx, len_bytes, bits);
 }
 
-void ccdigest_update(const struct ccdigest_info *di, struct ccdigest_ctx *ctx, size_t len,
+void ccdigest_update(const struct ccdigest_info *di, ccdigest_ctx_t ctx, size_t len,
                      const void *data)
 {
     const unsigned char *p = (const unsigned char *)data;
+    unsigned char *buf = (unsigned char *)ccdigest_data(di, ctx);
+    unsigned int index = ccdigest_num(di, ctx);
 
-    ctx->nbits += (uint64_t)len * 8;
-    if (ctx->index != 0) {
-        size_t take = di->block_size - ctx->index;
+    ccdigest_nbits(di, ctx) += (uint64_t)len * 8;
+    if (index != 0) {
+        size_t take = di->block_size - index;
 
         if (take > len) {
             take = len;
         }
-        memcpy(ctx->buf + ctx->index, p, take);
-        ctx->index += take;
+        memcpy(buf + index, p, take);
+        index += (unsigned int)take;
         p += take;
         len -= take;
-        if (ctx->index < di->block_size) {
+        if (index < di->block_size) {
+            ccdigest_num(di, ctx) = index;
             return;
         }
-        di->compress(ctx->state, 1, ctx->buf);
-        ctx->index = 0;
+        di->compress(ccdigest_state(di, ctx), 1, buf);
+        index = 0;
     }
     if (len >= di->block_size) {
         size_t blocks = len / di->block_size;
 
-        di->compress(ctx->state, blocks, p);
+        di->compress(ccdigest_state(di, ctx), blocks, p);
         p += blocks * di->block_size;
         len -= blocks * di->block_size;
     }
     if (len != 0) {
-        memcpy(ctx->buf, p, len);
-        ctx->index = len;
+        memcpy(buf, p, len);
+        index = (unsigned int)len;
     }
+    ccdigest_num(di, ctx) = index;
 }
 
-void ccdigest_final(const struct ccdigest_info *di, struct ccdigest_ctx *ctx, unsigned char *digest)
+void ccdigest(const struct ccdigest_info *di, size_t len, const void *data, void *digest)
 {
-    finish(di, ctx, digest);
+    ccdigest_di_decl(di, ctx);
+
+    ccdigest_init(di, ctx);
+    ccdigest_update(di, ctx, len, data);
+    ccdigest_final(di, ctx, (unsigned char *)digest);
+    ccdigest_di_clear(di, ctx);
 }
 
-void ccdigest(const struct ccdigest_info *di, size_t len, const void *data, unsigned char *digest)
+void ccdigest_parallel(const struct ccdigest_info *di, size_t data_nbytes, const void *data1,
+                       void *digest1, const void *data2, void *digest2)
 {
-    struct ccdigest_ctx ctx;
-
-    ccdigest_init(di, &ctx);
-    ccdigest_update(di, &ctx, len, data);
-    finish(di, &ctx, digest);
+    ccdigest(di, data_nbytes, data1, (unsigned char *)digest1);
+    ccdigest(di, data_nbytes, data2, (unsigned char *)digest2);
 }

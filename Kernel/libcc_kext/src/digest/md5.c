@@ -9,6 +9,8 @@
 #include <corecrypto/ccmd5.h>
 #include <corecrypto/ccmem.h>
 
+#include "pad.h"
+
 static const uint32_t md5_k[64] = {
     0xd76aa478u, 0xe8c7b756u, 0x242070dbu, 0xc1bdceeeu, 0xf57c0fafu, 0x4787c62au, 0xa8304613u,
     0xfd469501u, 0x698098d8u, 0x8b44f7afu, 0xffff5bb1u, 0x895cd7beu, 0x6b901122u, 0xfd987193u,
@@ -38,7 +40,7 @@ static uint32_t le32(const unsigned char *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-static void md5_compress(void *state, size_t nblocks, const void *data)
+static void md5_compress(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint32_t h[4];
     const unsigned char *p = (const unsigned char *)data;
@@ -85,17 +87,15 @@ static void md5_compress(void *state, size_t nblocks, const void *data)
     memcpy(state, h, sizeof(h));
 }
 
-static void md5_init(void *state)
+/* RFC 1321 §3.3: the four words `state` starts from. */
+static const uint32_t md5_iv[4] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
+
+static void md5_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *out)
 {
-    static const uint32_t iv[4] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
+    const uint32_t *h;
 
-    memcpy(state, iv, sizeof(iv));
-}
-
-static void md5_final(void *state, unsigned char *out)
-{
-    const uint32_t *h = (const uint32_t *)state;
-
+    cck_digest_pad(di, ctx, 8, 1);
+    h = (const uint32_t *)ccdigest_state(di, ctx);
     for (int i = 0; i < 4; i++) {
         out[4 * i] = (unsigned char)h[i];
         out[4 * i + 1] = (unsigned char)(h[i] >> 8);
@@ -111,11 +111,8 @@ const struct ccdigest_info *ccmd5_di(void)
         .state_size = 16,
         .block_size = 64,
         .compress = md5_compress,
-        .init = md5_init,
         .final = md5_final,
-        .initial_state = NULL,
-        .name = "md5",
-        .le_length = 1,
+        .initial_state = md5_iv,
     };
 
     return &di;
