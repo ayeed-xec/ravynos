@@ -101,7 +101,12 @@ changes both the gate and the adoption cost.
 against the `libSystem` seam, and `Tools/ci/check-arch.sh` compiles every
 `Frameworks/*/src/*.c` for all three targets and reads each object's header
 back — Mach-O magic and cputype for arm64/x86_64, ELF `e_machine` for
-riscv64 — rather than trusting the compiler's exit code. That last detail is
+riscv64 — rather than trusting the compiler's exit code. It then goes one step
+further and *links* each architecture's objects together (every framework source
+plus the objc4 substrate, against a stub standing in for `libSystem`) and fails
+if any undefined symbol is not a framework cross-reference — so a call to
+something the seam does not name is caught on the commit that adds it, not at
+first real link (ADR-46). That last detail is
 not pedantry: a compiler that exits 0 having written the wrong object format
 would otherwise report a passing build of nothing, and for riscv64 that is
 exactly what every released compiler does (ADR-44 records the measurement:

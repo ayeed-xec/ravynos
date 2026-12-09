@@ -43,4 +43,13 @@ double sqrt(double x);
 double cos(double x);
 double sin(double x);
 
+/*
+ * The compiler, not a source, asks for one more. clang fuses sin(x) and cos(x)
+ * over one argument into __sincos_stret on every Darwin target -- the ellipse
+ * rasteriser in CGContext.c does exactly that -- so S13's libm has to export it
+ * beside the two calls it replaces. It is recorded here because it is a demand
+ * of the ABI the frameworks are compiled for, not a call a framework chooses
+ * to make, and Tools/ci/check-arch.sh accounts for it in its link stage.
+ */
+
 #endif /* RAVYN_SYSTEM_H */

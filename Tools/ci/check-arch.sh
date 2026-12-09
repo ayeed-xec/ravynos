@@ -7,9 +7,16 @@
 # arm64-ravynos-darwin and x86_64-ravynos-darwin, plus riscv64-ravynos-elf. arm64 and
 # x86_64 objects are read back to check that their Mach-O header names the
 # architecture they were asked for, so a compiler that ignores -target, or one
-# that writes ELF for a Darwin triple, cannot pass. Nothing is linked and no
-# sysroot is used; this gate covers the sources and the seam, not a working
-# program.
+# that writes ELF for a Darwin triple, cannot pass.
+#
+# The gate then links. All of an architecture's objects -- every framework
+# source and the objc4 message-send substrate -- are relocatable-linked against
+# a stub that stands in for S13 and for the symbols the compiler itself emits,
+# and the undefined symbols left over must be framework cross-references
+# (CF/CG/CT/NS) only. A source that reaches for anything else -- printf, a
+# bare file call, a libm function rv_system.h does not name -- fails here with
+# the symbol in the message. No sysroot is used; this gate covers the sources,
+# the seam and the link, not a working program.
 #
 #   Tools/ci/check-arch.sh                    # riscv64 leg skipped if no RISC-V compiler
 #   Tools/ci/check-arch.sh --require-riscv64  # a skipped riscv64 leg is a failure
@@ -182,7 +189,13 @@ seam=(-I"$root/Foundation/libSystem/include"
     -I"$root/Frameworks/CoreText/include"
     -I"$root/Frameworks/AppKit/include"
     -I"$root/Frameworks/Foundation/include")
-cflags=(-std=c11 -O1 -g -Wall -Wextra -Werror)
+# -fno-stack-protector: the stack protector is a build option (rv turns it on
+# for a shipped image), not something a source asks for, and the host's clang
+# enables it by default on Darwin. Left on, the objects demand __stack_chk_fail
+# and __stack_chk_guard purely because of the host's default flags, which would
+# hide a real out-of-seam call in the noise. The link stage below is about what
+# the sources ask for.
+cflags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fno-stack-protector)
 
 shopt -s nullglob
 sources=("$root"/Frameworks/*/src/*.c)
@@ -257,8 +270,10 @@ if ! probes_riscv "$rcc"; then
         echo "error: --require-riscv64: no compiler with the RISC-V backend was found." >&2
         exit 1
     fi
+    riscv_ok=0
     echo "skip: riscv64 (no compiler with the RISC-V backend was found)"
 else
+    riscv_ok=1
     [ -n "$rcc_note" ] && printf '%s\n' "$rcc_note"
     if ! rccinc=$(resource_include "$rcc"); then
         echo "error: '$rcc -print-resource-dir' failed; it must be a clang." >&2
@@ -270,7 +285,12 @@ else
         label="$framework/$(basename "$src")"
         obj="$objdir/riscv64-$framework-$(basename "$src" .c).o"
         out=
-        if ! out=$("$rcc" "${cflags[@]}" -nostdinc -isystem "$rccinc" "${seam[@]}" \
+        # -march=rv64gc is the ISA *and* the floating-point ABI: without it the
+        # objects are soft-float (lp64) while the objc4 substrate is lp64d, and
+        # the two cannot be linked. That mismatch is invisible to a compile-only
+        # gate and was found by the link stage below.
+        if ! out=$("$rcc" "${cflags[@]}" -march=rv64gc -nostdinc \
+            -isystem "$rccinc" "${seam[@]}" \
             -target riscv64-ravynos-elf -c -o "$obj" "$src" 2>&1); then
             printf '%s\n' "$out" >&2
             echo "error: $label: compilation failed for riscv64" >&2
@@ -363,7 +383,162 @@ if [ "${#asm_sources[@]}" -ne 3 ]; then
     exit 1
 fi
 
-# ADR-45: nothing we author puts Apple's vendor in a target triple. Upstream imports
+# Link stage. Compiling proves a source reads the seam; linking proves it asks
+# the seam for nothing else. Every object an architecture produced -- each
+# framework source and the objc4 substrate -- is relocatable-linked against a
+# stub that stands in for S13, and whatever is still undefined afterwards must
+# be a framework cross-reference, because the frameworks ship together and may
+# call each other. llvm-nm reads the result: nm, readelf and objdump are
+# binutils (GPL, ADR-17) and this tree does not run them.
+llvm_nm=
+for candidate in "$(command -v llvm-nm 2>/dev/null)" \
+    "$(dirname -- "$rcc")/llvm-nm" "$(dirname -- "$cc")/llvm-nm" \
+    "$HOME"/.cache/ravynos/*/bin/llvm-nm \
+    /opt/homebrew/opt/llvm/bin/llvm-nm /usr/local/opt/llvm/bin/llvm-nm; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+        llvm_nm=$candidate
+        break
+    fi
+done
+if [ -z "$llvm_nm" ]; then
+    echo "error: the link stage needs llvm-nm and found none on PATH, beside \$CC or" \
+        "\$RCC, under ~/.cache/ravynos or in a Homebrew LLVM. A gate that cannot run" \
+        "must fail, not pass." >&2
+    exit 1
+fi
+echo "link stage: llvm-nm is $llvm_nm"
+
+# Every definition here answers a demand the compiled objects actually make:
+# the S13 functions are the ones rv_system.h names, and the objc4 slow paths are
+# what the message-send substrate jumps into on a cache miss (the fast path is
+# the substrate's own). __sincos_stret is emitted by the compiler, not written
+# by a source: clang fuses sin(x) and cos(x) over one argument into it on every
+# Darwin target, and rv_system.h records that S13 has to provide it.
+seam_stub="$objdir/seam-stub.c"
+cat >"$seam_stub" <<'EOF'
+/* Generated by Tools/ci/check-arch.sh for the link stage; not a source file. */
+#include <System/rv_system.h>
+
+void *malloc(size_t size) { (void)size; return 0; }
+void *calloc(size_t count, size_t size) { (void)count; (void)size; return 0; }
+void *realloc(void *ptr, size_t size) { (void)ptr; (void)size; return 0; }
+void free(void *ptr) { (void)ptr; }
+void *memcpy(void *dst, const void *src, size_t n) { (void)src; (void)n; return dst; }
+void *memmove(void *dst, const void *src, size_t n) { (void)src; (void)n; return dst; }
+size_t strlen(const char *s) { (void)s; return 0; }
+char *strcpy(char *dst, const char *src) { (void)src; return dst; }
+char *strncpy(char *dst, const char *src, size_t n) { (void)src; (void)n; return dst; }
+double fabs(double x) { return x; }
+double floor(double x) { return x; }
+double ceil(double x) { return x; }
+double sqrt(double x) { return x; }
+double cos(double x) { return x; }
+double sin(double x) { return x; }
+
+struct rv_sincos_stret { double sine; double cosine; };
+struct rv_sincos_stret __sincos_stret(double x)
+{
+    struct rv_sincos_stret r;
+    r.sine = x;
+    r.cosine = x;
+    return r;
+}
+
+void *objc_msgSend_uncached(void);
+void *objc_msgSend_stret_uncached(void);
+void *objc_msgSend_uncached(void) { return 0; }
+void *objc_msgSend_stret_uncached(void) { return 0; }
+EOF
+
+# is_cross_ref <symbol>: true for the framework symbols a framework may demand.
+# The names are spelled as each object kind spells them: Mach-O prefixes with an
+# underscore, ELF does not.
+is_cross_ref() {
+    case $1 in
+    _CF* | _CG* | _CT* | _NS* | CF* | CG* | CT* | NS*) return 0 ;;
+    esac
+    return 1
+}
+
+link_ok=0
+for arch in arm64 x86_64 riscv64; do
+    if [ "$arch" = riscv64 ] && [ "$riscv_ok" -eq 0 ]; then
+        continue
+    fi
+    case $arch in
+    arm64) triple=arm64-ravynos-darwin; objprefix=$triple; lcc=$cc ;;
+    x86_64) triple=x86_64-ravynos-darwin; objprefix=$triple; lcc=$cc ;;
+    riscv64) triple=riscv64-ravynos-elf; objprefix=riscv64; lcc=$rcc ;;
+    esac
+    lcompile=()
+    llink=()
+    if [ "$arch" = riscv64 ]; then
+        lcompile+=(-march=rv64gc)
+        llink+=(-march=rv64gc -fuse-ld=lld)
+    fi
+    objs=()
+    for o in "$objdir/$objprefix"-*.o; do
+        objs+=("$o")
+    done
+    asm_obj="$objdir/asm-objc-msg-$arch.o"
+    if [ ! -f "$asm_obj" ]; then
+        echo "error: $arch: the objc4 substrate object $asm_obj is missing" >&2
+        exit 1
+    fi
+    objs+=("$asm_obj")
+    # The glob above must have found a framework object of every framework:
+    # with the substrate added, anything less than one per framework source is
+    # a hole in the link, not a pass.
+    if [ "${#objs[@]}" -lt "$((${#sources[@]} + 1))" ]; then
+        echo "error: $arch: ${#objs[@]} objects for ${#sources[@]} framework sources;" \
+            "the compile loop left a hole" >&2
+        exit 1
+    fi
+    stub_obj="$objdir/seam-stub-$arch.o"
+    if ! out=$("$lcc" "${cflags[@]}" "${lcompile[@]+"${lcompile[@]}"}" \
+        -target "$triple" -I "$root/Foundation/libSystem/include" \
+        -c -o "$stub_obj" "$seam_stub" 2>&1); then
+        printf '%s\n' "$out" >&2
+        echo "error: $arch: the seam stub does not compile for $triple" >&2
+        exit 1
+    fi
+    linked="$objdir/linked-$arch.o"
+    if ! out=$("$lcc" "${llink[@]+"${llink[@]}"}" "${lcompile[@]+"${lcompile[@]}"}" \
+        -target "$triple" -r -nostdlib -o "$linked" "${objs[@]}" "$stub_obj" 2>&1); then
+        printf '%s\n' "$out" >&2
+        echo "error: $arch: the framework objects and the substrate do not link" \
+            "together for $triple" >&2
+        exit 1
+    fi
+    if ! undef=$("$llvm_nm" -u -j "$linked" 2>&1); then
+        printf '%s\n' "$undef" >&2
+        echo "error: $arch: llvm-nm could not read $linked" >&2
+        exit 1
+    fi
+    leaks=
+    n_undef=0
+    while IFS= read -r sym; do
+        [ -n "$sym" ] || continue
+        n_undef=$((n_undef + 1))
+        is_cross_ref "$sym" || leaks="$leaks $sym"
+    done <<<"$undef"
+    if [ -n "$leaks" ]; then
+        echo "error: $arch: seamed objects demand symbols the seam does not name:$leaks" >&2
+        echo "       add them to Foundation/libSystem/include/System/rv_system.h in the" \
+            "same change, or stop calling them." >&2
+        exit 1
+    fi
+    echo "link ok: $arch (${#objs[@]} objects + seam stub, $n_undef undefined," \
+        "all framework cross-references)"
+    link_ok=$((link_ok + 1))
+done
+if [ "$link_ok" -lt 2 ]; then
+    echo "error: link stage ran for $link_ok architectures, expected at least 2" >&2
+    exit 1
+fi
+echo "link stage: $link_ok architectures, nothing outside the seam"
+
+
 # (Kernel/xnu, the mig sources) and recorded measurements are not scanned: they are
 # Apple's own text or history, not our build commands.
 hits=$(grep -rnE '[[:alnum:]]+-apple-(darwin|macos)' \

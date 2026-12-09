@@ -1494,6 +1494,11 @@ that backs it:
     `riscv64-ravynos-elf`) and proves `objc_msgSend` is defined and exported with a
     relocatable link probe rather than `nm`, which the host-tool gate bans as binutils.
     It prints `asm ok:` once per architecture and `arch gate: OK`.
+    The gate has since gained a **link stage** (ADR-46): all of an architecture's
+    objects are linked together against a seam stub and the leftover undefined symbols
+    must be framework cross-references only; a planted out-of-seam call fails naming
+    the symbol, and the first run caught riscv64 objects compiled for the soft-float
+    ABI (no `-march=rv64gc`) that could never link with the substrate.
   - **B-CF, the string substrate.** `Frameworks/CoreFoundation` implements `CFString`
     over the `__DATA,__cfstring` ABI compilers actually emit — the 8-bit `0x7c8` form
     and the UTF-16 `0x7d0` form — with `_Static_assert`s pinning the 32-byte layout, and

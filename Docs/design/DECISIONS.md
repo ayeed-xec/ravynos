@@ -833,3 +833,32 @@ are factual citations, and rewriting them would corrupt the licence. And the cla
 stated as what it is: ravynOS runs Mach-O applications built for Darwin — we do not
 market it as running macOS, and the `macosx` string appears only as the ABI selector it
 is.
+
+### ADR-46 — riscv64 user space is rv64gc with the lp64d floating-point ABI, and the architecture gate links
+
+**Accepted.** On riscv64 the ISA and the floating-point ABI are one decision: `-march=rv64gc`
+selects the D extension and with it the lp64d calling convention. Every object that has
+to link together must be compiled that way. riscvOS user space takes rv64gc/lp64d, the
+same choice FreeBSD and OpenBSD make.
+
+This was not a preference; it was caught. `Tools/ci/check-arch.sh` used to compile and
+never link, so a mismatch was invisible: the framework sources were built for the
+default rv64 base (soft-float, lp64) while the objc4 message-send substrate was written
+in assembly for rv64gc (lp64d), and the first run of the new link stage failed with
+`cannot link object files with different floating-point ABIs`. The framework compile
+now passes `-march=rv64gc`; the substrate already did.
+
+The gate now ends with a link per architecture. Each architecture's objects (every
+framework source plus the objc4 substrate) are relocatable-linked against a stub that
+stands in for S13, and the symbols still undefined must be framework cross-references
+(CF/CG/CT/NS) only; anything else fails with the symbol named. `llvm-nm` reads them,
+because nm/readelf/objdump are binutils (ADR-17). Two symbols the compiler rather than a
+source asks for are accounted for explicitly: `__sincos_stret`, which clang fuses out of
+a sin/cos pair on every Darwin target (recorded in `rv_system.h`), and the stack
+protector, which the gate turns off because it is a build option and not a source
+demand. A planted call to a symbol outside the seam fails the gate naming that symbol;
+that was run, not assumed.
+
+What is open: `Tools/rv` has no riscv64 user-space path (S08, `riscv64-ravynos` is
+`not_built` under ADR-03). When it lands it must pass `-march=rv64gc`, or its objects
+will not link against the substrate.
