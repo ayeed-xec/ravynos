@@ -7,7 +7,7 @@
 #
 #   bash Tools/ci/check-quality.sh --record
 #
-# Measured 2026-12-09T10:45Z on Darwin arm64, Apple clang version 17.0.0 (clang-1700.6.4.2).
-compile_p95_ms=55
-ui_runtime_wall_ms=21
-binary_bytes=77848
+# Measured 2026-12-09T11:19Z on Darwin arm64, Apple clang version 17.0.0 (clang-1700.6.4.2).
+compile_p95_ms=69
+ui_runtime_wall_ms=30
+binary_bytes=114712

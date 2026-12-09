@@ -36,6 +36,7 @@ trap 'rm -rf "$tmp"' EXIT
 cc=${CC:-clang}
 cflags=(-std=c11 -O1 -g -Wall -Wextra -Werror)
 includes=(-I"$root/Foundation/libSystem/include"
+	-I"$root/Frameworks/CoreFoundation/include"
 	-I"$root/Frameworks/CoreGraphics/include"
 	-I"$root/Frameworks/CoreText/include"
 	-I"$root/Frameworks/AppKit/include"

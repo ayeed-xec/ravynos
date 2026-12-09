@@ -49,8 +49,16 @@ part  Boot/testkernel
 group Foundation
 comp  Foundation/libhello
 comp  Foundation/libcorecrypto
+comp  Foundation/libSystem
+comp  Foundation/objc4
 
-new   Frameworks
+group Frameworks
+comp  Frameworks/AppKit
+comp  Frameworks/CoreFoundation
+comp  Frameworks/CoreGraphics
+comp  Frameworks/CoreText
+comp  Frameworks/Foundation
+
 new   Server
 new   Userland
 new   Apps
@@ -58,6 +66,7 @@ new   Compat
 
 dir   Tools
 part  Tools/ci
+part  Tools/fetch
 comp  Tools/iig
 part  Tools/mig
 part  Tools/rv

@@ -217,12 +217,42 @@ never to another's.
 
 | Cut | Owns | Depends on | Its gate |
 |---|---|---|---|
-| B-V | `VENDORS` pins, `Tools/fetch/`, `Foundation/CF/upstream/`, `Libraries/objc4/upstream/` | W1's resolver for pins | one adopted tree cross-builds for x86_64 |
+| B-V | `VENDORS` pins, `Tools/fetch/`, `Frameworks/CoreFoundation/upstream/`, `Frameworks/Foundation/upstream/`, `Foundation/objc4/upstream/` | W1's resolver for pins | `rv vendors check` holds every pinned tree; the vendored paths are skipped by every gate from VENDORS, not from a hardcoded list |
 | B-S | `Foundation/libSystem/` (the seam) | — | `Tests/apps/ui-runtime` still builds with `-nostdinc` |
-| B-F1 | `Frameworks/Foundation/src/` | B-S | every constant resolves in an outside link test — geometry pair **landed**, the `NSString *const` set waits on CF/string |
+| B-F1 | `Frameworks/Foundation/src/` | B-S, B-CF | every constant resolves in an outside link test — geometry pair **landed**, `NSDebugDescriptionErrorKey` and `NSKeyedArchiveRootObjectKey` **landed** on the CF/string substrate; the rest of the `NSString *const` set waits on `__NSCFString` |
 | B-F2 | `Frameworks/Foundation/src/classes/` | B-F1, B-S | per-class behaviour test, not a symbol-exists test |
 | B-F3 | `Frameworks/Foundation/src/xpc/`, `…/urlsession/`, `…/scripting/` | B-S, lane D | protocol round-trip on the host |
-| B-A | `Libraries/objc4/asm/`, `Foundation/NSObject/asm/`, `runtime/isa.h` | B-V | `check-arch.sh` green on all three triples |
+| B-A | `Foundation/objc4/asm/`, `Foundation/objc4/include/objc/isa.h` (the runtime proper is B-V's `upstream/`) | B-V | `check-arch.sh` assembles all three substrates and reads the entry symbol back out of each object — **landed**; `Tests/apps/objc-msgsend` executes the arm64 thunk against a hand-built cache |
+| B-CF | `Frameworks/CoreFoundation/` | B-S | a real compiler's string literal is read by our CFString — **landed**, `Tests/apps/cf-string` |
+
+### What the three landings prove
+
+**B-CF, the string substrate.** `Frameworks/CoreFoundation/src/CFString.c` reads
+the `__DATA,__cfstring` ABI both compilers emit: the 8-bit form (`0x7c8`, a byte
+length) and the UTF-16 form (`0x7d0`, a 16-bit-unit length). `_Static_assert`s
+pin the 32-byte layout, so a field moving is a compile error rather than a
+literal read as garbage. `Frameworks/Foundation/src/NSString.c` defines
+`__CFConstantStringClassReference` strongly (CoreFoundation defines it weakly),
+so in a Foundation program a literal's isa is our class object with
+`rv_NSStringClass` as its superclass. `Tests/apps/cf-string` (23 checks) compiles
+a real Objective-C translation unit with clang, links it against our objects
+with no Apple libobjc, and asserts both literal forms, the compare/hash
+behaviour, the refcount contract, and both landed keys.
+
+**B-A, the messengers.** `Foundation/objc4/asm/` holds `objc-msg-arm64.s` and
+`objc-msg-x86_64.s` (derived from objc4's `Messengers.subproj`, APSL-2.0, deltas
+recorded in the file) and `objc-msg-riscv64.s`, which upstream does not have and
+which we wrote for the RISC-V calling convention. `check-arch.sh` assembles each
+for its triple — Mach-O for arm64/x86_64, ELF for `riscv64-ravynos-elf` — reads
+the cputype or `e_machine` back from the bytes, and reads `objc_msgSend` back out
+of each symbol table, so an assembler that dropped `.globl` fails the gate.
+
+**B-V, adoption.** The three upstream trees are vendored verbatim under their
+component's `upstream/` and pinned in `VENDORS` by the tree id `origin/darwin`
+gives them, so `rv vendors check` proves the copy is byte-identical to upstream
+without fetching it again. No gate walks a vendored path by hand: each reads
+`VENDORS` through `Tools/ci/vendors.sh`.
+
 
 Rules that keep parallel cuts from colliding, and that a reviewer can check:
 each cut owns directories, not files; a cut that needs a seam function adds it

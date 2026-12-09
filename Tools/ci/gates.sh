@@ -92,6 +92,9 @@ Tools/ci/check-commit-subjects.sh "$RANGE"
 step "framework sources build for arm64, x86_64 and riscv64"
 Tools/ci/check-arch.sh
 
+step "string substrate: a compiled literal is read by CFString"
+Tests/apps/cf-string/run-host.sh
+
 step "host-tool tests"
 Tests/tools/run.sh
 

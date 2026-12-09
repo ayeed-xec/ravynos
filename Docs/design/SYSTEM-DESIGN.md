@@ -334,11 +334,17 @@ ravynos/
 │   │                           testkernel are the build steps that make an image
 │   └── include/                boot_args contract shared by loader and kernel
 ├── Foundation/<component>/     Libsystem libraries, dyld, objc4, libc++,
-│                               libxpc, Swift runtime (S13–S17); libhello is
-│                               the component that proves the dylib path today;
-│                               libcorecrypto is corecrypto for user space    new
+│                               libxpc, Swift runtime (S13–S17)         present:
+│                               libhello (the dylib path), libcorecrypto,
+│                               libSystem (the S13 seam and its header) and
+│                               objc4 (the message-send substrates, asm/ and
+│                               include/, adopted in slices from upstream/)
 ├── Frameworks/<Name>/          CoreFoundation, Foundation, IOKit, Security,
-│                               CoreGraphics … AppKit, Metal (S15, S21–S31)  new
+│                               CoreGraphics … AppKit, Metal (S15, S21–S31)  present:
+│                               AppKit, CoreFoundation, CoreGraphics, CoreText
+│                               and Foundation hold their first cut; an adopted
+│                               upstream tree lives in that component's
+│                               upstream/ and is pinned in VENDORS
 ├── Server/<daemon>/            launchd, WindowServer, system daemons
 │                               (S17, S18, S22, …)                        new
 ├── Userland/<project>/         BSD commands, zsh (S32)                   new
@@ -352,6 +358,8 @@ ravynos/
 │   │                           stage 1 on the host
 │   ├── mig/                    vendored migcom and its build.sh
 │   ├── xnuhook/  iig/          host tools that generate kernel and IIG tables
+│   ├── fetch/                  staging scripts that lay a pinned upstream tree
+│   │                           (VENDORS) out for inspection before it is adopted
 │   └── ci/                     the CI gates, scripts and no manifest
 ├── Tests/                      test
 │   ├── rv/                     harness negative tests (S01)

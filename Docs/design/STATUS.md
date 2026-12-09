@@ -1468,7 +1468,54 @@ that backs it:
   2026-12-09: 24 directories, 6,827 source files; the four APSL-2.0 directories each
   carry `APPLE_LICENSE` with APSL Version 2.0, and `CoreFoundation`'s 77 Apple-copyright
   files make it ABI evidence rather than a second implementation. Nothing from the branch
-  is in the tree yet, so no score moves and `VENDORS` is unchanged.
+  is in the tree when that decision was recorded. It is now: the three bullets below
+  vendored it, pinned it and started building on it.
+- Lane B's first three cuts **landed, not yet scored** (ADR-42, ADR-43; §6 of
+  [15-foundation.md](15-foundation.md)). Reproduced on the macOS arm64 development host
+  on 2026-12-09:
+  - **B-V, adoption made real.** The three upstream trees are vendored verbatim into
+    their component's `upstream/` — `Frameworks/CoreFoundation/upstream`,
+    `Frameworks/Foundation/upstream`, `Foundation/objc4/upstream`, 1,317 files — and
+    pinned in `VENDORS` by the tree id `origin/darwin` gives them
+    (`0de21562a0`, `6197b7546c`, `553b883e7d`). Read back with a temporary index, each
+    staged subtree id equals its source tree id exactly, so the copy is byte-identical
+    to upstream without a fetch. The licence audit found no copyleft text in any of the
+    three, so no `prune` entry was needed; `runtime/llvm-type_traits.h`
+    (Apache-2.0 WITH LLVM-exception) is fingerprinted in `Tools/ci/vendored-licenses.txt`.
+    No gate hardcodes a vendored path any more: `check-format.sh` and
+    `check-host-tools.sh` read them from `VENDORS` through `Tools/ci/vendors.sh`, and
+    `host tool gate OK: 217 files scanned` is the same verdict it gave before 1,317
+    files arrived.
+  - **B-A, the messengers.** `Foundation/objc4/asm/` holds the arm64 and x86_64
+    substrates derived from objc4's `Messengers.subproj` (APSL-2.0 notice kept, deltas
+    in the file header) and a riscv64 substrate upstream does not have, written for the
+    RISC-V calling convention. `Tools/ci/check-arch.sh` assembles all three, reads the
+    container back (Mach-O cputype for arm64/x86_64, `e_machine 0xf3` for
+    `riscv64-ravynos-elf`) and proves `objc_msgSend` is defined and exported with a
+    relocatable link probe rather than `nm`, which the host-tool gate bans as binutils.
+    It prints `asm ok:` once per architecture and `arch gate: OK`.
+  - **B-CF, the string substrate.** `Frameworks/CoreFoundation` implements `CFString`
+    over the `__DATA,__cfstring` ABI compilers actually emit — the 8-bit `0x7c8` form
+    and the UTF-16 `0x7d0` form — with `_Static_assert`s pinning the 32-byte layout, and
+    `Frameworks/Foundation/src/NSString.c` defines `__CFConstantStringClassReference`
+    strongly (CoreFoundation defines it weakly) with `rv_NSStringClass` as its
+    superclass, plus `NSDebugDescriptionErrorKey` and `NSKeyedArchiveRootObjectKey` as
+    real constant-string objects. `Tests/apps/cf-string` compiles a real Objective-C
+    translation unit with clang, links it against our objects with no Apple libobjc, and
+    prints `cf-string: 23 checks passed`.
+  - The layout gate is alive again: `Tools/ci/check-layout.sh` used associative arrays,
+    so on macOS's bash 3.2 it stopped at its first lookup and exited 0 having checked
+    nothing. It is rewritten without them (`layout gate: OK`), `Tools/ci/layout.txt` and
+    SYSTEM-DESIGN §3.2 now declare the tree as built (`Frameworks` and its five
+    components, `Foundation/libSystem`, `Foundation/objc4`, `Tools/fetch`), and a
+    planted `Stray/` directory in a throwaway copy makes it exit 1 naming that path.
+  - `bash Tools/ci/check-quality.sh` prints `score: 10/10 (pass at 9)` and
+    `quality gate: OK` on this tree after `--record` took the new size and compile
+    numbers (compile p95 69 ms over 11 files, ui-runtime binary 114712 bytes), and
+    `ui-runtime: 29 checks passed`, `format gate: OK`, `SPDX gate: OK` are unchanged.
+  Still open for lane B: the ~54 remaining `NSString *const` fills wait on
+    `__NSCFString`; the objc4 cache/class-table adoption is unwritten; no riscv64
+    substrate has been executed, only assembled and linked.
 
 ### Moved to W1
 

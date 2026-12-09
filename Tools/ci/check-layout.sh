@@ -16,6 +16,11 @@
 #     named: it is read from history as old:<path> at commit 5112c72bc;
 #   - a declared directory the prose of section 3.2 never names.
 #
+# It runs under bash 3.2, the shell macOS ships: the declaration and the
+# directory set live in two files in a temporary directory, never in associative
+# arrays, so a developer sees the verdict CI sees instead of a gate that stops at
+# its first line and exits 0.
+#
 # Tests/gates/planted.sh plants each of those defects in a throwaway tree and
 # requires this gate to fail on it.
 set -uo pipefail
@@ -43,10 +48,42 @@ if [ ! -f "$table" ]; then
 	exit 1
 fi
 
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/layout.XXXXXX") || {
+	echo "error: the layout gate cannot create a temporary directory." >&2
+	exit 1
+}
+case $tmp in
+*/layout.*) trap 'rm -rf "$tmp"' EXIT ;;
+*)
+	echo "error: mktemp gave an unexpected path: $tmp" >&2
+	exit 1
+	;;
+esac
+
+kinds=$tmp/kinds # one "<path><TAB><kind>" line per declared directory
+dirs=$tmp/dirs   # every directory that holds at least one tracked file
+: >"$kinds"
+: >"$dirs"
+
+# kind_of <path>: prints the declared kind, fails when the path is undeclared.
+kind_of() {
+	while IFS= read -r record; do
+		if [ "${record%%$'\t'*}" = "$1" ]; then
+			printf '%s\n' "${record#*$'\t'}"
+			return 0
+		fi
+	done <"$kinds"
+	return 1
+}
+
+# present <path>: succeeds when a tracked file lives under <path>.
+present() {
+	grep -F -x -q -e "$1" -- "$dirs"
+}
+
 # Read the declaration. A malformed line is an error rather than a skip: a
 # typo in the kind would otherwise silently stop a directory being checked.
-declare -A kind_of=()
-declare -a declared=()
+declared=()
 n=0
 while IFS= read -r line || [ -n "$line" ]; do
 	n=$((n + 1))
@@ -72,18 +109,23 @@ while IFS= read -r line || [ -n "$line" ]; do
 		continue
 		;;
 	esac
-	if [ -n "${kind_of[$path]+set}" ]; then
+	if kind_of "$path" >/dev/null; then
 		err "$table:$n: $path is declared twice"
 		continue
 	fi
-	kind_of[$path]=$kind
+	printf '%s\t%s\n' "$path" "$kind" >>"$kinds"
 	declared+=("$path")
 done <"$table"
 
-# Every directory that holds at least one tracked file, plus a Legacy check
-# over the tracked paths themselves. Tracked files, not the working tree: a
-# half-written directory the author has not added yet is not the tree.
-declare -A have=()
+if [ "${#declared[@]}" -eq 0 ]; then
+	echo "error: $table declares no directory at all; the gate cannot check anything." >&2
+	echo "layout gate: FAILED"
+	exit 1
+fi
+
+# Every directory that holds at least one tracked file, plus a Legacy check over
+# the tracked paths themselves. Tracked files, not the working tree: a half-built
+# directory the author has not added yet is not the tree.
 while IFS= read -r -d '' f; do
 	case "/$f/" in
 	*/Legacy/*)
@@ -93,29 +135,36 @@ while IFS= read -r -d '' f; do
 	p=$f
 	while [[ $p == */* ]]; do
 		p=${p%/*}
-		have[$p]=1
+		printf '%s\n' "$p" >>"$dirs"
 	done
 done < <(git ls-files -z)
+sort -u -o "$dirs" "$dirs"
+
+if [ ! -s "$dirs" ]; then
+	echo "error: git ls-files reported no tracked directory; the gate cannot see the tree." >&2
+	echo "layout gate: FAILED"
+	exit 1
+fi
 
 # A top-level directory the layout does not declare. Dot directories and the
 # generated build tree are repository infrastructure, not product layout.
-for d in "${!have[@]}"; do
+while IFS= read -r d; do
 	[[ $d == */* ]] && continue
 	[[ $d == .* ]] && continue
 	[[ $d == build ]] && continue
-	if [ -z "${kind_of[$d]+set}" ]; then
+	if ! kind_of "$d" >/dev/null; then
 		err "$d/ is a top-level directory $table does not declare; add it there and in SYSTEM-DESIGN 3.2, or put the work in a directory that exists"
 	fi
-done
+done <"$dirs"
 
 for d in "${declared[@]}"; do
-	kind=${kind_of[$d]}
+	kind=$(kind_of "$d")
 
 	# Existence, and the manifest each kind requires or forbids.
 	case $kind in
 	new)
-		if [ -n "${have[$d]+set}" ]; then
-			err "$d/ is declared new but exists; declare it comp or dir now that it holds code"
+		if present "$d"; then
+			err "$d/ is declared new but exists; declare it comp or group now that it holds code"
 		fi
 		;;
 	comp)
@@ -144,20 +193,20 @@ for d in "${declared[@]}"; do
 
 	# Every direct child present in the tree is declared. A component holds the
 	# free-form contents the contract allows (src/, include/, tests/, upstream/,
-	# patches/), and a part subtree holds tests and build steps, named by the
+	# patches/), and a part subtree holds tests and build steps named by the
 	# globs of gates.sh rather than one line each here.
 	case $kind in part | comp) continue ;; esac
-	for c in "${!have[@]}"; do
+	while IFS= read -r c; do
 		[[ $c == "$d"/* ]] || continue
 		rest=${c#"$d"/}
 		[[ $rest == */* ]] && continue
-		[ -n "${kind_of[$c]+set}" ] && continue
+		kind_of "$c" >/dev/null && continue
 		err "$c/ is a directory $table does not declare (under $d/); declare it there and in SYSTEM-DESIGN 3.2"
-	done
+	done <"$dirs"
 done
 
 # The prose and the table are two copies of one layout, so check them against
-# each other: a directory renamed in one place only is caught here.
+# each other: a directory named in one place only is caught here.
 section=''
 in_section=0
 while IFS= read -r line || [ -n "$line" ]; do
@@ -165,7 +214,9 @@ while IFS= read -r line || [ -n "$line" ]; do
 	'### 3.2 '*) in_section=1; continue ;;
 	'### '*) in_section=0 ;;
 	esac
-	[ "$in_section" -eq 1 ] && section+="$line"$'\n'
+	if [ "$in_section" -eq 1 ]; then
+		section+="$line"$'\n'
+	fi
 done <"$doc"
 if [ -z "$section" ]; then
 	err "$doc: section 3.2 is missing, so the layout has no prose to agree with"
