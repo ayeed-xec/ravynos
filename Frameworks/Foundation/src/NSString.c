@@ -52,12 +52,13 @@ static unsigned long ns_hash(const void *self)
 static const rv_objc_method_list ns_methods = {
     .next = 0,
     .count = 4,
-    .methods = {
-        {"length", "q16@0:8", {.length = ns_length}},
-        {"UTF8String", "*16@0:8", {.utf8_string = ns_utf8_string}},
-        {"isEqualToString:", "c24@0:8@16", {.is_equal_to_string = ns_is_equal_to_string}},
-        {"hash", "Q16@0:8", {.hash = ns_hash}},
-    },
+    .methods =
+        {
+            {"length", "q16@0:8", {.length = ns_length}},
+            {"UTF8String", "*16@0:8", {.utf8_string = ns_utf8_string}},
+            {"isEqualToString:", "c24@0:8@16", {.is_equal_to_string = ns_is_equal_to_string}},
+            {"hash", "Q16@0:8", {.hash = ns_hash}},
+        },
 };
 
 /* A class object needs a metaclass to be a class at all: objc4 reads
@@ -141,5 +142,7 @@ static const struct __CFConstString ns_key_keyed_archive_root_object = {
     .length = 5,
 };
 
-NSString *const NSDebugDescriptionErrorKey = (NSString *)(const void *)&ns_key_debug_description_error;
-NSString *const NSKeyedArchiveRootObjectKey = (NSString *)(const void *)&ns_key_keyed_archive_root_object;
+NSString *const NSDebugDescriptionErrorKey =
+    (NSString *)(const void *)&ns_key_debug_description_error;
+NSString *const NSKeyedArchiveRootObjectKey =
+    (NSString *)(const void *)&ns_key_keyed_archive_root_object;

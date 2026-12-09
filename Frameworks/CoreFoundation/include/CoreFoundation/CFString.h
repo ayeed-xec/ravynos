@@ -71,11 +71,7 @@ enum {
 
 typedef CFIndex CFComparisonResult;
 
-enum {
-    kCFCompareLessThan = -1,
-    kCFCompareEqualTo = 0,
-    kCFCompareGreaterThan = 1
-};
+enum { kCFCompareLessThan = -1, kCFCompareEqualTo = 0, kCFCompareGreaterThan = 1 };
 
 /*
  * The layout of one entry in __DATA,__cfstring. `reserved` is the four bytes of

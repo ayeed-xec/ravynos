@@ -85,42 +85,52 @@ static CFIndex live_created;
  * still gets a defined data symbol for the literal's isa relocation.
  */
 static struct rv_objc_class rv_cf_constant_metaclass = {
-    &rv_cf_constant_metaclass, NULL, "NSConstantString", 0, 0x2u,
-    (long)sizeof(struct rv_objc_class), NULL, NULL, NULL, NULL,
+    &rv_cf_constant_metaclass,
+    NULL,
+    "NSConstantString",
+    0,
+    0x2u,
+    (long)sizeof(struct rv_objc_class),
+    NULL,
+    NULL,
+    NULL,
+    NULL,
 };
 
 __attribute__((weak)) struct rv_objc_class __CFConstantStringClassReference = {
-    &rv_cf_constant_metaclass, NULL, "NSConstantString", 0, 0x1u, 32,
-    NULL, NULL, NULL, NULL,
+    &rv_cf_constant_metaclass, NULL, "NSConstantString", 0, 0x1u, 32, NULL, NULL, NULL, NULL,
 };
 
 static struct rv_objc_class rv_cf_string_metaclass = {
-    &rv_cf_string_metaclass, NULL, "__NSCFString", 0, 0x2u,
-    (long)sizeof(struct rv_objc_class), NULL, NULL, NULL, NULL,
+    &rv_cf_string_metaclass,
+    NULL,
+    "__NSCFString",
+    0,
+    0x2u,
+    (long)sizeof(struct rv_objc_class),
+    NULL,
+    NULL,
+    NULL,
+    NULL,
 };
 
 static struct rv_objc_class rv_cf_string_class = {
-    &rv_cf_string_metaclass, NULL, "__NSCFString", 0, 0x1u,
-    (long)sizeof(struct __CFString), NULL, NULL, NULL, NULL,
+    &rv_cf_string_metaclass,         NULL, "__NSCFString", 0,    0x1u,
+    (long)sizeof(struct __CFString), NULL, NULL,           NULL, NULL,
 };
 
 /* MacRoman 0x80..0xFF to Unicode, the table CF's 8-bit storage implies. */
 static const uint16_t rv_macroman_high[128] = {
-    0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1,
-    0x00E0, 0x00E2, 0x00E4, 0x00E3, 0x00E5, 0x00E7, 0x00E9, 0x00E8,
-    0x00EA, 0x00EB, 0x00ED, 0x00EC, 0x00EE, 0x00EF, 0x00F1, 0x00F3,
-    0x00F2, 0x00F4, 0x00F6, 0x00F5, 0x00FA, 0x00F9, 0x00FB, 0x00FC,
-    0x2020, 0x00B0, 0x00A2, 0x00A3, 0x00A7, 0x2022, 0x00B6, 0x00DF,
-    0x00AE, 0x00A9, 0x2122, 0x00B4, 0x00A8, 0x2260, 0x00C6, 0x00D8,
-    0x221E, 0x00B1, 0x2264, 0x2265, 0x00A5, 0x00B5, 0x2202, 0x2211,
-    0x220F, 0x03C0, 0x222B, 0x00AA, 0x00BA, 0x03A9, 0x00E6, 0x00F8,
-    0x00BF, 0x00A1, 0x00AC, 0x221A, 0x0192, 0x2248, 0x2206, 0x00AB,
-    0x00BB, 0x2026, 0x00A0, 0x00C0, 0x00C3, 0x00D5, 0x0152, 0x0153,
-    0x2013, 0x2014, 0x201C, 0x201D, 0x2018, 0x2019, 0x00F7, 0x25CA,
-    0x00FF, 0x0178, 0x2044, 0x20AC, 0x2039, 0x203A, 0xFB01, 0xFB02,
-    0x2021, 0x00B7, 0x201A, 0x201E, 0x2030, 0x00C2, 0x00CA, 0x00C1,
-    0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF, 0x00CC, 0x00D3, 0x00D4,
-    0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
+    0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1, 0x00E0, 0x00E2, 0x00E4, 0x00E3,
+    0x00E5, 0x00E7, 0x00E9, 0x00E8, 0x00EA, 0x00EB, 0x00ED, 0x00EC, 0x00EE, 0x00EF, 0x00F1, 0x00F3,
+    0x00F2, 0x00F4, 0x00F6, 0x00F5, 0x00FA, 0x00F9, 0x00FB, 0x00FC, 0x2020, 0x00B0, 0x00A2, 0x00A3,
+    0x00A7, 0x2022, 0x00B6, 0x00DF, 0x00AE, 0x00A9, 0x2122, 0x00B4, 0x00A8, 0x2260, 0x00C6, 0x00D8,
+    0x221E, 0x00B1, 0x2264, 0x2265, 0x00A5, 0x00B5, 0x2202, 0x2211, 0x220F, 0x03C0, 0x222B, 0x00AA,
+    0x00BA, 0x03A9, 0x00E6, 0x00F8, 0x00BF, 0x00A1, 0x00AC, 0x221A, 0x0192, 0x2248, 0x2206, 0x00AB,
+    0x00BB, 0x2026, 0x00A0, 0x00C0, 0x00C3, 0x00D5, 0x0152, 0x0153, 0x2013, 0x2014, 0x201C, 0x201D,
+    0x2018, 0x2019, 0x00F7, 0x25CA, 0x00FF, 0x0178, 0x2044, 0x20AC, 0x2039, 0x203A, 0xFB01, 0xFB02,
+    0x2021, 0x00B7, 0x201A, 0x201E, 0x2030, 0x00C2, 0x00CA, 0x00C1, 0x00CB, 0x00C8, 0x00CD, 0x00CE,
+    0x00CF, 0x00CC, 0x00D3, 0x00D4, 0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
     0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7,
 };
 
@@ -174,8 +184,7 @@ static uint16_t rv_string_unit(CFStringRef string, CFIndex index)
  * than substituting U+FFFD: the caller (CFStringCreateWithBytes) reports the
  * bad input instead of silently changing it.
  */
-static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units,
-                           size_t *unit_count)
+static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units, size_t *unit_count)
 {
     size_t i = 0;
     size_t n = 0;
@@ -186,7 +195,8 @@ static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units,
 
         if (lead < 0x80) {
             scalar = lead;
-        } else if ((lead & 0xE0) == 0xC0) {
+        }
+        else if ((lead & 0xE0) == 0xC0) {
             uint8_t b1;
 
             if (i + 1 > count) {
@@ -200,7 +210,8 @@ static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units,
             if (scalar < 0x80) {
                 return false;
             }
-        } else if ((lead & 0xF0) == 0xE0) {
+        }
+        else if ((lead & 0xF0) == 0xE0) {
             uint8_t b1;
             uint8_t b2;
 
@@ -217,7 +228,8 @@ static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units,
             if (scalar < 0x800 || (scalar >= 0xD800 && scalar <= 0xDFFF)) {
                 return false;
             }
-        } else if ((lead & 0xF8) == 0xF0) {
+        }
+        else if ((lead & 0xF8) == 0xF0) {
             uint8_t b1;
             uint8_t b2;
             uint8_t b3;
@@ -236,7 +248,8 @@ static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units,
             if (scalar < 0x10000 || scalar > 0x10FFFF) {
                 return false;
             }
-        } else {
+        }
+        else {
             return false;
         }
 
@@ -247,7 +260,8 @@ static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units,
                 units[n + 1] = (uint16_t)(0xDC00 + (scalar & 0x3FF));
             }
             n += 2;
-        } else {
+        }
+        else {
             if (units != NULL) {
                 units[n] = (uint16_t)scalar;
             }
@@ -277,9 +291,11 @@ static bool rv_utf16_decode(const uint8_t *bytes, size_t count, CFStringEncoding
 
         if (encoding == kCFStringEncodingUTF16BE) {
             unit = (uint16_t)(((uint16_t)bytes[2 * i] << 8) | bytes[2 * i + 1]);
-        } else if (encoding == kCFStringEncodingUTF16LE) {
+        }
+        else if (encoding == kCFStringEncodingUTF16LE) {
             unit = (uint16_t)(bytes[2 * i] | ((uint16_t)bytes[2 * i + 1] << 8));
-        } else {
+        }
+        else {
             memcpy(&unit, bytes + 2 * i, sizeof unit);
         }
         units[i] = unit;
@@ -290,7 +306,8 @@ static bool rv_utf16_decode(const uint8_t *bytes, size_t count, CFStringEncoding
                 return false;
             }
             i++;
-        } else if (units[i] >= 0xDC00 && units[i] <= 0xDFFF) {
+        }
+        else if (units[i] >= 0xDC00 && units[i] <= 0xDFFF) {
             return false;
         }
     }
@@ -317,14 +334,17 @@ static size_t rv_utf16_encode_utf8(const uint16_t *units, CFIndex length, char *
         }
         if (scalar < 0x80) {
             out[o++] = (char)scalar;
-        } else if (scalar < 0x800) {
+        }
+        else if (scalar < 0x800) {
             out[o++] = (char)(0xC0 | (scalar >> 6));
             out[o++] = (char)(0x80 | (scalar & 0x3F));
-        } else if (scalar < 0x10000) {
+        }
+        else if (scalar < 0x10000) {
             out[o++] = (char)(0xE0 | (scalar >> 12));
             out[o++] = (char)(0x80 | ((scalar >> 6) & 0x3F));
             out[o++] = (char)(0x80 | (scalar & 0x3F));
-        } else {
+        }
+        else {
             out[o++] = (char)(0xF0 | (scalar >> 18));
             out[o++] = (char)(0x80 | ((scalar >> 12) & 0x3F));
             out[o++] = (char)(0x80 | ((scalar >> 6) & 0x3F));
@@ -543,16 +563,19 @@ static Boolean rv_write_utf8(CFStringRef string, char *buffer, size_t capacity)
         if (scalar < 0x80) {
             encoded[0] = (char)scalar;
             n = 1;
-        } else if (scalar < 0x800) {
+        }
+        else if (scalar < 0x800) {
             encoded[0] = (char)(0xC0 | (scalar >> 6));
             encoded[1] = (char)(0x80 | (scalar & 0x3F));
             n = 2;
-        } else if (scalar < 0x10000) {
+        }
+        else if (scalar < 0x10000) {
             encoded[0] = (char)(0xE0 | (scalar >> 12));
             encoded[1] = (char)(0x80 | ((scalar >> 6) & 0x3F));
             encoded[2] = (char)(0x80 | (scalar & 0x3F));
             n = 3;
-        } else {
+        }
+        else {
             encoded[0] = (char)(0xF0 | (scalar >> 18));
             encoded[1] = (char)(0x80 | ((scalar >> 12) & 0x3F));
             encoded[2] = (char)(0x80 | ((scalar >> 6) & 0x3F));
@@ -613,10 +636,12 @@ static Boolean rv_write_utf16(CFStringRef string, char *buffer, size_t capacity,
         if (encoding == kCFStringEncodingUTF16BE) {
             buffer[2 * i] = (char)(unit >> 8);
             buffer[2 * i + 1] = (char)(unit & 0xFF);
-        } else if (encoding == kCFStringEncodingUTF16LE) {
+        }
+        else if (encoding == kCFStringEncodingUTF16LE) {
             buffer[2 * i] = (char)(unit & 0xFF);
             buffer[2 * i + 1] = (char)(unit >> 8);
-        } else {
+        }
+        else {
             memcpy(buffer + 2 * i, &unit, sizeof unit);
         }
     }
@@ -750,16 +775,16 @@ CFComparisonResult CFStringCompareWithOptions(CFStringRef string1, CFStringRef s
 CFComparisonResult CFStringCompare(CFStringRef string1, CFStringRef string2,
                                    CFStringCompareFlags compareOptions)
 {
-    return CFStringCompareWithOptions(string1, string2,
-                                      CFRangeMake(0, CFStringGetLength(string1)), compareOptions);
+    return CFStringCompareWithOptions(string1, string2, CFRangeMake(0, CFStringGetLength(string1)),
+                                      compareOptions);
 }
 
 /* The four-unit step of Darwin's hash; doing it per unit in two shifts would
  * need unsafe signed arithmetic, so the constants are used as written. */
 static uint64_t rv_hash_four(uint64_t hash, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
 {
-    return hash * 67503105u + (uint64_t)a * 16974593u + (uint64_t)b * 66049u +
-           (uint64_t)c * 257u + (uint64_t)d;
+    return hash * 67503105u + (uint64_t)a * 16974593u + (uint64_t)b * 66049u + (uint64_t)c * 257u +
+           (uint64_t)d;
 }
 
 /*
@@ -788,19 +813,18 @@ CFHashCode CFStringHash(CFStringRef string)
         }
         start = (length >> 1) - 16;
         for (i = 0; i < 32; i += 4) {
-            hash = rv_hash_four(hash, rv_string_unit(string, start + i),
-                                rv_string_unit(string, start + i + 1),
-                                rv_string_unit(string, start + i + 2),
-                                rv_string_unit(string, start + i + 3));
+            hash = rv_hash_four(
+                hash, rv_string_unit(string, start + i), rv_string_unit(string, start + i + 1),
+                rv_string_unit(string, start + i + 2), rv_string_unit(string, start + i + 3));
         }
         start = length - 32;
         for (i = 0; i < 32; i += 4) {
-            hash = rv_hash_four(hash, rv_string_unit(string, start + i),
-                                rv_string_unit(string, start + i + 1),
-                                rv_string_unit(string, start + i + 2),
-                                rv_string_unit(string, start + i + 3));
+            hash = rv_hash_four(
+                hash, rv_string_unit(string, start + i), rv_string_unit(string, start + i + 1),
+                rv_string_unit(string, start + i + 2), rv_string_unit(string, start + i + 3));
         }
-    } else {
+    }
+    else {
         i = 0;
         for (; i + 3 < length; i += 4) {
             hash = rv_hash_four(hash, rv_string_unit(string, i), rv_string_unit(string, i + 1),
