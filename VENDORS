@@ -111,3 +111,42 @@ license    = "BSD-3-Clause"
 provenance = "Tools/toolchain/bmake/_PROVENANCE"
 prune      = ["configure", "configure.in", "boot-strap", "aclocal.m4", "PSD.doc/Makefile", "PSD.doc/tutorial.ms", "mk/ChangeLog"]
 fetch      = true
+
+# Lane B's adopted trees come from this repository's origin/darwin ref (the
+# ravynOS mirror of the Apple open-source drop), not from a public host. The
+# ref is named in `tag`; the pin is the commit. `git rev-parse
+# origin/darwin:<source path>` gives the `tree` id below, and the vendored
+# copy has the same id because git tree hashes are path-relative.
+
+[[vendor]]
+name       = "corefoundation-adopt"
+path       = "Frameworks/CoreFoundation/upstream"
+upstream   = "https://github.com/ayeed-xec/ravynos"
+tag        = "darwin"
+commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
+tree       = "0de21562a0cd84e29d29c48e06eb31649cd3a2d8"
+license    = "APSL-2.0"
+provenance = "Frameworks/CoreFoundation/_PROVENANCE"
+fetch      = false
+
+[[vendor]]
+name       = "foundation-adopt"
+path       = "Frameworks/Foundation/upstream"
+upstream   = "https://github.com/ayeed-xec/ravynos"
+tag        = "darwin"
+commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
+tree       = "6197b7546cc1471dcd0f432f9f3176eba80a647a"
+license    = "MIT"
+provenance = "Frameworks/Foundation/_PROVENANCE"
+fetch      = false
+
+[[vendor]]
+name       = "objc4-adopt"
+path       = "Foundation/objc4/upstream"
+upstream   = "https://github.com/ayeed-xec/ravynos"
+tag        = "darwin"
+commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
+tree       = "553b883e7d24679a59b92748ca93bafb95309807"
+license    = "APSL-2.0"
+provenance = "Foundation/objc4/_PROVENANCE"
+fetch      = false

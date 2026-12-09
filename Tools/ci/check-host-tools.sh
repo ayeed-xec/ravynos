@@ -24,6 +24,16 @@ set -uo pipefail
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root" || exit 1
 
+# Vendored trees are not ours and are skipped. The exclusions are read from
+# VENDORS through the one shell reader, so no gate hardcodes a vendored path; a
+# VENDORS the reader cannot read, or lists no tree in, is fatal.
+. Tools/ci/vendors.sh
+vendors_read "$root/VENDORS"
+vendored_specs=()
+while IFS= read -r spec; do
+    [ -n "$spec" ] && vendored_specs+=("$spec")
+done <<<"$(vendor_pathspecs)"
+
 legacy_deny='gcc|g\+\+|cc|c\+\+|cpp|bison|yacc|make|m4|patch|objcopy|objdump|readelf|ranlib|nm|ld|ar|gdb|autoconf|automake|libtool|gperf'
 # GNU binutils, make, sed, awk and patch under their GNU names, GRUB, the
 # generators that run m4 or are GPL themselves, BusyBox (GPL-2.0), whose
@@ -38,9 +48,12 @@ component_deny='cmake|python3?'
 scripts=$(git ls-files -- '*.sh' '*.bash' '*.yml' '*.yaml' '*.mk' \
     ':(glob)**/Makefile' ':(glob)**/Makefile.*' ':(glob)**/CMakeLists.txt' '*.cmake' \
     ':(glob)**/Containerfile' \
-    ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' 2>/dev/null)
-rs=$(git ls-files -- '*.rs' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' 2>/dev/null)
-py=$(git ls-files -- '*.py' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' 2>/dev/null)
+    ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' \
+    ${vendored_specs[@]+"${vendored_specs[@]}"} 2>/dev/null)
+rs=$(git ls-files -- '*.rs' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' \
+    ${vendored_specs[@]+"${vendored_specs[@]}"} 2>/dev/null)
+py=$(git ls-files -- '*.py' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' \
+    ${vendored_specs[@]+"${vendored_specs[@]}"} 2>/dev/null)
 specs=$(git ls-files -- ':(glob)Tests/**/test.toml' 2>/dev/null)
 if [ -z "$scripts" ] && [ -z "$rs" ]; then
     echo "error: git ls-files found no scripts to scan" >&2

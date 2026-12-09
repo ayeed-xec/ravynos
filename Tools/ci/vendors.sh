@@ -17,6 +17,8 @@
 # vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_trees[i],
 # vendor_lics[i], vendor_fetches[i] (true or empty) and vendor_prunes[i] (one
 # path per line); vendors_index_of <name> finds its i in vendors_i.
+# vendor_pathspecs prints the `:!` git pathspecs that exclude every vendored
+# tree, so a gate skips VENDORS-pinned paths without naming any of them.
 
 vendors_die() {
 	echo "error: $*" >&2
@@ -66,6 +68,21 @@ vendors_index_of() {
 		}
 	done
 	return 1
+}
+
+# vendor_pathspecs: print the git pathspecs that exclude every vendored tree
+# VENDORS pins, one per line, for `git ls-files` and friends. Call vendors_read
+# first: it dies on a VENDORS it cannot read, and an empty list of vendored
+# trees is an error too, so a gate can never silently scan nothing. Both the
+# directory itself and everything under it are named, so the exclusion holds
+# for callers that use plain pathspecs and for `:(glob)` callers.
+vendor_pathspecs() {
+	local i
+	[ "${#vendor_paths[@]}" -gt 0 ] || vendors_die "VENDORS lists no vendored trees"
+	for i in "${!vendor_paths[@]}"; do
+		printf ':!%s\n' "${vendor_paths[i]}"
+		printf ':!%s/**\n' "${vendor_paths[i]}"
+	done
 }
 
 # vendors_finish: record the entry vendors_read has just read; it sees

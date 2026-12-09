@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+* Imported from GitHub: ayeed-xec/ravynos.git (the origin/darwin ref)
+* Tag: darwin
+* Commit: b11ffb453dcb807fdd374dcc2585cacf3a4d789b
+* Upstream URL: https://github.com/ayeed-xec/ravynos
+* Files vendored: the complete tree at the commit, extracted verbatim with
+  `git archive origin/darwin -- Frameworks/CoreFoundation` into
+  Frameworks/CoreFoundation/upstream. Nothing was excluded: no file in the
+  tree names or grants a prohibited licence (the audit is licence_scan_tree
+  over the tree; APPLE_LICENSE is APSL-2.0 and the MIT grant inside
+  CFBridging.c, CFFileSecurity.h, CFURLEnumerator.h/.c, CFXPCBridge.h and
+  their siblings is accepted by ADR-39), so VENDORS carries no prune entry.
+* License: APSL-2.0 (APPLE_LICENSE; the files that carry a MIT grant are
+  accepted by ADR-39 and fingerprinted in Tools/ci/vendored-licenses.txt)
+
+Frameworks/CoreFoundation/upstream is the pristine upstream tree and is never
+edited (SYSTEM-DESIGN.md S01 and ADR-10). `rv vendors check` holds its git
+tree to the `tree` id in VENDORS, and holds this file's upstream URL, tag,
+commit and licence to the VENDORS entry. The tree is byte-for-byte upstream:
+its index tree id equals `git rev-parse origin/darwin:Frameworks/CoreFoundation`
+(0de21562a0cd84e29d29c48e06eb31649cd3a2d8); the files that carry CRLF line
+endings upstream are pinned verbatim, which is why the repository sets
+core.autocrlf=false locally.

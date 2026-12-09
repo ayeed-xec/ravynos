@@ -23,6 +23,16 @@ need git git
 
 cd "$root" || exit 1
 
+# Vendored trees keep upstream formatting. The exclusions are read from VENDORS
+# through the one shell reader, so no gate hardcodes a vendored path; a VENDORS
+# the reader cannot read is fatal, never an empty scan.
+. Tools/ci/vendors.sh
+vendors_read "$root/VENDORS"
+vendored_specs=()
+while IFS= read -r spec; do
+    [ -n "$spec" ] && vendored_specs+=("$spec")
+done <<<"$(vendor_pathspecs)"
+
 # The image recipe is the single source of the formatter's version: a gate run
 # with another clang-format would disagree with CI about the same file.
 pin=$(grep -oE 'clang-format-[0-9]+' Tools/ci/Containerfile | head -n1)
@@ -79,7 +89,7 @@ elif ! rustfmt --check --edition 2021 "${rs_files[@]}"; then
 fi
 
 echo "== format gate: clang-format"
-if ! c_list=$(collect '*.c' '*.h' '*.m' '*.mm'); then
+if ! c_list=$(collect '*.c' '*.h' '*.m' '*.mm' ${vendored_specs[@]+"${vendored_specs[@]}"}); then
     echo "format gate: FAILED"
     exit 1
 fi

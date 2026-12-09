@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+* Imported from GitHub: ayeed-xec/ravynos.git (the origin/darwin ref)
+* Tag: darwin
+* Commit: b11ffb453dcb807fdd374dcc2585cacf3a4d789b
+* Upstream URL: https://github.com/ayeed-xec/ravynos
+* Files vendored: the complete tree at the commit, extracted verbatim with
+  `git archive origin/darwin -- Frameworks/Foundation` into
+  Frameworks/Foundation/upstream. Nothing was excluded: the audit
+  (licence_scan_tree over the tree, plus a full-text scan for prohibited
+  licence grants) found no GPL, LGPL, MPL or CC-BY-SA text anywhere in it, so
+  VENDORS carries no prune entry.
+* License: MIT (LICENSE.txt; the tree carries no APPLE_LICENSE and no file
+  grants a licence outside the ADR-39 accepted set)
+
+Frameworks/Foundation/upstream is the pristine upstream tree and is never
+edited (SYSTEM-DESIGN.md S01 and ADR-10). `rv vendors check` holds its git
+tree to the `tree` id in VENDORS, and holds this file's upstream URL, tag,
+commit and licence to the VENDORS entry. The tree is byte-for-byte upstream:
+its index tree id equals `git rev-parse origin/darwin:Frameworks/Foundation`
+(6197b7546cc1471dcd0f432f9f3176eba80a647a); the three files that carry CRLF
+line endings and the executable bit upstream (NSDate/NSDate_timeInterval.m,
+NSTimeZone/NSTimeZoneRegions.plist, NSTimeZone/NSTimeZoneTransition.m) are
+pinned verbatim, which is why the repository sets core.autocrlf=false locally.

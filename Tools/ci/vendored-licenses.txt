@@ -5,8 +5,12 @@
 # One tab-separated line per file and licence: kind, tree, licence id,
 # sha256, path. Regenerate with: Tools/ci/check-vendored-licenses.sh --write
 # A licence-file row's id is the tree's VENDORS licence, not that file's text.
+header	objc4-adopt	Apache-2.0 WITH LLVM-exception	cafd65597b65226e1eed1c721ae80c2be5181381d37f7be67cc0eeba2e6a5634	Foundation/objc4/upstream/runtime/llvm-type_traits.h
 header	xnu	Apache-2.0 WITH LLVM-exception	8982ebc096991eae1ff977c7e9cd8f1208fbb0f6fe0258c113141459e8dee95f	Kernel/xnu/EXTERNAL_HEADERS/ptrcheck.h
 header	xnu	BSD-2-Clause	de7fa17324b3181064da1632e7d2325e9d17f9ee4da60e042f3720c8ef1ad488	Kernel/xnu/bsd/netinet/tcp_syncookie.c
 header	xnu	BSD-3-Clause	380308a7d6a60fb2b1feb7949d3cb5237b887a29397ef1e13cc834624809079c	Kernel/xnu/bsd/netinet/tcp_syncookie.h
+licence-file	corefoundation-adopt	APSL-2.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Frameworks/CoreFoundation/upstream/APPLE_LICENSE
+licence-file	foundation-adopt	MIT	c6870fedf8f008bb1a95610a4c17aa3b97c55503fb40d60906708bd2fa117ccb	Frameworks/Foundation/upstream/LICENSE.txt
 licence-file	migcom	APSL-2.0 AND APSL-1.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Tools/mig/upstream/APPLE_LICENSE
+licence-file	objc4-adopt	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Foundation/objc4/upstream/APPLE_LICENSE
 licence-file	xnu	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Kernel/xnu/APPLE_LICENSE
