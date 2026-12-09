@@ -33,7 +33,7 @@ pub enum Format {
 
 #[derive(Clone, Copy)]
 enum Triple {
-    /// `<arch>-apple-macosx<DEPLOYMENT>` (ADR-03).
+    /// `<arch>-ravynos-macosx<DEPLOYMENT>` (ADR-03).
     Darwin,
     Fixed(&'static str),
     /// Clang's default, the build host's own triple.
@@ -84,7 +84,7 @@ pub const TARGETS: &[Target] = &[
         name: "riscv64-uefi",
         arch: "riscv64",
         format: Format::Pe,
-        triple: Triple::Fixed("riscv64-unknown-elf"),
+        triple: Triple::Fixed("riscv64-ravynos-elf"),
     },
     Target {
         name: "x86_64-testkernel",
@@ -102,7 +102,7 @@ pub const TARGETS: &[Target] = &[
         name: "riscv64-testkernel",
         arch: "riscv64",
         format: Format::Elf,
-        triple: Triple::Fixed("riscv64-unknown-elf"),
+        triple: Triple::Fixed("riscv64-ravynos-elf"),
     },
     Target {
         name: "host",
@@ -120,7 +120,7 @@ impl Target {
     /// The clang `--target`, or None for the host.
     pub fn triple(&self) -> Option<String> {
         match self.triple {
-            Triple::Darwin => Some(format!("{}-apple-macosx{DEPLOYMENT}", self.arch)),
+            Triple::Darwin => Some(format!("{}-ravynos-macosx{DEPLOYMENT}", self.arch)),
             Triple::Fixed(t) => Some(t.to_string()),
             Triple::Host => None,
         }
@@ -247,7 +247,7 @@ mod tests {
             let t = target(name).unwrap();
             assert!(
                 t.compile_flags(SYSROOT)
-                    .starts_with(&format!("--target={arch}-apple-macosx27.2 ")),
+                    .starts_with(&format!("--target={arch}-ravynos-macosx27.2 ")),
                 "{name}"
             );
             let link = t.link("dylib").unwrap();

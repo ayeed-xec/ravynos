@@ -65,8 +65,11 @@ if ! rs_list=$(collect ':(glob)Tools/rv/src/**/*.rs' ':(glob)Tools/xnuhook/src/*
     echo "format gate: FAILED"
     exit 1
 fi
+# bash 3.2, which macOS still ships, has no mapfile; read the list instead.
 rs_files=()
-[ -n "$rs_list" ] && mapfile -t rs_files <<<"$rs_list"
+while IFS= read -r file; do
+    [ -n "$file" ] && rs_files+=("$file")
+done <<<"$rs_list"
 if [ "${#rs_files[@]}" -eq 0 ]; then
     echo "notice: no Rust sources tracked yet; nothing to check"
 elif ! rustfmt --check --edition 2021 "${rs_files[@]}"; then

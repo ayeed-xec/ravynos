@@ -38,7 +38,7 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
 +# -arch becomes the target triple unless -target was given; Tools/mig/build.sh
 +# puts the line of Tools/rv/deployment-version in place of @RV_DEPLOYMENT@.
 +if [ -n "${arch}" ] && [ -z "${target+x}" ]; then
-+    target=( "--target=${arch}-apple-macosx@RV_DEPLOYMENT@" )
++    target=( "--target=${arch}-ravynos-macosx@RV_DEPLOYMENT@" )
 +fi
 +
  # process the rest as files

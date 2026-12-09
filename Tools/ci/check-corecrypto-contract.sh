@@ -68,7 +68,11 @@ for unit in "${units[@]}"; do
 	if ! out=$("$cc" -std=gnu11 -ffreestanding -fsyntax-only -I "$own" "$unit" 2>&1); then
 		diverge+=("$unit")
 		if [ -n "${VERBOSE:-}" ]; then
-			printf '%s\n' "$out" | sed -n '1,3p' | sed "s|^|  $unit: |" >&2
+			shown=0
+			while IFS= read -r line && [ "$shown" -lt 3 ]; do
+				printf '  %s: %s\n' "$unit" "$line" >&2
+				shown=$((shown + 1))
+			done <<<"$out"
 		fi
 	fi
 done

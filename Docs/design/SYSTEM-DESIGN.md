@@ -631,15 +631,15 @@ Target table:
 
 | Target | Clang triple | Linker | Format |
 |---|---|---|---|
-| `x86_64-ravynos` | `x86_64-apple-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
-| `arm64-ravynos` | `arm64-apple-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
-| `riscv64-ravynos` | `riscv64-apple-macosx27.2` (S08) | ld64.lld after patch | Mach-O |
+| `x86_64-ravynos` | `x86_64-ravynos-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
+| `arm64-ravynos` | `arm64-ravynos-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
+| `riscv64-ravynos` | `riscv64-ravynos-macosx27.2` (S08) | ld64.lld after patch | Mach-O |
 | `x86_64-uefi` | `x86_64-pc-windows-gnu` | lld-link | PE32+ |
 | `arm64-uefi` | `aarch64-pc-windows-gnu` | lld-link | PE32+ |
-| `riscv64-uefi` | `riscv64-unknown-elf` | ld.lld, then `elf2pe` | PE32+ |
-| `x86_64-testkernel` | `x86_64-apple-macosx27.2` | ld64.lld | Mach-O |
-| `arm64-testkernel` | `arm64-apple-macosx27.2` | ld64.lld | Mach-O |
-| `riscv64-testkernel` | `riscv64-unknown-elf` | ld.lld | ELF |
+| `riscv64-uefi` | `riscv64-ravynos-elf` | ld.lld, then `elf2pe` | PE32+ |
+| `x86_64-testkernel` | `x86_64-ravynos-macosx27.2` | ld64.lld | Mach-O |
+| `arm64-testkernel` | `arm64-ravynos-macosx27.2` | ld64.lld | Mach-O |
+| `riscv64-testkernel` | `riscv64-ravynos-elf` | ld.lld | ELF |
 | `host` | host triple | host clang driver | host |
 
 The deployment version in the triple is the OS version (ADR-01) for components; apps
@@ -1022,8 +1022,8 @@ ravynOS.sdk/
       Versions/Current -> C
       Versions/C/{Foundation.tbd,Headers/,Modules/module.modulemap}
       Versions/C/Modules/Foundation.swiftmodule/
-        arm64-apple-macos.swiftinterface
-        x86_64-apple-macos.swiftinterface
+        arm64-ravynos-macos.swiftinterface
+        x86_64-ravynos-macos.swiftinterface
     Kernel.framework/Headers/       XNU kernel headers for kexts (S09)
 ```
 
@@ -1781,7 +1781,7 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
    `machine_routines.c:3224,3253`, `machine_routines_asm.s:1552`, `sleh.c:3076,3122`,
    `cswitch.s:62`, `sme.c:82,105`, `loose_ends.c:380`, `start.s:755` (verify each).
 4. Architecture: the kernel builds as `arm64`, not `arm64e`. rv's flag table uses
-   `--target=arm64-apple-macosx<min> -march=armv8.5-a -DARM64_BOARD_CONFIG_RVVIRT`
+   `--target=arm64-ravynos-macosx<min> -march=armv8.5-a -DARM64_BOARD_CONFIG_RVVIRT`
    and never follows `MakeInc.def:370-372`, which forces `arm64e`. Without
    `HAS_APPLE_PAC`, `osfmk/arm/cpuid.c:92-96` reports `CPU_ARCH_ARMv8` and the CPU
    subtype becomes `CPU_SUBTYPE_ARM64_V8` (`osfmk/arm64/cpu.c:728-735`).
@@ -1963,7 +1963,7 @@ architecture allows (Mach-O, `LC_BUILD_VERSION` platform 1, Apple install names)
 
 - **Toolchain (with S02).** LLVM 18 emits ELF for `riscv64-apple-macosx` (ADR-03). An
   LLVM patch series (`Tools/toolchain/patches/riscv64-macho/`) adds:
-  - `Triple`: Mach-O object format for riscv64 with Apple vendor and Darwin OS;
+  - `Triple`: Mach-O object format for riscv64 with the ravynos vendor and Darwin OS;
   - `RISCVMachObjectWriter` and Mach-O relocation types for RISC-V;
   - `CPU_TYPE_RISCV` and subtype constants in `BinaryFormat/MachO.h`;
   - lld `MachO` arch support for riscv64 (relocations, stubs, chained fixups);
@@ -2021,7 +2021,7 @@ page tables; `trap.S` seeds `locore.s`. `sbi.c` uses the legacy console extensio
 (`0x01`); replace it with DBCN or the UART.
 
 **Contracts.** riscv64 `boot_args` and entry state above; device-tree nodes; Mach-O
-`CPU_TYPE_RISCV` value; triple `riscv64-apple-macosx<min>`; rv target
+`CPU_TYPE_RISCV` value; triple `riscv64-ravynos-macosx<min>`; rv target
 `riscv64-ravynos`.
 
 **Sources.** Ours (BSD-2-Clause), from the RISC-V privileged, SBI and PLIC
@@ -2040,7 +2040,7 @@ Libsyscall); layers kernel, build-toolchain and foundation.
 
 - `rv bootstrap` builds LLVM with the riscv64 Mach-O patches.
 - `rv test toolchain-riscv64-macho` (`Tests/rv/toolchain-riscv64/test.toml`):
-  `clang --target=riscv64-apple-macosx` emits `MH_MAGIC_64` with `CPU_TYPE_RISCV`;
+  `clang --target=riscv64-ravynos-macosx` emits `MH_MAGIC_64` with `CPU_TYPE_RISCV`;
   ld64.lld links a static Mach-O.
 - `rv build -t riscv64-ravynos xnu`, `rv kernelcache`, `rv image -t riscv64-ravynos t0`,
   then `rv test boot-riscv64-virt` (`Tests/boot/riscv64/test.toml`, OpenSBI + EDK2):
@@ -3432,8 +3432,8 @@ S02's.
 **Design.**
 
 - Runtime and standard library from `swiftlang/swift` at the release whose runtime
-  ships in macOS 27.2.1 (verify version), built for `x86_64-apple-macosx` and
-  `arm64-apple-macosx`, installed in `/usr/lib/swift/` with Apple's install names.
+  ships in macOS 27.2.1 (verify version), built for `x86_64-ravynos-macosx` and
+  `arm64-ravynos-macosx`, installed in `/usr/lib/swift/` with Apple's install names.
 - The open overlays in the `swift` repository (Darwin, Dispatch, ObjectiveC,
   Concurrency, Observation, Distributed, StringProcessing, RegexBuilder,
   Synchronization) are built from it. Their Clang module imports use our SDK (S03).

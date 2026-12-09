@@ -36,15 +36,20 @@ PATH="$llvm_bin:$PATH"
 clang --version
 
 step "Rust is the version rust-toolchain.toml names"
-want=$(while IFS= read -r line; do
-    case "$line" in
-        'channel = "'*)
-            line=${line#channel = \"}
-            printf '%s\n' "${line%\"}"
-            break
-            ;;
+# A while loop rather than a case inside $(...): bash 3.2, which macOS still
+# ships as /bin/bash, cannot parse that, and this script must at least parse
+# locally. sed is out of the question: Tools/ci/check-host-tools.sh bans it in
+# command position (ADR-17).
+want=''
+while IFS= read -r line; do
+    case $line in
+    'channel = "'*'"')
+        want=${line#channel = \"}
+        want=${want%\"}
+        break
+        ;;
     esac
-done <rust-toolchain.toml)
+done <rust-toolchain.toml
 have=$(rustc --version)
 case "$have" in
     "rustc $want "*) echo "$have" ;;
@@ -83,6 +88,12 @@ Tools/ci/check-crate-licenses.sh
 Tools/ci/check-vendored-licenses.sh
 Tools/ci/check-corecrypto-contract.sh
 Tools/ci/check-commit-subjects.sh "$RANGE"
+
+step "framework sources build for arm64, x86_64 and riscv64"
+Tools/ci/check-arch.sh
+
+step "host-tool tests"
+Tests/tools/run.sh
 
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
@@ -270,7 +281,7 @@ step "the read-only S01 commands answer for the built tree"
 # grep reads to the end (no -q), so rv never writes into a closed pipe.
 "$RV" graph libhello | grep -x 'libhello (foundation)' >/dev/null
 read -r deployment <Tools/rv/deployment-version
-"$RV" shell -t arm64-ravynos --print libhello | grep -- "--target=arm64-apple-macosx$deployment " >/dev/null
+"$RV" shell -t arm64-ravynos --print libhello | grep -- "--target=arm64-ravynos-macosx$deployment " >/dev/null
 "$RV" sdk -t x86_64-ravynos
 [ -f build/x86_64-ravynos/sysroot/usr/lib/libhello.dylib ]
 "$RV" audit size -t x86_64-ravynos | grep 'total (x86_64-ravynos)' >/dev/null

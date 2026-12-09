@@ -16,7 +16,7 @@
 # After vendors_read, entry i is vendor_names[i], vendor_paths[i],
 # vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_trees[i],
 # vendor_lics[i], vendor_fetches[i] (true or empty) and vendor_prunes[i] (one
-# path per line); vendor_index[<name>] is its i.
+# path per line); vendors_index_of <name> finds its i in vendors_i.
 
 vendors_die() {
 	echo "error: $*" >&2
@@ -50,21 +50,40 @@ vendor_trees=()
 vendor_lics=()
 vendor_fetches=()
 vendor_prunes=()
-declare -A vendor_index
+
+# vendors_index_of <name>: the i whose vendor_names[i] is <name>, in
+# vendors_i. A scan, because bash 3.2 — which macOS still ships as /bin/bash —
+# has no associative arrays, and the gate scripts must run where a developer
+# builds. VENDORS holds a handful of entries, so the scan is free.
+vendors_i=''
+vendors_index_of() {
+	local i
+	[ "${#vendor_names[@]}" -gt 0 ] || return 1
+	for i in "${!vendor_names[@]}"; do
+		[ "${vendor_names[i]}" != "$1" ] || {
+			vendors_i=$i
+			return 0
+		}
+	done
+	return 1
+}
 
 # vendors_finish: record the entry vendors_read has just read; it sees
 # vendors_read's locals.
 vendors_finish() {
+	local existing
 	[ "$in_entry" -eq 1 ] || return 0
 	[ -n "$name" ] || vendors_die "$file:$lineno: a vendor entry has no name"
 	[ -n "$path" ] || vendors_die "$file:$lineno: vendor $name has no path"
 	[ -n "$lic" ] || vendors_die "$file:$lineno: vendor $name has no license"
 	[[ $name =~ ^[A-Za-z0-9._-]+$ ]] ||
 		vendors_die "$file:$lineno: vendor name '$name' is not a plain name"
-	[ -z "${vendor_index[$name]:-}" ] ||
-		vendors_die "$file:$lineno: two entries are named $name"
+	[ "${#vendor_names[@]}" -gt 0 ] || existing=''
+	for existing in ${vendor_names[@]+"${vendor_names[@]}"}; do
+		[ "$existing" != "$name" ] ||
+			vendors_die "$file:$lineno: two entries are named $name"
+	done
 	validate_rel "$path" "$file:$lineno: path"
-	vendor_index[$name]=${#vendor_names[@]}
 	vendor_names+=("$name")
 	vendor_paths+=("$path")
 	vendor_upstreams+=("$upstream")

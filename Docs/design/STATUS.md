@@ -382,11 +382,11 @@ What exists, and whether it is a real implementation:
   `liblibhello.dylib` and installed no library (`Tools/rv/src/main.rs:430`;
   independent area review, `aba318d45b`).
 - **BUG-32** Closed: `Tools/mig/patches/03-mig-sh-linux-port.patch` turns an explicit
-  `-arch` into `--target=<arch>-apple-macosx<v>`, `<v>` being the line of
+  `-arch` into `--target=<arch>-ravynos-macosx<v>`, `<v>` being the line of
   `Tools/rv/deployment-version` that `Tools/mig/build.sh` writes into mig, and never
   passes Apple clang's `-arch` to Linux clang. `Tools/mig/tests/arch.sh` proves it with
   a `clang` that records its arguments: `mig -arch arm64` runs
-  `--target=arm64-apple-macosx27.2`, with no `-arch` and no `x86_64` in the call; the
+  `--target=arm64-ravynos-macosx27.2`, with no `-arch` and no `x86_64` in the call; the
   pre-fix driver produced no target at all, so the check fails there. Original report:
   the patch dropped `-arch` from the preprocessor line and took the arch from `uname
   -m`, so `mig -arch arm64` on an x86_64 host silently generated host-arch stubs
@@ -443,7 +443,7 @@ What exists, and whether it is a real implementation:
 **S01 build harness** — the entries below were written at `b1746b5ce`; where the code
 has since changed, the entry says so and points at the evidence.
 - GAP-01 Closed. rv emits Mach-O for `x86_64-ravynos` and `arm64-ravynos` with the
-  ADR-03 triple `<arch>-apple-macosx27.2`, `-platform_version macos 27.2 27.2` and
+  ADR-03 triple `<arch>-ravynos-macosx27.2`, `-platform_version macos 27.2 27.2` and
   chained fixups, from the S01 flag table (`Tools/rv/src/flags.rs`, unit test
   `darwin_targets_use_the_adr03_triple_and_os_version`; the version is the one line of
   `Tools/rv/deployment-version`). `rv build` itself runs the S02 Mach-O assertion after
@@ -1442,6 +1442,33 @@ that backs it:
   https://github.com/ayeed-xec/ravynos/actions/runs/46278541384 applies all six patches
   and prints no compiler warning, and the build-tools build and `--verify` in
   https://github.com/ayeed-xec/ravynos/actions/runs/46278541439 print none either.
+- App-runtime seed **landed, not yet scored** (ADR-42; AR-0 of
+  [14-app-runtime.md](14-app-runtime.md)): six components enter the tree —
+  `Foundation/libSystem` (the only header a framework may include),
+  `Frameworks/CoreGraphics`, `Frameworks/CoreText`, `Frameworks/AppKit`,
+  `Frameworks/Foundation` (the `NSEdgeInsets` pair of B-F1, [15-foundation.md](15-foundation.md))
+  and the `Tests/apps/ui-runtime` proof app — every one `state = "incomplete"` in its manifest.
+  Reproduced on the macOS arm64 development host on 2026-12-09:
+  `bash Tests/apps/ui-runtime/run-host.sh` prints `ui-runtime: 29 checks passed` and
+  writes two frames that `file` reports as PNG 620x468 RGBA; appending
+  `#include <stdio.h>` to a framework source makes the same script exit 1 naming
+  `stdio.h`; `rv graph` resolves `AppKit -> CoreGraphics, CoreText, libSystem`,
+  `CoreText -> CoreGraphics, libSystem` and `CoreGraphics -> libSystem` with no
+  `E-LAYER`; `rv test ui-runtime` prints `1 passed, 0 failed`. The loader's Mach-O host
+  test now builds on a development Mac (`-fuse-ld=lld` only where that linker exists,
+  and `-arch x86_64` on an arm64 host) and prints `macho parse tests: 14 passed, 0
+  failed`. None of it has an independent score yet, and the arm64 Mach-O hand-off stays
+  WP1.2 (BUG-06).
+- App-runtime sourcing is decided, not yet built (ADR-43; §4.2 of
+  [14-app-runtime.md](14-app-runtime.md)): the owner chose the MIT plus APSL-2.0 line,
+  so the `darwin` branch's MIT frameworks are adopted file by file and its APSL-2.0
+  directories (`CoreFoundation`, `CFNetwork`, `DirectoryService`, `OpenDirectory`) are
+  admissible on ADR-42's terms; `Security/` and the bundled fontconfig, gettext-tiny,
+  libxml2 and freetype trees stay out. Measured on `origin/darwin` at `b11ffb453d` on
+  2026-12-09: 24 directories, 6,827 source files; the four APSL-2.0 directories each
+  carry `APPLE_LICENSE` with APSL Version 2.0, and `CoreFoundation`'s 77 Apple-copyright
+  files make it ABI evidence rather than a second implementation. Nothing from the branch
+  is in the tree yet, so no score moves and `VENDORS` is unchanged.
 
 ### Moved to W1
 

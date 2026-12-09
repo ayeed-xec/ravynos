@@ -29,7 +29,14 @@ mapfile -t pin < <(bash "$SCRIPT_DIR/vendor-pin.sh" "$NAME")
 # shellcheck source=Tools/ci/vendors.sh
 . "$root/Tools/ci/vendors.sh"
 vendors_read "$root/VENDORS"
-mapfile -t prune < <(printf '%s' "${vendor_prunes[${vendor_index[$NAME]}]}")
+vendors_index_of "$NAME" || {
+    echo "error: no VENDORS entry named $NAME" >&2
+    exit 1
+}
+prune=()
+while IFS= read -r line; do
+    prune+=("$line")
+done <<<"${vendor_prunes[vendors_i]}"
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
 # shellcheck source=Tools/toolchain/fetch-pruned.sh

@@ -15,7 +15,7 @@
 #
 # BYACC and RVPATCH name the tools when they are not on PATH.
 #
-# The installed mig preprocesses for --target=<arch>-apple-macosx<v> when it is
+# The installed mig preprocesses for --target=<arch>-ravynos-macosx<v> when it is
 # given -arch <arch>, <v> being Tools/rv/deployment-version. Given neither
 # -arch nor -target, clang preprocesses for the host it runs on (Linux), not
 # for Darwin: a .defs file that tests __APPLE__ or the arch reads differently,
@@ -118,7 +118,7 @@ done <"$PATCHES/series"
 
 # The installed mig carries the version, so it needs nothing from the tree.
 driver=$(<"$WORK/migcom.tproj/mig.sh")
-[[ $driver == *'-apple-macosx@RV_DEPLOYMENT@"'* ]] || {
+[[ $driver == *'-ravynos-macosx@RV_DEPLOYMENT@"'* ]] || {
     echo "error: mig.sh builds its target triple without @RV_DEPLOYMENT@ (03-mig-sh-linux-port.patch)" >&2
     exit 1
 }

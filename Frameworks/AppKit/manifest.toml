@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+name    = "AppKit"
+layer   = "frameworks"
+license = "BSD-2-Clause"
+state   = "incomplete"
+kind    = "dylib"
+
+sources = ["src/**.c", "include/**.h"]
+
+deps.internal = ["CoreGraphics", "CoreText", "libSystem"]
+
+# The Darwin rows land with W2: rv only admits <stddef.h>, <stdbool.h> and the rest
+# of the C headers for a Darwin target once the sysroot ships them, and that is
+# the Libsystem header set (S02). Until then this builds for the host.
+targets = ["host"]
+
+[exports]
+headers = ["include/**.h"]
+libs    = ["AppKit.dylib"]

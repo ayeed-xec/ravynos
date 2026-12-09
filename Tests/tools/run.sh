@@ -195,9 +195,9 @@ test_mkkernel() {
 	printf 'extern void h(void);\n__attribute__((noinline)) int k(void (*p)(void)) { return p == h; }\nint start(void) { return k(0); }\n' >"$d/got.c"
 	printf 'void h(void) {}\n' >"$d/h.c"
 	if ! {
-		clang --target="x86_64-apple-macosx$version" -c -o "$d/k.o" "$d/k.S" &&
-			clang --target="x86_64-apple-macosx$version" -O2 -c -o "$d/got.o" "$d/got.c" &&
-			clang --target="x86_64-apple-macosx$version" -O2 -c -o "$d/h.o" "$d/h.c" &&
+		clang --target="x86_64-ravynos-macosx$version" -c -o "$d/k.o" "$d/k.S" &&
+			clang --target="x86_64-ravynos-macosx$version" -O2 -c -o "$d/got.o" "$d/got.c" &&
+			clang --target="x86_64-ravynos-macosx$version" -O2 -c -o "$d/h.o" "$d/h.c" &&
 			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/good" "$d/k.o" &&
 			"${ld[@]}" -pagezero_size 0 -pie -no_fixup_chains -o "$d/pie" "$d/k.o" &&
 			"${ld[@]}" -pagezero_size 0 -pie -fixup_chains -o "$d/chained" "$d/k.o" &&
@@ -220,7 +220,7 @@ test_mkkernel() {
 	# accepts that bit on arm64 and clears it; the entry is an
 	# ARM_THREAD_STATE64 (flavor 6, 68 words) with the pc in the high half.
 	printf '\t.text\n\t.globl _start\n_start:\n\tret\n' >"$d/a64.S"
-	if ! clang --target="aarch64-apple-macosx$version" -c -o "$d/a64.o" "$d/a64.S" ||
+	if ! clang --target="aarch64-ravynos-macosx$version" -c -o "$d/a64.o" "$d/a64.S" ||
 		! ld64.lld -arch arm64 -e _start -pagezero_size 0 -headerpad 0x800 \
 			-platform_version macos "$version" "$version" -no_fixup_chains \
 			-o "$d/good-a64" "$d/a64.o"; then

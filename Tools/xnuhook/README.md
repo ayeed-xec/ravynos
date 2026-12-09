@@ -119,8 +119,8 @@ the hook.
 
 The parser output is not compiled yet. Both files include
 `<libkern/c++/OSContainers.h>` and so `<libkern/c++/OSObject.h>`; checked
-with the stage-0 clang for `x86_64-apple-macosx27.2` and
-`arm64-apple-macosx27.2`, the kernel's defines and the libkern, osfmk, bsd,
+with the stage-0 clang for `x86_64-ravynos-macosx27.2` and
+`arm64-ravynos-macosx27.2` (the vendor field changes no bytes, ADR-41), the kernel's defines and the libkern, osfmk, bsd,
 iokit and `EXTERNAL_HEADERS` include directories, the compile needs, before
 any of the parser's own code:
 

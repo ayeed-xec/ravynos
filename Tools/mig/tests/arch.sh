@@ -87,9 +87,9 @@ shim_args() {
 
 args=$(shim_args arm64 -- -arch arm64)
 case $args in
-*"--target=arm64-apple-macosx$DEPLOYMENT "*) ;;
+*"--target=arm64-ravynos-macosx$DEPLOYMENT "*) ;;
 *)
-	echo "error: mig did not preprocess for arm64-apple-macosx$DEPLOYMENT: $args" >&2
+	echo "error: mig did not preprocess for arm64-ravynos-macosx$DEPLOYMENT: $args" >&2
 	exit 1
 	;;
 esac
@@ -110,7 +110,7 @@ esac
 # one: `target` in the environment once overrode -arch.
 args=$(shim_args inherited "target=--target=x86_64-unknown-linux-gnu" -- -arch arm64)
 case $args in
-*"--target=arm64-apple-macosx$DEPLOYMENT "*) ;;
+*"--target=arm64-ravynos-macosx$DEPLOYMENT "*) ;;
 *)
 	echo "error: an inherited target overrode -arch arm64: $args" >&2
 	exit 1
@@ -137,4 +137,4 @@ if (cd "$WORK" && "$MIG" -I"$ROOT/Tools/mig/include" -I"$ROOT/Kernel/xnu/osfmk" 
 	exit 1
 fi
 
-echo "mig arch test OK: -arch arm64 became --target=arm64-apple-macosx$DEPLOYMENT, whatever the environment holds, and no -arch means no target; a preprocessor error fails mig"
+echo "mig arch test OK: -arch arm64 became --target=arm64-ravynos-macosx$DEPLOYMENT, whatever the environment holds, and no -arch means no target; a preprocessor error fails mig"

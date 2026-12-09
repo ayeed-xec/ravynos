@@ -16,10 +16,47 @@
 # locale `${x,,}` folds `İ` to `i`, and `MİT` would pass as MIT.
 export LC_ALL=C
 
+# ascii_lower <s> / ascii_upper <s>: fold ASCII letters only, in pure bash —
+# bash 3.2, which macOS still ships as /bin/bash, has no ${x,,}, no ${x^^} and
+# no `declare -l`, and one tr process per file is tens of thousands of forks a
+# gate. The 26 letters are unique in the table, so the prefix before a hit is
+# its index.
+licence_fold_uc=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+licence_fold_lc=abcdefghijklmnopqrstuvwxyz
+ascii_lower() {
+	local s=$1 out='' c i pre
+	for ((i = 0; i < ${#s}; i++)); do
+		c=${s:i:1}
+		case $licence_fold_uc in
+		*"$c"*)
+			pre=${licence_fold_uc%%"$c"*}
+			c=${licence_fold_lc:${#pre}:1}
+			;;
+		esac
+		out+=$c
+	done
+	printf '%s' "$out"
+}
+ascii_upper() {
+	local s=$1 out='' c i pre
+	for ((i = 0; i < ${#s}; i++)); do
+		c=${s:i:1}
+		case $licence_fold_lc in
+		*"$c"*)
+			pre=${licence_fold_lc%%"$c"*}
+			c=${licence_fold_uc:${#pre}:1}
+			;;
+		esac
+		out+=$c
+	done
+	printf '%s' "$out"
+}
+
 licence_policy_txt="$root/Tools/ci/licence-policy.txt"
 licence_policy_allow=''
 licence_policy_prohibit=''
 licence_policy_exception=''
+licence_prohibit_folded=''
 if [ ! -r "$licence_policy_txt" ]; then
 	echo "error: cannot read $licence_policy_txt; the gate cannot judge a licence" >&2
 	exit 1
@@ -69,12 +106,16 @@ for family in "${licence_policy_text_family[@]}"; do
 		;;
 	esac
 done
+# Folded once here, not once per token in copyleft: it is the hottest fold
+# in the SPDX gate, and folding it per call was one pass over the list for
+# every token of every file.
+licence_prohibit_folded=$(ascii_lower "$licence_policy_prohibit")
 
 # listed <list> <id>: an exact id from one list, either case. Callers pass only
 # tokens that passed licence_id, so the id is never empty.
 listed() {
-	case " ${1,,} " in
-	*" ${2,,} "*) return 0 ;;
+	case " $(ascii_lower "$1") " in
+	*" $(ascii_lower "$2") "*) return 0 ;;
 	esac
 	return 1
 }
@@ -86,9 +127,10 @@ listed() {
 # letter: GPL-2.0-only, GPL_2.0, GPLv2, GPL2, LGPLv2.1+, GNU-GPL-2.0 and
 # LicenseRef-GPL-2.0 are GPL-family; GPLish, GPLvanity and xGPL are not.
 copyleft() {
-	local id=${1,,}
+	local id
+	id=$(ascii_lower "$1")
 	local family rest head after
-	for family in ${licence_policy_prohibit,,}; do
+	for family in $licence_prohibit_folded; do
 		# `head` is all of the id before this occurrence, not just what follows
 		# the last one, so GPLGPL-2.0 sees the letter before its second GPL.
 		rest=$id
@@ -238,11 +280,13 @@ licence_verdict() {
 # it: whitespace, `*` and `/` dropped from both ends and a closing `-->`
 # removed, until neither is left. An empty rest is no header.
 spdx_tag='SPDX-License-Identifier:'
+spdx_tag_folded=$(ascii_lower "$spdx_tag")
 spdx_expr=''
 spdx_value() {
-	local lower=${1,,} head
-	[[ $lower == *"${spdx_tag,,}"* ]] || return 1
-	head=${lower%%"${spdx_tag,,}"*}
+	local lower head
+	lower=$(ascii_lower "$1")
+	[[ $lower == *"$spdx_tag_folded"* ]] || return 1
+	head=${lower%%"$spdx_tag_folded"*}
 	spdx_expr=${1:${#head}+${#spdx_tag}}
 	while :; do
 		spdx_expr=${spdx_expr#"${spdx_expr%%[!*/[:space:]]*}"}
@@ -262,11 +306,12 @@ spdx_value() {
 licence_text_family=''
 # shellcheck disable=SC2034 # the families are for the caller to report
 licence_text() {
-	local upper=${1^^} i family
+	local upper i family
+	upper=$(ascii_upper "$1")
 	licence_text_family=''
 	for i in "${!licence_policy_text_phrase[@]}"; do
 		family=${licence_policy_text_family[i]}
-		[[ $upper == *"${licence_policy_text_phrase[i]^^}"* ]] || continue
+		[[ $upper == *"$(ascii_upper "${licence_policy_text_phrase[i]}")"* ]] || continue
 		case ", $licence_text_family, " in
 		*", $family, "*) ;;
 		*) licence_text_family+=${licence_text_family:+, }$family ;;

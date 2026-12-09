@@ -42,6 +42,8 @@ project-wide plan, kept for its reasoning.
 | 11 | [11-quality.md](11-quality.md) | Implementation guidelines: code standards, anti-bloat rules, tests, performance budgets as CI gates, review checklist |
 | 12 | [12-roadmap.md](12-roadmap.md) | Earlier wave plan, superseded by ROADMAP.md; the reasoning behind each wave's hard part |
 | 13 | [13-toolchain-sdk.md](13-toolchain-sdk.md) | Native toolchain bootstrap, the SDK as a build output, the legal boundary between Apple open source and Apple proprietary artifacts |
+| 15 | [15-foundation.md](15-foundation.md) | Lane B: the adopted Foundation, the measured demand and supply, the fill list, the parallel cuts and the gate each one owes |
+| 14 | [14-app-runtime.md](14-app-runtime.md) | The application runtime as built: the libSystem seam, the demand census, the tiered options (ADR-38) and the AR-0–AR-6 phases that lead to Xcode-built and SwiftUI apps |
 
 
 Diagrams live in [diagrams/](diagrams/).

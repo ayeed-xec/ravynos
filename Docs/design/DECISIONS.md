@@ -36,7 +36,8 @@ kernel would fork.
 ### ADR-03 — Target triples
 
 **Accepted.** Harness names (`x86_64-ravynos`, `arm64-ravynos`, `riscv64-ravynos`) map
-to clang triples `x86_64-apple-macosx<min>` and `arm64-apple-macosx<min>`. riscv64 needs
+to clang triples `x86_64-ravynos-macosx<min>` and `arm64-ravynos-macosx<min>`. The
+vendor field is ours and changes no bytes (ADR-45). riscv64 needs
 an LLVM patch adding a Darwin-family Mach-O target; until it exists, riscv64 user space
 is not built.
 
@@ -688,3 +689,147 @@ the file is still downloaded, which the owner's rule forbids. (2) A sparse check
 over a full clone: the blobs are in the pack all the same. (3) Mirror the upstream
 trees without the pruned files: a second copy of each upstream to keep in step, and
 the pin would no longer be upstream's commit.
+
+---
+
+### ADR-42 — The application runtime is tiered: Apple's permissive releases under, our clean-room frameworks over
+
+Decided: the runtime an application loads on ravynOS is built in two halves with one
+boundary. Below the boundary, every component Apple publishes under a permissive release
+is vendored — dyld, objc4, libdispatch, CoreFoundation, libc++, the Swift runtime — and
+built by our toolchain. Above it, every framework Apple keeps closed — AppKit,
+CoreGraphics, CoreText, CoreAnimation, SwiftUI, Metal — is clean-room from public
+headers **plus the MIT-licensed first-party files already on the `darwin` branch
+(§4.1 of 14-app-runtime.md: 1,468 of 1,469 `.m` files carry MIT headers; the
+GPL-mentioning bundled subtrees — fontconfig, gettext-tiny, freetype, `Security/` —
+stay out)**, starting from the seed already in `Frameworks/` and
+`Tests/apps/ui-runtime`. The boundary itself is `Foundation/libSystem`: frameworks bind
+to `System/rv_system.h`, never to the host's libc, and `run-host.sh` fails the build if
+one reaches past it. `Docs/design/14-app-runtime.md` states the phases, gates and licence
+ledger; the phases map onto the existing W2–W7 waves rather than renumbering them.
+
+Why this and not the alternatives. Loading Apple's closed frameworks from a user's own
+macOS installation (the "runtime pack" idea) is not one design but an unbounded
+obligation to match an undocumented private ABI forever, and the dyld shared cache it
+would need cannot be redistributed. Writing everything clean-room discards objc4,
+libdispatch, CoreFoundation, dyld, libc++ and the Swift runtime, which Apple already
+publishes under APSL-2.0/Apache-2.0 — a licence the policy accepts — to reimplement code
+whose ABI is the thing we most need to match exactly. The tiered split takes the ABI from
+Apple where it is published and the behaviour from us where it is not, which is also the
+split 08-frameworks.md chose on other grounds.
+
+Consequences. The census becomes load-bearing: a framework's milestone is a probe
+resolving, not a symbol count, and `Docs/spec/census/` is how the work list is sized
+(SwiftUI 2,475 symbols before libswiftCore's 1,890 in the SwiftUI sample). The risky
+assumption is recorded instead of hidden: that the permissive half carries the runtime at
+all, proven cheaply by AR-1's stock command-line binary, before any SwiftUI date is
+quoted. Xcode the IDE is explicitly not promised; artifacts `xcodebuild` produces are
+(08-frameworks.md, "The Xcode story"). No phase needs a copyleft file; the refusal of
+GNUstep's AppKit as a directory import stays as ADR-17 and 08-frameworks.md define it.
+
+---
+
+### ADR-43 — The `darwin` branch is admissible under MIT and APSL-2.0
+
+**Accepted** (project-owner decision, 2026-12-09). The first-party framework directories
+on the `darwin` branch enter under two licence bands. MIT files — AppKit, Foundation,
+CoreGraphics, Onyx2D, CoreData, CoreServices, Cocoa, PreferencePanes — are adopted file
+by file, each header checked, through ADR-24's audit. APSL-2.0 directories —
+`CoreFoundation`, `CFNetwork`, `DirectoryService`, `OpenDirectory` — are admissible on
+the same terms ADR-42 already applies to XNU, objc4, dyld and Apple's CF. Everything
+GPL or LGPL stays out, which is `Security/` (its `libsecurity_smime` is GPL) and the
+bundled fontconfig, gettext-tiny, libxml2 and freetype build trees under `CoreText` and
+`Onyx2D/freetype`.
+
+Why. APSL-2.0 is the licence under which Apple publishes the runtime this design already
+vendors; refusing it on the branch would forbid reading source we take from
+apple-oss-distributions. It is not a theoretical gain: CoreFoundation alone carries 419 of
+Keynote's required symbols, and the branch's copy is Apple's own source — 77 files under
+`Copyright (c) 2015 Apple Inc.` with the APSL header — so it is ABI evidence rather than a
+second implementation to maintain.
+
+Alternatives rejected. (1) MIT only, writing a replacement CoreFoundation: duplicates the
+419-symbol layer Apple has already published under an accepted licence. (2) Importing the
+whole branch: `Security` is GPL-contaminated across 3,787 source files and the bundled
+font stacks would add a second font engine. (3) Shipping the branch's `CoreFoundation` as
+the runtime CF: two sources for one ABI, and only the `apple-oss-distributions` pin is one
+that `rv vendors check` can verify against `_PROVENANCE`.
+
+Consequences. `Tools/ci/licence-policy.sh` already lists APSL-2.0 as accepted, so no policy
+change is needed; `VENDORS` is unchanged because nothing from the branch is fetched into
+`build/vendor/` — files are copied into `Frameworks/` with their headers and `_PROVENANCE`
+rows. darwin's `CFNetwork` is 63 headers with no implementation, so it fixes the interface
+an app compiles against, not a network stack. `Security` stays refused; authentication and
+keychain reach those symbols through our own implementation. `QuartzCore`'s 24 `.m` files
+carry no licence header at all, so each needs its provenance established before adoption,
+and `CoreFoundation.old` (78 files, 38 `.m`) is superseded by `CoreFoundation` and is not
+adopted. [14-app-runtime.md](14-app-runtime.md) §4.2 carries the per-directory table.
+
+### ADR-44 — LLVM is never asked for the riscv64 Mach-O container
+
+**Accepted** (project-owner decision, 2026-12-09, after the toolchain search below ran to
+its end). The riscv64 Mach-O container is written by this tree's own ELF-to-Mach-O
+converter. No compiler is invoked for that container, on this machine or in CI, and
+`Tools/ci/check-arch.sh` is built so that it cannot silently depend on one.
+
+Measured. Apple clang 17 cannot target riscv64 at all (`unknown target triple
+'unknown-apple-macosx26.0.0'`); LLVM 18.1.8, 21.1.6 (the pinned `VENDORS` version) and
+22.1.6 accept `-target riscv64-apple-darwin` and write **ELF** (`7f 45 4c 46`) — clang and
+`llc` alike, and `riscv64-apple-macos11.0`, `riscv64-apple-darwin20.0.0` and
+`riscv64-unknown-darwin` behave the same. The MC layer has had `RISCVMachObjectWriter`
+since before 22.1.6, so the gap is clang's Darwin toolchain routing for riscv64, not the
+backend. LLVM 23.1.7 publishes no macOS arm64 binary, so it could not be tested here.
+
+What the gate proves instead. arm64 and x86_64 are Mach-O objects read back by magic and
+cputype; riscv64 is compiled for the bare-metal triple `riscv64-ravynos-elf` — the object
+format the LLVM RISC-V backend has always written — with each object's ELF header read
+back (ELFCLASS64, little-endian, `e_machine` `0xf3`). That proves the ISA and the
+`-nostdinc` seam, which is everything a `.c` source carries; the container it travels in
+later is the converter's job. A compiler that exits 0 having written the wrong format
+fails the gate with the file's own bytes, not a summary.
+
+Why not the alternatives. (1) Bumping the `VENDORS` llvm pin: 22.1.6 was tested and writes
+ELF too, so the pin would move for no gain and risk the stage-1 build. (2) Patching clang's
+Darwin toolchain to route riscv64 to Mach-O: days of compiler-side work that keeps LLVM on
+the critical path for a container the tree can own outright, and the project-owner's
+instruction is that LLVM is never used for riscv64 Mach-O. (3) Making `riscv64-ravynos`
+ELF like `riscv64-testkernel`: abandons the uniform userland object format `rv` currently
+promises in `Tools/rv/src/flags.rs`.
+
+Consequences. `check-arch.sh`'s default run is green with a RISC-V-capable compiler
+resolvable from `$RAVYNOS_LLVM`, `~/.cache/ravynos/*/bin/clang`,
+`build/toolchain/*/bin/clang` or Homebrew, and `--require-riscv64` makes a missing one
+fatal; the `skip:` line disappears. B-A's riscv64 assembly (`objc-msg-riscv64.s` and the
+trampolines) assembles to ELF and goes through the same converter as the `.c` objects. The
+converter itself is B-2 work, before B-A lands its asm, and until it exists no riscv64
+link is possible — the gate's `riscv-isa ok` lines are the honest status of what compiles.
+
+### ADR-45 — First-party build commands never spell the `apple` vendor
+
+**Accepted.** Every triple our own code writes uses the `ravynos` vendor:
+`*-ravynos-macosx<ver>` for Mach-O targets and `riscv64-ravynos-elf` for the riscv64 ISA
+leg. No script, gate, tool or design doc we author puts `apple` in a target triple.
+`Tools/rv/src/flags.rs`, the `mig` port patch, `Tools/ci/check-arch.sh`, `gates.sh` and
+`Boot/build.sh` were swept; the `Tests/tools` probes follow the same rule.
+
+Measured, not assumed. LLVM's vendor field is free and changes no bytes: on this host
+`arm64-ravynos-darwin` produces the identical object to `arm64-apple-darwin` (same
+SHA-256, same `_`-prefixed symbols), `arm64-ravynos-macosx27.2` and
+`x86_64-ravynos-macosx27.2` match their `apple` spellings byte for byte, and riscv64
+writes the same ELF (`7f 45 4c 46`) under both vendors on LLVM 18.1.8, 21.1.6 and
+22.1.6. The Darwin ABI rides on the OS field, not the vendor: deployment version,
+`LC_BUILD_VERSION`, chained fixups and underscore prefixes are unchanged.
+
+What remains, and it is technical. The OS field still reads `macosx`, because LLVM routes
+Mach-O only for a Darwin-family OS, and `-platform_version macos` is the only platform
+name ld64.lld accepts. Replacing the OS field with a `ravynos` Darwin-family OS is option
+(b) in `13-toolchain-sdk.md`, landing with the stage-1 LLVM (B-2/S08); until it exists,
+`-platform_version macos` stays as a compatibility constant — every Mach-O we produce
+must carry the platform load command Apple's binaries carry.
+
+Untouched by design. Upstream imports keep their text verbatim: `Kernel/xnu` and the
+`mig` sources are Apple's files under APSL, their licence headers and `apple.com` URLs
+are factual citations, and rewriting them would corrupt the licence. And the claim is
+stated as what it is: ravynOS runs Mach-O applications built for Darwin — we do not
+market it as running macOS, and the `macosx` string appears only as the ABI selector it
+is.

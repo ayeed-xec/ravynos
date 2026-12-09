@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+name    = "libSystem"
+layer   = "foundation"
+license = "BSD-2-Clause"
+state   = "incomplete"
+kind    = "dylib"
+
+# The header set is the contract; implementations land with S13 on top of the
+# kernel's VM and Mach traps. Until then Frameworks/ compiles against this header
+# and links the host libSystem, and the seam is proven by -nostdinc in
+# Tests/apps/ui-runtime/run-host.sh.
+sources = ["include/**.h"]
+
+install_name          = "/usr/lib/libSystem.B.dylib"
+current_version       = "1.0.0"
+compatibility_version = "1.0.0"
+umbrella              = "System"
+
+deps.internal = []
+
+targets = ["host"]
+
+[exports]
+headers = ["include/**.h"]
+libs    = ["libSystem.B.dylib"]

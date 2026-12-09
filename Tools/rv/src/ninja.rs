@@ -953,6 +953,16 @@ mod tests {
 
     /// Loads `text` with ninja itself and returns `ninja -t query <target>`,
     /// so a test sees what ninja parsed, not only the text rv wrote.
+    /// The gate image installs ninja; a bare macOS host usually has none, and
+    /// the two cases that call it need the real binary to answer.
+    fn ninja_available() -> bool {
+        std::process::Command::new("ninja")
+            .arg("--version")
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false)
+    }
+
     fn query(text: &str, target: &str) -> String {
         let dir = std::env::temp_dir().join(format!(
             "rv-ninja-query-{}-{}",
@@ -984,6 +994,10 @@ mod tests {
     /// on it, for an app and for a kext.
     #[test]
     fn info_plist_is_copied_into_the_bundle() {
+        if !ninja_available() {
+            eprintln!("skipped: ninja is not on this host");
+            return;
+        }
         for (name, kind, ext) in [("prefs", "app", "app"), ("hfs", "kext", "kext")] {
             let m = manifest(&with(
                 &DYLIB.replace("libhello", name),
@@ -1495,6 +1509,10 @@ mod tests {
     /// would be a dependency cycle ninja refuses to build.
     #[test]
     fn an_upward_pair_is_no_dependency_cycle() {
+        if !ninja_available() {
+            eprintln!("skipped: ninja is not on this host");
+            return;
+        }
         let mut lo = manifest(&DYLIB.replace("libhello", "liblo"));
         lo.deps.upward = vec![String::from("libup")];
         let mut up = manifest(&DYLIB.replace("libhello", "libup"));

@@ -257,7 +257,8 @@ builds; the compiled set is the remaining ten files.
   a `ravynos` OS: `--target=x86_64-ravynos` and `--target=x86_64-apple-ravynos` both
   produce ELF objects, and `rv` links with `ld.lld -m elf_x86_64` (likewise `aarch64elf`,
   `elf64lriscv`), so `Apps/hello` is an ELF executable on all three architectures. The options are (a) map
-  the harness target to an existing Darwin triple (`x86_64-apple-macosx<ver>`) and carry
+  the harness target to an existing Darwin triple (`x86_64-ravynos-macosx<ver>`, the
+  vendor field reading `ravynos` since ADR-45) and carry
   ravynOS identity only in `SDKSettings.json` and our own driver defaults, accepting that
   the compiler believes it targets macOS; (b) add a `ravynos` OS to our stage-1 LLVM as a
   Darwin-family OS with Mach-O as its object format — a small, permanent patch to a
