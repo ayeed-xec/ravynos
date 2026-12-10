@@ -161,6 +161,9 @@ mapfile -t tests <<<"$names"
 }
 "$RV" test "${tests[@]}"
 
+step "parity ratchet: our headers do not shrink against Docs/spec/parity"
+RV="$RV" Tools/ci/check-parity.sh
+
 # ADR-36: the build tools' manifests name buildtools.sh as their recipe; rv
 # runs it (a cache hit after the build-tools step). LLVM's recipe needs the stage0
 # image, so the gates do not run it.

@@ -22,6 +22,23 @@
 
 typedef double CGFloat;
 
+/*
+ * NSInteger/NSUInteger — the signed and unsigned machine words the Foundation
+ * seam is typed in. Defined beside CGFloat so every framework that includes
+ * CoreGraphics sees one definition, the way the Darwin SDK anchors both to
+ * CoreGraphics' base types; the guard keeps a second include honest.
+ */
+#ifndef RV_NSINTEGER_DEFINED
+#define RV_NSINTEGER_DEFINED
+#if defined(__LP64__) || defined(__LLP64__)
+typedef long NSInteger;
+typedef unsigned long NSUInteger;
+#else
+typedef int NSInteger;
+typedef unsigned int NSUInteger;
+#endif
+#endif
+
 typedef struct CGPoint {
     CGFloat x;
     CGFloat y;

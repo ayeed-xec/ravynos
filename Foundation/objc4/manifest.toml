@@ -5,7 +5,7 @@ name    = "objc4"
 layer   = "foundation"
 license = "BSD-2-Clause"
 state   = "incomplete"
-kind    = "staticlib"
+kind    = "static-lib"
 
 # Our own substrates only: the message-send assembly and the ISA header they are
 # written against. upstream/ holds the pristine objc4 tree this is derived from

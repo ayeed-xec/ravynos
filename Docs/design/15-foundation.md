@@ -293,3 +293,89 @@ every cut adds its sources to its own `manifest.toml` with `state =
 Swift's ABI surface (1,362 Foundation symbols), AppKit's 181 classes, Metal,
 the window server. Lane B's success is the moment Foundation stops being the
 reason an app cannot start; it never makes a Mac app run on its own.
+
+## 10. Reading 346,045 lines, and what "parity" is a number for
+
+The adopted trees are large enough that "review the code" is not a task anyone
+can complete: 346,045 inserted lines, 1,347 files across four trees. Reading
+them by hand would take months and find nothing, because they are not our code —
+`VENDORS` pins each tree by id, so the bytes are exactly what upstream wrote.
+A defect that survives byte identity is an upstream defect, and the way to find
+it is to make it run, not to read it.
+
+So "proof-reading" here means four mechanical proofs, each of which is a gate
+that either passes or names what it found:
+
+| Proof | What it establishes | Where it stands |
+|---|---|---|
+| P1 identity | The 346,045 lines are byte-identical to the pinned upstream trees | done — `rv vendors check`, 5 trees match their pins |
+| P2 compile wall | Every adopted source compiles for the target runtime | 330 of 356 `.m`; 26 fail in 4 buckets (§3) |
+| P3 link wall | Every symbol the adopted trees need resolves to our seam or a declared cross-framework edge | not started; this is B-1 |
+| P4 behaviour | The code does what it claims, not merely that it builds | not started; upstream ships its own test trees |
+
+P2 and P4 are the only ones that can find a bug in the lines themselves, and
+both are executable: a file that does not compile names its missing header or
+symbol, and a test that fails names its assertion. That converts 346,045 lines
+into a bounded work list measured in tens of items, not thousands.
+
+### The vintage, measured
+
+Measured against the SDK this machine ships
+(`/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk`), Foundation side:
+
+| | Current SDK | Adopted tree | Gap |
+|---|---:|---:|---:|
+| `NS*` class headers | 169 | 108 | 61 |
+| Declared methods and selectors | 2,823 | 2,002 | 821 |
+| `@protocol` declarations | 69 | 12 | 57 |
+
+The adopted Foundation is the MIT reimplementation whose file headers date from
+2006–2009 — a 10.6-era surface — while CoreFoundation is Apple's 2015
+open-source drop and objc4 is of the same vintage. The tree is therefore not a
+stale copy of a modern Foundation; it is a working 10.6-era Foundation. Parity
+with a current SDK is work that has never been done, not work that has drifted.
+
+That matters for the target. `13-toolchain-sdk.md:59` records the compatibility
+claim as "macOS 10.15", and the compile spike already uses
+`-fobjc-runtime=macosx-10.15`. Two different questions hide in "latest API":
+
+- **ABI floor.** Which deployment target must an app have before our stack is
+  honest about running it? 10.15 is the recorded answer, and it is the cheaper
+  one: every SDK class the fills add below 10.15 is also needed above it.
+- **API ceiling.** Which SDK does a developer compile against and expect to
+  work? Every class added after 10.15 (61 headers above) is additional surface.
+
+Recommendation, superseded by the owner on 2026-12-10: keep 10.15 as the ABI
+floor and make the ceiling a measured curve rather than a promise — `P-1` below
+emits the number each release, and §5's demand ordering decides what gets
+written first. The owner has since gone further and set the **target** to the
+full macOS 27.2 surface for every framework, so [08-frameworks.md]
+(08-frameworks.md) §"Golden Gate parity" now carries the target: the
+Objective-C surface fills to the 27.2 set — a class Apple documents for 27.2 is
+in scope whether it arrived in 10.4 or 26.0 — and the Swift overlay remains the
+permissive route for 27-era Swift API. 10.15 keeps one meaning only: the ABI
+floor a prebuilt app may rely on. `P-1` and its gates are unchanged; they are
+that plan's G-1 and G-4.
+
+### The parallel cuts for this work
+
+Disjoint directories, no shared file, and the same ownership rule as §6: a cut
+adds to its own headers, never another's.
+
+| Cut | Owns | Depends on | Gate |
+|---|---|---|---|
+| P-1 | `Tools/rv` parity command, `Docs/spec/parity/` | — | emits the class/selector/protocol table above from the live SDK and our headers; a re-run reproduces it |
+| P-2 | `Frameworks/Foundation/patches/` — the 26 compile failures | P-1 for the bucket list | 356 of 356 `.m` compile; each patch names its bucket, no patch silences a diagnostic with a cast |
+| P-3 | `Foundation/libSystem/` — the seam demand inventory | P-2 | adopted Foundation links; every undefined symbol is a seam function or a `rv graph` edge |
+| P-4 | `Foundation/objc4/` spike and its `test/` runner | — | objc4 builds for the host triple and its own tests run under our messengers |
+| P-5 | `Frameworks/CoreFoundation/src/` — the 34 symbols in §5 | P-3 | per-family behaviour test, not a symbol-exists test |
+| P-6 | `Frameworks/Foundation/src/classes/` — §5's B-F2 | P-3, P-5 | per-class behaviour test; the census re-run shows the app count it unblocks |
+
+Order: P-1 first, because it turns "parity" into a number that P-2, P-3 and P-6
+can be measured against. P-2 and P-4 run together (both are compile walls, on
+disjoint trees). P-3 follows P-2, since its symbol list is P-2's residue. P-5
+and P-6 are independent of P-4.
+
+None of these cuts may vendor a copyleft dependency (ADR-17, ADR-43), and none
+may edit a vendored tree: deltas live in `patches/` and are applied by `rvpatch`
+to a build copy (`VENDORS`, lines 5–7).

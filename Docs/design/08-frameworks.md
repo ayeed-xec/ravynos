@@ -282,6 +282,217 @@ A developer on ravynOS builds with our toolchain (LLVM/clang per
 indistinguishable in format from Mac-built ones. That is the commitment. The
 IDE comes much later, if the platform earns it.
 
+## Golden Gate parity — the 27.2.1 target
+
+Owner's decision (2026-12-10): the API **ceiling** for the framework lane is
+macOS 27.2.1 "Golden Gate". This supersedes
+[15-foundation.md](15-foundation.md) §10's recommendation to hold the ceiling
+at a measured curve, and it does not move the **ABI floor**, which stays 10.15
+([13-toolchain-sdk.md](13-toolchain-sdk.md:59)): a 10.15 app must keep running,
+and 27.2.1 is the newest API a developer may compile against and expect to work.
+
+### Where the number comes from
+
+Not from an Apple SDK. This tree may not carry Apple's headers (ADR-17,
+ADR-45), and the newest SDK on this machine is `MacOSX26.2.sdk`, so measuring
+"27.2.1 parity" against an installed SDK is not possible and never will be.
+
+It is measured against Apple's **public documentation index**, which is
+generated from the shipping release and is publicly published reference
+material, not a redistributable asset:
+`https://developer.apple.com/tutorials/data/index/<framework>` returns every
+documented symbol with its path and type. The parity command walks it and
+stores **names and counts only** in `Docs/spec/parity/` — no Apple prose, no
+Apple headers, nothing that needs Apple's permission to keep in the tree.
+
+Measured 2026-12-10 against what this tree supplies today:
+
+| Framework | classes | protocols | methods | properties | all symbols | ours (classes/protocols) |
+|---|---:|---:|---:|---:|---:|---|
+| Foundation | 637 | 142 | 8,533 | 20,590 | 51,494 | 297 / 12 |
+| AppKit | 694 | 347 | 9,463 | 10,309 | 39,733 | 0 / 0 (C façade) |
+| CoreData | 138 | 6 | 595 | 862 | 3,430 | — |
+| QuartzCore | 68 | 14 | 238 | 764 | 2,054 | — |
+| CoreGraphics | 33 | 1 | 323 | 610 | 6,070 | C functions only |
+| CoreText | 14 | 2 | 2 | 950 | 5,059 | C functions only |
+
+The index tracks the current documentation generation, so a run is only
+comparable with a run of the same generation; the snapshot records which one it
+was.
+
+### The finding that sets the plan: the Objective-C surface is frozen
+
+Sampled `introducedAt` from the index — every 15th Foundation class (43 pages)
+and every 11th AppKit class (64 pages):
+
+| | 10.x or earlier | 11–15 | 16+ (26/27) | no macOS version recorded |
+|---|---:|---:|---:|---:|
+| Foundation | 43 | 0 | 0 | 0 |
+| AppKit | 30 | 3 | 2 | 29 |
+
+The two modern AppKit classes in the sample are `NSBackgroundExtensionView`
+(26.0) and `NSTextSelectionManager` (27.0). So Foundation's 340-class gap
+against our tree is **API from 2001–2019 that we never had**, not API from
+2026–2027 that arrived; and the genuinely new Objective-C tail is a handful of
+classes. 27-era growth is Swift: structs, enums, protocols and generics.
+
+Three consequences, and they are the plan:
+
+1. Fill the Objective-C surface to the **27.2 set**, not to a 10.15 floor.
+   Owner's decision (2026-12-10): every framework targets 27.2, so a class
+   Apple documents for 27.2 is in scope whether it arrived in 10.4 or 26.0.
+   The 10.15 number keeps its other meaning only — the ABI floor a prebuilt
+   app may rely on — and never caps what we implement.
+2. Ship the Swift overlay **from permissive source**, so 27 parity is parity by
+   construction rather than by imitation. This is the single largest lever in
+   the whole roadmap and it is entirely MIT/Apache.
+3. Hand-write a short, enumerable modern tail: the 16+/27-era Objective-C
+   classes, plus the newest Swift-only Foundation API.
+
+### The permissive ledger
+
+Licence read from GitHub's licence API on 2026-12-10. A row is a candidate, not
+an adoption: each still has to clear ADR-33's per-file audit and gain a
+`VENDORS` pin before a byte enters the tree.
+
+| Source | Licence | What it buys | Status |
+|---|---|---|---|
+| `swiftlang/swift` (stdlib) | Apache-2.0 WITH LLVM-exception | The Swift runtime itself (`swiftCore`); nothing in column 3 works without it | **Required** |
+| `swiftlang/swift-foundation` | Apache-2.0 | The 27-era Foundation in Swift — the same sources Apple ships as FoundationEssentials and FoundationInternationalization | **Candidate, highest value** |
+| `swiftlang/swift-corelibs-foundation` | Apache-2.0 | `FoundationNetworking` (URLSession), `FoundationXML` (XMLParser) | Candidate |
+| `swiftlang/swift-corelibs-libdispatch` | Apache-2.0 | GCD, at a better licence than the APSL-2.0 alternative | Candidate |
+| `swiftlang/swift-corelibs-xctest` | Apache-2.0 | XCTest: what `swift test` and Xcode's test action need | Candidate |
+| `gnustep/libobjc2` | MIT | ObjC 2.0 runtime with ARC and blocks, if objc4's APSL-2.0 ever becomes a problem | **Fallback, not adopted** |
+| `OpenSwiftUIProject/OpenSwiftUI` | MIT | SwiftUI's attribute graph and view tree, reverse-engineered and MIT | Study now, seed decision at M-5 |
+| `TokamakUI/Tokamak` | Apache-2.0 | A SwiftUI-compatible renderer with AppKit and DOM targets | Alternative seed |
+| Cocotron-derived trees | MIT | The AppKit and Foundation that are already vendored | In tree |
+| `stackotter/swift-cross-ui` | none declared | — | **Excluded** until the repository states a licence |
+| GNUstep `libs-base` | GPL-3.0 / LGPL-2.1 | — | **Rejected**, copyleft |
+| Darling `libxpc` | GPL-3.0 | — | **Rejected**, copyleft (already pruned by ADR-37) |
+| Cairo | LGPL-2.1 / MPL-1.1 | — | MPL files only, as today |
+
+### The Apple-shaped structure
+
+Two shapes, and both are needed.
+
+**In the tree, one component per directory, in Apple's own open-source
+convention.** `Sources/`, `Tests/`, `include/`, an umbrella header and a module
+map — the shape a developer already knows from `swift-foundation` and from
+`objc4`:
+
+```
+Frameworks/AppKit/
+  manifest.toml            # tier, licence, dependencies, pin
+  include/AppKit/          # public headers
+    AppKit.h               # umbrella: the only header an app includes
+    module.modulemap       # framework module, umbrella header
+    NSWindow.h
+  src/                     # implementation
+  patches/                 # deltas to a vendored tree, applied by rvpatch
+  upstream/                # adopted tree only, pinned by tree id
+  Tests/                   # behaviour tests
+```
+
+**Built, an SDK that looks like Apple's**, because that is what makes a
+developer's unchanged build work:
+
+```
+build/sdk/ravynos-27.2.sdk/
+  SDKSettings.json
+  SDKSettings.plist
+  System/Library/Frameworks/AppKit.framework/
+    AppKit                       # the Mach-O
+    AppKit.tbd                   # text-based stub for linking without the binary
+    Headers/                     # -> Versions/A/Headers
+    Modules/module.modulemap
+    Resources/ -> Versions/A/Resources
+    Versions/A/{AppKit,Headers,PrivateHeaders,Resources}
+  System/Library/Frameworks/{Foundation,CoreData,QuartzCore,...}.framework/
+  System/Library/PrivateFrameworks/
+  usr/include/
+  usr/lib/{libSystem.B.tbd,libobjc.A.tbd,libdispatch.tbd,...}
+```
+
+Two rules fix the identity: `CanonicalName` is `ravynos-27.2` and never
+`macosx*` (ADR-45, `13-toolchain-sdk.md` G4), and availability is expressed
+through clang's `availability` attribute under our own macro, so one header
+compiles here and on a Mac:
+
+```c
+#define RV_API_AVAILABLE(_ver) __attribute__((availability(ravynos, introduced=_ver)))
+```
+
+Which flag, if any, silences clang's unknown-platform warning for the
+`ravynos` platform name is established in G-2 by building it, not assumed here.
+
+### The cuts
+
+Seven disjoint cuts. A cut owns its directories and edits no other cut's
+headers — the same ownership rule as §"How the work is cut" in
+[15-foundation.md](15-foundation.md) §6. G-4 absorbs that document's P-2..P-6,
+which stay valid as its internal work list.
+
+| Cut | Owns | Depends on | Gate |
+|---|---|---|---|
+| G-1 parity engine | `Tools/rv/src/parity.rs`, `Tools/ci/check-parity.sh`, `Docs/spec/parity/` | — | `rv parity --framework foundation` reproduces the table above; adding a declared symbol raises the count and losing one fails the gate |
+| G-2 SDK shape | `Tools/rv/src/sdk.rs`, `Tools/rv/src/sdkfw.rs`, each component's `include/*/module.modulemap`, `Tools/ci/check-sdk.sh` | G-1 | a sample outside the tree compiles with `-isysroot build/sdk/ravynos-27.2.sdk -framework AppKit`; every framework has a versioned bundle and a `.tbd` |
+| G-3 Swift runtime spike | `Tools/swift/`, additions to `Foundation/libSystem/` | — | a Swift file with a struct, a class, a protocol and a Foundation call compiles and **runs** on the host against our seam, not the system one; timeboxed, go/no-go |
+| G-4 Foundation to the 27.2 surface | `Frameworks/Foundation/` | G-1, G-2 | 356 of 356 adopted `.m` compile; the link wall is green; every class in Apple's 27.2 Foundation index is present with a behaviour test (owner decision 2026-12-10: 27.2, not the 10.15 floor) |
+| G-5 AppKit object model | `Frameworks/AppKit/` | G-2, G-4 | `NSApplication`, `NSResponder`, `NSWindow`, `NSView`, `NSControl` are real ObjC classes; a window opens on the window-server seam; a nib loads |
+| G-6 Swift overlay | `Foundation/swift-foundation/` | G-3 | `import Foundation` in Swift resolves the sampled 27.2 names; G-1's count rises without a new Objective-C class |
+| G-7 The modern tail | `Frameworks/AppKit/src/modern/`, `Frameworks/CoreData/`, `Frameworks/QuartzCore/` | G-5, G-6 | each 16+/27-era class has a behaviour test; a CoreData fetch and a Core Animation fade pass |
+
+### Milestones
+
+| # | Ships | Cut | Agent-weeks |
+|---|---|---|---:|
+| M-1 | Parity is a number, and a gate | G-1 | 2–3 |
+| M-2 | An SDK a compiler accepts | G-2 | 3–4 |
+| M-3 | Swift runs on our seam — go/no-go for 27 by construction | G-3 | 3–5 |
+| M-4 | Foundation at the 27.2 surface, linking and tested | G-4 | 10–14 |
+| M-5 | A window, a control, a nib | G-5 | 10–16 |
+| M-6 | `import Foundation` at 27.2 names | G-6 | 6–10 |
+| M-7 | The 27-era tail, CoreData, QuartzCore | G-7 | 12–20 |
+
+### Cut status (measured 2026-12-10, on this tree)
+
+| Cut | State | Evidence |
+|---|---|---|
+| G-1 | **Done.** | `check-parity.sh` exit 0 (foundation: 331 classes, 12 protocols supplied); a deleted `@interface NSArray` line moved supply to 330 and the gate exited 1; restored, it passed again. |
+| G-2 | **Done for headers and bundles; the executable link waits on a real libSystem.** | `rv sdk` emits `build/sdk/ravynos-27.2.sdk` (symlinked sysroot), `SDKSettings.json` clang parses without the "could not be parsed" warning, and versioned `Foundation.framework` bundles whose binary symlink resolves. A sample outside the tree compiles and links as a dylib against the SDK with `-framework Foundation -framework CoreGraphics`. Linking an **executable** still fails: ld rejects platform `ravynos` in `.tbd` targets and x86_64 wants `dyld_stub_binder`. `libSystem.tbd` is emitted from the seam header (15 symbols) so stub and seam cannot drift; the linker-side work is S13's, not a regression. |
+| G-3 | **Spike measured, no-go for now — go stays open.** | `libswiftCore.dylib` (host CLT, 5.0) demands 261 undefined symbols: objc4 64, libm 48, libc 26, pthread 25, stdio 20, ICU 20, CoreFoundation/Foundation 20, libc++ 19, compiler-rt 5, dyld 3, BlocksRuntime 2, unclassified 9. Our seam (`rv_system.h`) declares 15 functions and supplies 10 of the demand. The 20 ICU and 19 libc++ symbols are the two largest gaps and both have permissive-licence answers (icu4c, libc++). No-go is the *build* risk (R-1), not the symbol count. |
+
+Critical path is M-1 → M-2 → M-3 → M-6, with M-4 → M-5 running beside it.
+Full documented 27.2 coverage lands at **9–14 months** of parallel agents at the
+rate this lane has run. M-3 moves that by quarters in either direction, which is
+why it is a timeboxed spike and not a milestone anyone plans around.
+
+### Risk register
+
+| # | Risk | Likelihood | Impact | Retired by |
+|---|---|---|---|---|
+| R-1 | `swiftCore` will not build against a non-Darwin libSystem: the runtime makes intrusive assumptions about `_swift_stdlib_*`, the concurrency runtime and `dyld` | High | Fatal to parity by construction | G-3, first week: build the smallest thing first and stop the moment it needs a Darwin-private symbol |
+| R-2 | Prebuilt SwiftUI apps call SwiftUI's internal C++ attribute-graph symbols, not its public API, so ABI compatibility is a far larger job than source compatibility | High | "Runs SwiftUI apps" degrades to "recompiles them" | Dump what `fixtures/swiftui-probe.app` imports, read OpenSwiftUI's coverage against that list, decide at M-5 |
+| R-3 | The public index is not a pinned 27.2.1 specification; it follows the current beta | Medium | Parity numbers drift between runs and read as regressions | Snapshot per release and record the generation in the file (G-1) |
+| R-4 | CoreData has no permissive seed anywhere, in any project | High | 138 classes of clean-room work, or no CoreData | Owner decision, below |
+| R-5 | A transitive Swift package (`swift-collections`, `swift-syntax`, `swift-atomics`) drags a copyleft file in | Low | A copyleft file enters the tree | Every pin goes through `Tools/fetch/` and `check-vendored-licenses.sh`, exactly as today |
+| R-6 | The Swift layer has no riscv64 backend for our ABI, weakening the three-architecture claim (ADR-44, ADR-46) | Medium | riscv64 coverage becomes partial | Gate arm64 and x86_64 for Swift, and state riscv64 as unavailable for that layer until a backend lands — do not claim it |
+
+### Owner decisions
+
+1. **CoreData.** Clean-room the 27.2 subset, or declare it out of scope for
+   27.2 parity? *Recommended: 10.15 subset, deferred to M-7.*
+2. **SwiftUI.** Source compatibility — an app recompiled against our SDK
+   works — or ABI compatibility, where a prebuilt app runs? *Recommended:
+   source first, and treat ABI as its own investigation after M-5, on R-2's
+   evidence rather than hope.*
+3. **Xcode.** Is Xcode itself a 27.2.1 milestone, or does it follow parity?
+   *Recommended: it follows; Xcode is a consumer of M-2 through M-6, not a
+   prerequisite for them.*
+4. **The SDK's name.** `ravynos-27.2.sdk` states the API generation it targets
+   without claiming to be Apple's. *Recommended: keep it, and keep
+   `CanonicalName` ours.*
+
 ## Open questions
 
 - Which Security components actually build standalone on Linux hosts, and
@@ -298,12 +509,14 @@ IDE comes much later, if the platform earns it.
   mature implementation. Do we need an OpenGL layer at all, and if so, does
   it run on our Metal or on the backends directly? Unwritten either way.
 - Swift runtime version pinning: which Swift release matches the ABI target
-  of the 27.2.1 generation, and who tracks the drift?
-- SwiftUI is a committed W8 exit (DESIGN.md §10) but has no row in the
-  inventory and no design beyond
-  [../SWIFTUI-FEASIBILITY.md](../SWIFTUI-FEASIBILITY.md). It needs a row
-  (Tier 3, clean-room, OpenSwiftUI as study material) and an owner before W6
-  produces its go/no-go verdict.
+  of the 27.2.1 generation, and who tracks the drift? Open below G-3: the
+  Swift release is chosen by the spike that makes its runtime link against
+  our seam, and pinned with the rest of the toolchain in `Tools/toolchain/`.
+- SwiftUI now has a row and an owner in the Golden Gate section above: G-6
+  for the Swift overlay and G-7 for the view layer, with OpenSwiftUI (MIT) as
+  study material. What is still open is R-2's question — whether the target
+  is source compatibility or ABI compatibility — and that is an owner decision
+  taken on evidence after M-5, not a preference.
 - The media stack has no document and no owner. It is the largest row in the
   inventory without a design; it needs one before anyone promises video.
 - Should the inventory gain a "verified against stock binary" column — an

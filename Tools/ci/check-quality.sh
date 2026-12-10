@@ -147,14 +147,18 @@ p95=0
 count=0
 mkdir -p "$tmp/obj"
 for src in Frameworks/*/src/*.c; do
-	# The smaller of two runs: a single wall-clock sample carries scheduler
-	# noise, and the minimum is the stable one.
-	a=$(elapsed_ms "$cc" "${cflags[@]}" "${sysinc[@]}" -c "$src" -o "$tmp/obj/$(basename "${src%.c}").o")
-	b=$(elapsed_ms "$cc" "${cflags[@]}" "${sysinc[@]}" -c "$src" -o "$tmp/obj/$(basename "${src%.c}").o")
-	if [ "$b" -lt "$a" ]; then
-		a=$b
-	fi
-	printf '%s\n' "$a" >>"$tmp/compile.txt"
+	# The best of three runs: a single wall-clock sample carries scheduler
+	# noise, and the minimum is the stable one. Two samples is not enough:
+	# the row is a maximum over the file set, so the one file that sets it
+	# is the one measured worst by noise (225 ms against 201 ms recorded).
+	best=
+	for try in 1 2 3; do
+		t=$(elapsed_ms "$cc" "${cflags[@]}" "${sysinc[@]}" -c "$src" -o "$tmp/obj/$(basename "${src%.c}").o")
+		if [ -z "$best" ] || [ "$t" -lt "$best" ]; then
+			best=$t
+		fi
+	done
+	printf '%s\n' "$best" >>"$tmp/compile.txt"
 	count=$((count + 1))
 done
 if [ "$count" -gt 0 ]; then

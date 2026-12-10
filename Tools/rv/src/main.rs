@@ -17,8 +17,10 @@ mod macho;
 mod make;
 mod manifest;
 mod ninja;
+mod parity;
 mod patch;
 mod scan;
+mod sdkfw;
 mod testrun;
 mod vendors;
 mod xcrun;
@@ -55,6 +57,7 @@ usage: rv sdk [-t <target>]
 usage: rv hostinfo [-productName|-productVersion|-buildVersion]
 usage: rv configure [--dry-run] [-m <machine>] [-o <out>] [-c <config>] [<component>...]
 usage: rv hdrs --root <dir> [--root <dir>] [--generated <path>]
+usage: rv parity --framework <name>|all [--check]
 usage: rv preflight <plan.json> [--strict]
 usage: rv make [-C <dir>] [-f <file>] [-p <var>] [<target>...] [<name>=<value>...]
 usage: rv test [<name>...]
@@ -170,6 +173,13 @@ fn main() {
         Some(dir) => dir,
         None => tree_root(std::env::current_dir().expect("rv must run from the tree root")),
     };
+
+    // Parity reads its own flags, our headers and the index; it needs the tree
+    // for `Frameworks/` and `Docs/spec/parity`, not the manifest graph.
+    if cmd_arg == "parity" {
+        report(parity::run(&tree, &args));
+        return;
+    }
 
     // `MakeInc.cmd:106,111` assigns `XCRUN = /usr/bin/xcrun` with no PATH
     // lookup, so the front end answers under that name too: the binary is the
@@ -1244,11 +1254,34 @@ fn sdk(
             .map_err(|e| format!("error: move {} aside: {e}", usr.display()))?;
     }
     std::fs::rename(&fresh, &usr).map_err(|e| format!("error: install {}: {e}", usr.display()))?;
+    // The Apple-shaped presentation of the same tree: framework bundles with
+    // Versions/A, module maps and Info.plists, and the SDKSettings a
+    // compiler's -isysroot reads. Both views live in one sysroot, so nothing
+    // can drift between them (G-2).
+    let bundles = sdkfw::framework_bundles(&sysroot, manifests)?;
+    sdkfw::write_sdk_settings(&sysroot)?;
+    let seam = sdkfw::write_libsystem_tbd(&sysroot)?;
+    let sdk_link = build_root(tree).join("sdk");
+    let sdk_dir = sdk_link.join(format!("ravynos-{}.sdk", sdkfw::GENERATION));
+    if let Some(parent) = sdk_dir.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("error: create {}: {e}", parent.display()))?;
+    }
+    if sdk_dir.symlink_metadata().is_ok() {
+        std::fs::remove_file(&sdk_dir)
+            .map_err(|e| format!("error: refresh {}: {e}", sdk_dir.display()))?;
+    }
+    std::os::unix::fs::symlink(&sysroot, &sdk_dir)
+        .map_err(|e| format!("error: link {}: {e}", sdk_dir.display()))?;
     let headers = merged.keys().filter(|r| r.starts_with("include/")).count();
     let libs = merged.keys().filter(|r| r.starts_with("lib/")).count();
     println!(
-        "sdk: {headers} headers and {libs} libraries in {}",
-        sysroot.display()
+        "sdk: {headers} headers and {libs} libraries in {}; {} framework bundle{}; \
+         {seam} libSystem symbols; {}",
+        sysroot.display(),
+        bundles.len(),
+        if bundles.len() == 1 { "" } else { "s" },
+        sdk_dir.display()
     );
     Ok(())
 }

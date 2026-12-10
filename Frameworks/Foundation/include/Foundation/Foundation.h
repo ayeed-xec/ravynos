@@ -24,6 +24,7 @@
 #include <stdbool.h>
 
 #include <CoreGraphics/CoreGraphics.h>
+#include <Foundation/NSRange.h>
 #include <Foundation/NSString.h>
 
 typedef struct NSEdgeInsets {

@@ -129,6 +129,17 @@ What exists, and whether it is a real implementation:
   (M3 Pro, macOS 26.3) and the specs cite them (WP0.10).
 - The old tree — removed by WP0.0 (ADR-30, GAP-60); it is read only in history
   (`old:` paths, `git show 5112c72bc:<path>`).
+- The Golden Gate framework lane (2026-12-10) — `Tools/rv/src/parity.rs` and
+  `Tools/ci/check-parity.sh` (the parity ratchet: foundation supplies 331
+  classes and 12 protocols against Apple's documented 637 and 142; supply may
+  rise and may never shrink), `Tools/rv/src/sdkfw.rs` (framework bundles,
+  `SDKSettings.json` and a `libSystem.tbd` derived from the seam header), and
+  `build/sdk/ravynos-27.2.sdk`, which a sample outside the tree compiles and
+  links against with `-framework Foundation -framework CoreGraphics`. The
+  seam measurement: `libswiftCore.dylib` demands 261 libSystem symbols; the
+  seam supplies 10. Owner decision (2026-12-10): every framework targets the
+  27.2 surface, not a 10.15 floor; see
+  [08-frameworks.md](08-frameworks.md) §"Cut status".
 
 ## Bugs
 
