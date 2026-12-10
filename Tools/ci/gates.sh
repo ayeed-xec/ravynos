@@ -95,6 +95,9 @@ Tools/ci/check-arch.sh
 step "string substrate: a compiled literal is read by CFString"
 Tests/apps/cf-string/run-host.sh
 
+step "AppKit's Objective-C object model: classes, message sends, the C core under them"
+Tools/ci/check-objc.sh
+
 step "host-tool tests"
 Tests/tools/run.sh
 

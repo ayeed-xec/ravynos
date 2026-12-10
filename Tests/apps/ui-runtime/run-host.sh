@@ -23,10 +23,12 @@ cflags="-std=c11 -O1 -g -Wall -Wextra -Werror"
 sysinc="-I$root/Foundation/libSystem/include -I$root/Frameworks/CoreFoundation/include -I$root/Frameworks/CoreGraphics/include -I$root/Frameworks/CoreText/include -I$root/Frameworks/AppKit/include -I$root/Frameworks/Foundation/include -isystem $($cc -print-resource-dir)/include -nostdinc"
 
 # Only these headers may appear in a framework source or public header: the
-# libSystem seam, a public header of one of our own frameworks, or a compiler
-# freestanding header. The framework names are spelled out so a new framework
-# has to be added here (and to the include paths above) on purpose.
-allowed='System/rv_system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\.h|CoreText/[A-Za-z]+\.h|AppKit/[A-Za-z]+\.h|Foundation/[A-Za-z]+\.h|stddef\.h|stdint\.h|stdbool\.h|stdarg\.h'
+# libSystem seam, a public header of one of our own frameworks, a compiler
+# freestanding header, or objc/objc.h and objc/message.h -- the Objective-C
+# runtime's own two headers (objc4's), which the AppKit object model includes.
+# The framework names are spelled out so a new framework has to be added here
+# (and to the include paths above) on purpose.
+allowed='System/rv_system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\.h|CoreText/[A-Za-z]+\.h|AppKit/[A-Za-z]+\.h|Foundation/[A-Za-z]+\.h|objc/objc\.h|objc/message\.h|stddef\.h|stdint\.h|stdbool\.h|stdarg\.h'
 bad=""
 seen="|"
 while IFS= read -r line; do

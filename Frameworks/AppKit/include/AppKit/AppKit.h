@@ -24,10 +24,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct NSView NSView;
-typedef struct NSWindow NSWindow;
-typedef struct NSApplication NSApplication;
-typedef struct NSEvent NSEvent;
+#ifdef __OBJC__
+
+#include <AppKit/NSApplication.h>
+#include <AppKit/NSControl.h>
+#include <AppKit/NSResponder.h>
+#include <AppKit/NSView.h>
+#include <AppKit/NSWindow.h>
+
+#else
+
+typedef struct RVView NSView;
+typedef struct RVWindow NSWindow;
+typedef struct RVApplication NSApplication;
+typedef struct RVEvent NSEvent;
 
 /* Colours and fonts ---------------------------------------------------- */
 
@@ -193,5 +203,7 @@ void NSApplicationPostEvent(NSApplication *application, NSEvent *event);
 size_t NSApplicationRun(NSApplication *application);
 void NSApplicationStop(NSApplication *application);
 bool NSApplicationIsRunning(NSApplication *application);
+
+#endif /* __OBJC__ */
 
 #endif /* APP_KIT_H */

@@ -48,7 +48,7 @@ typedef struct NSControlState {
     NSFontRef font;
 } NSControlState;
 
-struct NSView {
+struct RVView {
     CGRect frame;
     NSView *superview;
     NSView **subviews;
@@ -60,25 +60,34 @@ struct NSView {
     NSViewDrawFunc draw;
     void *drawInfo;
     NSControlState *control;
+
+    /* RVBridge.c's RVDrawFunc box; rvb_view_release frees it. */
+    void *drawBridge;
+
+    /* The Objective-C NSView that owns this object, or NULL. Not owned. */
+    void *object;
 };
 
-struct NSEvent {
+struct RVEvent {
     NSEventType type;
     CGPoint location;
     uint16_t keyCode;
     char characters[16];
 };
 
-struct NSWindow {
+struct RVWindow {
     CGRect frame;
     char title[128];
     bool visible;
     NSView *contentView;
     NSView *firstResponder;
     NSView *mouseDownView;
+
+    /* The Objective-C NSWindow that owns this object, or NULL. Not owned. */
+    void *object;
 };
 
-struct NSApplication {
+struct RVApplication {
     NSApplicationDelegate delegate;
     NSWindow **windows;
     size_t windowCount;
@@ -89,6 +98,9 @@ struct NSApplication {
     size_t eventHead;
     bool running;
     bool stopped;
+
+    /* The Objective-C NSApplication that wraps this singleton, or NULL. */
+    void *object;
 };
 
 /* Internal: the compositor's recursive draw, both taken with the context
