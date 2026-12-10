@@ -52,8 +52,8 @@ static void expect_bytes(const char *what, unsigned iter, size_t len, const unsi
         while (at < n && want[at] == got[at]) {
             at++;
         }
-        fprintf(stderr, "  %s: iteration %u, %zu-byte message, first difference at byte %zu\n", what,
-                iter, len, at);
+        fprintf(stderr, "  %s: iteration %u, %zu-byte message, first difference at byte %zu\n",
+                what, iter, len, at);
         failed++;
     }
 }
@@ -61,8 +61,8 @@ static void expect_bytes(const char *what, unsigned iter, size_t len, const unsi
 static int chacha_ctx_equal(const struct ccchacha20_ctx *a, const struct ccchacha20_ctx *b)
 {
     return memcmp(a->state, b->state, sizeof(a->state)) == 0 &&
-           memcmp(a->keystream, b->keystream, sizeof(a->keystream)) == 0 && a->blocks == b->blocks &&
-           a->used == b->used && a->flags == b->flags;
+           memcmp(a->keystream, b->keystream, sizeof(a->keystream)) == 0 &&
+           a->blocks == b->blocks && a->used == b->used && a->flags == b->flags;
 }
 
 static int poly_ctx_equal(const struct ccpoly1305_ctx *a, const struct ccpoly1305_ctx *b)
@@ -146,8 +146,8 @@ static void test_rfc_vectors(void)
             ccchacha20_setup_state((uint32_t *)state, key, counters[i], nonce);
             portable_blocks4((const uint32_t *)state, want);
             ccchacha20_blocks4_neon((const uint32_t *)state, got);
-            expect_bytes("§2.3.2 NEON four blocks", counters[i],
-                         4 * CCCHACHA20_BLOCK_SIZE, want, got, 4 * CCCHACHA20_BLOCK_SIZE);
+            expect_bytes("§2.3.2 NEON four blocks", counters[i], 4 * CCCHACHA20_BLOCK_SIZE, want,
+                         got, 4 * CCCHACHA20_BLOCK_SIZE);
         }
     }
 
@@ -216,7 +216,8 @@ static void test_counter_limit(void)
     ccchacha20_set_counter(&nctx, 0xfffffffcu);
     memset(pout, 0x5a, sizeof(pout));
     memset(nout, 0x5a, sizeof(nout));
-    expect_true("four at the top", ccchacha20_crypt(&pctx, 4 * CCCHACHA20_BLOCK_SIZE, pout, pout) == 0);
+    expect_true("four at the top",
+                ccchacha20_crypt(&pctx, 4 * CCCHACHA20_BLOCK_SIZE, pout, pout) == 0);
     expect_true("four at the top",
                 ccchacha20_crypt_neon(&nctx, 4 * CCCHACHA20_BLOCK_SIZE, nout, nout) == 0);
     expect_bytes("four at the top output", 0xfffffffcu, 4 * CCCHACHA20_BLOCK_SIZE, pout, nout,

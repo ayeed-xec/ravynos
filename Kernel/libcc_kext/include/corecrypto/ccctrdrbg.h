@@ -69,8 +69,7 @@ void ccctrdrbg_init_info(struct ccctrdrbg_info *info, size_t key_size);
  * prediction resistance again.
  */
 void ccctrdrbg_set_entropy_source(struct ccctrdrbg_info *info,
-                                  int (*get_entropy)(void *ctx, size_t len, void *out),
-                                  void *ctx);
+                                  int (*get_entropy)(void *ctx, size_t len, void *out), void *ctx);
 
 /*
  * CTR_DRBG_Instantiate_algorithm. `entropy_len` must be at least the key size

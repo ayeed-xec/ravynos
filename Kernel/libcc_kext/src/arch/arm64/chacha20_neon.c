@@ -62,9 +62,9 @@ void ccchacha20_blocks4_neon(const uint32_t state[CCCHACHA20_STATE_WORDS], void 
     for (unsigned i = 0; i < CCCHACHA20_STATE_WORDS; i++) {
         x[i] = vdupq_n_u32(state[i]);
     }
-    x[12] = vsetq_lane_u32(state[12] + 3,
-                           vsetq_lane_u32(state[12] + 2, vsetq_lane_u32(state[12] + 1, x[12], 1), 2),
-                           3);
+    x[12] = vsetq_lane_u32(
+        state[12] + 3, vsetq_lane_u32(state[12] + 2, vsetq_lane_u32(state[12] + 1, x[12], 1), 2),
+        3);
 
     for (unsigned i = 0; i < 10; i++) {
         VQR(x[0], x[4], x[8], x[12]);
@@ -83,10 +83,8 @@ void ccchacha20_blocks4_neon(const uint32_t state[CCCHACHA20_STATE_WORDS], void 
     /* The counter lanes were seeded with state[12] + {0,1,2,3}, and the generic
      * add above already put state[12] back on every lane, so only the small
      * per-lane offsets are still owed here. */
-    x[12] = vaddq_u32(x[12], vsetq_lane_u32(3,
-                                             vsetq_lane_u32(2,
-                                                            vsetq_lane_u32(1, vdupq_n_u32(0), 1), 2),
-                                             3));
+    x[12] = vaddq_u32(
+        x[12], vsetq_lane_u32(3, vsetq_lane_u32(2, vsetq_lane_u32(1, vdupq_n_u32(0), 1), 2), 3));
     for (unsigned i = 0; i < CCCHACHA20_STATE_WORDS; i++) {
         vst1q_u32(t[i], x[i]);
     }

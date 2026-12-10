@@ -28,8 +28,7 @@
 #define CCED448_SIGNATURE_SIZE 114
 
 /* Copies `random` to `priv` and derives `pub` from it. Returns 0. */
-int cced448_keygen(uint8_t pub[CCED448_PUBLIC_KEY_SIZE],
-                   uint8_t priv[CCED448_PRIVATE_KEY_SIZE],
+int cced448_keygen(uint8_t pub[CCED448_PUBLIC_KEY_SIZE], uint8_t priv[CCED448_PRIVATE_KEY_SIZE],
                    const uint8_t random[CCED448_PRIVATE_KEY_SIZE]);
 /* Returns 0; the base point is a constant, so it cannot fail to decode. */
 int cced448_sign(uint8_t sig[CCED448_SIGNATURE_SIZE], const void *msg, size_t msg_len,

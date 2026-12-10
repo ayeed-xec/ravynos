@@ -545,7 +545,8 @@ static void mld_pack_hint(uint8_t *out, int32_t h[MLD_KMAX][MLD_N], unsigned k, 
 }
 
 /* HintBitUnpack (Algorithm 27); returns 0 or -1 on a malformed hint. */
-static int mld_unpack_hint(int32_t h[MLD_KMAX][MLD_N], const uint8_t *in, unsigned k, unsigned omega)
+static int mld_unpack_hint(int32_t h[MLD_KMAX][MLD_N], const uint8_t *in, unsigned k,
+                           unsigned omega)
 {
     size_t index = 0;
     unsigned i;
@@ -731,8 +732,8 @@ int ccmldsa_keygen(enum ccmldsa_param param, const uint8_t xi[CCMLDSA_SEED_NBYTE
 
 /* ---- signing, Algorithm 7 ---------------------------------------------- */
 
-int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk,
-                 const uint8_t rnd[CCMLDSA_RND_NBYTES], const void *msg, size_t msg_len, uint8_t *sig)
+int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[CCMLDSA_RND_NBYTES],
+                 const void *msg, size_t msg_len, uint8_t *sig)
 {
     const struct mld_params *p = mld_get(param);
     int32_t pow[256];
@@ -766,7 +767,7 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk,
 
     /* Algorithm 2: the message is signed as IntegerToBytes(0,1) ||
      * IntegerToBytes(0,1) || M, the empty context string. */
-    mld_h(mu, sizeof(mu), sk + 64, 64, (const uint8_t[]){ 0x00, 0x00 }, 2, msg, msg_len);
+    mld_h(mu, sizeof(mu), sk + 64, 64, (const uint8_t[]){0x00, 0x00}, 2, msg, msg_len);
     mld_h(rho_prime, sizeof(rho_prime), sk + 32, 32, rnd, 32, mu, 64);
     (void)tr;
 
@@ -992,7 +993,7 @@ int ccmldsa_verify(enum ccmldsa_param param, const uint8_t *pk, const void *msg,
     /* mu = H(H(pk, 64) || M, 64) */
     mld_h(pk_hash, sizeof(pk_hash), pk, p->pk_nbytes, 0, 0, 0, 0);
     /* Algorithm 2: mu = H(tr || 0 || 0 || M). */
-    mld_h(mu, sizeof(mu), pk_hash, 64, (const uint8_t[]){ 0x00, 0x00 }, 2, msg, msg_len);
+    mld_h(mu, sizeof(mu), pk_hash, 64, (const uint8_t[]){0x00, 0x00}, 2, msg, msg_len);
 
     /* Unpack the signature: c~, z, h. */
     memcpy(c_tilde, sig, p->c_tilde);

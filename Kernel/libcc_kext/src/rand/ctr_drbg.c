@@ -11,8 +11,8 @@
  * and every failure is -1.
  */
 
-#include <corecrypto/ccctrdrbg.h>
 #include <corecrypto/ccaes.h>
+#include <corecrypto/ccctrdrbg.h>
 
 #include <corecrypto/cc.h>
 

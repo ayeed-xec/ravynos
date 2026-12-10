@@ -129,9 +129,9 @@ static void test_cavp_no_reseed_aes128(void)
     unhex("aad471ef3ef1d203", nonce, sizeof(nonce));
     init_info(&info, CCCTRDRBG_AES128_KEY_SIZE);
 
-    expect_status("aes128 no-reseed: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "aes128 no-reseed: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("aes128 no-reseed: generate first", 0,
                   ccctrdrbg_generate(&info, &state, sizeof(first), first, 0, NULL));
     expect_status("aes128 no-reseed: generate second", 0,
@@ -158,9 +158,9 @@ static void test_cavp_no_reseed_aes256(void)
     unhex("496f25b0f1301b4f501be30380a137eb", nonce, sizeof(nonce));
     init_info(&info, CCCTRDRBG_AES256_KEY_SIZE);
 
-    expect_status("aes256 no-reseed: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "aes256 no-reseed: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("aes256 no-reseed: generate first", 0,
                   ccctrdrbg_generate(&info, &state, sizeof(first), first, 0, NULL));
     expect_status("aes256 no-reseed: generate second", 0,
@@ -193,9 +193,9 @@ static void test_cavp_reseed_aes128(void)
     unhex("dd8a02ee668ca3e03949b38cb6e6b4df", second_additional, sizeof(second_additional));
     init_info(&info, CCCTRDRBG_AES128_KEY_SIZE);
 
-    expect_status("aes128 reseed: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "aes128 reseed: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("aes128 reseed: reseed", 0,
                   ccctrdrbg_reseed(&info, &state, sizeof(reseed_entropy), reseed_entropy,
                                    sizeof(reseed_additional), reseed_additional));
@@ -229,9 +229,9 @@ static void test_cavp_reseed_aes256(void)
           sizeof(reseed_entropy));
     init_info(&info, CCCTRDRBG_AES256_KEY_SIZE);
 
-    expect_status("aes256 reseed: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "aes256 reseed: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("aes256 reseed: reseed", 0,
                   ccctrdrbg_reseed(&info, &state, sizeof(reseed_entropy), reseed_entropy, 0, NULL));
     expect_status("aes256 reseed: generate first", 0,
@@ -269,9 +269,9 @@ static void test_prediction_resistance_aes128(void)
     init_info(&info, CCCTRDRBG_AES128_KEY_SIZE);
     ccctrdrbg_set_entropy_source(&info, pr_get, &source);
 
-    expect_status("aes128 pr: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "aes128 pr: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("aes128 pr: generate first", 0,
                   ccctrdrbg_generate(&info, &state, sizeof(out), out, sizeof(first_additional),
                                      first_additional));
@@ -293,11 +293,10 @@ static void test_prediction_resistance_aes128(void)
         expect_status("aes128 pr: manual init", 0,
                       ccctrdrbg_init(&plain, &other, sizeof(entropy), entropy, sizeof(nonce), nonce,
                                      0, NULL));
-        expect_status("aes128 pr: manual reseed", 0,
-                      ccctrdrbg_reseed(&plain, &other,
-                                       CCCTRDRBG_AES128_KEY_SIZE + CCCTRDRBG_BLOCK_SIZE,
-                                       source.entropy[0], sizeof(first_additional),
-                                       first_additional));
+        expect_status(
+            "aes128 pr: manual reseed", 0,
+            ccctrdrbg_reseed(&plain, &other, CCCTRDRBG_AES128_KEY_SIZE + CCCTRDRBG_BLOCK_SIZE,
+                             source.entropy[0], sizeof(first_additional), first_additional));
         expect_status("aes128 pr: manual generate", 0,
                       ccctrdrbg_generate(&plain, &other, sizeof(manual), manual, 0, NULL));
         expect_true("aes128 pr: equals reseed then generate",
@@ -330,9 +329,9 @@ static void test_prediction_resistance_aes256(void)
     init_info(&info, CCCTRDRBG_AES256_KEY_SIZE);
     ccctrdrbg_set_entropy_source(&info, pr_get, &source);
 
-    expect_status("aes256 pr: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "aes256 pr: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("aes256 pr: generate first", 0,
                   ccctrdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     memcpy(first_out, out, sizeof(first_out));
@@ -379,9 +378,9 @@ static void test_prediction_resistance_failure(void)
     init_info(&info, CCCTRDRBG_AES128_KEY_SIZE);
     ccctrdrbg_set_entropy_source(&info, pr_get, &source);
 
-    expect_status("pr failure: init", 0,
-                  ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "pr failure: init", 0,
+        ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("pr failure: generate refuses a failed source", -1,
                   ccctrdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     ccctrdrbg_uninstantiate(&state);
@@ -414,9 +413,9 @@ static void test_state_changes(void)
     expect_status("state changes: init without additional", 0,
                   ccctrdrbg_init(&info, &without_additional, sizeof(entropy), entropy,
                                  sizeof(nonce), nonce, 0, NULL));
-    expect_status("state changes: generate with additional", 0,
-                  ccctrdrbg_generate(&info, &with_additional, sizeof(a), a, sizeof(additional),
-                                     additional));
+    expect_status(
+        "state changes: generate with additional", 0,
+        ccctrdrbg_generate(&info, &with_additional, sizeof(a), a, sizeof(additional), additional));
     expect_status("state changes: generate without additional", 0,
                   ccctrdrbg_generate(&info, &without_additional, sizeof(b), b, 0, NULL));
     expect_true("additional input changes the output", memcmp(a, b, sizeof(a)) != 0);
@@ -431,9 +430,9 @@ static void test_state_changes(void)
     expect_status("state changes: generate before reseed", 0,
                   ccctrdrbg_generate(&info, &before_reseed, sizeof(a), a, 0, NULL));
     expect_true("generate increments the reseed counter", before_reseed.reseed_counter == 2);
-    expect_status("state changes: reseed", 0,
-                  ccctrdrbg_reseed(&info, &after_reseed, sizeof(reseed_entropy), reseed_entropy, 0,
-                                   NULL));
+    expect_status(
+        "state changes: reseed", 0,
+        ccctrdrbg_reseed(&info, &after_reseed, sizeof(reseed_entropy), reseed_entropy, 0, NULL));
     expect_true("reseed resets the reseed counter", after_reseed.reseed_counter == 1);
     expect_status("state changes: generate after reseed", 0,
                   ccctrdrbg_generate(&info, &after_reseed, sizeof(b), b, 0, NULL));
@@ -589,12 +588,12 @@ static void test_determinism(void)
     unhex("000102030405060708090a0b0c0d0e0e", other_entropy, sizeof(other_entropy));
     init_info(&info, CCCTRDRBG_AES128_KEY_SIZE);
 
-    expect_status("determinism: init first", 0,
-                  ccctrdrbg_init(&info, &first, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
-    expect_status("determinism: init second", 0,
-                  ccctrdrbg_init(&info, &second, sizeof(entropy), entropy, sizeof(nonce), nonce, 0,
-                                 NULL));
+    expect_status(
+        "determinism: init first", 0,
+        ccctrdrbg_init(&info, &first, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
+    expect_status(
+        "determinism: init second", 0,
+        ccctrdrbg_init(&info, &second, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
     expect_status("determinism: generate first", 0,
                   ccctrdrbg_generate(&info, &first, sizeof(a), a, 0, NULL));
     expect_status("determinism: generate second", 0,
@@ -602,8 +601,8 @@ static void test_determinism(void)
     expect_true("the same seed repeats the output", memcmp(a, b, sizeof(a)) == 0);
 
     expect_status("determinism: reinit with other entropy", 0,
-                  ccctrdrbg_init(&info, &second, sizeof(other_entropy), other_entropy, sizeof(nonce),
-                                 nonce, 0, NULL));
+                  ccctrdrbg_init(&info, &second, sizeof(other_entropy), other_entropy,
+                                 sizeof(nonce), nonce, 0, NULL));
     expect_status("determinism: generate other entropy", 0,
                   ccctrdrbg_generate(&info, &second, sizeof(b), b, 0, NULL));
     expect_true("a different seed changes the output", memcmp(a, b, sizeof(a)) != 0);

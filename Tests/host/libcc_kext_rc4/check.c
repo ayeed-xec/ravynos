@@ -47,12 +47,11 @@ static void stream(const char *name, const void *key, size_t key_len, const char
 
 int main(void)
 {
-    stream("key=0x0102030405", "\x01\x02\x03\x04\x05", 5,
-           "b2396305f03dc027ccc3524a0a1118a8");
+    stream("key=0x0102030405", "\x01\x02\x03\x04\x05", 5, "b2396305f03dc027ccc3524a0a1118a8");
     stream("key=0102030405060708", "\x01\x02\x03\x04\x05\x06\x07\x08", 8,
            "97ab8a1bf0afb96132f2f67258da15a8");
-    stream("key=all zero", "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
-           16, "de188941a3375d3a8a061e67576e926d");
+    stream("key=all zero", "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 16,
+           "de188941a3375d3a8a061e67576e926d");
 
     {
         const struct ccrc4_info *info = ccrc4();

@@ -58,11 +58,10 @@ static cclr_ctx_t ctx1;
 static cclr_ctx_t ctx2;
 
 /* key = 00..0f, plaintext = 00..1f, ten rounds. */
-static const char *vector1_ct =
-    "2c6e49409a771fe6e338bb9450157c3dc65504e37ec3547a8492243c49b243de";
+static const char *vector1_ct = "2c6e49409a771fe6e338bb9450157c3dc65504e37ec3547a8492243c49b243de";
 /* key = 00..1f, plaintext = 00..2f, four rounds. */
-static const char *vector2_ct =
-    "b3496f21264408ccbca0d2d1020afda587eeeeb3e1152f337e3214952c8e2e5d59421d60826ef434a1e6ff76f1dde963";
+static const char *vector2_ct = "b3496f21264408ccbca0d2d1020afda587eeeeb3e1152f337e3214952c8e2e5d59"
+                                "421d60826ef434a1e6ff76f1dde963";
 
 static unsigned char key1[16];
 static unsigned char key2[32];
@@ -92,20 +91,17 @@ static void test_vectors(void)
                 cclr_aes_init(&ctx2, &info2, sizeof key2, key2, 384, 4) == 0);
     expect_true("block width of ctx1 is 32 bytes", cclr_block_nbytes(&ctx1) == 32);
     expect_true("block width of ctx2 is 48 bytes", cclr_block_nbytes(&ctx2) == 48);
-    expect_true("encrypt one 256-bit block",
-                cclr_encrypt_block(&ctx1, 32, ct, pt1) == 0);
+    expect_true("encrypt one 256-bit block", cclr_encrypt_block(&ctx1, 32, ct, pt1) == 0);
     expect_hex("ciphertext, ten rounds", vector1_ct, ct, 32);
-    expect_true("decrypt back",
-                cclr_decrypt_block(&ctx1, 32, back, ct) == 0);
-    expect_hex("decryption matches the plaintext", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-               back, 32);
-    expect_true("encrypt one 384-bit block",
-                cclr_encrypt_block(&ctx2, 48, ct, pt2) == 0);
+    expect_true("decrypt back", cclr_decrypt_block(&ctx1, 32, back, ct) == 0);
+    expect_hex("decryption matches the plaintext",
+               "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", back, 32);
+    expect_true("encrypt one 384-bit block", cclr_encrypt_block(&ctx2, 48, ct, pt2) == 0);
     expect_hex("ciphertext, four rounds", vector2_ct, ct, 48);
-    expect_true("decrypt the 384-bit block back",
-                cclr_decrypt_block(&ctx2, 48, back, ct) == 0);
+    expect_true("decrypt the 384-bit block back", cclr_decrypt_block(&ctx2, 48, back, ct) == 0);
     expect_hex("decryption matches the 384-bit plaintext",
-               "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+               "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627282"
+               "92a2b2c2d2e2f",
                back, 48);
 }
 
@@ -118,7 +114,8 @@ static void test_in_place(void)
     expect_hex("in-place ciphertext matches", vector2_ct, buf, 48);
     expect_true("in-place decrypt", cclr_decrypt_block(&ctx2, 48, buf, buf) == 0);
     expect_hex("in-place plaintext back",
-               "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+               "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627282"
+               "92a2b2c2d2e2f",
                buf, 48);
 }
 

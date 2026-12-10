@@ -195,8 +195,8 @@ int ccscrypt(struct ccscrypt_ctx *ctx, size_t password_nbytes, const void *passw
     }
 
     /* key = PBKDF2(password, B, 1, key_nbytes) */
-    if (ccpbkdf2(ccsha256_di(), password_nbytes, password, (size_t)p * blockbytes, b, 1,
-                 key_nbytes, key) != 0) {
+    if (ccpbkdf2(ccsha256_di(), password_nbytes, password, (size_t)p * blockbytes, b, 1, key_nbytes,
+                 key) != 0) {
         goto bad;
     }
     cc_clear(blockbytes, x);

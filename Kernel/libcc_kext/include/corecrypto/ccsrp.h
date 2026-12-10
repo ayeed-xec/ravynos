@@ -29,12 +29,12 @@
 #define CCSRP_MAX_GROUP_BYTES 256
 
 struct ccsrp_group {
-	/* The prime N, big endian. */
-	const uint8_t *n;
-	size_t n_len;
-	/* The generator g, big endian, normally 0x02. */
-	const uint8_t *g;
-	size_t g_len;
+    /* The prime N, big endian. */
+    const uint8_t *n;
+    size_t n_len;
+    /* The generator g, big endian, normally 0x02. */
+    const uint8_t *g;
+    size_t g_len;
 };
 
 /* RFC 5054 Appendix A, the 1024-bit group the test vector uses; g = 2. */
@@ -85,8 +85,7 @@ int ccsrp_client_secret(const struct ccsrp_group *gp, const uint8_t *B, const ui
 
 /* S = (A * v^u)^b mod N, the server's premaster secret; the same value. */
 int ccsrp_server_secret(const struct ccsrp_group *gp, const uint8_t *A, const uint8_t *v,
-                        const uint8_t *u, size_t u_len, const uint8_t *b, size_t b_len,
-                        uint8_t *S);
+                        const uint8_t *u, size_t u_len, const uint8_t *b, size_t b_len, uint8_t *S);
 
 /* K = H(S), the session key both sides derive. */
 int ccsrp_session_key(const struct ccdigest_info *di, const uint8_t *S, size_t s_len, uint8_t *K);

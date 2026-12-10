@@ -85,8 +85,7 @@ static const uint32_t SC_ORDER[SC_LIMBS] = {
 
 static uint32_t sc_load32(const uint8_t *b)
 {
-    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) |
-           ((uint32_t)b[3] << 24);
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
 
 static void sc_store32(uint8_t *b, uint32_t x)
@@ -231,8 +230,8 @@ static void fe_select(struct ccx448_fe *r, const struct ccx448_fe *a, const stru
     }
 }
 
-static void ge_select(struct cced448_ge *r, const struct cced448_ge *a,
-                      const struct cced448_ge *b, uint64_t pick_a)
+static void ge_select(struct cced448_ge *r, const struct cced448_ge *a, const struct cced448_ge *b,
+                      uint64_t pick_a)
 {
     fe_select(&r->X, &a->X, &b->X, pick_a);
     fe_select(&r->Y, &a->Y, &b->Y, pick_a);
@@ -246,8 +245,7 @@ static void ge_base(struct cced448_ge *r)
     r->Z = ED448_ONE;
 }
 
-static void ge_add(struct cced448_ge *r, const struct cced448_ge *p,
-                   const struct cced448_ge *q)
+static void ge_add(struct cced448_ge *r, const struct cced448_ge *p, const struct cced448_ge *q)
 {
     struct ccx448_fe a, b, c, d, e, f, g, h, t;
     struct ccx448_fe X, Y, Z;
@@ -371,9 +369,8 @@ static int ge_decode(struct cced448_ge *r, const uint8_t s[CCED448_PUBLIC_KEY_SI
     return 0;
 }
 
-static void ed448_hash(uint8_t out[CCED448_SIGNATURE_SIZE], const uint8_t *first,
-                       size_t first_len, const uint8_t *second, size_t second_len,
-                       const void *msg, size_t msg_len)
+static void ed448_hash(uint8_t out[CCED448_SIGNATURE_SIZE], const uint8_t *first, size_t first_len,
+                       const uint8_t *second, size_t second_len, const void *msg, size_t msg_len)
 {
     static const uint8_t dom4[10] = {'S', 'i', 'g', 'E', 'd', '4', '4', '8', 0x00, 0x00};
     struct ccsha3_ctx ctx;
@@ -404,8 +401,7 @@ static void ed448_prune(uint8_t s[CCED448_PRIVATE_KEY_SIZE], const uint8_t *seed
     s[CCED448_PRIVATE_KEY_SIZE - 2] |= 128;
 }
 
-int cced448_keygen(uint8_t pub[CCED448_PUBLIC_KEY_SIZE],
-                   uint8_t priv[CCED448_PRIVATE_KEY_SIZE],
+int cced448_keygen(uint8_t pub[CCED448_PUBLIC_KEY_SIZE], uint8_t priv[CCED448_PRIVATE_KEY_SIZE],
                    const uint8_t random[CCED448_PRIVATE_KEY_SIZE])
 {
     struct cced448_ge b, p;
@@ -439,8 +435,7 @@ int cced448_sign(uint8_t sig[CCED448_SIGNATURE_SIZE], const void *msg, size_t ms
     ge_scalarmult(&p, &b, s);
     ge_encode(pub, &p);
 
-    ed448_hash(rbuf, h + CCED448_PRIVATE_KEY_SIZE, CCED448_PRIVATE_KEY_SIZE, NULL, 0, msg,
-               msg_len);
+    ed448_hash(rbuf, h + CCED448_PRIVATE_KEY_SIZE, CCED448_PRIVATE_KEY_SIZE, NULL, 0, msg, msg_len);
     sc_reduce(r, rbuf, sizeof(rbuf));
     ge_scalarmult(&p, &b, r);
     ge_encode(sig, &p);

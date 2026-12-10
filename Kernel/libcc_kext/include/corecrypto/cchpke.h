@@ -69,8 +69,7 @@ int cchpke_key_schedule(uint8_t mode, const uint8_t *shared_secret, const void *
  * zero. `open` writes pt_len bytes to `pt`.
  */
 int cchpke_seal(uint8_t *enc, uint8_t *ct, size_t pt_len, const uint8_t *pkR, const uint8_t *skE,
-                const void *info, size_t info_len, const void *aad, size_t aad_len,
-                const void *pt);
+                const void *info, size_t info_len, const void *aad, size_t aad_len, const void *pt);
 int cchpke_open(uint8_t *pt, size_t pt_len, const uint8_t *enc, const uint8_t *skR,
                 const void *info, size_t info_len, const void *aad, size_t aad_len,
                 const uint8_t *ct);

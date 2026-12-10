@@ -51,10 +51,8 @@ static int unhex(const char *hex, uint8_t *out, size_t n)
 }
 
 /* The curve constants, as bytes, so the test states them itself. */
-static const char *const P_HEX =
-    "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
-static const char *const N_HEX =
-    "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
+static const char *const P_HEX = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
+static const char *const N_HEX = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
 static const char *const GX_HEX =
     "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
 static const char *const GY_HEX =

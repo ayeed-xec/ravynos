@@ -22,7 +22,7 @@
  * 65-byte ephemeral public key. */
 #define CCECIES_TAG_NBYTES 16
 #define CCECIES_EPHEM_NBYTES 64 /* the P-256 public key, x || y */
-#define CCECIES_COMPOSITE_NBYTES(plain_nbytes) \
+#define CCECIES_COMPOSITE_NBYTES(plain_nbytes)                                                     \
     ((plain_nbytes) + CCECIES_TAG_NBYTES + CCECIES_EPHEM_NBYTES)
 
 size_t ccecies_ciphertext_size(size_t plaintext_nbytes);
@@ -34,10 +34,10 @@ size_t ccecies_plaintext_size(size_t ciphertext_nbytes);
  * encryption deterministic for the same key pair. `ciphertext_nbytes` must
  * be ccecies_ciphertext_size(plaintext_nbytes).
  */
-int ccecies_encrypt_gcm(const unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
-                        struct ccrng_state *rng, const unsigned char *salt, size_t salt_nbytes,
-                        size_t plaintext_nbytes, const void *plaintext,
-                        size_t ciphertext_nbytes, void *ciphertext, unsigned char *ephemeral32);
+int ccecies_encrypt_gcm(const unsigned char pub[CCEC_P256_PUBKEY_NBYTES], struct ccrng_state *rng,
+                        const unsigned char *salt, size_t salt_nbytes, size_t plaintext_nbytes,
+                        const void *plaintext, size_t ciphertext_nbytes, void *ciphertext,
+                        unsigned char *ephemeral32);
 
 /* Opens the composite form; returns 0 only on an authenticated tag. */
 int ccecies_decrypt_gcm(const unsigned char priv[CCEC_P256_PRIVKEY_NBYTES],

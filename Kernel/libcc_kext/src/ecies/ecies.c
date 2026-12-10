@@ -44,8 +44,8 @@ static int derive_keys(const unsigned char z[32], const unsigned char ephem[64],
 
         memcpy(ikm, z, 32);
         memcpy(ikm + 32, ephem, 64);
-        if (cchkdf(ccsha256_di(), sizeof ikm, ikm, salt_nbytes, salt, 0, NULL, sizeof okm,
-                   okm) != 0) {
+        if (cchkdf(ccsha256_di(), sizeof ikm, ikm, salt_nbytes, salt, 0, NULL, sizeof okm, okm) !=
+            0) {
             cc_clear(sizeof ikm, ikm);
 
             return -1;
@@ -61,10 +61,10 @@ static int derive_keys(const unsigned char z[32], const unsigned char ephem[64],
 
 static const unsigned char zero_nonce[12];
 
-int ccecies_encrypt_gcm(const unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
-                        struct ccrng_state *rng, const unsigned char *salt, size_t salt_nbytes,
-                        size_t plaintext_nbytes, const void *plaintext,
-                        size_t ciphertext_nbytes, void *ciphertext, unsigned char *ephemeral32)
+int ccecies_encrypt_gcm(const unsigned char pub[CCEC_P256_PUBKEY_NBYTES], struct ccrng_state *rng,
+                        const unsigned char *salt, size_t salt_nbytes, size_t plaintext_nbytes,
+                        const void *plaintext, size_t ciphertext_nbytes, void *ciphertext,
+                        unsigned char *ephemeral32)
 {
     unsigned char eph_priv[32];
     unsigned char eph_pub[64];
@@ -86,8 +86,7 @@ int ccecies_encrypt_gcm(const unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
         }
         ephemeral32 = own32;
     }
-    if (ccp256_keygen(eph_pub, eph_priv, ephemeral32) != 0 ||
-        ccp256_ecdh(z, pub, eph_priv) != 0 ||
+    if (ccp256_keygen(eph_pub, eph_priv, ephemeral32) != 0 || ccp256_ecdh(z, pub, eph_priv) != 0 ||
         derive_keys(z, eph_pub, salt, salt_nbytes, kE, kM) != 0) {
         goto out;
     }
@@ -134,8 +133,7 @@ int ccecies_decrypt_gcm(const unsigned char priv[CCEC_P256_PRIVKEY_NBYTES],
         ciphertext_nbytes != ccecies_ciphertext_size(plaintext_nbytes)) {
         return -1;
     }
-    if (ccp256_ecdh(z, ephem, priv) != 0 ||
-        derive_keys(z, ephem, salt, salt_nbytes, kE, kM) != 0) {
+    if (ccp256_ecdh(z, ephem, priv) != 0 || derive_keys(z, ephem, salt, salt_nbytes, kE, kM) != 0) {
         goto out;
     }
     {

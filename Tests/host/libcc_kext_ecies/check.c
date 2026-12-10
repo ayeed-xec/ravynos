@@ -35,7 +35,7 @@ static int rng_bytes(struct ccrng_state *rng, size_t len, void *out)
 
 int main(void)
 {
-    struct ccrng_state rng = { .generate = rng_bytes };
+    struct ccrng_state rng = {.generate = rng_bytes};
     unsigned char pub[64];
     unsigned char priv[32];
     unsigned char seed[32];
@@ -87,11 +87,10 @@ int main(void)
 
         /* A salt binds the keys; a different salt must refuse. */
         {
-            static const unsigned char salt[4] = { 's', 'a', 'l', 't' };
+            static const unsigned char salt[4] = {'s', 'a', 'l', 't'};
 
-            expect("encrypt salted",
-                   ccecies_encrypt_gcm(pub, &rng, salt, sizeof salt, pn, pt, sizeof ct, ct,
-                                       eph) == 0);
+            expect("encrypt salted", ccecies_encrypt_gcm(pub, &rng, salt, sizeof salt, pn, pt,
+                                                         sizeof ct, ct, eph) == 0);
             expect("salt change refused",
                    ccecies_decrypt_gcm(priv, NULL, 0, sizeof ct, ct, pn, back) == -1);
             expect("decrypt salted",
@@ -101,8 +100,10 @@ int main(void)
         /* Refusals. */
         expect("short buffer refused",
                ccecies_encrypt_gcm(pub, &rng, NULL, 0, pn, pt, sizeof ct - 1, ct, eph) == -1);
-        expect("null rng refused", ccecies_encrypt_gcm(pub, NULL, NULL, 0, pn, pt, sizeof ct, ct, eph) == -1);
-        expect("null ct refused", ccecies_decrypt_gcm(priv, NULL, 0, sizeof ct, NULL, pn, back) == -1);
+        expect("null rng refused",
+               ccecies_encrypt_gcm(pub, NULL, NULL, 0, pn, pt, sizeof ct, ct, eph) == -1);
+        expect("null ct refused",
+               ccecies_decrypt_gcm(priv, NULL, 0, sizeof ct, NULL, pn, back) == -1);
     }
 
     printf("libcc_kext_ecies: %d passed, %d failed\n", checks - failures, failures);

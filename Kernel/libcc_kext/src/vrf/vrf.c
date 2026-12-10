@@ -26,10 +26,10 @@
  * only hold together for the one Gamma the prover committed to.
  */
 
-#include <corecrypto/ccvrf.h>
 #include <corecrypto/ccdigest.h>
-#include <corecrypto/ccsha2.h>
 #include <corecrypto/cced25519.h>
+#include <corecrypto/ccsha2.h>
+#include <corecrypto/ccvrf.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -46,10 +46,10 @@ static const unsigned char ccvrf_order_l[32] = {
 };
 
 /* The encoded identity element: 0x01 followed by zeros. */
-static const unsigned char ccvrf_identity[32] = { 0x01 };
+static const unsigned char ccvrf_identity[32] = {0x01};
 
 /* edwards25519's cofactor, as a scalar operand. */
-static const unsigned char ccvrf_cofactor[32] = { 8 };
+static const unsigned char ccvrf_cofactor[32] = {8};
 
 /* One buffer of a hashing chain; a zero-length part is skipped, so a caller
  * may pass a NULL message of length 0. */
@@ -76,7 +76,7 @@ static void sha512_parts(const struct ccvrf_part *parts, size_t count, unsigned 
 
 const struct ccvrf_info *ccvrf_factory_irtfdraft03(void)
 {
-    static const struct ccvrf_info info = { { 0x03 } };
+    static const struct ccvrf_info info = {{0x03}};
 
     return &info;
 }
@@ -112,12 +112,8 @@ static int hash_to_point(const struct ccvrf_info *info, const unsigned char pub[
     for (ctr = 0; ctr < 256u; ctr++) {
         const unsigned char ctr_byte = (unsigned char)ctr;
         const struct ccvrf_part parts[6] = {
-            { info->suite_string, 1 },
-            { &front, 1 },
-            { pub, CCVRF_POINT_NBYTES },
-            { message, message_nbytes },
-            { &ctr_byte, 1 },
-            { &back, 1 },
+            {info->suite_string, 1},   {&front, 1},    {pub, CCVRF_POINT_NBYTES},
+            {message, message_nbytes}, {&ctr_byte, 1}, {&back, 1},
         };
         struct cced25519_ge mapped;
 
@@ -270,8 +266,8 @@ int ccvrf_prove(const struct ccvrf_info *info, const unsigned char *secret, size
     /* 5.4.2.2: k = SHA-512(SHA-512(SK)[32..63] || h_string) mod L. */
     {
         const struct ccvrf_part parts[2] = {
-            { prefix, sizeof prefix },
-            { h_string, sizeof h_string },
+            {prefix, sizeof prefix},
+            {h_string, sizeof h_string},
         };
 
         sha512_parts(parts, 2, digest);
@@ -362,7 +358,7 @@ int ccvrf_proof_to_hash(const struct ccvrf_info *info, const unsigned char *proo
 {
     const unsigned char front = 0x03;
     const unsigned char back = 0x00;
-    const unsigned char cofactor[32] = { 8 };
+    const unsigned char cofactor[32] = {8};
     struct cced25519_ge gamma;
     struct cced25519_ge cg;
     unsigned char gamma_string[CCVRF_POINT_NBYTES];

@@ -75,8 +75,8 @@ static const struct kat kats[3] = {
 
 int main(void)
 {
-    static const uint8_t msg[] = { 'h', 'e', 'l', 'l', 'o' };
-    static const uint8_t other[] = { 'h', 'e', 'l', 'l', 'p' };
+    static const uint8_t msg[] = {'h', 'e', 'l', 'l', 'o'};
+    static const uint8_t other[] = {'h', 'e', 'l', 'l', 'p'};
     uint8_t xi[CCMLDSA_SEED_NBYTES];
     uint8_t rnd[CCMLDSA_RND_NBYTES];
     uint8_t pk[2592];
@@ -124,7 +124,8 @@ int main(void)
         expect(ccmldsa_verify(k->param, pk, msg, sizeof(msg), sig) != 0, "rejects a tampered c~");
         sig[0] ^= 0x01;
 
-        expect(ccmldsa_verify(k->param, pk, other, sizeof(other), sig) != 0, "rejects another message");
+        expect(ccmldsa_verify(k->param, pk, other, sizeof(other), sig) != 0,
+               "rejects another message");
 
         pk[0] ^= 0x01;
         expect(ccmldsa_verify(k->param, pk, msg, sizeof(msg), sig) != 0, "rejects a tampered key");

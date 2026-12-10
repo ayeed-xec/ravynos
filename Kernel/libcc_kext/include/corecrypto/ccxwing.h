@@ -72,9 +72,8 @@ int ccxwing_keygen(const uint8_t sk[CCXWING_SEED_NBYTES], uint8_t pk[CCXWING_PK_
  * Returns 0, or -1 for a NULL argument or an encapsulation key that fails
  * ML-KEM's check (FIPS 203 section 7.2).
  */
-int ccxwing_encaps(const uint8_t pk[CCXWING_PK_NBYTES],
-                   const uint8_t eseed[CCXWING_ESEED_NBYTES], uint8_t ct[CCXWING_CT_NBYTES],
-                   uint8_t ss[CCXWING_SS_NBYTES]);
+int ccxwing_encaps(const uint8_t pk[CCXWING_PK_NBYTES], const uint8_t eseed[CCXWING_ESEED_NBYTES],
+                   uint8_t ct[CCXWING_CT_NBYTES], uint8_t ss[CCXWING_SS_NBYTES]);
 
 /*
  * Decapsulate (section 5.5): re-expand the seed, decapsulate ct_M, run X25519

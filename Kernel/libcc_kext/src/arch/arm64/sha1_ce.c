@@ -32,8 +32,7 @@ static uint32_t rol32(uint32_t x, unsigned n)
     return (x << n) | (x >> (32 - n));
 }
 
-SHA1_CE_TARGET void ccsha1_compress_ce(ccdigest_state_t vstate, size_t nblocks,
-                                       const void *vdata)
+SHA1_CE_TARGET void ccsha1_compress_ce(ccdigest_state_t vstate, size_t nblocks, const void *vdata)
 {
     uint32_t *state = (uint32_t *)vstate;
     const unsigned char *data = (const unsigned char *)vdata;
@@ -59,11 +58,14 @@ SHA1_CE_TARGET void ccsha1_compress_ce(ccdigest_state_t vstate, size_t nblocks,
 
             if (g < 5) {
                 abcd = vsha1cq_u32(abcd, e, wk);
-            } else if (g < 10) {
+            }
+            else if (g < 10) {
                 abcd = vsha1pq_u32(abcd, e, wk);
-            } else if (g < 15) {
+            }
+            else if (g < 15) {
                 abcd = vsha1mq_u32(abcd, e, wk);
-            } else {
+            }
+            else {
                 abcd = vsha1pq_u32(abcd, e, wk);
             }
             e = enext;

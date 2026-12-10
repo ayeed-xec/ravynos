@@ -19,6 +19,8 @@
 #ifndef _CORECRYPTO_CC_FIPS_H_
 #define _CORECRYPTO_CC_FIPS_H_
 
+#include <stddef.h>
+
 /* Runs every known-answer test, stopping at the first failure. */
 int ccfips_post(void);
 
@@ -47,5 +49,25 @@ int ccfips_post_xwing(void);
 int ccfips_post_p256_ecdsa(void);
 int ccfips_post_ed25519(void);
 int ccfips_post_rsa_verify(void);
+
+/*
+ * Pairwise consistency tests (SP 800-140B 4.3): generate a key pair, sign or
+ * encapsulate with it, and require the private half to reproduce what the
+ * public half produced -- and to fail when the input is changed. Each returns
+ * 0 or -1 like the known-answer tests, and sets `ccfips_last_failure()`.
+ */
+int ccfips_pct_p256_ecdsa(void);
+int ccfips_pct_ed25519(void);
+int ccfips_pct_mlkem768(void);
+int ccfips_pct_mldsa65(void);
+
+/*
+ * Continuous random number generator test (SP 800-90A 11.3.2). Compare two
+ * consecutive outputs of one generator: 0 when they differ, -1 when they are
+ * equal, which is the alarm condition. `ccfips_crngt_drbg()` runs the test on
+ * the CTR-DRBG itself, drawing three consecutive blocks.
+ */
+int ccfips_crngt_compare(const void *previous, const void *current, size_t n);
+int ccfips_crngt_drbg(void);
 
 #endif /* _CORECRYPTO_CC_FIPS_H_ */

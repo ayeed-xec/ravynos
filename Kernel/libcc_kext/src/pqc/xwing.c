@@ -46,9 +46,8 @@ static const uint8_t xw_label[6] = {0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c};
  * key, and SHAKE256 stretches it to ML-KEM's d || z and the X25519 scalar.
  * The encapsulation key is written as pk_M || pk_X.
  */
-static void xw_expand(const uint8_t sk[CCXWING_SEED_NBYTES],
-                      uint8_t pk[CCXWING_PK_NBYTES], uint8_t sk_m[XW_MLKEM_SK_NBYTES],
-                      uint8_t sk_x[CCXWING_X25519_NBYTES])
+static void xw_expand(const uint8_t sk[CCXWING_SEED_NBYTES], uint8_t pk[CCXWING_PK_NBYTES],
+                      uint8_t sk_m[XW_MLKEM_SK_NBYTES], uint8_t sk_x[CCXWING_X25519_NBYTES])
 {
     uint8_t expanded[XW_EXPANDED_NBYTES];
 
@@ -115,9 +114,8 @@ int ccxwing_keygen(const uint8_t sk[CCXWING_SEED_NBYTES], uint8_t pk[CCXWING_PK_
     return 0;
 }
 
-int ccxwing_encaps(const uint8_t pk[CCXWING_PK_NBYTES],
-                   const uint8_t eseed[CCXWING_ESEED_NBYTES], uint8_t ct[CCXWING_CT_NBYTES],
-                   uint8_t ss[CCXWING_SS_NBYTES])
+int ccxwing_encaps(const uint8_t pk[CCXWING_PK_NBYTES], const uint8_t eseed[CCXWING_ESEED_NBYTES],
+                   uint8_t ct[CCXWING_CT_NBYTES], uint8_t ss[CCXWING_SS_NBYTES])
 {
     const uint8_t *pk_m = pk;
     const uint8_t *pk_x = pk + CCXWING_MLKEM_PK_NBYTES;
@@ -162,8 +160,7 @@ int ccxwing_decaps(const uint8_t sk[CCXWING_SEED_NBYTES], const uint8_t ct[CCXWI
     xw_expand(sk, pk, sk_m, sk_x);
     ccmlkem_decaps(CCMLKEM_768, sk_m, ct, ss_m);
     ccx25519(ss_x, sk_x, ct + CCXWING_MLKEM_CT_NBYTES);
-    xw_combine(ss, ss_m, ss_x, ct + CCXWING_MLKEM_CT_NBYTES,
-               pk + CCXWING_MLKEM_PK_NBYTES);
+    xw_combine(ss, ss_m, ss_x, ct + CCXWING_MLKEM_CT_NBYTES, pk + CCXWING_MLKEM_PK_NBYTES);
 
     cc_clear(sizeof(sk_m), sk_m);
     cc_clear(sizeof(sk_x), sk_x);

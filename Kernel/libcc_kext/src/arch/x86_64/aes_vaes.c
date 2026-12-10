@@ -24,8 +24,7 @@
 
 #include "../../modes/aes_priv.h"
 
-#define CC_WIDE                                                                             \
-    __attribute__((target("avx2,aes,pclmul,avx512f,avx512bw,avx512vl,vaes,vpclmulqdq")))
+#define CC_WIDE __attribute__((target("avx2,aes,pclmul,avx512f,avx512bw,avx512vl,vaes,vpclmulqdq")))
 
 /* Blocks in a 512-bit register, each in its own 128-bit lane. */
 #define CC_WIDE_LANES 4
@@ -33,9 +32,8 @@
 /* The byte-reversal GHASH works in, as in `ghash.c`. */
 CC_WIDE static __m512i rev512(__m512i v)
 {
-    const __m512i tbl = _mm512_broadcast_i32x4(
-        _mm_setr_epi8(0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0xe, 0x1, 0x9, 0x5, 0xd, 0x3, 0xb, 0x7,
-                      0xf));
+    const __m512i tbl = _mm512_broadcast_i32x4(_mm_setr_epi8(
+        0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0xe, 0x1, 0x9, 0x5, 0xd, 0x3, 0xb, 0x7, 0xf));
     const __m512i low = _mm512_set1_epi8(0x0f);
     const __m512i high = _mm512_set1_epi8((char)0xf0);
     __m512i lo = _mm512_shuffle_epi8(tbl, _mm512_and_si512(v, low));
@@ -46,8 +44,8 @@ CC_WIDE static __m512i rev512(__m512i v)
 
 CC_WIDE static __m128i rev128(__m128i v)
 {
-    const __m128i tbl = _mm_setr_epi8(0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0xe, 0x1, 0x9, 0x5,
-                                      0xd, 0x3, 0xb, 0x7, 0xf);
+    const __m128i tbl = _mm_setr_epi8(0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0xe, 0x1, 0x9, 0x5, 0xd,
+                                      0x3, 0xb, 0x7, 0xf);
     const __m128i low = _mm_set1_epi8(0x0f);
     const __m128i high = _mm_set1_epi8((char)0xf0);
     __m128i lo = _mm_shuffle_epi8(tbl, _mm_and_si128(v, low));
@@ -220,8 +218,8 @@ CC_WIDE static __m128i decrypt_one(__m128i x, const __m128i *dk, unsigned rounds
     return _mm_aesdeclast_si128(x, dk[0]);
 }
 
-CC_WIDE static void wide_encrypt_blocks(const struct ccaes_key *key, size_t nblocks,
-                                        const void *in, void *out)
+CC_WIDE static void wide_encrypt_blocks(const struct ccaes_key *key, size_t nblocks, const void *in,
+                                        void *out)
 {
     const unsigned char *src = in;
     unsigned char *dst = out;
@@ -233,12 +231,11 @@ CC_WIDE static void wide_encrypt_blocks(const struct ccaes_key *key, size_t nblo
     load_keys(key, rk);
     for (; i + 4 * CC_WIDE_LANES <= nblocks; i += 4 * CC_WIDE_LANES) {
         __m512i x0 = encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i)), rk, rounds);
-        __m512i x1 = encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 64)), rk,
-                                 rounds);
-        __m512i x2 = encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 128)), rk,
-                                 rounds);
-        __m512i x3 = encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 192)), rk,
-                                 rounds);
+        __m512i x1 = encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 64)), rk, rounds);
+        __m512i x2 =
+            encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 128)), rk, rounds);
+        __m512i x3 =
+            encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 192)), rk, rounds);
 
         _mm512_storeu_si512((void *)(dst + 16 * i), x0);
         _mm512_storeu_si512((void *)(dst + 16 * i + 64), x1);
@@ -262,8 +259,8 @@ CC_WIDE static void wide_encrypt_blocks(const struct ccaes_key *key, size_t nblo
     }
 }
 
-CC_WIDE static void wide_decrypt_blocks(const struct ccaes_key *key, size_t nblocks,
-                                        const void *in, void *out)
+CC_WIDE static void wide_decrypt_blocks(const struct ccaes_key *key, size_t nblocks, const void *in,
+                                        void *out)
 {
     const unsigned char *src = in;
     unsigned char *dst = out;
@@ -275,12 +272,11 @@ CC_WIDE static void wide_decrypt_blocks(const struct ccaes_key *key, size_t nblo
     load_decrypt_keys(key, dk);
     for (; i + 4 * CC_WIDE_LANES <= nblocks; i += 4 * CC_WIDE_LANES) {
         __m512i x0 = decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i)), dk, rounds);
-        __m512i x1 = decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 64)), dk,
-                                 rounds);
-        __m512i x2 = decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 128)), dk,
-                                 rounds);
-        __m512i x3 = decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 192)), dk,
-                                 rounds);
+        __m512i x1 = decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 64)), dk, rounds);
+        __m512i x2 =
+            decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 128)), dk, rounds);
+        __m512i x3 =
+            decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i + 192)), dk, rounds);
 
         _mm512_storeu_si512((void *)(dst + 16 * i), x0);
         _mm512_storeu_si512((void *)(dst + 16 * i + 64), x1);
@@ -304,18 +300,16 @@ CC_WIDE static void wide_decrypt_blocks(const struct ccaes_key *key, size_t nblo
 CC_WIDE static __m512i counters(__m512i base, uint32_t k)
 {
     const __m512i step = _mm512_setr_epi32(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3);
-    const __m512i upper = _mm512_setr_epi32(-1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1,
-                                            -1, 0);
+    const __m512i upper =
+        _mm512_setr_epi32(-1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1, 0);
     const __m512i low = _mm512_setr_epi32(0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0, 0, -1);
-    const __m512i swap = _mm512_broadcast_i32x4(
-        _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
-    __m512i add = _mm512_add_epi32(
-        step, _mm512_maskz_set1_epi32((__mmask16)0x8888u, (int)k));
+    const __m512i swap =
+        _mm512_broadcast_i32x4(_mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
+    __m512i add = _mm512_add_epi32(step, _mm512_maskz_set1_epi32((__mmask16)0x8888u, (int)k));
 
-    return _mm512_shuffle_epi8(
-        _mm512_or_si512(_mm512_and_si512(base, upper),
-                        _mm512_add_epi32(_mm512_and_si512(base, low), add)),
-        swap);
+    return _mm512_shuffle_epi8(_mm512_or_si512(_mm512_and_si512(base, upper),
+                                               _mm512_add_epi32(_mm512_and_si512(base, low), add)),
+                               swap);
 }
 
 /* The counter in the numeric domain, broadcast: word 3 holds the low 32-bit
@@ -362,25 +356,24 @@ CC_WIDE static void wide_ctr_blocks(const struct ccaes_key *key, unsigned char *
         __m512i ks2 = encrypt_vec(counters(base, (uint32_t)i + 2 * CC_WIDE_LANES), rk, rounds);
         __m512i ks3 = encrypt_vec(counters(base, (uint32_t)i + 3 * CC_WIDE_LANES), rk, rounds);
 
-        _mm512_storeu_si512((void *)(dst + 16 * i),
-                            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i)),
-                                             ks0));
-        _mm512_storeu_si512((void *)(dst + 16 * i + 64),
-                            _mm512_xor_si512(
-                                _mm512_loadu_si512((const void *)(src + 16 * i + 64)), ks1));
-        _mm512_storeu_si512((void *)(dst + 16 * i + 128),
-                            _mm512_xor_si512(
-                                _mm512_loadu_si512((const void *)(src + 16 * i + 128)), ks2));
-        _mm512_storeu_si512((void *)(dst + 16 * i + 192),
-                            _mm512_xor_si512(
-                                _mm512_loadu_si512((const void *)(src + 16 * i + 192)), ks3));
+        _mm512_storeu_si512(
+            (void *)(dst + 16 * i),
+            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i)), ks0));
+        _mm512_storeu_si512(
+            (void *)(dst + 16 * i + 64),
+            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i + 64)), ks1));
+        _mm512_storeu_si512(
+            (void *)(dst + 16 * i + 128),
+            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i + 128)), ks2));
+        _mm512_storeu_si512(
+            (void *)(dst + 16 * i + 192),
+            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i + 192)), ks3));
     }
     for (; i + CC_WIDE_LANES <= nblocks; i += CC_WIDE_LANES) {
         __m512i ks = encrypt_vec(counters(base, (uint32_t)i), rk, rounds);
 
         _mm512_storeu_si512((void *)(dst + 16 * i),
-                            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i)),
-                                             ks));
+                            _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i)), ks));
     }
     if (i < nblocks) {
         __m128i s[CCAES_MAX_ROUND_KEYS + 1];
@@ -394,10 +387,9 @@ CC_WIDE static void wide_ctr_blocks(const struct ccaes_key *key, unsigned char *
             set_counter(block, c + (uint32_t)i);
             memcpy(&ks, block, sizeof ks);
             ks = encrypt_one(ks, s, rounds);
-            _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i),
-                             _mm_xor_si128(
-                                 _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i)),
-                                 ks));
+            _mm_storeu_si128(
+                (__m128i *)(void *)(dst + 16 * i),
+                _mm_xor_si128(_mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i)), ks));
         }
     }
     set_counter(counter, c + (uint32_t)nblocks);
@@ -407,10 +399,9 @@ CC_WIDE static void wide_ctr_blocks(const struct ccaes_key *key, unsigned char *
  * keeps; the fold runs in the reflected domain, four blocks at a time, with
  * H^4, H^3, H^2 and H in the four lanes. The accumulator is added into the
  * first lane, where H^4 belongs to it. */
-CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2],
-                                   uint64_t y[2], unsigned char *counter, size_t nblocks,
-                                   const void *in, void *out, int decrypt,
-                                   unsigned char *keystream)
+CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2], uint64_t y[2],
+                                   unsigned char *counter, size_t nblocks, const void *in,
+                                   void *out, int decrypt, unsigned char *keystream)
 {
     const unsigned char *src = in;
     unsigned char *dst = out;
@@ -516,8 +507,8 @@ CC_WIDE static void wide_cbc_encrypt(const struct ccaes_key *key, unsigned char 
     load_keys128(key, s);
     memcpy(&chain, iv, sizeof chain);
     for (size_t i = 0; i < nblocks; i++) {
-        __m128i x = _mm_xor_si128(
-            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i)), chain);
+        __m128i x =
+            _mm_xor_si128(_mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i)), chain);
 
         chain = encrypt_one(x, s, key->rounds);
         _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), chain);

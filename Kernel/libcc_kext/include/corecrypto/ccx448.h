@@ -47,12 +47,9 @@ int ccx448_fe_frombytes(struct ccx448_fe *h, const uint8_t s[CCX448_KEY_SIZE]);
 int ccx448_fe_frombytes_canonical(struct ccx448_fe *h, const uint8_t s[CCX448_KEY_SIZE]);
 /* Reduces to the canonical representative and writes 56 bytes. */
 void ccx448_fe_tobytes(uint8_t s[CCX448_KEY_SIZE], const struct ccx448_fe *h);
-void ccx448_fe_add(struct ccx448_fe *h, const struct ccx448_fe *f,
-                   const struct ccx448_fe *g);
-void ccx448_fe_sub(struct ccx448_fe *h, const struct ccx448_fe *f,
-                   const struct ccx448_fe *g);
-void ccx448_fe_mul(struct ccx448_fe *h, const struct ccx448_fe *f,
-                   const struct ccx448_fe *g);
+void ccx448_fe_add(struct ccx448_fe *h, const struct ccx448_fe *f, const struct ccx448_fe *g);
+void ccx448_fe_sub(struct ccx448_fe *h, const struct ccx448_fe *f, const struct ccx448_fe *g);
+void ccx448_fe_mul(struct ccx448_fe *h, const struct ccx448_fe *f, const struct ccx448_fe *g);
 void ccx448_fe_sq(struct ccx448_fe *h, const struct ccx448_fe *f);
 /* h = f^-1; h = 0 when f = 0. */
 void ccx448_fe_invert(struct ccx448_fe *h, const struct ccx448_fe *f);

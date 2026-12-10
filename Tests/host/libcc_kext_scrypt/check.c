@@ -58,8 +58,7 @@ static int run_case(const char *password, const char *salt, uint64_t n, unsigned
         failed++;
         return -1;
     }
-    rc = ccscrypt(&ctx, strlen(password), password, strlen(salt), salt, n, r, p, key_nbytes,
-                  key);
+    rc = ccscrypt(&ctx, strlen(password), password, strlen(salt), salt, n, r, p, key_nbytes, key);
     hex(key, key_nbytes, text);
     if (rc == 0 && strcmp(text, want) == 0) {
         passed++;

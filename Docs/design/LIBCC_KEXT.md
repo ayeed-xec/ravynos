@@ -72,6 +72,7 @@ is:
 | DES/3DES | `ccdes_{ecb,cbc}_{encrypt,decrypt}`, `cctdes_{ecb,cbc}_{encrypt,decrypt}`, `ccdes_key_is_weak`, `ccdes_key_set_odd_parity` | done - `libcc_kext_des` |
 | CTS3 | `ccpad_cts3_encrypt_fn`, `ccpad_cts3_decrypt_fn` | done - `libcc_kext_cts3` |
 | RNG | `ccrng_fn` (the kernel's PRNG entry), `random_generate/uniform`, `random_kmem_*` | done - `libcc_kext_dispatch`, HMAC-DRBG in `libcc_kext_drbg` |
+| FIPS self-tests | `ccfips_post`, `ccfips_post_*`, `ccfips_pct_*`, `ccfips_crngt_compare`, `ccfips_crngt_drbg` | done - `src/fips/cc_fips.c` in `libcc_kext_fips`: every known-answer test, pairwise consistency for P-256 ECDSA, Ed25519, ML-KEM-768 and ML-DSA-65 (tampered input must be refused), and the SP 800-90A 11.3.2 continuous RNG test over the CTR-DRBG; self-tests alone, not a certification |
 | RSA | `ccrsa_make_pub`, `ccrsa_verify_pkcs1v15` | done - verify in `libcc_kext_rsa`, import success in `libcc_kext_table2`, and every documented rejection (NULL context, empty, trailing byte, missing exponent, negative modulus, empty exp/mod) in `libcc_kext_errors` |
 | table | `g_crypto_funcs` | done - `src/table/g_crypto_funcs.c`, all 56 fields non-NULL, checked against XNU's `register_crypto.h` in `libcc_kext_registry` |
 

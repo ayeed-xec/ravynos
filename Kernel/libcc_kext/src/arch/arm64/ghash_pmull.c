@@ -99,8 +99,8 @@ CC_GHASH_PMULL_TARGET static uint64x2_t gfmul(uint64x2_t a, uint64x2_t b)
     return veorq_u64(lo, veorq_u64(c, red));
 }
 
-CC_GHASH_PMULL_TARGET void ccghash_pmull_blocks(const uint64_t h[2], uint64_t y[2],
-                                                size_t nblocks, const unsigned char *data)
+CC_GHASH_PMULL_TARGET void ccghash_pmull_blocks(const uint64_t h[2], uint64_t y[2], size_t nblocks,
+                                                const unsigned char *data)
 {
     unsigned char be[CCGHASH_BLOCK_SIZE];
 

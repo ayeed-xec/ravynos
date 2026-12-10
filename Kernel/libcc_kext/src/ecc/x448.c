@@ -154,8 +154,7 @@ void ccx448_fe_tobytes(uint8_t s[CCX448_KEY_SIZE], const struct ccx448_fe *h)
     }
 }
 
-void ccx448_fe_add(struct ccx448_fe *h, const struct ccx448_fe *f,
-                   const struct ccx448_fe *g)
+void ccx448_fe_add(struct ccx448_fe *h, const struct ccx448_fe *f, const struct ccx448_fe *g)
 {
     for (int i = 0; i < FE_LIMBS; i++) {
         h->v[i] = f->v[i] + g->v[i];
@@ -163,8 +162,7 @@ void ccx448_fe_add(struct ccx448_fe *h, const struct ccx448_fe *f,
     fe_carry(h);
 }
 
-void ccx448_fe_sub(struct ccx448_fe *h, const struct ccx448_fe *f,
-                   const struct ccx448_fe *g)
+void ccx448_fe_sub(struct ccx448_fe *h, const struct ccx448_fe *f, const struct ccx448_fe *g)
 {
     for (int i = 0; i < FE_LIMBS; i++) {
         uint64_t two_p = i == 4 ? 0x01fffffffffffffcULL : 0x01fffffffffffffeULL;
@@ -174,8 +172,7 @@ void ccx448_fe_sub(struct ccx448_fe *h, const struct ccx448_fe *f,
     fe_carry(h);
 }
 
-void ccx448_fe_mul(struct ccx448_fe *h, const struct ccx448_fe *f,
-                   const struct ccx448_fe *g)
+void ccx448_fe_mul(struct ccx448_fe *h, const struct ccx448_fe *f, const struct ccx448_fe *g)
 {
     fe_u128 t[2 * FE_LIMBS - 1];
     fe_u128 carry = 0;
@@ -261,8 +258,7 @@ static void fe_cswap(struct ccx448_fe *a, struct ccx448_fe *b, uint64_t swap)
     }
 }
 
-static void x448_scalarmult(uint8_t out[CCX448_KEY_SIZE],
-                            const uint8_t scalar[CCX448_SCALAR_SIZE],
+static void x448_scalarmult(uint8_t out[CCX448_KEY_SIZE], const uint8_t scalar[CCX448_SCALAR_SIZE],
                             const uint8_t point[CCX448_KEY_SIZE])
 {
     uint8_t k[CCX448_SCALAR_SIZE];
