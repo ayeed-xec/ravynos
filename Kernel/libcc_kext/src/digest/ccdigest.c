@@ -94,6 +94,46 @@ void ccdigest(const struct ccdigest_info *di, size_t len, const void *data, void
     ccdigest_di_clear(di, ctx);
 }
 
+void ccdigest_u8(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint8_t n)
+{
+    ccdigest_update(di, ctx, 1, &n);
+}
+
+void ccdigest_u16(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint16_t n)
+{
+    unsigned char be[2] = {(unsigned char)(n >> 8), (unsigned char)n};
+
+    ccdigest_update(di, ctx, sizeof(be), be);
+}
+
+void ccdigest_u32(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint32_t n)
+{
+    unsigned char be[4] = {
+        (unsigned char)(n >> 24),
+        (unsigned char)(n >> 16),
+        (unsigned char)(n >> 8),
+        (unsigned char)n,
+    };
+
+    ccdigest_update(di, ctx, sizeof(be), be);
+}
+
+void ccdigest_u64(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint64_t n)
+{
+    unsigned char be[8];
+
+    for (int i = 0; i < 8; i++) {
+        be[i] = (unsigned char)(n >> (56 - 8 * i));
+    }
+    ccdigest_update(di, ctx, sizeof(be), be);
+}
+
+void ccdigest_ccn(const struct ccdigest_info *di, ccdigest_ctx_t ctx, size_t nbytes,
+                  const void *number)
+{
+    ccdigest_update(di, ctx, nbytes, number);
+}
+
 void ccdigest_parallel(const struct ccdigest_info *di, size_t data_nbytes, const void *data1,
                        void *digest1, const void *data2, void *digest2)
 {

@@ -8,6 +8,7 @@
  */
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccn.h>
 
 #include <stdio.h>
 
@@ -43,7 +44,8 @@ int main(void)
     ok(cc_byte(0x1234u) == 0x34u, "cc_byte keeps the low octet");
     ok(cc_ceiling(10u, 4u) == 3u, "cc_ceiling rounds up");
     ok(cc_ceiling(8u, 4u) == 2u, "cc_ceiling leaves an exact division");
-    ok(cc_ctx_sizeof(uint64_t) == 8, "cc_ctx_sizeof is the type size");
+    ok(cc_ctx_sizeof(uint64_t, 0) == 8, "cc_ctx_sizeof is the type size");
+    ok(cc_ctx_sizeof(uint64_t, 24) == 24, "cc_ctx_sizeof takes the mode's size");
 
     ok(cc_clz32(1u) == 31u, "cc_clz32 of one");
     ok(cc_clz32(0u) == 32u, "cc_clz32 of zero answers, does not trap");
@@ -72,6 +74,18 @@ int main(void)
 
     ok(passthrough(7) == 7, "cc_require with a true condition continues");
     ok(passthrough(-7) == -1, "cc_require_or_return returns when the condition fails");
+
+    /* ccn sizing must never round down: every one of these bounds a context
+     * buffer at a caller, so an under-count would be a write past its end. */
+    ok(sizeof(cc_unit) * 8 == CCN_UNIT_SIZE * 8, "cc_unit is the configured width");
+    ok(ccn_sizeof(4096) == 512, "ccn_sizeof of RSA_MAX_KEY_BITSIZE");
+    ok(ccn_sizeof(1) == 1, "ccn_sizeof rounds a single bit up");
+    ok(ccn_nof(4096) == 4096 / (8 * sizeof(cc_unit)), "ccn_nof of an exact multiple");
+    ok(ccn_nof(4097) == 4096 / (8 * sizeof(cc_unit)) + 1, "ccn_nof rounds up");
+    ok(ccn_sizeof_size(1) == sizeof(cc_unit), "ccn_sizeof_size of one byte");
+    ok(ccn_sizeof_size(sizeof(cc_unit)) == sizeof(cc_unit), "ccn_sizeof_size of one word");
+    ok(ccn_sizeof_size(sizeof(cc_unit) + 1) == 2 * sizeof(cc_unit),
+       "ccn_sizeof_size rounds a word up");
 
     printf("libcc_kext_cc: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;

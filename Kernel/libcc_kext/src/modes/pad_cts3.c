@@ -32,8 +32,8 @@ int ccpad_cts3_init(const struct ccmode_cbc *mode, struct ccpad_cts3_ctx *ctx, s
     return 0;
 }
 
-int ccpad_cts3_encrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
-                       size_t out_size, void *out)
+int cckpad_cts3_encrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
+                        size_t out_size, void *out)
 {
     struct ccpad_cts3_ctx *state = (struct ccpad_cts3_ctx *)ctx;
     const unsigned char *src = (const unsigned char *)in;
@@ -88,8 +88,8 @@ int ccpad_cts3_encrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, 
     return 0;
 }
 
-int ccpad_cts3_decrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
-                       size_t out_size, void *out)
+int cckpad_cts3_decrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
+                        size_t out_size, void *out)
 {
     struct ccpad_cts3_ctx *state = (struct ccpad_cts3_ctx *)ctx;
     const unsigned char *src = (const unsigned char *)in;
@@ -174,10 +174,10 @@ int ccpad_cts3_decrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, 
 
 ccpad_cts3_encrypt_fn_t ccpad_cts3_encrypt_fn(void)
 {
-    return ccpad_cts3_encrypt;
+    return cckpad_cts3_encrypt;
 }
 
 ccpad_cts3_decrypt_fn_t ccpad_cts3_decrypt_fn(void)
 {
-    return ccpad_cts3_decrypt;
+    return cckpad_cts3_decrypt;
 }

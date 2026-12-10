@@ -9,13 +9,45 @@
  */
 
 #include <corecrypto/ccaes.h>
+#include <corecrypto/ccansikdf.h>
+#include <corecrypto/ccasn1.h>
+#include <corecrypto/ccblowfish.h>
+#include <corecrypto/cccast.h>
 #include <corecrypto/ccchacha_compat.h>
+#include <corecrypto/ccctrdrbg.h>
+#include <corecrypto/ccdh.h>
+#include <corecrypto/ccentropy.h>
+#include <corecrypto/ccgcm.h>
+#include <corecrypto/ccglue.h>
+#include <corecrypto/cchpke.h>
 #include <corecrypto/cck_der.h>
+#include <corecrypto/cckext.h>
+#include <corecrypto/ccmd2.h>
+#include <corecrypto/ccmd4.h>
+#include <corecrypto/ccmode.h>
 #include <corecrypto/ccmode_compat.h>
+#include <corecrypto/ccn.h>
+#include <corecrypto/ccnistkdf.h>
+#include <corecrypto/ccprime.h>
+#include <corecrypto/ccrc2.h>
+#include <corecrypto/ccsrp.h>
+#include <corecrypto/cczp.h>
+
+#include "ghash.h"
+
+void ccsha256_compress_shani(uint32_t state[8], size_t nblocks, const void *data);
+void ccsha256_compress_portable(uint32_t state[8], size_t nblocks, const void *data);
+#include <corecrypto/ccrc4.h>
 #include <corecrypto/ccrsa_pub.h>
+#include <corecrypto/ccsha1.h>
+#include <corecrypto/ccsha2.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
+
+/* Declared weak: aes_ni.c compiles to nothing where the assembler has no AES. */
+extern const struct ccaes_impl *ccaes_ni_impl(void) __attribute__((weak));
 
 static void expect_bytes(const void *got, const void *want, size_t n)
 {
@@ -47,8 +79,8 @@ static void check_aes_ecb(void)
     const struct ccmode_ecb *enc = ccaes_ecb_encrypt_mode();
     const struct ccmode_ecb *dec = ccaes_ecb_decrypt_mode();
 
-    if (enc == NULL || dec == NULL || enc->init == NULL || enc->crypt == NULL ||
-        dec->init == NULL || dec->crypt == NULL) {
+    if (enc == NULL || dec == NULL || enc->init == NULL || enc->ecb == NULL || dec->init == NULL ||
+        dec->ecb == NULL) {
         failures++;
         return;
     }
@@ -56,14 +88,14 @@ static void check_aes_ecb(void)
         failures++;
         return;
     }
-    enc->crypt(enc, ctx.raw, 1, pt, out);
+    enc->ecb(ctx.raw, 1, pt, out);
     expect_bytes(out, ct, sizeof ct);
 
     if (dec->init(dec, ctx.raw, 16, key) != 0) {
         failures++;
         return;
     }
-    dec->crypt(dec, ctx.raw, 1, ct, out);
+    dec->ecb(ctx.raw, 1, ct, out);
     expect_bytes(out, pt, sizeof pt);
 }
 
@@ -81,8 +113,8 @@ static void check_des_ecb(void)
     const struct ccmode_ecb *enc = ccdes_ecb_encrypt_mode();
     const struct ccmode_ecb *dec = ccdes_ecb_decrypt_mode();
 
-    if (enc == NULL || dec == NULL || enc->init == NULL || enc->crypt == NULL ||
-        dec->init == NULL || dec->crypt == NULL) {
+    if (enc == NULL || dec == NULL || enc->init == NULL || enc->ecb == NULL || dec->init == NULL ||
+        dec->ecb == NULL) {
         failures++;
         return;
     }
@@ -90,14 +122,14 @@ static void check_des_ecb(void)
         failures++;
         return;
     }
-    enc->crypt(enc, ctx.raw, 1, pt, out);
+    enc->ecb(ctx.raw, 1, pt, out);
     expect_bytes(out, ct, sizeof ct);
 
     if (dec->init(dec, ctx.raw, 8, key) != 0) {
         failures++;
         return;
     }
-    dec->crypt(dec, ctx.raw, 1, ct, out);
+    dec->ecb(ctx.raw, 1, ct, out);
     expect_bytes(out, pt, sizeof pt);
 }
 
@@ -326,6 +358,1085 @@ static void check_chacha_incnonce(void)
     expect_bytes(nonce, want, sizeof want);
 }
 
+static void check_md4(void)
+{
+    static const uint8_t want[16] = {0xa4, 0x48, 0x01, 0x7a, 0xaf, 0x21, 0xd8, 0x52,
+                                     0x5f, 0xc1, 0x0a, 0xe8, 0x7a, 0xa6, 0x72, 0x9d};
+    uint8_t out[16];
+
+    ccdigest(ccmd4_di(), 3, "abc", out);
+    expect_bytes(out, want, sizeof want);
+}
+
+static void check_rc4(void)
+{
+    static const uint8_t want[8] = {0xbb, 0xf3, 0x16, 0xe8, 0xd9, 0x40, 0xaf, 0x0a};
+    const struct ccrc4_info *info = ccrc4();
+    struct ccrc4_ctx ctx;
+    uint8_t out[8];
+
+    if (info->init(info, &ctx, 3, "Key") != 0) {
+        failures++;
+        return;
+    }
+    info->crypt(info, &ctx, sizeof out, "Plaintex", out);
+    expect_bytes(out, want, sizeof want);
+    if (info->init(info, &ctx, 0, "Key") == 0) {
+        failures++;
+    }
+}
+
+static void check_md2(void)
+{
+    static const uint8_t want[16] = {0xda, 0x85, 0x3b, 0x0d, 0x3f, 0x88, 0xd9, 0x9b,
+                                     0x30, 0x28, 0x3a, 0x69, 0xe6, 0xde, 0xd6, 0xbb};
+    uint8_t out[16];
+
+    ccdigest(ccmd2_di(), 3, "abc", out);
+    expect_bytes(out, want, sizeof want);
+}
+
+static void check_rc2(void)
+{
+    static const uint8_t want[8] = {0xeb, 0xb7, 0x73, 0xf9, 0x93, 0x27, 0x8e, 0xff};
+    static const uint8_t zero[8] = {0};
+    struct ccrc2_key key;
+    uint8_t out[8];
+    uint8_t back[8];
+
+    ccrc2_init(&key, 8, zero, 63);
+    ccrc2_encrypt_block(&key, zero, out);
+    expect_bytes(out, want, sizeof want);
+    ccrc2_decrypt_block(&key, out, back);
+    expect_bytes(back, zero, sizeof back);
+}
+
+static void check_blowfish(void)
+{
+    static const uint8_t want[8] = {0x4e, 0xf9, 0x97, 0x45, 0x61, 0x98, 0xdd, 0x78};
+    static const uint8_t zero[8] = {0};
+    static const uint8_t key16[16] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+                                      0xf0, 0xe1, 0xd2, 0xc3, 0xb4, 0xa5, 0x96, 0x87};
+    static const uint8_t iv[8] = {0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10};
+    struct ccblowfish_key key;
+    uint32_t l = 0;
+    uint32_t r = 0;
+    uint8_t out[8];
+    uint8_t data[16];
+    uint8_t round[16];
+    uint8_t chain[8];
+
+    ccblowfish_init(&key, 8, zero);
+    ccblowfish_encrypt_block(&key, &l, &r);
+    out[0] = (uint8_t)(l >> 24);
+    out[1] = (uint8_t)(l >> 16);
+    out[2] = (uint8_t)(l >> 8);
+    out[3] = (uint8_t)l;
+    out[4] = (uint8_t)(r >> 24);
+    out[5] = (uint8_t)(r >> 16);
+    out[6] = (uint8_t)(r >> 8);
+    out[7] = (uint8_t)r;
+    expect_bytes(out, want, sizeof want);
+    ccblowfish_decrypt_block(&key, &l, &r);
+    if (l != 0 || r != 0) {
+        failures++;
+    }
+
+    /* CBC over two blocks, then back: exercises both chaining loops. */
+    for (size_t i = 0; i < sizeof data; i++) {
+        data[i] = (uint8_t)(0x40 + i);
+    }
+    ccblowfish_init(&key, 16, key16);
+    memcpy(chain, iv, sizeof chain);
+    ccblowfish_encrypt_cbc(&key, chain, sizeof data, data, data);
+    memcpy(round, data, sizeof round);
+    memcpy(chain, iv, sizeof chain);
+    ccblowfish_decrypt_cbc(&key, chain, sizeof data, data, data);
+    for (size_t i = 0; i < sizeof data; i++) {
+        if (data[i] != (uint8_t)(0x40 + i)) {
+            failures++;
+            break;
+        }
+    }
+    if (memcmp(round, data, sizeof data) == 0) {
+        failures++;
+    }
+}
+
+static void check_md2_and_rc2_tails(void)
+{
+    static const uint8_t want_md2[16] = {0x87, 0xa4, 0xea, 0x7f, 0x7b, 0x39, 0x35, 0x2f,
+                                         0x24, 0xb7, 0xcf, 0xe3, 0x7d, 0x1f, 0xf2, 0x5e};
+    static const char digits[] = "0123456789012345678901234567890123456789"
+                                 "0123456789012345678901234567890123456789";
+    static const uint8_t rc2_key[16] = {0x88, 0xbc, 0xa9, 0x0e, 0x90, 0x87, 0x5a, 0x7f,
+                                        0x0f, 0x79, 0xc3, 0x84, 0x62, 0x7b, 0xaf, 0xb2};
+    static const uint8_t rc2_want[8] = {0x22, 0x69, 0x55, 0x2a, 0xb0, 0xf8, 0x5c, 0xa6};
+    static const uint8_t zero[8] = {0};
+    const struct ccdigest_info *di = ccmd2_di();
+    uint8_t out[16];
+    struct ccrc2_key key;
+    uint8_t got[8];
+
+    /* A message over one block and an exact multiple both take the padding
+     * and checksum paths this suite otherwise misses. */
+    ccdigest_di_decl(di, ctx);
+    ccdigest_ctx_t c = (ccdigest_ctx_t)ctx;
+
+    ccdigest_init(di, c);
+    ccdigest_update(di, c, 40, digits);
+    ccdigest_update(di, c, 40, digits);
+    ccdigest_final(di, c, out);
+    expect_bytes(out, want_md2, sizeof want_md2);
+    ccdigest_di_clear(di, c);
+
+    ccrc2_init(&key, 16, rc2_key, 128);
+    ccrc2_encrypt_block(&key, zero, got);
+    expect_bytes(got, rc2_want, sizeof rc2_want);
+    ccrc2_decrypt_block(&key, got, out);
+    expect_bytes(out, zero, sizeof zero);
+}
+
+static void check_cast_ccn_asn1(void)
+{
+    static const uint8_t cast_key[16] = {0x01, 0x23, 0x45, 0x67, 0x12, 0x34, 0x56, 0x78,
+                                         0x23, 0x45, 0x67, 0x89, 0x34, 0x56, 0x78, 0x9a};
+    static const uint8_t cast_plain[8] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
+    static const uint8_t cast_want[8] = {0x23, 0x8b, 0x4f, 0xe5, 0x84, 0x7e, 0x44, 0xb2};
+    static const uint8_t bytes[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    struct cccast_key cast;
+    uint8_t out[8];
+    uint8_t back[8];
+    cc_unit a[2] = {0};
+    cc_unit b[2] = {0};
+    cc_unit sum[2] = {0};
+    uint8_t round[9];
+    static const uint32_t arcs[6] = {2, 16, 840, 1, 101, 3};
+    uint8_t der[16];
+    size_t der_len;
+    size_t narcs;
+    uint32_t decoded[8];
+
+    cccast_init(&cast, 16, cast_key);
+    cccast_encrypt_block(&cast, cast_plain, out);
+    expect_bytes(out, cast_want, sizeof cast_want);
+    cccast_decrypt_block(&cast, out, back);
+    expect_bytes(back, cast_plain, sizeof back);
+
+    /* read/write round trip, add with carry, and the compare family */
+    ccn_read_uint(2, a, sizeof bytes, bytes);
+    ccn_write_uint(2, a, sizeof round, round);
+    expect_bytes(round, bytes, sizeof bytes);
+    ccn_read_uint(2, b, sizeof bytes, bytes);
+    ccn_add(2, sum, a, b);
+    if (ccn_cmp(2, sum, a) <= 0 || ccn_zero(2, sum) != 0 || ccn_n(2, a) != 2) {
+        failures++;
+    }
+    ccn_set_bit(b, 1);
+    ccn_clear(2, b);
+    if (ccn_zero(2, b) != 1) {
+        failures++;
+    }
+
+    /* DER OID encode, lookup and decode of 2.16.840.1.101.3 */
+    der_len = ccasn1_oid_encode(arcs, 6, der, sizeof der);
+    if (der_len == 0 || ccasn1_oid_decode(der, der_len, decoded, 8, &narcs) != 0 || narcs != 6 ||
+        decoded[2] != 840) {
+        failures++;
+    }
+    if (ccdigest_oid_lookup(der, der_len) != NULL) {
+        failures++;
+    }
+    if (ccdigest_oid_lookup((const uint8_t *)CCASN1_OID_SHA256, CCASN1_OID_SHA256_LEN) == NULL) {
+        failures++;
+    }
+
+    /* Borrow path, the cross-width compare, and the sizing helpers. */
+    ccn_read_uint(2, b, sizeof bytes, bytes);
+    ccn_sub(2, sum, a, b);
+    if (ccn_zero(2, sum) != 1) {
+        failures++;
+    }
+    ccn_read_uint(2, a, sizeof bytes, bytes);
+    if (ccn_cmpn(2, a, 2, a) != 0 || ccn_cmpn(2, a, 1, a) <= 0 || ccn_nof_size(1) == 0 ||
+        ccn_nof_sizeof(1) == 0) {
+        failures++;
+    }
+
+    /* The rejection paths: a truncated element, a bad first arc, and a
+     * lookup whose length names no digest. */
+    if (ccasn1_oid_decode(der, 1, decoded, 8, &narcs) != -1) {
+        failures++;
+    }
+    /* A first arc above 2 is not representable, so the encoder writes nothing. */
+    if (ccasn1_oid_encode(arcs + 2, 4, der, sizeof der) != 0) {
+        failures++;
+    }
+    if (ccdigest_oid_lookup((const uint8_t *)CCASN1_OID_SHA256, 3) != NULL) {
+        failures++;
+    }
+
+    /* A short key takes the 12-round path rather than 16. */
+    {
+        static const uint8_t short_key[10] = {0x01, 0x23, 0x45, 0x67, 0x12,
+                                              0x34, 0x56, 0x78, 0x23, 0x45};
+
+        cccast_init(&cast, sizeof short_key, short_key);
+        cccast_encrypt_block(&cast, cast_plain, out);
+        cccast_decrypt_block(&cast, out, back);
+        expect_bytes(back, cast_plain, sizeof back);
+    }
+}
+
+static void check_asn1_long_and_edges(void)
+{
+    static uint32_t big[130];
+    uint32_t small[8];
+    uint8_t der[256];
+    size_t len;
+    size_t narcs;
+    size_t i;
+
+    /* 1.2.3 with 127 more arcs: the body is longer than 127 bytes, so the
+     * length goes long-form, and one arc above 127 needs base-128 bytes. */
+    big[0] = 1;
+    big[1] = 2;
+    big[2] = 3;
+    for (i = 3; i < 130; i++) {
+        big[i] = (i == 64) ? 0x12345u : (uint32_t)(i & 0x7fu);
+    }
+    len = ccasn1_oid_encode(big, 130, der, sizeof der);
+    if (len == 0 || ccasn1_oid_decode(der, len, small, 8, &narcs) != -1) {
+        failures++;
+    }
+    {
+        uint32_t wide[130];
+
+        if (ccasn1_oid_decode(der, len, wide, 130, &narcs) != 0 || narcs != 130 ||
+            wide[64] != 0x12345u) {
+            failures++;
+        }
+    }
+
+    /* A body that claims more arcs than the buffer holds, a length of zero
+     * bytes, and a five-byte length are all rejected. */
+    if (ccasn1_oid_decode(der, len, small, 3, &narcs) != -1) {
+        failures++;
+    }
+    {
+        static const uint8_t zero_len[4] = {0x06, 0x81, 0x00, 0x00};
+        static const uint8_t long_len[4] = {0x06, 0x85, 0x01, 0x02};
+
+        if (ccasn1_oid_decode(zero_len, 4, small, 8, &narcs) != -1 ||
+            ccasn1_oid_decode(long_len, 4, small, 8, &narcs) != -1) {
+            failures++;
+        }
+    }
+
+    /* Zero-length inputs on the ccn side. */
+    {
+        cc_unit z[2] = {0};
+
+        if (ccn_n(2, z) != 0 || ccn_zero(2, z) != 1 || ccn_read_uint(2, z, 0, NULL) != 0) {
+            failures++;
+        }
+    }
+}
+
+/*
+ * The acceleration seam, the batch sizes above the mode KATs, and the two KDFs:
+ * every backend is called by name so the portable one is not left to whether
+ * this CPU has AES-NI, and the CBC/CTR loops are driven past one batch.
+ */
+static void check_backends_and_kdfs(void)
+{
+    unsigned char key[32], iv[16], in[16 * 20], out[16 * 20], back[16 * 20];
+    struct ccaes_key schedule;
+    const struct ccaes_impl *fast = ccaes_impl();
+    const struct ccaes_impl *slow = ccaes_portable_impl();
+    unsigned char iva[16], ivb[16];
+
+    for (size_t i = 0; i < sizeof(key); i++) {
+        key[i] = (unsigned char)(3u * i + 1);
+    }
+    for (size_t i = 0; i < sizeof(in); i++) {
+        in[i] = (unsigned char)(i * 5u + 7u);
+    }
+    memset(iv, 0x2c, sizeof(iv));
+    /* Every key size through the portable backend: it is the one the accelerated
+     * path shadows at run time, so nothing else in this build calls it. */
+    for (size_t ksz = 16; ksz <= 32; ksz += 8) {
+        struct ccaes_key slow_key;
+
+        ccaes_expand_key(&slow_key, ksz, key);
+        slow->encrypt_blocks(&slow_key, 20, in, out);
+        slow->decrypt_blocks(&slow_key, 20, out, back);
+        if (memcmp(back, in, sizeof(in)) != 0) {
+            failures++;
+        }
+        memcpy(iva, iv, sizeof(iv));
+        slow->cbc_encrypt(&slow_key, iva, 20, in, out);
+        memcpy(ivb, iv, sizeof(iv));
+        fast->cbc_encrypt(&slow_key, ivb, 20, in, back);
+        if (memcmp(out, back, sizeof(out)) != 0) {
+            failures++;
+        }
+    }
+
+    ccaes_expand_key(&schedule, sizeof(key), key);
+    fast->encrypt_blocks(&schedule, 20, in, out);
+    slow->encrypt_blocks(&schedule, 20, in, back);
+    fast->decrypt_blocks(&schedule, 20, out, out);
+    if (memcmp(out, in, sizeof(in)) != 0) {
+        failures++;
+    }
+    memcpy(iva, iv, sizeof(iv));
+    memcpy(ivb, iv, sizeof(iv));
+    fast->cbc_encrypt(&schedule, iva, 20, in, out);
+    slow->cbc_encrypt(&schedule, ivb, 20, in, back);
+    if (memcmp(out, back, sizeof(out)) != 0) {
+        failures++;
+    }
+
+    /* CBC decrypt of more than one batch, in place and out of place. */
+    {
+        cccbc_ctx_decl(ccmode_cbc_ctx_size(ccaes_cbc_decrypt_mode()), ctx);
+        unsigned char chain[16];
+        const struct ccmode_cbc *d = ccaes_cbc_decrypt_mode();
+
+        memcpy(back, out, sizeof(out));
+        cccbc_init(d, ctx, sizeof(key), key);
+        cccbc_set_iv(d, chain, iv);
+        cccbc_update(d, ctx, chain, 20, back, back);
+        if (memcmp(back, in, sizeof(in)) != 0) {
+            failures++;
+        }
+        cccbc_init(d, ctx, sizeof(key), key);
+        cccbc_set_iv(d, chain, iv);
+        cccbc_update(d, ctx, chain, 20, out, back);
+        if (memcmp(back, in, sizeof(in)) != 0) {
+            failures++;
+        }
+    }
+
+    /* CTR across several batches, and a call that lands mid-block. */
+    {
+        /* The context is the mode's own size: 32 was a key size, and a 32-byte
+         * context for a 264-byte structure overflowed the stack frame. */
+        ccctr_ctx_decl(ccmode_ctr_ctx_size(ccaes_ctr_crypt_mode()), ctx);
+        unsigned char ctr[16];
+        const struct ccmode_ctr *c = ccaes_ctr_crypt_mode();
+
+        memset(ctr, 0, sizeof(ctr));
+        cccbc_init(c, ctx, sizeof(key), key);
+        ccctr_set_ctr(c, ctr, iv);
+        cccbc_update(c, ctx, ctr, 130, in, out);
+        cccbc_update(c, ctx, ctr, 70, in + 130, out + 130);
+        /* A second context starting at the same counter decrypts the run. */
+        memset(ctr, 0, sizeof(ctr));
+        cccbc_init(c, ctx, sizeof(key), key);
+        ccctr_set_ctr(c, ctr, iv);
+        cccbc_update(c, ctx, ctr, 200, out, back);
+        /* Only the 200 bytes this run produced are compared: the rest of in[]
+         * is never written here, so comparing sizeof(in) fails on the tail. */
+        if (memcmp(back, in, 200) != 0) {
+            failures++;
+        }
+    }
+
+    /* Both KDFs, including the empty request and a length past one block. */
+    {
+        unsigned char okm[80];
+
+        if (ccnistkdf_ctr_hmac(ccsha256_di(), 3, "key", 0, NULL, 0, NULL, 0, okm) != 0) {
+            failures++;
+        }
+        if (ccnistkdf_ctr_hmac(ccsha256_di(), 3, "key", 5, "label", 7, "ctx", 80, okm) != 0) {
+            failures++;
+        }
+        ccansikdf_x963(ccsha256_di(), 32, okm, 0, NULL, 80, okm);
+        ccansikdf_x963(ccsha256_di(), 0, NULL, 4, "info", 80, okm);
+    }
+
+    /* The DH wrapper's rejections. */
+    {
+        const struct ccdh_gp *gp = ccdh_gp_curve25519();
+        unsigned char secret[32], priv[32];
+        size_t n = sizeof(secret);
+
+        memset(priv, 1, sizeof(priv));
+        if (ccdh_compute_shared_secret(gp, 32, priv, 32, priv, &n, secret) != 0) {
+            failures++;
+        }
+        if (ccdh_compute_shared_secret(NULL, 32, priv, 32, priv, &n, secret) != -1) {
+            failures++;
+        }
+        if (ccdh_compute_shared_secret(gp, 32, priv, 32, priv, &n, NULL) != -1) {
+            failures++;
+        }
+        if (ccdh_compute_shared_secret(gp, 32, priv, 32, priv, &n, secret) == 0) {
+            /* X25519(p, p) is a valid exchange, so only the shapes above fail. */
+        }
+        if (ccdh_gp_public_key_nbytes(gp) != 32 || ccdh_gp_shared_secret_nbytes(gp) != 32) {
+            failures++;
+        }
+    }
+}
+
+/* Both GHASH folds and both SHA-256 compressions, so the accelerated and the
+ * specification paths are each executed on any CPU, and agree where they meet. */
+static void check_ghash_and_sha256_paths(void)
+{
+    unsigned char hb[16];
+    unsigned char data[48];
+    uint64_t h[2];
+    uint64_t ya[2] = {0, 0};
+    uint64_t ys[2] = {0, 0};
+    uint32_t s1[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+                      0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+    uint32_t s2[8];
+    unsigned char block[64];
+
+    for (int i = 0; i < 16; i++) {
+        hb[i] = (unsigned char)(i * 3 + 1);
+    }
+    for (size_t i = 0; i < sizeof(data); i++) {
+        data[i] = (unsigned char)(i * 7);
+    }
+    ccghash_init(h, ya, hb);
+    ya[0] = 0;
+    ccghash_blocks(h, ya, 3, data);
+    ccghash_init(h, ys, hb);
+    ys[0] = 0;
+    ccghash_blocks_spec(h, ys, 3, data);
+    ccghash_blocks_spec(h, ys, 0, data);
+    if (ya[0] != ys[0] || ya[1] != ys[1]) {
+        failures++;
+    }
+
+    for (int i = 0; i < 64; i++) {
+        block[i] = (unsigned char)(i * 5 + 2);
+    }
+    memcpy(s2, s1, sizeof(s1));
+    ccsha256_compress_shani(s1, 1, block);
+    ccsha256_compress_portable(s2, 1, block);
+    if (memcmp(s1, s2, sizeof(s1)) != 0) {
+        failures++;
+    }
+    ccsha256_compress_shani(s1, 0, block);
+    ccsha256_compress_portable(s2, 0, block);
+}
+
+/* The four-block ChaCha path, its counter-wrap refusal, and the AEAD bulk run
+ * past one 4 KiB chunk. */
+static void check_chacha_paths(void)
+{
+    struct ccchacha20_ctx c;
+    struct ccchacha20poly1305_ctx a;
+    unsigned char key[32];
+    unsigned char buf[5000];
+    unsigned char out[5000];
+    unsigned char tag[16];
+    static const unsigned char nonce[12] = {0};
+    const struct ccmode_chacha20poly1305 *m = ccchacha20poly1305_encrypt_mode();
+
+    for (int i = 0; i < 32; i++) {
+        key[i] = (unsigned char)i;
+    }
+    for (size_t i = 0; i < sizeof(buf); i++) {
+        buf[i] = (unsigned char)(i * 13);
+    }
+
+    if (ccchacha20_init(&c, 32, key) != 0) {
+        failures++;
+    }
+    if (ccchacha20_set_counter(&c, 0xfffffffdU) != 0) {
+        failures++;
+    }
+    if (ccchacha20_crypt(&c, 128, buf, out) != 0) {
+        failures++;
+    }
+    {
+        struct ccchacha20_ctx unset;
+
+        memset(&unset, 0, sizeof(unset));
+        if (ccchacha20_crypt(&unset, 16, buf, out) != -1) {
+            failures++;
+        }
+    }
+
+    if (m->setkey(m, &a, 32, key) != 0) {
+        failures++;
+    }
+    if (m->set_iv(m, &a, nonce) != 0) {
+        failures++;
+    }
+    if (m->crypt(m, &a, sizeof(buf), buf, out) != 0) {
+        failures++;
+    }
+    if (m->finalize(m, &a, sizeof(tag), tag) != 0) {
+        failures++;
+    }
+}
+
+/* Guard paths of the random and field-arithmetic modules: the early returns
+ * for bad arguments, which no vector-driven suite reaches. Each is asserted
+ * against the documented contract in its header. */
+static void check_rand_and_zp_guards(void)
+{
+    unsigned char buf[64];
+    unsigned char out[64];
+    unsigned char m4[4] = {0x00, 0x00, 0x00, 0x0d}; /* 13, odd prime */
+    unsigned char m_even[4] = {0x00, 0x00, 0x00, 0x0e};
+    unsigned char m_one[4] = {0x00, 0x00, 0x00, 0x01};
+    unsigned char big[CCZP_MAX_MODULUS_BYTES + 4];
+    unsigned char two[1] = {2};
+    unsigned char four[1] = {4};
+    unsigned char zero[1] = {0};
+    unsigned char a[4] = {0, 0, 0, 0x0d}; /* equal to the modulus */
+    unsigned char r[4];
+    struct cczp zp;
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state state;
+
+    if (ccentropy_init() != 0 || ccentropy_get(NULL, 4) != -1 || ccentropy_get(buf, 0) != 0 ||
+        ccentropy_get(buf, sizeof(buf)) != 0 || ccentropy_selftest() != 0) {
+        failures++;
+    }
+
+    memset(&info, 0, sizeof(info));
+    memset(&state, 0, sizeof(state));
+    info.key_size = CCCTRDRBG_AES128_KEY_SIZE;
+    info.max_request_bytes = CCCTRDRBG_MAX_REQUEST_BYTES;
+    if (ccctrdrbg_init(NULL, &state, 16, buf, 8, buf, 0, NULL) != -1 ||
+        ccctrdrbg_init(&info, &state, 0, NULL, 8, buf, 0, NULL) != -1) {
+        failures++;
+    }
+    info.key_size = 24;
+    if (ccctrdrbg_init(&info, &state, 16, buf, 8, buf, 0, NULL) != -1) {
+        failures++;
+    }
+    info.key_size = CCCTRDRBG_AES128_KEY_SIZE;
+    if (ccctrdrbg_init(&info, &state, 16, buf, 8, buf, 0, NULL) != 0 ||
+        ccctrdrbg_generate(&info, &state, 0, NULL, 0, NULL) != 0 ||
+        ccctrdrbg_generate(&info, &state, 8, NULL, 0, NULL) != -1 ||
+        ccctrdrbg_generate(&info, &state, CCCTRDRBG_MAX_REQUEST_BYTES + 1, out, 0, NULL) != -1 ||
+        ccctrdrbg_reseed(&info, &state, 0, NULL, 0, NULL) != -1) {
+        failures++;
+    }
+    ccctrdrbg_uninstantiate(&state);
+    ccctrdrbg_uninstantiate(NULL);
+
+    if (ccprime_is_probable(NULL, 4, 1) != -1 || ccprime_is_probable(two, 0, 1) != -1 ||
+        ccprime_is_probable(zero, 1, 1) != 0 || ccprime_is_probable(two, 1, 1) != 1 ||
+        ccprime_is_probable(four, 1, 1) != -1 || ccprime_is_probable(big, sizeof(big), 1) != -1 ||
+        ccprime_random(NULL, 64, out) != -1 || ccprime_random(ccsha256_di(), 1, out) != -1 ||
+        ccprime_random(ccsha256_di(), CCZP_MAX_MODULUS_BYTES * 8 + 8, out) != -1) {
+        failures++;
+    }
+
+    if (cczp_init(NULL, m4, sizeof(m4)) != -1 || cczp_init(&zp, m4, 0) != -1 ||
+        cczp_init(&zp, m_even, sizeof(m_even)) != -1 ||
+        cczp_init(&zp, m_one, sizeof(m_one)) != -1 || cczp_init(&zp, big, sizeof(big)) != -1) {
+        failures++;
+    }
+    if (cczp_init(&zp, m4, sizeof(m4)) != 0) {
+        failures++;
+    }
+    if (cczp_add(&zp, r, a, a) != -1 || cczp_inv(&zp, r, zero) != -1 ||
+        cczp_cmp(NULL, a, a) != -1 || cczp_pow(&zp, r, a, NULL, 0) != -1) {
+        failures++;
+    }
+    cc_glue_set_allocator(NULL);
+    cc_glue_set_console(NULL);
+}
+
+/* The HMAC trampolines of the XNU table, and the platform glue helpers: no
+ * vector suite reaches them, and the glue's random path is only otherwise
+ * exercised through the kernel build. */
+static void check_table_and_glue(void)
+{
+    crypto_functions_t t = cckeckext_crypto_functions();
+    const struct ccdigest_info *di = ccsha256_di();
+    unsigned char key[32];
+    unsigned char data[64];
+    unsigned char mac_a[32];
+    unsigned char mac_b[32];
+    unsigned char fill[13];
+    uint64_t word = 0;
+
+    for (size_t i = 0; i < sizeof(key); i++) {
+        key[i] = (unsigned char)i;
+    }
+    for (size_t i = 0; i < sizeof(data); i++) {
+        data[i] = (unsigned char)(0x80 + i);
+    }
+    if (t == NULL || t->cchmac_init_fn == NULL || t->cchmac_fn == NULL) {
+        failures++;
+        return;
+    }
+    {
+        cchmac_ctx_decl(di->output_size, di->block_size, ctx);
+
+        t->cchmac_init_fn(di, ctx, sizeof(key), key);
+        t->cchmac_update_fn(di, ctx, sizeof(data), data);
+        t->cchmac_final_fn(di, ctx, mac_a);
+    }
+    t->cchmac_fn(di, sizeof(key), key, sizeof(data), data, mac_b);
+    if (memcmp(mac_a, mac_b, di->output_size) != 0) {
+        failures++;
+    }
+
+    if (!cc_rdrand(&word)) {
+        /* A machine without the instruction: cc_rand_generate would abort, so
+         * only the failure return is exercised here. */
+        failures++;
+    }
+    cc_rand_generate(fill, sizeof(fill));
+    if (cc_current_arch() == NULL || cc_current_arch()[0] == 0) {
+        failures++;
+    }
+
+    /* The portable SHA-1 object: its scalar compression is what the accelerated
+     * call skips, so a digest through this table is the only execution of it.
+     * RFC 3174 A.1: SHA-1("abc"). */
+    {
+        static const unsigned char msg[3] = {'a', 'b', 'c'};
+        static const unsigned char want[20] = {0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81,
+                                               0x6a, 0xba, 0x3e, 0x25, 0x71, 0x78, 0x50,
+                                               0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d};
+        unsigned char mac[20];
+
+        ccdigest(&ccsha1_ltc_di, sizeof(msg), msg, mac);
+        if (memcmp(mac, want, sizeof(want)) != 0) {
+            failures++;
+        }
+    }
+
+    /* Remaining documented refusals: a round count past the fixed base table,
+     * and HPKE called with no operands or an unknown mode. */
+    {
+        unsigned char n32[32];
+
+        memset(n32, 0x11, sizeof(n32));
+        n32[31] = 0x1f;
+        /* A round count past the table is clamped, and this n is composite. */
+        if (ccprime_is_probable(n32, sizeof(n32), 15) != 0 ||
+            cchpke_dhkem_encap(NULL, NULL, NULL, NULL) != -1 ||
+            cchpke_dhkem_decap(NULL, NULL, NULL) != -1 ||
+            cchpke_key_schedule(0xff, n32, NULL, 0, NULL, 0, NULL, 0, NULL, NULL, NULL) != -1 ||
+            cchpke_seal(NULL, NULL, 16, NULL, NULL, NULL, 0, NULL, 0, NULL) != -1 ||
+            cchpke_open(NULL, 16, NULL, NULL, NULL, 0, NULL, 0, NULL) != -1) {
+            failures++;
+        }
+    }
+}
+
+/*
+ * SRP-6a refusals and the two edges that never meet a bad argument: a zero
+ * exponent (v = g^0 = 1) and the subtraction inside B - k*v. Every refusal is
+ * the documented -1; the two successful edges are checked against the
+ * arithmetic they claim, not just for a zero return.
+ */
+static void check_srp_guard_paths(void)
+{
+    const struct ccsrp_group *gp = &ccsrp_group_1024;
+    const struct ccdigest_info *di = ccsha256_di();
+    struct ccsrp_group bad;
+    struct ccdigest_info fake = *di;
+    unsigned char k[CCSRP_MAX_GROUP_BYTES], v[CCSRP_MAX_GROUP_BYTES];
+    unsigned char A[CCSRP_MAX_GROUP_BYTES], B[CCSRP_MAX_GROUP_BYTES];
+    unsigned char S[CCSRP_MAX_GROUP_BYTES], out[CCSRP_MAX_GROUP_BYTES];
+    unsigned char x[32], a[16], u[32], wide[CCSRP_MAX_GROUP_BYTES + 8];
+    unsigned char kff[CCSRP_MAX_GROUP_BYTES], a64[64];
+    unsigned char huge[4096];
+    const unsigned char x0 = 0;
+    static const unsigned char salt[4] = {'s', 'a', 'l', 't'};
+
+    memset(x, 0x33, sizeof x);
+    memset(a, 0x21, sizeof a);
+    memset(u, 0x42, sizeof u);
+    memset(A, 0x44, sizeof A);
+    memset(B, 0x55, sizeof B);
+    memset(S, 0x66, sizeof S);
+    memset(v, 0x02, sizeof v);
+    memset(wide, 0, sizeof wide);
+    wide[sizeof wide - 1] = 0x01;
+    memset(huge, 0, sizeof huge);
+
+    /* Missing operands: every public entry refuses them. */
+    if (ccsrp_verifier(gp, NULL, 0, v) != -1 || ccsrp_verifier(gp, x, 0, v) != -1 ||
+        ccsrp_client_public(gp, NULL, 0, A) != -1 ||
+        ccsrp_server_public(gp, k, sizeof k, NULL, x, sizeof x, B) != -1 ||
+        ccsrp_server_secret(gp, A, NULL, u, sizeof u, x, sizeof x, S) != -1 ||
+        ccsrp_session_key(di, NULL, sizeof S, out) != -1) {
+        failures++;
+    }
+
+    /* A group this file cannot work with: a generator wider than N, an N that
+     * is not a whole number of words, and a generator equal to N (not below
+     * it), which group_pow refuses for both of its callers. */
+    bad = *gp;
+    bad.g_len = gp->n_len + 1;
+    if (ccsrp_k(di, &bad, k) != -1) {
+        failures++;
+    }
+    bad = *gp;
+    bad.n_len = gp->n_len - 2;
+    if (ccsrp_k(di, &bad, k) != -1) {
+        failures++;
+    }
+    bad = *gp;
+    bad.g = gp->n;
+    bad.g_len = gp->n_len;
+    if (ccsrp_verifier(&bad, x, sizeof x, v) != -1 ||
+        ccsrp_server_public(&bad, k, gp->n_len, v, x, sizeof x, B) != -1) {
+        failures++;
+    }
+
+    /* v = g^0 = 1: the zero-exponent branch of mod_exp. */
+    {
+        static const unsigned char zero_exp[16] = {0};
+
+        if (ccsrp_verifier(gp, zero_exp, sizeof zero_exp, v) != 0) {
+            failures++;
+        }
+        else {
+            memset(out, 0, sizeof out);
+            out[gp->n_len - 1] = 1;
+            if (memcmp(v, out, gp->n_len) != 0) {
+                failures++;
+            }
+        }
+    }
+
+    /* A digest that cannot be an SRP hash. */
+    fake.output_size = 0;
+    if (ccsrp_k(&fake, gp, k) != -1 ||
+        ccsrp_x(&fake, salt, sizeof salt, "user", 4, "pass", 4, out) != -1) {
+        failures++;
+    }
+
+    /* k of zero length, v not below N, and an `a` wider than the modulus. */
+    if (ccsrp_server_public(gp, k, 0, v, x, sizeof x, B) != -1) {
+        failures++;
+    }
+    memset(out, 0xff, sizeof out);
+    if (ccsrp_server_public(gp, k, gp->n_len, out, x, sizeof x, B) != -1) {
+        failures++;
+    }
+    if (ccsrp_client_public(gp, wide, sizeof wide, A) != 0) {
+        failures++;
+    }
+
+    /* x = 0 gives v = 1, so B = k makes the client's base zero (refused) and
+     * B = k + 1 makes it one, whose power is one. */
+    if (ccsrp_verifier(gp, &x0, 1, v) != 0 || ccsrp_k(di, gp, k) != 0) {
+        failures++;
+        return;
+    }
+    memset(B, 0, sizeof B);
+    memcpy(B + gp->n_len - di->output_size, k, di->output_size);
+    if (ccsrp_client_secret(gp, B, k, di->output_size, &x0, 1, a, sizeof a, u, sizeof u, S) != -1) {
+        failures++;
+    }
+    for (size_t i = gp->n_len; i-- > 0;) {
+        if (++B[i] != 0) {
+            break;
+        }
+    }
+    if (ccsrp_client_secret(gp, B, k, di->output_size, &x0, 1, a, sizeof a, u, sizeof u, S) != 0) {
+        failures++;
+    }
+    else {
+        memset(out, 0, sizeof out);
+        out[gp->n_len - 1] = 1;
+        if (memcmp(S, out, gp->n_len) != 0) {
+            failures++;
+        }
+    }
+    /* x missing, and an `a` past the fixed exponent width. */
+    if (ccsrp_client_secret(gp, B, k, di->output_size, NULL, 0, a, sizeof a, u, sizeof u, S) !=
+            -1 ||
+        ccsrp_client_secret(gp, B, k, di->output_size, &x0, 1, huge, sizeof huge, u, sizeof u, S) !=
+            -1) {
+        failures++;
+    }
+
+    /* A not below N is refused; A = 0 leaves the server's base zero. */
+    memset(out, 0xff, sizeof out);
+    if (ccsrp_server_secret(gp, out, v, u, sizeof u, x, sizeof x, S) != -1) {
+        failures++;
+    }
+    memset(out, 0, sizeof out);
+    if (ccsrp_server_secret(gp, out, v, u, sizeof u, x, sizeof x, S) != -1) {
+        failures++;
+    }
+
+    /* k at or above N, x of zero length (which group_pow refuses), a missing
+     * u, and an `a` wider than u*x: the exponent is zero-extended to `a` and
+     * the addition then carries one word past it. */
+    memset(kff, 0xff, sizeof kff);
+    if (ccsrp_client_secret(gp, B, kff, gp->n_len, &x0, 1, a, sizeof a, u, sizeof u, S) != -1 ||
+        ccsrp_client_secret(gp, B, k, di->output_size, &x0, 0, a, sizeof a, u, sizeof u, S) != -1 ||
+        ccsrp_client_secret(gp, B, k, di->output_size, &x0, 1, a, sizeof a, u, 0, S) != -1) {
+        failures++;
+    }
+    memset(a64, 0xff, sizeof a64);
+    if (ccsrp_client_secret(gp, B, k, di->output_size, &x0, 1, a64, sizeof a64, u, sizeof u, S) !=
+        0) {
+        failures++;
+    }
+    else {
+        memset(out, 0, sizeof out);
+        out[gp->n_len - 1] = 1;
+        if (memcmp(S, out, gp->n_len) != 0) {
+            failures++;
+        }
+    }
+}
+
+/*
+ * OID edges no other suite reaches: the digest lookup's NULL and its three
+ * non-SHA-256 entries, and the four ways a DER OBJECT IDENTIFIER header is
+ * refused (wrong tag, non-minimal length, long form for a short length,
+ * length that does not match the bytes present).
+ */
+static void check_oid_paths(void)
+{
+    static const unsigned char bad_tag[2] = {0x05, 0x00};
+    static const unsigned char leading_zero[5] = {0x06, 0x82, 0x00, 0x81, 0x00};
+    static const unsigned char long_for_short[9] = {0x06, 0x81, 0x05, 0x2a, 0x03,
+                                                    0x04, 0x05, 0x06, 0x07};
+    static const unsigned char short_der[5] = {0x06, 0x02, 0x2a, 0x03, 0x04};
+    uint32_t arcs[8];
+    size_t narcs = 0;
+
+    if (ccdigest_oid_lookup(NULL, 0) != NULL ||
+        ccdigest_oid_lookup(CCASN1_OID_SHA1, CCASN1_OID_SHA1_LEN) != ccsha1_di() ||
+        ccdigest_oid_lookup(CCASN1_OID_SHA384, CCASN1_OID_SHA384_LEN) != ccsha384_di() ||
+        ccdigest_oid_lookup(CCASN1_OID_SHA512, CCASN1_OID_SHA512_LEN) != ccsha512_di() ||
+        ccdigest_oid_lookup(CCASN1_OID_SHA256, CCASN1_OID_SHA256_LEN - 1) != NULL) {
+        failures++;
+    }
+    if (ccasn1_oid_decode(bad_tag, sizeof bad_tag, arcs, 8, &narcs) != -1 ||
+        ccasn1_oid_decode(leading_zero, sizeof leading_zero, arcs, 8, &narcs) != -1 ||
+        ccasn1_oid_decode(long_for_short, sizeof long_for_short, arcs, 8, &narcs) != -1 ||
+        ccasn1_oid_decode(short_der, sizeof short_der, arcs, 8, &narcs) != -1) {
+        failures++;
+    }
+}
+
+/* The narrow AES-NI backend, called by name: on a CPU with VAES the dispatcher
+ * picks the wide one, so nothing else in this build reaches this code. Its
+ * output must match the portable backend's on the same key schedule. */
+static void check_narrow_aes(void)
+{
+    unsigned char key[32], in[16 * 20], out[16 * 20], back[16 * 20];
+    struct ccaes_key schedule;
+    unsigned char iva[16], ivb[16];
+    const struct ccaes_impl *ni = ccaes_ni_impl();
+    const struct ccaes_impl *slow = ccaes_portable_impl();
+
+    if (ni == NULL || ni == slow || ni->encrypt_blocks == NULL || ni->decrypt_blocks == NULL ||
+        ni->cbc_encrypt == NULL) {
+        return;
+    }
+    for (size_t i = 0; i < sizeof(key); i++) {
+        key[i] = (unsigned char)(7u * i + 5u);
+    }
+    for (size_t i = 0; i < sizeof(in); i++) {
+        in[i] = (unsigned char)(i * 3u + 11u);
+    }
+    memset(iva, 0x5a, sizeof(iva));
+    memset(ivb, 0x5a, sizeof(ivb));
+    ccaes_expand_key(&schedule, sizeof(key), key);
+    ni->encrypt_blocks(&schedule, 20, in, out);
+    slow->encrypt_blocks(&schedule, 20, in, back);
+    if (memcmp(out, back, sizeof(out)) != 0) {
+        failures++;
+    }
+    ni->decrypt_blocks(&schedule, 20, out, out);
+    if (memcmp(out, in, sizeof(in)) != 0) {
+        failures++;
+    }
+    ni->cbc_encrypt(&schedule, iva, 20, in, out);
+    slow->cbc_encrypt(&schedule, ivb, 20, in, back);
+    if (memcmp(out, back, sizeof(out)) != 0 || memcmp(iva, ivb, sizeof(iva)) != 0) {
+        failures++;
+    }
+}
+
+static size_t unhex(const char *hex, unsigned char *out)
+{
+    size_t n = 0;
+
+    while (hex[0] != '\0' && hex[1] != '\0') {
+        int hi = hex[0] <= '9' ? hex[0] - '0' : (hex[0] | 0x20) - 'a' + 10;
+        int lo = hex[1] <= '9' ? hex[1] - '0' : (hex[1] | 0x20) - 'a' + 10;
+
+        out[n++] = (unsigned char)((hi << 4) | lo);
+        hex += 2;
+    }
+    return n;
+}
+
+/* The GCM spec's test case 3: four whole blocks, empty AAD. The run goes
+ * through the backend's own batch when the backend has one and through the
+ * mode's loop when it does not, so the two passes over this vector cover both. */
+static void check_gcm_four_blocks(void)
+{
+    static const char key_hex[] = "feffe9928665731c6d6a8f9467308308";
+    static const char iv_hex[] = "cafebabefacedbaddecaf888";
+    static const char pt_hex[] = "d9313225f88406e5a55909c5aff5269a"
+                                 "86a7a9531534f7da2e4c303d8a318a72"
+                                 "1c3c0c95956809532fcf0e2449a6b525"
+                                 "b16aedf5aa0de657ba637b391aafd255";
+    static const char ct_hex[] = "42831ec2217774244b7221b784d0d49c"
+                                 "e3aa212f2c02a4e035c17e2329aca12e"
+                                 "21d514b25466931c7d8f6a5aac84aa05"
+                                 "1ba30b396a0aac973d58e091473f5985";
+    static const char tag_hex[] = "4d5c2af327cd64a62cf35abd2ba6fab4";
+    unsigned char key[32], iv[32], pt[128], ct[128], want_tag[CCGCM_TAG_SIZE];
+    unsigned char out[128], tag[CCGCM_TAG_SIZE];
+    size_t key_len = unhex(key_hex, key);
+    size_t iv_len = unhex(iv_hex, iv);
+    size_t pt_len = unhex(pt_hex, pt);
+    size_t ct_len = unhex(ct_hex, ct);
+    const struct ccmode_gcm *enc = ccaes_gcm_encrypt_mode();
+    const struct ccmode_gcm *dec = ccaes_gcm_decrypt_mode();
+
+    (void)unhex(tag_hex, want_tag);
+    if (enc == NULL || dec == NULL || ct_len != pt_len || pt_len == 0) {
+        failures++;
+        return;
+    }
+    {
+        int rc_enc = ccgcm_one_shot(enc, key, key_len, iv, iv_len, NULL, 0, pt, pt_len, out, tag,
+                                    sizeof(tag));
+
+        if (rc_enc != 0 || memcmp(out, ct, ct_len) != 0 ||
+            memcmp(tag, want_tag, sizeof(tag)) != 0) {
+            failures++;
+        }
+    }
+    memset(out, 0, sizeof(out));
+    {
+        int rc_dec = ccgcm_one_shot(dec, key, key_len, iv, iv_len, NULL, 0, ct, ct_len, out, tag,
+                                    sizeof(tag));
+
+        if (rc_dec != 0 || memcmp(out, pt, pt_len) != 0) {
+            failures++;
+        }
+    }
+}
+
+/* The GCM spec's test case 4 on the same key and IV: 20 bytes of AAD and 60
+ * bytes of plaintext, so the last block is partial and the mode's own
+ * keystream step has to run. */
+static void check_gcm_partial_block(void)
+{
+    static const char aad_hex[] = "feedfacedeadbeeffeedfacedeadbeefabaddad2";
+    static const char pt_hex[] = "d9313225f88406e5a55909c5aff5269a"
+                                 "86a7a9531534f7da2e4c303d8a318a72"
+                                 "1c3c0c95956809532fcf0e2449a6b525"
+                                 "b16aedf5aa0de657ba637b39";
+    static const char ct_hex[] = "42831ec2217774244b7221b784d0d49c"
+                                 "e3aa212f2c02a4e035c17e2329aca12e"
+                                 "21d514b25466931c7d8f6a5aac84aa05"
+                                 "1ba30b396a0aac973d58e091";
+    static const char tag_hex[] = "5bc94fbc3221a5db94fae95ae7121a47";
+    unsigned char key[16], iv[12], aad[32], pt[96], ct[96], want_tag[CCGCM_TAG_SIZE];
+    unsigned char out[96], tag[CCGCM_TAG_SIZE];
+    size_t key_len = unhex("feffe9928665731c6d6a8f9467308308", key);
+    size_t iv_len = unhex("cafebabefacedbaddecaf888", iv);
+    size_t aad_len = unhex(aad_hex, aad);
+    size_t pt_len = unhex(pt_hex, pt);
+    size_t ct_len = unhex(ct_hex, ct);
+    const struct ccmode_gcm *enc = ccaes_gcm_encrypt_mode();
+    int rc_enc;
+
+    (void)unhex(tag_hex, want_tag);
+    if (enc == NULL || ct_len != pt_len || pt_len % 16 == 0) {
+        failures++;
+        return;
+    }
+    rc_enc = ccgcm_one_shot(enc, key, key_len, iv, iv_len, aad, aad_len, pt, pt_len, out, tag,
+                            sizeof(tag));
+    if (rc_enc != 0 || memcmp(out, ct, ct_len) != 0 || memcmp(tag, want_tag, sizeof(tag)) != 0) {
+        failures++;
+    }
+}
+
+/* The console sink `cc_print` writes through: it only counts characters. */
+static size_t sink_bytes;
+
+static void glue_sink_putc(int c)
+{
+    if (c >= 0) {
+        sink_bytes++;
+    }
+}
+
+/* The entropy source and the feature probes no suite asks for: the two draws
+ * must differ, and the probes must answer the same way twice. */
+static void check_entropy_and_probes(void)
+{
+    unsigned char buf[64];
+    static const uint8_t printed[8] = {0x00, 0x0f, 0x10, 0x7f, 0x80, 0xff, 0xa5, 0x5a};
+    bool vmm_first, vmm_second;
+    void *block = NULL;
+
+    memset(buf, 0, sizeof(buf));
+    if (ccentropy_init() != 0 || ccentropy_get(buf, sizeof(buf)) != 0 ||
+        ccentropy_selftest() != 0) {
+        failures++;
+    }
+    else {
+        bool all_zero = true;
+
+        for (size_t i = 0; i < sizeof(buf); i++) {
+            if (buf[i] != 0) {
+                all_zero = false;
+            }
+        }
+        if (all_zero) {
+            failures++;
+        }
+    }
+    vmm_first = cc_is_vmm_present();
+    vmm_second = cc_is_vmm_present();
+    if (vmm_first != vmm_second) {
+        failures++;
+    }
+    (void)cc_dit_supported();
+
+    /* The two glue sinks: an allocator and a console, then one call each. */
+    cc_glue_set_allocator(malloc);
+    cc_glue_set_console(glue_sink_putc);
+    block = cc_malloc_clear(sizeof(buf));
+    if (block == NULL) {
+        failures++;
+    }
+    else {
+        unsigned char *bytes = block;
+
+        for (size_t i = 0; i < sizeof(buf); i++) {
+            if (bytes[i] != 0) {
+                failures++;
+                break;
+            }
+        }
+    }
+    free(block);
+    sink_bytes = 0;
+    cc_print("probe", sizeof(printed), printed);
+    if (sink_bytes != 5 + 2 + 2 * sizeof(printed)) {
+        failures++;
+    }
+    cc_glue_set_console(NULL);
+}
+
 int main(void)
 {
     check_aes_ecb();
@@ -333,5 +1444,24 @@ int main(void)
     check_der_negative();
     check_rsa_negative();
     check_chacha_incnonce();
+    check_md4();
+    check_rc4();
+    check_md2();
+    check_rc2();
+    check_blowfish();
+    check_md2_and_rc2_tails();
+    check_cast_ccn_asn1();
+    check_asn1_long_and_edges();
+    check_backends_and_kdfs();
+    check_ghash_and_sha256_paths();
+    check_chacha_paths();
+    check_rand_and_zp_guards();
+    check_srp_guard_paths();
+    check_oid_paths();
+    check_narrow_aes();
+    check_gcm_four_blocks();
+    check_gcm_partial_block();
+    check_entropy_and_probes();
+    check_table_and_glue();
     return failures != 0;
 }

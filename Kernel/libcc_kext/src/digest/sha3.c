@@ -11,15 +11,108 @@
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
 
+/*
+ * `src/arch/arm64/sha3_armv8.c` holds Keccak-f[1600] on the ARMv8.2 SHA-3
+ * instructions. Its unit is empty unless the compiler targeted FEAT_SHA3, so a
+ * build that does not have it links the portable permutation from keccak.c
+ * alone. Selection is per call: it needs both that compile-time feature and
+ * the CPU probe.
+ */
+#if defined(__ARM_FEATURE_SHA3)
+#include "../cpu/cc_cpu.h"
+void cckeccak_f1600_armv82(uint64_t state[25]);
+#endif
+
+static void sha3_permute(uint64_t state[25])
+{
+#if defined(__ARM_FEATURE_SHA3)
+    if (cc_cpu_has(CC_CPU_ARM_SHA3)) {
+        cckeccak_f1600_armv82(state);
+        return;
+    }
+#endif
+    cckeccak_f1600(state);
+}
+
+/*
+ * The descriptors below are also usable through the generic `ccdigest_*`
+ * engine (and therefore through `cchmac`, which drives it): compress() absorbs
+ * whole rate-sized blocks into the sponge, and final() applies FIPS 202's
+ * padding to the engine's tail. Both are rate-specific because `compress`
+ * receives no descriptor.
+ */
+
+/* The sponge starts empty, so the IV is all zeros; it may not be NULL, because
+ * `ccdigest_init` copies `state_size` bytes out of it. */
+static const unsigned char sha3_initial_state[CCSHA3_STATE_BYTES];
+
+static void sha3_absorb(ccdigest_state_t state, size_t nblocks, const void *data, size_t rate)
+{
+    uint64_t *st = (uint64_t *)(void *)state->state;
+    const unsigned char *p = (const unsigned char *)data;
+
+    for (size_t block = 0; block < nblocks; block++) {
+        for (size_t i = 0; i < rate; i++) {
+            st[i >> 3] ^= (uint64_t)p[i] << (8u * (unsigned int)(i & 7u));
+        }
+        sha3_permute(st);
+        p += rate;
+    }
+}
+
+static void sha3_224_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+    sha3_absorb(state, nblocks, data, 144);
+}
+
+static void sha3_256_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+    sha3_absorb(state, nblocks, data, 136);
+}
+
+static void sha3_384_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+    sha3_absorb(state, nblocks, data, 104);
+}
+
+static void sha3_512_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+    sha3_absorb(state, nblocks, data, 72);
+}
+
+/* `di` is the first member of its ccsha3_info, so this recovers the rate and
+ * the domain byte the generic engine cannot pass to compress(). */
+static void sha3_final_generic(const struct ccdigest_info *di, ccdigest_ctx_t ctx,
+                               unsigned char *digest)
+{
+    const struct ccsha3_info *info = (const struct ccsha3_info *)(const void *)di;
+    uint64_t *st = (uint64_t *)(void *)ccdigest_state(di, ctx)->state;
+    const unsigned char *tail = ccdigest_data(di, ctx);
+    size_t used = ccdigest_num(di, ctx);
+
+    /* pad10*1 with the domain byte: when the message ends one byte short of the
+     * rate the two land in the same byte, which is 0x86 for SHA-3. */
+    for (size_t i = 0; i < used; i++) {
+        st[i >> 3] ^= (uint64_t)tail[i] << (8u * (unsigned int)(i & 7u));
+    }
+    st[used >> 3] ^= (uint64_t)info->domain << (8u * (unsigned int)(used & 7u));
+    st[(info->rate - 1) >> 3] ^= (uint64_t)0x80 << (8u * (unsigned int)((info->rate - 1) & 7u));
+    sha3_permute(st);
+
+    for (size_t i = 0; i < di->output_size; i++) {
+        digest[i] = (unsigned char)(st[i >> 3] >> (8u * (unsigned int)(i & 7u)));
+    }
+}
+
 static const struct ccsha3_info sha3_224_info = {
     .di =
         {
             .output_size = 28,
             .state_size = CCSHA3_STATE_BYTES,
             .block_size = 144,
-            .compress = NULL,
-            .final = NULL,
-            .initial_state = NULL,
+            .compress = sha3_224_compress,
+            .final = sha3_final_generic,
+            .initial_state = sha3_initial_state,
         },
     .rate = 144,
     .domain = CCSHA3_DOMAIN_SHA3,
@@ -31,9 +124,9 @@ static const struct ccsha3_info sha3_256_info = {
             .output_size = 32,
             .state_size = CCSHA3_STATE_BYTES,
             .block_size = 136,
-            .compress = NULL,
-            .final = NULL,
-            .initial_state = NULL,
+            .compress = sha3_256_compress,
+            .final = sha3_final_generic,
+            .initial_state = sha3_initial_state,
         },
     .rate = 136,
     .domain = CCSHA3_DOMAIN_SHA3,
@@ -45,9 +138,9 @@ static const struct ccsha3_info sha3_384_info = {
             .output_size = 48,
             .state_size = CCSHA3_STATE_BYTES,
             .block_size = 104,
-            .compress = NULL,
-            .final = NULL,
-            .initial_state = NULL,
+            .compress = sha3_384_compress,
+            .final = sha3_final_generic,
+            .initial_state = sha3_initial_state,
         },
     .rate = 104,
     .domain = CCSHA3_DOMAIN_SHA3,
@@ -59,9 +152,9 @@ static const struct ccsha3_info sha3_512_info = {
             .output_size = 64,
             .state_size = CCSHA3_STATE_BYTES,
             .block_size = 72,
-            .compress = NULL,
-            .final = NULL,
-            .initial_state = NULL,
+            .compress = sha3_512_compress,
+            .final = sha3_final_generic,
+            .initial_state = sha3_initial_state,
         },
     .rate = 72,
     .domain = CCSHA3_DOMAIN_SHA3,

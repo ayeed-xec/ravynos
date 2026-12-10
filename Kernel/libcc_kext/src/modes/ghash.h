@@ -28,6 +28,10 @@ void ccghash_reset(uint64_t y[2]);
 /* Absorb one block: y = (y xor block) * h. */
 void ccghash_block(const uint64_t h[2], uint64_t y[2],
                    const unsigned char block[CCGHASH_BLOCK_SIZE]);
+/* The specification's fold, for the tests that hold the accelerator to it. */
+void ccghash_blocks_spec(const uint64_t h[2], uint64_t y[2], size_t nblocks,
+                         const unsigned char *data);
+
 void ccghash_blocks(const uint64_t h[2], uint64_t y[2], size_t nblocks, const unsigned char *data);
 
 /* Absorb len (< 16) bytes followed by zero padding to one block. */

@@ -76,8 +76,8 @@ struct ccdrbg_state {
     const struct ccdigest_info *di;
     uint64_t reseed_counter;
     uint64_t magic;
-    unsigned char key[CCK_MAX_STATE];
-    unsigned char v[CCK_MAX_STATE];
+    unsigned char key[CCK_MAX_DIGEST_OUTPUT];
+    unsigned char v[CCK_MAX_DIGEST_OUTPUT];
 };
 
 /* Fills `info` for `di` (ccsha1_di(), ccsha256_di(), ccsha384_di(), ccsha512_di()). */

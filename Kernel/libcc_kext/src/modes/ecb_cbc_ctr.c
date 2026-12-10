@@ -13,6 +13,11 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccmem.h>
 
+#if defined(__x86_64__) || defined(__i386__)
+#include <emmintrin.h>
+#include <tmmintrin.h>
+#endif
+
 static int ecb_init(const struct ccmode_ecb *mode, void *ctx, size_t key_len, const void *key)
 {
     (void)mode;
@@ -20,30 +25,20 @@ static int ecb_init(const struct ccmode_ecb *mode, void *ctx, size_t key_len, co
     return 0;
 }
 
-static void ecb_encrypt(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks,
-                        const void *in, void *out)
+static int ecb_encrypt(const void *ctx, size_t nblocks, const void *in, void *out)
 {
     const struct ccaes_key *key = (const struct ccaes_key *)ctx;
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
 
-    (void)mode;
-    for (size_t i = 0; i < nblocks; i++) {
-        ccaes_encrypt_block(key, src + 16 * i, dst + 16 * i);
-    }
+    ccaes_impl()->encrypt_blocks(key, nblocks, in, out);
+    return 0;
 }
 
-static void ecb_decrypt(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks,
-                        const void *in, void *out)
+static int ecb_decrypt(const void *ctx, size_t nblocks, const void *in, void *out)
 {
     const struct ccaes_key *key = (const struct ccaes_key *)ctx;
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
 
-    (void)mode;
-    for (size_t i = 0; i < nblocks; i++) {
-        ccaes_decrypt_block(key, src + 16 * i, dst + 16 * i);
-    }
+    ccaes_impl()->decrypt_blocks(key, nblocks, in, out);
+    return 0;
 }
 
 static int cbc_init(const struct ccmode_cbc *mode, void *ctx, size_t key_len, const void *key)
@@ -53,62 +48,84 @@ static int cbc_init(const struct ccmode_cbc *mode, void *ctx, size_t key_len, co
     return 0;
 }
 
-static void cbc_set_iv(const struct ccmode_cbc *mode, void *iv, const void *raw_iv)
+static int cbc_set_iv(const struct ccmode_cbc *mode, void *iv, const void *raw_iv)
 {
     (void)mode;
+    if (raw_iv == NULL) {
+        return 0;
+    }
     memcpy(iv, raw_iv, 16);
+    return 0;
 }
 
-static void cbc_encrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
-                        size_t nblocks, const void *in, void *out)
+/* CBC encryption is serial by definition, so the chain stays in the backend and
+ * the caller's IV buffer is updated in place, as the kernel expects across
+ * `cccbc_update` calls. */
+static int cbc_encrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
+                       size_t nblocks, const void *in, void *out)
 {
     const struct ccaes_key *key = (const struct ccaes_key *)ctx;
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
     unsigned char chain[16];
 
     (void)mode;
     memcpy(chain, iv, sizeof(chain));
-    for (size_t i = 0; i < nblocks; i++) {
-        unsigned char block[16];
-
-        for (size_t b = 0; b < 16; b++) {
-            block[b] = (unsigned char)(src[16 * i + b] ^ chain[b]);
-        }
-        ccaes_encrypt_block(key, block, chain);
-        memcpy(dst + 16 * i, chain, sizeof(chain));
-        cc_clear(sizeof(block), block);
-    }
-    /* The IV the caller keeps becomes the last ciphertext block. */
+    ccaes_impl()->cbc_encrypt(key, chain, nblocks, in, out);
     memcpy((unsigned char *)iv, chain, sizeof(chain));
+    return 0;
 }
 
-static void cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
-                        size_t nblocks, const void *in, void *out)
+/*
+ * CBC decryption has no chaining dependency forward, so blocks are decrypted a
+ * batch at a time and the ciphertext is XORed in afterwards. The kernel
+ * decrypts in place, so each batch's ciphertext is copied out before the
+ * backend writes over it, and the previous batch's last ciphertext block is
+ * carried in `prev` for the first block of the next one.
+ */
+#define CBC_DEC_BATCH 8
+
+static int cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
+                       size_t nblocks, const void *in, void *out)
 {
     const struct ccaes_key *key = (const struct ccaes_key *)ctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
-    unsigned char chain[16];
+    unsigned char prev[16];
+    unsigned char ct[16 * CBC_DEC_BATCH];
+    unsigned char pt[16 * CBC_DEC_BATCH];
+    size_t i = 0;
 
     (void)mode;
-    memcpy(chain, iv, sizeof(chain));
-    for (size_t i = 0; i < nblocks; i++) {
-        unsigned char block[16];
-        unsigned char next[16];
-
-        /* Read the ciphertext block before writing into `out`: the kernel
-         * decrypts in place, and `src` and `dst` may be the same buffer. */
-        memcpy(next, src + 16 * i, sizeof(next));
-        ccaes_decrypt_block(key, next, block);
-        for (size_t b = 0; b < 16; b++) {
-            dst[16 * i + b] = (unsigned char)(block[b] ^ chain[b]);
-        }
-        memcpy(chain, next, sizeof(chain));
-        cc_clear(sizeof(block), block);
+    if (nblocks == 0) {
+        return 0;
     }
-    memcpy((unsigned char *)iv, chain, sizeof(chain));
+    memcpy(prev, iv, sizeof(prev));
+    while (i < nblocks) {
+        size_t batch = nblocks - i;
+
+        if (batch > CBC_DEC_BATCH) {
+            batch = CBC_DEC_BATCH;
+        }
+        memcpy(ct, src + 16 * i, 16 * batch);
+        ccaes_impl()->decrypt_blocks(key, batch, ct, pt);
+        for (size_t b = 0; b < batch; b++) {
+            const unsigned char *chain = b == 0 ? prev : ct + 16 * (b - 1);
+
+            for (size_t j = 0; j < 16; j++) {
+                dst[16 * (i + b) + j] = (unsigned char)(pt[16 * b + j] ^ chain[j]);
+            }
+        }
+        memcpy(prev, ct + 16 * (batch - 1), sizeof(prev));
+        i += batch;
+    }
+    memcpy((unsigned char *)iv, prev, sizeof(prev));
+    cc_clear(sizeof(ct), ct);
+    cc_clear(sizeof(pt), pt);
+    return 0;
 }
+
+/* Counter blocks per pass: sixty-four keeps the backend full and the scratch
+ * buffer at 1 KB, so a call stays inside the design's 2 KB stack budget. */
+#define CTR_BATCH 64
 
 static int ctr_init(const struct ccmode_ctr *mode, void *ctx, size_t key_len, const void *key)
 {
@@ -140,6 +157,200 @@ static void ctr_advance(unsigned char ctr[16])
     }
 }
 
+/* True while the next `batch` counters all stay inside the low 32-bit field,
+ * which is the whole counter a vector batch adds to. */
+static int ctr_fits(const unsigned char *ctr, size_t batch)
+{
+    uint64_t low = 0;
+
+    for (unsigned i = 12; i < 16; i++) {
+        low = (low << 8) | ctr[i];
+    }
+    return low + (uint64_t)batch <= 0xffffffffULL;
+}
+
+/* The counter as two big-endian 64-bit halves: this scalar batch costs two
+ * stores and a 128-bit increment per block. `ctr_advance` stays for the
+ * single-block tail, and this path also covers a vector batch that would carry
+ * out of the low 32-bit field. */
+static uint64_t load_be64(const unsigned char *p)
+{
+    uint64_t v = 0;
+
+    for (unsigned i = 0; i < 8; i++) {
+        v = (v << 8) | p[i];
+    }
+    return v;
+}
+
+static void store_be64(unsigned char *p, uint64_t v)
+{
+    for (unsigned i = 8; i-- > 0;) {
+        p[i] = (unsigned char)(v & 0xffu);
+        v >>= 8;
+    }
+}
+
+static void ctr_batch_scalar(unsigned char *blocks, size_t batch, unsigned char *counter)
+{
+    uint64_t hi = load_be64(counter);
+    uint64_t lo = load_be64(counter + 8);
+
+    for (size_t k = 0; k < batch; k++) {
+        store_be64(blocks + 16 * k, hi);
+        store_be64(blocks + 16 * k + 8, lo);
+        if (++lo == 0) {
+            hi++;
+        }
+    }
+    store_be64(counter, hi);
+    store_be64(counter + 8, lo);
+}
+
+#if defined(__x86_64__) || defined(__i386__)
+/*
+ * A batch's counter blocks share their top 96 bits and differ only in the low
+ * 32-bit field. The lane holds that field as a plain integer, `_mm_add_epi32`
+ * steps it (the carry stays in the lane, matching the 128-bit counter as long
+ * as the field does not leave 2^32, which `ctr_batch` checks), and one
+ * `_mm_shuffle_epi8` per counter puts the four big-endian bytes back. Eight
+ * counters leave per step, all from one unmodified base, so the stores do not
+ * wait on a carry chain. SSSE3 is checked once; a CPU without it stays scalar.
+ */
+#define CTR_SSSE3 __attribute__((target("ssse3,sse2")))
+
+static int ctr_have_ssse3(void)
+{
+    static int cached = -1;
+
+    if (cached < 0) {
+        cached = __builtin_cpu_supports("ssse3") ? 1 : 0;
+    }
+    return cached;
+}
+
+CTR_SSSE3 static __m128i ctr_vector_block(__m128i prefix, __m128i base, __m128i bswap, int n)
+{
+    __m128i v = _mm_add_epi32(base, _mm_setr_epi32(0, 0, 0, n));
+
+    return _mm_or_si128(prefix, _mm_shuffle_epi8(v, bswap));
+}
+
+CTR_SSSE3 static void ctr_batch_vector(unsigned char *blocks, size_t batch, unsigned char *counter)
+{
+    const __m128i bswap = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+    uint32_t c = (uint32_t)counter[12] << 24 | (uint32_t)counter[13] << 16 |
+                 (uint32_t)counter[14] << 8 | (uint32_t)counter[15];
+    __m128i prefix = _mm_and_si128(_mm_loadu_si128((const __m128i *)(const void *)counter),
+                                   _mm_setr_epi32(-1, -1, -1, 0));
+    __m128i base = _mm_setr_epi32(0, 0, 0, (int)c);
+    size_t k = 0;
+
+    for (; k + 8 <= batch; k += 8) {
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * k),
+                         ctr_vector_block(prefix, base, bswap, 0));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 1)),
+                         ctr_vector_block(prefix, base, bswap, 1));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 2)),
+                         ctr_vector_block(prefix, base, bswap, 2));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 3)),
+                         ctr_vector_block(prefix, base, bswap, 3));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 4)),
+                         ctr_vector_block(prefix, base, bswap, 4));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 5)),
+                         ctr_vector_block(prefix, base, bswap, 5));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 6)),
+                         ctr_vector_block(prefix, base, bswap, 6));
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 7)),
+                         ctr_vector_block(prefix, base, bswap, 7));
+    }
+    for (; k < batch; k++) {
+        _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * k),
+                         ctr_vector_block(prefix, base, bswap, (int)k));
+    }
+    base = _mm_add_epi32(base, _mm_setr_epi32(0, 0, 0, (int)batch));
+    _mm_storeu_si128((__m128i *)(void *)counter,
+                     _mm_or_si128(prefix, _mm_shuffle_epi8(base, bswap)));
+}
+
+static void ctr_batch(unsigned char *blocks, size_t batch, unsigned char *counter)
+{
+    uint32_t c = (uint32_t)counter[12] << 24 | (uint32_t)counter[13] << 16 |
+                 (uint32_t)counter[14] << 8 | (uint32_t)counter[15];
+
+    /* The vector add keeps its carry inside the low 32-bit lane; a batch that
+     * leaves that field needs the scalar path to propagate into the upper
+     * 96 bits. */
+    if ((uint64_t)c + (uint64_t)batch > 0xffffffffu || !ctr_have_ssse3()) {
+        ctr_batch_scalar(blocks, batch, counter);
+        return;
+    }
+    ctr_batch_vector(blocks, batch, counter);
+}
+#else
+static void ctr_batch(unsigned char *blocks, size_t batch, unsigned char *counter)
+{
+    ctr_batch_scalar(blocks, batch, counter);
+}
+#endif
+
+#if defined(__x86_64__) || defined(__i386__)
+/* Four 16-byte vectors per step; SSE2 is part of the x86_64 baseline, so this
+ * needs no dispatch. Every load in a step happens before the stores, which
+ * keeps an in-place call (dst == src) correct. */
+static void xor_bytes(unsigned char *dst, const unsigned char *src, const unsigned char *ks,
+                      size_t n)
+{
+    size_t i = 0;
+
+    for (; i + 64 <= n; i += 64) {
+        __m128i a0 = _mm_loadu_si128((const __m128i *)(const void *)(src + i));
+        __m128i a1 = _mm_loadu_si128((const __m128i *)(const void *)(src + i + 16));
+        __m128i a2 = _mm_loadu_si128((const __m128i *)(const void *)(src + i + 32));
+        __m128i a3 = _mm_loadu_si128((const __m128i *)(const void *)(src + i + 48));
+        __m128i k0 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i));
+        __m128i k1 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i + 16));
+        __m128i k2 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i + 32));
+        __m128i k3 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i + 48));
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + i), _mm_xor_si128(a0, k0));
+        _mm_storeu_si128((__m128i *)(void *)(dst + i + 16), _mm_xor_si128(a1, k1));
+        _mm_storeu_si128((__m128i *)(void *)(dst + i + 32), _mm_xor_si128(a2, k2));
+        _mm_storeu_si128((__m128i *)(void *)(dst + i + 48), _mm_xor_si128(a3, k3));
+    }
+    for (; i + 16 <= n; i += 16) {
+        __m128i a = _mm_loadu_si128((const __m128i *)(const void *)(src + i));
+        __m128i k = _mm_loadu_si128((const __m128i *)(const void *)(ks + i));
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + i), _mm_xor_si128(a, k));
+    }
+    for (; i < n; i++) {
+        dst[i] = (unsigned char)(src[i] ^ ks[i]);
+    }
+}
+#else
+/* Eight bytes at a time; the byte loop the compiler leaves scalar here is a
+ * measurable share of a CTR call at these speeds. */
+static void xor_bytes(unsigned char *dst, const unsigned char *src, const unsigned char *ks,
+                      size_t n)
+{
+    size_t i = 0;
+
+    for (; i + 8 <= n; i += 8) {
+        uint64_t a;
+        uint64_t b;
+
+        memcpy(&a, src + i, 8);
+        memcpy(&b, ks + i, 8);
+        a ^= b;
+        memcpy(dst + i, &a, 8);
+    }
+    for (; i < n; i++) {
+        dst[i] = (unsigned char)(src[i] ^ ks[i]);
+    }
+}
+#endif
+
 static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t nbytes,
                      const void *in, void *out)
 {
@@ -147,9 +358,37 @@ static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
     unsigned char *counter = (unsigned char *)ctr;
+    size_t i = 0;
 
     (void)mode;
-    for (size_t i = 0; i < nbytes; i++) {
+    while (i < nbytes && state->used < CCAES_BLOCK_SIZE) {
+        dst[i] = (unsigned char)(src[i] ^ state->keystream[state->used]);
+        state->used++;
+        i++;
+    }
+    while (nbytes - i >= 16) {
+        unsigned char blocks[16 * CTR_BATCH];
+        size_t batch = (nbytes - i) / 16;
+
+        if (batch > CTR_BATCH) {
+            batch = CTR_BATCH;
+        }
+        /* A backend with the fused kernel does counters, AES and the XOR in
+         * one pass. It owns the counter advance, and it is used only while the
+         * low 32-bit field cannot carry out, which the scalar batch covers. */
+        if (ccaes_impl()->ctr_blocks != 0 && ctr_fits(counter, batch)) {
+            ccaes_impl()->ctr_blocks(&state->key, counter, batch, src + i, dst + i);
+            i += 16 * batch;
+            state->used = CCAES_BLOCK_SIZE;
+            continue;
+        }
+        ctr_batch(blocks, batch, counter);
+        ccaes_impl()->encrypt_blocks(&state->key, batch, blocks, blocks);
+        xor_bytes(dst + i, src + i, blocks, 16 * batch);
+        i += 16 * batch;
+        state->used = CCAES_BLOCK_SIZE;
+    }
+    while (i < nbytes) {
         if (state->used == CCAES_BLOCK_SIZE) {
             ccaes_encrypt_block(&state->key, counter, state->keystream);
             ctr_advance(counter);
@@ -157,6 +396,7 @@ static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t
         }
         dst[i] = (unsigned char)(src[i] ^ state->keystream[state->used]);
         state->used++;
+        i++;
     }
     return 0;
 }
@@ -167,7 +407,7 @@ static const struct ccmode_ecb ecb_encrypt_mode = {
     .key_size = 32,
     .custom = 0,
     .init = ecb_init,
-    .crypt = ecb_encrypt,
+    .ecb = ecb_encrypt,
 };
 
 static const struct ccmode_ecb ecb_decrypt_mode = {
@@ -176,7 +416,7 @@ static const struct ccmode_ecb ecb_decrypt_mode = {
     .key_size = 32,
     .custom = 0,
     .init = ecb_init,
-    .crypt = ecb_decrypt,
+    .ecb = ecb_decrypt,
 };
 
 static const struct ccmode_cbc cbc_encrypt_mode = {

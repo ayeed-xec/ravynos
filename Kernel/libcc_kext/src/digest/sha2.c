@@ -58,22 +58,56 @@ static uint64_t be64(const unsigned char *p)
     return (uint64_t)be32(p) << 32 | be32(p + 4);
 }
 
-static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+#if defined(__x86_64__) || defined(__i386__)
+int ccsha256_have_shani(void);
+void ccsha256_compress_shani(ccdigest_state_t state, size_t nblocks, const void *data);
+#endif
+
+#if defined(__aarch64__)
+#include "../cpu/cc_cpu.h"
+void ccsha256_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
+#endif
+
+#if defined(__riscv) && (__riscv_xlen == 64) && defined(__riscv_zknh)
+#include "../cpu/cc_cpu.h"
+void ccsha256_compress_zknh(ccdigest_state_t state, size_t nblocks, const void *data);
+#endif
+
+/*
+ * The round is written so that eight rounds in a row rename their working
+ * variables instead of moving them: the old eight-move tail (hh = g; g = f;
+ * ...) serialised the register file and cost about a quarter of the scalar
+ * throughput against an unrolled reference.
+ */
+#define CC_CH(x, y, z) ((z) ^ ((x) & ((y) ^ (z))))
+#define CC_MAJ(x, y, z) (((x) & (y)) | ((z) & ((x) | (y))))
+#define SHA256_S0(x) (ROR32((x), 7) ^ ROR32((x), 18) ^ ((x) >> 3))
+#define SHA256_S1(x) (ROR32((x), 17) ^ ROR32((x), 19) ^ ((x) >> 10))
+#define SHA256_E0(x) (ROR32((x), 2) ^ ROR32((x), 13) ^ ROR32((x), 22))
+#define SHA256_E1(x) (ROR32((x), 6) ^ ROR32((x), 11) ^ ROR32((x), 25))
+
+#define SHA256_RND(a, b, c, d, e, f, g, h, i)                                                      \
+    do {                                                                                           \
+        uint32_t t1_ = (h) + SHA256_E1(e) + CC_CH(e, f, g) + k256[i] + w[i];                       \
+        uint32_t t2_ = SHA256_E0(a) + CC_MAJ(a, b, c);                                             \
+        (d) += t1_;                                                                                \
+        (h) = t1_ + t2_;                                                                           \
+    } while (0)
+
+void ccsha256_compress_portable(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint32_t h[8];
     const unsigned char *p = (const unsigned char *)data;
 
     memcpy(h, state, sizeof(h));
     for (size_t block = 0; block < nblocks; block++, p += 64) {
-        uint32_t w[64], a, b, c, d, e, f, g, hh, t1, t2;
+        uint32_t w[64], a, b, c, d, e, f, g, hh;
 
         for (int i = 0; i < 16; i++) {
             w[i] = be32(p + 4 * i);
         }
         for (int i = 16; i < 64; i++) {
-            uint32_t s0 = ROR32(w[i - 15], 7) ^ ROR32(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            uint32_t s1 = ROR32(w[i - 2], 17) ^ ROR32(w[i - 2], 19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+            w[i] = w[i - 16] + SHA256_S0(w[i - 15]) + w[i - 7] + SHA256_S1(w[i - 2]);
         }
         a = h[0];
         b = h[1];
@@ -83,22 +117,15 @@ static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *
         f = h[5];
         g = h[6];
         hh = h[7];
-        for (int i = 0; i < 64; i++) {
-            uint32_t s1 = ROR32(e, 6) ^ ROR32(e, 11) ^ ROR32(e, 25);
-            uint32_t ch = (e & f) ^ (~e & g);
-            uint32_t s0 = ROR32(a, 2) ^ ROR32(a, 13) ^ ROR32(a, 22);
-            uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-
-            t1 = hh + s1 + ch + k256[i] + w[i];
-            t2 = s0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
+        for (int i = 0; i < 64; i += 8) {
+            SHA256_RND(a, b, c, d, e, f, g, hh, i + 0);
+            SHA256_RND(hh, a, b, c, d, e, f, g, i + 1);
+            SHA256_RND(g, hh, a, b, c, d, e, f, i + 2);
+            SHA256_RND(f, g, hh, a, b, c, d, e, i + 3);
+            SHA256_RND(e, f, g, hh, a, b, c, d, i + 4);
+            SHA256_RND(d, e, f, g, hh, a, b, c, i + 5);
+            SHA256_RND(c, d, e, f, g, hh, a, b, i + 6);
+            SHA256_RND(b, c, d, e, f, g, hh, a, i + 7);
         }
         h[0] += a;
         h[1] += b;
@@ -112,6 +139,42 @@ static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *
     memcpy(state, h, sizeof(h));
 }
 
+static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+#if defined(__x86_64__) || defined(__i386__)
+    if (ccsha256_have_shani()) {
+        ccsha256_compress_shani(state, nblocks, data);
+        return;
+    }
+#endif
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_SHA2)) {
+        ccsha256_compress_ce(state, nblocks, data);
+        return;
+    }
+#endif
+#if defined(__riscv) && (__riscv_xlen == 64) && defined(__riscv_zknh)
+    if (cc_cpu_has(CC_CPU_RV_ZKNH)) {
+        ccsha256_compress_zknh(state, nblocks, data);
+        return;
+    }
+#endif
+    ccsha256_compress_portable(state, nblocks, data);
+}
+
+#define SHA512_S0(x) (ROR64((x), 1) ^ ROR64((x), 8) ^ ((x) >> 7))
+#define SHA512_S1(x) (ROR64((x), 19) ^ ROR64((x), 61) ^ ((x) >> 6))
+#define SHA512_E0(x) (ROR64((x), 28) ^ ROR64((x), 34) ^ ROR64((x), 39))
+#define SHA512_E1(x) (ROR64((x), 14) ^ ROR64((x), 18) ^ ROR64((x), 41))
+
+#define SHA512_RND(a, b, c, d, e, f, g, h, i)                                                      \
+    do {                                                                                           \
+        uint64_t t1_ = (h) + SHA512_E1(e) + CC_CH(e, f, g) + k512[i] + w[i];                       \
+        uint64_t t2_ = SHA512_E0(a) + CC_MAJ(a, b, c);                                             \
+        (d) += t1_;                                                                                \
+        (h) = t1_ + t2_;                                                                           \
+    } while (0)
+
 static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint64_t h[8];
@@ -119,15 +182,13 @@ static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *
 
     memcpy(h, state, sizeof(h));
     for (size_t block = 0; block < nblocks; block++, p += 128) {
-        uint64_t w[80], a, b, c, d, e, f, g, hh, t1, t2;
+        uint64_t w[80], a, b, c, d, e, f, g, hh;
 
         for (int i = 0; i < 16; i++) {
             w[i] = be64(p + 8 * i);
         }
         for (int i = 16; i < 80; i++) {
-            uint64_t s0 = ROR64(w[i - 15], 1) ^ ROR64(w[i - 15], 8) ^ (w[i - 15] >> 7);
-            uint64_t s1 = ROR64(w[i - 2], 19) ^ ROR64(w[i - 2], 61) ^ (w[i - 2] >> 6);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+            w[i] = w[i - 16] + SHA512_S0(w[i - 15]) + w[i - 7] + SHA512_S1(w[i - 2]);
         }
         a = h[0];
         b = h[1];
@@ -137,22 +198,15 @@ static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *
         f = h[5];
         g = h[6];
         hh = h[7];
-        for (int i = 0; i < 80; i++) {
-            uint64_t s1 = ROR64(e, 14) ^ ROR64(e, 18) ^ ROR64(e, 41);
-            uint64_t ch = (e & f) ^ (~e & g);
-            uint64_t s0 = ROR64(a, 28) ^ ROR64(a, 34) ^ ROR64(a, 39);
-            uint64_t maj = (a & b) ^ (a & c) ^ (b & c);
-
-            t1 = hh + s1 + ch + k512[i] + w[i];
-            t2 = s0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
+        for (int i = 0; i < 80; i += 8) {
+            SHA512_RND(a, b, c, d, e, f, g, hh, i + 0);
+            SHA512_RND(hh, a, b, c, d, e, f, g, i + 1);
+            SHA512_RND(g, hh, a, b, c, d, e, f, i + 2);
+            SHA512_RND(f, g, hh, a, b, c, d, e, i + 3);
+            SHA512_RND(e, f, g, hh, a, b, c, d, i + 4);
+            SHA512_RND(d, e, f, g, hh, a, b, c, i + 5);
+            SHA512_RND(c, d, e, f, g, hh, a, b, i + 6);
+            SHA512_RND(b, c, d, e, f, g, hh, a, i + 7);
         }
         h[0] += a;
         h[1] += b;
@@ -220,6 +274,25 @@ static void sha384_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uns
     be64_out((const uint64_t *)ccdigest_state(di, ctx), out, 6);
 }
 
+static void sha224_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx, unsigned char *out)
+{
+    cck_digest_pad(di, ctx, 8, 0);
+    be32_out((const uint32_t *)ccdigest_state(di, ctx), out, 7);
+}
+
+/* SHA-512/224 and SHA-512/256 truncate mid-word, so the full state is
+ * serialised and only the leading bytes are kept. */
+static void sha512_trunc_final(const struct ccdigest_info *di, ccdigest_ctx_t ctx,
+                               unsigned char *out)
+{
+    unsigned char full[CCSHA512_OUTPUT_SIZE];
+
+    cck_digest_pad(di, ctx, 16, 0);
+    be64_out((const uint64_t *)ccdigest_state(di, ctx), full, 8);
+    memcpy(out, full, di->output_size);
+    cc_clear(sizeof(full), full);
+}
+
 const struct ccdigest_info ccsha256_ltc_di = {
     .output_size = CCSHA256_OUTPUT_SIZE,
     .state_size = CCSHA256_STATE_SIZE,
@@ -256,6 +329,63 @@ static const struct ccdigest_info ccsha384_ltc_di = {
     .final = sha384_final,
     .initial_state = sha384_iv,
 };
+
+static const uint32_t sha224_iv[8] = {
+    0xc1059ed8u, 0x367cd507u, 0x3070dd17u, 0xf70e5939u,
+    0xffc00b31u, 0x68581511u, 0x64f98fa7u, 0xbefa4fa4u,
+};
+
+static const uint64_t sha512_224_iv[8] = {
+    0x8c3d37c819544da2ull, 0x73e1996689dcd4d6ull, 0x1dfab7ae32ff9c82ull, 0x679dd514582f9fcfull,
+    0x0f6d2b697bd44da8ull, 0x77e36f7304c48942ull, 0x3f9d85a86a1d36c8ull, 0x1112e6ad91d692a1ull,
+};
+
+static const uint64_t sha512_256_iv[8] = {
+    0x22312194fc2bf72cull, 0x9f555fa3c84c64c2ull, 0x2393b86b6f53b151ull, 0x963877195940eabdull,
+    0x96283ee2a88effe3ull, 0xbe5e1e2553863992ull, 0x2b0199fc2c85b8aaull, 0x0eb72ddc81c52ca2ull,
+};
+
+static const struct ccdigest_info ccsha224_ltc_di = {
+    .output_size = CCSHA224_OUTPUT_SIZE,
+    .state_size = CCSHA224_STATE_SIZE,
+    .block_size = CCSHA224_BLOCK_SIZE,
+    .compress = sha256_compress,
+    .final = sha224_final,
+    .initial_state = sha224_iv,
+};
+
+const struct ccdigest_info *ccsha224_di(void)
+{
+    return &ccsha224_ltc_di;
+}
+
+static const struct ccdigest_info ccsha512_224_ltc_di = {
+    .output_size = CCSHA512_224_OUTPUT_SIZE,
+    .state_size = CCSHA512_224_STATE_SIZE,
+    .block_size = CCSHA512_224_BLOCK_SIZE,
+    .compress = sha512_compress,
+    .final = sha512_trunc_final,
+    .initial_state = sha512_224_iv,
+};
+
+const struct ccdigest_info *ccsha512_224_di(void)
+{
+    return &ccsha512_224_ltc_di;
+}
+
+static const struct ccdigest_info ccsha512_256_ltc_di = {
+    .output_size = CCSHA512_256_OUTPUT_SIZE,
+    .state_size = CCSHA512_256_STATE_SIZE,
+    .block_size = CCSHA512_256_BLOCK_SIZE,
+    .compress = sha512_compress,
+    .final = sha512_trunc_final,
+    .initial_state = sha512_256_iv,
+};
+
+const struct ccdigest_info *ccsha512_256_di(void)
+{
+    return &ccsha512_256_ltc_di;
+}
 
 const struct ccdigest_info *ccsha384_di(void)
 {

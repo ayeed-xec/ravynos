@@ -9,6 +9,7 @@
  */
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccaes.h>
 #include <corecrypto/ccwrap.h>
 
 #include <stdio.h>
@@ -165,6 +166,24 @@ static void test_rejections(void)
     ok("null key", cckw_wrap(16, NULL, 16, data, out) != 0);
     ok("empty padded input", cckwp_wrap(16, kek, 0, data, out) != 0);
     ok("padded unwrap of 8 bytes", cckwp_unwrap(16, kek, 8, data, out) != 0);
+    ok("unwrap of one block is too short", cckw_unwrap(16, kek, 16, data, out) != 0);
+    ok("unwrap of a partial block pair", cckw_unwrap(16, kek, 20, data, out) != 0);
+
+    /* n == 1 decrypts the single block and holds the AIV plus the payload in
+     * it; a valid AIV with a non-zero pad byte after the 7-byte payload must
+     * still be refused. The block below is AES(KEK, AIV || "ForPasi" || 0x01). */
+    {
+        unsigned char kek24[24], block[16];
+        struct ccaes_key sched;
+
+        unhex("5840df6e29b02af1ab493b705bf16ea1ae8338f4dcc176a8", kek24);
+        unhex("a65959a600000007466f725061736901", block);
+        ccaes_expand_key(&sched, sizeof(kek24), kek24);
+        ccaes_encrypt_block(&sched, block, block);
+        memset(back, 0x77, sizeof(back));
+        ok("padded unwrap rejects non-zero padding", cckwp_unwrap(24, kek24, 16, block, back) != 0);
+        ok("padding rejection left no plaintext", back[0] == 0 && back[7] == 0);
+    }
 
     /* A flipped bit in the wrapped form must be caught, and leave no plaintext. */
     memset(out, 0, sizeof(out));

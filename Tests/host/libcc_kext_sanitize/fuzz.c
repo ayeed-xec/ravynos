@@ -367,8 +367,8 @@ static void xts_suite(void)
         fill(tweak, 16);
         fill(in, nbytes);
 
-        ok("xts init enc", ccxts_init(em, ectx, klen, key) == 0);
-        ok("xts init dec", ccxts_init(dm, dctx, klen, key) == 0);
+        ok("xts init enc", ccxts_init(em, ectx, klen, key, key + klen) == 0);
+        ok("xts init dec", ccxts_init(dm, dctx, klen, key, key + klen) == 0);
         ccxts_update(em, ectx, tweak, nbytes, in, out);
         ccxts_update(dm, dctx, tweak, nbytes, out, back);
         ok("xts round trip", memcmp(in, back, nbytes) == 0);
@@ -392,14 +392,14 @@ static void cts3_suite(void)
 
         ok("cts3 init enc", ccpad_cts3_init(em, &ectx, klen, key, iv) == 0);
         ok("cts3 init dec", ccpad_cts3_init(dm, &dctx, klen, key, iv) == 0);
-        ok("cts3 encrypt", ccpad_cts3_encrypt(em, &ectx, nbytes, in, nbytes, out) == 0);
-        ok("cts3 decrypt", ccpad_cts3_decrypt(dm, &dctx, nbytes, out, nbytes, back) == 0);
+        ok("cts3 encrypt", cckpad_cts3_encrypt(em, &ectx, nbytes, in, nbytes, out) == 0);
+        ok("cts3 decrypt", cckpad_cts3_decrypt(dm, &dctx, nbytes, out, nbytes, back) == 0);
         ok("cts3 round trip", memcmp(in, back, nbytes) == 0);
 
         /* In place must give the same answer. */
         memcpy(out, in, nbytes);
-        ok("cts3 in-place enc", ccpad_cts3_encrypt(em, &ectx, nbytes, out, nbytes, out) == 0);
-        ok("cts3 in-place dec", ccpad_cts3_decrypt(dm, &dctx, nbytes, out, nbytes, out) == 0);
+        ok("cts3 in-place enc", cckpad_cts3_encrypt(em, &ectx, nbytes, out, nbytes, out) == 0);
+        ok("cts3 in-place dec", cckpad_cts3_decrypt(dm, &dctx, nbytes, out, nbytes, out) == 0);
         ok("cts3 in-place round trip", memcmp(in, out, nbytes) == 0);
     }
 }
@@ -462,13 +462,13 @@ static void gcm_suite(void)
         fill(in, nbytes);
 
         ok("gcm enc init", ccgcm_init(em, ectx, klen, key) == 0);
-        ok("gcm enc iv", ccgcm_set_iv(em, ectx, iv, iv_len) == 0);
+        ok("gcm enc iv", ccgcm_set_iv(em, ectx, iv_len, iv) == 0);
         ok("gcm enc aad", ccgcm_aad(em, ectx, aad_len, aad) == 0);
         ok("gcm enc crypt", ccgcm_update(em, ectx, nbytes, in, out) == 0);
         ok("gcm enc final", ccgcm_finalize(em, ectx, 16, tag) == 0);
 
         ok("gcm dec init", ccgcm_init(dm, dctx, klen, key) == 0);
-        ok("gcm dec iv", ccgcm_set_iv(dm, dctx, iv, iv_len) == 0);
+        ok("gcm dec iv", ccgcm_set_iv(dm, dctx, iv_len, iv) == 0);
         ok("gcm dec aad", ccgcm_aad(dm, dctx, aad_len, aad) == 0);
         ok("gcm dec crypt", ccgcm_update(dm, dctx, nbytes, out, back) == 0);
         ok("gcm dec final", ccgcm_finalize(dm, dctx, 16, tag2) == 0);
@@ -482,7 +482,7 @@ static void gcm_suite(void)
             tag[0] ^= 0x01;
         }
         ok("gcm dec init (tamper)", ccgcm_init(dm, dctx, klen, key) == 0);
-        ok("gcm dec iv (tamper)", ccgcm_set_iv(dm, dctx, iv, iv_len) == 0);
+        ok("gcm dec iv (tamper)", ccgcm_set_iv(dm, dctx, iv_len, iv) == 0);
         ok("gcm dec aad (tamper)", ccgcm_aad(dm, dctx, aad_len, aad) == 0);
         ok("gcm dec crypt (tamper)", ccgcm_update(dm, dctx, nbytes, out, back) == 0);
         ok("gcm dec final (tamper)", ccgcm_finalize(dm, dctx, 16, tag2) == 0);
@@ -636,12 +636,12 @@ static void alignment_suite(void)
             unsigned char ectx[sizeof(struct ccgcm_ctx)], dctx[sizeof(struct ccgcm_ctx)];
 
             ok("unaligned gcm enc", ccgcm_init(em, ectx, klen, key) == 0 &&
-                                        ccgcm_set_iv(em, ectx, iv, 12) == 0 &&
+                                        ccgcm_set_iv(em, ectx, 12, iv) == 0 &&
                                         ccgcm_aad(em, ectx, 7, in) == 0 &&
                                         ccgcm_update(em, ectx, nbytes, in, out) == 0 &&
                                         ccgcm_finalize(em, ectx, 16, tag) == 0);
             ok("unaligned gcm dec", ccgcm_init(dm, dctx, klen, key) == 0 &&
-                                        ccgcm_set_iv(dm, dctx, iv, 12) == 0 &&
+                                        ccgcm_set_iv(dm, dctx, 12, iv) == 0 &&
                                         ccgcm_aad(dm, dctx, 7, in) == 0 &&
                                         ccgcm_update(dm, dctx, nbytes, out, back) == 0 &&
                                         ccgcm_finalize(dm, dctx, 16, tag2) == 0);

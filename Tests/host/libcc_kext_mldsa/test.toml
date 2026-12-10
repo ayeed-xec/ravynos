@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# ML-DSA (FIPS 204), the three parameter sets, against vectors from an
+# independent implementation.
+suite = "libcc_kext_mldsa"
+run = "run.sh"
+expect = "libcc_kext_mldsa: 36 passed, 0 failed"

@@ -9,20 +9,74 @@
 
 #include "pad.h"
 
+#if defined(__aarch64__) || defined(__x86_64__) || defined(__i386__)
+#include "../cpu/cc_cpu.h"
+#endif
+#if defined(__aarch64__)
+void ccsha1_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
+#elif defined(__x86_64__) || defined(__i386__)
+void ccsha1_compress_shani(ccdigest_state_t state, size_t nblocks, const void *data);
+int ccsha1_have_shani(void);
+#endif
+
 static uint32_t rol(uint32_t x, unsigned n)
 {
     return (x << n) | (x >> (32 - n));
 }
 
+/* One round, named for the next round's five positions: the moves of the
+ * plain form (e = d; d = c; c = rol(b,30); b = a; a = t) disappear. Each
+ * macro names its own function so the rotated calls stay right. */
+#define SHA1_Q(a, b, c, d, e, i, k)                                                                \
+    do {                                                                                           \
+        uint32_t t_ = rol(a, 5) + ((d) ^ ((b) & ((c) ^ (d)))) + (e) + (k) + w[i];                  \
+        (e) = t_;                                                                                  \
+        (b) = rol(b, 30);                                                                          \
+    } while (0)
+
+#define SHA1_P(a, b, c, d, e, i, k)                                                                \
+    do {                                                                                           \
+        uint32_t t_ = rol(a, 5) + ((b) ^ (c) ^ (d)) + (e) + (k) + w[i];                            \
+        (e) = t_;                                                                                  \
+        (b) = rol(b, 30);                                                                          \
+    } while (0)
+
+#define SHA1_M(a, b, c, d, e, i, k)                                                                \
+    do {                                                                                           \
+        uint32_t t_ = rol(a, 5) + (((b) & (c)) | ((d) & ((b) | (c)))) + (e) + (k) + w[i];          \
+        (e) = t_;                                                                                  \
+        (b) = rol(b, 30);                                                                          \
+    } while (0)
+
+#define SHA1_5(fn, a, b, c, d, e, i, k)                                                            \
+    do {                                                                                           \
+        fn(a, b, c, d, e, (i) + 0, k);                                                             \
+        fn(e, a, b, c, d, (i) + 1, k);                                                             \
+        fn(d, e, a, b, c, (i) + 2, k);                                                             \
+        fn(c, d, e, a, b, (i) + 3, k);                                                             \
+        fn(b, c, d, e, a, (i) + 4, k);                                                             \
+    } while (0)
+
 static void sha1_compress(ccdigest_state_t state, size_t nblocks, const void *data)
 {
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_SHA1)) {
+        ccsha1_compress_ce(state, nblocks, data);
+        return;
+    }
+#elif defined(__x86_64__) || defined(__i386__)
+    if (ccsha1_have_shani()) {
+        ccsha1_compress_shani(state, nblocks, data);
+        return;
+    }
+#endif
     uint32_t h[5];
     const unsigned char *p = (const unsigned char *)data;
 
     memcpy(h, state, sizeof(h));
     for (size_t block = 0; block < nblocks; block++, p += 64) {
         uint32_t w[80];
-        uint32_t a, b, c, d, e, t;
+        uint32_t a, b, c, d, e;
 
         for (int i = 0; i < 16; i++) {
             w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 |
@@ -37,31 +91,17 @@ static void sha1_compress(ccdigest_state_t state, size_t nblocks, const void *da
         c = h[2];
         d = h[3];
         e = h[4];
-        for (int i = 0; i < 80; i++) {
-            uint32_t f, k;
-
-            if (i < 20) {
-                f = (b & c) | (~b & d);
-                k = 0x5a827999u;
-            }
-            else if (i < 40) {
-                f = b ^ c ^ d;
-                k = 0x6ed9eba1u;
-            }
-            else if (i < 60) {
-                f = (b & c) | (b & d) | (c & d);
-                k = 0x8f1bbcdcu;
-            }
-            else {
-                f = b ^ c ^ d;
-                k = 0xca62c1d6u;
-            }
-            t = rol(a, 5) + f + e + k + w[i];
-            e = d;
-            d = c;
-            c = rol(b, 30);
-            b = a;
-            a = t;
+        for (int i = 0; i < 20; i += 5) {
+            SHA1_5(SHA1_Q, a, b, c, d, e, i, 0x5a827999u);
+        }
+        for (int i = 20; i < 40; i += 5) {
+            SHA1_5(SHA1_P, a, b, c, d, e, i, 0x6ed9eba1u);
+        }
+        for (int i = 40; i < 60; i += 5) {
+            SHA1_5(SHA1_M, a, b, c, d, e, i, 0x8f1bbcdcu);
+        }
+        for (int i = 60; i < 80; i += 5) {
+            SHA1_5(SHA1_P, a, b, c, d, e, i, 0xca62c1d6u);
         }
         h[0] += a;
         h[1] += b;

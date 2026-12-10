@@ -11,10 +11,28 @@
  * statement as "append a 1 bit and pad with zeros". `ccpoly1305_finalize`
  * leaves the context usable for nothing else, but it does not zero it: the
  * caller owns the key material.
+ *
+ * On x86 with AVX2 an update of a whole number of four-block groups runs the
+ * four 26-bit-limb accumulators in the four 64-bit lanes of a vector: lane j
+ * multiplies by r^(4-j), so the group's four blocks are folded with one
+ * convolution and one carry chain, and the lanes are summed into the single
+ * accumulator when the group ends. r^2, r^3 and r^4 are derived once per call.
+ * The scalar block above stays the fallback and the oracle, every path shares
+ * `ccpoly1305_finalize`, and the tag does not depend on which one ran.
  */
 
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccpoly1305.h>
+
+#if defined(__aarch64__)
+#include "../cpu/cc_cpu.h"
+void ccpoly1305_update_neon(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data);
+#endif
+
+#if defined(__x86_64__) || defined(__i386__)
+#define CCPOLY1305_X86_SIMD 1
+#include <immintrin.h>
+#endif
 
 static uint32_t load32(const unsigned char *p)
 {
@@ -98,8 +116,272 @@ static void block(struct ccpoly1305_ctx *ctx, const unsigned char *m, uint32_t h
     ctx->h[1] += (uint32_t)c;
 }
 
+#ifdef CCPOLY1305_X86_SIMD
+
+#define POLY1305_AVX2 __attribute__((target("avx2")))
+#define POLY1305_M26 0x3ffffffu
+
+static int poly1305_have_avx2(void)
+{
+    static int cached = -1;
+
+    if (cached < 0) {
+        cached = __builtin_cpu_supports("avx2") ? 1 : 0;
+    }
+    return cached;
+}
+
+/* out = a * b mod 2^130-5: the five-term limb convolution `block` runs, with
+ * no message folded in. Called once per update to derive the r^2, r^3 and r^4
+ * the four vector lanes multiply by. */
+static void poly1305_mul(uint32_t out[5], const uint32_t a[5], const uint32_t b[5])
+{
+    uint64_t s1 = (uint64_t)b[1] * 5u;
+    uint64_t s2 = (uint64_t)b[2] * 5u;
+    uint64_t s3 = (uint64_t)b[3] * 5u;
+    uint64_t s4 = (uint64_t)b[4] * 5u;
+    uint64_t d0 = (uint64_t)a[0] * b[0] + (uint64_t)a[1] * s4 + (uint64_t)a[2] * s3 +
+                  (uint64_t)a[3] * s2 + (uint64_t)a[4] * s1;
+    uint64_t d1 = (uint64_t)a[0] * b[1] + (uint64_t)a[1] * b[0] + (uint64_t)a[2] * s4 +
+                  (uint64_t)a[3] * s3 + (uint64_t)a[4] * s2;
+    uint64_t d2 = (uint64_t)a[0] * b[2] + (uint64_t)a[1] * b[1] + (uint64_t)a[2] * b[0] +
+                  (uint64_t)a[3] * s4 + (uint64_t)a[4] * s3;
+    uint64_t d3 = (uint64_t)a[0] * b[3] + (uint64_t)a[1] * b[2] + (uint64_t)a[2] * b[1] +
+                  (uint64_t)a[3] * b[0] + (uint64_t)a[4] * s4;
+    uint64_t d4 = (uint64_t)a[0] * b[4] + (uint64_t)a[1] * b[3] + (uint64_t)a[2] * b[2] +
+                  (uint64_t)a[3] * b[1] + (uint64_t)a[4] * b[0];
+    uint64_t c;
+    uint64_t t;
+
+    c = d0 >> 26;
+    out[0] = (uint32_t)d0 & POLY1305_M26;
+    d1 += c;
+    c = d1 >> 26;
+    out[1] = (uint32_t)d1 & POLY1305_M26;
+    d2 += c;
+    c = d2 >> 26;
+    out[2] = (uint32_t)d2 & POLY1305_M26;
+    d3 += c;
+    c = d3 >> 26;
+    out[3] = (uint32_t)d3 & POLY1305_M26;
+    d4 += c;
+    c = d4 >> 26;
+    out[4] = (uint32_t)d4 & POLY1305_M26;
+    t = (uint64_t)out[0] + c * 5u;
+    out[0] = (uint32_t)t & POLY1305_M26;
+    out[1] += (uint32_t)(t >> 26);
+}
+
+/* Lane j of every multiplier vector holds limb k of r^(4-j), so lane 0 runs
+ * the block that still needs r^4 and lane 3 the one that only needs r; that
+ * is what folds four blocks into one convolution. `s` is the same limb times
+ * five, for the terms that wrap past 2^130. */
+struct poly1305_powers {
+    __m256i r[5];
+    __m256i s[5];
+};
+
+POLY1305_AVX2 static void poly1305_powers_init(struct poly1305_powers *pw, const uint32_t r[5])
+{
+    uint32_t r2[5];
+    uint32_t r3[5];
+    uint32_t r4[5];
+    unsigned k;
+
+    poly1305_mul(r2, r, r);
+    poly1305_mul(r3, r2, r);
+    poly1305_mul(r4, r2, r2);
+    for (k = 0; k < 5; k++) {
+        pw->r[k] = _mm256_set_epi64x((long long)r[k], (long long)r2[k], (long long)r3[k],
+                                     (long long)r4[k]);
+    }
+    for (k = 0; k < 5; k++) {
+        pw->s[k] = _mm256_add_epi64(pw->r[k], _mm256_slli_epi64(pw->r[k], 2));
+    }
+}
+
+POLY1305_AVX2 static uint64_t poly1305_hsum(__m256i v)
+{
+    __m128i t = _mm_add_epi64(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1));
+
+    t = _mm_add_epi64(t, _mm_unpackhi_epi64(t, t));
+    return (uint64_t)_mm_cvtsi128_si64(t);
+}
+
+/*
+ * h = (h + m0)*r^4 + m1*r^3 + m2*r^2 + m3*r for whole four-block groups, the
+ * serial recurrence of `block` regrouped. Every 64-bit lane carries one limb
+ * of one accumulator: lane j starts from the limbs of block j, lane 0 with the
+ * running h added first, and each lane is multiplied by the r^(4-j) limbs
+ * poly1305_powers_init built. The lanes are summed once per group and carried
+ * the way the scalar path carries, so the limbs coming out have the same bound
+ * the scalar block leaves behind.
+ */
+POLY1305_AVX2 static void poly1305_blocks_avx2(struct ccpoly1305_ctx *ctx, const unsigned char *p,
+                                               size_t groups)
+{
+    struct poly1305_powers pw;
+    const __m256i m26 = _mm256_set1_epi64x((long long)POLY1305_M26);
+    const __m256i hibit = _mm256_set1_epi64x((long long)(1u << 24));
+    uint32_t h0 = ctx->h[0];
+    uint32_t h1 = ctx->h[1];
+    uint32_t h2 = ctx->h[2];
+    uint32_t h3 = ctx->h[3];
+    uint32_t h4 = ctx->h[4];
+
+    poly1305_powers_init(&pw, ctx->r);
+
+    while (groups-- > 0) {
+        const __m256i z = _mm256_setzero_si256();
+        const __m256i y0 = _mm256_loadu_si256((const __m256i *)(const void *)p);
+        const __m256i y1 = _mm256_loadu_si256((const __m256i *)(const void *)(p + 32));
+        /* y0 is {lo0, hi0, lo1, hi1} and y1 {lo2, hi2, lo3, hi3}; split each
+         * into its low and high 64-bit words, two blocks per 256-bit load. */
+        const __m256i lo = _mm256_permute2x128_si256(_mm256_permute4x64_epi64(y0, 0x88),
+                                                     _mm256_permute4x64_epi64(y1, 0x88), 0x20);
+        const __m256i hi = _mm256_permute2x128_si256(_mm256_permute4x64_epi64(y0, 0xdd),
+                                                     _mm256_permute4x64_epi64(y1, 0xdd), 0x20);
+        __m256i hm[5];
+        __m256i d0, d1, d2, d3, d4;
+        uint64_t e0, e1, e2, e3, e4, c, t;
+
+        /* Limb k of block j into lane j, plus the 0x01 bit at 2^128. */
+        hm[0] = _mm256_add_epi64(_mm256_and_si256(lo, m26),
+                                 _mm256_inserti128_si256(z, _mm_cvtsi64_si128((long long)h0), 0));
+        hm[1] = _mm256_add_epi64(_mm256_and_si256(_mm256_srli_epi64(lo, 26), m26),
+                                 _mm256_inserti128_si256(z, _mm_cvtsi64_si128((long long)h1), 0));
+        hm[2] = _mm256_add_epi64(
+            _mm256_and_si256(_mm256_or_si256(_mm256_srli_epi64(lo, 52), _mm256_slli_epi64(hi, 12)),
+                             m26),
+            _mm256_inserti128_si256(z, _mm_cvtsi64_si128((long long)h2), 0));
+        hm[3] = _mm256_add_epi64(_mm256_and_si256(_mm256_srli_epi64(hi, 14), m26),
+                                 _mm256_inserti128_si256(z, _mm_cvtsi64_si128((long long)h3), 0));
+        hm[4] = _mm256_add_epi64(_mm256_or_si256(_mm256_srli_epi64(hi, 40), hibit),
+                                 _mm256_inserti128_si256(z, _mm_cvtsi64_si128((long long)h4), 0));
+
+        d0 = _mm256_mul_epu32(hm[0], pw.r[0]);
+        d0 = _mm256_add_epi64(d0, _mm256_mul_epu32(hm[1], pw.s[4]));
+        d0 = _mm256_add_epi64(d0, _mm256_mul_epu32(hm[2], pw.s[3]));
+        d0 = _mm256_add_epi64(d0, _mm256_mul_epu32(hm[3], pw.s[2]));
+        d0 = _mm256_add_epi64(d0, _mm256_mul_epu32(hm[4], pw.s[1]));
+
+        d1 = _mm256_mul_epu32(hm[0], pw.r[1]);
+        d1 = _mm256_add_epi64(d1, _mm256_mul_epu32(hm[1], pw.r[0]));
+        d1 = _mm256_add_epi64(d1, _mm256_mul_epu32(hm[2], pw.s[4]));
+        d1 = _mm256_add_epi64(d1, _mm256_mul_epu32(hm[3], pw.s[3]));
+        d1 = _mm256_add_epi64(d1, _mm256_mul_epu32(hm[4], pw.s[2]));
+
+        d2 = _mm256_mul_epu32(hm[0], pw.r[2]);
+        d2 = _mm256_add_epi64(d2, _mm256_mul_epu32(hm[1], pw.r[1]));
+        d2 = _mm256_add_epi64(d2, _mm256_mul_epu32(hm[2], pw.r[0]));
+        d2 = _mm256_add_epi64(d2, _mm256_mul_epu32(hm[3], pw.s[4]));
+        d2 = _mm256_add_epi64(d2, _mm256_mul_epu32(hm[4], pw.s[3]));
+
+        d3 = _mm256_mul_epu32(hm[0], pw.r[3]);
+        d3 = _mm256_add_epi64(d3, _mm256_mul_epu32(hm[1], pw.r[2]));
+        d3 = _mm256_add_epi64(d3, _mm256_mul_epu32(hm[2], pw.r[1]));
+        d3 = _mm256_add_epi64(d3, _mm256_mul_epu32(hm[3], pw.r[0]));
+        d3 = _mm256_add_epi64(d3, _mm256_mul_epu32(hm[4], pw.s[4]));
+
+        d4 = _mm256_mul_epu32(hm[0], pw.r[4]);
+        d4 = _mm256_add_epi64(d4, _mm256_mul_epu32(hm[1], pw.r[3]));
+        d4 = _mm256_add_epi64(d4, _mm256_mul_epu32(hm[2], pw.r[2]));
+        d4 = _mm256_add_epi64(d4, _mm256_mul_epu32(hm[3], pw.r[1]));
+        d4 = _mm256_add_epi64(d4, _mm256_mul_epu32(hm[4], pw.r[0]));
+
+        e0 = poly1305_hsum(d0);
+        e1 = poly1305_hsum(d1);
+        e2 = poly1305_hsum(d2);
+        e3 = poly1305_hsum(d3);
+        e4 = poly1305_hsum(d4);
+
+        c = e0 >> 26;
+        h0 = (uint32_t)e0 & POLY1305_M26;
+        e1 += c;
+        c = e1 >> 26;
+        h1 = (uint32_t)e1 & POLY1305_M26;
+        e2 += c;
+        c = e2 >> 26;
+        h2 = (uint32_t)e2 & POLY1305_M26;
+        e3 += c;
+        c = e3 >> 26;
+        h3 = (uint32_t)e3 & POLY1305_M26;
+        e4 += c;
+        c = e4 >> 26;
+        h4 = (uint32_t)e4 & POLY1305_M26;
+        t = (uint64_t)h0 + c * 5u;
+        h0 = (uint32_t)t & POLY1305_M26;
+        h1 += (uint32_t)(t >> 26);
+
+        p += 4 * CCPOLY1305_BLOCK_SIZE;
+    }
+
+    ctx->h[0] = h0;
+    ctx->h[1] = h1;
+    ctx->h[2] = h2;
+    ctx->h[3] = h3;
+    ctx->h[4] = h4;
+}
+
+static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data)
+{
+    const unsigned char *p = (const unsigned char *)data;
+    size_t groups;
+
+    if (ctx->used != 0) {
+        size_t take = CCPOLY1305_BLOCK_SIZE - ctx->used;
+
+        if (take > nbytes) {
+            take = nbytes;
+        }
+        memcpy(ctx->buf + ctx->used, p, take);
+        ctx->used += take;
+        p += take;
+        nbytes -= take;
+        if (ctx->used != CCPOLY1305_BLOCK_SIZE) {
+            return;
+        }
+        block(ctx, ctx->buf, 1u << 24);
+        ctx->used = 0;
+    }
+
+    groups = nbytes / (4 * CCPOLY1305_BLOCK_SIZE);
+    if (groups != 0) {
+        poly1305_blocks_avx2(ctx, p, groups);
+        p += groups * 4 * CCPOLY1305_BLOCK_SIZE;
+        nbytes -= groups * 4 * CCPOLY1305_BLOCK_SIZE;
+    }
+    while (nbytes >= CCPOLY1305_BLOCK_SIZE) {
+        block(ctx, p, 1u << 24);
+        p += CCPOLY1305_BLOCK_SIZE;
+        nbytes -= CCPOLY1305_BLOCK_SIZE;
+    }
+    if (nbytes != 0) {
+        memcpy(ctx->buf, p, nbytes);
+        ctx->used = nbytes;
+    }
+}
+
+#endif /* CCPOLY1305_X86_SIMD */
+
+#if defined(__x86_64__) || defined(__i386__)
+static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data);
+#endif
+
 void ccpoly1305_update(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data)
 {
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_NEON)) {
+        ccpoly1305_update_neon(ctx, nbytes, data);
+        return;
+    }
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+    if (poly1305_have_avx2()) {
+        poly1305_update_avx2(ctx, nbytes, data);
+        return;
+    }
+#endif
     const unsigned char *p = (const unsigned char *)data;
 
     while (nbytes > 0) {

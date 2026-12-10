@@ -13,9 +13,11 @@
  * sponge parameters, and the `ccsha3_*` calls below drive the 200-byte state.
  *
  * The `ccsha3_*_di()` functions return `&info->di`, so a caller that only
- * wants the output size or name can use the usual type. They must not be
- * passed to `ccdigest_init/update/final`, whose padding is SHA-2's; use
- * `ccsha3_init/update/final` instead (or the one-shots).
+ * wants the output size or name can use the usual type — and so the generic
+ * `ccdigest_init/update/final` and `cchmac` work too: each descriptor carries
+ * the sponge `compress` at its own rate and a `final` that applies FIPS 202's
+ * pad10*1 with the domain byte. `ccsha3_*` below is the direct route and skips
+ * the generic engine's buffering.
  */
 
 #ifndef _CORECRYPTO_CCSHA3_H_
@@ -34,9 +36,8 @@
 
 /*
  * `struct ccdigest_info` comes first: `di.state_size` is 200 and
- * `di.block_size` is the rate, but `di.init/compress/final` are NULL because
- * the generic engine cannot carry a 200-byte state. Everything after `di`
- * is what FIPS 202 actually needs.
+ * `di.block_size` is the rate. Everything after `di` is what FIPS 202 needs and
+ * what `di.compress`/`di.final` are built from: the rate and the domain byte.
  */
 struct ccsha3_info {
     struct ccdigest_info di;

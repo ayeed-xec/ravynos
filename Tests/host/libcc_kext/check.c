@@ -97,10 +97,12 @@ static void piecewise(const struct ccdigest_info *di, const char *text, const ch
 }
 
 static void check_aes(void);
+static void check_backends(void);
 
 int main(void)
 {
     check_aes();
+    check_backends();
     /* RFC 1321's four examples. */
     digest(ccmd5_di(), "", "d41d8cd98f00b204e9800998ecf8427e");
     digest(ccmd5_di(), "abc", "900150983cd24fb0d6963f7d28e17f72");
@@ -119,6 +121,14 @@ int main(void)
     digest(ccsha384_di(), "abc",
            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
            "8086072ba1e7cc2358baeca134c825a7");
+    digest(ccsha224_di(), "abc", "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+    digest(ccsha224_di(), "", "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
+    digest(ccsha512_224_di(), "abc", "4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa");
+    digest(ccsha512_224_di(), "", "6ed0dd02806fa89e25de060c19d3ac86cabb87d6a0ddd05c333b84f4");
+    digest(ccsha512_256_di(), "abc",
+           "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23");
+    digest(ccsha512_256_di(), "",
+           "c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a");
     digest(ccsha512_di(), "abc",
            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
            "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
@@ -239,10 +249,112 @@ int main(void)
         }
     }
 
+    /* The fixed-width absorbs must feed exactly the big-endian bytes they
+     * name: each is compared against a one-shot digest of that byte string,
+     * so a wrong byte order or length fails here. */
+    {
+        static const unsigned char bytes_0_7[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+        static const unsigned char bytes_0_3[4] = {0, 1, 2, 3};
+        static const unsigned char number[4] = {9, 8, 7, 6};
+        const struct ccdigest_info *di = ccsha256_di();
+        unsigned char want[32];
+        unsigned char got[32];
+        ccdigest_di_decl(di, ctx);
+        ccdigest_ctx_t c = (ccdigest_ctx_t)ctx;
+
+        ccdigest(di, 3, "abc", want);
+        ccdigest_init(di, c);
+        ccdigest_u8(di, c, 'a');
+        ccdigest_u8(di, c, 'b');
+        ccdigest_u8(di, c, 'c');
+        ccdigest_final(di, c, got);
+        if (memcmp(got, want, sizeof(want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  ccdigest_u8: not the bytes it names\n");
+            failed++;
+        }
+
+        ccdigest(di, sizeof(bytes_0_7), bytes_0_7, want);
+        ccdigest_init(di, c);
+        ccdigest_u32(di, c, 0x00010203u);
+        ccdigest_u32(di, c, 0x04050607u);
+        ccdigest_final(di, c, got);
+        if (memcmp(got, want, sizeof(want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  ccdigest_u32: not big-endian\n");
+            failed++;
+        }
+
+        ccdigest(di, sizeof(bytes_0_3), bytes_0_3, want);
+        ccdigest_init(di, c);
+        ccdigest_u16(di, c, 0x0001u);
+        ccdigest_u16(di, c, 0x0203u);
+        ccdigest_final(di, c, got);
+        if (memcmp(got, want, sizeof(want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  ccdigest_u16: not big-endian\n");
+            failed++;
+        }
+
+        ccdigest(di, sizeof(bytes_0_7), bytes_0_7, want);
+        ccdigest_init(di, c);
+        ccdigest_u64(di, c, 0x0001020304050607ull);
+        ccdigest_final(di, c, got);
+        if (memcmp(got, want, sizeof(want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  ccdigest_u64: not big-endian\n");
+            failed++;
+        }
+
+        ccdigest(di, sizeof(number), number, want);
+        ccdigest_init(di, c);
+        ccdigest_ccn(di, c, sizeof(number), number);
+        ccdigest_final(di, c, got);
+        if (memcmp(got, want, sizeof(want)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  ccdigest_ccn: not the buffer it names\n");
+            failed++;
+        }
+
+        {
+            unsigned char p1[32];
+            unsigned char p2[32];
+
+            ccdigest_parallel(di, 3, "abc", p1, "xyz", p2);
+            ccdigest(di, 3, "abc", want);
+            if (memcmp(p1, want, sizeof(want)) == 0) {
+                passed++;
+            }
+            else {
+                fprintf(stderr, "  ccdigest_parallel: first digest\n");
+                failed++;
+            }
+            ccdigest(di, 3, "xyz", want);
+            if (memcmp(p2, want, sizeof(want)) == 0) {
+                passed++;
+            }
+            else {
+                fprintf(stderr, "  ccdigest_parallel: second digest\n");
+                failed++;
+            }
+        }
+        ccdigest_di_clear(di, c);
+    }
+
     /* Pin the number of checks: a vector or a comparison dropped by accident
      * must fail here rather than quietly shrink the suite. */
-    if (passed + failed != 38) {
-        fprintf(stderr, "  ran %d checks, expected 38\n", passed + failed);
+    if (passed + failed != 60) {
+        fprintf(stderr, "  ran %d checks, expected 60\n", passed + failed);
         failed++;
     }
 
@@ -385,6 +497,74 @@ static void check_aes(void)
         else {
             fprintf(stderr, "  aes-ctr: SP 800-38A F.5.1\n");
             failed++;
+        }
+    }
+}
+
+/*
+ * The dispatch seam may pick an accelerated backend on the CPU it runs on, and
+ * a backend that disagrees with the portable one by a byte is a broken block
+ * cipher. This compares the two over every key size, one block, a run of
+ * blocks, and CBC — the three shapes the modes use.
+ */
+static void check_backends(void)
+{
+    static const size_t sizes[] = {16, 24, 32};
+    unsigned char key[32], iv[16], in[5 * 16], a[5 * 16], b[5 * 16];
+
+    for (size_t k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+        struct ccaes_key schedule;
+        const struct ccaes_impl *fast = ccaes_impl();
+        const struct ccaes_impl *slow = ccaes_portable_impl();
+
+        for (size_t i = 0; i < sizeof(key); i++) {
+            key[i] = (unsigned char)(0x31u * (unsigned)(i + 1));
+        }
+        for (size_t i = 0; i < sizeof(in); i++) {
+            in[i] = (unsigned char)(7u * (unsigned)i + k);
+        }
+        for (size_t i = 0; i < sizeof(iv); i++) {
+            iv[i] = (unsigned char)(i ^ 0x5a);
+        }
+        ccaes_expand_key(&schedule, sizes[k], key);
+
+        fast->encrypt_blocks(&schedule, 1, in, a);
+        slow->encrypt_blocks(&schedule, 1, in, b);
+        if (memcmp(a, b, 16) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  %s: one block differs from portable\n", fast->name);
+            failed++;
+        }
+
+        fast->encrypt_blocks(&schedule, 5, in, a);
+        slow->encrypt_blocks(&schedule, 5, in, b);
+        if (memcmp(a, b, sizeof(a)) == 0) {
+            fast->decrypt_blocks(&schedule, 5, a, a);
+        }
+        if (memcmp(a, in, sizeof(in)) == 0) {
+            passed++;
+        }
+        else {
+            fprintf(stderr, "  %s: five blocks differ from portable\n", fast->name);
+            failed++;
+        }
+
+        {
+            unsigned char iva[16], ivb[16];
+
+            memcpy(iva, iv, sizeof(iv));
+            memcpy(ivb, iv, sizeof(iv));
+            fast->cbc_encrypt(&schedule, iva, 5, in, a);
+            slow->cbc_encrypt(&schedule, ivb, 5, in, b);
+            if (memcmp(a, b, sizeof(a)) == 0 && memcmp(iva, ivb, 16) == 0) {
+                passed++;
+            }
+            else {
+                fprintf(stderr, "  %s: cbc differs from portable\n", fast->name);
+                failed++;
+            }
         }
     }
 }

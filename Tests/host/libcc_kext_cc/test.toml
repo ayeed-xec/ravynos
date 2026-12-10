@@ -6,4 +6,4 @@
 name = "libcc_kext_cc"
 kind = "script"
 run = "bash run.sh"
-expect = "libcc_kext_cc: 24 passed, 0 failed"
+expect = "libcc_kext_cc: 33 passed, 0 failed"

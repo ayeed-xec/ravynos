@@ -1,0 +1,210 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Copyright (c) 2026 The ravynOS Authors */
+
+/*
+ * The AES-NI backend: one `aesenc` per round on the round keys the portable
+ * schedule already produced, so both backends share a key schedule and a
+ * caller cannot tell them apart except in speed. Eight blocks are kept in
+ * flight where the mode allows it (ECB, CTR, CBC decrypt); CBC encryption is
+ * serial by definition and runs one block at a time.
+ *
+ * The portable schedule keeps each round-key word big-endian, so turning it
+ * into a vector costs four byte swaps. That is done once per call into a
+ * stack array (`load_round_keys`), not once per round per block: at eight
+ * blocks in flight the swaps would otherwise be a third of the work.
+ *
+ * The instruction is constant-time in the data and the key, as the bitsliced
+ * path is, so selecting it cannot weaken a caller's timing properties.
+ *
+ * Compiles to nothing where the assembler has no AES; `ccaes_ni_impl()`
+ * returns NULL there and `ccaes_impl()` falls back to the portable path.
+ */
+
+#include <corecrypto/ccaes.h>
+
+#if defined(__x86_64__) || defined(__i386__)
+
+#include <wmmintrin.h>
+
+#include "aes_priv.h"
+
+#define CC_AES_TARGET __attribute__((target("aes,sse2")))
+
+#define CC_NI_MAX_ROUNDS 14
+
+/* The portable schedule keeps each round-key word big-endian (b0 in the top
+ * byte, as `add_round_key` reads it); the instruction wants the sixteen bytes
+ * in place order, so each word is swapped on the way in. */
+CC_AES_TARGET static uint32_t bswap32(uint32_t w)
+{
+    return (w >> 24) | ((w >> 8) & 0x0000ff00u) | ((w << 8) & 0x00ff0000u) | (w << 24);
+}
+
+CC_AES_TARGET static __m128i load_key(const struct ccaes_key *key, unsigned round)
+{
+    const uint32_t *w = key->rk + 4 * round;
+
+    return _mm_setr_epi32((int)bswap32(w[0]), (int)bswap32(w[1]), (int)bswap32(w[2]),
+                          (int)bswap32(w[3]));
+}
+
+/* Round keys in instruction order, once per call. */
+CC_AES_TARGET static void load_round_keys(const struct ccaes_key *key,
+                                          __m128i rk[CC_NI_MAX_ROUNDS + 1])
+{
+    for (unsigned r = 0; r <= key->rounds; r++) {
+        rk[r] = load_key(key, r);
+    }
+}
+
+/* The same, with the InvMixColumns the decrypt round expects folded into the
+ * middle rounds. */
+CC_AES_TARGET static void load_decrypt_keys(const struct ccaes_key *key,
+                                            __m128i dk[CC_NI_MAX_ROUNDS + 1])
+{
+    load_round_keys(key, dk);
+    for (unsigned r = 1; r < key->rounds; r++) {
+        dk[r] = _mm_aesimc_si128(dk[r]);
+    }
+}
+
+CC_AES_TARGET static __m128i encrypt_with(__m128i block, const __m128i *rk, unsigned rounds)
+{
+    __m128i x = _mm_xor_si128(block, rk[0]);
+
+    for (unsigned round = 1; round < rounds; round++) {
+        x = _mm_aesenc_si128(x, rk[round]);
+    }
+    return _mm_aesenclast_si128(x, rk[rounds]);
+}
+
+CC_AES_TARGET static __m128i decrypt_with(__m128i block, const __m128i *dk, unsigned rounds)
+{
+    __m128i x = _mm_xor_si128(block, dk[rounds]);
+
+    for (unsigned round = rounds; round-- > 1;) {
+        x = _mm_aesdec_si128(x, dk[round]);
+    }
+    return _mm_aesdeclast_si128(x, dk[0]);
+}
+
+CC_AES_TARGET static void ni_encrypt_blocks(const struct ccaes_key *key, size_t nblocks,
+                                            const void *in, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    __m128i rk[CC_NI_MAX_ROUNDS + 1];
+    const unsigned rounds = key->rounds;
+    size_t i = 0;
+
+    load_round_keys(key, rk);
+    for (; i + 8 <= nblocks; i += 8) {
+        __m128i b0 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 0))), rk, rounds);
+        __m128i b1 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 1))), rk, rounds);
+        __m128i b2 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 2))), rk, rounds);
+        __m128i b3 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 3))), rk, rounds);
+        __m128i b4 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 4))), rk, rounds);
+        __m128i b5 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 5))), rk, rounds);
+        __m128i b6 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 6))), rk, rounds);
+        __m128i b7 = encrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 7))), rk, rounds);
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 0)), b0);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 1)), b1);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 2)), b2);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 3)), b3);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 4)), b4);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 5)), b5);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 6)), b6);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 7)), b7);
+    }
+    for (; i < nblocks; i++) {
+        __m128i b = _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i));
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), encrypt_with(b, rk, rounds));
+    }
+}
+
+CC_AES_TARGET static void ni_decrypt_blocks(const struct ccaes_key *key, size_t nblocks,
+                                            const void *in, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    __m128i dk[CC_NI_MAX_ROUNDS + 1];
+    const unsigned rounds = key->rounds;
+    size_t i = 0;
+
+    load_decrypt_keys(key, dk);
+    for (; i + 8 <= nblocks; i += 8) {
+        __m128i b0 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 0))), dk, rounds);
+        __m128i b1 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 1))), dk, rounds);
+        __m128i b2 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 2))), dk, rounds);
+        __m128i b3 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 3))), dk, rounds);
+        __m128i b4 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 4))), dk, rounds);
+        __m128i b5 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 5))), dk, rounds);
+        __m128i b6 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 6))), dk, rounds);
+        __m128i b7 = decrypt_with(
+            _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * (i + 7))), dk, rounds);
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 0)), b0);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 1)), b1);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 2)), b2);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 3)), b3);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 4)), b4);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 5)), b5);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 6)), b6);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * (i + 7)), b7);
+    }
+    for (; i < nblocks; i++) {
+        __m128i b = _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i));
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), decrypt_with(b, dk, rounds));
+    }
+}
+
+CC_AES_TARGET static void ni_cbc_encrypt(const struct ccaes_key *key, unsigned char *iv,
+                                         size_t nblocks, const void *in, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    __m128i rk[CC_NI_MAX_ROUNDS + 1];
+    __m128i chain = _mm_loadu_si128((const __m128i *)(const void *)iv);
+    const unsigned rounds = key->rounds;
+
+    load_round_keys(key, rk);
+    for (size_t i = 0; i < nblocks; i++) {
+        __m128i b = _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i));
+
+        chain = encrypt_with(_mm_xor_si128(b, chain), rk, rounds);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), chain);
+    }
+    _mm_storeu_si128((__m128i *)(void *)iv, chain);
+}
+
+static const struct ccaes_impl ni = {
+    .name = "aes-ni",
+    .encrypt_blocks = ni_encrypt_blocks,
+    .decrypt_blocks = ni_decrypt_blocks,
+    .cbc_encrypt = ni_cbc_encrypt,
+};
+
+const struct ccaes_impl *ccaes_ni_impl(void)
+{
+    return &ni;
+}
+
+#endif /* __x86_64__ || __i386__ */

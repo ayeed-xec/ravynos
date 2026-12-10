@@ -688,3 +688,186 @@ the file is still downloaded, which the owner's rule forbids. (2) A sparse check
 over a full clone: the blobs are in the pack all the same. (3) Mirror the upstream
 trees without the pruned files: a second copy of each upstream to keep in step, and
 the pin would no longer be upstream's commit.
+
+### ADR-42 — libcc_kext is measured against XNU's contract, not against all of Apple's corecrypto
+
+**Accepted** (owner's decision: keep the library ours and native, and close gaps that
+have a caller or a standard's vectors).
+
+Measured against `github.com/apple/corecrypto` at the time of writing: 2215 files, 1392
+of them C, headers or assembly, about 190k lines of implementation once the 1.87M-line
+NIST vector corpus under `corecrypto_test/` is set aside, in 59 algorithm modules.
+`Kernel/libcc_kext` is 104 files and 13,974 lines (10,487 of C, 3,487 of headers) in 42
+host suites totalling about 11,500 lines of test code.
+
+The two trees are not the same product. Apple's is a user library for the whole system —
+TLS (`ccdh`, `ccec`, `ccrsa` key generation, `ccspake`, `ccsrp`, `ccsae`, `ccvrf`), the
+PQC suite (`ccmlkem`, `ccmldsa`, `cckyber`, `ccxwing`, `cckem`, `cchpke`), FIPS
+self-tests (`cc_fips`), homomorphic encryption (`cche`), hardware backends
+(`acceleratecrypto`, `corecrypto_thermal`, `prng_seedctl`) — and ours answers exactly
+what the xnu kernel calls through `register_crypto.h` and its own headers, plus the
+classic primitives a drop-in replacement is expected to name.
+
+The contract is complete, and that is a measurement rather than a claim: every `cc*()`
+symbol named anywhere under `Kernel/xnu` is declared by a header here (the seven
+remaining names are XNU's own wrappers and struct fields, not corecrypto entry points),
+and the host suites and `check-corecrypto-contract.sh` (0 of 50 units divergent) compile
+the library against the contract's declarations.
+
+Parity by module: 33 of Apple's 59 modules have an implementation here. Five are
+partial on purpose — `ccrsa` verifies but does not generate keys, `ccec25519` is
+X25519/Ed25519 and not the NIST curves, `ccn` carries add/sub/cmp/bit but no Montgomery
+or modular exponentiation, `ccrng` is the kernel's DRBG entry only, `ccxof` is SHAKE
+without cSHAKE/KMAC. The 27 absent modules are the userland surface above, and none of
+them has a caller in the tree.
+
+What this costs and what it buys. Apple's library is faster on the paths that matter
+(hand-written arm64 and x86_64 assembly for AES, SHA-2 and ChaCha; ours is portable C),
+has been fuzzed and audited far beyond anything here, and carries a FIPS certification.
+Ours is 14k lines a kernel reviewer can read in an afternoon, is the same code in the
+kernel and in the userland, and has no third-party licence attached. The quality
+argument does not rest on that comparison: it rests on the gates. `libcc_kext_contract`
+compiles every unit contract-first; `libcc_kext_coverage` holds 98% branch and 96% line;
+`libcc_kext_ct` holds the constant-time paths; `libcc_kext_sanitize` fuzzes under ASan
+and UBSan; and a differential harness against OpenSSL — 528 random-input checks across
+AES-ECB/CBC/CTR, AES-GCM (including non-96-bit IVs and streaming), AES-XTS with
+ciphertext stealing, AES-KW, ChaCha20-Poly1305, AES-CMAC, HMAC with over-long keys,
+MD5/SHA-1/SHA-2/SHA-3/SHAKE and HKDF/PBKDF2 — is what turned up the three defects this
+decision closes.
+
+The defect class worth recording: the library's constant bounds were sized for SHA-512
+(64-byte state, 128-byte block). SHA-3 has a 200-byte state and up to a 144-byte rate, so
+`ccdigest_di_decl(ccsha3_256_di())` was smaller than the context the engine clears,
+`cchmac` truncated the pad and wrote 8 bytes past its scratch block, and the SHA-3
+descriptors carried NULL `initial_state`/`final`/`compress` — so `ccdigest()` or
+`cchmac()` on a SHA-3 `di` dereferenced NULL. All three are fixed by taking the bounds
+from `CCK_MAX_STATE`/`CCK_MAX_BLOCK`/`CCK_MAX_DIGEST_OUTPUT` (200/144/64) and by giving
+each SHA-3 descriptor the sponge `compress` at its own rate and a FIPS 202 `final`. A
+new descriptor is now a change to those three constants and a suite that proves the
+context fits.
+
+Alternatives. (1) Vendor Apple's sources: the licence forbids redistribution, and
+`cc_clear.c` states it plainly (ADR-39's scan already prunes those files). (2) Reimplement
+all 59 modules for parity: tens of thousands of lines with no caller, which is more
+unaudited crypto, not better crypto. (3) Keep the contract-only surface and add a module
+only when a caller or a standard's vectors justify it — chosen.
+
+Consequences: the gap matrix above is the record a future parity request is measured
+against; a module that a caller starts needing is added with its suite in the same
+commit; and the differential harness is the first thing to run when a primitive changes.
+Riskiest assumption to prove first: that no future XNU merge calls a corecrypto entry
+point outside the current contract. The `cc*()` symbol sweep over `Kernel/xnu` is cheap
+enough to run in CI, and that is the check that would falsify it.
+
+### ADR-43 — AES acceleration is a backend seam, not a second implementation
+
+**Accepted** (owner's decision: raise the engineering score, not the line count).
+
+The portable AES is a bitsliced Boolean circuit: constant-time under any threat
+model, and 8.5 MB/s for AES-256 on x86_64 because every block goes through the
+same software circuit. The alternative was to keep it and accept the number, or
+to put a table-based AES in front of it, which is fast and leaks through the
+cache. Neither is right for a kernel that does IPsec and file encryption.
+
+Decision: one seam, `struct ccaes_impl` in `<corecrypto/ccaes.h>`, chosen once in
+`ccaes_impl()` — AES-NI when `__builtin_cpu_supports("aes")` says so, the
+bitsliced path otherwise. Both backends are constant-time (the instruction has no
+data-dependent timing, the circuit has no table), both read the same round keys,
+so a mode table, a suite and a caller cannot tell them apart except in speed.
+
+Measured, AES-256, 1 MiB, same build: ECB 8.5 → 1897 MB/s, CTR 8.5 → 1793, CBC
+encrypt 9.9 → 1014, CBC decrypt 8.7 → 642. CBC is the slow one because it is
+serial by definition; its decrypt path batches eight blocks and two 128-byte
+stack buffers to pay for the in-place case, which is how the kernel calls it.
+
+Consequences. `ccaes_encrypt_block()` is now one indirect call, so the one-block
+callers (GCM, CMAC, KW, XTS tweaks) get the accelerated block too, without
+knowing it. A new CPU backend (arm64's crypto extensions) is a third entry in the
+same structure and nothing else. The portable path stays, and `libcc_kext`
+compares the two on every key size so a backend that disagrees by a byte fails
+the suite instead of the kernel. Nothing here changes an ABI: the structure is
+ours, the mode tables are the contract's.
+
+Riskiest assumption: that the dispatch write is safe without a lock. It is a
+single pointer store of an idempotent value; every racing thread computes the
+same pointer, so the worst case is a redundant CPUID. That is documented at the
+store, and if a future backend ever needs per-CPU data it must not ride on it.
+
+### ADR-44 — scrypt's memory is the caller's, not the library's
+
+**Accepted** (owner's decision: no allocator in a kext).
+
+RFC 7914's ROMix needs 128*r*N bytes and cannot proceed without them; at
+N = 2^15, r = 8 that is 32 MiB. Apple's `ccscrypt` therefore takes a
+`struct ccscrypt_ctx` carrying a buffer, and so does this one: the structure is a
+pointer, `ccscrypt_workspace_nbytes(N, r, p)` says how many bytes to give it, and
+a NULL, misaligned or undersized-by-the-caller buffer is refused rather than
+trusted.
+
+Consequences. A caller that cannot spare the memory cannot use scrypt, which is
+the point — a KDF whose cost can be silently reduced by its implementation is
+not doing its job. The workspace is left dirty on success and cleared by the
+caller; the two 128*r scratch areas inside it are cleared here. The alternative,
+an internal static arena, would have made two concurrent derivations corrupt each
+other on a machine with one kernel address space.
+
+### ADR-45 — The hot primitives use the CPU's own instructions, and the specification stays the oracle
+
+**Accepted** (owner's decision: close the speed gap against Apple without giving
+up the readable definition of each algorithm).
+
+GHASH was a bit-at-a-time fold (128 iterations per block, 48 cycles/byte for
+AES-256-GCM) and SHA-256 was 64 scalar rounds. Both now have a second
+implementation chosen at run time: GHASH on PCLMULQDQ, SHA-256 on the SHA
+extensions. The portable code stays in the tree as the definition of the
+algorithm, not as a fallback nobody reads.
+
+The consequence that matters for review: an accelerated path is only accepted if
+a check holds it against the definition. `Tests/host/libcc_kext_ghash` runs
+SP 800-38D section 6.4's bit-at-a-time fold as its oracle over every block count
+from 1 to 17, both as one bulk call and one block at a time, plus 200 randomised
+(H, Y, data) cases and the published GCM vectors; the coverage driver runs
+`ccghash_blocks_spec` and `ccsha256_compress_portable` beside the accelerated
+functions and fails if they disagree. Neither backend can drift without a red
+suite.
+
+Measured on one x86_64 host (64 KiB buffers): AES-256-GCM 58 to 754 MiB/s,
+SHA-256 225 to 615 MiB/s, ChaCha20-Poly1305 240 to 500 MiB/s (four blocks per
+quarter-round on SSE2, and the AEAD now feeds the stream 4 KiB at a time instead
+of 16 bytes), AES-128-CBC unchanged at 1336. GCM is limited by its AES counter
+loop rather than by GHASH, and Poly1305 is now the larger half of the ChaCha cost.
+
+Rejected: keeping only the table-driven 4-bit GHASH (about 4x, but still an order
+of magnitude off a carry-less multiply per block), and a 2^44-limb Poly1305 and a
+VAES path for AEAD in the same pass — both are worth about 1.5x each and are left
+open rather than rushed.
+
+### ADR-46 — Architecture support is a feature seam, not a transcription
+
+**Accepted** (owner's decision: the library must run on amd64, arm64 and
+riscv64, and be comparable to Apple's on the architecture most of those machines
+run).
+
+The library had x86 SIMD inside algorithm files, `#if` guards scattered per file,
+and no arm64 or riscv64 code at all. That shape makes the build matrix a
+transcription exercise: every arch rewrite is a new conditional inside the same
+C file, and the failure mode is silent — `sha2_shani.c` included `<immintrin.h>`
+unconditionally and simply did not compile off x86.
+
+Adopted instead, generalising what `aes_dispatch.c` already did: one feature
+word (`src/cpu/cc_cpu.h`), filled once per architecture by a probe
+(CPUID/`__builtin_cpu_supports` on x86_64, `ID_AA64ISAR0_EL1` or `getauxval` on
+arm64, `riscv_hwprobe` or the compile-time target on riscv64), and one
+translation unit per accelerated kernel under `src/arch/<arch>/`. Algorithm
+files keep only the scalar oracle; the oracle is also the test oracle.
+
+A backend is admissible only if it passes the same vectors and the same
+randomised differential against the oracle as the portable path, and it is
+switchable at run time (`CC_NO_ACCEL=1` on hosted builds), so a regression
+bisects to one kernel instead of one build.
+
+Consequences. Correctness and speed are separate gates: every unit must compile
+for all three targets (`Tests/host/libcc_kext_arch`), and every backend must run
+its vectors on its own target before it is wired in. Speed on arm64 is recorded
+from qemu until there is an arm64 runner; it is not a hardware measurement and
+is not reported as one.

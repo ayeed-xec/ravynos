@@ -38,60 +38,56 @@ static int tdes_ecb_init(const struct ccmode_ecb *mode, void *ctx, size_t key_le
     return 0;
 }
 
-static void des_ecb_crypt(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks,
-                          const void *in, void *out)
+static int des_ecb_crypt(const void *ctx, size_t nblocks, const void *in, void *out)
 {
     const struct ccdes_key *key = (const struct ccdes_key *)ctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
     size_t i;
 
-    (void)mode;
     for (i = 0; i < nblocks; i++) {
         ccdes_ecb_encrypt(key, src + i * CCDES_BLOCK_SIZE, dst + i * CCDES_BLOCK_SIZE);
     }
+    return 0;
 }
 
-static void des_ecb_decrypt(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks,
-                            const void *in, void *out)
+static int des_ecb_decrypt(const void *ctx, size_t nblocks, const void *in, void *out)
 {
     const struct ccdes_key *key = (const struct ccdes_key *)ctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
     size_t i;
 
-    (void)mode;
     for (i = 0; i < nblocks; i++) {
         ccdes_ecb_decrypt(key, src + i * CCDES_BLOCK_SIZE, dst + i * CCDES_BLOCK_SIZE);
     }
+    return 0;
 }
 
-static void tdes_ecb_crypt(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks,
-                           const void *in, void *out)
+static int tdes_ecb_crypt(const void *ctx, size_t nblocks, const void *in, void *out)
 {
     const struct ccdes_key *key = (const struct ccdes_key *)ctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
     size_t i;
 
-    (void)mode;
     for (i = 0; i < nblocks; i++) {
         ccdes3_ecb_encrypt(key, src + i * CCDES_BLOCK_SIZE, dst + i * CCDES_BLOCK_SIZE);
     }
+    return 0;
 }
 
-static void tdes_ecb_decrypt(const struct ccmode_ecb *mode, const void *ctx, size_t nblocks,
-                             const void *in, void *out)
+static int tdes_ecb_decrypt(const void *ctx, size_t nblocks, const void *in, void *out)
 {
     const struct ccdes_key *key = (const struct ccdes_key *)ctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
     size_t i;
 
-    (void)mode;
     for (i = 0; i < nblocks; i++) {
         ccdes3_ecb_decrypt(key, src + i * CCDES_BLOCK_SIZE, dst + i * CCDES_BLOCK_SIZE);
     }
+    return 0;
 }
 
 static int des_cbc_init(const struct ccmode_cbc *mode, void *ctx, size_t key_len, const void *key)
@@ -114,38 +110,46 @@ static int tdes_cbc_init(const struct ccmode_cbc *mode, void *ctx, size_t key_le
     return 0;
 }
 
-static void des_cbc_set_iv(const struct ccmode_cbc *mode, void *iv, const void *raw_iv)
+static int des_cbc_set_iv(const struct ccmode_cbc *mode, void *iv, const void *raw_iv)
 {
     (void)mode;
+    if (raw_iv == NULL) {
+        return 0;
+    }
     memcpy(iv, raw_iv, CCDES_BLOCK_SIZE);
+    return 0;
 }
 
-static void des_cbc_crypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
-                          size_t nblocks, const void *in, void *out)
+static int des_cbc_crypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
+                         size_t nblocks, const void *in, void *out)
 {
     (void)mode;
     ccdes_cbc_encrypt((const struct ccdes_key *)ctx, (void *)iv, nblocks, in, out);
+    return 0;
 }
 
-static void des_cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
-                            size_t nblocks, const void *in, void *out)
-{
-    (void)mode;
-    ccdes_cbc_decrypt((const struct ccdes_key *)ctx, (void *)iv, nblocks, in, out);
-}
-
-static void tdes_cbc_crypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
+static int des_cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
                            size_t nblocks, const void *in, void *out)
 {
     (void)mode;
-    ccdes3_cbc_encrypt((const struct ccdes_key *)ctx, (void *)iv, nblocks, in, out);
+    ccdes_cbc_decrypt((const struct ccdes_key *)ctx, (void *)iv, nblocks, in, out);
+    return 0;
 }
 
-static void tdes_cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
-                             size_t nblocks, const void *in, void *out)
+static int tdes_cbc_crypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
+                          size_t nblocks, const void *in, void *out)
+{
+    (void)mode;
+    ccdes3_cbc_encrypt((const struct ccdes_key *)ctx, (void *)iv, nblocks, in, out);
+    return 0;
+}
+
+static int tdes_cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
+                            size_t nblocks, const void *in, void *out)
 {
     (void)mode;
     ccdes3_cbc_decrypt((const struct ccdes_key *)ctx, (void *)iv, nblocks, in, out);
+    return 0;
 }
 
 static const struct ccmode_ecb des_ecb_encrypt_mode = {
@@ -153,7 +157,7 @@ static const struct ccmode_ecb des_ecb_encrypt_mode = {
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES_KEY_SIZE,
     .init = des_ecb_init,
-    .crypt = des_ecb_crypt,
+    .ecb = des_ecb_crypt,
 };
 
 static const struct ccmode_ecb des_ecb_decrypt_mode = {
@@ -161,7 +165,7 @@ static const struct ccmode_ecb des_ecb_decrypt_mode = {
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES_KEY_SIZE,
     .init = des_ecb_init,
-    .crypt = des_ecb_decrypt,
+    .ecb = des_ecb_decrypt,
 };
 
 static const struct ccmode_cbc des_cbc_encrypt_mode = {
@@ -187,7 +191,7 @@ static const struct ccmode_ecb tdes_ecb_encrypt_mode = {
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES3_KEY_SIZE,
     .init = tdes_ecb_init,
-    .crypt = tdes_ecb_crypt,
+    .ecb = tdes_ecb_crypt,
 };
 
 static const struct ccmode_ecb tdes_ecb_decrypt_mode = {
@@ -195,7 +199,7 @@ static const struct ccmode_ecb tdes_ecb_decrypt_mode = {
     .block_size = CCDES_BLOCK_SIZE,
     .key_size = CCDES3_KEY_SIZE,
     .init = tdes_ecb_init,
-    .crypt = tdes_ecb_decrypt,
+    .ecb = tdes_ecb_decrypt,
 };
 
 static const struct ccmode_cbc tdes_cbc_encrypt_mode = {
@@ -267,7 +271,7 @@ int ccgcm_init_with_iv(const struct ccmode_gcm *mode, void *ctx, size_t key_len,
     if (rc != 0) {
         return rc;
     }
-    return mode->set_iv(mode, ctx, iv, CCGCM_IV_SIZE);
+    return mode->set_iv(mode, ctx, CCGCM_IV_SIZE, iv);
 }
 
 int ccgcm_inc_iv(const struct ccmode_gcm *mode, void *ctx, void *iv)

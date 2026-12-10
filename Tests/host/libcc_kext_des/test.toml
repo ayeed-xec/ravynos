@@ -7,4 +7,4 @@
 name = "libcc_kext_des"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_des: 306 passed, 0 failed"
+expect = "libcc_kext_des: 316 passed, 0 failed"

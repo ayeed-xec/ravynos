@@ -188,7 +188,7 @@ static void check_aes256_gcm(void)
 
     ccgcm_ctx_decl(mode, ctx);
     int ok = ccgcm_init(mode, ctx, sizeof(key), key) == 0;
-    ok = ok && ccgcm_set_iv(mode, ctx, raw_iv, sizeof(raw_iv)) == 0;
+    ok = ok && ccgcm_set_iv(mode, ctx, sizeof(raw_iv), raw_iv) == 0;
     ok = ok && ccgcm_update(mode, ctx, sizeof(plain), plain, got) == 0;
     ok = ok && ccgcm_finalize(mode, ctx, sizeof(tag), tag) == 0;
     check_bytes("AES-256-GCM ciphertext (NIST GCM, zero key/IV)", ok, got, sizeof(got),
@@ -317,7 +317,7 @@ static void bench_aes256_gcm(void)
 
     ccgcm_ctx_decl(gcm_mode, ctx);
     (void)ccgcm_init(gcm_mode, ctx, sizeof(aes256_key), aes256_key);
-    (void)ccgcm_set_iv(gcm_mode, ctx, gcm_iv_raw, sizeof(gcm_iv_raw));
+    (void)ccgcm_set_iv(gcm_mode, ctx, sizeof(gcm_iv_raw), gcm_iv_raw);
     (void)ccgcm_update(gcm_mode, ctx, BENCH_BYTES, bench_in, bench_out);
     (void)ccgcm_finalize(gcm_mode, ctx, sizeof(tag), tag);
     bench_sink ^= tag[0];

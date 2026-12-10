@@ -87,7 +87,7 @@ static void vector(const char *name, const char *key_hex, const char *tweak_hex,
     size_t m = from_hex(ct, sizeof(ct), ct_hex);
     size_t t = from_hex(raw_tweak, sizeof(raw_tweak), tweak_hex);
     int ok = raw != (size_t)-1 && n != (size_t)-1 && m == n && t == sizeof(raw_tweak) &&
-             raw % 2 == 0 && ccxts_init(enc, enc_ctx, raw / 2, key) == 0;
+             raw % 2 == 0 && ccxts_init(enc, enc_ctx, raw / 2, key, key + raw / 2) == 0;
 
     memset(got, 0xa5, sizeof(got));
     memset(back, 0xa5, sizeof(back));
@@ -97,7 +97,7 @@ static void vector(const char *name, const char *key_hex, const char *tweak_hex,
         ok = memcmp(got, ct, n) == 0;
     }
     if (ok != 0) {
-        ok = ccxts_init(dec, dec_ctx, raw / 2, key) == 0;
+        ok = ccxts_init(dec, dec_ctx, raw / 2, key, key + raw / 2) == 0;
     }
     if (ok != 0) {
         ccxts_update(dec, dec_ctx, tweak, n, ct, back);
@@ -136,8 +136,8 @@ static void roundtrip(size_t key_len, size_t nbytes, int in_place)
     }
 
     if (ok != 0) {
-        ok = ccxts_init(enc, enc_ctx, key_len, key) == 0 &&
-             ccxts_init(dec, dec_ctx, key_len, key) == 0;
+        ok = ccxts_init(enc, enc_ctx, key_len, key, key + key_len) == 0 &&
+             ccxts_init(dec, dec_ctx, key_len, key, key + key_len) == 0;
     }
     if (ok != 0 && in_place != 0) {
         memcpy(out, in, nbytes);
@@ -171,7 +171,7 @@ static void short_unit(size_t nbytes)
     uint8_t in[MAXBYTES];
     uint8_t out[MAXBYTES];
     char name[64];
-    int ok = ccxts_init(enc, ctx, 16, key) == 0;
+    int ok = ccxts_init(enc, ctx, 16, key, key + 16) == 0;
 
     memset(in, 0x11, sizeof(in));
     memset(out, 0x5a, sizeof(out));
@@ -256,6 +256,18 @@ int main(void)
     }
     roundtrip(24, 17, 0);
     roundtrip(24, 48, 0);
+
+    /* XTS takes two equal data keys of 16 or 32 bytes; anything else is a
+     * programming error, not a different cipher. */
+    {
+        const struct ccmode_xts *enc = ccaes_xts_encrypt_mode();
+        unsigned char key[64] = {0};
+
+        ccxts_ctx_decl(ccxts_ctx_size(enc), ctx);
+        result(ccxts_init(enc, ctx, 8, key, key + 8) != 0, "key size 8 rejected");
+        result(ccxts_init(enc, ctx, 20, key, key + 20) != 0, "key size 20 rejected");
+        result(ccxts_init(enc, ctx, 0, key, key) != 0, "key size 0 rejected");
+    }
 
     printf("libcc_kext_xts: %d passed, %d failed\n", passed, failed);
     return failed != 0;

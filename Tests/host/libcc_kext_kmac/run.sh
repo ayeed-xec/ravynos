@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# cSHAKE128/256 and KMAC128/256 (Kernel/libcc_kext) against FIPS 202:
+# the empty message, "abc" and the million-'a' case for each digest, streaming
+# calls, and SHAKE128/256 one-shot and split squeeze/absorb.
+# Host-only: it compiles the library for this machine with the headers the
+# kernel will include.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_kmac.XXXXXX")}
+mkdir -p "$dir"
+
+library="$root/Kernel/libcc_kext"
+# Only the digest units, HMAC and cc_clear: the tree also carries unrelated
+# families (der, kdf, ...) whose build state is not this test's subject.
+mapfile -t units < <(find "$library/src/digest" -name "*.c" | sort)
+units+=("$library/src/misc/cc_misc.c")
+clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
+	-I"$library/include" \
+	-o "$dir/check" \
+	"${units[@]}" "$root/Tests/host/libcc_kext_kmac/check.c"
+"$dir/check"

@@ -28,7 +28,8 @@ line_floor=${COVERAGE_MIN_LINES:-95}
 
 # The vendored headers are on the path after ours, the order the kernel uses:
 # the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h.
-cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$root/Kernel/xnu/EXTERNAL_HEADERS")
+cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$library/src/modes"
+	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
 
 mapfile -t units < <(find "$library/src" -name '*.c' | sort)
 objs=()
@@ -44,8 +45,21 @@ suites=(
 	libcc_kext libcc_kext_cc libcc_kext_ccm libcc_kext_chacha libcc_kext_cmac
 	libcc_kext_cts3 libcc_kext_der libcc_kext_des libcc_kext_dispatch
 	libcc_kext_drbg libcc_kext_ed25519 libcc_kext_errors libcc_kext_gcm
-	libcc_kext_hkdf
-	libcc_kext_kw libcc_kext_pbkdf2 libcc_kext_registry libcc_kext_rsa
+	libcc_kext_hkdf libcc_kext_ghash
+	libcc_kext_dh libcc_kext_kdf libcc_kext_kmac libcc_kext_kw
+	libcc_kext_pbkdf2
+	libcc_kext_scrypt
+	libcc_kext_ed448 libcc_kext_sha1_shani
+	libcc_kext_p256
+	libcc_kext_mlkem
+	libcc_kext_mldsa
+	libcc_kext_hpke libcc_kext_srp libcc_kext_xwing
+	libcc_kext_fips libcc_kext_p384 libcc_kext_rsa_sign libcc_kext_ctrdrbg
+	libcc_kext_zp
+	libcc_kext_xof libcc_kext_kem libcc_kext_polyzp libcc_kext_ecies
+	libcc_kext_vrf libcc_kext_cclr libcc_kext_h2c
+	libcc_kext_registry libcc_kext_ripemd
+	libcc_kext_rsa
 	libcc_kext_sha3 libcc_kext_table libcc_kext_table2 libcc_kext_x25519
 	libcc_kext_xts libcorecrypto_smoke
 )
@@ -70,7 +84,14 @@ if ! "$dir/bin/extra" >"$dir/bin/extra.log" 2>&1; then
 	cat "$dir/bin/extra.log" >&2
 	exit 1
 fi
-
+# Same driver again with the accelerated backends disabled: the suites above
+# run with them selected, so this is the only pass over the portable paths.
+# The two runs merge in the .gcda files, which is what the gate counts.
+if ! CC_NO_ACCEL=1 "$dir/bin/extra" >"$dir/bin/extra_scalar.log" 2>&1; then
+	echo "libcc_kext_coverage: suite extra (scalar) failed" >&2
+	cat "$dir/bin/extra_scalar.log" >&2
+	exit 1
+fi
 for src in "${units[@]}"; do
 	rel=${src#"$library/src/"}
 	(cd "$dir" && gcov -b -c -o "$obj/${rel%/*}" "$src" >>"$dir/gcov.txt" 2>&1)

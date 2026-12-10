@@ -7,4 +7,4 @@
 name = "libcc_kext_sha3"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_sha3: 34 passed, 0 failed"
+expect = "libcc_kext_sha3: 43 passed, 0 failed"

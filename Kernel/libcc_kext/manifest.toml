@@ -14,7 +14,7 @@ sources = [
 
 deps.internal = []
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-ravynos", "arm64-ravynos", "riscv64-ravynos"]
 
 # The headers the kernel includes as <corecrypto/*.h>. Apple's files of the
 # same names stay in EXTERNAL_HEADERS/corecrypto (they are under the Internal

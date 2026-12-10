@@ -14,8 +14,11 @@
 #include <corecrypto/ccdigest.h>
 
 const struct ccdigest_info *ccsha1_di(void);
+const struct ccdigest_info *ccsha224_di(void);
 const struct ccdigest_info *ccsha256_di(void);
 const struct ccdigest_info *ccsha384_di(void);
 const struct ccdigest_info *ccsha512_di(void);
+const struct ccdigest_info *ccsha512_224_di(void);
+const struct ccdigest_info *ccsha512_256_di(void);
 
 #endif /* _CORECRYPTO_CCSHA_H_ */

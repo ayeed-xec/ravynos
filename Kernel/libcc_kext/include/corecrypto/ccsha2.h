@@ -27,6 +27,15 @@
 #define CCSHA512_BLOCK_SIZE 128
 #define CCSHA512_STATE_SIZE 64
 #define CCSHA512_OUTPUT_SIZE 64
+#define CCSHA224_BLOCK_SIZE 64
+#define CCSHA224_STATE_SIZE 32
+#define CCSHA224_OUTPUT_SIZE 28
+#define CCSHA512_224_BLOCK_SIZE 128
+#define CCSHA512_224_STATE_SIZE 64
+#define CCSHA512_224_OUTPUT_SIZE 28
+#define CCSHA512_256_BLOCK_SIZE 128
+#define CCSHA512_256_STATE_SIZE 64
+#define CCSHA512_256_OUTPUT_SIZE 32
 
 extern const struct ccdigest_info ccsha256_ltc_di;
 extern const struct ccdigest_info ccsha512_ltc_di;

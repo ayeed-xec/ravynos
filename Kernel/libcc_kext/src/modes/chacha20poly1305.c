@@ -129,6 +129,25 @@ static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, in
     close_aad(ctx);
     ctx->text_len += (uint64_t)nbytes;
 
+    /* Whole blocks go straight through: the stream then has four-block runs to
+     * work with, and the MAC takes the same bytes in one call. */
+    while (left >= CCPOLY1305_BLOCK_SIZE && ctx->text_used == 0) {
+        size_t take = left & ~(size_t)(CCPOLY1305_BLOCK_SIZE - 1);
+        const unsigned char *mac;
+
+        if (take > 4096) {
+            take = 4096;
+        }
+        if (ccchacha20_crypt(&ctx->chacha, take, src, dst) != 0) {
+            return -1;
+        }
+        mac = encrypt ? dst : src;
+        ccpoly1305_update(&ctx->poly, take, mac);
+        src += take;
+        dst += take;
+        left -= take;
+    }
+
     while (left > 0) {
         size_t take = CCPOLY1305_BLOCK_SIZE - ctx->text_used;
         const unsigned char *mac;

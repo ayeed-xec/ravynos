@@ -56,11 +56,11 @@ typedef int (*ccpad_cts3_decrypt_fn_t)(const struct ccmode_cbc *mode, void *ctx,
 
 /* Encrypts `nbytes` bytes to `out`; -1 when `nbytes` is below one block or
    `out_size` is short. `in` and `out` must not overlap. */
-int ccpad_cts3_encrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
-                       size_t out_size, void *out);
+int cckpad_cts3_encrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
+                        size_t out_size, void *out);
 /* See ccpad_cts3_encrypt. */
-int ccpad_cts3_decrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
-                       size_t out_size, void *out);
+int cckpad_cts3_decrypt(const struct ccmode_cbc *mode, void *ctx, size_t nbytes, const void *in,
+                        size_t out_size, void *out);
 
 /* The function-pointer forms of the two above, for ccpad_*_fns tables. */
 ccpad_cts3_encrypt_fn_t ccpad_cts3_encrypt_fn(void);

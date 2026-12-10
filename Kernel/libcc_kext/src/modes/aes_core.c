@@ -26,6 +26,8 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccmem.h>
 
+#include "aes_priv.h"
+
 #define PLANE_BITS 0xffffu
 
 /* ---- the S-box circuit, over eight bit planes ---- */
@@ -292,16 +294,12 @@ static void mix_columns(uint32_t p[8])
 
 static void inv_mix_columns(uint32_t p[8])
 {
-    uint32_t a1[8], a2[8], a3[8];
     uint32_t x[8], x2[8], x4[8];
     uint32_t r0[8], r1[8], r2[8], r3[8];
     unsigned i;
 
     for (i = 0; i < 8; i++) {
         p[i] &= PLANE_BITS;
-        a1[i] = rot_col(p[i]);
-        a2[i] = rot_col(a1[i]);
-        a3[i] = rot_col(a2[i]);
     }
     xtime_planes(p, x);   /* 2a */
     xtime_planes(x, x2);  /* 4a */
@@ -423,7 +421,7 @@ void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw)
     }
 }
 
-void ccaes_encrypt_block(const struct ccaes_key *key, const void *in, void *out)
+void ccaes_raw_encrypt_block(const struct ccaes_key *key, const void *in, void *out)
 {
     uint8_t s[16];
     uint32_t p[8];
@@ -447,7 +445,7 @@ void ccaes_encrypt_block(const struct ccaes_key *key, const void *in, void *out)
     cc_clear(sizeof(p), p);
 }
 
-void ccaes_decrypt_block(const struct ccaes_key *key, const void *in, void *out)
+void ccaes_raw_decrypt_block(const struct ccaes_key *key, const void *in, void *out)
 {
     uint8_t s[16];
     uint32_t p[8];

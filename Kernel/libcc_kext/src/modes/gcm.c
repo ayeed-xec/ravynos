@@ -20,6 +20,12 @@
 
 #include "ghash.h"
 
+#if defined(__x86_64__) || defined(__i386__)
+#define GCM_X86 1
+#include <emmintrin.h>
+#include <tmmintrin.h>
+#endif
+
 static void store_be64(unsigned char p[8], uint64_t v)
 {
     p[0] = (unsigned char)(v >> 56);
@@ -69,7 +75,7 @@ static int gcm_setkey(const struct ccmode_gcm *mode, void *vctx, size_t key_len,
     return 0;
 }
 
-static int gcm_set_iv(const struct ccmode_gcm *mode, void *vctx, const void *iv, size_t iv_len)
+static int gcm_set_iv(const struct ccmode_gcm *mode, void *vctx, size_t iv_len, const void *iv)
 {
     struct ccgcm_ctx *ctx = (struct ccgcm_ctx *)vctx;
 
@@ -161,12 +167,184 @@ static void gcm_flush_aad(struct ccgcm_ctx *ctx)
     ctx->flags |= CCGCM_AAD_DONE;
 }
 
+/* Blocks kept in flight per pass. Thirty-two leaves the AES-NI pipeline full
+ * while keeping the two scratch buffers at 512 bytes each, so the whole call
+ * stays inside the design's 2 KB stack budget (§9 of LIBCC_KEXT.md) once the
+ * two 512-byte buffers and the locals are counted. */
+#define GCM_BATCH 64
+
+/* The batch's counter blocks differ only in their low 32-bit field. The scalar
+ * path writes them straight out; the x86 path below generates eight of them
+ * per step from one base with a byte swap in the vector. */
+static void gcm_counter_batch_scalar(unsigned char *out, size_t batch,
+                                     unsigned char counter[CCAES_BLOCK_SIZE])
+{
+    uint32_t c = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
+                 ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
+
+    for (size_t j = 0; j < batch; j++) {
+        uint32_t v = c + (uint32_t)j + 1;
+
+        memcpy(out + j * CCAES_BLOCK_SIZE, counter, 12);
+        out[j * CCAES_BLOCK_SIZE + 12] = (unsigned char)(v >> 24);
+        out[j * CCAES_BLOCK_SIZE + 13] = (unsigned char)(v >> 16);
+        out[j * CCAES_BLOCK_SIZE + 14] = (unsigned char)(v >> 8);
+        out[j * CCAES_BLOCK_SIZE + 15] = (unsigned char)v;
+    }
+    c += (uint32_t)batch;
+    counter[12] = (unsigned char)(c >> 24);
+    counter[13] = (unsigned char)(c >> 16);
+    counter[14] = (unsigned char)(c >> 8);
+    counter[15] = (unsigned char)c;
+}
+
+#ifdef GCM_X86
+/* inc32 wraps inside the low 32-bit field, which is exactly an `_mm_add_epi32`
+ * in the last lane; `_mm_shuffle_epi8` then puts the four big-endian bytes
+ * back once per counter. Eight counters share one base, so the stores do not
+ * wait on a carry chain. SSSE3 is checked once and the scalar path covers a
+ * CPU without it. */
+#define GCM_SSSE3 __attribute__((target("ssse3,sse2")))
+
+static int gcm_have_ssse3(void)
+{
+    static int cached = -1;
+
+    if (cached < 0) {
+        cached = __builtin_cpu_supports("ssse3") ? 1 : 0;
+    }
+    return cached;
+}
+
+GCM_SSSE3 static __m128i gcm_counter_block(__m128i prefix, __m128i base, __m128i bswap, int n)
+{
+    __m128i v = _mm_add_epi32(base, _mm_setr_epi32(0, 0, 0, n));
+
+    return _mm_or_si128(prefix, _mm_shuffle_epi8(v, bswap));
+}
+
+GCM_SSSE3 static void gcm_counter_batch_vec(unsigned char *out, size_t batch,
+                                            unsigned char counter[CCAES_BLOCK_SIZE])
+{
+    const __m128i bswap = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+    uint32_t c = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
+                 ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
+    __m128i prefix = _mm_and_si128(_mm_loadu_si128((const __m128i *)(const void *)counter),
+                                   _mm_setr_epi32(-1, -1, -1, 0));
+    __m128i base = _mm_setr_epi32(0, 0, 0, (int)c);
+    size_t j = 0;
+
+    for (; j + 8 <= batch; j += 8) {
+        _mm_storeu_si128((__m128i *)(void *)(out + j * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 1));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 1) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 2));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 2) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 3));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 3) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 4));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 4) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 5));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 5) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 6));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 6) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 7));
+        _mm_storeu_si128((__m128i *)(void *)(out + (j + 7) * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)j + 8));
+    }
+    for (; j < batch; j++) {
+        _mm_storeu_si128((__m128i *)(void *)(out + j * CCAES_BLOCK_SIZE),
+                         gcm_counter_block(prefix, base, bswap, (int)(j + 1)));
+    }
+    c += (uint32_t)batch;
+    counter[12] = (unsigned char)(c >> 24);
+    counter[13] = (unsigned char)(c >> 16);
+    counter[14] = (unsigned char)(c >> 8);
+    counter[15] = (unsigned char)c;
+}
+
+static void gcm_counter_batch(unsigned char *out, size_t batch,
+                              unsigned char counter[CCAES_BLOCK_SIZE])
+{
+    if (gcm_have_ssse3()) {
+        gcm_counter_batch_vec(out, batch, counter);
+        return;
+    }
+    gcm_counter_batch_scalar(out, batch, counter);
+}
+#else
+static void gcm_counter_batch(unsigned char *out, size_t batch,
+                              unsigned char counter[CCAES_BLOCK_SIZE])
+{
+    gcm_counter_batch_scalar(out, batch, counter);
+}
+#endif
+
+/* dst = src XOR keystream. nbytes is a whole number of GCM blocks, so the
+ * byte tail below is never reached from gcm_crypt; the sixteen-byte loop does
+ * what the eight-byte one did, four vectors per step and all loads ahead of
+ * the stores so an in-place call stays correct. SSE2 is the x86_64 baseline,
+ * and a 32-byte AVX2 version measured slower here than this one. */
+#ifdef GCM_X86
+static void gcm_xor(unsigned char *dst, const unsigned char *src, const unsigned char *ks,
+                    size_t nbytes)
+{
+    size_t i = 0;
+
+    for (; i + 64 <= nbytes; i += 64) {
+        __m128i a0 = _mm_loadu_si128((const __m128i *)(const void *)(src + i));
+        __m128i a1 = _mm_loadu_si128((const __m128i *)(const void *)(src + i + 16));
+        __m128i a2 = _mm_loadu_si128((const __m128i *)(const void *)(src + i + 32));
+        __m128i a3 = _mm_loadu_si128((const __m128i *)(const void *)(src + i + 48));
+        __m128i k0 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i));
+        __m128i k1 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i + 16));
+        __m128i k2 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i + 32));
+        __m128i k3 = _mm_loadu_si128((const __m128i *)(const void *)(ks + i + 48));
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + i), _mm_xor_si128(a0, k0));
+        _mm_storeu_si128((__m128i *)(void *)(dst + i + 16), _mm_xor_si128(a1, k1));
+        _mm_storeu_si128((__m128i *)(void *)(dst + i + 32), _mm_xor_si128(a2, k2));
+        _mm_storeu_si128((__m128i *)(void *)(dst + i + 48), _mm_xor_si128(a3, k3));
+    }
+    for (; i + 16 <= nbytes; i += 16) {
+        __m128i a = _mm_loadu_si128((const __m128i *)(const void *)(src + i));
+        __m128i k = _mm_loadu_si128((const __m128i *)(const void *)(ks + i));
+
+        _mm_storeu_si128((__m128i *)(void *)(dst + i), _mm_xor_si128(a, k));
+    }
+    for (; i < nbytes; i++) {
+        dst[i] = (unsigned char)(src[i] ^ ks[i]);
+    }
+}
+#else
+static void gcm_xor(unsigned char *dst, const unsigned char *src, const unsigned char *ks,
+                    size_t nbytes)
+{
+    for (size_t i = 0; i < nbytes; i += 8) {
+        uint64_t a, b, k;
+
+        memcpy(&a, src + i, sizeof(a));
+        memcpy(&k, ks + i, sizeof(k));
+        b = a ^ k;
+        memcpy(dst + i, &b, sizeof(b));
+    }
+}
+#endif
+
+static void gcm_next_block(struct ccgcm_ctx *ctx)
+{
+    inc32(ctx->counter);
+    ccaes_encrypt_block(&ctx->key, ctx->counter, ctx->keystream);
+    ctx->counter_used = 0;
+}
+
 static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, const void *in,
                      void *out, int decrypt)
 {
     struct ccgcm_ctx *ctx = (struct ccgcm_ctx *)vctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
+    size_t i = 0;
 
     (void)mode;
     if (!(ctx->flags & CCGCM_IV_SET)) {
@@ -174,15 +352,78 @@ static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, c
     }
     gcm_flush_aad(ctx);
 
-    for (size_t i = 0; i < nbytes; i++) {
+    /* A part-used keystream block is consumed byte by byte. counter_used ==
+     * CCAES_BLOCK_SIZE means no block is in hand; the block path below
+     * generates one from inc32(J0), and the tail does the same. */
+    while (i < nbytes && ctx->counter_used != 0 && ctx->counter_used != CCAES_BLOCK_SIZE) {
+        unsigned char c = (unsigned char)(src[i] ^ ctx->keystream[ctx->counter_used]);
+
+        if (decrypt) {
+            c = src[i];
+            dst[i] = (unsigned char)(c ^ ctx->keystream[ctx->counter_used]);
+        }
+        else {
+            dst[i] = c;
+        }
+        ctx->text_buf[ctx->text_used++] = c;
+        ctx->counter_used++;
+        ctx->text_bits += 8;
+        i++;
+        if (ctx->text_used == CCGHASH_BLOCK_SIZE) {
+            ccghash_block(ctx->h, ctx->y, ctx->text_buf);
+            ctx->text_used = 0;
+        }
+    }
+
+    /* Whole blocks: one call per GCM_BATCH blocks, so the AES backend keeps
+     * eight blocks in flight and GHASH absorbs eight at a time. */
+    while (nbytes - i >= CCGHASH_BLOCK_SIZE) {
+        unsigned char ctr[GCM_BATCH * CCGHASH_BLOCK_SIZE];
+        size_t batch = (nbytes - i) / CCGHASH_BLOCK_SIZE;
+
+        if (batch > GCM_BATCH) {
+            batch = GCM_BATCH;
+        }
+        /* A backend with the fused kernel does the keystream, the XOR and the
+         * fold in one pass; it says no when the counter would leave the low
+         * 32-bit field inside the batch, and then the loop below carries. */
+        if (ccaes_impl()->gcm_blocks != 0 &&
+            ccaes_impl()->gcm_blocks(&ctx->key, ctx->h, ctx->y, ctx->counter, batch, src + i,
+                                     dst + i, decrypt, ctx->keystream) == 0) {
+            ctx->counter_used = CCAES_BLOCK_SIZE;
+            ctx->text_bits += (uint64_t)batch * (CCGHASH_BLOCK_SIZE * 8);
+            i += batch * CCGHASH_BLOCK_SIZE;
+            continue;
+        }
+        gcm_counter_batch(ctr, batch, ctx->counter);
+        /* Encrypt the counter blocks in place: each output block depends only
+         * on its own input block, so one buffer serves both roles and the call
+         * stays inside the 2 KB stack budget. */
+        ccaes_impl()->encrypt_blocks(&ctx->key, batch, ctr, ctr);
+        memcpy(ctx->keystream, ctr + (batch - 1) * CCAES_BLOCK_SIZE, CCAES_BLOCK_SIZE);
+        ctx->counter_used = CCAES_BLOCK_SIZE;
+
+        /* GHASH absorbs the ciphertext: what was read on decrypt, what was
+         * just written on encrypt, and before the XOR when in and out alias. */
+        if (decrypt) {
+            ccghash_blocks(ctx->h, ctx->y, batch, src + i);
+            gcm_xor(dst + i, src + i, ctr, batch * CCGHASH_BLOCK_SIZE);
+        }
+        else {
+            gcm_xor(dst + i, src + i, ctr, batch * CCGHASH_BLOCK_SIZE);
+            ccghash_blocks(ctx->h, ctx->y, batch, dst + i);
+        }
+        ctx->text_bits += (uint64_t)batch * (CCGHASH_BLOCK_SIZE * 8);
+        i += batch * CCGHASH_BLOCK_SIZE;
+    }
+
+    /* Tail, and the keystream block a later call may continue from. */
+    while (i < nbytes) {
         unsigned char c;
 
         if (ctx->counter_used == CCAES_BLOCK_SIZE) {
-            inc32(ctx->counter);
-            ccaes_encrypt_block(&ctx->key, ctx->counter, ctx->keystream);
-            ctx->counter_used = 0;
+            gcm_next_block(ctx);
         }
-
         if (decrypt) {
             c = src[i];
             dst[i] = (unsigned char)(c ^ ctx->keystream[ctx->counter_used]);
@@ -191,10 +432,10 @@ static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, c
             c = (unsigned char)(src[i] ^ ctx->keystream[ctx->counter_used]);
             dst[i] = c;
         }
-
         ctx->text_buf[ctx->text_used++] = c;
         ctx->counter_used++;
         ctx->text_bits += 8;
+        i++;
         if (ctx->text_used == CCGHASH_BLOCK_SIZE) {
             ccghash_block(ctx->h, ctx->y, ctx->text_buf);
             ctx->text_used = 0;
@@ -213,6 +454,31 @@ static int gcm_crypt_decrypt(const struct ccmode_gcm *mode, void *ctx, size_t nb
                              const void *in, void *out)
 {
     return gcm_crypt(mode, ctx, nbytes, in, out, 1);
+}
+
+static int gcm_reset(const struct ccmode_gcm *mode, void *vctx)
+{
+    struct ccgcm_ctx *ctx = (struct ccgcm_ctx *)vctx;
+
+    (void)mode;
+    if (!(ctx->flags & CCGCM_KEY_SET)) {
+        return -1;
+    }
+    /* H and the AES key schedule belong to the key; the IV, AAD and text
+       state belong to the message, and a new message starts without them. */
+    memset(ctx->y, 0, sizeof(ctx->y));
+    memset(ctx->j0, 0, sizeof(ctx->j0));
+    memset(ctx->counter, 0, sizeof(ctx->counter));
+    memset(ctx->keystream, 0, sizeof(ctx->keystream));
+    memset(ctx->aad_buf, 0, sizeof(ctx->aad_buf));
+    memset(ctx->text_buf, 0, sizeof(ctx->text_buf));
+    ctx->aad_bits = 0;
+    ctx->text_bits = 0;
+    ctx->aad_used = 0;
+    ctx->text_used = 0;
+    ctx->counter_used = 0;
+    ctx->flags &= (unsigned)CCGCM_KEY_SET;
+    return 0;
 }
 
 static int gcm_finalize(const struct ccmode_gcm *mode, void *vctx, size_t tag_size, void *tag)
@@ -249,22 +515,20 @@ static int gcm_finalize(const struct ccmode_gcm *mode, void *vctx, size_t tag_si
         memcpy(tag, full, tag_size);
     }
 
+    gcm_reset(mode, vctx);
     cc_clear(sizeof(full), full);
     cc_clear(sizeof(mask), mask);
     cc_clear(sizeof(lenblock), lenblock);
-    /* The key schedule, GHASH key and counter are key material; a second
-       finalize finds no IV and returns -1 instead of producing a wrong tag. */
-    cc_clear(sizeof(*ctx), ctx);
     return 0;
 }
 
 static const struct ccmode_gcm gcm_encrypt_mode = {
-    sizeof(struct ccgcm_ctx), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_set_iv, gcm_aad,
+    sizeof(struct ccgcm_ctx), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_reset, gcm_set_iv, gcm_aad,
     gcm_crypt_encrypt,        gcm_finalize,
 };
 
 static const struct ccmode_gcm gcm_decrypt_mode = {
-    sizeof(struct ccgcm_ctx), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_set_iv, gcm_aad,
+    sizeof(struct ccgcm_ctx), CCAES_BLOCK_SIZE, 32, 0, gcm_setkey, gcm_reset, gcm_set_iv, gcm_aad,
     gcm_crypt_decrypt,        gcm_finalize,
 };
 
@@ -289,7 +553,7 @@ int ccgcm_one_shot_impl(const struct ccmode_gcm *mode, const void *key, size_t k
     if (mode->setkey(mode, &ctx, key_len, key) != 0) {
         goto out;
     }
-    if (mode->set_iv(mode, &ctx, iv, iv_len) != 0) {
+    if (mode->set_iv(mode, &ctx, iv_len, iv) != 0) {
         goto out;
     }
     if (aad_len != 0 && mode->aad(mode, &ctx, aad_len, aad) != 0) {

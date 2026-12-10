@@ -49,11 +49,36 @@ static bool cpuid_hypervisor(void)
 
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
 
+#if defined(__linux__)
+#include <sys/auxv.h>
+#endif
+
+/* HWCAP_RNG in the arm64 kernel's AT_HWCAP bitmap. */
+#define CC_HWCAP_RNG (1ul << 16)
+
 static bool rdrand64(uint64_t *out)
 {
-    /* RNDR is optional on ARMv8.5; report "absent" rather than emulate it. */
-    (void)out;
-    return false;
+    uint64_t v = 0;
+    uint64_t ok = 0;
+
+#if defined(__linux__)
+    if ((getauxval(AT_HWCAP) & CC_HWCAP_RNG) == 0) {
+        return false;
+    }
+#else
+    uint64_t isar0 = 0;
+
+    __asm__ __volatile__("mrs %0, s3_0_c0_c6_0" : "=r"(isar0));
+    if (((isar0 >> 28) & 0xfu) == 0) {
+        /* RNDR is optional on ARMv8.5; report "absent" rather than emulate it. */
+        return false;
+    }
+#endif
+
+    __asm__ __volatile__("mrs %0, s3_3_c4_c2_2\n\tcset %1, ne" : "=r"(v), "=r"(ok));
+    *out = v;
+
+    return ok != 0;
 }
 
 static bool cpuid_hypervisor(void)
@@ -61,11 +86,59 @@ static bool cpuid_hypervisor(void)
     return false;
 }
 
+#elif defined(__riscv) && (__riscv_xlen == 64) && (defined(__GNUC__) || defined(__clang__))
+
+/*
+ * Zkr's entropy source: `csrrw rd, seed, x0` polls; bits 31:30 are the status,
+ * and only ES16 carries 16 bits of entropy in 15:0 (RISC-V scalar crypto 1.0.1,
+ * §31.1.4.1). WAIT and BIST are retried; DEAD is a hardware fault, so this
+ * reports failure and lets the caller fail closed.
+ */
+static bool zkr_seed16(uint16_t *out)
+{
+    for (unsigned tries = 0; tries < 64; tries++) {
+        uint64_t word = 0;
+
+        __asm__ __volatile__("csrrw %0, 0x015, x0" : "=r"(word));
+
+        switch (word >> 30) {
+        case 0: /* BIST */
+        case 1: /* WAIT */
+            continue;
+        case 2: /* ES16 */
+            *out = (uint16_t)word;
+            return true;
+        default: /* DEAD */
+            return false;
+        }
+    }
+
+    return false;
+}
+
+static bool rdrand64(uint64_t *out)
+{
+    uint64_t v = 0;
+
+    for (unsigned i = 0; i < 4; i++) {
+        uint16_t word = 0;
+
+        if (!zkr_seed16(&word)) {
+            return false;
+        }
+        v = (v << 16) | word;
+    }
+
+    *out = v;
+
+    return true;
+}
+
 #endif
 
 bool cc_rdrand(uint64_t *rand)
 {
-#if defined(__x86_64__) || defined(__aarch64__)
+#if defined(__x86_64__) || defined(__aarch64__) || (defined(__riscv) && __riscv_xlen == 64)
     return rdrand64(rand);
 #else
     (void)rand;
@@ -98,6 +171,8 @@ const char *cc_current_arch(void)
     return "x86_64";
 #elif defined(__aarch64__)
     return "arm64";
+#elif defined(__riscv) && (__riscv_xlen == 64)
+    return "riscv64";
 #else
     return "unknown";
 #endif
@@ -108,6 +183,7 @@ bool cc_is_vmm_present(void)
 #if defined(__x86_64__) || defined(__aarch64__)
     return cpuid_hypervisor();
 #else
+    /* riscv64 has no hypervisor-presence bit this code can read at EL1. */
     return false;
 #endif
 }

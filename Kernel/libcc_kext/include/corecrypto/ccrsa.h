@@ -17,6 +17,7 @@
 
 #include <corecrypto/cc.h>
 #include <corecrypto/ccdigest.h>
+#include <corecrypto/ccn.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -29,7 +30,11 @@
 
 typedef struct ccrsa_pub_ctx *ccrsa_pub_ctx_t;
 
+#define ccrsa_pub_ctx_decl(_size_, _name_) struct ccrsa_pub_ctx _name_[1]
+#define ccrsa_ctx_n(_ctx_) ((_ctx_)->n)
+
 struct ccrsa_pub_ctx {
+    size_t n; /* modulus words, as `ccrsa_ctx_n()` writes it */
     size_t modulus_bits;
     size_t modulus_len; /* bytes, ceil(modulus_bits / 8) */
     size_t exponent_len;

@@ -13,12 +13,14 @@
  * absorb and the squeeze each split.
  */
 
+#include <corecrypto/ccdigest.h>
+#include <corecrypto/cchmac.h>
 #include <corecrypto/ccsha3.h>
 
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 34
+#define EXPECTED_CHECKS 43
 #define MAXBYTES 200
 #define MILLION 1000000
 
@@ -232,6 +234,56 @@ int main(void)
            "46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f"
            "d75dc4ddd8c0f200cb05019d67b592f6fc821c49479ab48640292eacb3b7c4be",
            out, 64);
+
+    /*
+     * The generic engine and HMAC must agree with the direct route: the
+     * descriptors carry a sponge compress() at their own rate and a FIPS 202
+     * final(), so ccdigest()/ccdigest_init/update/final and cchmac() accept a
+     * SHA-3 di. Before that, the engine memcpy'd a NULL initial_state and
+     * called a NULL final.
+     */
+    {
+        static const struct {
+            const struct ccdigest_info *(*di)(void);
+            const char *what;
+        } all[] = {
+            {ccsha3_224_di, "sha3-224"},
+            {ccsha3_256_di, "sha3-256"},
+            {ccsha3_384_di, "sha3-384"},
+            {ccsha3_512_di, "sha3-512"},
+        };
+        static const char *abc[] = {
+            "e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf",
+            "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+            "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b2"
+            "98d88cea927ac7f539f1edf228376d25",
+            "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e"
+            "10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0",
+        };
+
+        for (size_t k = 0; k < 4; k++) {
+            const struct ccdigest_info *di = all[k].di();
+            /* A cc_ctx_decl of the documented size must hold the context. */
+            if (ccdigest_di_size(di) > CCK_MAX_CTX) {
+                fprintf(stderr, "  %s: context needs %zu bytes, decl gives %zu\n", all[k].what,
+                        ccdigest_di_size(di), (size_t)CCK_MAX_CTX);
+                failed++;
+                continue;
+            }
+            ccdigest(di, 3, "abc", out);
+            expect(all[k].what, abc[k], out, di->output_size);
+
+            ccdigest_di_decl(di, dctx);
+            ccdigest_init(di, dctx);
+            ccdigest_update(di, dctx, 1, "a");
+            ccdigest_update(di, dctx, 2, "bc");
+            ccdigest_final(di, dctx, out);
+            expect(all[k].what, abc[k], out, di->output_size);
+        }
+        cchmac(ccsha3_256_di(), 3, "key", 3, "abc", out);
+        expect("hmac-sha3-256", "09b6dbab8d11795ca7c8d82f1cf91682013c7cb980abbb25473be4ae7f7b5683",
+               out, 32);
+    }
 
     if (passed + failed != EXPECTED_CHECKS) {
         fprintf(stderr, "  expected %d checks, ran %d\n", EXPECTED_CHECKS, passed + failed);

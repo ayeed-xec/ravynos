@@ -19,3 +19,5 @@
 
 ## libcc_kext
 - Every module is proved by its own host suite under `Tests/host/libcc_kext_<module>/` (`run.sh` + `test.toml` + `check.c`, expected values from the standard, never from this implementation). Do not report a module done without its suite passing.
+- Make the final message self-contained: what changed, how it was checked and what is open; do not point to earlier messages.
+- Do not weaken assertions to make tests pass.

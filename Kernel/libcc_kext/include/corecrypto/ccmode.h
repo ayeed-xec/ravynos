@@ -37,6 +37,7 @@
  * size, and this library's accessors do not allocate them.
  */
 typedef struct ccecb_ctx *ccecb_ctx_t;
+typedef struct ccecb_ctx ccecb_ctx;
 typedef struct cccbc_ctx *cccbc_ctx_t;
 typedef struct cccbc_iv *cccbc_iv_t;
 
@@ -44,7 +45,22 @@ typedef struct cccbc_iv *cccbc_iv_t;
 #define ccecb_ctx_decl(_size_, _name_) cc_ctx_decl(struct ccecb_ctx *, (_size_), _name_)
 #define cccbc_ctx_n(_size_) cc_ctx_n(struct cccbc_ctx *, (_size_))
 #define cccbc_ctx_decl(_size_, _name_) cc_ctx_decl(struct cccbc_ctx *, (_size_), _name_)
+/* CTR's context carries the key schedule plus one keystream block and the
+ * position inside it, so it is its own structure rather than the CBC one. */
+#define ccctr_ctx_decl(_size_, _name_) cc_ctx_decl(struct ccaes_ctr_ctx *, (_size_), _name_)
+#define cccbc_ctx_clear(_size_, _name_) cc_clear((_size_), (_name_))
 #define cccbc_iv_n(_size_) cc_ctx_n(struct cccbc_iv *, (_size_))
 #define cccbc_iv_decl(_size_, _name_) cc_ctx_decl(struct cccbc_iv *, (_size_), _name_)
+
+/*
+ * The size accessors callers put their allocations and the IV length through.
+ * Each reads the field the mode structure already carries, so a mode's own
+ * numbers stay the only source of truth.
+ */
+#define ccecb_block_size(_mode_) ((_mode_)->block_size)
+#define ccecb_context_size(_mode_) ((_mode_)->size)
+#define cccbc_block_size(_mode_) ((_mode_)->block_size)
+#define cccbc_context_size(_mode_) ((_mode_)->size)
+#define cccbc_iv_clear(_size_, _name_) cc_clear((_size_), (_name_))
 
 #endif /* _CORECRYPTO_CCMODE_H_ */

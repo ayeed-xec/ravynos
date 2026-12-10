@@ -22,11 +22,18 @@
 
 #include <corecrypto/cc.h>
 
-/* Widest block (SHA-512), widest chaining value (SHA-512), and the context
- * size the macros below derive from them. */
-#define CCK_MAX_BLOCK 128
-#define CCK_MAX_STATE 64
+/* Widest block and widest chaining value over every descriptor this library
+ * returns, and the context size the macros below derive from them. The widest
+ * block is SHA3-224's 144-byte rate, not SHA-512's 128-byte block, and the
+ * widest state is the 200-byte Keccak sponge: a `ccdigest_di_decl` of a SHA-3
+ * descriptor has to be at least `ccdigest_di_size()` of it, or `ccdigest_init`
+ * would clear past the end of the caller's block. */
+#define CCK_MAX_BLOCK 144
+#define CCK_MAX_STATE 200
 #define CCK_MAX_CTX (CCK_MAX_STATE + sizeof(uint64_t) + CCK_MAX_BLOCK + sizeof(unsigned int))
+/* Widest digest output (SHA-512 and SHA3-512). Key material and DRBG Key/V are
+ * one digest output each, not one state each, so they size by this. */
+#define CCK_MAX_DIGEST_OUTPUT 64
 
 struct ccdigest_ctx {
     uint8_t state[1];
@@ -74,6 +81,9 @@ typedef const struct ccdigest_info *(*ccdigest_info_selector_t)(void);
 #define ccdigest_nbits(_di_, _ctx_) (*((uint64_t *)((ccdigest_ctx_t)(_ctx_))->state))
 #define ccdigest_state(_di_, _ctx_)                                                                \
     ((ccdigest_state_t)(((ccdigest_ctx_t)(_ctx_))->state + sizeof(uint64_t)))
+/* Apple's name for the same pointer, used by the kernel's corecrypto_md5.c
+ * and corecrypto_sha1.c. */
+#define ccdigest_state_ccn(_di_, _ctx_) ccdigest_state((_di_), (_ctx_))
 #define ccdigest_data(_di_, _ctx_)                                                                 \
     (((ccdigest_ctx_t)(_ctx_))->state + (_di_)->state_size + sizeof(uint64_t))
 #define ccdigest_num(_di_, _ctx_)                                                                  \
@@ -95,6 +105,16 @@ static inline void ccdigest_final(const struct ccdigest_info *di, ccdigest_ctx_t
 }
 /* init, update and final in one call: `bsd/...` uses it for one-shot hashes. */
 void ccdigest(const struct ccdigest_info *di, size_t len, const void *data, void *digest);
+
+/* Fixed-width absorbs, so a caller can hash a scalar without a temporary. All
+ * four are big-endian, which is what every signature and KDF in the tree wants. */
+void ccdigest_u8(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint8_t n);
+void ccdigest_u16(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint16_t n);
+void ccdigest_u32(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint32_t n);
+void ccdigest_u64(const struct ccdigest_info *di, ccdigest_ctx_t ctx, uint64_t n);
+/* Absorbs a big-endian bignum of `nbytes`; `ccn` spells the buffer. */
+void ccdigest_ccn(const struct ccdigest_info *di, ccdigest_ctx_t ctx, size_t nbytes,
+                  const void *number);
 
 /* Hashes two equal-sized inputs; the contract declares it, the software
  * implementation runs them one after the other. */

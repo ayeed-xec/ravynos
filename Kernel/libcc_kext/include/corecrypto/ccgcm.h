@@ -23,6 +23,11 @@
 
 #define CCGCM_TAG_SIZE 16
 #define CCGCM_IV_SIZE 12
+/* NIST SP 800-38D fixes the GCM IV at 96 bits. */
+#define CCGCM_IV_NBYTES 12
+/* A GCM tag and its working block are one AES block; IOHibernatePrivate.h
+ * sizes the tag it stores with this name. */
+#define CCGCM_BLOCK_NBYTES CCAES_BLOCK_SIZE
 
 /* Internal state flags; callers never name them. */
 #define CCGCM_KEY_SET 0x1u
@@ -54,7 +59,8 @@ struct ccmode_gcm {
     size_t key_size; /* the largest key it takes */
     size_t custom;
     int (*setkey)(const struct ccmode_gcm *mode, void *ctx, size_t key_len, const void *key);
-    int (*set_iv)(const struct ccmode_gcm *mode, void *ctx, const void *iv, size_t iv_len);
+    int (*reset)(const struct ccmode_gcm *mode, void *ctx);
+    int (*set_iv)(const struct ccmode_gcm *mode, void *ctx, size_t iv_len, const void *iv);
     int (*aad)(const struct ccmode_gcm *mode, void *ctx, size_t aad_len, const void *aad);
     int (*crypt)(const struct ccmode_gcm *mode, void *ctx, size_t nbytes, const void *in,
                  void *out);
@@ -73,7 +79,8 @@ int ccgcm_one_shot_impl(const struct ccmode_gcm *mode, const void *key, size_t k
 #define ccgcm_ctx_decl(mode, name) unsigned char name[sizeof(struct ccgcm_ctx)] CC_ALIGNED(8)
 
 #define ccgcm_init(_m, _c, _kl, _k) ((_m)->setkey((_m), (_c), (_kl), (_k)))
-#define ccgcm_set_iv(_m, _c, _iv, _n) ((_m)->set_iv((_m), (_c), (_iv), (_n)))
+#define ccgcm_set_iv(_m, _c, _n, _iv) ((_m)->set_iv((_m), (_c), (_n), (_iv)))
+#define ccgcm_reset(_m, _c) ((_m)->reset((_m), (_c)))
 #define ccgcm_aad(_m, _c, _n, _p) ((_m)->aad((_m), (_c), (_n), (_p)))
 #define ccgcm_update(_m, _c, _n, _i, _o) ((_m)->crypt((_m), (_c), (_n), (_i), (_o)))
 #define ccgcm_finalize(_m, _c, _n, _t) ((_m)->finalize((_m), (_c), (_n), (_t)))

@@ -257,18 +257,18 @@ int main(void)
         ccgcm_ctx *c1 = (ccgcm_ctx *)ctx;
 
         ok(ccgcm_init(e, c1, 20, kAes) != 0, "gcm: a 20-byte key is refused");
-        ok(ccgcm_set_iv(e, c1, kNonce, 12) != 0, "gcm: an IV before the key is refused");
+        ok(ccgcm_set_iv(e, c1, 12, kNonce) != 0, "gcm: an IV before the key is refused");
         ok(ccgcm_init(e, c1, 16, kAes) == 0, "gcm: key accepted");
         ok(ccgcm_aad(e, c1, 1, kNonce) != 0, "gcm: aad before the IV is refused");
         ok(ccgcm_update(e, c1, 1, buf, buf) != 0, "gcm: text before the IV is refused");
         ok(ccgcm_finalize(e, c1, 16, tag) != 0, "gcm: finalize before the IV is refused");
 
         /* an IV that is not 96 bits goes through GHASH, per SP 800-38D */
-        ok(ccgcm_set_iv(e, c1, kNonce, 7) == 0, "gcm: a seven-byte IV is accepted");
-        ok(ccgcm_set_iv(e, c1, kNonce, 12) == 0, "gcm: the 96-bit IV is accepted");
+        ok(ccgcm_set_iv(e, c1, 7, kNonce) == 0, "gcm: a seven-byte IV is accepted");
+        ok(ccgcm_set_iv(e, c1, 12, kNonce) == 0, "gcm: the 96-bit IV is accepted");
 
         /* a rejected init leaves the context usable, not half-written */
-        ok(ccgcm_init(e, c1, 16, kAes) == 0 && ccgcm_set_iv(e, c1, kNonce, 12) == 0,
+        ok(ccgcm_init(e, c1, 16, kAes) == 0 && ccgcm_set_iv(e, c1, 12, kNonce) == 0,
            "gcm: a rejected key leaves the context reusable");
     }
 
@@ -503,7 +503,7 @@ int main(void)
         ccgcm_ctx_decl(e, ctx);
         ccgcm_ctx *c1 = (ccgcm_ctx *)ctx;
 
-        ok(ccgcm_init(e, c1, 16, kAes) == 0 && ccgcm_set_iv(e, c1, kNonce, 12) == 0,
+        ok(ccgcm_init(e, c1, 16, kAes) == 0 && ccgcm_set_iv(e, c1, 12, kNonce) == 0,
            "gcm: a context for the tag guards");
         ok(ccgcm_finalize(e, c1, 17, tag) != 0, "gcm: a 17-byte tag is refused");
         ok(ccgcm_finalize(e, c1, 16, NULL) != 0, "gcm: a missing tag destination is refused");

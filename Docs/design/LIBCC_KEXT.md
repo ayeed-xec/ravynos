@@ -50,11 +50,25 @@ is:
 
 | Group | Entries | State |
 |---|---|---|
-| digest | `ccdigest_init/update/final`, `ccdigest`, `ccmd5_di`, `ccsha1_di`, `ccsha256_di`, `ccsha384_di`, `ccsha512_di` | done - KATs in `libcc_kext`, SHA-3 in `libcc_kext_sha3` |
+| digest | `ccdigest_init/update/final`, `ccdigest`, `ccmd5_di`, `ccsha1_di`, `ccsha256_di`, `ccsha384_di`, `ccsha512_di`, `ccsha3_*_di` | done - KATs in `libcc_kext`, SHA-3 and the generic engine's sponge in `libcc_kext_sha3` |
+| RIPEMD-160 | `ccripemd160_di` | done - the specification's examples in `libcc_kext_ripemd` (no kernel caller; parity with Apple's `ccripemd`) |
+| curve25519 DH | `ccdh_gp_curve25519`, `ccdh_compute_shared_secret` | done - RFC 7748's exchange in `libcc_kext_dh`, with the small-order point refused |
+| NIST P-256 | `ccec_p256_*`, `ccp256_keygen`, `ccp256_ecdh`, `ccp256_ecdsa_{sign,verify}` | done - `src/ecc/p256.c` in `libcc_kext_p256`: ECDH, ECDSA with the RFC 6979 nonce, and key derivation; no kernel caller yet |
+| KDFs | `ccnistkdf_ctr_hmac`, `ccansikdf_x963` | done - SP 800-108 counter mode and ANSI X9.63 in `libcc_kext_kdf` |
+| scrypt | `ccscrypt`, `ccscrypt_workspace_nbytes` | done - RFC 7914 in `libcc_kext_scrypt`, memory from the caller |
+| cSHAKE, KMAC | `cccshake128/256`, `cckmac128/256` | done - SP 800-185 in `libcc_kext_kmac`, KMAC pinned to OpenSSL's values |
 | HMAC | `cchmac_init/update/final`, `cchmac` | done - RFC 4231 in `libcc_kext` |
 | AES modes | `ccaes_ecb_{encrypt,decrypt}`, `ccaes_cbc_{encrypt,decrypt}`, `ccaes_ctr_crypt`, `ccaes_xts_{encrypt,decrypt}`, `ccaes_gcm_{encrypt,decrypt}` | done - SP 800-38A in `libcc_kext`, XTS in `libcc_kext_xts`, GCM in `libcc_kext_gcm` |
 | GCM helpers | `ccgcm_init_with_iv_fn`, `ccgcm_inc_iv_fn` | done - `libcc_kext_table` |
 | ChaCha20-Poly1305 | `ccchacha20poly1305_fns` | done - RFC 8439 in `libcc_kext_chacha` |
+| ML-KEM | `ccmlkem_{keygen,encaps,decaps}` | done - FIPS 203's three sets in `libcc_kext_mlkem` |
+| ML-DSA | `ccmldsa_{keygen,sign,verify}` | done - FIPS 204's three sets in `libcc_kext_mldsa`, byte-identical to an independent implementation |
+| X-Wing | `ccxwing_{keygen,encaps,decaps}` | done - draft-connolly-cfrg-xwing-kem-11's Appendix C vectors in `libcc_kext_xwing` |
+| HPKE | `cchpke_{seal,open}{,_psk}`, `cchpke_dhkem_{encap,decap}`, `cchpke_key_schedule{,_context}` | done - RFC 9180 A.1.1 and A.1.2 for DHKEM(X25519)/HKDF-SHA256/AES-128-GCM in `libcc_kext_hpke` |
+| SRP-6a | `ccsrp_{k,x,verifier,client_public,server_public,u,client_secret,server_secret,session_key}` | done - RFC 5054 Appendix B end to end in `libcc_kext_srp`; the group arrives as a parameter and the 1024-bit constant ships with it (2048-bit widths compile but are not vector-tested) |
+| VRF | `ccvrf_derive_public_key`, `ccvrf_prove`, `ccvrf_verify`, `ccvrf_proof_to_hash` | done - ECVRF-EDWARDS25519-SHA512-TAI (RFC 9381 Appendix B.3, Examples 16-18) in `libcc_kext_vrf`; the ELL2 suite is not implemented (needs RFC 9380's Elligator2 map and a field square root) |
+| hash to curve | `cch2c_p256_hash_to_field`, `cch2c_p256_map_to_curve`, `cch2c_p256_hash_to_curve`, `cch2c_p256_encode_to_curve` | done for P-256 - RFC 9380 section 8.2's `P256_XMD:SHA-256_SSWU_RO_` and `_NU_` against Appendix J.1.1 and J.1.2 in `libcc_kext_h2c`; it lives in `src/ecc/p256.c` beside the field arithmetic it uses, and the P-384/P-521 maps are not implemented |
+| Luby-Rackoff | `cclr_aes_init`, `cclr_block_nbytes`, `cclr_encrypt_block`, `cclr_decrypt_block` | done - vectors from an independent construction of the same round function in `libcc_kext_cclr`; the wide-block cipher XNU does not call, for parity with Apple's `cclr` |
 | DES/3DES | `ccdes_{ecb,cbc}_{encrypt,decrypt}`, `cctdes_{ecb,cbc}_{encrypt,decrypt}`, `ccdes_key_is_weak`, `ccdes_key_set_odd_parity` | done - `libcc_kext_des` |
 | CTS3 | `ccpad_cts3_encrypt_fn`, `ccpad_cts3_decrypt_fn` | done - `libcc_kext_cts3` |
 | RNG | `ccrng_fn` (the kernel's PRNG entry), `random_generate/uniform`, `random_kmem_*` | done - `libcc_kext_dispatch`, HMAC-DRBG in `libcc_kext_drbg` |
@@ -66,8 +80,39 @@ Two conventions matter for drop-in compatibility and are fixed here:
 - `ccsha256_di()` is a **function** returning `const struct ccdigest_info *`; XNU
   writes it with parentheses, and `g_crypto_funcs->ccsha256_di` stores the same pointer.
 - A caller sizes its context with the header's macros (`ccdigest_di_decl`,
-  `cchmac_ctx_decl(di->state_size, name)`), so those macros must agree with the
+  `cchmac_ctx_decl(di->state_size, di->block_size, name)`), so those macros must agree with the
   implementation. Ours are constant-sized and always at least as large as needed.
+
+## 3.1 Acceleration
+
+AES has two backends behind one seam, `ccaes_impl()` in
+`src/modes/ghash.c`: the specification's fold, and PCLMULQDQ when the CPU has it;
+`src/digest/sha2_shani.c`: SHA-256's rounds on the SHA extensions, with the
+scalar schedule. Both are held to the portable definitions by their suites.
+
+`src/modes/aes_dispatch.c`: the bitsliced portable path, and AES-NI when the CPU
+reports it. Both are constant-time, they share one key schedule, and the modes
+call `encrypt_blocks`/`decrypt_blocks`/`cbc_encrypt` through the structure, so a
+mode never knows which one runs. `libcc_kext` compares the two block for block
+on every key size, and the differential harness runs whatever the CPU picks.
+Measured on x86_64 for AES-256: ECB 8.5 -> 1897 MB/s, CBC decrypt 8.7 -> 642,
+CTR 8.5 -> 1793, CBC encrypt 9.9 -> 1014.
+
+Since ADR-46 every accelerated kernel lives in `src/arch/<arch>/` as its own
+translation unit and asks `src/cpu/cc_cpu.h` whether the CPU has the
+instructions (`cc_cpu_has()`), so no algorithm file carries an architecture
+conditional of its own:
+
+| primitive | x86_64 | arm64 | riscv64 |
+|---|---|---|---|
+| AES | `aes_ni.c` | `arch/arm64/aes_armv8.c` | scalar |
+| GHASH | `ghash.c` (PCLMUL) | `arch/arm64/ghash_pmull.c` | scalar |
+| SHA-256 | `sha2_shani.c` | `arch/arm64/sha256_ce.c` | `arch/riscv64/sha256_zknh.c` |
+
+`libcc_kext_arch` compiles every unit for all three targets;
+`libcc_kext_arm64` and `libcc_kext_riscv64` run the accelerated units against
+the portable oracles under qemu. riscv64 still has no AES or GHASH
+accelerator: those primitives run the scalar oracle there.
 
 ## 4. File structure
 
@@ -188,6 +233,59 @@ commit or CI run:
 
 Until then the library stays on its branch and `darwin-clean` keeps the current
 (stub-free but incomplete) state.
+
+### 9.1 Measured on x86_64, 2026-12-10
+
+One core of a 16-vCPU host (AES-NI, PCLMULQDQ, **SHA-NI**, AVX2, AVX-512F/BW/VL, VAES,
+VPCLMULQDQ), 64 KiB per primitive in all three columns, gcc 12.2 `-O2`, best of three
+reps of 64 calls. Apple is their portable C from the evaluation tree, built with the
+same compiler; that build exposes only the two SHA-2 entry points, so their column is
+blank elsewhere. Command, one binary per column, identical buffers and timing:
+
+    mapfile -t u < <(find Kernel/libcc_kext/src -name '*.c' | sort)
+    gcc -std=gnu11 -O2 -I Kernel/libcc_kext/include -o cmp "${u[@]}" cmp.c && ./cmp
+
+| primitive | ours (before) | ours | Apple C | OpenSSL |
+|---|---|---|---|---|
+| SHA-256 | 854 | 1770 | 272 | 1746 |
+| SHA-512 | 495 | 496 | 448 | 851 |
+| SHA-1 | 1843 | 1843 | — | 1875 |
+| MD5 | 620 | 620 | — | 741 |
+| HMAC-SHA256 | 1219 | 1743 | — | 1706 |
+| AES-128-ECB | 13968 | 14217 | — | 9953 |
+| AES-256-ECB | 9517 | 10030 | — | 7366 |
+| AES-128-CBC | 1367 | 1366 | — | 1379 |
+| AES-128-CTR | 8543 | 8258 | — | 8643 |
+| AES-256-GCM | 2426 | 2411 | — | 4243 |
+| ChaCha20-Poly1305 | 1042 | 2158 | — | 3522 |
+
+"before" is the same tree with the two kernels below reverted, built and measured in the
+same session on the same idle machine, so the columns are like for like.
+
+The geometric mean of ours/OpenSSL is **0.90**, against 0.76 before these two changes
+and 0.54 on the 2026-12-09 machine. We are ahead of OpenSSL on SHA-256 (1.01x),
+HMAC-SHA256 (1.02x), AES-128-ECB (1.43x) and AES-256-ECB (1.36x), level on SHA-1, CBC
+and CTR, and behind on SHA-512 (0.58x), MD5 (0.84x), AES-256-GCM (0.57x) and
+ChaCha20-Poly1305 (0.61x). Against Apple's portable C the geometric mean is 2.7x and no
+entry is below parity.
+
+Two kernels changed, and both were the same class of defect -- a vector state kept in
+an array whose address something took, which puts every round into stack traffic:
+
+- `modes/chacha20.c` -- the eight-block AVX2 pass held its sixteen state words in
+  `__m256i x[16]` and called `cc_clear` on it. Named registers instead, and the
+  sixteen-block AVX-512 pass (same treatment) is now the default on a CPU with
+  AVX-512 rather than a build option: 1367 -> 4111 MiB/s for ChaCha20 alone, and
+  1042 -> 2158 for the whole AEAD.
+- `digest/sha2_shani.c` -- the SHA-NI pass indexed `mv[4]` by `g & 3`, so the message
+  vector was reloaded every group. The four-vector rotation is unrolled into a macro
+  that names them, which is the schedule Intel's example does: 1222 -> 1758 MiB/s
+  (measured at 64 KiB in the digest harness).
+
+GCM and SHA-512 have no answer of this kind yet: the fused VAES/VPCLMULQDQ kernel is
+port-bound (AES keystream alone runs at 4053 MiB/s inside its own loop, GHASH alone at
+5650, and the two together at 2411 -- they do not overlap), and SHA-512 is scalar C at
+0.58x of OpenSSL's hand-written assembly.
 
 **Evidence as of 2026-12-07.** Item 1 has the registry:
 `Tests/host/libcc_kext_registry` compiles `src/table/g_crypto_funcs.c` against

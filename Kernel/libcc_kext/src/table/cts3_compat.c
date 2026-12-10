@@ -30,12 +30,12 @@ static size_t cts3_run(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_key, cccbc_i
     memcpy(ctx.iv, *iv, CCAES_BLOCK_SIZE);
 
     if (encrypt) {
-        if (ccpad_cts3_encrypt(cbc, &ctx, nbytes, in, nbytes, out) != 0) {
+        if (cckpad_cts3_encrypt(cbc, &ctx, nbytes, in, nbytes, out) != 0) {
             cc_clear(sizeof(ctx), &ctx);
             return 0;
         }
     }
-    else if (ccpad_cts3_decrypt(cbc, &ctx, nbytes, in, nbytes, out) != 0) {
+    else if (cckpad_cts3_decrypt(cbc, &ctx, nbytes, in, nbytes, out) != 0) {
         cc_clear(sizeof(ctx), &ctx);
         return 0;
     }
