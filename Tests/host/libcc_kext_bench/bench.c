@@ -390,19 +390,25 @@ static int ok(double value, double maximum)
     return value > 0.0 && value == value && value < maximum;
 }
 
-/* One warm-up, then BENCH_REPS timed runs; the fastest run is reported. */
+/* One warm-up, then BENCH_REPS timed runs; the fastest run is reported. Each
+ * run executes the body BENCH_ITERS times so one timer sample spans long
+ * enough work to be stable on a shared machine: a single 64 KiB op is a few
+ * microseconds, well inside scheduler noise. */
 static struct bench_result measure(bench_body body, size_t bytes)
 {
     struct bench_result result;
     double best_seconds = -1.0;
     uint64_t best_cycles = 0;
+    const int iters = 64;
 
     body();
     for (int rep = 0; rep < BENCH_REPS; rep++) {
         uint64_t cycle0 = read_cycles();
         double start = monotonic_seconds();
 
-        body();
+        for (int i = 0; i < iters; i++) {
+            body();
+        }
         double elapsed = monotonic_seconds() - start;
         uint64_t cycle1 = read_cycles();
 
@@ -412,6 +418,8 @@ static struct bench_result measure(bench_body body, size_t bytes)
         }
     }
 
+    best_seconds /= (double)iters;
+    best_cycles = (uint64_t)((double)best_cycles / (double)iters);
     result.mib_per_second = ((double)bytes / best_seconds) / (1024.0 * 1024.0);
     result.cycles_per_byte = (double)best_cycles / (double)bytes;
     return result;

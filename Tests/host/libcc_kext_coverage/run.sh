@@ -58,6 +58,8 @@ suites=(
 	libcc_kext_zp
 	libcc_kext_xof libcc_kext_kem libcc_kext_polyzp libcc_kext_ecies
 	libcc_kext_vrf libcc_kext_cclr libcc_kext_h2c
+	libcc_kext_spake libcc_kext_sae libcc_kext_ckg libcc_kext_sigma
+	libcc_kext_he
 	libcc_kext_registry libcc_kext_ripemd
 	libcc_kext_rsa
 	libcc_kext_sha3 libcc_kext_table libcc_kext_table2 libcc_kext_x25519

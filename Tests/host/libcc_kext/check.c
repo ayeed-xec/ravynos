@@ -99,8 +99,53 @@ static void piecewise(const struct ccdigest_info *di, const char *text, const ch
 static void check_aes(void);
 static void check_backends(void);
 
+/*
+ * FIPS 180-4 Appendix C: one long message, absorbed in a single update so the
+ * compression function sees thousands of blocks at once. A block-parallel
+ * compressor that folds lanes of the same message together still passes every
+ * one-block vector above and fails only here.
+ */
+static void check_long_message(void)
+{
+    static unsigned char block[1000];
+    unsigned char out[64];
+    ccdigest_di_decl(ccsha512_di(), ctx);
+
+    memset(block, 'a', sizeof(block));
+    ccdigest_init(ccsha512_di(), ctx);
+    for (size_t i = 0; i < 1000; i++) {
+        ccdigest_update(ccsha512_di(), ctx, sizeof(block), block);
+    }
+    ccdigest_final(ccsha512_di(), ctx, out);
+    expect("sha512 million a",
+           "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973eb"
+           "de0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b",
+           out, ccsha512_di()->output_size);
+
+    ccdigest_di_decl(ccsha384_di(), ctx384);
+    ccdigest_init(ccsha384_di(), ctx384);
+    for (size_t i = 0; i < 1000; i++) {
+        ccdigest_update(ccsha384_di(), ctx384, sizeof(block), block);
+    }
+    ccdigest_final(ccsha384_di(), ctx384, out);
+    expect("sha384 million a",
+           "9d0e1809716474cb086e834e310a4a1ced149e9c00f248527972cec5704c2a5b"
+           "07b8b3dc38ecc4ebae97ddd87f3d8985",
+           out, ccsha384_di()->output_size);
+
+    ccdigest_di_decl(ccsha256_di(), ctx256);
+    ccdigest_init(ccsha256_di(), ctx256);
+    for (size_t i = 0; i < 1000; i++) {
+        ccdigest_update(ccsha256_di(), ctx256, sizeof(block), block);
+    }
+    ccdigest_final(ccsha256_di(), ctx256, out);
+    expect("sha256 million a", "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+           out, ccsha256_di()->output_size);
+}
+
 int main(void)
 {
+    check_long_message();
     check_aes();
     check_backends();
     /* RFC 1321's four examples. */
@@ -353,8 +398,8 @@ int main(void)
 
     /* Pin the number of checks: a vector or a comparison dropped by accident
      * must fail here rather than quietly shrink the suite. */
-    if (passed + failed != 60) {
-        fprintf(stderr, "  ran %d checks, expected 60\n", passed + failed);
+    if (passed + failed != 63) {
+        fprintf(stderr, "  ran %d checks, expected 63\n", passed + failed);
         failed++;
     }
 

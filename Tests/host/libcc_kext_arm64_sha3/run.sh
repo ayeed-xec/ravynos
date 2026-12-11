@@ -30,10 +30,15 @@ mapfile -t units < <(find "$library/src/digest" -name '*.c' | sort)
 
 "$qemu" -cpu max "$dir/check"
 
-# The extension must actually be emitted, or the suite proves nothing.
-aarch64-linux-gnu-objdump -d "$dir/check" >"$dir/disasm.txt"
-if ! grep -qE '(^|[[:space:]])(eor3|rax1|xar)[[:space:]]' "$dir/disasm.txt"; then
-	echo "libcc_kext_arm64_sha3: no EOR3/RAX1/XAR in the binary" >&2
+# The extension must actually be emitted, or the suite proves nothing. The
+# compiler writes the assembly itself, so no disassembler (and no GPL tool) is
+# needed: the same unit, the same flags.
+"$cc" -std=gnu11 -O2 -S -march=armv8.2-a+sha3 \
+	-I"$library/include" \
+	-o "$dir/sha3_armv8.s" \
+	"$library/src/arch/arm64/sha3_armv8.c"
+if ! grep -qE '(^|[[:space:]])(eor3|rax1|xar)[[:space:]]' "$dir/sha3_armv8.s"; then
+	echo "libcc_kext_arm64_sha3: no EOR3/RAX1/XAR in the assembly" >&2
 	exit 1
 fi
 echo "instruction check: EOR3/RAX1/XAR present"

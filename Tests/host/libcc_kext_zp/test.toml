@@ -10,4 +10,4 @@
 name = "libcc_kext_zp"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_zp: 0 passed, 0 failed"
+expect = "libcc_kext_zp: 124 passed, 0 failed"
