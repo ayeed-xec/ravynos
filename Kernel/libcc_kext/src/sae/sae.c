@@ -80,15 +80,15 @@ static void sae_mod_reduce(unsigned char r[SAE_NBYTES], const unsigned char *in,
     cc_clear(sizeof(acc), acc);
 }
 
-static int sae_kdf(unsigned char *out, size_t out_len, const unsigned char key[32], const char *label)
+static int sae_kdf(unsigned char *out, size_t out_len, const unsigned char key[32],
+                   const char *label)
 {
     return ccnistkdf_ctr_hmac(ccsha256_di(), 32, key, strlen(label), label, 0, NULL, out_len, out);
 }
 
-int ccsae_p256_pwe(unsigned char pwe[CCSAE_P256_POINT_NBYTES],
-                   size_t password_len, const void *password,
-                   size_t id_a_len, const void *id_a,
-                   size_t id_b_len, const void *id_b)
+int ccsae_p256_pwe(unsigned char pwe[CCSAE_P256_POINT_NBYTES], size_t password_len,
+                   const void *password, size_t id_a_len, const void *id_a, size_t id_b_len,
+                   const void *id_b)
 {
     const void *first = id_a, *second = id_b;
     size_t first_len = id_a_len, second_len = id_b_len;

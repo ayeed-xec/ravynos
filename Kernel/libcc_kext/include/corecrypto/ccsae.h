@@ -54,10 +54,9 @@ typedef struct {
 } ccsae_p256_state;
 
 /* The password element both peers must derive identically. */
-int ccsae_p256_pwe(unsigned char pwe[CCSAE_P256_POINT_NBYTES],
-                   size_t password_len, const void *password,
-                   size_t id_a_len, const void *id_a,
-                   size_t id_b_len, const void *id_b);
+int ccsae_p256_pwe(unsigned char pwe[CCSAE_P256_POINT_NBYTES], size_t password_len,
+                   const void *password, size_t id_a_len, const void *id_a, size_t id_b_len,
+                   const void *id_b);
 
 /*
  * Commit: `scalar` and `mask` are the caller's randomness. Writes the commit

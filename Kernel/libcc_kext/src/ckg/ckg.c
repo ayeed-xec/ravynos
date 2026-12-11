@@ -9,8 +9,8 @@
  * resulting point, so neither side has to transmit a point-derived secret.
  */
 
-#include <corecrypto/ccckg.h>
 #include <corecrypto/cc.h>
+#include <corecrypto/ccckg.h>
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cchkdf.h>
 #include <corecrypto/ccsha2.h>
@@ -50,8 +50,7 @@ static void ckg_secret(const unsigned char pub[CCCKG_POINT_NBYTES],
                  CKG_SECRET_INFO, CCCKG_SECRET_NBYTES, sk);
 }
 
-int ccckg_contributor_commit(ccckg_contributor *c,
-                             const unsigned char d_c[CCCKG_SCALAR_NBYTES],
+int ccckg_contributor_commit(ccckg_contributor *c, const unsigned char d_c[CCCKG_SCALAR_NBYTES],
                              const unsigned char rho[CCCKG_SCALAR_NBYTES],
                              unsigned char commitment[CCCKG_COMMIT_NBYTES])
 {
@@ -115,8 +114,7 @@ out:
 }
 
 int ccckg_owner_finish(ccckg_owner *o, const unsigned char opening[CCCKG_OPENING_NBYTES],
-                       unsigned char pub[CCCKG_POINT_NBYTES],
-                       unsigned char sk[CCCKG_SECRET_NBYTES])
+                       unsigned char pub[CCCKG_POINT_NBYTES], unsigned char sk[CCCKG_SECRET_NBYTES])
 {
     const unsigned char *d_c = opening;
     const unsigned char *rho = opening + CCCKG_SCALAR_NBYTES;

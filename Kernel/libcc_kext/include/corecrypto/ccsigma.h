@@ -66,16 +66,15 @@ struct ccsigma_ctx {
  * context is bound into the derived keys and may be up to 64 bytes.
  */
 int ccsigma_init(struct ccsigma_ctx *ctx, ccsigma_role role,
-                 const unsigned char ephemeral[CCSIGMA_KEY_NBYTES],
-                 size_t context_len, const void *context);
+                 const unsigned char ephemeral[CCSIGMA_KEY_NBYTES], size_t context_len,
+                 const void *context);
 
 /* The peer's authentication key: 32 bytes of pre-shared secret. */
 int ccsigma_import_auth_key(struct ccsigma_ctx *ctx,
                             const unsigned char auth_key[CCSIGMA_KEY_NBYTES]);
 
 /* Writes this side's ephemeral share (SEC1 uncompressed) into share. */
-int ccsigma_export_key_share(struct ccsigma_ctx *ctx,
-                             unsigned char share[CCSIGMA_POINT_NBYTES]);
+int ccsigma_export_key_share(struct ccsigma_ctx *ctx, unsigned char share[CCSIGMA_POINT_NBYTES]);
 
 /* Takes the peer's share; -1 when it is not a point on the curve. */
 int ccsigma_import_peer_key_share(struct ccsigma_ctx *ctx,
@@ -88,8 +87,7 @@ int ccsigma_import_peer_key_share(struct ccsigma_ctx *ctx,
 int ccsigma_derive_session_keys(struct ccsigma_ctx *ctx);
 
 /* The 32-byte transcript hash both sides authenticate. */
-int ccsigma_transcript(const struct ccsigma_ctx *ctx,
-                       unsigned char out[CCSIGMA_TRANSCRIPT_NBYTES]);
+int ccsigma_transcript(const struct ccsigma_ctx *ctx, unsigned char out[CCSIGMA_TRANSCRIPT_NBYTES]);
 
 /* tag = HMAC-SHA256(auth_key, transcript hash). */
 int ccsigma_sign(struct ccsigma_ctx *ctx, unsigned char tag[CCSIGMA_TAG_NBYTES]);

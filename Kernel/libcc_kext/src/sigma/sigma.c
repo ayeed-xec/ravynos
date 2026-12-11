@@ -58,8 +58,8 @@ static void sigma_transcript(const struct ccsigma_ctx *ctx, const unsigned char 
                              unsigned char out[CCSIGMA_TRANSCRIPT_NBYTES])
 {
     const unsigned char *first, *second;
-    unsigned char buf[sizeof(SIGMA_DOMAIN) - 1 + 1 + SIGMA_MAX_CONTEXT + 2 * CCSIGMA_POINT_NBYTES +
-                      32];
+    unsigned char
+        buf[sizeof(SIGMA_DOMAIN) - 1 + 1 + SIGMA_MAX_CONTEXT + 2 * CCSIGMA_POINT_NBYTES + 32];
     size_t n = 0;
 
     sigma_order(ctx, &first, &second);
@@ -80,8 +80,8 @@ static void sigma_transcript(const struct ccsigma_ctx *ctx, const unsigned char 
 }
 
 int ccsigma_init(struct ccsigma_ctx *ctx, ccsigma_role role,
-                 const unsigned char ephemeral[CCSIGMA_KEY_NBYTES],
-                 size_t context_len, const void *context)
+                 const unsigned char ephemeral[CCSIGMA_KEY_NBYTES], size_t context_len,
+                 const void *context)
 {
     if (context_len > SIGMA_MAX_CONTEXT || (context_len != 0 && context == NULL)) {
         return -1;
@@ -108,8 +108,7 @@ int ccsigma_import_auth_key(struct ccsigma_ctx *ctx,
     return 0;
 }
 
-int ccsigma_export_key_share(struct ccsigma_ctx *ctx,
-                             unsigned char share[CCSIGMA_POINT_NBYTES])
+int ccsigma_export_key_share(struct ccsigma_ctx *ctx, unsigned char share[CCSIGMA_POINT_NBYTES])
 {
     if (ctx->have_share == 0) {
         return -1;
@@ -125,7 +124,8 @@ int ccsigma_import_peer_key_share(struct ccsigma_ctx *ctx,
         return -1;
     }
     /* A peer echoing our own share is a reflection attack (RFC 7664 3.3). */
-    if (ctx->have_share != 0 && sigma_constant_time_eq(share, ctx->share, CCSIGMA_POINT_NBYTES) == 0) {
+    if (ctx->have_share != 0 &&
+        sigma_constant_time_eq(share, ctx->share, CCSIGMA_POINT_NBYTES) == 0) {
         return -1;
     }
     memcpy(ctx->peer_share, share, CCSIGMA_POINT_NBYTES);
@@ -181,8 +181,7 @@ int ccsigma_derive_session_keys(struct ccsigma_ctx *ctx)
     return 0;
 }
 
-int ccsigma_transcript(const struct ccsigma_ctx *ctx,
-                       unsigned char out[CCSIGMA_TRANSCRIPT_NBYTES])
+int ccsigma_transcript(const struct ccsigma_ctx *ctx, unsigned char out[CCSIGMA_TRANSCRIPT_NBYTES])
 {
     if (ctx->have_keys == 0) {
         return -1;

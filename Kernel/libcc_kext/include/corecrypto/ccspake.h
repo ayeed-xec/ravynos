@@ -52,8 +52,8 @@ typedef struct {
     size_t prefix_len;
 } ccspake_p256_transcript;
 
-int ccspake_p256_transcript_init(ccspake_p256_transcript *tt, size_t context_len, const void *context,
-                                 size_t id_prover_len, const void *id_prover,
+int ccspake_p256_transcript_init(ccspake_p256_transcript *tt, size_t context_len,
+                                 const void *context, size_t id_prover_len, const void *id_prover,
                                  size_t id_verifier_len, const void *id_verifier);
 
 typedef struct {
@@ -87,8 +87,7 @@ int ccspake_p256_prover_start(ccspake_p256_prover *p,
 int ccspake_p256_prover_finish(ccspake_p256_prover *p,
                                const unsigned char share_v[CCSPAKE_P256_POINT_NBYTES],
                                unsigned char z[CCSPAKE_P256_POINT_NBYTES],
-                               unsigned char v[CCSPAKE_P256_POINT_NBYTES],
-                               ccspake_p256_keys *keys);
+                               unsigned char v[CCSPAKE_P256_POINT_NBYTES], ccspake_p256_keys *keys);
 
 typedef struct {
     unsigned char w0[CCSPAKE_P256_SCALAR_NBYTES];

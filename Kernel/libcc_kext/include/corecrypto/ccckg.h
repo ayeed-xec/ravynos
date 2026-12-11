@@ -54,8 +54,7 @@ typedef struct {
  * commitment. Returns -1 if either scalar is zero modulo n, which would let the
  * peer set the key on its own.
  */
-int ccckg_contributor_commit(ccckg_contributor *c,
-                             const unsigned char d_c[CCCKG_SCALAR_NBYTES],
+int ccckg_contributor_commit(ccckg_contributor *c, const unsigned char d_c[CCCKG_SCALAR_NBYTES],
                              const unsigned char rho[CCCKG_SCALAR_NBYTES],
                              unsigned char commitment[CCCKG_COMMIT_NBYTES]);
 
