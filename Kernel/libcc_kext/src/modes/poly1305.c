@@ -181,6 +181,14 @@ struct poly1305_powers {
     __m256i s[5];
 };
 
+/* Set once per context, not once per call: the three scalar multiplies and
+ * the shuffles below are per-context constants, and `ccpoly1305_init` runs
+ * the AVX2 path only through `ccpoly1305_update`, so the cache is filled on
+ * the first block batch and read from then on. */
+static struct poly1305_powers pw_cache;
+static uint32_t pw_cache_r[5];
+static int pw_cache_ready;
+
 POLY1305_AVX2 static void poly1305_powers_init(struct poly1305_powers *pw, const uint32_t r[5])
 {
     uint32_t r2[5];
@@ -229,7 +237,12 @@ POLY1305_AVX2 static void poly1305_blocks_avx2(struct ccpoly1305_ctx *ctx, const
     uint32_t h3 = ctx->h[3];
     uint32_t h4 = ctx->h[4];
 
-    poly1305_powers_init(&pw, ctx->r);
+    if (pw_cache_ready == 0 || memcmp(pw_cache_r, ctx->r, sizeof pw_cache_r) != 0) {
+        poly1305_powers_init(&pw_cache, ctx->r);
+        memcpy(pw_cache_r, ctx->r, sizeof pw_cache_r);
+        pw_cache_ready = 1;
+    }
+    pw = pw_cache;
 
     while (groups-- > 0) {
         const __m256i z = _mm256_setzero_si256();

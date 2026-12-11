@@ -129,14 +129,18 @@ static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, in
     close_aad(ctx);
     ctx->text_len += (uint64_t)nbytes;
 
-    /* Whole blocks go straight through: the stream then has four-block runs to
-     * work with, and the MAC takes the same bytes in one call. */
+    /* Whole blocks go straight through in 1 KiB runs: the ChaCha20 stream and
+     * the Poly1305 MAC are independent per run, so the out-of-order engine
+     * overlaps the MAC of one run with the keystream of the next. One 64 KiB
+     * run cannot overlap (the MAC waits for the whole stream, and the next
+     * stream waits for the MAC), which measures as the plain sum of the two
+     * costs. */
     while (left >= CCPOLY1305_BLOCK_SIZE && ctx->text_used == 0) {
         size_t take = left & ~(size_t)(CCPOLY1305_BLOCK_SIZE - 1);
         const unsigned char *mac;
 
-        if (take > 4096) {
-            take = 4096;
+        if (take > 1024) {
+            take = 1024;
         }
         if (ccchacha20_crypt(&ctx->chacha, take, src, dst) != 0) {
             return -1;
