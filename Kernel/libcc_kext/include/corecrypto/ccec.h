@@ -64,4 +64,54 @@ int ccp256_ecdsa_verify(const unsigned char r[CCEC_P256_HASH_NBYTES],
                         const unsigned char msg_hash32[CCEC_P256_HASH_NBYTES],
                         const unsigned char pub[CCEC_P256_PUBKEY_NBYTES]);
 
+/*
+ * Full-point and scalar-field arithmetic, for the password-authenticated key
+ * exchanges (ccspake, ccsae) and collaborative key generation (ccckg), which
+ * need P + Q and [k]P as points and arithmetic modulo the group order rather
+ * than ECDH's X coordinate alone.
+ *
+ * A point here is SEC1 uncompressed, 0x04 || X || Y, 65 bytes: the wire format
+ * those protocols hash and transmit. Every point function returns 0 on success
+ * and -1 when an input is not on the curve or a result is infinity; the scalar
+ * functions take any 32 bytes, reduce them modulo n and are total over Z_n.
+ */
+#define CCEC_P256_POINT_NBYTES 65
+
+int ccp256_point_add(unsigned char out[CCEC_P256_POINT_NBYTES],
+                     const unsigned char a[CCEC_P256_POINT_NBYTES],
+                     const unsigned char b[CCEC_P256_POINT_NBYTES]);
+
+/* out = -a, the point with the same X and Y negated modulo p. */
+int ccp256_point_neg(unsigned char out[CCEC_P256_POINT_NBYTES],
+                     const unsigned char a[CCEC_P256_POINT_NBYTES]);
+
+/* out = [k]p, and out = [k]G for the base point. */
+int ccp256_point_mul(unsigned char out[CCEC_P256_POINT_NBYTES],
+                     const unsigned char k[CCEC_P256_PRIVKEY_NBYTES],
+                     const unsigned char p[CCEC_P256_POINT_NBYTES]);
+int ccp256_point_mul_base(unsigned char out[CCEC_P256_POINT_NBYTES],
+                          const unsigned char k[CCEC_P256_PRIVKEY_NBYTES]);
+
+/* 0 when the 65 bytes decode to a point on the curve. */
+int ccp256_point_valid(const unsigned char p[CCEC_P256_POINT_NBYTES]);
+
+int ccp256_scalar_add(unsigned char out[32], const unsigned char a[32], const unsigned char b[32]);
+int ccp256_scalar_sub(unsigned char out[32], const unsigned char a[32], const unsigned char b[32]);
+int ccp256_scalar_mul(unsigned char out[32], const unsigned char a[32], const unsigned char b[32]);
+
+/* out = a^-1 mod n; -1 for a zero scalar. */
+int ccp256_scalar_inv(unsigned char out[32], const unsigned char a[32]);
+
+/* out = in mod n, for any 32 bytes. */
+void ccp256_scalar_reduce(unsigned char out[32], const unsigned char in[32]);
+
+/*
+ * The point with the given X coordinate and Y parity: RFC 7664's hunting and
+ * pecking needs "is x^3 + ax + b a square, and which root". Returns -1 when X
+ * is not below p or the right-hand side is not a quadratic residue, so the
+ * caller can move to the next candidate.
+ */
+int ccp256_point_from_x(unsigned char out[CCEC_P256_POINT_NBYTES],
+                        const unsigned char x[CCEC_P256_PRIVKEY_NBYTES], int y_lsb);
+
 #endif /* _CORECRYPTO_CCEC_H_ */

@@ -9,4 +9,4 @@
 name = "libcc_kext_p256"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_p256: 132 passed, 0 failed"
+expect = "libcc_kext_p256: 148 passed, 0 failed"

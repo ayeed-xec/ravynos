@@ -296,6 +296,62 @@ int main(void)
         check(ccp256_ecdsa_verify(ra, sa, hash, pb) != 0, "reject under key b");
     }
 
+    /*
+     * The full-point and scalar-field operations the PAKEs build on: [2]G by
+     * addition is the same as [2]G by multiplication, negation is an
+     * involution, P + (-P) is infinity and so refused, a scalar times the
+     * generator agrees with the base multiplication, and the scalar field is
+     * a field (a + b - b = a, a * a^-1 = 1, n reduces to zero).
+     */
+    {
+        uint8_t g[65], g2[65], twice[65], neg[65], back[65], inf[65];
+        uint8_t a[32], b[32], c[32], d[32], one[32], zero[32], two[32];
+
+        memset(g, 0, sizeof(g));
+        g[0] = 0x04;
+        check(unhex(GX_HEX, g + 1, 32) == 0 && unhex(GY_HEX, g + 33, 32) == 0, "G decodes");
+        check(ccp256_point_valid(g) == 0, "G is on the curve");
+        memset(two, 0, sizeof(two));
+        two[31] = 2;
+        check(ccp256_point_add(twice, g, g) == 0 && ccp256_point_mul_base(g2, two) == 0 &&
+                  memcmp(twice, g2, 65) == 0,
+              "G + G is [2]G");
+        check(ccp256_point_neg(neg, g) == 0 && ccp256_point_neg(back, neg) == 0 &&
+                  memcmp(back, g, 65) == 0,
+              "negation is an involution");
+        check(ccp256_point_add(inf, g, neg) != 0, "G + (-G) is infinity and is refused");
+        check(ccp256_point_mul(g2, two, g) == 0 && memcmp(g2, twice, 65) == 0,
+              "[2]G by multiplication agrees");
+
+        /* The point with G's X and G's Y parity is G itself. */
+        check(ccp256_point_from_x(back, g + 1, (int)(g[64] & 1)) == 0, "point_from_x finds G");
+        check(memcmp(back, g, 65) == 0, "point_from_x recovers G from its X and parity");
+        check(ccp256_point_from_x(back, g + 1, (int)((g[64] & 1) ^ 1)) == 0 &&
+                  memcmp(back, neg, 65) == 0,
+              "the other parity gives -G");
+
+        memset(a, 0, sizeof(a));
+        memset(b, 0, sizeof(b));
+        a[31] = 7;
+        b[31] = 5;
+        check(ccp256_scalar_add(c, a, b) == 0 && ccp256_scalar_sub(d, c, b) == 0 &&
+                  memcmp(d, a, 32) == 0,
+              "scalar add and subtract round trip");
+        check(ccp256_scalar_inv(d, b) == 0 && ccp256_scalar_mul(c, b, d) == 0 &&
+                  (memset(one, 0, sizeof(one)), one[31] = 1, memcmp(c, one, 32) == 0),
+              "a scalar times its inverse is one");
+        check(ccp256_scalar_inv(d, (const uint8_t[32]){0}) != 0, "zero has no inverse");
+        memset(zero, 0, sizeof(zero));
+        check(unhex(N_HEX, a, 32) == 0, "n decodes for the reduction");
+        ccp256_scalar_reduce(c, a);
+        check(memcmp(c, zero, 32) == 0, "n reduces to zero");
+        g2[0] = 0x02;
+        check(ccp256_point_valid(g2) != 0, "a compressed point is refused");
+        g2[0] = 0x04;
+        g2[64] ^= 1;
+        check(ccp256_point_valid(g2) != 0, "a point off the curve is refused");
+    }
+
     printf("libcc_kext_p256: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

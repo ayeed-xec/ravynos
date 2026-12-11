@@ -752,6 +752,172 @@ int ccp256_keygen(unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
     return 0;
 }
 
+/* ---- SEC1 points and the scalar field (ccspake, ccsae, cckg) ---- */
+
+static int point_encode(unsigned char out[CCEC_P256_POINT_NBYTES], const pj *a)
+{
+    fe x, y;
+
+    if (pj_is_infinity(a) != 0) {
+        return -1;
+    }
+    pj_affine(&x, &y, a);
+    fe_from_mont(&x, &x);
+    fe_from_mont(&y, &y);
+    out[0] = 0x04;
+    fe_to_bytes(out + 1, &x);
+    fe_to_bytes(out + 1 + CCEC_P256_PRIVKEY_NBYTES, &y);
+    cc_clear(sizeof(x), &x);
+    cc_clear(sizeof(y), &y);
+    return 0;
+}
+
+static int point_decode(pj *q, const unsigned char in[CCEC_P256_POINT_NBYTES])
+{
+    if (in[0] != 0x04) {
+        return -1;
+    }
+    return pub_decode(q, in + 1);
+}
+
+int ccp256_point_add(unsigned char out[CCEC_P256_POINT_NBYTES],
+                     const unsigned char a[CCEC_P256_POINT_NBYTES],
+                     const unsigned char b[CCEC_P256_POINT_NBYTES])
+{
+    pj p, q, r;
+    int rc;
+
+    if (point_decode(&p, a) != 0 || point_decode(&q, b) != 0) {
+        return -1;
+    }
+    pj_add(&r, &p, &q);
+    rc = point_encode(out, &r);
+    cc_clear(sizeof(r), &r);
+    return rc;
+}
+
+int ccp256_point_neg(unsigned char out[CCEC_P256_POINT_NBYTES],
+                     const unsigned char a[CCEC_P256_POINT_NBYTES])
+{
+    pj q, r;
+    fe zero;
+
+    if (point_decode(&q, a) != 0) {
+        return -1;
+    }
+    memset(&zero, 0, sizeof(zero));
+    mod_sub(&q.y, &zero, &q.y, &p_mod);
+    r = q;
+    cc_clear(sizeof(q), &q);
+    return point_encode(out, &r);
+}
+
+int ccp256_point_mul(unsigned char out[CCEC_P256_POINT_NBYTES],
+                     const unsigned char k[CCEC_P256_PRIVKEY_NBYTES],
+                     const unsigned char p[CCEC_P256_POINT_NBYTES])
+{
+    pj q, r;
+    fe s;
+    int rc;
+
+    if (point_decode(&q, p) != 0) {
+        return -1;
+    }
+    hash_to_scalar(&s, k);
+    p256_ladder(&r, &s, &q);
+    rc = point_encode(out, &r);
+    cc_clear(sizeof(r), &r);
+    cc_clear(sizeof(s), &s);
+    return rc;
+}
+
+int ccp256_point_mul_base(unsigned char out[CCEC_P256_POINT_NBYTES],
+                          const unsigned char k[CCEC_P256_PRIVKEY_NBYTES])
+{
+    pj g, r;
+    fe s;
+    int rc;
+
+    hash_to_scalar(&s, k);
+    pj_base(&g);
+    p256_ladder(&r, &s, &g);
+    rc = point_encode(out, &r);
+    cc_clear(sizeof(r), &r);
+    cc_clear(sizeof(s), &s);
+    return rc;
+}
+
+int ccp256_point_valid(const unsigned char p[CCEC_P256_POINT_NBYTES])
+{
+    pj q;
+
+    if (point_decode(&q, p) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+int ccp256_scalar_add(unsigned char out[32], const unsigned char a[32], const unsigned char b[32])
+{
+    fe x, y, r;
+
+    hash_to_scalar(&x, a);
+    hash_to_scalar(&y, b);
+    sc_add(&r, &x, &y);
+    fe_to_bytes(out, &r);
+    return 0;
+}
+
+int ccp256_scalar_sub(unsigned char out[32], const unsigned char a[32], const unsigned char b[32])
+{
+    fe x, y, r;
+
+    hash_to_scalar(&x, a);
+    hash_to_scalar(&y, b);
+    mod_sub(&r, &x, &y, &n_mod);
+    fe_to_bytes(out, &r);
+    return 0;
+}
+
+int ccp256_scalar_mul(unsigned char out[32], const unsigned char a[32], const unsigned char b[32])
+{
+    fe x, y, r, xm, ym, rm;
+
+    hash_to_scalar(&x, a);
+    hash_to_scalar(&y, b);
+    sc_to_mont(&xm, &x);
+    sc_to_mont(&ym, &y);
+    sc_mul(&rm, &xm, &ym);
+    sc_from_mont(&r, &rm);
+    fe_to_bytes(out, &r);
+    cc_clear(sizeof(xm), &xm);
+    cc_clear(sizeof(ym), &ym);
+    cc_clear(sizeof(rm), &rm);
+    return 0;
+}
+
+int ccp256_scalar_inv(unsigned char out[32], const unsigned char a[32])
+{
+    fe x, r;
+
+    hash_to_scalar(&x, a);
+    if (fe_is_zero(&x) != 0) {
+        return -1;
+    }
+    sc_inv(&r, &x);
+    fe_to_bytes(out, &r);
+    cc_clear(sizeof(r), &r);
+    return 0;
+}
+
+void ccp256_scalar_reduce(unsigned char out[32], const unsigned char in[32])
+{
+    fe r;
+
+    hash_to_scalar(&r, in);
+    fe_to_bytes(out, &r);
+}
+
 int ccp256_ecdh(unsigned char out[CCEC_P256_HASH_NBYTES],
                 const unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
                 const unsigned char priv[CCEC_P256_PRIVKEY_NBYTES])
@@ -1169,5 +1335,35 @@ int cch2c_p256_encode_to_curve(const void *dst, size_t dst_len, const void *msg,
     h2c_map(&q, &a);
     h2c_encode(&q, out);
     cc_clear(sizeof(uniform), uniform);
+    return 0;
+}
+
+int ccp256_point_from_x(unsigned char out[CCEC_P256_POINT_NBYTES],
+                        const unsigned char x[CCEC_P256_PRIVKEY_NBYTES], int y_lsb)
+{
+    fe xf, gx, y, t, three, b;
+
+    bytes_to_fe(&xf, x);
+    if (limbs_ge(&xf, &p_mod) != 0) {
+        return -1;
+    }
+    fe_to_mont(&three, &h2c_three);
+    fe_to_mont(&b, &curve_b);
+    fe_to_mont(&xf, &xf);
+    h2c_g(&gx, &xf, &three, &b);
+    if (h2c_sqrt(&y, &gx) == 0) {
+        return -1;
+    }
+
+    fe_from_mont(&xf, &xf);
+    fe_from_mont(&y, &y);
+    fe_to_bytes(out + 1, &xf);
+    fe_to_bytes(out + 1 + CCEC_P256_PRIVKEY_NBYTES, &y);
+    if (((int)(out[CCEC_P256_POINT_NBYTES - 1] & 1)) != (y_lsb & 1)) {
+        memset(&t, 0, sizeof(t));
+        fe_sub(&y, &t, &y);
+        fe_to_bytes(out + 1 + CCEC_P256_PRIVKEY_NBYTES, &y);
+    }
+    out[0] = 0x04;
     return 0;
 }
