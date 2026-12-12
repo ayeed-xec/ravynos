@@ -6,7 +6,9 @@
 # Each translation unit is compiled with -c for x86_64, arm64 and riscv64, so
 # an unguarded intrinsic or a header that only exists on one architecture
 # fails here instead of in the cross build of the whole tree. Linking is not
-# the subject; every unit has to produce an object for all three.
+# the subject; every unit has to produce an object for all three. On a hosted
+# aarch64 the shared CPU probe is also linked and run, because a feature word
+# of 0 silently turns every accelerator back into the scalar oracle.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -16,6 +18,24 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
+
+failed=0
+
+# Hosted aarch64: the probe has to report the extensions this machine has.
+# CC_NO_ACCEL=1 asks for the scalar oracles, so a zero word is correct there.
+if [ "$(uname -m)" = arm64 ] && [ "${CC_NO_ACCEL:-0}" != 1 ]; then
+	word="$dir/feature_word"
+	if ! clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
+		-I"$library/src/cpu" -I"$library/include" \
+		-o "$word" "$library/src/cpu/probe.c" \
+		"$root/Tests/host/libcc_kext_arch/feature_word.c"; then
+		echo "libcc_kext_arch: hosted arm64: the feature word driver did not build" >&2
+		failed=$((failed + 1))
+	elif ! "$word"; then
+		echo "libcc_kext_arch: hosted arm64: cc_cpu_features()->have is 0" >&2
+		failed=$((failed + 1))
+	fi
+fi
 
 archs=(x86_64 arm64 riscv64)
 # Indexed in step with archs: macOS's bash 3.2 has no associative arrays.
@@ -29,7 +49,6 @@ for i in "${!archs[@]}"; do
 	fi
 done
 
-failed=0
 for i in "${!archs[@]}"; do
 	arch=${archs[$i]}
 	cc=${compilers[$i]}
