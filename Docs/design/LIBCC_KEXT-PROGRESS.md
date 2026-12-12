@@ -57,11 +57,12 @@ directly; both stay above the 98% branch / 95% line floor.
    `src/modes/ghash.c`, `src/modes/poly1305.c`, `src/modes/ecb_cbc_ctr.c` and
    `src/modes/chacha20.c` used `__builtin_cpu_supports`. On GCC that reads
    `__cpu_model`, which libgcc fills from `__cpu_indicator_init`, a constructor
-   a kernel never runs and a symbol XNU does not export. The new
-   `src/cpu/cc_x86_features.h` reads the same CPUID leaves inline; the AVX
-   helpers also check OSXSAVE and XCR0 so a path cannot run on state the OS did
-   not enable. The helpers matched the builtin for all ten features on this
-   host (`.scratch/phase0-u128/run-1/cpu.c`).
+   a kernel never runs and a symbol XNU does not export. `src/cpu/cc_cpu.h` with
+   `cc_cpu_x86.h` now reads the same CPUID leaves inline; the AVX helpers also
+   check OSXSAVE and XCR0 so a path cannot run on state the OS did not enable.
+   The same fix landed concurrently in `23ed7df4ad` on this branch, with the
+   arm64 and riscv paths to match, so this phase keeps that version and drops
+   its own duplicate (`8628b4bd18`).
 2. **128-bit division in a kernel link.** The HE and polyzp code reduces a
    128-bit product modulo a 64-bit modulus, which GCC compiles to `__udivti3`,
    `__umodti3` and `__modti3`. `src/glue/u128_div.c` supplies weak definitions
