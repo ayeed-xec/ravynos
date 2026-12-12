@@ -75,6 +75,7 @@ void ccchacha20_block(const uint32_t state[CCCHACHA20_STATE_WORDS], void *out)
 
 #if defined(__x86_64__) || defined(__i386__)
 #define CCCHACHA_SIMD 1
+#include "../cpu/cc_x86_features.h"
 #include <immintrin.h>
 #endif
 
@@ -441,9 +442,9 @@ static size_t chacha20_vector_blocks(void)
 
     if (cached < 0) {
 #ifdef CCCHACHA_NO_AVX512
-        cached = __builtin_cpu_supports("avx2") ? 8 : 4;
+        cached = cc_x86_has_avx2() ? 8 : 4;
 #else
-        cached = __builtin_cpu_supports("avx512f") ? 16 : (__builtin_cpu_supports("avx2") ? 8 : 4);
+        cached = cc_x86_has_avx512f() ? 16 : (cc_x86_has_avx2() ? 8 : 4);
 #endif
     }
     return (size_t)cached;

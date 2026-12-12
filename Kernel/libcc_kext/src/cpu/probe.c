@@ -29,28 +29,82 @@
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
+/*
+ * CPUID directly, not __builtin_cpu_supports: on GCC that builtin reads
+ * __cpu_model, which libgcc fills from a constructor (__cpu_indicator_init).
+ * A kernel runs no constructors and links no libgcc, so the builtin would link
+ * against symbols XNU does not export and always report "no features" there.
+ * The leaf bits below are the same ones the builtin reads, plus the XCR0 check
+ * that says whether the OS enabled the state the AVX paths need.
+ */
+static void cpuid_leaf(uint32_t leaf, uint32_t sub, uint32_t out[4])
+{
+    uint32_t a = leaf;
+    uint32_t b = 0;
+    uint32_t c = sub;
+    uint32_t d = 0;
+
+    __asm__ __volatile__("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
+    out[0] = a;
+    out[1] = b;
+    out[2] = c;
+    out[3] = d;
+}
+
+static uint64_t xgetbv0(void)
+{
+    uint32_t lo = 0;
+    uint32_t hi = 0;
+
+    __asm__ __volatile__("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+    return ((uint64_t)hi << 32) | lo;
+}
+
 static uint32_t probe_x86(void)
 {
     uint32_t have = 0;
+    uint32_t leaf1[4];
+    uint32_t leaf7[4];
+    uint32_t max_leaf;
+    uint64_t xcr0 = 0;
+    bool os_avx = false;
+    bool os_avx512 = false;
 
-    __builtin_cpu_init();
-    if (__builtin_cpu_supports("aes")) {
+    cpuid_leaf(0, 0, leaf1);
+    max_leaf = leaf1[0];
+    if (max_leaf < 1) {
+        return 0;
+    }
+
+    cpuid_leaf(1, 0, leaf1);
+    if ((leaf1[2] & (1u << 25)) != 0) {
         have |= CC_CPU_AES;
     }
-    if (__builtin_cpu_supports("pclmul")) {
+    if ((leaf1[2] & (1u << 1)) != 0) {
         have |= CC_CPU_CLMUL;
     }
-    if (__builtin_cpu_supports("sha")) {
+    if ((leaf1[2] & (1u << 27)) != 0 && (leaf1[2] & (1u << 28)) != 0) {
+        xcr0 = xgetbv0();
+        os_avx = (xcr0 & 0x6) == 0x6;
+        os_avx512 = (xcr0 & 0xe6) == 0xe6;
+    }
+
+    if (max_leaf < 7) {
+        return have;
+    }
+
+    cpuid_leaf(7, 0, leaf7);
+    if ((leaf7[1] & (1u << 29)) != 0) {
         have |= CC_CPU_SHA_NI;
     }
-    if (__builtin_cpu_supports("avx2")) {
+    if ((leaf7[1] & (1u << 5)) != 0 && os_avx) {
         have |= CC_CPU_AVX2;
     }
-    if (__builtin_cpu_supports("vaes") && __builtin_cpu_supports("avx512f") &&
-        __builtin_cpu_supports("avx512bw") && __builtin_cpu_supports("avx512vl")) {
+    if ((leaf7[2] & (1u << 9)) != 0 && (leaf7[1] & (1u << 16)) != 0 &&
+        (leaf7[1] & (1u << 30)) != 0 && (leaf7[1] & (1u << 31)) != 0 && os_avx512) {
         have |= CC_CPU_VAES;
     }
-    if (__builtin_cpu_supports("vpclmulqdq")) {
+    if ((leaf7[2] & (1u << 10)) != 0 && os_avx) {
         have |= CC_CPU_VPCLMUL;
     }
     return have;

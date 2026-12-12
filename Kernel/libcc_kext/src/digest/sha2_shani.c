@@ -16,6 +16,7 @@
 
 #if defined(__x86_64__) || defined(__i386__)
 
+#include "../cpu/cc_x86_features.h"
 #include <immintrin.h>
 #include <stdint.h>
 
@@ -52,12 +53,13 @@ static const uint32_t k256[64] = {
         }                                                                                          \
     } while (0)
 
+/* Leaf 7, EBX bit 29 through the shared CPUID helper; see ccsha1_have_shani. */
 int ccsha256_have_shani(void)
 {
     static int cached = -1;
 
     if (cached < 0) {
-        cached = __builtin_cpu_supports("sha") ? 1 : 0;
+        cached = cc_x86_has_sha() ? 1 : 0;
     }
     return cached;
 }
