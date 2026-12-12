@@ -17,7 +17,12 @@
 #include <corecrypto/ccmem.h>
 
 #if defined(__APPLE__)
-#include <sys/sysctl.h>
+/*
+ * The one host call in this file, declared here rather than included: the
+ * contract gate builds this unit freestanding with no host header, and that is
+ * the contract the kernel build relies on too.
+ */
+extern int sysctlbyname(const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen);
 #endif
 
 static void *(*glue_alloc)(size_t size);
