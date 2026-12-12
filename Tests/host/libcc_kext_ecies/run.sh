@@ -17,7 +17,8 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 # The library is one archive: the wrapper drives ccmlkem's keygen,
 # encapsulate and decapsulate units.
-mapfile -t units < <(find "$library/src" -name "*.c" | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name "*.c" | sort)
 clang -std=gnu11 -O1 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

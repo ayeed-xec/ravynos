@@ -13,7 +13,8 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_bench.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
-mapfile -t units < <(find "$root/Kernel/libcc_kext/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$root/Kernel/libcc_kext/src" -name '*.c' | sort)
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" -O2 \
 	-o "$dir/bench" \

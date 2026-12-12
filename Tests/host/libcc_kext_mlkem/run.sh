@@ -17,7 +17,8 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 # The module itself, the SHA-3/SHAKE it is built on, cc_clear, and the CPU
 # probe the digest backends dispatch through.
-mapfile -t units < <(find "$library/src/pqc" "$library/src/digest" -name "*.c" | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/pqc" "$library/src/digest" -name "*.c" | sort)
 units+=("$library/src/misc/cc_misc.c" "$library/src/cpu/probe.c")
 # src/pqc also holds xwing.c, which calls ccx25519_base; the whole directory is
 # compiled, so the curve it needs comes along.

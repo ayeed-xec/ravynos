@@ -12,7 +12,8 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcorecrypto_smoke.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
-mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
 
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \

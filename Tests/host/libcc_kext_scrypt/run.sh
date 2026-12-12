@@ -16,7 +16,8 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 # The KDF units, their digests and HMAC, cc_clear, and libc for malloc: the tree also carries unrelated families
 # (der, kdf, ...) whose build state is not this test's subject.
-mapfile -t units < <(find "$library/src/kdf" "$library/src/digest" "$library/src/mac" "$library/src/modes" -name "*.c" | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/kdf" "$library/src/digest" "$library/src/mac" "$library/src/modes" -name "*.c" | sort)
 units+=("$library/src/misc/cc_misc.c" "$library/src/cpu/probe.c")
 clang -std=gnu11 -O1 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \

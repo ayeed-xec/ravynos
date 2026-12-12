@@ -16,7 +16,8 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 # Only the digest units, HMAC and cc_clear: the tree also carries unrelated
 # families (der, kdf, ...) whose build state is not this test's subject.
-mapfile -t units < <(find "$library/src/digest" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest" -name '*.c' | sort)
 units+=("$library/src/mac/hmac.c" "$library/src/misc/cc_misc.c")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \

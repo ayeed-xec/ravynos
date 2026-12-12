@@ -31,7 +31,8 @@ line_floor=${COVERAGE_MIN_LINES:-95}
 cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$library/src/modes"
 	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
 
-mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
 objs=()
 for src in "${units[@]}"; do
 	rel=${src#"$library/src/"}
@@ -70,7 +71,8 @@ suites=(
 # multiply this harness's runtime without covering a line the others miss.
 for s in "${suites[@]}"; do
 	# a suite may hold more than its check.c (the registry's flip.c is one)
-	mapfile -t ssrc < <(find "$root/Tests/host/$s" -maxdepth 1 -name '*.c' | sort)
+	ssrc=()
+while IFS= read -r line; do ssrc+=("$line"); done < <(find "$root/Tests/host/$s" -maxdepth 1 -name '*.c' | sort)
 	"${cc[@]}" -o "$dir/bin/$s" "${ssrc[@]}" "${objs[@]}" -lm
 	if ! "$dir/bin/$s" >"$dir/bin/$s.log" 2>&1; then
 		echo "libcc_kext_coverage: suite $s failed" >&2

@@ -16,7 +16,8 @@ mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
 # The field/prime units and the pieces ccprime_random needs from the DRBG.
-mapfile -t units < <(find "$library/src/digest" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest" -name '*.c' | sort)
 units+=(
 	"$library/src/ccn/zp.c"
 	"$library/src/ccn/prime.c"
