@@ -20,6 +20,14 @@
 #include <sys/auxv.h>
 #endif
 
+/* Hosted macOS user space: the kernel publishes the ARM features as sysctls. */
+#if defined(__aarch64__) && defined(__APPLE__) && !defined(KERNEL) && !defined(CCGLUE_FREESTANDING)
+#define CC_CPU_HAVE_APPLE_SYSCTL 1
+#include <stddef.h>
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#endif
+
 #if defined(__riscv) && __riscv_xlen == 64 && defined(__linux__) && !defined(__KERNEL__)
 #if defined(__has_include)
 #if __has_include(<sys/hwprobe.h>)
@@ -33,6 +41,17 @@
 static uint32_t probe_x86(void)
 {
     return cc_cpu_x86_features();
+}
+#endif
+
+#if defined(CC_CPU_HAVE_APPLE_SYSCTL)
+/* 1 when the named hw.optional sysctl exists and is non-zero. */
+static bool apple_feature(const char *name)
+{
+    int value = 0;
+    size_t size = sizeof(value);
+
+    return sysctlbyname(name, &value, &size, NULL, 0) == 0 && value != 0;
 }
 #endif
 
@@ -74,6 +93,29 @@ static uint32_t probe_arm64(void)
         have |= CC_CPU_ARM_NEON;
     }
 #endif
+#elif defined(CC_CPU_HAVE_APPLE_SYSCTL)
+    /*
+     * macOS traps MRS of the ID registers at EL0, so the kernel path below
+     * cannot run here; Apple publishes the same fields as hw.optional.arm.*.
+     */
+    if (apple_feature("hw.optional.arm.FEAT_AES")) {
+        have |= CC_CPU_ARM_AES;
+    }
+    if (apple_feature("hw.optional.arm.FEAT_PMULL")) {
+        have |= CC_CPU_ARM_PMULL;
+    }
+    if (apple_feature("hw.optional.arm.FEAT_SHA256")) {
+        have |= CC_CPU_ARM_SHA2;
+    }
+    if (apple_feature("hw.optional.arm.FEAT_SHA1")) {
+        have |= CC_CPU_ARM_SHA1;
+    }
+    if (apple_feature("hw.optional.arm.FEAT_SHA3")) {
+        have |= CC_CPU_ARM_SHA3;
+    }
+    if (apple_feature("hw.optional.AdvSIMD") || apple_feature("hw.optional.neon")) {
+        have |= CC_CPU_ARM_NEON;
+    }
 #elif (defined(__KERNEL__) || (defined(__STDC_HOSTED__) && !__STDC_HOSTED__))
     /*
      * Kernel or freestanding build: read the ID registers directly. EL0 on a
