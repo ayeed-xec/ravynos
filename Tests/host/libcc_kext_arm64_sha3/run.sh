@@ -14,10 +14,23 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 cc=${CC_AARCH64:-aarch64-linux-gnu-gcc}
 qemu=${QEMU_AARCH64:-qemu-aarch64}
+static=-static
+if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$qemu" >/dev/null 2>&1; then
+	if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+		# No Linux cross toolchain: this host has the arm64 hardware, so build
+		# the same check with the host compiler and run it natively.
+		cc=clang
+		qemu=
+		static=
+	else
+		echo "libcc_kext_arm64_sha3: need $cc and $qemu, or an arm64 Darwin host" >&2
+		exit 1
+	fi
+fi
 
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest" -name '*.c' | sort)
-"$cc" -std=gnu11 -O2 -static -Wall -Wextra -Werror -Wshadow -Wconversion \
+"$cc" -std=gnu11 -O2 $static -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-march=armv8.2-a+sha3 \
 	-I"$library/include" \
 	-o "$dir/check" \
@@ -29,7 +42,11 @@ while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest
 	"$library/src/misc/cc_misc.c" \
 	"$root/Tests/host/libcc_kext_arm64_sha3/check.c"
 
-"$qemu" -cpu max "$dir/check"
+if [ -n "$qemu" ]; then
+	"$qemu" -cpu max "$dir/check"
+else
+	"$dir/check"
+fi
 
 # The extension must actually be emitted, or the suite proves nothing. The
 # compiler writes the assembly itself, so no disassembler (and no GPL tool) is
@@ -38,7 +55,7 @@ while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest
 	-I"$library/include" \
 	-o "$dir/sha3_armv8.s" \
 	"$library/src/arch/arm64/sha3_armv8.c"
-if ! grep -qE '(^|[[:space:]])(eor3|rax1|xar)[[:space:]]' "$dir/sha3_armv8.s"; then
+if ! grep -qE '(^|[[:space:]])(eor3|rax1|xar)[.[:space:]]' "$dir/sha3_armv8.s"; then
 	echo "libcc_kext_arm64_sha3: no EOR3/RAX1/XAR in the assembly" >&2
 	exit 1
 fi

@@ -16,6 +16,10 @@
 
 #include <corecrypto/ccmem.h>
 
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
+
 static void *(*glue_alloc)(size_t size);
 static void (*glue_putc)(int c);
 
@@ -53,6 +57,20 @@ static bool cpuid_hypervisor(void)
 #include <sys/auxv.h>
 #endif
 
+#if defined(__APPLE__)
+/*
+ * Hosted Darwin runs at EL0, where a read of an ID register traps as an illegal
+ * instruction, and it publishes the same fields as hw.optional.arm.*.
+ */
+static bool apple_feature(const char *name)
+{
+    int value = 0;
+    size_t len = sizeof(value);
+
+    return sysctlbyname(name, &value, &len, NULL, 0) == 0 && value != 0;
+}
+#endif
+
 /* HWCAP_RNG in the arm64 kernel's AT_HWCAP bitmap. */
 #define CC_HWCAP_RNG (1ul << 16)
 
@@ -65,6 +83,14 @@ static bool rdrand64(uint64_t *out)
     if ((getauxval(AT_HWCAP) & CC_HWCAP_RNG) == 0) {
         return false;
     }
+#elif defined(__APPLE__)
+    /*
+     * Apple Silicon does not implement FEAT_RNG and macOS has no sysctl for it,
+     * so there is nothing to probe: report the instruction absent instead of
+     * executing one that faults.
+     */
+    (void)out;
+    return false;
 #else
     uint64_t isar0 = 0;
 
@@ -190,7 +216,10 @@ bool cc_is_vmm_present(void)
 
 bool cc_dit_supported(void)
 {
-#if defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#if defined(__aarch64__) && defined(__APPLE__)
+    /* EL0 cannot read the ID registers on Darwin; FEAT_DIT is published. */
+    return apple_feature("hw.optional.arm.FEAT_DIT");
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
     uint64_t pfr0;
 
     __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(pfr0));

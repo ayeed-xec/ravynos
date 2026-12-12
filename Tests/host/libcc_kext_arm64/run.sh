@@ -14,8 +14,21 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 cc=${CC_AARCH64:-aarch64-linux-gnu-gcc}
 qemu=${QEMU_AARCH64:-qemu-aarch64}
+static=-static
+if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$qemu" >/dev/null 2>&1; then
+	if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+		# No Linux cross toolchain: this host has the arm64 hardware, so build
+		# the same check with the host compiler and run it natively.
+		cc=clang
+		qemu=
+		static=
+	else
+		echo "libcc_kext_arm64: need $cc and $qemu, or an arm64 Darwin host" >&2
+		exit 1
+	fi
+fi
 
-"$cc" -std=gnu11 -O2 -static -Wall -Wextra -Werror -Wshadow -Wconversion \
+"$cc" -std=gnu11 -O2 $static -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-march=armv8-a+crypto+sha2 \
 	-I"$library/include" -I"$library/src/modes" \
 	-o "$dir/check" \
@@ -33,4 +46,8 @@ qemu=${QEMU_AARCH64:-qemu-aarch64}
 	"$library/src/misc/cc_misc.c" \
 	"$root/Tests/host/libcc_kext_arm64/check.c"
 
-"$qemu" -cpu max "$dir/check"
+if [ -n "$qemu" ]; then
+	"$qemu" -cpu max "$dir/check"
+else
+	"$dir/check"
+fi
