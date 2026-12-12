@@ -121,7 +121,7 @@ while IFS= read -r f; do
     # so these two scripts run on a developer host, not in the gate; their
     # READMEs say so and they are not part of `rv test`.
     case "$f" in
-        Tests/host/libcc_kext_coverage/run.sh|Tests/host/libcc_kext_sanitize/run.sh) continue ;;
+        Tests/host/libcc_kext_coverage/run.sh|Tests/host/libcc_kext_sanitize/run.sh|Tests/host/libcc_kext_arch/run.sh) continue ;;
         # The corecrypto matrix checks a library, not the OS, and its point is
         # that the same units build and pass under more than one toolchain, so
         # it runs the host GCC, binutils and QEMU on public runners. The link
