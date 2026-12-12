@@ -6,10 +6,11 @@
  * pair of `sha256h`/`sha256h2`, with the state in the register layout those
  * instructions expect ({A,B,C,D} and {E,F,G,H}).
  *
- * The message schedule is the scalar one from sha2.c, on purpose: it is the
- * definition of the algorithm, it is what the suite compares against, and the
- * schedule instructions (`sha256su0/sha256su1`) can be added later without
- * changing the round structure or the test.
+ * The message schedule is widened too: `sha256su0`/`sha256su1` advance four
+ * words at a time, so the sixteen groups of four rounds read their W from
+ * registers instead of from a scalar w[64] the round groups would have to
+ * reload. The recurrence is unchanged (FIPS 180-4 §6.2.2) and the portable
+ * compression function stays the oracle the suite compares against.
  *
  * Compiles to nothing where the target has no SHA2 extensions; the seam decides
  * when `ccsha256_compress_ce()` may be selected.
@@ -37,10 +38,17 @@ static const uint32_t k256[64] = {
     0xc67178f2u,
 };
 
-static uint32_t ror32(uint32_t x, unsigned n)
-{
-    return (x >> n) | (x << (32 - n));
-}
+/* Four rounds: W = w + K, then the two halves of the round pair. */
+#define SHA256_R4(w, k)                                                                            \
+    do {                                                                                           \
+        const uint32x4_t wk = vaddq_u32((w), vld1q_u32(&k256[k]));                                 \
+        const uint32x4_t next = vsha256hq_u32(abcd, efgh, wk);                                     \
+        efgh = vsha256h2q_u32(efgh, abcd, wk);                                                     \
+        abcd = next;                                                                               \
+    } while (0)
+
+/* Advance one group of four words: W += sigma0(W+4) + sigma1(W+14) + W+16. */
+#define SHA256_NEXT(w0, w1, w2, w3) (w0) = vsha256su1q_u32(vsha256su0q_u32((w0), (w1)), (w2), (w3))
 
 SHA256_CE_TARGET void ccsha256_compress_ce(ccdigest_state_t vstate, size_t nblocks,
                                            const void *vdata)
@@ -53,25 +61,25 @@ SHA256_CE_TARGET void ccsha256_compress_ce(ccdigest_state_t vstate, size_t nbloc
     while (nblocks-- != 0) {
         const uint32x4_t abcd0 = abcd;
         const uint32x4_t efgh0 = efgh;
-        uint32_t w[64];
+        uint32x4_t w0 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(data + 0)));
+        uint32x4_t w1 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(data + 16)));
+        uint32x4_t w2 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(data + 32)));
+        uint32x4_t w3 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(data + 48)));
 
-        for (int i = 0; i < 16; i++) {
-            w[i] = (uint32_t)data[4 * i] << 24 | (uint32_t)data[4 * i + 1] << 16 |
-                   (uint32_t)data[4 * i + 2] << 8 | (uint32_t)data[4 * i + 3];
-        }
-        for (int i = 16; i < 64; i++) {
-            uint32_t s0 = ror32(w[i - 15], 7) ^ ror32(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            uint32_t s1 = ror32(w[i - 2], 17) ^ ror32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        SHA256_R4(w0, 0);
+        SHA256_R4(w1, 4);
+        SHA256_R4(w2, 8);
+        SHA256_R4(w3, 12);
 
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-
-        for (int i = 0; i < 16; i++) {
-            const uint32x4_t wk = vaddq_u32(vld1q_u32(&w[4 * i]), vld1q_u32(&k256[4 * i]));
-            const uint32x4_t next = vsha256hq_u32(abcd, efgh, wk);
-
-            efgh = vsha256h2q_u32(efgh, abcd, wk);
-            abcd = next;
+        for (int k = 16; k < 64; k += 16) {
+            SHA256_NEXT(w0, w1, w2, w3);
+            SHA256_R4(w0, k + 0);
+            SHA256_NEXT(w1, w2, w3, w0);
+            SHA256_R4(w1, k + 4);
+            SHA256_NEXT(w2, w3, w0, w1);
+            SHA256_R4(w2, k + 8);
+            SHA256_NEXT(w3, w0, w1, w2);
+            SHA256_R4(w3, k + 12);
         }
 
         abcd = vaddq_u32(abcd, abcd0);
@@ -82,6 +90,9 @@ SHA256_CE_TARGET void ccsha256_compress_ce(ccdigest_state_t vstate, size_t nbloc
     vst1q_u32(&state[0], abcd);
     vst1q_u32(&state[4], efgh);
 }
+
+#undef SHA256_R4
+#undef SHA256_NEXT
 
 #else /* !__aarch64__ */
 

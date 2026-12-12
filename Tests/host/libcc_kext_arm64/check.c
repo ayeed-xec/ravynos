@@ -302,6 +302,22 @@ static void sha256_random(void)
         memcpy(got, sa, sizeof(got));
         memcpy(want, sb, sizeof(want));
         verdict("SHA-256 compress vs oracle", got, want, sizeof(want));
+
+        {
+            unsigned char many[8 * 64];
+            size_t nblocks = 2 + (size_t)(i % 7);
+
+            random_bytes(many, sizeof(many));
+            memset(sa, 0, sizeof(sa));
+            memset(sb, 0, sizeof(sb));
+            memcpy(sa, sha256_iv, sizeof(sha256_iv));
+            memcpy(sb, sha256_iv, sizeof(sha256_iv));
+            ccsha256_compress_ce((ccdigest_state_t)sa, nblocks, many);
+            ccsha256_compress_portable((ccdigest_state_t)sb, nblocks, many);
+            memcpy(got, sa, sizeof(got));
+            memcpy(want, sb, sizeof(want));
+            verdict("SHA-256 compress multi-block vs oracle", got, want, sizeof(want));
+        }
     }
 }
 
