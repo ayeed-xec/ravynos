@@ -32,6 +32,19 @@ cd "$root" || exit 1
 list=Tools/ci/corecrypto-contract.txt
 cc=${CC:-clang}
 own=Kernel/libcc_kext/include
+# The contract is a kernel contract: no host header may stand in for one the
+# kernel does not have. Only the compiler's own headers and the declarations
+# under Tools/ci/freestanding/include (a model of what XNU's <string.h>
+# provides) are on the path.
+shim=Tools/ci/freestanding/include
+res=$("$cc" -print-resource-dir 2>/dev/null || true)
+if [ -z "$res" ] || [ ! -f "$res/include/stddef.h" ]; then
+	res=$("$cc" -print-file-name=include 2>/dev/null || true)
+fi
+if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
+	echo "error: cannot find the compiler include directory for $cc" >&2
+	exit 1
+fi
 write=0
 [ "${1:-}" = "--write" ] || [ -z "${1:-}" ] || {
 	echo "usage: $0 [--write]" >&2
@@ -65,7 +78,8 @@ fi
 
 diverge=()
 for unit in "${units[@]}"; do
-	if ! out=$("$cc" -std=gnu11 -ffreestanding -fsyntax-only -I "$own" "$unit" 2>&1); then
+	if ! out=$("$cc" -std=gnu11 -ffreestanding -nostdinc -DKERNEL -D__KERNEL__ \
+		-isystem "$res" -isystem "$shim" -fsyntax-only -I "$own" "$unit" 2>&1); then
 		diverge+=("$unit")
 		if [ -n "${VERBOSE:-}" ]; then
 			printf '%s\n' "$out" | head -3 | while IFS= read -r l; do
