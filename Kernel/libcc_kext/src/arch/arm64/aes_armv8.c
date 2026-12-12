@@ -147,11 +147,81 @@ CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, uns
     vst1q_u8(iv, chain);
 }
 
+/* Eight blocks through all rounds with the round keys loaded once: the fused
+ * CTR kernel below feeds it eight independent counters. */
+CC_AES_ARMV8_TARGET static void encrypt_8(const struct ccaes_key *key, uint8x16_t b[8])
+{
+    uint8x16_t rk[15];
+    unsigned r;
+
+    for (r = 0; r <= key->rounds; r++) {
+        rk[r] = load_key(key, r);
+    }
+    for (int j = 0; j < 8; j++) {
+        b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[0]));
+    }
+    for (r = 1; r + 1 < key->rounds; r++) {
+        for (int j = 0; j < 8; j++) {
+            b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));
+        }
+    }
+    for (int j = 0; j < 8; j++) {
+        b[j] = veorq_u8(vaeseq_u8(b[j], rk[key->rounds - 1]), rk[key->rounds]);
+    }
+}
+
+/* The counter is big-endian, so the low 32-bit field is the last four bytes:
+ * byte-swapping the words, adding, and swapping back moves that field and
+ * nothing else. `ctr_fits` has already established that the field cannot carry
+ * out inside the run, which is what makes the 32-bit add the whole advance. */
+CC_AES_ARMV8_TARGET static uint32x4_t ctr_add(uint32x4_t ctr, uint32_t add)
+{
+    const uint32_t inc[4] = {0, 0, 0, add};
+
+    return vaddq_u32(ctr, vld1q_u32(inc));
+}
+
+CC_AES_ARMV8_TARGET static uint8x16_t ctr_block(uint32x4_t ctr, uint32_t add)
+{
+    return vrev32q_u8(vreinterpretq_u8_u32(ctr_add(ctr, add)));
+}
+
+CC_AES_ARMV8_TARGET static void aes_ctr_blocks(const struct ccaes_key *key, unsigned char *counter,
+                                               size_t nblocks, const void *in, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    uint32x4_t ctr = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(counter)));
+    size_t i = 0;
+
+    for (; i + 8 <= nblocks; i += 8) {
+        uint8x16_t b[8];
+
+        for (int j = 0; j < 8; j++) {
+            b[j] = ctr_block(ctr, (uint32_t)j);
+        }
+        encrypt_8(key, b);
+        for (int j = 0; j < 8; j++) {
+            vst1q_u8(dst + 16 * (i + (size_t)j),
+                     veorq_u8(b[j], vld1q_u8(src + 16 * (i + (size_t)j))));
+        }
+        ctr = ctr_add(ctr, 8);
+    }
+    for (; i < nblocks; i++) {
+        uint8x16_t b = encrypt_one(key, ctr_block(ctr, 0));
+
+        vst1q_u8(dst + 16 * i, veorq_u8(b, vld1q_u8(src + 16 * i)));
+        ctr = ctr_add(ctr, 1);
+    }
+    vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
+}
+
 static const struct ccaes_impl armv8 = {
     .name = "armv8-aes",
     .encrypt_blocks = aes_encrypt_blocks,
     .decrypt_blocks = aes_decrypt_blocks,
     .cbc_encrypt = aes_cbc_encrypt,
+    .ctr_blocks = aes_ctr_blocks,
 };
 
 const struct ccaes_impl *ccaes_armv8_impl(void)
