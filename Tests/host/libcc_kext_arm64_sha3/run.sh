@@ -37,6 +37,7 @@ while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest
 	"${units[@]}" \
 	"$library/src/arch/arm64/sha1_ce.c" \
 	"$library/src/arch/arm64/sha256_ce.c" \
+	"$library/src/arch/arm64/sha512_ce.c" \
 	"$library/src/arch/arm64/sha3_armv8.c" \
 	"$library/src/cpu/probe.c" \
 	"$library/src/misc/cc_misc.c" \

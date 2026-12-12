@@ -27,6 +27,7 @@ cc_accel_units()
 			"$library/src/arch/arm64/ghash_pmull.c" \
 			"$library/src/arch/arm64/sha1_ce.c" \
 			"$library/src/arch/arm64/sha256_ce.c" \
+			"$library/src/arch/arm64/sha512_ce.c" \
 			"$library/src/arch/arm64/sha3_armv8.c"
 		;;
 	esac
