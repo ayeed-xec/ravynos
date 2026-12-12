@@ -15,7 +15,8 @@ mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
 # One translation unit per file, wherever the family directories put it.
-mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

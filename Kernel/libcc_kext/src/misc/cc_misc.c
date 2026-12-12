@@ -12,10 +12,22 @@ extern void abort(void) __attribute__((noreturn));
 #endif
 
 /*
- * cc_abort's message sink. Weak on purpose: a platform may define it, and a
- * build that does not link one still links the library.
+ * cc_abort's message sink. Weak on purpose: a platform may define it.
+ *
+ * The freestanding build gets its definition from src/glue/kernel_glue.c. A
+ * hosted build has none, and Mach-O, unlike ELF, refuses to link a weak
+ * undefined symbol without -U, so hosted builds carry a weak no-op instead of
+ * leaving it undefined: messages are dropped, as before, unless a platform
+ * supplies a strong sink.
  */
+#if defined(__STDC_HOSTED__) && __STDC_HOSTED__
+__attribute__((weak)) void cc_platform_log(const char *msg)
+{
+    (void)msg;
+}
+#else
 __attribute__((weak)) void cc_platform_log(const char *msg);
+#endif
 
 void cc_clear(size_t len, void *dst)
 {
@@ -46,9 +58,14 @@ void cc_abort(const char *msg)
      * panic path can. A build without one drops it: a kernel library has no
      * stdio, and requiring a console to link would break every small suite.
      */
+#if defined(__STDC_HOSTED__) && __STDC_HOSTED__
+    /* Hosted builds always carry a definition (the weak no-op above). */
+    cc_platform_log(msg != NULL ? msg : "internal error");
+#else
     if (cc_platform_log != NULL) {
         cc_platform_log(msg != NULL ? msg : "internal error");
     }
+#endif
 #if defined(__STDC_HOSTED__) && __STDC_HOSTED__
     abort();
 #else

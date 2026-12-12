@@ -11,6 +11,7 @@
  * would cross block 2^32 is refused with -1 rather than wrapped.
  */
 
+#include "../cpu/cc_cpu_x86.h"
 #include <corecrypto/cchacha.h>
 #include <corecrypto/ccmem.h>
 
@@ -441,9 +442,11 @@ static size_t chacha20_vector_blocks(void)
 
     if (cached < 0) {
 #ifdef CCCHACHA_NO_AVX512
-        cached = __builtin_cpu_supports("avx2") ? 8 : 4;
+        cached = ((cc_cpu_x86_features() & CC_CPU_AVX2) != 0) ? 8 : 4;
 #else
-        cached = __builtin_cpu_supports("avx512f") ? 16 : (__builtin_cpu_supports("avx2") ? 8 : 4);
+        cached = ((cc_cpu_x86_features() & CC_CPU_AVX512F) != 0)
+                     ? 16
+                     : (((cc_cpu_x86_features() & CC_CPU_AVX2) != 0) ? 8 : 4);
 #endif
     }
     return (size_t)cached;

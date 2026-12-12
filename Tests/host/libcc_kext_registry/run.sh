@@ -14,7 +14,8 @@ mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
 xnu="$root/Kernel/xnu"
-mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
 
 # Our include directory first: that is the order the kernel build uses, and it
 # is what makes <corecrypto/ccmode.h> resolve to this library's aggregate.

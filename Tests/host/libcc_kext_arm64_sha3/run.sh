@@ -15,7 +15,8 @@ library="$root/Kernel/libcc_kext"
 cc=${CC_AARCH64:-aarch64-linux-gnu-gcc}
 qemu=${QEMU_AARCH64:-qemu-aarch64}
 
-mapfile -t units < <(find "$library/src/digest" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest" -name '*.c' | sort)
 "$cc" -std=gnu11 -O2 -static -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-march=armv8.2-a+sha3 \
 	-I"$library/include" \

@@ -17,7 +17,8 @@ dir=${RV_BUILD_DIR:-"$root/.scratch/libcc_kext_sanitize/run.$$"}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
-mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
 
 # Pick a compiler that can actually link the sanitizer runtime; the pinned
 # gates image carries none, so the environment check is explicit. The CI

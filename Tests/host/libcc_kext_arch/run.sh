@@ -14,25 +14,25 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_arch.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
-mapfile -t units < <(find "$library/src" -name '*.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
 
 archs=(x86_64 arm64 riscv64)
-declare -A compilers=(
-	[x86_64]=clang
-	[arm64]=aarch64-linux-gnu-gcc
-	[riscv64]=riscv64-linux-gnu-gcc
-)
+# Indexed in step with archs: macOS's bash 3.2 has no associative arrays.
+compilers=(clang aarch64-linux-gnu-gcc riscv64-linux-gnu-gcc)
 
-for arch in "${archs[@]}"; do
-	if ! command -v "${compilers[$arch]}" >/dev/null 2>&1; then
-		echo "libcc_kext_arch: $arch: ${compilers[$arch]} not found" >&2
+for i in "${!archs[@]}"; do
+	arch=${archs[$i]}
+	if ! command -v "${compilers[$i]}" >/dev/null 2>&1; then
+		echo "libcc_kext_arch: $arch: ${compilers[$i]} not found" >&2
 		exit 1
 	fi
 done
 
 failed=0
-for arch in "${archs[@]}"; do
-	cc=${compilers[$arch]}
+for i in "${!archs[@]}"; do
+	arch=${archs[$i]}
+	cc=${compilers[$i]}
 	mkdir -p "$dir/$arch"
 	for unit in "${units[@]}"; do
 		rel=${unit#"$library"/}

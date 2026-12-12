@@ -14,7 +14,8 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_ghash.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
-mapfile -t units < <(find "$library/src/modes" -name 'ghash.c' -o -name 'aes_core.c' -o -name 'aes_dispatch.c' -o -name 'aes_ni.c' | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/modes" -name 'ghash.c' -o -name 'aes_core.c' -o -name 'aes_dispatch.c' -o -name 'aes_ni.c' | sort)
 units+=("$library/src/arch/x86_64/aes_vaes.c")
 units+=("$library/src/misc/cc_misc.c" "$library/src/cpu/probe.c")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \

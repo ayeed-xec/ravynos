@@ -17,7 +17,8 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 # The library is one archive: SRP needs the digest it hashes with, cc_clear,
 # and the same units every other suite links.
-mapfile -t units < <(find "$library/src" -name "*.c" | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name "*.c" | sort)
 clang -std=gnu11 -O1 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

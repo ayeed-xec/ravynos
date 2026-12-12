@@ -19,7 +19,8 @@ library="$root/Kernel/libcc_kext"
 # The hybrid KEM, the ML-KEM it is built on, the SHA-3/SHAKE and SHA-2 both
 # use, the X25519 it combines with, cc_clear, and the CPU probe the digest
 # backends dispatch through.
-mapfile -t units < <(find "$library/src/pqc" "$library/src/digest" -name "*.c" | sort)
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/pqc" "$library/src/digest" -name "*.c" | sort)
 units+=("$library/src/misc/cc_misc.c" "$library/src/cpu/probe.c")
 units+=("$library/src/ecc/curve25519.c")
 clang -std=gnu11 -O1 -Wall -Wextra -Werror -Wshadow -Wconversion \

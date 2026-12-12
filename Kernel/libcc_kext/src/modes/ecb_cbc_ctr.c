@@ -10,6 +10,7 @@
  * a partial block's position in the bytes it has not consumed.
  */
 
+#include "../cpu/cc_cpu_x86.h"
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccmem.h>
 
@@ -224,7 +225,7 @@ static int ctr_have_ssse3(void)
     static int cached = -1;
 
     if (cached < 0) {
-        cached = __builtin_cpu_supports("ssse3") ? 1 : 0;
+        cached = ((cc_cpu_x86_features() & CC_CPU_SSSE3) != 0) ? 1 : 0;
     }
     return cached;
 }
