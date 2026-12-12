@@ -18,6 +18,7 @@
  * in another directory would leave `ccsha1_compress_shani` undefined there.
  */
 
+#include "../cpu/cc_cpu_x86.h"
 #include <corecrypto/ccdigest.h>
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -32,7 +33,7 @@ int ccsha1_have_shani(void)
     static int cached = -1;
 
     if (cached < 0) {
-        cached = __builtin_cpu_supports("sha") ? 1 : 0;
+        cached = ((cc_cpu_x86_features() & CC_CPU_SHA_NI) != 0) ? 1 : 0;
     }
     return cached;
 }

@@ -10,6 +10,7 @@
  */
 
 #include "cc_cpu.h"
+#include "cc_cpu_x86.h"
 
 #if defined(__linux__) && !defined(__KERNEL__)
 #include <stdlib.h>
@@ -31,29 +32,7 @@
 #if defined(__x86_64__) || defined(__i386__)
 static uint32_t probe_x86(void)
 {
-    uint32_t have = 0;
-
-    __builtin_cpu_init();
-    if (__builtin_cpu_supports("aes")) {
-        have |= CC_CPU_AES;
-    }
-    if (__builtin_cpu_supports("pclmul")) {
-        have |= CC_CPU_CLMUL;
-    }
-    if (__builtin_cpu_supports("sha")) {
-        have |= CC_CPU_SHA_NI;
-    }
-    if (__builtin_cpu_supports("avx2")) {
-        have |= CC_CPU_AVX2;
-    }
-    if (__builtin_cpu_supports("vaes") && __builtin_cpu_supports("avx512f") &&
-        __builtin_cpu_supports("avx512bw") && __builtin_cpu_supports("avx512vl")) {
-        have |= CC_CPU_VAES;
-    }
-    if (__builtin_cpu_supports("vpclmulqdq")) {
-        have |= CC_CPU_VPCLMUL;
-    }
-    return have;
+    return cc_cpu_x86_features();
 }
 #endif
 

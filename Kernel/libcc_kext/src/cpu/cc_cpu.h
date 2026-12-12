@@ -60,6 +60,12 @@
 /* VPCLMULQDQ: four GF(2^128) carry-less multiplies per instruction. */
 #define CC_CPU_VPCLMUL (1u << 15)
 
+/* x86_64: SSSE3 (PSHUFB), the byte shuffle the vector AES and GHASH paths use. */
+#define CC_CPU_SSSE3 (1u << 16)
+
+/* x86_64: AVX-512F with the OS saving the opmask and zmm state. */
+#define CC_CPU_AVX512F (1u << 17)
+
 struct cc_cpu {
     uint32_t have;
 };
