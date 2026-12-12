@@ -135,3 +135,15 @@ directly; both stay above the 98% branch / 95% line floor.
 - Kernel FP/SIMD rules, the real XNU sysroot build, Wycheproof/ACVP, constant
   time tooling, Apple API wrappers and FIPS readiness are phases 1 to 5 and are
   not started.
+
+### CI on GitHub
+
+The matrix ran for the first time on `b31a4c2697`:
+`linux-x86_64-gcc-freestanding` passed; `linux-x86_64-clang`, `linux-x86_64-gcc`
+and `linux-arm64-clang` failed inside `Run every suite` (exit 1, no annotation);
+`macos-arm64-clang` was cancelled before its first step, so no macOS runner was
+allocated. The job logs are served from a blob host this workspace cannot
+reach, so the failing suite is not identified yet. The same command passes here
+with GCC 12 and the local shims (`80 suites passed, 0 skipped`), so the failure
+depends on the CI toolchain (clang 18 / GCC 14) or the runner image.
+Not verified: the GitHub matrix.
