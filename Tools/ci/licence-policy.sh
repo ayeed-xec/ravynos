@@ -13,8 +13,27 @@
 # shellcheck disable=SC2154 # `root` comes from the gate that sources this file.
 
 # Case folding below must be ASCII, as it is in license.rs: under a UTF-8
-# locale `${x,,}` folds `İ` to `i`, and `MİT` would pass as MIT.
+# locale `tr A-Z a-z` would fold nothing beyond ASCII, and a locale-aware
+# fold of `İ` to `i` would let `MİT` pass as MIT.
 export LC_ALL=C
+
+# ascii_lower / ascii_upper <text>: <text> folded in ASCII, as a gate written
+# for bash 4 spells `${text,,}` and `${text^^}`. bash 3.2 has no case folding
+# in parameter expansion, and a `${text,,}` there is a bad substitution that
+# aborts the command it appears in, so the fold is a helper both shells run.
+ascii_lower() {
+	case $1 in
+	*[A-Z]*) printf '%s' "$1" | tr 'A-Z' 'a-z' ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
+ascii_upper() {
+	case $1 in
+	*[a-z]*) printf '%s' "$1" | tr 'a-z' 'A-Z' ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
 
 licence_policy_txt="$root/Tools/ci/licence-policy.txt"
 licence_policy_allow=''
@@ -73,8 +92,8 @@ done
 # listed <list> <id>: an exact id from one list, either case. Callers pass only
 # tokens that passed licence_id, so the id is never empty.
 listed() {
-	case " ${1,,} " in
-	*" ${2,,} "*) return 0 ;;
+	case " $(ascii_lower "$1") " in
+	*" $(ascii_lower "$2") "*) return 0 ;;
 	esac
 	return 1
 }
@@ -86,9 +105,9 @@ listed() {
 # letter: GPL-2.0-only, GPL_2.0, GPLv2, GPL2, LGPLv2.1+, GNU-GPL-2.0 and
 # LicenseRef-GPL-2.0 are GPL-family; GPLish, GPLvanity and xGPL are not.
 copyleft() {
-	local id=${1,,}
-	local family rest head after
-	for family in ${licence_policy_prohibit,,}; do
+	local id family rest head after
+	id=$(ascii_lower "$1")
+	for family in $(ascii_lower "$licence_policy_prohibit"); do
 		# `head` is all of the id before this occurrence, not just what follows
 		# the last one, so GPLGPL-2.0 sees the letter before its second GPL.
 		rest=$id
@@ -240,9 +259,18 @@ licence_verdict() {
 spdx_tag='SPDX-License-Identifier:'
 spdx_expr=''
 spdx_value() {
-	local lower=${1,,} head
-	[[ $lower == *"${spdx_tag,,}"* ]] || return 1
-	head=${lower%%"${spdx_tag,,}"*}
+	local line=$1 head
+	# The tag as the file spells it first, without folding: that is every
+	# tracked file but the odd one, and a fold costs a fork under bash 3.2.
+	if [[ $line == *"$spdx_tag"* ]]; then
+		head=${line%%"$spdx_tag"*}
+	else
+		line=$(ascii_lower "$line")
+		head=$spdx_tag
+		head=$(ascii_lower "$head")
+		[[ $line == *"$head"* ]] || return 1
+		head=${line%%"$head"*}
+	fi
 	spdx_expr=${1:${#head}+${#spdx_tag}}
 	while :; do
 		spdx_expr=${spdx_expr#"${spdx_expr%%[!*/[:space:]]*}"}
@@ -262,11 +290,12 @@ spdx_value() {
 licence_text_family=''
 # shellcheck disable=SC2034 # the families are for the caller to report
 licence_text() {
-	local upper=${1^^} i family
+	local upper i family
+	upper=$(ascii_upper "$1")
 	licence_text_family=''
 	for i in "${!licence_policy_text_phrase[@]}"; do
 		family=${licence_policy_text_family[i]}
-		[[ $upper == *"${licence_policy_text_phrase[i]^^}"* ]] || continue
+		[[ $upper == *"$(ascii_upper "${licence_policy_text_phrase[i]}")"* ]] || continue
 		case ", $licence_text_family, " in
 		*", $family, "*) ;;
 		*) licence_text_family+=${licence_text_family:+, }$family ;;
