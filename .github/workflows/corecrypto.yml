@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The corecrypto host matrix (LIBCC_KEXT-PROGRESS.md phase 0): every
+# Tests/host/libcc_kext*/ suite on linux-x86_64 with clang and gcc, on
+# linux-arm64 natively, on macOS arm64 for the portable core, and the
+# freestanding kernel archive link. The qemu lanes (arm64 and riscv64) run in
+# the x86_64 jobs, where both cross compilers and qemu-user are installed.
+#
+# These jobs use the distribution toolchains, not the pinned gates image: the
+# gates workflow (ci.yml) checks tree-wide rules, this one checks the crypto
+# library itself on the targets it ships to.
+name: corecrypto
+
+on:
+  push:
+    paths:
+      - "Kernel/libcc_kext/**"
+      - "Foundation/libcorecrypto/**"
+      - "Tests/host/libcc_kext*/**"
+      - "Tools/ci/check-freestanding-link.sh"
+      - "Tools/ci/check-corecrypto-contract.sh"
+      - "Tools/ci/bench-compare.sh"
+      - "Tools/ci/run-host-suites.sh"
+      - "Tools/ci/freestanding/**"
+      - ".github/workflows/corecrypto.yml"
+  pull_request:
+    paths:
+      - "Kernel/libcc_kext/**"
+      - "Foundation/libcorecrypto/**"
+      - "Tests/host/libcc_kext*/**"
+      - "Tools/ci/check-freestanding-link.sh"
+      - "Tools/ci/check-corecrypto-contract.sh"
+      - "Tools/ci/bench-compare.sh"
+      - "Tools/ci/run-host-suites.sh"
+      - "Tools/ci/freestanding/**"
+      - ".github/workflows/corecrypto.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: corecrypto-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64-clang
+            os: ubuntu-24.04
+            compiler: clang-18
+            clang_link: /usr/bin/clang-18
+            require_tools: "1"
+            skip: ""
+            bench: "1"
+            gates: "1"
+          - name: linux-x86_64-gcc
+            os: ubuntu-24.04
+            compiler: gcc-14
+            clang_link: /usr/bin/gcc-14
+            require_tools: "1"
+            skip: ""
+            bench: "0"
+            gates: "1"
+          - name: linux-arm64-clang
+            os: ubuntu-24.04-arm
+            compiler: clang
+            clang_link: ""
+            require_tools: "1"
+            # x86 asm suites and the cross lanes belong to the x86_64 jobs.
+            skip: >-
+              libcc_kext_arch libcc_kext_arm64 libcc_kext_arm64_chacha
+              libcc_kext_arm64_sha3 libcc_kext_riscv64 libcc_kext_riscv64_ghash
+              libcc_kext_sha1_shani libcc_kext_ghash libcc_kext_rsa_sign
+            bench: "0"
+            gates: "1"
+          - name: macos-arm64-clang
+            os: macos-14
+            compiler: clang
+            clang_link: ""
+            require_tools: "0"
+            # The portable core proven on Darwin so far. Linux-only units
+            # (getauxval, getrandom, /proc) and the x86 asm lanes stay out
+            # until phase 6 runs the suites inside the booted system.
+            skip: ""
+            only: >-
+              libcc_kext_aes_ref libcc_kext_aes_kat libcc_kext_blowfish
+              libcc_kext_cast libcc_kext_cclr libcc_kext_ccm libcc_kext_ccn
+              libcc_kext_chacha libcc_kext_cmac libcc_kext_cts3 libcc_kext_des
+              libcc_kext_errors libcc_kext_gcm libcc_kext_hkdf libcc_kext_kdf
+              libcc_kext_kmac libcc_kext_kw libcc_kext_md2 libcc_kext_md4
+              libcc_kext_mem libcc_kext_modes libcc_kext_p256 libcc_kext_pbkdf2
+              libcc_kext_rc2 libcc_kext_rc4 libcc_kext_registry
+              libcc_kext_ripemd libcc_kext_sha3 libcc_kext_xof libcc_kext_xts
+              libcc_kext_zp
+            bench: "0"
+            gates: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install toolchains
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-18 gcc-14 gcc gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu \
+            qemu-user jq
+
+      - name: Put the job's compiler on PATH as clang
+        run: |
+          set -euo pipefail
+          mkdir -p .scratch/ci-bin
+          if [ -n "${{ matrix.clang_link }}" ]; then
+            ln -s "${{ matrix.clang_link }}" .scratch/ci-bin/clang
+          fi
+          echo "$PWD/.scratch/ci-bin" >> "$GITHUB_PATH"
+
+      - name: Run every suite
+        env:
+          SUITE_SKIP: ${{ matrix.skip }}
+          SUITE_ONLY: ${{ matrix.only }}
+          LIBCC_REQUIRE_TOOLCHAIN: ${{ matrix.require_tools }}
+        run: |
+          set -euo pipefail
+          bash Tools/ci/run-host-suites.sh
+
+      - name: Freestanding kernel archive link
+        if: matrix.gates == '1'
+        env:
+          CC: ${{ matrix.compiler }}
+        run: |
+          set -euo pipefail
+          RV_BUILD_DIR="$PWD/.scratch/freestanding-${{ matrix.name }}" \
+            bash Tools/ci/check-freestanding-link.sh
+
+      - name: corecrypto contract against the shipped headers
+        if: matrix.gates == '1'
+        env:
+          CC: ${{ matrix.compiler }}
+        run: |
+          set -euo pipefail
+          bash Tools/ci/check-corecrypto-contract.sh
+
+      - name: Benchmark against the parent commit
+        if: matrix.bench == '1'
+        run: |
+          set -euo pipefail
+          mkdir -p .scratch/bench
+          parent=$(git rev-parse HEAD^)
+          mkdir -p .scratch/bench/parent-src
+          git archive "$parent" | tar -x -C .scratch/bench/parent-src
+          BENCH_JSON="$PWD/.scratch/bench/parent.json" \
+            RV_BUILD_DIR="$PWD/.scratch/bench/parent-build" \
+            bash .scratch/bench/parent-src/Tests/host/libcc_kext_bench/run.sh
+          BENCH_JSON="$PWD/.scratch/bench/head.json" \
+            RV_BUILD_DIR="$PWD/.scratch/bench/head-build" \
+            bash Tests/host/libcc_kext_bench/run.sh
+          bash Tools/ci/bench-compare.sh .scratch/bench/parent.json .scratch/bench/head.json
+
+      - name: Store the benchmark result
+        if: matrix.bench == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: libcc_kext-bench-${{ github.sha }}
+          path: .scratch/bench/head.json
+          if-no-files-found: error
+
+  freestanding-gcc:
+    name: linux-x86_64-gcc-freestanding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install gcc 14
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-14
+      - name: Link every unit freestanding with gcc 14
+        env:
+          CC: gcc-14
+        run: |
+          set -euo pipefail
+          RV_BUILD_DIR="$PWD/.scratch/freestanding-gcc-${GITHUB_SHA}" \
+            bash Tools/ci/check-freestanding-link.sh
+      - name: Contract gate with gcc 14
+        env:
+          CC: gcc-14
+        run: bash Tools/ci/check-corecrypto-contract.sh
