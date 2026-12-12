@@ -168,8 +168,11 @@ done <<< "$specs"
 # judged against the line that starts the call.
 joined() {
     local -a lines
-    local i j text next open="($2)\\([[:space:]]*(\\[[[:space:]]*)?$"
-    mapfile -t lines <"$1"
+    local i j text next line open="($2)\\([[:space:]]*(\\[[[:space:]]*)?$"
+    lines=()
+    while IFS= read -r line; do
+        lines+=("$line")
+    done <"$1"
     for ((i = 0; i < ${#lines[@]}; i++)); do
         text=${lines[i]}
         for ((j = i + 1; j < ${#lines[@]}; j++)); do
