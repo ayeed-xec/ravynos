@@ -31,7 +31,6 @@ void ccpoly1305_update_neon(struct ccpoly1305_ctx *ctx, size_t nbytes, const voi
 
 #if defined(__x86_64__) || defined(__i386__)
 #define CCPOLY1305_X86_SIMD 1
-#include "../cpu/cc_x86_features.h"
 #include <immintrin.h>
 #endif
 
@@ -127,7 +126,7 @@ static int poly1305_have_avx2(void)
     static int cached = -1;
 
     if (cached < 0) {
-        cached = cc_x86_has_avx2() ? 1 : 0;
+        cached = __builtin_cpu_supports("avx2") ? 1 : 0;
     }
     return cached;
 }

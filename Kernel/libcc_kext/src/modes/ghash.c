@@ -14,7 +14,6 @@
 
 #if defined(__x86_64__) || defined(__i386__)
 #define CCGHASH_X86 1
-#include "../cpu/cc_x86_features.h"
 #include <tmmintrin.h>
 #include <wmmintrin.h>
 #endif
@@ -122,7 +121,7 @@ static int ccghash_have_pclmul(void)
     static int cached = -1;
 
     if (cached < 0) {
-        cached = (cc_x86_has_pclmul() && cc_x86_has_ssse3()) ? 1 : 0;
+        cached = (__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3")) ? 1 : 0;
     }
     return cached;
 }

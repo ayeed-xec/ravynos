@@ -22,7 +22,6 @@
 
 #if defined(__x86_64__) || defined(__i386__)
 #define GCM_X86 1
-#include "../cpu/cc_x86_features.h"
 #include <emmintrin.h>
 #include <tmmintrin.h>
 #endif
@@ -212,7 +211,7 @@ static int gcm_have_ssse3(void)
     static int cached = -1;
 
     if (cached < 0) {
-        cached = cc_x86_has_ssse3() ? 1 : 0;
+        cached = __builtin_cpu_supports("ssse3") ? 1 : 0;
     }
     return cached;
 }
