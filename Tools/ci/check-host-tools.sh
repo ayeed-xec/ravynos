@@ -122,6 +122,12 @@ while IFS= read -r f; do
     # READMEs say so and they are not part of `rv test`.
     case "$f" in
         Tests/host/libcc_kext_coverage/run.sh|Tests/host/libcc_kext_sanitize/run.sh) continue ;;
+        # The corecrypto matrix checks a library, not the OS, and its point is
+        # that the same units build and pass under more than one toolchain, so
+        # it runs the host GCC, binutils and QEMU on public runners. The link
+        # gate next to it does the same to prove the archive links with no libc.
+        # Neither is part of the ravynOS build, which stays in the gate image.
+        .github/workflows/corecrypto.yml|Tools/ci/check-freestanding-link.sh) continue ;;
     esac
     append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${legacy_deny})([[:space:]]|$)"
     # A Makefile recipe line may start with @, + or -.
