@@ -45,9 +45,25 @@ fi
 
 # Read the declaration. A malformed line is an error rather than a skip: a
 # typo in the kind would otherwise silently stop a directory being checked.
-declare -A kind_of=()
-declare -a declared=()
+# Paths and kinds are parallel arrays searched by scan, so bash 3.2 can run the
+# gate; the table holds a few hundred lines.
+declared=()
+declared_kind=()
 n=0
+
+# declared_find <path>: its number in declared, or failure.
+declared_find() {
+	local d=0
+	while [ "$d" -lt "${#declared[@]}" ]; do
+		if [ "${declared[$d]}" = "$1" ]; then
+			printf '%s' "$d"
+			return 0
+		fi
+		d=$((d + 1))
+	done
+	return 1
+}
+
 while IFS= read -r line || [ -n "$line" ]; do
 	n=$((n + 1))
 	case $line in
@@ -72,18 +88,19 @@ while IFS= read -r line || [ -n "$line" ]; do
 		continue
 		;;
 	esac
-	if [ -n "${kind_of[$path]+set}" ]; then
+	if declared_find "$path" >/dev/null; then
 		err "$table:$n: $path is declared twice"
 		continue
 	fi
-	kind_of[$path]=$kind
 	declared+=("$path")
+	declared_kind+=("$kind")
 done <"$table"
 
 # Every directory that holds at least one tracked file, plus a Legacy check
 # over the tracked paths themselves. Tracked files, not the working tree: a
 # half-written directory the author has not added yet is not the tree.
-declare -A have=()
+have_dirs=()
+parents=()
 while IFS= read -r -d '' f; do
 	case "/$f/" in
 	*/Legacy/*)
@@ -93,31 +110,47 @@ while IFS= read -r -d '' f; do
 	p=$f
 	while [[ $p == */* ]]; do
 		p=${p%/*}
-		have[$p]=1
+		parents+=("$p")
 	done
 done < <(git ls-files -z)
+while IFS= read -r d; do
+	have_dirs+=("$d")
+done < <(printf '%s\n' "${parents[@]}" | LC_ALL=C sort -u)
+
+# have_has <dir>: whether a tracked file lives under it.
+have_has() {
+	local h=0
+	while [ "$h" -lt "${#have_dirs[@]}" ]; do
+		if [ "${have_dirs[$h]}" = "$1" ]; then
+			return 0
+		fi
+		h=$((h + 1))
+	done
+	return 1
+}
 
 # A top-level directory the layout does not declare. Dot directories and the
 # generated build tree are repository infrastructure, not product layout.
-for d in "${!have[@]}"; do
+for d in "${have_dirs[@]}"; do
 	[[ $d == */* ]] && continue
 	[[ $d == .* ]] && continue
 	[[ $d == build ]] && continue
-	if [ -z "${kind_of[$d]+set}" ]; then
+	if ! declared_find "$d" >/dev/null; then
 		err "$d/ is a top-level directory $table does not declare; add it there and in SYSTEM-DESIGN 3.2, or put the work in a directory that exists"
 	fi
 done
 
-for d in "${declared[@]}"; do
-	kind=${kind_of[$d]}
+for d in "${!declared[@]}"; do
+	kind=${declared_kind[$d]}
+	d=${declared[$d]}
 
 	# Existence, and the manifest each kind requires or forbids.
-	case $kind in
-	new)
-		if [ -n "${have[$d]+set}" ]; then
-			err "$d/ is declared new but exists; declare it comp or dir now that it holds code"
-		fi
-		;;
+		case $kind in
+		new)
+			if have_has "$d"; then
+				err "$d/ is declared new but exists; declare it comp or dir now that it holds code"
+			fi
+			;;
 	comp)
 		if [ ! -f "$d/manifest.toml" ]; then
 			err "$d/ is declared a component but has no manifest.toml"
@@ -146,14 +179,14 @@ for d in "${declared[@]}"; do
 	# free-form contents the contract allows (src/, include/, tests/, upstream/,
 	# patches/), and a part subtree holds tests and build steps, named by the
 	# globs of gates.sh rather than one line each here.
-	case $kind in part | comp) continue ;; esac
-	for c in "${!have[@]}"; do
-		[[ $c == "$d"/* ]] || continue
-		rest=${c#"$d"/}
-		[[ $rest == */* ]] && continue
-		[ -n "${kind_of[$c]+set}" ] && continue
-		err "$c/ is a directory $table does not declare (under $d/); declare it there and in SYSTEM-DESIGN 3.2"
-	done
+		case $kind in part | comp) continue ;; esac
+		for c in "${have_dirs[@]}"; do
+			[[ $c == "$d"/* ]] || continue
+			rest=${c#"$d"/}
+			[[ $rest == */* ]] && continue
+			declared_find "$c" >/dev/null && continue
+			err "$c/ is a directory $table does not declare (under $d/); declare it there and in SYSTEM-DESIGN 3.2"
+		done
 done
 
 # The prose and the table are two copies of one layout, so check them against
