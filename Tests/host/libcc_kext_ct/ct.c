@@ -117,11 +117,18 @@ static void check(int cond, const char *what)
 /* Serialises the two clock reads around the call under test. */
 static uint64_t now_cycles(void)
 {
+#if defined(__x86_64__) || defined(__i386__)
     uint32_t lo, hi, aux;
 
     __asm__ __volatile__("lfence\n\trdtscp" : "=a"(lo), "=d"(hi), "=c"(aux) : : "memory");
     (void)aux;
     return ((uint64_t)hi << 32) | (uint64_t)lo;
+#else
+    uint64_t ticks;
+
+    __asm__ __volatile__("isb\n\tmrs %0, cntvct_el0" : "=r"(ticks) : : "memory");
+    return ticks;
+#endif
 }
 
 static void setup_classes(void)

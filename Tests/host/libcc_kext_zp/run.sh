@@ -25,7 +25,10 @@ units+=(
 	"$library/src/rand/drbg_hmac.c"
 	"$library/src/mac/hmac.c"
 	"$library/src/misc/cc_misc.c"
+	"$library/src/cpu/probe.c"
 )
+. "$root/Tests/host/libcc_kext_units.sh"
+while IFS= read -r line; do units+=("$line"); done < <(cc_accel_units "$library")
 clang -std=gnu11 -O1 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

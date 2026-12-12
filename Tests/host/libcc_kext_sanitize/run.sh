@@ -51,7 +51,13 @@ fi
 	-o "$dir/fuzz" \
 	"${units[@]}" "$root/Tests/host/libcc_kext_sanitize/fuzz.c"
 
-ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+# Leak checking has no runtime on Darwin, and ASan refuses the option there.
+asan_opts=abort_on_error=1
+if [ "$(uname -s)" != Darwin ]; then
+	asan_opts="detect_leaks=1:$asan_opts"
+fi
+
+ASAN_OPTIONS=$asan_opts \
 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
 	"$dir/fuzz"
 

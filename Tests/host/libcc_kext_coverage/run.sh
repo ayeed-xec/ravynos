@@ -39,6 +39,18 @@ if ! command -v gcc >/dev/null 2>&1 || ! command -v gcov >/dev/null 2>&1; then
 	exit 0
 fi
 
+# The gate compiles the library against the vendored XNU headers, which sit in
+# front of the platform's own; on Darwin `gcc` is clang, and the two header sets
+# collide in malloc/_malloc_type.h before the first unit is compiled.
+if [ "$(uname -s)" = Darwin ]; then
+	if [ "${LIBCC_REQUIRE_TOOLCHAIN:-0}" = 1 ]; then
+		echo "libcc_kext_coverage: the gcov gate needs the Linux toolchain" >&2
+		exit 1
+	fi
+	echo "libcc_kext_coverage: skipped (the gcov gate needs the Linux toolchain)"
+	exit 0
+fi
+
 # The vendored headers are on the path after ours, the order the kernel uses:
 # the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h.
 cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$library/src/modes"

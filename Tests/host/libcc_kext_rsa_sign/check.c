@@ -236,6 +236,22 @@ static int run_openssl(const char *cmd)
     return system(cmd) == 0 ? 0 : -1;
 }
 
+/* The binary the PSS cross checks call: `$OPENSSL` when the run set one. */
+static const char *openssl_bin(void)
+{
+    const char *env = getenv("OPENSSL");
+
+    return env != NULL && env[0] != '\0' ? env : "openssl";
+}
+
+/* `openssl pkeyutl -rawin` is OpenSSL 3; LibreSSL has no such option. */
+static int openssl_has_rawin(void)
+{
+    const char *env = getenv("OPENSSL_RAWIN");
+
+    return env != NULL && env[0] == '1';
+}
+
 /* Copies `in_len` big-endian bytes into the low end of `nwords` words. */
 static void to_words(const uint8_t *in, size_t in_len, uint32_t *out, size_t nwords)
 {
@@ -494,32 +510,38 @@ int main(int argc, char **argv)
     ok("wrote the OpenSSL interop files", files_ok == 0);
 
     (void)snprintf(cmd, sizeof(cmd),
-                   "openssl dgst -sha256 -verify '%s/pub.pem' -signature '%s/ours_pkcs1.sig' "
+                   "%s dgst -sha256 -verify '%s/pub.pem' -signature '%s/ours_pkcs1.sig' "
                    "'%s/msg_pkcs1.bin' >/dev/null 2>&1",
-                   dir, dir, dir);
+                   openssl_bin(), dir, dir, dir);
     ok("OpenSSL verifies our PKCS#1 signature", run_openssl(cmd) == 0);
 
     (void)snprintf(cmd, sizeof(cmd),
-                   "openssl dgst -sha256 -verify '%s/pub.pem' -signature "
+                   "%s dgst -sha256 -verify '%s/pub.pem' -signature "
                    "'%s/openssl_pkcs1.sig' '%s/msg_pkcs1.bin' >/dev/null 2>&1",
-                   dir, dir, dir);
+                   openssl_bin(), dir, dir, dir);
     ok("OpenSSL verifies its own PKCS#1 vector", run_openssl(cmd) == 0);
 
-    (void)snprintf(cmd, sizeof(cmd),
-                   "openssl pkeyutl -verify -pubin -inkey '%s/pub.pem' -rawin -digest sha256 "
-                   "-pkeyopt rsa_padding_mode:pss -pkeyopt rsa_pss_saltlen:32 "
-                   "-pkeyopt rsa_mgf1_md:sha256 -in '%s/msg_pss.bin' -sigfile "
-                   "'%s/ours_pss.sig' >/dev/null 2>&1",
-                   dir, dir, dir);
-    ok("OpenSSL verifies our PSS signature", run_openssl(cmd) == 0);
+    if (openssl_has_rawin()) {
+        (void)snprintf(cmd, sizeof(cmd),
+                       "%s pkeyutl -verify -pubin -inkey '%s/pub.pem' -rawin -digest sha256 "
+                       "-pkeyopt rsa_padding_mode:pss -pkeyopt rsa_pss_saltlen:32 "
+                       "-pkeyopt rsa_mgf1_md:sha256 -in '%s/msg_pss.bin' -sigfile "
+                       "'%s/ours_pss.sig' >/dev/null 2>&1",
+                       openssl_bin(), dir, dir, dir);
+        ok("OpenSSL verifies our PSS signature", run_openssl(cmd) == 0);
 
-    (void)snprintf(cmd, sizeof(cmd),
-                   "openssl pkeyutl -verify -pubin -inkey '%s/pub.pem' -rawin -digest sha256 "
-                   "-pkeyopt rsa_padding_mode:pss -pkeyopt rsa_pss_saltlen:32 "
-                   "-pkeyopt rsa_mgf1_md:sha256 -in '%s/msg_pss.bin' -sigfile "
-                   "'%s/openssl_pss.sig' >/dev/null 2>&1",
-                   dir, dir, dir);
-    ok("OpenSSL verifies its own PSS vector", run_openssl(cmd) == 0);
+        (void)snprintf(cmd, sizeof(cmd),
+                       "%s pkeyutl -verify -pubin -inkey '%s/pub.pem' -rawin -digest sha256 "
+                       "-pkeyopt rsa_padding_mode:pss -pkeyopt rsa_pss_saltlen:32 "
+                       "-pkeyopt rsa_mgf1_md:sha256 -in '%s/msg_pss.bin' -sigfile "
+                       "'%s/openssl_pss.sig' >/dev/null 2>&1",
+                       openssl_bin(), dir, dir, dir);
+        ok("OpenSSL verifies its own PSS vector", run_openssl(cmd) == 0);
+    }
+    else {
+        printf("skip: OpenSSL verifies our PSS signature (needs OpenSSL 3)\n");
+        printf("skip: OpenSSL verifies its own PSS vector (needs OpenSSL 3)\n");
+    }
 
     printf("libcc_kext_rsa_sign: %d passed, %d failed\n", passed, failed);
     return failed != 0;

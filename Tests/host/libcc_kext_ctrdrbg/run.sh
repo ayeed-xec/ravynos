@@ -18,6 +18,9 @@ library="$root/Kernel/libcc_kext"
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/cpu" "$library/src/digest" "$library/src/mac" "$library/src/misc" \
 	"$library/src/modes" "$library/src/rand" -name '*.c' | sort)
+. "$root/Tests/host/libcc_kext_units.sh"
+while IFS= read -r line; do units+=("$line"); done < <(cc_accel_units "$library")
+while IFS= read -r line; do units+=("$line"); done < <(cc_accel_modes_units "$library")
 clang -std=gnu11 -O1 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \
