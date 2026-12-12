@@ -210,6 +210,41 @@ static void ghash_vectors(void)
     verdict("GHASH SP 800-38D case 2 first block", got, want, sizeof(want));
 }
 
+/* Every group size the backend folds over, and one block past each, so an
+ * off-by-one in a power of H cannot hide between the randomised lengths. */
+static void ghash_group_boundaries(void)
+{
+    static const size_t blocks[] = {1,  2,  3,  4,  5,  7,  8,  9,  15, 16, 17, 23,
+                                    24, 25, 31, 32, 33, 39, 40, 41, 63, 64, 65};
+
+    for (size_t i = 0; i < sizeof(blocks) / sizeof(blocks[0]); i++) {
+        const size_t nblocks = blocks[i];
+        unsigned char *data = malloc(nblocks * CCGHASH_BLOCK_SIZE);
+        unsigned char hbytes[CCGHASH_BLOCK_SIZE];
+        unsigned char got[CCGHASH_BLOCK_SIZE], want[CCGHASH_BLOCK_SIZE];
+        uint64_t h[2], y[2], y2[2];
+
+        if (data == NULL) {
+            printf("FAIL GHASH boundary allocation\n");
+            exit(1);
+        }
+
+        random_bytes(hbytes, sizeof(hbytes));
+        random_bytes(data, nblocks * CCGHASH_BLOCK_SIZE);
+        ccghash_init(h, y, hbytes);
+        random_bytes((unsigned char *)y, sizeof(y));
+
+        memcpy(y2, y, sizeof(y));
+        ccghash_pmull_blocks(h, y, nblocks, data);
+        ccghash_blocks_spec(h, y2, nblocks, data);
+
+        ccghash_output(y, got);
+        ccghash_output(y2, want);
+        verdict("GHASH group boundary vs spec", got, want, sizeof(want));
+        free(data);
+    }
+}
+
 /* SHA-256 --------------------------------------------------------------- */
 
 static const uint32_t sha256_iv[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
@@ -544,6 +579,7 @@ int main(void)
     aes_random();
     ghash_vectors();
     ghash_random();
+    ghash_group_boundaries();
     sha256_vectors();
     sha256_random();
     sha512_vectors();
