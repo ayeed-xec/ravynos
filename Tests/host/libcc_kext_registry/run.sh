@@ -19,10 +19,15 @@ while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name
 
 # Our include directory first: that is the order the kernel build uses, and it
 # is what makes <corecrypto/ccmode.h> resolve to this library's aggregate.
+#
+# The vendored headers are searched after the SDK, not before it: XNU's
+# Availability.h predates visionos() and driverkit(), so its four-argument
+# __API_AVAILABLE rejects the six-argument calls the macOS SDK makes. XNU-only
+# headers such as register_crypto.h still resolve through -idirafter.
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
-	-I"$xnu/EXTERNAL_HEADERS" \
-	-I"$xnu/libkern" \
+	-idirafter "$xnu/EXTERNAL_HEADERS" \
+	-idirafter "$xnu/libkern" \
 	-o "$dir/check" \
 	"${units[@]}" \
 	"$root/Tests/host/libcc_kext_registry/check.c" \
