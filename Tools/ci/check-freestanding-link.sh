@@ -38,7 +38,9 @@ fi
 # freestanding build may see. GCC has no -print-resource-dir; ask each form in
 # turn and keep the one that really holds stddef.h.
 res=$("$cc" -print-resource-dir 2>/dev/null || true)
-if [ -z "$res" ] || [ ! -f "$res/include/stddef.h" ]; then
+if [ -n "$res" ] && [ -f "$res/include/stddef.h" ]; then
+	res=$res/include
+else
 	res=$("$cc" -print-file-name=include 2>/dev/null || true)
 fi
 if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
