@@ -38,19 +38,41 @@ if [ "$(uname -m)" = arm64 ] && [ "${CC_NO_ACCEL:-0}" != 1 ]; then
 fi
 
 archs=(x86_64 arm64 riscv64)
-# Indexed in step with archs: macOS's bash 3.2 has no associative arrays.
-compilers=(clang aarch64-linux-gnu-gcc riscv64-linux-gnu-gcc)
+# Indexed in step with archs: macOS's bash 3.2 has no associative arrays. The
+# architecture this machine runs is compiled with the host clang; the other two
+# need a cross compiler.
+host=$(uname -m)
+case $host in
+x86_64 | amd64) compilers=(clang aarch64-linux-gnu-gcc riscv64-linux-gnu-gcc) ;;
+*) compilers=(x86_64-linux-gnu-gcc clang riscv64-linux-gnu-gcc) ;;
+esac
 
+# An architecture whose compiler is not installed is skipped with its reason,
+# so a developer's machine reports what it could not check instead of failing
+# over a toolchain it never had. CI sets LIBCC_REQUIRE_TOOLCHAIN=1, which turns
+# every skip back into a failure.
+skip=()
+skipped=0
 for i in "${!archs[@]}"; do
-	arch=${archs[$i]}
+	skip[$i]=0
 	if ! command -v "${compilers[$i]}" >/dev/null 2>&1; then
-		echo "libcc_kext_arch: $arch: ${compilers[$i]} not found" >&2
-		exit 1
+		if [ "${LIBCC_REQUIRE_TOOLCHAIN:-0}" = 1 ]; then
+			echo "libcc_kext_arch: ${archs[$i]}: ${compilers[$i]} not found" >&2
+			exit 1
+		fi
+		echo "libcc_kext_arch: SKIP ${archs[$i]}: ${compilers[$i]} is not installed" >&2
+		skip[$i]=1
+		skipped=$((skipped + 1))
 	fi
 done
+if [ "$skipped" -eq "${#archs[@]}" ]; then
+	echo "libcc_kext_arch: SKIP: no compiler for any of ${archs[*]}"
+	exit 0
+fi
 
 for i in "${!archs[@]}"; do
 	arch=${archs[$i]}
+	[ "${skip[$i]}" -eq 1 ] && continue
 	cc=${compilers[$i]}
 	mkdir -p "$dir/$arch"
 	for unit in "${units[@]}"; do
@@ -66,9 +88,9 @@ for i in "${!archs[@]}"; do
 	done
 done
 
-total=$((${#archs[@]} * ${#units[@]}))
+total=$(((${#archs[@]} - skipped) * ${#units[@]}))
 if [ "$failed" -ne 0 ]; then
 	echo "libcc_kext_arch: failed to compile $failed of $total units" >&2
 	exit 1
 fi
-echo "libcc_kext_arch: ${#archs[@]} archs x ${#units[@]} units compiled, 0 failed"
+echo "libcc_kext_arch: $((${#archs[@]} - skipped)) archs x ${#units[@]} units compiled, 0 failed, $skipped skipped"

@@ -16,6 +16,18 @@ library="$root/Kernel/libcc_kext"
 cc=${CC_RISCV64:-riscv64-linux-gnu-gcc}
 qemu=${QEMU_RISCV64:-qemu-riscv64}
 
+# A missing cross toolchain or qemu is reported as a skip, with the reason, so
+# a machine without them says what it could not check instead of failing over a
+# tool it never had. CI sets LIBCC_REQUIRE_TOOLCHAIN=1 and gets a failure.
+if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$qemu" >/dev/null 2>&1; then
+	if [ "${LIBCC_REQUIRE_TOOLCHAIN:-0}" = 1 ]; then
+		echo "libcc_kext_riscv64_ghash: $cc or $qemu is not installed" >&2
+		exit 1
+	fi
+	echo "libcc_kext_riscv64_ghash: SKIP: $cc or $qemu is not installed"
+	exit 0
+fi
+
 "$cc" -std=gnu11 -O2 -static -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-march=rv64gcv_zvbc -mabi=lp64d \
 	-I"$library/include" -I"$library/src/modes" \
