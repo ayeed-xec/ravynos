@@ -42,6 +42,60 @@ static void hmac_seq(const struct ccdigest_info *di, const unsigned char *key, s
 }
 
 /*
+ * The same HMAC with the two states after the ipad and opad blocks kept, so a
+ * caller that hashes many messages under one key pays for those two
+ * compressions once instead of once per message.
+ */
+struct hmac_states {
+    const struct ccdigest_info *di;
+    ccdigest_ctx_t inner;
+    ccdigest_ctx_t outer;
+};
+
+static void hmac_states_init(struct hmac_states *hs, size_t key_len, const unsigned char *key)
+{
+    const struct ccdigest_info *di = hs->di;
+    unsigned char pad[CCK_MAX_BLOCK];
+    size_t bs = di->block_size;
+
+    memset(pad, 0, bs);
+    if (key_len > bs) {
+        ccdigest(di, key_len, key, pad);
+    }
+    else {
+        memcpy(pad, key, key_len);
+    }
+    for (size_t i = 0; i < bs; i++) {
+        pad[i] ^= 0x36;
+    }
+    ccdigest_init(di, hs->inner);
+    ccdigest_update(di, hs->inner, bs, pad);
+    for (size_t i = 0; i < bs; i++) {
+        pad[i] ^= 0x36 ^ 0x5c;
+    }
+    ccdigest_init(di, hs->outer);
+    ccdigest_update(di, hs->outer, bs, pad);
+    cc_clear(sizeof(pad), pad);
+}
+
+static void hmac_states_hmac(struct hmac_states *hs, size_t len, const unsigned char *msg,
+                             unsigned char *out)
+{
+    const struct ccdigest_info *di = hs->di;
+    const size_t size = ccdigest_di_size(di);
+    unsigned char inner[CCK_MAX_DIGEST_OUTPUT];
+    ccdigest_di_decl(di, work);
+
+    memcpy(work, hs->inner, size);
+    ccdigest_update(di, work, len, msg);
+    ccdigest_final(di, work, inner);
+    memcpy(work, hs->outer, size);
+    ccdigest_update(di, work, di->output_size, inner);
+    ccdigest_final(di, work, out);
+    cc_clear(sizeof(inner), inner);
+}
+
+/*
  * HMAC_DRBG_Update(provided_data, Key, V), SP 800-90A Rev 1 section 10.1.2.1.
  * `provided` is NULL for the empty update Generate ends with; otherwise its
  * three parts are concatenated as provided_data (either may be empty).
@@ -136,6 +190,9 @@ int ccdrbg_generate(const struct ccdrbg_info *info, struct ccdrbg_state *state, 
 {
     struct drbg_part parts[3];
     unsigned char block[CCK_MAX_STATE];
+    ccdigest_di_decl(info->di, istore);
+    ccdigest_di_decl(info->di, ostore);
+    struct hmac_states hs;
     size_t n;
     size_t done = 0;
 
@@ -172,10 +229,14 @@ int ccdrbg_generate(const struct ccdrbg_info *info, struct ccdrbg_state *state, 
     }
 
     n = state->di->output_size;
+    hs.di = state->di;
+    hs.inner = istore;
+    hs.outer = ostore;
+    hmac_states_init(&hs, n, state->key);
     while (done < out_len) {
         size_t take = out_len - done;
 
-        hmac_seq(state->di, state->key, n, &(struct drbg_part){state->v, n}, 1, block);
+        hmac_states_hmac(&hs, n, state->v, block);
         memcpy(state->v, block, n);
         if (take > n) {
             take = n;
@@ -183,6 +244,8 @@ int ccdrbg_generate(const struct ccdrbg_info *info, struct ccdrbg_state *state, 
         memcpy((unsigned char *)out + done, state->v, take);
         done += take;
     }
+    cc_clear(ccdigest_di_size(state->di), istore);
+    cc_clear(ccdigest_di_size(state->di), ostore);
 
     drbg_update(state, NULL);
     state->reseed_counter++;
