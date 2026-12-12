@@ -26,6 +26,19 @@ library="$root/Kernel/libcc_kext"
 floor=${COVERAGE_MIN:-98}
 line_floor=${COVERAGE_MIN_LINES:-95}
 
+# The pinned gates image carries no C compiler, so this suite can only run
+# where gcc and gcov exist: the corecrypto CI matrix installs them and sets
+# LIBCC_REQUIRE_TOOLCHAIN=1, which turns a missing tool there into a failure
+# rather than a skip.
+if ! command -v gcc >/dev/null 2>&1 || ! command -v gcov >/dev/null 2>&1; then
+	if [ "${LIBCC_REQUIRE_TOOLCHAIN:-0}" = 1 ]; then
+		echo "libcc_kext_coverage: gcc and gcov are required here" >&2
+		exit 1
+	fi
+	echo "libcc_kext_coverage: skipped (gcc/gcov unavailable in this image)"
+	exit 0
+fi
+
 # The vendored headers are on the path after ours, the order the kernel uses:
 # the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h.
 cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$library/src/modes"
