@@ -18,4 +18,7 @@ clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" -O2 \
 	-o "$dir/bench" \
 	"${units[@]}" "$root/Tests/host/libcc_kext_bench/bench.c"
+if [ -n "${BENCH_JSON:-}" ]; then
+	export LIBCC_KEXT_BENCH_JSON=$BENCH_JSON
+fi
 "$dir/bench"

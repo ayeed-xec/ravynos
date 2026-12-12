@@ -30,6 +30,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -425,10 +426,54 @@ static struct bench_result measure(bench_body body, size_t bytes)
     return result;
 }
 
+/*
+ * The JSON form exists so CI can compare one commit against its parent on the
+ * same machine (Tools/ci/bench-compare.sh). Nothing is written unless
+ * LIBCC_KEXT_BENCH_JSON names a path.
+ */
+#define BENCH_JSON_MAX 32
+struct bench_json_row {
+    const char *name;
+    size_t bytes;
+    double mib_per_second;
+    double cycles_per_byte;
+};
+static struct bench_json_row json_rows[BENCH_JSON_MAX];
+static size_t json_count;
+
+static void write_json(const char *path)
+{
+    FILE *f = fopen(path, "w");
+    size_t i;
+
+    if (f == NULL) {
+        fprintf(stderr, "libcc_kext_bench: cannot write %s\n", path);
+        return;
+    }
+    fprintf(f, "{\n  \"schema\": 1,\n  \"results\": [\n");
+    for (i = 0; i < json_count; i++) {
+        fprintf(f,
+                "    {\"name\": \"%s\", \"bytes\": %zu, \"mib_per_second\": %.3f, "
+                "\"cycles_per_byte\": %.6f}%s\n",
+                json_rows[i].name, json_rows[i].bytes, json_rows[i].mib_per_second,
+                json_rows[i].cycles_per_byte, i + 1 < json_count ? "," : "");
+    }
+    fprintf(f, "  ]\n}\n");
+    fclose(f);
+}
+
 static void run_row(const struct bench_row *row)
 {
     struct bench_result result = measure(row->body, row->bytes);
     int sane = ok(result.mib_per_second, 1e12);
+
+    if (json_count < BENCH_JSON_MAX) {
+        json_rows[json_count].name = row->name;
+        json_rows[json_count].bytes = row->bytes;
+        json_rows[json_count].mib_per_second = result.mib_per_second;
+        json_rows[json_count].cycles_per_byte = result.cycles_per_byte;
+        json_count++;
+    }
 
 #if BENCH_HAVE_TSC
     printf("%-24s %6zu %10.2f %12.3f\n", row->name, row->bytes / 1024, result.mib_per_second,
@@ -511,6 +556,14 @@ int main(void)
 
     for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         run_row(&rows[i]);
+    }
+
+    {
+        const char *json_path = getenv("LIBCC_KEXT_BENCH_JSON");
+
+        if (json_path != NULL) {
+            write_json(json_path);
+        }
     }
 
     printf("\nlibcc_kext_bench: %d passed, %d failed\n", passed, failed);
