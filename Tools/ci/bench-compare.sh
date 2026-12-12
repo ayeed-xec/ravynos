@@ -19,36 +19,34 @@ if ! command -v jq >/dev/null 2>&1; then
 	exit 1
 fi
 
-dir=$(mktemp -d "${TMPDIR:-/tmp}/bench-compare.XXXXXX")
-jq -r '.results[] | [.name, .mib_per_second] | @tsv' "$old" | LC_ALL=C sort >"$dir/old.tsv"
-jq -r '.results[] | [.name, .mib_per_second] | @tsv' "$new" | LC_ALL=C sort >"$dir/new.tsv"
+# Both files are read once and reduced to name -> MiB/s, so a missing primitive
+# and a slow one are found in the same pass.
+issues=$(jq -n --slurpfile old "$old" --slurpfile new "$new" --argjson limit "$limit" '
+	def by_name($doc): reduce $doc.results[] as $r ({}; .[$r.name] = $r.mib_per_second);
+	def issues($o; $n; $limit):
+	  [ $o | keys[] | . as $k
+	    | if ($n | has($k) | not) then {name: $k, kind: "missing"}
+	      elif ($o[$k] > 0 and ($n[$k] / $o[$k] * 100) < (100 - $limit)) then
+	        {name: $k, kind: "slow", before: $o[$k], after: $n[$k], ratio: ($n[$k] / $o[$k])}
+	      else empty end ];
+	issues(by_name($old[0]); by_name($new[0]); $limit)')
 
-missing=$(LC_ALL=C comm -23 <(cut -f1 "$dir/old.tsv") <(cut -f1 "$dir/new.tsv"))
+rows=$(jq '.results | length' "$old")
+
+missing=$(printf '%s' "$issues" | jq -r '.[] | select(.kind == "missing") | .name')
 if [ -n "$missing" ]; then
 	echo "check-bench-slowdown: primitives in $old are missing from $new:" >&2
 	for name in $missing; do echo "  $name" >&2; done
 	exit 1
 fi
 
-regressed=0
-rows=0
-while IFS=$'\t' read -r name before; do
-	after=$(awk -F'\t' -v n="$name" '$1 == n { print $2 }' "$dir/new.tsv")
-	rows=$((rows + 1))
-	awk -v n="$name" -v b="$before" -v a="$after" -v limit="$limit" '
-		BEGIN {
-			if (b <= 0) { exit 0 }
-			ratio = a / b
-			if (ratio * 100 < 100 - limit) {
-				printf "check-bench-slowdown: %s %.2f -> %.2f MiB/s (%.3fx, limit %s%%)\n", n, b, a, ratio, limit
-				exit 1
-			}
-			exit 0
-		}' || regressed=$((regressed + 1))
-done <"$dir/old.tsv"
-
-if [ "$regressed" -ne 0 ]; then
-	echo "check-bench-slowdown: $regressed of $rows primitives regressed by more than $limit%" >&2
+slow=$(printf '%s' "$issues" | jq -r --argjson limit "$limit" \
+	'.[] | select(.kind == "slow")
+	 | "check-bench-slowdown: \(.name) \(.before) -> \(.after) MiB/s (\(.ratio) x, limit \($limit)%)"')
+if [ -n "$slow" ]; then
+	echo "$slow" >&2
+	count=$(printf '%s\n' "$slow" | grep -c .)
+	echo "check-bench-slowdown: $count of $rows primitives regressed by more than $limit%" >&2
 	exit 1
 fi
 
