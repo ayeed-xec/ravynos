@@ -16,7 +16,9 @@
 # After vendors_read, entry i is vendor_names[i], vendor_paths[i],
 # vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_trees[i],
 # vendor_lics[i], vendor_fetches[i] (true or empty) and vendor_prunes[i] (one
-# path per line); vendor_index[<name>] is its i.
+# path per line); vendor_index_of <name> prints its i. vendor_index is the same
+# map as an associative array where bash has one, for the toolchain scripts that
+# index it directly.
 
 vendors_die() {
 	echo "error: $*" >&2
@@ -50,7 +52,26 @@ vendor_trees=()
 vendor_lics=()
 vendor_fetches=()
 vendor_prunes=()
-declare -A vendor_index
+vendor_index_ready=0
+if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+	declare -A vendor_index
+	vendor_index_ready=1
+fi
+
+# vendor_index_of <name>: the entry's number, or failure when VENDORS names no
+# such entry. A scan, because bash 3.2 has no associative arrays and this file
+# is read by every gate.
+vendor_index_of() {
+	local v=0
+	while [ "$v" -lt "${#vendor_names[@]}" ]; do
+		if [ "${vendor_names[$v]}" = "$1" ]; then
+			printf '%s' "$v"
+			return 0
+		fi
+		v=$((v + 1))
+	done
+	return 1
+}
 
 # vendors_finish: record the entry vendors_read has just read; it sees
 # vendors_read's locals.
@@ -61,10 +82,13 @@ vendors_finish() {
 	[ -n "$lic" ] || vendors_die "$file:$lineno: vendor $name has no license"
 	[[ $name =~ ^[A-Za-z0-9._-]+$ ]] ||
 		vendors_die "$file:$lineno: vendor name '$name' is not a plain name"
-	[ -z "${vendor_index[$name]:-}" ] ||
+	if vendor_index_of "$name" >/dev/null 2>&1; then
 		vendors_die "$file:$lineno: two entries are named $name"
+	fi
 	validate_rel "$path" "$file:$lineno: path"
-	vendor_index[$name]=${#vendor_names[@]}
+	if [ "$vendor_index_ready" -eq 1 ]; then
+		vendor_index[$name]=${#vendor_names[@]}
+	fi
 	vendor_names+=("$name")
 	vendor_paths+=("$path")
 	vendor_upstreams+=("$upstream")

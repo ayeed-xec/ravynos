@@ -20,7 +20,7 @@ fail() {
 }
 
 vendors_read "$ROOT/VENDORS"
-i=${vendor_index[xnu]:-}
+i=$(vendor_index_of xnu) || i=''
 [ -n "$i" ] || fail "VENDORS has no xnu entry"
 path=${vendor_paths[i]}
 tag=${vendor_tags[i]}
