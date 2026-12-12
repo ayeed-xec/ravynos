@@ -37,9 +37,14 @@ own=Kernel/libcc_kext/include
 # under Tools/ci/freestanding/include (a model of what XNU's <string.h>
 # provides) are on the path.
 shim=Tools/ci/freestanding/include
-res=$("$cc" -print-resource-dir 2>/dev/null || true)
-if [ -z "$res" ] || [ ! -f "$res/include/stddef.h" ]; then
-	res=$("$cc" -print-file-name=include 2>/dev/null || true)
+# res is the compiler's own include directory: -print-file-name=include names
+# it on clang, and the resource dir plus /include is the same directory.
+res=$("$cc" -print-file-name=include 2>/dev/null || true)
+if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
+	res=$("$cc" -print-resource-dir 2>/dev/null || true)
+	if [ -n "$res" ] && [ -f "$res/include/stddef.h" ]; then
+		res=$res/include
+	fi
 fi
 if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
 	echo "error: cannot find the compiler include directory for $cc" >&2
@@ -61,26 +66,48 @@ if [ ! -d "$own/corecrypto" ]; then
 	exit 1
 fi
 
-mapfile -t units < <(find Kernel/libcc_kext/src -name '*.c' | LC_ALL=C sort)
+units=()
+units_n=0
+while IFS= read -r unit; do
+	units+=("$unit")
+	units_n=$((units_n + 1))
+done < <(find Kernel/libcc_kext/src -name '*.c' | LC_ALL=C sort)
 
-declare -A listed
+# A scan rather than a map: bash 3.2 runs this gate and has no associative
+# arrays. The contract list holds a few dozen paths.
 order=()
+listed_has() {
+	local i=0
+	while [ "$i" -lt "${#order[@]}" ]; do
+		if [ "${order[$i]}" = "$1" ]; then
+			return 0
+		fi
+		i=$((i + 1))
+	done
+	return 1
+}
 if [ -f "$list" ]; then
+	order_n=0
 	while IFS= read -r line || [ -n "$line" ]; do
 		case $line in '' | '#'*) continue ;; esac
 		case $line in
 		*' '*) echo "error: $list: '$line' is not a path." >&2; exit 1 ;;
 		esac
-		listed[$line]=1
 		order+=("$line")
+		order_n=$((order_n + 1))
 	done <"$list"
 fi
 
 diverge=()
+diverge_n=0
+# The array is spelled ${diverge[@]+"${diverge[@]}"} everywhere it is walked:
+# bash 3.2 under set -u answers "${diverge[@]}" for an empty array with an
+# unbound-variable error, and an empty divergence list is the gate's success.
 for unit in "${units[@]}"; do
 	if ! out=$("$cc" -std=gnu11 -ffreestanding -nostdinc -DKERNEL -D__KERNEL__ \
 		-isystem "$res" -isystem "$shim" -fsyntax-only -I "$own" "$unit" 2>&1); then
 		diverge+=("$unit")
+		diverge_n=$((diverge_n + 1))
 		if [ -n "${VERBOSE:-}" ]; then
 			printf '%s\n' "$out" | head -3 | while IFS= read -r l; do
 				printf '  %s: %s\n' "$unit" "$l"
@@ -107,24 +134,32 @@ if [ "$write" -eq 1 ]; then
 	exit 0
 fi
 
-declare -A seen
-for unit in "${diverge[@]}"; do
-	seen[$unit]=1
-	[ -n "${listed[$unit]:-}" ] || printf 'diverges: %s\n' "$unit"
+diverged_has() {
+	local i=0
+	while [ "$i" -lt "$diverge_n" ]; do
+		if [ "${diverge[$i]}" = "$1" ]; then
+			return 0
+		fi
+		i=$((i + 1))
+	done
+	return 1
+}
+for unit in "${diverge[@]+"${diverge[@]}"}"; do
+	listed_has "$unit" || printf 'diverges: %s\n' "$unit"
 done
 
 new=0
-for unit in "${diverge[@]}"; do
-	[ -n "${listed[$unit]:-}" ] || new=$((new + 1))
+for unit in "${diverge[@]+"${diverge[@]}"}"; do
+	listed_has "$unit" || new=$((new + 1))
 done
 stale=0
-for unit in "${order[@]}"; do
-	if [ -z "${seen[$unit]:-}" ]; then
+for unit in "${order[@]+"${order[@]}"}"; do
+	if ! diverged_has "$unit"; then
 		printf 'fixed, remove from %s: %s\n' "$list" "$unit"
 		stale=$((stale + 1))
 	fi
 done
 
 printf 'corecrypto contract: %d of %d units diverge, %d listed, %d new, %d fixed\n' \
-	"${#diverge[@]}" "${#units[@]}" "${#order[@]}" "$new" "$stale"
+	"$diverge_n" "$units_n" "$order_n" "$new" "$stale"
 [ "$new" -eq 0 ] && [ "$stale" -eq 0 ]
