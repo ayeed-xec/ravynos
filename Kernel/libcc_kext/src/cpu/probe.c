@@ -12,10 +12,6 @@
 #include "cc_cpu.h"
 #include "cc_cpu_x86.h"
 
-#if defined(__linux__) && !defined(__KERNEL__)
-#include <stdlib.h>
-#endif
-
 #if defined(__aarch64__) && defined(__linux__) && !defined(__KERNEL__)
 #include <sys/auxv.h>
 #endif
@@ -26,6 +22,15 @@
 #include <stddef.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
+#endif
+
+/* Hosted builds read CC_NO_ACCEL; a kernel has no environment to read. */
+#if defined(__linux__) && !defined(__KERNEL__)
+#define CC_CPU_HAVE_GETENV 1
+#include <stdlib.h>
+#elif defined(CC_CPU_HAVE_APPLE_SYSCTL)
+#define CC_CPU_HAVE_GETENV 1
+#include <stdlib.h>
 #endif
 
 #if defined(__riscv) && __riscv_xlen == 64 && defined(__linux__) && !defined(__KERNEL__)
@@ -224,7 +229,7 @@ const struct cc_cpu *cc_cpu_features(void)
     if (selected == 0) {
         uint32_t have = probe_arch();
 
-#if defined(__linux__) && !defined(__KERNEL__)
+#if defined(CC_CPU_HAVE_GETENV)
         /*
          * Hosted-only escape hatch: CC_NO_ACCEL=1 forces the scalar oracles so
          * an accelerator disagreement can be bisected at runtime.
