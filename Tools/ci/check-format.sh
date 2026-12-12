@@ -66,7 +66,7 @@ if ! rs_list=$(collect ':(glob)Tools/rv/src/**/*.rs' ':(glob)Tools/xnuhook/src/*
     exit 1
 fi
 rs_files=()
-[ -n "$rs_list" ] && mapfile -t rs_files <<<"$rs_list"
+while IFS= read -r line; do [ -n "$line" ] && rs_files+=("$line"); done <<<"$rs_list"
 if [ "${#rs_files[@]}" -eq 0 ]; then
     echo "notice: no Rust sources tracked yet; nothing to check"
 elif ! rustfmt --check --edition 2021 "${rs_files[@]}"; then
