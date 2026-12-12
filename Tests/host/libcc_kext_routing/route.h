@@ -16,6 +16,7 @@
 #define ROUTE_CHACHA (1u << 4)
 #define ROUTE_POLY1305 (1u << 5)
 #define ROUTE_AES (1u << 6)
+#define ROUTE_SHA512 (1u << 7)
 
 void route_reset(void);
 unsigned route_taken(void);

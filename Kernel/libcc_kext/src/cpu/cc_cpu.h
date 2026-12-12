@@ -66,6 +66,9 @@
 /* x86_64: AVX-512F with the OS saving the opmask and zmm state. */
 #define CC_CPU_AVX512F (1u << 17)
 
+/* arm64: SHA512H/SHA512H2/SHA512SU0/SHA512SU1 (ARMv8.2-SHA512). */
+#define CC_CPU_ARM_SHA512 (1u << 18)
+
 struct cc_cpu {
     uint32_t have;
 };

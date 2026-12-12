@@ -58,6 +58,11 @@ static void drive_sha256(unsigned char *msg, size_t len)
     digest(ccsha256_di(), msg, len);
 }
 
+static void drive_sha512(unsigned char *msg, size_t len)
+{
+    digest(ccsha512_di(), msg, len);
+}
+
 static void drive_sha3_256(unsigned char *msg, size_t len)
 {
     digest(ccsha3_256_di(), msg, len);
@@ -113,6 +118,7 @@ static const struct {
 } primitives[] = {
     {"sha1", ROUTE_SHA1, CC_CPU_ARM_SHA1, drive_sha1},
     {"sha256", ROUTE_SHA256, CC_CPU_ARM_SHA2, drive_sha256},
+    {"sha512", ROUTE_SHA512, CC_CPU_ARM_SHA512, drive_sha512},
     {"sha3", ROUTE_KECCAK, CC_CPU_ARM_SHA3, drive_sha3_256},
     {"ghash", ROUTE_GHASH, CC_CPU_ARM_PMULL, drive_ghash},
     {"chacha20", ROUTE_CHACHA, CC_CPU_ARM_NEON, drive_chacha},

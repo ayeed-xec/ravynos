@@ -29,13 +29,14 @@ if ! command -v "$cc" >/dev/null 2>&1 || ! command -v "$qemu" >/dev/null 2>&1; t
 fi
 
 "$cc" -std=gnu11 -O2 $static -Wall -Wextra -Werror -Wshadow -Wconversion \
-	-march=armv8-a+crypto+sha2 \
+	-march=armv8-a+crypto+sha2+sha3 \
 	-I"$library/include" -I"$library/src/modes" \
 	-o "$dir/check" \
 	"$library/src/arch/arm64/aes_armv8.c" \
 	"$library/src/arch/arm64/ghash_pmull.c" \
 	"$library/src/arch/arm64/sha1_ce.c" \
 	"$library/src/arch/arm64/sha256_ce.c" \
+	"$library/src/arch/arm64/sha512_ce.c" \
 	"$library/src/modes/aes_core.c" \
 	"$library/src/modes/aes_dispatch.c" \
 	"$library/src/modes/ghash.c" \

@@ -66,6 +66,7 @@ void ccsha256_compress_shani(ccdigest_state_t state, size_t nblocks, const void 
 #if defined(__aarch64__)
 #include "../cpu/cc_cpu.h"
 void ccsha256_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
+void ccsha512_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
 #endif
 
 #if defined(__riscv) && (__riscv_xlen == 64) && defined(__riscv_zknh)
@@ -175,7 +176,7 @@ static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *
         (h) = t1_ + t2_;                                                                           \
     } while (0)
 
-static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+void ccsha512_compress_portable(ccdigest_state_t state, size_t nblocks, const void *data)
 {
     uint64_t h[8];
     const unsigned char *p = (const unsigned char *)data;
@@ -218,6 +219,17 @@ static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *
         h[7] += hh;
     }
     memcpy(state, h, sizeof(h));
+}
+
+static void sha512_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_SHA512)) {
+        ccsha512_compress_ce(state, nblocks, data);
+        return;
+    }
+#endif
+    ccsha512_compress_portable(state, nblocks, data);
 }
 
 static const uint32_t sha256_iv[8] = {

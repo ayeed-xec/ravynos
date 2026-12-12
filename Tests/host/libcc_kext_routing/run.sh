@@ -26,6 +26,7 @@ esac
 
 rename="-Dccsha1_compress_ce=cc_route_real_sha1"
 rename="$rename -Dccsha256_compress_ce=cc_route_real_sha256"
+rename="$rename -Dccsha512_compress_ce=cc_route_real_sha512"
 rename="$rename -Dcckeccak_f1600_armv82=cc_route_real_keccak"
 rename="$rename -Dccghash_pmull_blocks=cc_route_real_ghash"
 rename="$rename -Dccchacha20_crypt_neon=cc_route_real_chacha"

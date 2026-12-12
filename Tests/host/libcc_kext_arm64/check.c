@@ -305,9 +305,131 @@ static void sha256_random(void)
     }
 }
 
+/* SHA-512 --------------------------------------------------------------- */
+
+static const uint64_t sha512_iv[8] = {
+    0x6a09e667f3bcc908ull, 0xbb67ae8584caa73bull, 0x3c6ef372fe94f82bull, 0xa54ff53a5f1d36f1ull,
+    0x510e527fade682d1ull, 0x9b05688c2b3e6c1full, 0x1f83d9abfb41bd6bull, 0x5be0cd19137e2179ull};
+
+static const uint64_t sha384_iv[8] = {
+    0xcbbb9d5dc1059ed8ull, 0x629a292a367cd507ull, 0x9159015a3070dd17ull, 0x152fecd8f70e5939ull,
+    0x67332667ffc00b31ull, 0x8eb44a8768581511ull, 0xdb0c2e0d64f98fa7ull, 0x47b5481dbefa4fa4ull};
+
+extern void ccsha512_compress_portable(ccdigest_state_t state, size_t nblocks, const void *data);
+extern void ccsha512_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
+
+static void sha512_digest(compress_fn compress, const uint64_t iv[8], const unsigned char *msg,
+                          size_t len, unsigned char *out, size_t words)
+{
+    const size_t padded_len = ((len + 16) / 128 + 1) * 128;
+    unsigned char *buf = calloc(1, padded_len);
+    unsigned char store[CCK_MAX_STATE] CC_ALIGNED(8);
+    ccdigest_state_t state = (ccdigest_state_t)store;
+    uint64_t bits = (uint64_t)len * 8;
+
+    if (buf == 0) {
+        printf("FAIL out of memory\n");
+        exit(1);
+    }
+
+    memcpy(buf, msg, len);
+    buf[len] = 0x80;
+    for (int i = 0; i < 8; i++) {
+        buf[padded_len - 1 - (size_t)i] = (unsigned char)(bits >> (8 * i));
+    }
+
+    memset(store, 0, sizeof(store));
+    memcpy(store, iv, 8 * sizeof(uint64_t));
+    compress(state, padded_len / 128, buf);
+
+    for (size_t i = 0; i < words; i++) {
+        const uint64_t w = ((const uint64_t *)store)[i];
+
+        for (int j = 0; j < 8; j++) {
+            out[8 * i + (size_t)j] = (unsigned char)(w >> (56 - 8 * j));
+        }
+    }
+
+    free(buf);
+}
+
+static void sha512_vectors(void)
+{
+    static const char *abc = "abc";
+    static const char *two = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmn"
+                             "hijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+    static const size_t bounds[] = {0, 111, 112, 127, 128, 129, 255, 256, 1000};
+    unsigned char got[64], want[64];
+    unsigned char *million = malloc(1000000);
+
+    from_hex("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+             "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+             want, 64);
+    sha512_digest(ccsha512_compress_ce, sha512_iv, (const unsigned char *)abc, 3, got, 8);
+    verdict("SHA-512(abc) FIPS 180-4 C.1", got, want, 64);
+
+    from_hex("8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018"
+             "501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909",
+             want, 64);
+    sha512_digest(ccsha512_compress_ce, sha512_iv, (const unsigned char *)two, strlen(two), got, 8);
+    verdict("SHA-512(two-block) FIPS 180-4 C.2", got, want, 64);
+
+    if (million == 0) {
+        printf("FAIL out of memory\n");
+        exit(1);
+    }
+    memset(million, 'a', 1000000);
+    from_hex("e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973eb"
+             "de0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b",
+             want, 64);
+    sha512_digest(ccsha512_compress_ce, sha512_iv, million, 1000000, got, 8);
+    verdict("SHA-512(million a) FIPS 180-4 C.3", got, want, 64);
+
+    from_hex("cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
+             "8086072ba1e7cc2358baeca134c825a7",
+             want, 48);
+    sha512_digest(ccsha512_compress_ce, sha384_iv, (const unsigned char *)abc, 3, got, 6);
+    verdict("SHA-384(abc) FIPS 180-4 D.1", got, want, 48);
+
+    for (size_t b = 0; b < sizeof(bounds) / sizeof(bounds[0]); b++) {
+        unsigned char *msg = calloc(1, bounds[b] + 1);
+        unsigned char a[64], p[64];
+
+        if (msg == 0) {
+            printf("FAIL out of memory\n");
+            exit(1);
+        }
+        random_bytes(msg, bounds[b]);
+        sha512_digest(ccsha512_compress_ce, sha512_iv, msg, bounds[b], a, 8);
+        sha512_digest(ccsha512_compress_portable, sha512_iv, msg, bounds[b], p, 8);
+        verdict("SHA-512 padding boundary vs oracle", a, p, 64);
+        free(msg);
+    }
+    free(million);
+}
+
+static void sha512_random(void)
+{
+    static const size_t blocks[] = {1, 2, 3};
+    unsigned char sa[CCK_MAX_STATE] CC_ALIGNED(8), sb[CCK_MAX_STATE] CC_ALIGNED(8);
+    unsigned char data[3 * 128];
+
+    for (int i = 0; i < 200; i++) {
+        const size_t n = blocks[i % 3];
+
+        random_bytes(data, n * 128);
+        memset(sa, 0, sizeof(sa));
+        memset(sb, 0, sizeof(sb));
+        memcpy(sa, sha512_iv, 8 * sizeof(uint64_t));
+        memcpy(sb, sha512_iv, 8 * sizeof(uint64_t));
+        ccsha512_compress_ce((ccdigest_state_t)sa, n, data);
+        ccsha512_compress_portable((ccdigest_state_t)sb, n, data);
+        verdict("SHA-512 compress vs oracle", sa, sb, 64);
+    }
+}
+
 static const uint32_t sha1_iv[5] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u,
                                     0xc3d2e1f0u};
-
 static void sha1_digest(compress_fn compress, const unsigned char *msg, size_t len,
                         unsigned char out[20])
 {
@@ -408,6 +530,8 @@ int main(void)
     ghash_random();
     sha256_vectors();
     sha256_random();
+    sha512_vectors();
+    sha512_random();
     sha1_vectors();
     sha1_random();
 

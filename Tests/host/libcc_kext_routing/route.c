@@ -22,6 +22,7 @@
 
 extern void cc_route_real_sha1(ccdigest_state_t state, size_t nblocks, const void *data);
 extern void cc_route_real_sha256(ccdigest_state_t state, size_t nblocks, const void *data);
+extern void cc_route_real_sha512(ccdigest_state_t state, size_t nblocks, const void *data);
 extern void cc_route_real_keccak(uint64_t state[25]);
 extern void cc_route_real_ghash(const uint64_t h[2], uint64_t y[2], size_t nblocks,
                                 const unsigned char *data);
@@ -53,6 +54,12 @@ void ccsha256_compress_ce(ccdigest_state_t state, size_t nblocks, const void *da
 {
     tally |= ROUTE_SHA256;
     cc_route_real_sha256(state, nblocks, data);
+}
+
+void ccsha512_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+    tally |= ROUTE_SHA512;
+    cc_route_real_sha512(state, nblocks, data);
 }
 
 void cckeccak_f1600_armv82(uint64_t state[25])

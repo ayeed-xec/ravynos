@@ -93,6 +93,11 @@ static uint32_t probe_arm64(void)
         have |= CC_CPU_ARM_SHA3;
     }
 #endif
+#ifdef HWCAP_SHA512
+    if ((hwcap & HWCAP_SHA512) != 0) {
+        have |= CC_CPU_ARM_SHA512;
+    }
+#endif
 #ifdef HWCAP_ASIMD
     if ((hwcap & HWCAP_ASIMD) != 0) {
         have |= CC_CPU_ARM_NEON;
@@ -117,6 +122,9 @@ static uint32_t probe_arm64(void)
     }
     if (apple_feature("hw.optional.arm.FEAT_SHA3")) {
         have |= CC_CPU_ARM_SHA3;
+    }
+    if (apple_feature("hw.optional.arm.FEAT_SHA512")) {
+        have |= CC_CPU_ARM_SHA512;
     }
     if (apple_feature("hw.optional.AdvSIMD") || apple_feature("hw.optional.neon")) {
         have |= CC_CPU_ARM_NEON;
@@ -148,6 +156,9 @@ static uint32_t probe_arm64(void)
     }
     if (((isar0 >> 16) & 0xfu) != 0) {
         have |= CC_CPU_ARM_SHA3;
+    }
+    if (((isar0 >> 52) & 0xfu) != 0) {
+        have |= CC_CPU_ARM_SHA512;
     }
     if (((pfr0 >> 20) & 0xfu) != 0xfu) {
         have |= CC_CPU_ARM_NEON;
