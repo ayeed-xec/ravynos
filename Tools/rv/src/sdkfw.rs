@@ -156,7 +156,7 @@ fn bundle(sysroot: &Path, m: &Manifest) -> Result<(), String> {
     }
     symlink("A", &fw.join("Versions/Current"))?;
     for rel in [
-        format!("{}", m.name),
+        m.name.to_string(),
         String::from("Headers"),
         String::from("Modules"),
         String::from("Resources"),
@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn the_stub_lists_every_function_the_seam_declares() {
         let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let seam = tree.join("Foundation/libSystem/include/System/rv_system.h");
+        let seam = tree.join("Libraries/libSystem/include/System/rv_system.h");
         let text = std::fs::read_to_string(&seam).unwrap();
         let symbols = seam_symbols(&text);
         // The header's own count of prototypes is the expectation, so adding a

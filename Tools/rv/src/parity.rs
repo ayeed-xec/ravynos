@@ -10,6 +10,11 @@
 //! the supply now against a stored snapshot: a category that shrank or a
 //! supplied name that disappeared is an error, a demand that grew is a
 //! warning.
+//!
+//! `--sdk <path>` diffs our names against a locally installed macOS SDK, the
+//! exact pinned surface of one release where the index only gives counts for
+//! whatever generation it currently serves. Nothing is written: the SDK is
+//! the developer's own copy, and only counts leave this run.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -50,7 +55,9 @@ const FRAMEWORKS: [Framework; 6] = [
     Framework {
         name: "appkit",
         title: "AppKit",
-        supply: Some("AppKit"),
+        // The prototype is archived and nothing supplies headers until the Wave 2
+        // rewrite (ADR-53).
+        supply: None,
     },
     Framework {
         name: "coregraphics",
@@ -94,6 +101,7 @@ pub fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let mut wanted: Vec<&Framework> = Vec::new();
     let mut all = false;
     let mut check = false;
+    let mut sdk: Option<PathBuf> = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -116,6 +124,12 @@ pub fn run(tree: &Path, args: &[String]) -> Result<(), String> {
                 }
             }
             "--check" => check = true,
+            "--sdk" => {
+                let path = rest.next().ok_or_else(|| {
+                    String::from("error: E-CONFIG: parity: --sdk needs a path to a macOS SDK")
+                })?;
+                sdk = Some(PathBuf::from(path));
+            }
             other => {
                 return Err(format!(
                     "error: E-CONFIG: parity: unknown argument '{other}'"
@@ -131,10 +145,9 @@ pub fn run(tree: &Path, args: &[String]) -> Result<(), String> {
     let dir = tree.join(SNAPSHOT_DIR);
     if all {
         for framework in &FRAMEWORKS {
-            if !check || Snapshot::path(&dir, framework).is_file() {
-                if !wanted.iter().any(|w| w.name == framework.name) {
-                    wanted.push(framework);
-                }
+            let present = !check || Snapshot::path(&dir, framework).is_file();
+            if present && !wanted.iter().any(|w| w.name == framework.name) {
+                wanted.push(framework);
             }
         }
         if wanted.is_empty() {
@@ -143,6 +156,9 @@ pub fn run(tree: &Path, args: &[String]) -> Result<(), String> {
                 dir.display()
             ));
         }
+    }
+    if let Some(sdk) = sdk {
+        return sdk_report(tree, &sdk, &wanted);
     }
     if check {
         check_snapshots(tree, &dir, &wanted)
@@ -276,7 +292,8 @@ fn render(
     out.push_str(
         "Demand counts nodes of Apple's public documentation index by type. Supply counts the \
          `@interface` and `@protocol` declarations in our headers under \
-         `Frameworks/<framework>/include` and `upstream`. Names and counts only.\n\n",
+         `Frameworks/<framework>/include` and in the pristine seed that framework's manifest \
+         names under `<component>/upstream/`. Names and counts only.\n\n",
     );
 
     out.push_str("## Demand\n\n| type | count |\n| --- | ---: |\n");
@@ -431,23 +448,43 @@ fn fetch_demand(framework: &Framework) -> Result<BTreeMap<String, u64>, String> 
     Ok(counts)
 }
 
+/// The seed a component adopts its API from, taken from `[vendored] path` in
+/// its own manifest. A framework directory holds first-party material only;
+/// the pristine tree lives under the component's `upstream/` and is pinned in
+/// `VENDORS` (Docs/DESIGN.md 3.2).
+fn vendored_path(base: &Path) -> Result<Option<PathBuf>, String> {
+    let file = base.join("manifest.toml");
+    let Ok(bytes) = fs::read(&file) else {
+        return Ok(None);
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let manifest = crate::manifest::parse(&text)?;
+    if manifest.vendored.path.is_empty() {
+        return Ok(None);
+    }
+    let path = base.join("..").join("..").join(&manifest.vendored.path);
+    Ok(Some(path))
+}
+
 fn measure(tree: &Path, framework: &Framework) -> Result<Supply, String> {
     let mut supply = Supply::default();
     if let Some(dir) = framework.supply {
         let base = tree.join("Frameworks").join(dir);
         let include = base.join("include");
-        let upstream = base.join("upstream");
-        if !include.is_dir() && !upstream.is_dir() {
+        let vendored = vendored_path(&base)?;
+        if !include.is_dir() && vendored.is_none() {
             return Err(format!(
-                "error: E-PARITY: {}: neither {} nor {} is a directory",
+                "error: E-PARITY: {}: {} is not a directory and its manifest names no \
+                 [vendored] path",
                 framework.name,
-                include.display(),
-                upstream.display()
+                include.display()
             ));
         }
         let mut files = Vec::new();
         headers(&include, 0, &mut files);
-        headers(&upstream, 0, &mut files);
+        if let Some(vendored) = &vendored {
+            headers(vendored, 0, &mut files);
+        }
         for file in files {
             let bytes =
                 fs::read(&file).map_err(|e| format!("error: E-PARITY: {}: {e}", file.display()))?;
@@ -522,7 +559,7 @@ fn declarations(text: &str) -> Vec<(&'static str, String)> {
                 let boundary = line[..at]
                     .chars()
                     .next_back()
-                    .map_or(true, |c| !(c.is_alphanumeric() || c == '_'));
+                    .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
                 if boundary && line[after..].starts_with(char::is_whitespace) {
                     if let Some(name) = name_after(&line[after..]) {
                         found.push((kind, name));
@@ -553,4 +590,141 @@ fn today() -> String {
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
         .filter(|date| !date.is_empty())
         .unwrap_or_else(|| String::from("unknown"))
+}
+
+/// The release an SDK belongs to, from `SDKSettings.json`, falling back to the
+/// directory name (`MacOSX26.2.sdk`).
+fn sdk_version(sdk: &Path) -> String {
+    if let Ok(bytes) = fs::read(sdk.join("SDKSettings.json")) {
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        for key in ["Version", "PlatformVersion"] {
+            if let Some(version) = value.get(key).and_then(|v| v.as_str()) {
+                if !version.is_empty() {
+                    return version.to_string();
+                }
+            }
+        }
+    }
+    sdk.file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name.trim_end_matches(".sdk").to_string())
+        .unwrap_or_else(|| String::from("unknown"))
+}
+
+/// `--sdk <path>`: the names one installed SDK declares, diffed against ours.
+/// A framework we do not supply is reported with its SDK count and no diff,
+/// because everything in it is missing.
+fn sdk_report(tree: &Path, sdk: &Path, wanted: &[&Framework]) -> Result<(), String> {
+    let frameworks = sdk.join("System/Library/Frameworks");
+    if !frameworks.is_dir() {
+        return Err(format!(
+            "error: E-PARITY: {} has no System/Library/Frameworks; it is not an SDK",
+            sdk.display()
+        ));
+    }
+    println!(
+        "parity-sdk: {} (SDK version {})",
+        sdk.display(),
+        sdk_version(sdk)
+    );
+    let mut missing_total: BTreeMap<String, u64> = BTreeMap::new();
+    for framework in wanted {
+        let root = frameworks.join(format!("{}.framework", framework.title.replace(' ', "")));
+        if !root.is_dir() {
+            println!("parity-sdk: {}: not part of this SDK", framework.name);
+            continue;
+        }
+        let mut names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for file in sdk_headers(&root, 0) {
+            let Ok(bytes) = fs::read(&file) else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(&bytes);
+            for (kind, name) in declarations(&text) {
+                names.entry(kind.to_string()).or_default().insert(name);
+            }
+        }
+        let count = |kind: &str| names.get(kind).map_or(0, BTreeSet::len) as u64;
+        let (sdk_class, sdk_protocol) = (count("class"), count("protocol"));
+        let supply = measure(tree, framework)?;
+        let ours = supply.names.get("class");
+        let mut missing: Vec<&str> = names
+            .get("class")
+            .map(|set| {
+                set.iter()
+                    .filter(|name| !ours.is_some_and(|o| o.contains(*name)))
+                    .map(String::as_str)
+                    .collect()
+            })
+            .unwrap_or_default();
+        missing.sort_unstable();
+        *missing_total.entry(String::from("class")).or_insert(0) += missing.len() as u64;
+        let ours_protocol = supply.names.get("protocol");
+        let missing_protocol = names.get("protocol").map_or(0, |set| {
+            set.iter()
+                .filter(|name| !ours_protocol.is_some_and(|o| o.contains(*name)))
+                .count()
+        }) as u64;
+        *missing_total.entry(String::from("protocol")).or_insert(0) += missing_protocol;
+
+        println!(
+            "parity-sdk: {}: SDK class {sdk_class}, protocol {sdk_protocol}; \
+             supplied class {ours_class}, protocol {ours_protocol}; \
+             missing class {missing_class}, protocol {missing_protocol}",
+            framework.name,
+            ours_class = supply.counts.get("class").copied().unwrap_or(0),
+            ours_protocol = supply.counts.get("protocol").copied().unwrap_or(0),
+            missing_class = missing.len(),
+        );
+        const SHOWN: usize = 12;
+        if !missing.is_empty() {
+            let shown: Vec<&str> = missing.iter().take(SHOWN).copied().collect();
+            let rest = missing.len().saturating_sub(shown.len());
+            if rest == 0 {
+                println!(
+                    "parity-sdk: {}: missing {}",
+                    framework.name,
+                    shown.join(" ")
+                );
+            } else {
+                println!(
+                    "parity-sdk: {}: missing {} ... ({rest} more)",
+                    framework.name,
+                    shown.join(" ")
+                );
+            }
+        }
+    }
+    println!(
+        "parity-sdk: total missing class {}, protocol {}",
+        missing_total.get("class").copied().unwrap_or(0),
+        missing_total.get("protocol").copied().unwrap_or(0)
+    );
+    Ok(())
+}
+
+/// Headers under an SDK framework bundle, following symlinks: `Headers` is a
+/// link into `Versions/<x>/Headers` in a real SDK.
+fn sdk_headers(root: &Path, depth: usize) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    if depth > 4 {
+        return found;
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return found;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let Ok(metadata) = fs::metadata(&path) else {
+            continue;
+        };
+        if metadata.is_dir() {
+            found.extend(sdk_headers(&path, depth + 1));
+        } else if metadata.is_file() && is_header(&path) {
+            found.push(path);
+        }
+    }
+    found
 }

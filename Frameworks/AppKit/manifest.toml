@@ -7,15 +7,12 @@ license = "BSD-2-Clause"
 state   = "incomplete"
 kind    = "dylib"
 
-sources = ["src/**.c", "include/**.h"]
+# The Objective-C implementation lands in Wave 2 (DESIGN.md 7). The C prototype
+# and the classes it wrapped are archived, with their harness, under
+# Docs/design/archive/c-prototype/; nothing here is built until the rewrite, so
+# this component lists no sources and exports nothing.
 
-deps.internal = ["CoreGraphics", "CoreText", "libSystem"]
-
-# The Darwin rows land with W2: rv only admits <stddef.h>, <stdbool.h> and the rest
-# of the C headers for a Darwin target once the sysroot ships them, and that is
-# the Libsystem header set (S02). Until then this builds for the host.
+sources = []
 targets = ["host"]
 
-[exports]
-headers = ["include/**.h"]
-libs    = ["AppKit.dylib"]
+deps.internal = ["CoreGraphics", "CoreText", "libSystem"]

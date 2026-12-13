@@ -114,7 +114,7 @@ test_mkfat() {
 	printf 'kernel' >"$d/small"
 
 	expect_ok "mkfat builds image" "$WORK/mkfat" "$d/esp.img" 16 EFI/BOOT/BOOTRISCV64.EFI "$d/big" kernel "$d/small"
-	if [[ $(stat -c %s "$d/esp.img") -eq $((16 * 1024 * 1024)) ]]; then ok; else bad "mkfat image size"; fi
+	if [[ $(wc -c <"$d/esp.img") -eq $((16 * 1024 * 1024)) ]]; then ok; else bad "mkfat image size"; fi
 	if [[ "$(le16 "$d/esp.img" 510)" -eq 43605 ]]; then ok; else bad "mkfat boot signature"; fi
 	if [[ "$(le16 "$d/esp.img" 512)" -eq 65528 && "$(le16 "$d/esp.img" 514)" -eq 65535 ]]; then ok; else bad "mkfat FAT[0]/FAT[1] media and EOC"; fi
 
@@ -144,9 +144,14 @@ test_elf2pe() {
 	local d=$WORK/t-elf2pe
 	mkdir -p "$d"
 	printf 'void _start(void) { for (;;) { } }\nint data_word = 7;\n' >"$d/k.c"
-	local -A machine=([x86_64]=34404 [aarch64]=43620 [riscv64]=20580)
-	local arch
+	local arch machine
 	for arch in x86_64 aarch64 riscv64; do
+		# bash 3.2 (macOS /bin/bash) has no associative arrays.
+		case $arch in
+		x86_64) machine=34404 ;;
+		aarch64) machine=43620 ;;
+		riscv64) machine=20580 ;;
+		esac
 		clang --target="$arch-unknown-none-elf" -ffreestanding -fno-pic -c -O2 -o "$d/k-$arch.o" "$d/k.c" || {
 			bad "elf2pe: compile $arch"
 			continue
@@ -157,7 +162,7 @@ test_elf2pe() {
 		}
 		expect_ok "elf2pe converts $arch" "$WORK/elf2pe" "$d/k-$arch.elf" "$d/k-$arch.efi"
 		if [[ "$(head -c 2 "$d/k-$arch.efi")" == MZ ]]; then ok; else bad "elf2pe $arch MZ"; fi
-		if [[ "$(le16 "$d/k-$arch.efi" 68)" -eq ${machine[$arch]} ]]; then ok; else bad "elf2pe $arch machine"; fi
+		if [[ "$(le16 "$d/k-$arch.efi" 68)" -eq $machine ]]; then ok; else bad "elf2pe $arch machine"; fi
 		if [[ "$(le16 "$d/k-$arch.efi" 88)" -eq 523 ]]; then ok; else bad "elf2pe $arch PE32+ magic"; fi
 		if [[ "$(le16 "$d/k-$arch.efi" 156)" -eq 10 ]]; then ok; else bad "elf2pe $arch EFI subsystem"; fi
 		if [[ "$(le32 "$d/k-$arch.efi" 104)" -ne 0 ]]; then ok; else bad "elf2pe $arch entry point"; fi
@@ -352,7 +357,7 @@ test_doc_paths() {
 	for stale in 'Docs/rfc/' '.mlai/DECISIONS.md' 'Tools/license-audit.py'; do
 		if grep -qF -- "$stale" "$ROOT/Docs/DESIGN.md"; then bad "DESIGN.md still names $stale"; else ok; fi
 	done
-	for live in Docs/design/DECISIONS.md Tools/ci/check-spdx.sh Tools/ci/check-host-tools.sh; do
+	for live in Docs/DECISIONS.md Tools/ci/check-spdx.sh Tools/ci/check-host-tools.sh; do
 		if [ -e "$ROOT/$live" ]; then ok; else bad "DESIGN.md points at missing $live"; fi
 	done
 }

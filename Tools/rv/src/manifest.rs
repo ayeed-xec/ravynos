@@ -164,6 +164,8 @@ pub struct Vendored {
     pub license: String,
     #[serde(default)]
     pub patches: String,
+    #[serde(default)]
+    pub path: String,
 }
 
 pub fn load_all(tree: &Path) -> Result<BTreeMap<String, Manifest>, String> {

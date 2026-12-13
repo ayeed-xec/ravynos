@@ -88,3 +88,26 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 echo "parity gate: OK (${frameworks[*]})"
+
+# The exact names of one pinned release, when the developer has that SDK. The
+# index gives counts for whatever generation it currently serves (risk R-3 in
+# Docs/design/08-frameworks.md); an installed SDK gives the names of one
+# release. Nothing is written: the SDK is the developer's own copy, and only
+# counts leave this script.
+sdk=${RV_SDK:-}
+if [ -n "$sdk" ]; then
+    if [ ! -d "$sdk/System/Library/Frameworks" ]; then
+        echo "error: RV_SDK=$sdk has no System/Library/Frameworks; it is not an SDK." >&2
+        exit 1
+    fi
+elif command -v xcrun >/dev/null 2>&1; then
+    sdk=$(xcrun --sdk macosx --show-sdk-path 2>/dev/null) || sdk=
+fi
+if [ -z "$sdk" ] || [ ! -d "$sdk/System/Library/Frameworks" ]; then
+    echo "parity-sdk: no macOS SDK found (set RV_SDK); the exact-name diff did not run"
+    exit 0
+fi
+if ! "$rv" parity --framework all --sdk "$sdk"; then
+    echo "error: the exact-name diff against $sdk failed." >&2
+    exit 1
+fi

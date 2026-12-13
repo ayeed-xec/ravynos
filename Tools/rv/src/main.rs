@@ -429,11 +429,11 @@ fn run(
         // binary, and `rv sdk <tool> …` to run a stage-1 tool.
         Cmd::Sdk => match names.first().map(String::as_str) {
             None => sdk(tree, &manifests, target),
-            Some(_) => xcrun::sdk_front_end(tree, target, &names),
+            Some(_) => xcrun::sdk_front_end(tree, target, names),
         },
-        Cmd::HostInfo => hostinfo::run(tree, &names),
-        Cmd::Configure => configure::run(tree, &names),
-        Cmd::Make => make::run(tree, &names),
+        Cmd::HostInfo => hostinfo::run(tree, names),
+        Cmd::Configure => configure::run(tree, names),
+        Cmd::Make => make::run(tree, names),
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;

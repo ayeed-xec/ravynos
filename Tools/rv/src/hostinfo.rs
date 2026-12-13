@@ -12,7 +12,7 @@
 //! `Kernel/xnu/tools/tests/execperf/test.sh:9`).
 //!
 //! The values are the ADR-01 target generation, the same ones the design gives
-//! `SystemVersion.plist` (`Docs/design/SYSTEM-DESIGN.md:65,3731-3733`): macOS
+//! `SystemVersion.plist` (`Docs/design/archive/SYSTEM-DESIGN.md:65,3731-3733`): macOS
 //! 27.2.1, build 26B131.
 //!
 //! A build that needs a different host generation can override each answer

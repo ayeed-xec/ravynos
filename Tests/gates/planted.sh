@@ -21,7 +21,7 @@ work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 # cannot vouch for root in this script (SC2031).
 layout_gate_src=$root/Tools/ci/check-layout.sh
 layout_table_src=$root/Tools/ci/layout.txt
-layout_doc_src=$root/Docs/design/SYSTEM-DESIGN.md
+layout_doc_src=$root/Docs/DESIGN.md
 
 passed=0
 failed=0
@@ -51,6 +51,9 @@ fresh() {
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
 	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" \
 		"$root/Tools/ci/vendors.sh" "$root/Tools/ci/testspec.sh" "$d/Tools/ci/"
+	# The gates that walk the tree read VENDORS to skip the vendored trees, so a
+	# fixture without one fails on the read before it judges the plant.
+	cp "$root/VENDORS" "$d/VENDORS"
 	# The host-tool gate also fails when the hand-written lexer is gone, which
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/scanner/lexxer.c"
@@ -479,6 +482,24 @@ test_pristine_gate() {
 	expect_caught "$p/$gate" "pristine gate catches an untracked file" \
 		Kernel/xnu/extra.c
 
+	# Finder writes .DS_Store into any folder it shows. An ignored one is OS
+	# metadata rather than a change to the pinned tree (ADR-53), so it must not
+	# fail the gate, and one that is not ignored must still be caught.
+	p=$(copy_of "$d" pristine-ds-store)
+	printf '.DS_Store\n' >"$p/.gitignore"
+	printf 'Bud1\0\0\0\0' >"$p/Kernel/xnu/.DS_Store"
+	commit_all "$p"
+	expect_clean "$p/$gate" "pristine gate ignores ignored Finder metadata"
+	mkdir -p "$p/Kernel/xnu/docs"
+	printf 'Bud1\0\0\0\0' >"$p/Kernel/xnu/docs/.DS_Store"
+	expect_clean "$p/$gate" "pristine gate ignores Finder metadata in a subdirectory"
+
+	# An untracked .DS_Store is not ignored metadata any more: it would ship.
+	p=$(copy_of "$d" pristine-ds-store-plain)
+	printf 'Bud1\0\0\0\0' >"$p/Kernel/xnu/.DS_Store"
+	expect_caught "$p/$gate" "pristine gate still catches an untracked .DS_Store" \
+		Kernel/xnu/.DS_Store
+
 	p=$(copy_of "$d" pristine-committed)
 	printf 'int x; /* committed change */\n' >"$p/Kernel/xnu/bsd.c"
 	commit_all "$p"
@@ -825,9 +846,9 @@ test_layout_gate() {
 		bad "layout gate: no fixture tree"
 		return
 	}
-	mkdir -p "$d/Tools/ci" "$d/Docs/design"
+	mkdir -p "$d/Tools/ci" "$d/Docs"
 	cp "$layout_gate_src" "$layout_table_src" "$d/Tools/ci/"
-	cp "$layout_doc_src" "$d/Docs/design/"
+	cp "$layout_doc_src" "$d/Docs/"
 	while IFS= read -r line; do
 		case $line in
 		'' | '#'*) continue ;;
@@ -855,21 +876,21 @@ test_layout_gate() {
 	expect_caught "$p/$gate" "layout gate catches an undeclared top-level directory" "Extra/"
 
 	p=$(copy_of "$d" layout-child)
-	mkdir -p "$p/Foundation/libnew"
-	printf 'int x;\n' >"$p/Foundation/libnew/x.c"
+	mkdir -p "$p/Libraries/libnew"
+	printf 'int x;\n' >"$p/Libraries/libnew/x.c"
 	commit_all "$p"
 	expect_caught "$p/$gate" "layout gate catches an undeclared child of a group" \
-		"Foundation/libnew/"
+		"Libraries/libnew/"
 
 	# A declared component with no manifest is a directory that is not built
 	# and does not say so.
 	p=$(copy_of "$d" layout-nomanifest)
-	printf 'comp  Foundation/libnomanifest\n' >>"$p/Tools/ci/layout.txt"
-	mkdir -p "$p/Foundation/libnomanifest"
-	printf 'int x;\n' >"$p/Foundation/libnomanifest/x.c"
+	printf 'comp  Libraries/libnomanifest\n' >>"$p/Tools/ci/layout.txt"
+	mkdir -p "$p/Libraries/libnomanifest"
+	printf 'int x;\n' >"$p/Libraries/libnomanifest/x.c"
 	commit_all "$p"
 	expect_caught "$p/$gate" "layout gate catches a component without a manifest" \
-		"Foundation/libnomanifest/ is declared a component but has no manifest.toml"
+		"Libraries/libnomanifest/ is declared a component but has no manifest.toml"
 
 	# A manifest in a test subtree would make rv build a test as a component.
 	p=$(copy_of "$d" layout-partmanifest)

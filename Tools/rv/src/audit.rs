@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(list.covering("LICENSE"), Some(0));
         assert_eq!(list.covering("Tools/mig/tests/golden/trivial.h"), Some(1));
         assert_eq!(list.covering("Tools/mig/tests/golden/new.c"), None);
-        assert_eq!(list.covering("Foundation/libhello/LICENSE"), None);
+        assert_eq!(list.covering("Libraries/libhello/LICENSE"), None);
         for line in [
             " LICENSE",
             "a b",

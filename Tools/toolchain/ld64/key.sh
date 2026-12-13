@@ -25,13 +25,15 @@ host_tools=(ninja clang clang++ ld.lld llvm-ar)
 # shellcheck source=Tools/ci/vendors.sh
 . "$STAGE1_DIR/../ci/vendors.sh"
 vendors_read "$STAGE1_DIR/../../VENDORS"
+vendors_index_of cctools-port ||
+    vendors_die "VENDORS has no cctools-port entry"
 
 key=$(
     {
         (cd "$STAGE1_DIR" && sha256sum "${inputs[@]}")
-        printf 'pin %s %s\n' "${vendor_tags[${vendor_index[cctools-port]}]}" \
-            "${vendor_commits[${vendor_index[cctools-port]}]}"
-        printf 'prune %s\n' "${vendor_prunes[${vendor_index[cctools-port]}]}"
+        printf 'pin %s %s\n' "${vendor_tags[$vendors_i]}" \
+            "${vendor_commits[$vendors_i]}"
+        printf 'prune %s\n' "${vendor_prunes[$vendors_i]}"
         for tool in "${host_tools[@]}"; do
             host_tool "$tool"
         done

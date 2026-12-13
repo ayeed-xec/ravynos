@@ -112,18 +112,26 @@ provenance = "Tools/toolchain/bmake/_PROVENANCE"
 prune      = ["configure", "configure.in", "boot-strap", "aclocal.m4", "PSD.doc/Makefile", "PSD.doc/tutorial.ms", "mk/ChangeLog"]
 fetch      = true
 
-# Lane B's adopted trees come from this repository's origin/darwin ref (the
-# ravynOS mirror of the Apple open-source drop), not from a public host. The
-# ref is named in `tag`; the pin is the commit. `git rev-parse
-# origin/darwin:<source path>` gives the `tree` id below, and the vendored
-# copy has the same id because git tree hashes are path-relative.
+# The three adopted trees sit in their component's `upstream/` directory
+# (ADR-49), and `path` names that directory: it is where the vendored files are
+# and what every gate skips, so the component's own manifest, provenance and
+# README stay under the licence gate. `upstream` names the project the code
+# comes from.
+#
+# None of the three is byte-identical to a published release: the CF and objc4
+# copies carry files newer than the last tag on github.com/apple-oss-distributions
+# (checked 2026-12-13: CF-1153.18 lacks CFBridging.c and CFURLEnumerator.c, and
+# no commit in either repository has these tree ids), and Cocotron publishes no
+# tags at all. So no tag and no commit is claimed: `tag` and `commit` say
+# `none`, and the pin of record is the git tree id (ADR-51). `rv vendors check`
+# accepts that pair only for an entry with a `tree` id.
 
 [[vendor]]
 name       = "corefoundation-adopt"
 path       = "Frameworks/CoreFoundation/upstream"
-upstream   = "https://github.com/ayeed-xec/ravynos"
-tag        = "darwin"
-commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
+upstream   = "https://github.com/apple-oss-distributions/CF"
+tag        = "none"
+commit     = "none"
 tree       = "0de21562a0cd84e29d29c48e06eb31649cd3a2d8"
 license    = "APSL-2.0"
 provenance = "Frameworks/CoreFoundation/_PROVENANCE"
@@ -132,9 +140,9 @@ fetch      = false
 [[vendor]]
 name       = "foundation-adopt"
 path       = "Frameworks/Foundation/upstream"
-upstream   = "https://github.com/ayeed-xec/ravynos"
-tag        = "darwin"
-commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
+upstream   = "https://github.com/cjwl/cocotron"
+tag        = "none"
+commit     = "none"
 tree       = "6197b7546cc1471dcd0f432f9f3176eba80a647a"
 license    = "MIT"
 provenance = "Frameworks/Foundation/_PROVENANCE"
@@ -142,11 +150,11 @@ fetch      = false
 
 [[vendor]]
 name       = "objc4-adopt"
-path       = "Foundation/objc4/upstream"
-upstream   = "https://github.com/ayeed-xec/ravynos"
-tag        = "darwin"
-commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
+path       = "Libraries/objc4/upstream"
+upstream   = "https://github.com/apple-oss-distributions/objc4"
+tag        = "none"
+commit     = "none"
 tree       = "553b883e7d24679a59b92748ca93bafb95309807"
 license    = "APSL-2.0"
-provenance = "Foundation/objc4/_PROVENANCE"
+provenance = "Libraries/objc4/_PROVENANCE"
 fetch      = false

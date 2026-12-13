@@ -20,8 +20,8 @@ fail() {
 }
 
 vendors_read "$ROOT/VENDORS"
-i=${vendor_index[xnu]:-}
-[ -n "$i" ] || fail "VENDORS has no xnu entry"
+vendors_index_of xnu || fail "VENDORS has no xnu entry"
+i=$vendors_i
 path=${vendor_paths[i]}
 tag=${vendor_tags[i]}
 commit=${vendor_commits[i]}
@@ -72,9 +72,21 @@ head_tree=$(git rev-parse --verify "HEAD:$path" 2>/dev/null) ||
 	fail "HEAD's $path tree is $head_tree, VENDORS pins $tree"
 
 dirty=$(git status --porcelain --ignored=matching --untracked-files=all -- "$path")
-if [ -n "$dirty" ]; then
-	printf 'error: xnu pristine: %s has local changes; every change belongs in Kernel/patches:\n%s\n' \
-		"$path" "$dirty" >&2
+# Finder writes .DS_Store into any folder it shows. It is OS metadata, not a
+# change to upstream content, and git ignores it (ADR-53); a tracked or
+# untracked .DS_Store is still reported, because only `!!` lines are skipped
+# (ADR-54).
+pristine=""
+while IFS= read -r line; do
+	[ -n "$line" ] || continue
+	case $line in
+	'!!'*.DS_Store) continue ;;
+	esac
+	pristine="$pristine$line"$'\n'
+done <<<"$dirty"
+if [ -n "$pristine" ]; then
+	printf 'error: xnu pristine: %s has local changes; every change belongs in Kernel/patches:\n%s' \
+		"$path" "$pristine" >&2
 	exit 1
 fi
 

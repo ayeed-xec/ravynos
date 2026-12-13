@@ -35,4 +35,4 @@ This file pins the exact upstream revision the stage-1 toolchain is built
 from. The stage-1 cache key is a content hash over this file, the fetch
 script, the build scripts and the driver (Tools/toolchain/stage1.sh), so any
 pin or build-rule change produces a new toolchain directory
-(Docs/design/SYSTEM-DESIGN.md, S02 stage-1/D8; Docs/design/ROADMAP.md WP0.4).
+(Docs/design/archive/SYSTEM-DESIGN.md, S02 stage-1/D8; Docs/design/archive/ROADMAP.md WP0.4).
