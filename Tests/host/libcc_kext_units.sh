@@ -14,13 +14,15 @@
 #   . "$root/Tests/host/libcc_kext_units.sh"
 #   while IFS= read -r line; do units+=("$line"); done < <(cc_accel_units "$library")
 #
-# The list follows the host, not the compiler's default target: a suite that
-# cross-compiles asks the caller for the units it wants instead.
+# The list follows the arch argument when one is given and the host otherwise:
+# a suite that cross-compiles passes the target so its unit list follows the
+# compiler flag and not the machine running the suite.
 
 cc_accel_units()
 {
 	library=$1
-	case $(uname -m) in
+	arch=${2:-$(uname -m)}
+	case $arch in
 	arm64 | aarch64)
 		printf '%s\n' \
 			"$library/src/arch/arm64/aes_armv8.c" \
@@ -30,6 +32,16 @@ cc_accel_units()
 			"$library/src/arch/arm64/sha512_ce.c" \
 			"$library/src/arch/arm64/sha3_armv8.c"
 		;;
+	x86_64)
+		printf '%s\n' \
+			"$library/src/arch/x86_64/aes_vaes.c" \
+			"$library/src/arch/x86_64/sha1_shani.c"
+		;;
+	riscv64)
+		printf '%s\n' \
+			"$library/src/arch/riscv64/ghash_zvbc.c" \
+			"$library/src/arch/riscv64/sha256_zknh.c"
+		;;
 	esac
 }
 
@@ -38,7 +50,8 @@ cc_accel_units()
 cc_accel_modes_units()
 {
 	library=$1
-	case $(uname -m) in
+	arch=${2:-$(uname -m)}
+	case $arch in
 	arm64 | aarch64)
 		printf '%s\n' \
 			"$library/src/arch/arm64/chacha20_neon.c" \

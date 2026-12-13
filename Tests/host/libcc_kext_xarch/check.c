@@ -31,6 +31,7 @@
 #define MAXLEN (65536 + 32)
 
 static unsigned char g_in[MAXLEN];
+static unsigned char g_zero[MAXLEN];
 static unsigned char g_out[MAXLEN + 64];
 static unsigned char g_key[32];
 static unsigned char g_iv[16];
@@ -270,6 +271,28 @@ int main(int argc, char **argv)
                 ccxts_update(mode, ctx, tweak, sizes[s], g_in + a, g_out);
                 feed(g_out, sizes[s]);
             }
+        }
+    }
+    end();
+
+    begin("ChaCha20-keystream");
+    for (size_t s = 0; s < NSIZES; s++) {
+        for (size_t a = 0; a < 16; a++) {
+            struct ccchacha20_ctx ctx;
+
+            if (ccchacha20_init(&ctx, 32, g_key) != 0 || ccchacha20_set_nonce(&ctx, g_iv) != 0 ||
+                ccchacha20_set_counter(&ctx, 1) != 0 ||
+                ccchacha20_crypt(&ctx, sizes[s], g_zero + a, g_out) != 0) {
+                return 1;
+            }
+            feed(g_out, sizes[s]);
+            memset(g_out, 0, sizes[s]);
+            if (ccchacha20_init(&ctx, 32, g_key) != 0 || ccchacha20_set_nonce(&ctx, g_iv) != 0 ||
+                ccchacha20_set_counter(&ctx, 1) != 0 ||
+                ccchacha20_crypt(&ctx, sizes[s], g_out, g_out) != 0) {
+                return 1;
+            }
+            feed(g_out, sizes[s]);
         }
     }
     end();

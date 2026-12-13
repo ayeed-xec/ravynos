@@ -2,14 +2,18 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# The cross-architecture differential corpus: the same binary runs once on the
-# host's chosen backend and once with CC_NO_ACCEL=1, and both runs must print
-# the digests committed in expected.txt. A build for another architecture is
-# compared the same way, which is what makes "bit-identical across backends" a
-# check and not a claim.
+# The cross-architecture differential corpus: one source, one set of committed
+# digests, and every backend that can run on this host must print exactly those
+# digests, both accelerated and with CC_NO_ACCEL=1. A backend that is not run
+# is not a pass: there is no SKIP, and a leg that cannot build fails the suite.
 #
-#   run.sh            check both runs against expected.txt
-#   run.sh --record   rewrite expected.txt from this machine (review the diff)
+#   run.sh            run every executable leg and check the committed digests
+#   run.sh --record   rewrite the expected files from this host (review the diff)
+#
+# Legs: the host architecture natively, and on an arm64 host the x86_64 build
+# under `arch -x86_64`. A riscv64 backend needs a RISC-V toolchain, which this
+# host does not have, so it is built and executed in CI only.
+
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -18,66 +22,110 @@ mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
 cc=${CC:-clang}
+host=$(uname -m)
 
-# The digests are recorded on one architecture and only mean something on a
-# host that runs the same backend. Say so out loud rather than skipping mute:
-# a corpus that passes on a host it never recorded is worse than no corpus.
+. "$root/Tests/host/libcc_kext_units.sh"
+
+units()
+{
+	for d in cpu misc modes digest mac rand; do
+		find "$library/src/$d" -name '*.c' | sort
+	done
+	cc_accel_units "$library" "$1"
+	cc_accel_modes_units "$library" "$1"
+}
+
+build()
+{
+	local arch=$1 out=$2 list
+	list=$(units "$arch")
+	# shellcheck disable=SC2086
+	"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
+		-arch "$arch" -I"$library/include" -I"$library/src/modes" \
+		-o "$out" $list "$root/Tests/host/libcc_kext_xarch/check.c"
+}
+
+runner()
+{
+	if [ "$1" = "$host" ]; then
+		printf '%s' "$2"
+	else
+		printf 'arch -x86_64 %s' "$2"
+	fi
+}
+
 recorded=arm64
-if [ "$(uname -m)" != "$recorded" ]; then
-	echo "libcc_kext_xarch: SKIP - the digests are recorded on $recorded, this host is" \
-		"$(uname -m); run this corpus on $recorded" >&2
-	exit 0
+plain=$dir/plain.txt
+noaccel=$dir/noaccel.txt
+: >"$plain"
+: >"$noaccel"
+
+legs=()
+case $host in
+arm64)
+	legs=(arm64)
+	x86=$(command -v arch >/dev/null 2>&1 && arch -x86_64 /usr/bin/true >/dev/null 2>&1 && echo yes)
+	if [ "${x86:-no}" = yes ]; then
+		legs+=(x86_64)
+	fi
+	;;
+x86_64)
+	legs=(x86_64)
+	;;
+*)
+	echo "libcc_kext_xarch: this host is $host; the corpus runs on arm64 and x86_64" >&2
+	exit 1
+	;;
+esac
+
+if [ "${1:-}" = "--record" ] && [ "$host" != "$recorded" ]; then
+	echo "libcc_kext_xarch: record on $recorded, this host is $host" >&2
+	exit 1
 fi
 
-units=()
-while IFS= read -r line; do
-	units+=("$line")
-done < <(find "$library/src/cpu" "$library/src/misc" "$library/src/modes" "$library/src/digest" \
-	"$library/src/mac" "$library/src/rand" -name '*.c' | sort)
-. "$root/Tests/host/libcc_kext_units.sh"
-while IFS= read -r line; do
-	units+=("$line")
-done < <(cc_accel_units "$library")
-while IFS= read -r line; do
-	units+=("$line")
-done < <(cc_accel_modes_units "$library")
-
-"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
-	-I"$library/include" -I"$library/src/modes" \
-	-o "$dir/check" "${units[@]}" "$root/Tests/host/libcc_kext_xarch/check.c"
-
-"$dir/check" >"$dir/plain.txt"
-CC_NO_ACCEL=1 "$dir/check" >"$dir/noaccel.txt"
+for arch in "${legs[@]}"; do
+	build "$arch" "$dir/check-$arch"
+	$(runner "$arch" "$dir/check-$arch") >"$dir/plain-$arch.txt"
+	CC_NO_ACCEL=1 $(runner "$arch" "$dir/check-$arch") >"$dir/noaccel-$arch.txt"
+	cat "$dir/plain-$arch.txt" >>"$plain"
+	cat "$dir/noaccel-$arch.txt" >>"$noaccel"
+	if ! diff -q "$dir/plain-$arch.txt" "$dir/noaccel-$arch.txt" >/dev/null; then
+		echo "libcc_kext_xarch: $arch accelerated and portable outputs differ" >&2
+		exit 1
+	fi
+	echo "libcc_kext_xarch: $arch $(wc -l <"$dir/plain-$arch.txt" | tr -d ' ') digests"
+done
 
 if [ "${1:-}" = "--record" ]; then
 	{
 		echo '# SPDX-License-Identifier: BSD-2-Clause'
 		echo '# Copyright (c) 2026 The ravynOS Authors'
-		cat "$dir/plain.txt"
+		cat "$dir/plain-${legs[0]}.txt"
 	} >"$root/Tests/host/libcc_kext_xarch/expected-plain.txt"
 	{
 		echo '# SPDX-License-Identifier: BSD-2-Clause'
 		echo '# Copyright (c) 2026 The ravynOS Authors'
-		cat "$dir/noaccel.txt"
+		cat "$dir/noaccel-${legs[0]}.txt"
 	} >"$root/Tests/host/libcc_kext_xarch/expected-noaccel.txt"
-	echo "libcc_kext_xarch: recorded $(wc -l <"$dir/plain.txt") digests"
+	echo "libcc_kext_xarch: recorded digests for ${legs[0]}"
 	exit 0
 fi
 
 fail=0
-if ! diff -u <(grep -v '^#' "$root/Tests/host/libcc_kext_xarch/expected-plain.txt") "$dir/plain.txt"; then
-	echo "libcc_kext_xarch: the accelerated backend does not match the committed digests" >&2
-	fail=1
-fi
-if ! diff -u <(grep -v '^#' "$root/Tests/host/libcc_kext_xarch/expected-noaccel.txt") "$dir/noaccel.txt"; then
-	echo "libcc_kext_xarch: the portable backend does not match the committed digests" >&2
-	fail=1
-fi
-if ! diff -q "$dir/plain.txt" "$dir/noaccel.txt" >/dev/null; then
-	echo "libcc_kext_xarch: accelerated and portable outputs differ" >&2
-	fail=1
-fi
+for arch in "${legs[@]}"; do
+	if ! diff -u <(grep -v '^#' "$root/Tests/host/libcc_kext_xarch/expected-plain.txt") \
+		"$dir/plain-$arch.txt"; then
+		echo "libcc_kext_xarch: $arch does not match the committed digests" >&2
+		fail=1
+	fi
+	if ! diff -u <(grep -v '^#' "$root/Tests/host/libcc_kext_xarch/expected-noaccel.txt") \
+		"$dir/noaccel-$arch.txt"; then
+		echo "libcc_kext_xarch: $arch with CC_NO_ACCEL=1 does not match the committed digests" >&2
+		fail=1
+	fi
+done
 if [ "$fail" -ne 0 ]; then
 	exit 1
 fi
-echo "libcc_kext_xarch: $(wc -l <"$dir/plain.txt") digests match in both backends"
+lines=$(wc -l <"$dir/plain-${legs[0]}.txt" | tr -d ' ')
+echo "libcc_kext_xarch: $lines digests match on every leg, plain and CC_NO_ACCEL"
