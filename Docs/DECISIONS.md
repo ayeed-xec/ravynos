@@ -1072,3 +1072,42 @@ suite: the whole-tree build and its exactly-one E-NOT-BUILT S05 error stay in
 exit-3 assertion, and a broken byacc step would pass as "a kernel error"); and leaving
 the gate as it was until GAP-15 closes (byacc's own proof would stay unavailable for
 the whole of Wave 2).
+
+### ADR-60 — GNU make is a host tool for the xnu build, and nothing else
+
+**Accepted (2026-12-14, owner decision).** Narrows ADR-48. Apple builds
+xnu-12377.121.6 by running its own Makefiles with the GNU make that ships in Xcode
+(3.81). This project instead re-created that plan by hand, in `Tools/rv` and
+`Tools/xnuhook`, and GAP-15's ~180 failing units per arch are what a hand-made copy of
+a build system costs: flags, `MACH_KERNEL_PRIVATE`, exported headers, `assym.s` and the
+MIG steps are all maintained twice and drift. xnu is therefore built by running its own
+Makefiles with GNU make, and the hand-made plan is retired once that build works.
+
+The terms, which are the whole of the permission:
+
+- GNU make is a **host program only**. It is never vendored, committed, shipped in an
+  image or SDK, linked into a product, or used to build anything except xnu — and a
+  component whose *upstream* Makefile requires it, each one named here. The list today
+  is exactly: **xnu**. A second name is a new ADR, not an edit to this line.
+- GNU make's **output is this project's build**, not GPL material. No GPL file and no
+  GPL-generated source enters the tree or the product. byacc, not bison, runs the
+  grammars, and `rv sdk -find bison` answers byacc so that a GPL bison on the host is
+  never what a build runs.
+- `Tools/ci/check-host-tools.sh` keeps its deny list, and the exception for make is one
+  exact name in one named file (the xnu make runner), not a pattern. The planted test
+  proves the exception does not cover another GPL tool (`gmake` in a second component,
+  `sed`, `awk`, `patch`) and does not cover make outside that file. **This exception
+  lands with the runner**, in that commit and its planted test; until the runner exists
+  the gate carries no exception and make is denied everywhere, so the gate cannot
+  permit a program nothing runs.
+- The decision is **revisited later**, with kati or another permissive implementation
+  of the GNU make language, so the host dependency can go.
+
+Versions in use: GNU Make 3.81 from the host on macOS (the version Xcode ships, the
+oldest xnu's Makefiles are written for), and GNU make in the gates image for CI; the
+image pins it and the pin is recorded with the image bump.
+
+*Rejected:* vendoring GNU make (it would put GPL material in the tree and a GPL binary
+in the SDK, which ADR-48 forbids); rewriting xnu's Makefiles permissively (a permanent
+fork of a pinned tree); and keeping the hand-made plan as the product path (it is the
+reason for GAP-15).

@@ -1012,6 +1012,28 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `CCGCM_BLOCK_NBYTES` 16; the header had only `CCGCM_TAG_SIZE` and
   `CCGCM_IV_SIZE`), which cleared the unit the earlier frontier stopped at,
   `osfmk/kdp/output_stages/out_disk.c`.
+  Measured 2026-12-14 with xnu's own Makefiles under GNU Make 3.81 (ADR-60), in
+  `.scratch/xnu-make/` with SRCROOT/OBJROOT/DSTROOT, `ARCH_CONFIGS=X86_64`,
+  `KERNEL_CONFIGS=RELEASE`, `PLATFORM=MacOSX` (the ABI this project boots), `XCRUN="rv
+  sdk -t x86_64-ravynos"` and byacc from `Tools/toolchain`: `build_setup` succeeds —
+  the seven SETUP host tools build, 14 objects, and `parser.o` is byacc's — and 867 MI
+  headers are exported. The build then stops at the first MIG step (`clock.h`):
+  `mig: line 213: : command not found`, because our mig locates the C preprocessor
+  through `/usr/bin/xcrun` against our SDKROOT, which has no Apple SDK behind it. No
+  kernel translation unit is compiled on this path, so its count is not yet
+  comparable with 180: the MIG step stands before every compile.
+  Four build-side gaps were found and closed on the way there: the SDK sysroot carried
+  no `usr/local/libexec/availability.pl` (`bsd/sys/make_symbol_aliasing.sh` reads it;
+  ours is `Tools/toolchain/availability.pl`), both x86_64 denylists named
+  `osfmk/corecrypto` paths that ADR-12 removed (now
+  `Kernel/patches/san-denylists-without-corecrypto/`), `iokit/DriverKit` headers need
+  Apple's `iig`, which no toolchain here has (now
+  `Kernel/patches/iokit-without-driverkit-headers/`; no kernel source includes them),
+  and `rv sdk -show-sdk-version` answered the placeholder 0.1, which reached clang as
+  `-mmacosx-version-min=0.1` (`RV_SDK_VERSION` now carries the product version, and
+  `rv sdk -find bison` answers byacc, ADR-48). `Tools/mig/build.sh` also forced
+  `-fuse-ld=lld`, so our mig could not be built on a macOS host at all; it now asks
+  for lld only when lld is present.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
   (Apache-2.0), seeded in `old:Libraries/libfirehose_kernel`. `libcc_kext` now
   exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
