@@ -2,7 +2,9 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # S02 `rv test byacc-grammars`: the xnuhook plan regenerates the libkern
-# parsers with the stage-1 byacc, for both Darwin targets.
+# parsers with the stage-1 byacc, for both Darwin targets. The gate builds the
+# parser edges alone; the whole kernel's compile state belongs to the
+# whole-tree gate (ADR-59).
 name   = "byacc-grammars"
 kind   = "script"
 run    = "bash run.sh"

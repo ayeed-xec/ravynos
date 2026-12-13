@@ -1054,3 +1054,21 @@ history and are not rewritten.
 *Rejected:* rewriting `darwin-clean` to drop the two merge commits, which would change
 history the owner has already published; and exempting a fixed list of merge SHAs,
 which rots with every merge.
+### ADR-59 — The byacc gate owns the parsers, not the kernel's compilation
+
+**Accepted (2026-12-14).** `rv test byacc-grammars` proved S02 by running
+`rv build xnu -t <arch>` — the whole kernel compile plan since W1 — and requiring
+E-NOT-BUILT S05 (exit 3) afterwards. Any translation unit that does not compile
+therefore failed a gate whose subject is the grammars: GAP-15's frontier (180 of 1024
+units on x86_64) kept CI red for a reason byacc cannot fix, and a real byacc
+regression would have hidden behind the same red. The gate now runs
+`rv build xnu -t <arch> --ninja-only` and asks ninja for the two parser outputs alone,
+keeping both of its assertions: byacc wrote them (`#define YYBYACC 1`) and they are
+current with their grammars (`ninja -n` says `no work to do`). Nothing leaves the
+suite: the whole-tree build and its exactly-one E-NOT-BUILT S05 error stay in
+`Tools/ci/gates.sh`, which is the gate that proves the tree builds.
+
+*Rejected:* tolerating a failed build in the byacc gate (it would have to drop the
+exit-3 assertion, and a broken byacc step would pass as "a kernel error"); and leaving
+the gate as it was until GAP-15 closes (byacc's own proof would stay unavailable for
+the whole of Wave 2).

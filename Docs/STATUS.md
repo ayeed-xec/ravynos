@@ -792,9 +792,11 @@ has since changed, the entry says so and points at the evidence.
 - S02 done-when (b): `rv test toolchain` builds `Tests/fixtures/toolchain` (C,
   Objective-C, assembler) for both Darwin targets with the stage-1 clang and `ld64.lld`,
   and rv's Mach-O assertion passes after each link; `rv test byacc-grammars` runs the
-  xnu hook plan for both targets and checks that byacc wrote the two libkern parsers and
-  that they are current with their grammars. Compiling them is part of the S05 compile
-  plan, and SETUP/config's `parser.c` waits for `Tools/config`; both are W1. Both tests
+  xnu hook plan for both targets and builds the two libkern parser edges alone,
+  checking that byacc wrote them and that they are current with their grammars
+  (ADR-59: the kernel's compile state belongs to the whole-tree gate). Compiling them
+  is part of the S05 compile plan, and SETUP/config's `parser.c` waits for
+  `Tools/config`; both are W1. Both tests
   run in the gates' `rv test` and pass in
   https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
   in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
