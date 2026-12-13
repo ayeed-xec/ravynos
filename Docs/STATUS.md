@@ -1945,9 +1945,9 @@ no everywhere — none of these trees is wired into a build yet, which is W2 wor
 | Libraries/libplatform | foundation | libplatform-375.120.2 | 137 | no | 1 |
 | Libraries/libpthread | foundation | libpthread-539.100.4 | 208 | no | 1 |
 | Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
-| Libraries/libclosure | foundation | libclosure-96 | 12 | no | 1 |
+| Libraries/libclosure | foundation | libclosure-96 | 139 | no | 1 |
 | Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
-| Libraries/objc4 | foundation | objc4-951.7 | 131 | no | 0 (re-pinned, wave 1) |
+| Libraries/objc4 | foundation | objc4-951.7 | 417 | no | 0 (re-pinned, wave 1) |
 | Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
 | Services/configd | server | configd-1405.120.5 | 412 | no | 1 |
 | Services/Libnotify | server | Libnotify-348.120.4 | 102 | no | 1 |
