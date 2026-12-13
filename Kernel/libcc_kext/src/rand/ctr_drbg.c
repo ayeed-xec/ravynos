@@ -163,21 +163,79 @@ static void increment_v(unsigned char *v)
 }
 
 /*
+ * Blocks produced per whole-run AES-CTR call. The kernel rewrites `out` in
+ * place, so the batch size costs stack only through the backend's own live
+ * set; 32 blocks amortise the round-key loads over 512 bytes of keystream.
+ */
+#define CCCTRDRBG_BATCH_BLOCKS ((size_t)32)
+
+static uint32_t v_low32(const unsigned char *v)
+{
+    return ((uint32_t)v[12] << 24) | ((uint32_t)v[13] << 16) | ((uint32_t)v[14] << 8) | v[15];
+}
+
+/* The CTR kernel advances the big-endian low 32-bit field, so it stands in for
+ * the 128-bit increment only while that field cannot carry out of the run. */
+static int ctr_batch_fits(const unsigned char *v, size_t nblocks)
+{
+    return (uint64_t)v_low32(v) + (uint64_t)nblocks <= 0xffffffffULL;
+}
+
+/* The modes' counter holds the next block to use, SP 800-90A's V holds the
+ * last block used, so a whole-run kernel leaves V one too far and the borrow
+ * here puts it back. The batch path never carries out of the low field. */
+static void decrement_v(unsigned char *v)
+{
+    for (size_t i = CCCTRDRBG_BLOCK_SIZE; i > 0; i--) {
+        v[i - 1]--;
+        if (v[i - 1] != 0xff) {
+            break;
+        }
+    }
+}
+
+/* The kernel XORs its input, so keystream comes from a zero source: one static
+ * page read instead of a store pass over the caller's buffer. */
+static const unsigned char zero_source[CCCTRDRBG_BATCH_BLOCKS * CCCTRDRBG_BLOCK_SIZE];
+
+/*
+ * The next `nblocks` blocks of keystream: SP 800-90A's V = V + 1, then
+ * block = AES(V), repeated, with `v` coming back advanced by `nblocks`. A run
+ * of eight blocks or more goes to the AES-CTR kernel when the backend has one
+ * and the counter cannot carry; below that the block-at-a-time loop is both the
+ * oracle and the faster shape.
+ */
+static void drbg_keystream(struct ccaes_key *schedule, unsigned char *v, size_t nblocks,
+                           unsigned char *out)
+{
+    const struct ccaes_impl *impl = ccaes_impl();
+
+    if (nblocks >= 8 && impl != NULL && impl->ctr_blocks != NULL && ctr_batch_fits(v, nblocks)) {
+        increment_v(v);
+        impl->ctr_blocks(schedule, v, nblocks, zero_source, out);
+        decrement_v(v);
+        return;
+    }
+    for (size_t done = 0; done < nblocks; done++) {
+        increment_v(v);
+        ccaes_encrypt_block(schedule, v, out + done * CCCTRDRBG_BLOCK_SIZE);
+    }
+}
+
+/*
  * CTR_DRBG_Update (SP 800-90A section 10.2.1.2). `provided` is either
  * key_size + block size bytes or NULL for the update with no provided data.
+ * The schedule covers the key the update starts from, so a generate call that
+ * already built one hands it in instead of paying for a second expansion.
  */
-static void ctrdrbg_update(struct ccctrdrbg_state *state, const unsigned char *provided)
+static void ctrdrbg_update(struct ccctrdrbg_state *state, struct ccaes_key *schedule,
+                           const unsigned char *provided)
 {
     unsigned char temp[CCCTRDRBG_MAX_SEED_SIZE];
-    struct ccaes_key schedule;
     size_t key_size = state->key_size;
     size_t seedlen = key_size + CCCTRDRBG_BLOCK_SIZE;
 
-    ccaes_expand_key(&schedule, key_size, state->key);
-    for (size_t done = 0; done < seedlen; done += CCCTRDRBG_BLOCK_SIZE) {
-        increment_v(state->v);
-        ccaes_encrypt_block(&schedule, state->v, temp + done);
-    }
+    drbg_keystream(schedule, state->v, seedlen / CCCTRDRBG_BLOCK_SIZE, temp);
 
     if (provided != NULL) {
         for (size_t i = 0; i < seedlen; i++) {
@@ -188,6 +246,15 @@ static void ctrdrbg_update(struct ccctrdrbg_state *state, const unsigned char *p
     memcpy(state->key, temp, key_size);
     memcpy(state->v, temp + seedlen - CCCTRDRBG_BLOCK_SIZE, CCCTRDRBG_BLOCK_SIZE);
     cc_clear(sizeof(temp), temp);
+}
+
+/* The update with the schedule built from the state's current key. */
+static void ctrdrbg_update_own(struct ccctrdrbg_state *state, const unsigned char *provided)
+{
+    struct ccaes_key schedule;
+
+    ccaes_expand_key(&schedule, state->key_size, state->key);
+    ctrdrbg_update(state, &schedule, provided);
     cc_clear(sizeof(schedule), &schedule);
 }
 
@@ -222,7 +289,7 @@ static int reseed_internal(struct ccctrdrbg_state *state, const unsigned char *e
     if (df_seed_material(state->key_size, parts, count, material) != 0) {
         return -1;
     }
-    ctrdrbg_update(state, material);
+    ctrdrbg_update_own(state, material);
     cc_clear(sizeof(material), material);
     state->reseed_counter = 1;
     return 0;
@@ -286,7 +353,7 @@ int ccctrdrbg_init(const struct ccctrdrbg_info *info, struct ccctrdrbg_state *st
         cc_clear(sizeof(*state), state);
         return -1;
     }
-    ctrdrbg_update(state, material);
+    ctrdrbg_update_own(state, material);
     cc_clear(sizeof(material), material);
 
     state->reseed_counter = 1;
@@ -375,27 +442,36 @@ int ccctrdrbg_generate(const struct ccctrdrbg_info *info, struct ccctrdrbg_state
         if (df_seed_material(state->key_size, &part, 1, material) != 0) {
             return -1;
         }
-        ctrdrbg_update(state, material);
+        ctrdrbg_update_own(state, material);
         provided = material;
     }
 
     key_size = state->key_size;
     ccaes_expand_key(&schedule, key_size, state->key);
     while (done < out_len) {
-        unsigned char block[CCCTRDRBG_BLOCK_SIZE];
-        size_t take = out_len - done;
+        size_t rem = out_len - done;
 
-        increment_v(state->v);
-        ccaes_encrypt_block(&schedule, state->v, block);
-        if (take > sizeof(block)) {
-            take = sizeof(block);
+        if (rem >= CCCTRDRBG_BATCH_BLOCKS * CCCTRDRBG_BLOCK_SIZE) {
+            size_t nblocks = rem / CCCTRDRBG_BLOCK_SIZE;
+
+            if (nblocks > CCCTRDRBG_BATCH_BLOCKS) {
+                nblocks = CCCTRDRBG_BATCH_BLOCKS;
+            }
+            drbg_keystream(&schedule, state->v, nblocks, (unsigned char *)out + done);
+            done += nblocks * CCCTRDRBG_BLOCK_SIZE;
+            continue;
         }
-        memcpy((unsigned char *)out + done, block, take);
-        done += take;
-    }
-    cc_clear(sizeof(schedule), &schedule);
+        {
+            unsigned char block[CCCTRDRBG_BLOCK_SIZE];
+            size_t take = rem > sizeof(block) ? sizeof(block) : rem;
 
-    ctrdrbg_update(state, provided);
+            drbg_keystream(&schedule, state->v, 1, block);
+            memcpy((unsigned char *)out + done, block, take);
+            done += take;
+        }
+    }
+    ctrdrbg_update(state, &schedule, provided);
+    cc_clear(sizeof(schedule), &schedule);
     cc_clear(sizeof(material), material);
     state->reseed_counter++;
     return 0;

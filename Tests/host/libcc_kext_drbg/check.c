@@ -2,23 +2,30 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 /*
- * HMAC_DRBG (NIST SP 800-90A Rev 1 section 10.1.2) and the ccrng interface.
+ * HMAC_DRBG (NIST SP 800-90A Rev 1 section 10.1.2) and the ccrng interface,
+ * whose singleton is CTR_DRBG/AES-256 (section 10.2.1 with the derivation
+ * function) and is checked here against values from an independent
+ * implementation.
  *
  * There is no published instantiate/generate vector for HMAC_DRBG, so every
- * expected value below was produced by an independent Python implementation
- * of section 10.1.2 built only on hashlib.sha256/sha512 and hmac.new -- not on
- * this C code -- and pasted in as a constant. The inputs are:
+ * HMAC_DRBG expected value below was produced by an independent Python
+ * implementation of section 10.1.2 built only on hashlib.sha256/sha512 and
+ * hmac.new -- not on this C code -- and pasted in as a constant. The inputs are:
  *   entropy   = 00 01 02 .. 1f
  *   nonce     = 01 02 .. 10
  *   personal  = "ravynOS M6"
  *   reseed    = 20 21 .. 3f
  * (the SHA-512 case uses 64 entropy bytes, 00 01 .. 3f), and the outputs are
- * labelled by the step that produced them in the comment above each test. ccrng's singleton is
- * HMAC_DRBG/SHA-256 with the entropy alone (no nonce or personalization), reseeded from 40 41 ..
- * 5f.
+ * labelled by the step that produced them in the comment above each test.
+ *
+ * ccrng's singleton is CTR_DRBG/AES-256, seeded with the entropy alone (no
+ * nonce or personalization) and reseeded from 40 41 .. 5f; both expected values
+ * come from an independent Python implementation of section 10.2.1 that uses
+ * the openssl CLI as its AES oracle, so they do not repeat this C code.
  */
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccctrdrbg.h>
 #include <corecrypto/ccdrbg.h>
 #include <corecrypto/ccrand.h>
 #include <corecrypto/ccsha.h>
@@ -26,7 +33,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 79
+#define EXPECTED_CHECKS 85
 #define MAXBYTES 192
 
 static int failed;
@@ -477,17 +484,36 @@ static void test_ccrng_singleton(void)
     expect_true("ccrng_get is non-NULL after seeding", rng != NULL);
     expect_status("ccrng generate", 0, ccrng_generate(rng, sizeof(out), out));
     expect("ccrng first 32 bytes",
-           "3226437dd9f98b17591aad731383303213439f64d029a5764e84e36256ddeb79", out, sizeof(out));
+           "5feb6d50cb2c15cd47d45dfef62657f24518b1daa2df3e9db1c8efe2e6bf280f", out, sizeof(out));
     expect_status("ccrng_reseed", 0, ccrng_reseed(sizeof(fresh), fresh, 0, NULL));
     expect_status("ccrng generate after reseed", 0, ccrng_generate(rng, sizeof(out), out));
     expect("ccrng output after reseed",
-           "bd092295439c50578007a60bb58f7afbfe5241444d8f01a14952def38bf7a6d0", out, sizeof(out));
+           "f1bf53dbbf7607350f3f5604fec53bef48d00fdb39c16f8a58d0d669b729db99", out, sizeof(out));
     expect_status("ccrng_reseed refuses short entropy", CCDRBG_STATUS_ERR_PARAM,
                   ccrng_reseed(16, fresh, 0, NULL));
     expect_true("ccrng_generate(NULL) fails", ccrng_generate(NULL, sizeof(out), out) == -1);
 
     small = ccrng_uniform(rng, 100);
     expect_true("ccrng_uniform on the live instance stays in range", small < 100);
+
+    {
+        static unsigned char whole[2 * CCCTRDRBG_MAX_REQUEST_BYTES];
+        static unsigned char split[2 * CCCTRDRBG_MAX_REQUEST_BYTES];
+
+        expect_status("ccrng_seed for the chunk test", 0,
+                      ccrng_seed(sizeof(entropy), entropy, 0, NULL, 0, NULL));
+        expect_status("ccrng 128 KiB in one request", 0,
+                      ccrng_generate(ccrng_get(), sizeof(whole), whole));
+        expect_status("ccrng_seed for the chunk test again", 0,
+                      ccrng_seed(sizeof(entropy), entropy, 0, NULL, 0, NULL));
+        expect_status("ccrng 64 KiB", 0,
+                      ccrng_generate(ccrng_get(), CCCTRDRBG_MAX_REQUEST_BYTES, split));
+        expect_status("ccrng second 64 KiB", 0,
+                      ccrng_generate(ccrng_get(), CCCTRDRBG_MAX_REQUEST_BYTES,
+                                     split + CCCTRDRBG_MAX_REQUEST_BYTES));
+        expect_true("a request over the per-request limit is chunked identically",
+                    memcmp(whole, split, sizeof(whole)) == 0);
+    }
 }
 
 static void test_factory_nisthmac(void)
