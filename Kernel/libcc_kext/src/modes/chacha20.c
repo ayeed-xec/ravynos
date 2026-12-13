@@ -11,7 +11,7 @@
  * would cross block 2^32 is refused with -1 rather than wrapped.
  */
 
-#include "../cpu/cc_cpu_x86.h"
+#include "../cpu/cc_cpu.h"
 #include <corecrypto/cchacha.h>
 #include <corecrypto/ccmem.h>
 
@@ -438,18 +438,20 @@ chacha20_blocks16(const uint32_t state[CCCHACHA20_STATE_WORDS], const unsigned c
  * in width can keep the narrower pass with CCCHACHA_NO_AVX512. */
 static size_t chacha20_vector_blocks(void)
 {
-    static int cached = -1;
-
-    if (cached < 0) {
 #ifdef CCCHACHA_NO_AVX512
-        cached = ((cc_cpu_x86_features() & CC_CPU_AVX2) != 0) ? 8 : 4;
-#else
-        cached = ((cc_cpu_x86_features() & CC_CPU_AVX512F) != 0)
-                     ? 16
-                     : (((cc_cpu_x86_features() & CC_CPU_AVX2) != 0) ? 8 : 4);
-#endif
+    if (cc_cpu_has(CC_CPU_AVX2)) {
+        return 8;
     }
-    return (size_t)cached;
+    return 4;
+#else
+    if (cc_cpu_has(CC_CPU_AVX512F)) {
+        return 16;
+    }
+    if (cc_cpu_has(CC_CPU_AVX2)) {
+        return 8;
+    }
+    return 4;
+#endif
 }
 
 #endif /* CCCHACHA_SIMD */
@@ -536,14 +538,17 @@ int ccchacha20_crypt(struct ccchacha20_ctx *ctx, size_t nbytes, const void *in, 
          * with: an aliased call collects the keystream in its own buffer, four
          * blocks at a time, the way the NEON path does. */
         const int aliased = src == dst;
-        const size_t vec = aliased ? 4 : chacha20_vector_blocks();
+        const size_t vec = cc_cpu_has(CC_CPU_SSSE3) ? (aliased ? 4 : chacha20_vector_blocks()) : 0;
         const size_t pass = vec * CCCHACHA20_BLOCK_SIZE;
         /* Only the aliased call needs a keystream buffer; an unaliased one has
          * the XOR applied as the words are stored. */
         unsigned char stream[4 * CCCHACHA20_BLOCK_SIZE];
-        const unsigned char *feed = aliased ? NULL : src;
 
-        while (left >= pass && ctx->used == CCCHACHA20_BLOCK_SIZE) {
+        while (vec != 0 && left >= pass && ctx->used == CCCHACHA20_BLOCK_SIZE) {
+            /* Each pass XORs the source at its own offset: a feed pointer kept
+             * from before the loop re-reads the first pass's input and leaks
+             * the first pass's plaintext into every later block. */
+            const unsigned char *feed = aliased ? NULL : src;
             uint32_t start = ctx->state[12] - ctx->blocks;
 
             if ((uint64_t)start + (uint64_t)ctx->blocks + (uint64_t)vec > 0x100000000ULL) {

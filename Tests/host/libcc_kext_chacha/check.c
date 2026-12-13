@@ -179,6 +179,141 @@ static void test_stream_in_place(void)
            "e5a688742b47c5adfb59d4df76fd1db1e51ee03b1ca9f82aca173edb8b729347", buf, 32);
 }
 
+/*
+ * Any call that spans more than one vector pass against one scalar block per
+ * counter, over a non-zero input: zero input leaves a pass that re-reads the
+ * first pass's source looking correct, because the keystream alone is the same.
+ * Lengths 1..64 blocks, partial tails, a two-call split at every offset of a
+ * 24-block stream, in-place calls and counters near 2^32.
+ */
+#define BATCH_BLOCKS 64
+#define BATCHBYTES (BATCH_BLOCKS * CCCHACHA20_BLOCK_SIZE)
+
+static unsigned char batch_key[32], batch_nonce[12];
+static unsigned char batch_in[BATCHBYTES + CCCHACHA20_BLOCK_SIZE];
+static unsigned char batch_got[BATCHBYTES + CCCHACHA20_BLOCK_SIZE];
+static unsigned char batch_want[BATCHBYTES + CCCHACHA20_BLOCK_SIZE];
+static unsigned char batch_zero[CCCHACHA20_BLOCK_SIZE];
+
+static unsigned char batch_byte(uint32_t *s)
+{
+    *s = *s * 1664525u + 1013904223u;
+    return (unsigned char)(*s >> 24);
+}
+
+static const unsigned char *batch_fill(unsigned char *p, size_t n, uint32_t seed)
+{
+    uint32_t s = seed;
+
+    for (size_t i = 0; i < n; i++) {
+        p[i] = batch_byte(&s);
+    }
+    return p;
+}
+
+/* One scalar block per counter: the portable loop, never the wide path. */
+static int batch_oracle(const unsigned char *in, size_t nbytes, uint32_t start, unsigned char *out)
+{
+    for (size_t off = 0; off < nbytes; off += CCCHACHA20_BLOCK_SIZE) {
+        struct ccchacha20_ctx ctx;
+        size_t take = nbytes - off < CCCHACHA20_BLOCK_SIZE ? nbytes - off : CCCHACHA20_BLOCK_SIZE;
+
+        if (ccchacha20_init(&ctx, 32, batch_key) != 0 ||
+            ccchacha20_set_nonce(&ctx, batch_nonce) != 0 ||
+            ccchacha20_set_counter(&ctx, start + (uint32_t)(off / CCCHACHA20_BLOCK_SIZE)) != 0 ||
+            ccchacha20_crypt(&ctx, CCCHACHA20_BLOCK_SIZE, batch_zero, out + off) != 0) {
+            return -1;
+        }
+        for (size_t i = 0; i < take; i++) {
+            out[off + i] = (unsigned char)(out[off + i] ^ in[off + i]);
+        }
+    }
+    return 0;
+}
+
+static int batch_call(size_t nbytes, uint32_t start, const unsigned char *in, unsigned char *out)
+{
+    struct ccchacha20_ctx ctx;
+
+    if (ccchacha20_init(&ctx, 32, batch_key) != 0 || ccchacha20_set_nonce(&ctx, batch_nonce) != 0 ||
+        ccchacha20_set_counter(&ctx, start) != 0) {
+        return -1;
+    }
+    return ccchacha20_crypt(&ctx, nbytes, in, out);
+}
+
+static void test_stream_batches(void)
+{
+    static const size_t tails[] = {1, 7, 63};
+    static const size_t groups[] = {1, 2, 3, 4, 5, 8, 9, 16, 17};
+    const size_t split_bytes = 24 * CCCHACHA20_BLOCK_SIZE;
+    char label[96];
+
+    batch_fill(batch_key, sizeof(batch_key), 0x72617679u);
+    batch_fill(batch_nonce, sizeof(batch_nonce), 0x9e3779b9u);
+    batch_fill(batch_in, sizeof(batch_in), 0x2545f491u);
+    memset(batch_zero, 0, sizeof(batch_zero));
+
+    for (size_t nb = 1; nb <= BATCH_BLOCKS; nb++) {
+        snprintf(label, sizeof(label), "one call of %zu blocks vs per-block oracle", nb);
+        expect_true("batch oracle",
+                    batch_oracle(batch_in, nb * CCCHACHA20_BLOCK_SIZE, 1, batch_want) == 0);
+        expect_true("batch call",
+                    batch_call(nb * CCCHACHA20_BLOCK_SIZE, 1, batch_in, batch_got) == 0);
+        expect_true(label, memcmp(batch_got, batch_want, nb * CCCHACHA20_BLOCK_SIZE) == 0);
+    }
+
+    for (size_t g = 0; g < sizeof(groups) / sizeof(groups[0]); g++) {
+        for (size_t t = 0; t < sizeof(tails) / sizeof(tails[0]); t++) {
+            size_t nbytes = groups[g] * CCCHACHA20_BLOCK_SIZE + tails[t];
+
+            snprintf(label, sizeof(label), "%zu blocks plus %zu bytes vs per-block oracle",
+                     groups[g], tails[t]);
+            expect_true("batch oracle", batch_oracle(batch_in, nbytes, 1, batch_want) == 0);
+            expect_true("batch call", batch_call(nbytes, 1, batch_in, batch_got) == 0);
+            expect_true(label, memcmp(batch_got, batch_want, nbytes) == 0);
+        }
+    }
+
+    expect_true("split oracle", batch_oracle(batch_in, split_bytes, 1, batch_want) == 0);
+    for (size_t off = 1; off < split_bytes; off++) {
+        struct ccchacha20_ctx ctx;
+
+        snprintf(label, sizeof(label), "two calls split at byte %zu", off);
+        expect_true("split init", ccchacha20_init(&ctx, 32, batch_key) == 0);
+        expect_true("split nonce", ccchacha20_set_nonce(&ctx, batch_nonce) == 0);
+        expect_true("split counter", ccchacha20_set_counter(&ctx, 1) == 0);
+        expect_true("split first call", ccchacha20_crypt(&ctx, off, batch_in, batch_got) == 0);
+        expect_true("split second call", ccchacha20_crypt(&ctx, split_bytes - off, batch_in + off,
+                                                          batch_got + off) == 0);
+        expect_true(label, memcmp(batch_got, batch_want, split_bytes) == 0);
+    }
+
+    for (size_t g = 0; g < sizeof(groups) / sizeof(groups[0]); g++) {
+        size_t nbytes = groups[g] * CCCHACHA20_BLOCK_SIZE;
+
+        snprintf(label, sizeof(label), "in place, %zu blocks vs per-block oracle", groups[g]);
+        expect_true("batch oracle", batch_oracle(batch_in, nbytes, 1, batch_want) == 0);
+        memcpy(batch_got, batch_in, nbytes);
+        expect_true("batch call", batch_call(nbytes, 1, batch_got, batch_got) == 0);
+        expect_true(label, memcmp(batch_got, batch_want, nbytes) == 0);
+    }
+
+    expect_true("counter near 2^32: oracle",
+                batch_oracle(batch_in, 3 * CCCHACHA20_BLOCK_SIZE, 0xffffffc0u, batch_want) == 0);
+    expect_true("counter near 2^32: call",
+                batch_call(3 * CCCHACHA20_BLOCK_SIZE, 0xffffffc0u, batch_in, batch_got) == 0);
+    expect_true("counter near 2^32 matches the per-block oracle",
+                memcmp(batch_got, batch_want, 3 * CCCHACHA20_BLOCK_SIZE) == 0);
+
+    expect_true("counter 2^32-2 matches the block function",
+                batch_call(CCCHACHA20_BLOCK_SIZE, 0xfffffffeu, batch_zero, batch_got) == 0 &&
+                    batch_oracle(batch_zero, CCCHACHA20_BLOCK_SIZE, 0xfffffffeu, batch_want) == 0 &&
+                    memcmp(batch_got, batch_want, CCCHACHA20_BLOCK_SIZE) == 0);
+    expect_true("a pass across 2^32 is refused",
+                batch_call(4 * CCCHACHA20_BLOCK_SIZE, 0xfffffffdu, batch_in, batch_got) != 0);
+}
+
 static const char *const aead_key =
     "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f";
 static const char *const aead_nonce = "070000004041424344454647";
@@ -489,6 +624,7 @@ int main(void)
     test_poly1305();
     test_stream();
     test_stream_in_place();
+    test_stream_batches();
     test_aead_one_shot();
     test_aead_streaming();
     test_aead_rejection();
