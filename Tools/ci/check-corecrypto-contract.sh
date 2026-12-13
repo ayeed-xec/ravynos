@@ -34,14 +34,6 @@ cc=${CC:-clang}
 own=Kernel/libcc_kext/include
 write=0
 
-# mapfile and declare -A need bash 4; bash 3.2 (macOS /bin/bash) must say so
-# rather than fail halfway through judging the contract. CI runs the pinned
-# image, which has bash 5.
-if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
-	echo "error: bash 4 or newer is required for the corecrypto contract gate" >&2
-	echo "       (this shell is $BASH_VERSION); run it in the Tools/ci image." >&2
-	exit 1
-fi
 [ "${1:-}" = "--write" ] || [ -z "${1:-}" ] || {
 	echo "usage: $0 [--write]" >&2
 	exit 2
@@ -57,9 +49,14 @@ if [ ! -d "$own/corecrypto" ]; then
 	exit 1
 fi
 
-mapfile -t units < <(find Kernel/libcc_kext/src -name '*.c' | LC_ALL=C sort)
+# bash 3.2 (macOS /bin/bash) has no mapfile and no associative arrays, and the
+# gate has to run on both, so membership is a newline-delimited string.
+units=()
+while IFS= read -r unit; do
+	[ -n "$unit" ] && units+=("$unit")
+done < <(find Kernel/libcc_kext/src -name '*.c' | LC_ALL=C sort)
 
-declare -A listed
+listed=""
 order=()
 if [ -f "$list" ]; then
 	while IFS= read -r line || [ -n "$line" ]; do
@@ -67,10 +64,15 @@ if [ -f "$list" ]; then
 		case $line in
 		*' '*) echo "error: $list: '$line' is not a path." >&2; exit 1 ;;
 		esac
-		listed[$line]=1
+		listed="$listed$line"$'\n'
 		order+=("$line")
 	done <"$list"
 fi
+
+has() {
+	case $'\n'"$1" in *$'\n'"$2"$'\n'*) return 0 ;; esac
+	return 1
+}
 
 diverge=()
 for unit in "${units[@]}"; do
@@ -96,32 +98,35 @@ if [ "$write" -eq 1 ]; then
 		printf '# Regenerate with: Tools/ci/check-corecrypto-contract.sh --write\n'
 		printf '# The list may only shrink: a unit that compiles must be removed\n'
 		printf '# from it, and the gate fails on an entry that is stale.\n'
-		if [ "${#diverge[@]}" -gt 0 ]; then
+		if [ "${#diverge[@]:-0}" -gt 0 ]; then
 			printf '%s\n' "${diverge[@]}"
 		fi
 	} >"$list"
-	printf 'wrote %s: %d of %d units diverge\n' "$list" "${#diverge[@]}" "${#units[@]}"
+	printf 'wrote %s: %d of %d units diverge\n' "$list" "${#diverge[@]:-0}" "${#units[@]}"
 	exit 0
 fi
 
-declare -A seen
-for unit in "${diverge[@]}"; do
-	seen[$unit]=1
-	[ -n "${listed[$unit]:-}" ] || printf 'diverges: %s\n' "$unit"
-done
-
+seen=""
 new=0
-for unit in "${diverge[@]}"; do
-	[ -n "${listed[$unit]:-}" ] || new=$((new + 1))
-done
 stale=0
-for unit in "${order[@]}"; do
-	if [ -z "${seen[$unit]:-}" ]; then
-		printf 'fixed, remove from %s: %s\n' "$list" "$unit"
-		stale=$((stale + 1))
-	fi
-done
+if [ "${#diverge[@]:-0}" -gt 0 ]; then
+	for unit in "${diverge[@]}"; do
+		seen="$seen$unit"$'\n'
+		has "$listed" "$unit" || printf 'diverges: %s\n' "$unit"
+	done
+	for unit in "${diverge[@]}"; do
+		has "$listed" "$unit" || new=$((new + 1))
+	done
+fi
+if [ "${#order[@]:-0}" -gt 0 ]; then
+	for unit in "${order[@]}"; do
+		if ! has "$seen" "$unit"; then
+			printf 'fixed, remove from %s: %s\n' "$list" "$unit"
+			stale=$((stale + 1))
+		fi
+	done
+fi
 
 printf 'corecrypto contract: %d of %d units diverge, %d listed, %d new, %d fixed\n' \
-	"${#diverge[@]}" "${#units[@]}" "${#order[@]}" "$new" "$stale"
+	"${#diverge[@]:-0}" "${#units[@]}" "${#order[@]:-0}" "$new" "$stale"
 [ "$new" -eq 0 ] && [ "$stale" -eq 0 ]
