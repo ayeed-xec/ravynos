@@ -40,7 +40,7 @@ if [ -z "$san_cc" ]; then
 		echo "libcc_kext_sanitize: a compiler with an ASan/UBSan runtime is required here" >&2
 		exit 1
 	fi
-	echo "libcc_kext_sanitize: skipped (no compiler with an ASan/UBSan runtime)"
+	echo "libcc_kext_sanitize: SKIP: no compiler with an ASan/UBSan runtime"
 	exit 0
 fi
 

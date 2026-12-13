@@ -60,7 +60,7 @@ for i in "${!archs[@]}"; do
 			echo "libcc_kext_arch: ${archs[$i]}: ${compilers[$i]} not found" >&2
 			exit 1
 		fi
-		echo "libcc_kext_arch: SKIP ${archs[$i]}: ${compilers[$i]} is not installed" >&2
+		echo "libcc_kext_arch: PARTIAL SKIP ${archs[$i]}: ${compilers[$i]} is not installed" >&2
 		skip[$i]=1
 		skipped=$((skipped + 1))
 	fi

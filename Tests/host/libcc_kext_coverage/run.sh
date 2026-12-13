@@ -35,7 +35,7 @@ if ! command -v gcc >/dev/null 2>&1 || ! command -v gcov >/dev/null 2>&1; then
 		echo "libcc_kext_coverage: gcc and gcov are required here" >&2
 		exit 1
 	fi
-	echo "libcc_kext_coverage: skipped (gcc/gcov unavailable in this image)"
+	echo "libcc_kext_coverage: SKIP: gcc/gcov unavailable in this image"
 	exit 0
 fi
 
@@ -47,7 +47,7 @@ if [ "$(uname -s)" = Darwin ]; then
 		echo "libcc_kext_coverage: the gcov gate needs the Linux toolchain" >&2
 		exit 1
 	fi
-	echo "libcc_kext_coverage: skipped (the gcov gate needs the Linux toolchain)"
+	echo "libcc_kext_coverage: SKIP: the coverage gate needs the Linux toolchain"
 	exit 0
 fi
 

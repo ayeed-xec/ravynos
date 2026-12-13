@@ -15,7 +15,7 @@ mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
 if [ "$(uname -m)" != x86_64 ]; then
-	echo "libcc_kext_sha1_shani: skipped (the SHA extension unit is x86_64 only)"
+	echo "libcc_kext_sha1_shani: SKIP: the SHA extension unit is x86_64 only"
 	exit 0
 fi
 units=()
