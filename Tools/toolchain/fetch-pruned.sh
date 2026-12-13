@@ -151,11 +151,14 @@ fetch_pruned() {
     fi
 
     # The ref must still name the pinned commit upstream, so the pin cannot
-    # claim a release it is not.
-    peeled=$(tag_commit "$url" "$tag")
-    if [ "$peeled" != "$commit" ]; then
-        echo "error: $name ref $tag is ${peeled:-<missing>} upstream, the pin is $commit" >&2
-        return 1
+    # claim a release it is not. A pin whose tag is `none` names no ref: the
+    # mirror publishes no tags, so the commit is the whole pin (bmake).
+    if [ "$tag" != none ]; then
+        peeled=$(tag_commit "$url" "$tag")
+        if [ "$peeled" != "$commit" ]; then
+            echo "error: $name ref $tag is ${peeled:-<missing>} upstream, the pin is $commit" >&2
+            return 1
+        fi
     fi
 
     runs="$root/build/vendor-runs"
