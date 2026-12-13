@@ -211,9 +211,26 @@ static void drbg_keystream(struct ccaes_key *schedule, unsigned char *v, size_t 
     const struct ccaes_impl *impl = ccaes_impl();
 
     if (nblocks >= 8 && impl != NULL && impl->ctr_blocks != NULL && ctr_batch_fits(v, nblocks)) {
-        increment_v(v);
-        impl->ctr_blocks(schedule, v, nblocks, zero_source, out);
-        decrement_v(v);
+        unsigned char ctr[CCCTRDRBG_BLOCK_SIZE];
+        size_t done = 0;
+
+        /* The kernel advances the counter it is handed, so a working copy walks
+         * the whole run with no add/subtract between chunks; SP 800-90A's V is
+         * last-used, one behind the kernel's next-to-use, hence the single
+         * step at each end. */
+        memcpy(ctr, v, sizeof(ctr));
+        increment_v(ctr);
+        while (done < nblocks) {
+            size_t n = nblocks - done;
+
+            if (n > CCCTRDRBG_BATCH_BLOCKS) {
+                n = CCCTRDRBG_BATCH_BLOCKS;
+            }
+            impl->ctr_blocks(schedule, ctr, n, zero_source, out + done * CCCTRDRBG_BLOCK_SIZE);
+            done += n;
+        }
+        decrement_v(ctr);
+        memcpy(v, ctr, sizeof(ctr));
         return;
     }
     for (size_t done = 0; done < nblocks; done++) {
@@ -391,7 +408,6 @@ int ccctrdrbg_generate(const struct ccctrdrbg_info *info, struct ccctrdrbg_state
     const unsigned char *provided = NULL;
     struct ccaes_key schedule;
     size_t key_size;
-    size_t done = 0;
 
     if (info == NULL || state == NULL) {
         return -1;
@@ -448,26 +464,21 @@ int ccctrdrbg_generate(const struct ccctrdrbg_info *info, struct ccctrdrbg_state
 
     key_size = state->key_size;
     ccaes_expand_key(&schedule, key_size, state->key);
-    while (done < out_len) {
-        size_t rem = out_len - done;
+    /* The whole blocks go to the keystream in one run — one V step in, one out,
+     * nothing between chunks — and only a partial tail pays for a block copy. */
+    {
+        size_t blocks = out_len / CCCTRDRBG_BLOCK_SIZE;
+        size_t tail = out_len % CCCTRDRBG_BLOCK_SIZE;
 
-        if (rem >= CCCTRDRBG_BATCH_BLOCKS * CCCTRDRBG_BLOCK_SIZE) {
-            size_t nblocks = rem / CCCTRDRBG_BLOCK_SIZE;
-
-            if (nblocks > CCCTRDRBG_BATCH_BLOCKS) {
-                nblocks = CCCTRDRBG_BATCH_BLOCKS;
-            }
-            drbg_keystream(&schedule, state->v, nblocks, (unsigned char *)out + done);
-            done += nblocks * CCCTRDRBG_BLOCK_SIZE;
-            continue;
+        if (blocks != 0) {
+            drbg_keystream(&schedule, state->v, blocks, (unsigned char *)out);
         }
-        {
+        if (tail != 0) {
             unsigned char block[CCCTRDRBG_BLOCK_SIZE];
-            size_t take = rem > sizeof(block) ? sizeof(block) : rem;
 
             drbg_keystream(&schedule, state->v, 1, block);
-            memcpy((unsigned char *)out + done, block, take);
-            done += take;
+            memcpy((unsigned char *)out + blocks * CCCTRDRBG_BLOCK_SIZE, block, tail);
+            cc_clear(sizeof(block), block);
         }
     }
     ctrdrbg_update(state, &schedule, provided);
