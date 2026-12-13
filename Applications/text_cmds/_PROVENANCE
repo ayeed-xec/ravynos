@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Imported from GitHub: apple-oss-distributions/text_cmds.git
-* Tag: none
-* Commit: none
+* Tag: text_cmds-199
+* Commit: 592aaf8a50aa5810ee8183df20f0ba48bb23aa7e
 * Upstream URL: https://github.com/apple-oss-distributions/text_cmds
 * Files vendored: the complete tree at the tag, into Applications/text_cmds/upstream, without
   the pruned paths listed under `prune` in VENDORS
