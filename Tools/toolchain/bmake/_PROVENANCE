@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Fetched from GitHub: arichardson/bmake.git (fetch = true, never committed)
-* Tag: master (the branch the pinned commit is the tip of)
+* Tag: master
 * Commit: 2804df52f8f85eeefed64670bbb44895cd703478
 * Upstream URL: https://github.com/arichardson/bmake
 * Upstream, in plain words: this mirror publishes no git tags (its tag list is
