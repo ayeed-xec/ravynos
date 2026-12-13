@@ -975,27 +975,41 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   committed `parser.c` and `lexxer.c` were removed the same way. Pins live in
   `VENDORS`; `rv vendors check` fails CI on any drift (ADR-10).
 - GAP-15 No link: the link step resolves against a stub object; the listed undefined
-  symbols cover one object only. Measured 2026-12-13 with the xnuhook plan run
-  directly (no ninja on the build host): 197 of 1024 xnu translation units fail to
-  compile on x86_64 and 195 on arm64, so the link is not reached and no undefined
-  symbol list exists yet. The first error of each failing unit groups as: 62
-  `unknown type name 'ipc_entry_t'`, 41 `'DriverKit/OSObject.h' file not found`
-  (GAP-48, the S10 iig), 11 `use of undeclared identifier 'CCGCM_IV_NBYTES'`
-  (fixed below) and 6
-  `ccder_read_blob`, 8 `'assym.s' file not found` (genassym.c does not compile, so
-  the generated assembly is never produced), 8 a header the tree does not carry
-  (`loop.h`, `pty.h`, `firehose_buffer_private.h`: features this release does not
-  ship), and the rest `lck_ticket_t` and further kernel-private types. The
-  kernel-private types come from `makedefs/MakeInc.def:1249`, which defines
-  `MACH_KERNEL_PRIVATE` for the kext, libsa and boot builds but not for a single
-  monolithic kernel; deciding that switch is the open design question, not a
-  missing include. Since 2026-12-13 `wave-2-t0-boot` carries the two names in
+  symbols cover one object only. Measured 2026-12-14 with the xnuhook plan run
+  directly (no ninja on the build host): 180 of 1024 xnu translation units fail to
+  compile on x86_64 and 185 on arm64, so the link is not reached and no undefined
+  symbol list exists yet. The first error of each failing unit groups as: 78
+  `unknown type name 'ipc_entry_t'` or `'ipc_entry_bits_t'` (the kernel's
+  user-type switch), 40 `'DriverKit/OSObject.h' file not found` (GAP-48, the S10
+  iig), 8 `'assym.s' file not found` (genassym.c does not compile, so the generated
+  assembly is never produced), 6 `ccder_read_blob`, 16 a header the tree does not
+  carry (5 `loop.h`, 5 `debug.h`, 3 `pty.h`, 3 `firehose_buffer_private.h`:
+  features this release does not ship), and 32 in smaller groups (the
+  `_ut`/`vm_addr_struct_t` signatures, `host_get_special_port`,
+  `ccdigest_state_ccn`). The kernel-private types come from
+  `makedefs/MakeInc.def:1249`, which defines `MACH_KERNEL_PRIVATE` for the kext,
+  libsa and boot builds but not for a single monolithic kernel; deciding that
+  switch is the open design question, not a missing include.
+  The unit the 2026-12-13 CI frontier stopped at was one of these:
+  `osfmk/ipc/ipc_hash.c` failed with `redeclaration of 'ipc_lck_attr' with a
+  different type: 'lck_attr_t' (aka 'struct _lck_attr_') vs 'clock_attr_t' (aka
+  'int *')` at `src/osfmk/ipc/ipc_port.h:395`, first declared at `ipc_space.h:275`,
+  and again at `ipc_voucher.h:46`. Run directly the same unit says `unknown type
+  name 'lck_ticket_t'` at `ipc_space.h:142`: `osfmk/ipc/ipc_space.h` uses both
+  types under `MACH_KERNEL_PRIVATE` and includes no lock header, and
+  `osfmk/ipc/port.h:71` includes it before any kernel-private type exists. Fixed
+  2026-12-14 by `Kernel/patches/ipc-space-lock-types/0001-include-kern-locks.patch`
+  (series entry after `kalloc-type-host-clang`), which adds
+  `#include <kern/locks.h>` inside the header's existing `#ifdef
+  MACH_KERNEL_PRIVATE` block; its siblings that use the same types carry it
+  (`kern/task.h`, `kern/thread.h`, `ipc/ipc_voucher.h`). With the patch the
+  `ipc_hash.c` closure builds (752 edges on x86_64, 0 failures) and the 17 units of
+  the lock-type group leave the count: 197 -> 180 on x86_64, 195 -> 185 on arm64.
+  Since 2026-12-13 `wave-2-t0-boot` also carries the two names in
   `Kernel/libcc_kext/include/corecrypto/ccgcm.h` (`CCGCM_IV_NBYTES` 12,
   `CCGCM_BLOCK_NBYTES` 16; the header had only `CCGCM_TAG_SIZE` and
-  `CCGCM_IV_SIZE`), and the unit the CI frontier stopped at,
-  `osfmk/kdp/output_stages/out_disk.c`, now compiles on both arches with the plan
-  run directly (752 edges on x86_64, 754 on arm64, 0 failures). The other units in
-  that group were not re-measured.
+  `CCGCM_IV_SIZE`), which cleared the unit the earlier frontier stopped at,
+  `osfmk/kdp/output_stages/out_disk.c`.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
   (Apache-2.0), seeded in `old:Libraries/libfirehose_kernel`. `libcc_kext` now
   exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
@@ -1948,7 +1962,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01, BUG-04 and BUG-13 closed, BUG-02 closed for x86_64, BUG-03 closed for W0 with its IDT window open for W1; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
-| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`); `syscalls::generate` (GAP-41's kernel side) runs `bsd/kern/makesyscalls.sh` over the unifdef'd `bsd/kern/syscalls.master` and exports `sysproto.h`/`syscall.h`. Measured: libkern 27/31, bsd 132/148, osfmk 199/214, security 1/1 (359/394). `compile::sources` never plans `osfmk/corecrypto` — those files carry Apple's Internal Use License Agreement, so ADR-12 has BoringSSL's `libcc_kext` stand in for them, not their own compile. Frontier: 9 at `ipc_entry_bits_t` (the kernel's user-type switch), 7 at the `_ut`/`vm_addr_struct_t` signatures. Measured again 2026-12-13 by running the plan directly, 197 of 1024 units failing on x86_64 and 195 on arm64, with the causes counted under GAP-15 |
+| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`); `syscalls::generate` (GAP-41's kernel side) runs `bsd/kern/makesyscalls.sh` over the unifdef'd `bsd/kern/syscalls.master` and exports `sysproto.h`/`syscall.h`. Measured: libkern 27/31, bsd 132/148, osfmk 199/214, security 1/1 (359/394). `compile::sources` never plans `osfmk/corecrypto` — those files carry Apple's Internal Use License Agreement, so ADR-12 has BoringSSL's `libcc_kext` stand in for them, not their own compile. Frontier: 9 at `ipc_entry_bits_t` (the kernel's user-type switch), 7 at the `_ut`/`vm_addr_struct_t` signatures. Measured again 2026-12-14 by running the plan directly after the `ipc-space-lock-types` include patch, 180 of 1024 units failing on x86_64 and 185 on arm64 (was 197/195), with the causes counted under GAP-15 |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
