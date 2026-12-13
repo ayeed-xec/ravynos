@@ -2,8 +2,8 @@
 # Copyright (c) 2026 The ravynOS Authors
 * Imported from GitHub: apple-oss-distributions/objc4, adopted into this
   repository from its origin/darwin ref
-* Tag: none
-* Commit: none
+* Tag: objc4-951.7
+* Commit: ebfe77e64331034c867285a95d3ac205203291d5
 * Upstream URL: https://github.com/apple-oss-distributions/objc4
 * Files vendored: the complete tree, into Libraries/objc4/upstream. Nothing was
   excluded: the audit (licence_scan_tree over the tree, plus a full-text scan

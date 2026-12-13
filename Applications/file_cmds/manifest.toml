@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+name    = "file_cmds"
+layer   = "apps"
+license = "APSL-2.0"
+state   = "incomplete"
