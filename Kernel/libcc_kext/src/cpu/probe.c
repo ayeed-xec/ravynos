@@ -42,6 +42,94 @@
 #endif
 #endif
 
+#if defined(CC_CPU_HAVE_GETENV)
+#include <stddef.h>
+/*
+ * Hosted-only kill switches, one per accelerated feature. CC_NO_ACCEL stops
+ * every fast path; CC_CPU_DISABLE names a subset, so one accelerator can be
+ * taken out of the picture on its own (the per-feature sweep). A name no bit
+ * answers to is a typo, and a typo must not leave a fast path on by accident,
+ * so it clears everything.
+ */
+struct cc_cpu_kill {
+    const char *name;
+    uint32_t bit;
+};
+
+static const struct cc_cpu_kill cc_cpu_kills[] = {
+#if defined(__aarch64__)
+    {"aes", CC_CPU_ARM_AES},
+    {"pmull", CC_CPU_ARM_PMULL},
+    {"sha1", CC_CPU_ARM_SHA1},
+    {"sha2", CC_CPU_ARM_SHA2},
+    {"sha3", CC_CPU_ARM_SHA3},
+    {"sha512", CC_CPU_ARM_SHA512},
+    {"neon", CC_CPU_ARM_NEON},
+#elif defined(__x86_64__) || defined(__i386__)
+    {"aes", CC_CPU_AES},
+    {"clmul", CC_CPU_CLMUL},
+    {"sha-ni", CC_CPU_SHA_NI},
+    {"avx2", CC_CPU_AVX2},
+    {"vaes", CC_CPU_VAES},
+    {"vpclmul", CC_CPU_VPCLMUL},
+    {"ssse3", CC_CPU_SSSE3},
+    {"avx512f", CC_CPU_AVX512F},
+#elif defined(__riscv) && __riscv_xlen == 64
+    {"v", CC_CPU_RV_V}, {"zkn", CC_CPU_RV_ZKN}, {"zknh", CC_CPU_RV_ZKNH}, {"zvbc", CC_CPU_RV_ZVBC},
+#endif
+    {NULL, 0},
+};
+
+static bool cc_cpu_name_is(const char *start, size_t len, const char *name)
+{
+    size_t i = 0;
+
+    while (i < len && name[i] != '\0' && name[i] == start[i]) {
+        i++;
+    }
+    return i == len && name[i] == '\0';
+}
+
+/* The feature bits a comma- or space-separated CC_CPU_DISABLE list names. */
+static uint32_t cc_cpu_disable_bits(const char *list)
+{
+    uint32_t bits = 0;
+
+    while (*list != '\0') {
+        const char *start;
+        size_t len;
+        const struct cc_cpu_kill *kill;
+        bool matched = false;
+
+        while (*list == ',' || *list == ' ' || *list == '\t') {
+            list++;
+        }
+        start = list;
+        while (*list != '\0' && *list != ',' && *list != ' ' && *list != '\t') {
+            list++;
+        }
+        len = (size_t)(list - start);
+        if (len == 0) {
+            break;
+        }
+        if (cc_cpu_name_is(start, len, "all")) {
+            return ~(uint32_t)0;
+        }
+        for (kill = cc_cpu_kills; kill->name != NULL; kill++) {
+            if (cc_cpu_name_is(start, len, kill->name)) {
+                bits |= kill->bit;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            return ~(uint32_t)0;
+        }
+    }
+    return bits;
+}
+#endif
+
 #if defined(__x86_64__) || defined(__i386__)
 static uint32_t probe_x86(void)
 {
@@ -242,13 +330,21 @@ const struct cc_cpu *cc_cpu_features(void)
 
 #if defined(CC_CPU_HAVE_GETENV)
         /*
-         * Hosted-only escape hatch: CC_NO_ACCEL=1 forces the scalar oracles so
-         * an accelerator disagreement can be bisected at runtime.
+         * Hosted-only escape hatches: CC_NO_ACCEL=1 forces the scalar oracles,
+         * and CC_CPU_DISABLE=<name>[,<name>] clears just those features, so one
+         * accelerator can be bisected at runtime and the rest stay exercised.
          */
         const char *force = getenv("CC_NO_ACCEL");
 
         if (force != NULL && force[0] != '\0' && !(force[0] == '0' && force[1] == '\0')) {
             have = 0;
+        }
+        else {
+            const char *list = getenv("CC_CPU_DISABLE");
+
+            if (list != NULL && list[0] != '\0') {
+                have &= ~cc_cpu_disable_bits(list);
+            }
         }
 #endif
 
