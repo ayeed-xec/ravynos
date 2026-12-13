@@ -485,11 +485,12 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor" "$t/Kernel/xnu/SETUP"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
+	cp -a "$ROOT/Kernel/xnu/SETUP/config" "$t/Kernel/xnu/SETUP/"
 	cp "$ROOT/VENDORS" "$t/"
 
 	# A cache entry without a complete build is refused, not emptied: it used
