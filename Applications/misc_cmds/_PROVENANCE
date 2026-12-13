@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Imported from GitHub: apple-oss-distributions/misc_cmds.git
-* Tag: none
-* Commit: none
+* Tag: misc_cmds-45
+* Commit: aeb838800e90bbf8e9d1262ec8a17bc99ee6a30f
 * Upstream URL: https://github.com/apple-oss-distributions/misc_cmds
 * Files vendored: the complete tree at the tag, into Applications/misc_cmds/upstream, without
   the pruned paths listed under `prune` in VENDORS
