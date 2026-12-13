@@ -376,19 +376,22 @@ static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, c
     while (nbytes - i >= CCGHASH_BLOCK_SIZE) {
         unsigned char ctr[GCM_BATCH * CCGHASH_BLOCK_SIZE];
         size_t batch = (nbytes - i) / CCGHASH_BLOCK_SIZE;
+        size_t whole = batch;
 
         if (batch > GCM_BATCH) {
             batch = GCM_BATCH;
         }
-        /* A backend with the fused kernel does the keystream, the XOR and the
-         * fold in one pass; it says no when the counter would leave the low
-         * 32-bit field inside the batch, and then the loop below carries. */
+        /* A backend with the fused kernel takes the whole remaining run in one
+         * call: per-call setup (subkey powers, state reloads) would otherwise
+         * cost more than the fold itself, and the fused path allocates no
+         * stack of its own. It says no when the counter would leave the low
+         * 32-bit field inside the run, and then the loop below carries. */
         if (ccaes_impl()->gcm_blocks != 0 &&
-            ccaes_impl()->gcm_blocks(&ctx->key, ctx->h, ctx->y, ctx->counter, batch, src + i,
+            ccaes_impl()->gcm_blocks(&ctx->key, ctx->h, ctx->y, ctx->counter, whole, src + i,
                                      dst + i, decrypt, ctx->keystream) == 0) {
             ctx->counter_used = CCAES_BLOCK_SIZE;
-            ctx->text_bits += (uint64_t)batch * (CCGHASH_BLOCK_SIZE * 8);
-            i += batch * CCGHASH_BLOCK_SIZE;
+            ctx->text_bits += (uint64_t)whole * (CCGHASH_BLOCK_SIZE * 8);
+            i += whole * CCGHASH_BLOCK_SIZE;
             continue;
         }
         gcm_counter_batch(ctr, batch, ctx->counter);

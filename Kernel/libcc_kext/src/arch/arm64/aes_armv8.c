@@ -304,7 +304,7 @@ CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const
     uint32x4_t ctr = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(counter)));
     uint64x2_t hv = gh_load(h);
     uint64x2_t yv = gh_load(y);
-    uint64x2_t hp[4];
+    uint64x2_t hp[8];
     uint8x16_t last;
     uint32_t c = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
                  ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
@@ -314,8 +314,51 @@ CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const
         return -1;
     }
 
-    if (nblocks >= 4) {
+    if (nblocks >= 8) {
+        gh_powers(hp, 8, hv);
+    }
+    else if (nblocks >= 4) {
         gh_powers(hp, 4, hv);
+    }
+    /* Eight counters per step, and one group of keystream stays ahead of the
+     * group it serves: the AES of group k+1 issues while group k's fold is
+     * still in flight, so the two halves of the kernel overlap instead of
+     * adding up. */
+    {
+        uint8x16_t ks[8];
+
+        if (i + 8 <= nblocks) {
+            for (int j = 0; j < 8; j++) {
+                ks[j] = ctr_block(ctr, (uint32_t)j + 1);
+            }
+            encrypt_8(key, ks);
+            ctr = ctr_add(ctr, 8);
+        }
+        for (; i + 8 <= nblocks; i += 8) {
+            uint64x2_t x[8];
+
+            for (int j = 0; j < 8; j++) {
+                uint8x16_t m = vld1q_u8(src + 16 * (i + (size_t)j));
+                uint8x16_t ct = veorq_u8(m, ks[j]);
+
+                vst1q_u8(dst + 16 * (i + (size_t)j), ct);
+                x[j] = rev_block(decrypt ? m : ct);
+            }
+            last = ks[7];
+            if (i + 16 <= nblocks) {
+                uint8x16_t nx[8];
+
+                for (int j = 0; j < 8; j++) {
+                    nx[j] = ctr_block(ctr, (uint32_t)j + 1);
+                }
+                encrypt_8(key, nx);
+                ctr = ctr_add(ctr, 8);
+                for (int j = 0; j < 8; j++) {
+                    ks[j] = nx[j];
+                }
+            }
+            yv = gh_fold8(hp, yv, x);
+        }
     }
     for (; i + 4 <= nblocks; i += 4) {
         uint8x16_t b[4];

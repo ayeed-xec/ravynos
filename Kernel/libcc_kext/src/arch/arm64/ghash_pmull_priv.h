@@ -86,25 +86,50 @@ CC_GHASH_PMULL_TARGET static inline uint64x2_t clmul_hi(uint64x2_t a, uint64x2_t
                                                  vreinterpretq_p64_u64(vzip2q_u64(b, b))));
 }
 
-/* Karatsuba for the 128 x 128 product, then the carry-less reduction by
- * x^128 = x^7 + x^2 + x + 1 folded in from the top two words. */
-CC_GHASH_PMULL_TARGET static inline uint64x2_t gfmul(uint64x2_t a, uint64x2_t b)
+/* Karatsuba for the 128 x 128 product, left unreduced so a group of blocks can
+ * share one reduction: x^128 = x^7 + x^2 + x + 1 is linear over GF(2). */
+CC_GHASH_PMULL_TARGET static inline void gh_mul(uint64x2_t a, uint64x2_t b, uint64x2_t *lo,
+                                                uint64x2_t *hi)
 {
-    const uint64x2_t r87 = vdupq_n_u64(0x87);
     uint64x2_t am = veorq_u64(a, vextq_u64(a, a, 1));
     uint64x2_t bm = veorq_u64(b, vextq_u64(b, b, 1));
     uint64x2_t t0 = clmul_lo(a, b);
     uint64x2_t t1 = clmul_hi(a, b);
     uint64x2_t t2 = clmul_lo(am, bm);
     uint64x2_t mid = veorq_u64(t2, veorq_u64(t0, t1));
-    uint64x2_t lo = veorq_u64(t0, shift_left_8(mid));
-    uint64x2_t hi = veorq_u64(t1, shift_right_8(mid));
+
+    *lo = veorq_u64(t0, shift_left_8(mid));
+    *hi = veorq_u64(t1, shift_right_8(mid));
+}
+
+CC_GHASH_PMULL_TARGET static inline uint64x2_t gh_reduce(uint64x2_t lo, uint64x2_t hi)
+{
+    const uint64x2_t r87 = vdupq_n_u64(0x87);
     uint64x2_t u0 = clmul_lo(hi, r87);
     uint64x2_t u1 = clmul_hi(hi, r87);
     uint64x2_t c = veorq_u64(u0, shift_left_8(u1));
     uint64x2_t red = clmul_hi(u1, r87);
 
     return veorq_u64(lo, veorq_u64(c, red));
+}
+
+CC_GHASH_PMULL_TARGET static inline uint64x2_t gfmul(uint64x2_t a, uint64x2_t b)
+{
+    uint64x2_t lo, hi;
+
+    gh_mul(a, b, &lo, &hi);
+
+    return gh_reduce(lo, hi);
+}
+
+CC_GHASH_PMULL_TARGET static inline void gh_acc(uint64x2_t a, uint64x2_t b, uint64x2_t *lo,
+                                                uint64x2_t *hi)
+{
+    uint64x2_t l, h;
+
+    gh_mul(a, b, &l, &h);
+    *lo = veorq_u64(*lo, l);
+    *hi = veorq_u64(*hi, h);
 }
 
 /* H and the accumulator travel as two big-endian words, as the mode keeps
@@ -141,28 +166,31 @@ CC_GHASH_PMULL_TARGET static inline void gh_powers(uint64x2_t hp[8], size_t coun
 CC_GHASH_PMULL_TARGET static inline uint64x2_t gh_fold4(const uint64x2_t hp[4], uint64x2_t yv,
                                                         const uint64x2_t x[4])
 {
-    uint64x2_t p0 = gfmul(veorq_u64(yv, x[0]), hp[3]);
-    uint64x2_t p1 = gfmul(x[1], hp[2]);
-    uint64x2_t p2 = gfmul(x[2], hp[1]);
-    uint64x2_t p3 = gfmul(x[3], hp[0]);
+    uint64x2_t lo, hi;
 
-    return veorq_u64(veorq_u64(p0, p1), veorq_u64(p2, p3));
+    gh_mul(veorq_u64(yv, x[0]), hp[3], &lo, &hi);
+    gh_acc(x[1], hp[2], &lo, &hi);
+    gh_acc(x[2], hp[1], &lo, &hi);
+    gh_acc(x[3], hp[0], &lo, &hi);
+
+    return gh_reduce(lo, hi);
 }
 
 CC_GHASH_PMULL_TARGET static inline uint64x2_t gh_fold8(const uint64x2_t hp[8], uint64x2_t yv,
                                                         const uint64x2_t x[8])
 {
-    uint64x2_t p0 = gfmul(veorq_u64(yv, x[0]), hp[7]);
-    uint64x2_t p1 = gfmul(x[1], hp[6]);
-    uint64x2_t p2 = gfmul(x[2], hp[5]);
-    uint64x2_t p3 = gfmul(x[3], hp[4]);
-    uint64x2_t p4 = gfmul(x[4], hp[3]);
-    uint64x2_t p5 = gfmul(x[5], hp[2]);
-    uint64x2_t p6 = gfmul(x[6], hp[1]);
-    uint64x2_t p7 = gfmul(x[7], hp[0]);
+    uint64x2_t lo, hi;
 
-    return veorq_u64(veorq_u64(veorq_u64(p0, p1), veorq_u64(p2, p3)),
-                     veorq_u64(veorq_u64(p4, p5), veorq_u64(p6, p7)));
+    gh_mul(veorq_u64(yv, x[0]), hp[7], &lo, &hi);
+    gh_acc(x[1], hp[6], &lo, &hi);
+    gh_acc(x[2], hp[5], &lo, &hi);
+    gh_acc(x[3], hp[4], &lo, &hi);
+    gh_acc(x[4], hp[3], &lo, &hi);
+    gh_acc(x[5], hp[2], &lo, &hi);
+    gh_acc(x[6], hp[1], &lo, &hi);
+    gh_acc(x[7], hp[0], &lo, &hi);
+
+    return gh_reduce(lo, hi);
 }
 
 #endif /* __aarch64__ */
