@@ -381,8 +381,8 @@ static void test_mode_sizes(void)
 static void test_drbg(void)
 {
     static const char expected[] =
-        "3226437dd9f98b17591aad731383303213439f64d029a5764e84e36256ddeb79"
-        "e2d0f9bbbac0520ef7319ac9509d6e04759f5c7bb2324f9c0c61e4869cd2f2a8";
+        "5feb6d50cb2c15cd47d45dfef62657f24518b1daa2df3e9db1c8efe2e6bf280f"
+        "868d959b0061bd39c5b7be3feebda3dd9e50f8a9adb20c1e13f99212f038518c";
     unsigned char entropy[32];
     unsigned char out[64];
     unsigned char first[32];
@@ -411,8 +411,8 @@ static void test_drbg(void)
         entropy[i] = (unsigned char)i;
     }
 
-    /* Fixed seed -> the SP 800-90A HMAC_DRBG/SHA-256 stream computed
-     * independently (Python hmac) from entropy 00..1f. */
+    /* Fixed seed -> the SP 800-90A CTR_DRBG/AES-256 (with df) stream computed
+     * independently (Python, over the openssl AES oracle) from entropy 00..1f. */
     CHECK(ccrng_seed(sizeof(entropy), entropy, 0, NULL, 0, NULL) == 0);
     error = 123;
     rng = ccrng_get_fn(&error);
