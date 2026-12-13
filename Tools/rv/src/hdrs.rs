@@ -725,10 +725,12 @@ mod tests {
         fixture.file("inc/only.h", "#include <pick.h>\n");
         let main = fixture.file("src/main.c", "#include \"pick.h\"\n#include <only.h>\n");
 
-        let index = Index::new(&[root.clone()], &[]);
+        let index = Index::new(std::slice::from_ref(&root), &[]);
         let quoted = index.resolve("pick.h", Some(&source_dir)).unwrap();
         assert_eq!(quoted.kind, Kind::Adjacent);
-        assert_eq!(quoted.path, local_pick);
+        // The resolver answers with the real path; /var is a symlink to
+        // /private/var on macOS, so the fixture's own spelling differs.
+        assert_eq!(quoted.path, fs::canonicalize(&local_pick).unwrap());
         let angled = index.resolve("pick.h", None).unwrap();
         assert_eq!(angled.kind, Kind::Exported);
         assert_eq!(angled.path, root_pick);
@@ -751,12 +753,12 @@ mod tests {
             "#include \"../bsd/sys/fsevents.h\"\n",
         );
 
-        let index = Index::new(&[root.clone()], &[]);
+        let index = Index::new(std::slice::from_ref(&root), &[]);
         let resolved = index
             .resolve("../bsd/sys/fsevents.h", main.parent())
             .expect("the include climbs into src/bsd/sys");
         assert_eq!(resolved.kind, Kind::Adjacent);
-        assert_eq!(resolved.path, target);
+        assert_eq!(resolved.path, fs::canonicalize(&target).unwrap());
 
         let report = preflight(&[edge(main, vec![root], "c")], &[]);
         assert_eq!(report.adjacent, 1);
@@ -881,7 +883,10 @@ mod tests {
         fixture.file("inc/real.h", "#define REAL 1\n");
         let generated = root.join("gen/features.h");
 
-        let index = Index::new(&[root.clone()], &[generated.clone()]);
+        let index = Index::new(
+            std::slice::from_ref(&root),
+            std::slice::from_ref(&generated),
+        );
         let resolved = index.resolve("gen/features.h", None).unwrap();
         assert_eq!(resolved.kind, Kind::Generated);
         assert_eq!(resolved.path, generated);

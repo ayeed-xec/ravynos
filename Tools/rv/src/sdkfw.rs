@@ -156,7 +156,7 @@ fn bundle(sysroot: &Path, m: &Manifest) -> Result<(), String> {
     }
     symlink("A", &fw.join("Versions/Current"))?;
     for rel in [
-        format!("{}", m.name),
+        m.name.to_string(),
         String::from("Headers"),
         String::from("Modules"),
         String::from("Resources"),

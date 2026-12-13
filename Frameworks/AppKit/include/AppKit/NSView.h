@@ -54,7 +54,10 @@
 - (void)setHidden:(BOOL)hidden;
 - (BOOL)needsDisplay;
 - (void)setNeedsDisplay:(BOOL)needed;
-- (void)setBackgroundColorRed:(CGFloat)red green:(CGFloat)green blue:(CGFloat)blue alpha:(CGFloat)alpha;
+- (void)setBackgroundColorRed:(CGFloat)red
+                        green:(CGFloat)green
+                         blue:(CGFloat)blue
+                        alpha:(CGFloat)alpha;
 
 /* Hit testing: the point is in the receiver's own coordinates, as in Darwin. */
 - (NSView *)hitTest:(CGPoint)point;

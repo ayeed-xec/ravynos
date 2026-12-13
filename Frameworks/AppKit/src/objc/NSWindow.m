@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Copyright (c) 2026 The ravynOS Authors */
 
-#import <AppKit/NSWindow.h>
 #import <AppKit/NSView.h>
+#import <AppKit/NSWindow.h>
 
 #include "../../src/RVBridge.h"
 #import "RVObjectPrivate.h"

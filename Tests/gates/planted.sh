@@ -51,6 +51,9 @@ fresh() {
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
 	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" \
 		"$root/Tools/ci/vendors.sh" "$root/Tools/ci/testspec.sh" "$d/Tools/ci/"
+	# The gates that walk the tree read VENDORS to skip the vendored trees, so a
+	# fixture without one fails on the read before it judges the plant.
+	cp "$root/VENDORS" "$d/VENDORS"
 	# The host-tool gate also fails when the hand-written lexer is gone, which
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/scanner/lexxer.c"

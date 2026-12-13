@@ -293,9 +293,11 @@ and 27.2.1 is the newest API a developer may compile against and expect to work.
 
 ### Where the number comes from
 
-Not from an Apple SDK. This tree may not carry Apple's headers (ADR-17,
-ADR-45), and the newest SDK on this machine is `MacOSX26.2.sdk`, so measuring
-"27.2.1 parity" against an installed SDK is not possible and never will be.
+Two sources, two jobs. The **public documentation index** is the committed
+number: it is generated from the shipping release and is publicly published
+reference material, not a redistributable asset, so names and counts may stay
+in the tree. An **installed SDK** is the exact pinned surface of one release,
+measured on the developer's own machine and never committed.
 
 It is measured against Apple's **public documentation index**, which is
 generated from the shipping release and is publicly published reference
@@ -309,7 +311,7 @@ Measured 2026-12-10 against what this tree supplies today:
 
 | Framework | classes | protocols | methods | properties | all symbols | ours (classes/protocols) |
 |---|---:|---:|---:|---:|---:|---|
-| Foundation | 637 | 142 | 8,533 | 20,590 | 51,494 | 297 / 12 |
+| Foundation | 637 | 142 | 8,533 | 20,590 | 51,494 | 331 / 12 |
 | AppKit | 694 | 347 | 9,463 | 10,309 | 39,733 | 0 / 0 (C façade) |
 | CoreData | 138 | 6 | 595 | 862 | 3,430 | — |
 | QuartzCore | 68 | 14 | 238 | 764 | 2,054 | — |
@@ -319,6 +321,22 @@ Measured 2026-12-10 against what this tree supplies today:
 The index tracks the current documentation generation, so a run is only
 comparable with a run of the same generation; the snapshot records which one it
 was.
+
+**The SDK source pins one release.** `rv parity --framework all --sdk <path>`
+walks `<sdk>/System/Library/Frameworks/<Name>.framework` and diffs those names
+against ours, printing counts and the missing classes; it writes nothing.
+`Tools/ci/check-parity.sh` runs it automatically when `xcrun --sdk macosx
+--show-sdk-path` answers, honours `RV_SDK` when that is set (and fails if the
+path is not an SDK), and prints `parity-sdk: no macOS SDK found` rather than
+passing quietly when neither is available.
+
+On 2026-12-10 this machine ran macOS 26.3 with CLT SDKs up to
+`MacOSX26.2.sdk`, which gives a working calibration but not the target: against
+that SDK the diff is `total missing class 576, protocol 201` across the six
+frameworks, led by `quartzcore` (no implementation at all) and `foundation`
+(152 of the SDK's 276 classes absent). The 27.2.1 run is the same command once
+the machine is updated, and its list — not the index's counts — is the work
+queue for G-4 and G-7.
 
 ### The finding that sets the plan: the Objective-C surface is frozen
 
@@ -378,7 +396,9 @@ Two shapes, and both are needed.
 **In the tree, one component per directory, in Apple's own open-source
 convention.** `Sources/`, `Tests/`, `include/`, an umbrella header and a module
 map — the shape a developer already knows from `swift-foundation` and from
-`objc4`:
+`objc4`. A component directory holds first-party material only; the seed it
+adopts from is pristine third-party code and lives outside it, under
+`Vendor/<vendor>/<component>/`, pinned in `VENDORS`:
 
 ```
 Frameworks/AppKit/
@@ -388,10 +408,17 @@ Frameworks/AppKit/
     module.modulemap       # framework module, umbrella header
     NSWindow.h
   src/                     # implementation
-  patches/                 # deltas to a vendored tree, applied by rvpatch
-  upstream/                # adopted tree only, pinned by tree id
+  patches/                 # deltas to the adopted seed, applied by rvpatch
   Tests/                   # behaviour tests
+
+Vendor/cocotron/foundation/        # the MIT seed Foundation adopts from
+Vendor/apple-oss/corefoundation/   # the APSL-2.0 seed CoreFoundation adopts from
+Vendor/apple-oss/objc4/            # the APSL-2.0 seed our libobjc adopts from
 ```
+
+A component that adopts from a seed names it in `[vendored] path` in its own
+manifest, so the parity engine and the gates find the seed from the manifest
+rather than from a folder name.
 
 **Built, an SDK that looks like Apple's**, because that is what makes a
 developer's unchanged build work:
@@ -473,7 +500,7 @@ why it is a timeboxed spike and not a milestone anyone plans around.
 |---|---|---|---|---|
 | R-1 | `swiftCore` will not build against a non-Darwin libSystem: the runtime makes intrusive assumptions about `_swift_stdlib_*`, the concurrency runtime and `dyld` | High | Fatal to parity by construction | G-3, first week: build the smallest thing first and stop the moment it needs a Darwin-private symbol |
 | R-2 | Prebuilt SwiftUI apps call SwiftUI's internal C++ attribute-graph symbols, not its public API, so ABI compatibility is a far larger job than source compatibility | High | "Runs SwiftUI apps" degrades to "recompiles them" | Dump what `fixtures/swiftui-probe.app` imports, read OpenSwiftUI's coverage against that list, decide at M-5 |
-| R-3 | The public index is not a pinned 27.2.1 specification; it follows the current beta | Medium | Parity numbers drift between runs and read as regressions | Snapshot per release and record the generation in the file (G-1) |
+| R-3 | The public index is not a pinned 27.2.1 specification; it follows the current beta | Medium | Parity numbers drift between runs and read as regressions | Snapshot per release and record the generation in the file (G-1); take the pinned name list from `rv parity --sdk` against an installed 27.2.1 SDK |
 | R-4 | CoreData has no permissive seed anywhere, in any project | High | 138 classes of clean-room work, or no CoreData | Owner decision, below |
 | R-5 | A transitive Swift package (`swift-collections`, `swift-syntax`, `swift-atomics`) drags a copyleft file in | Low | A copyleft file enters the tree | Every pin goes through `Tools/fetch/` and `check-vendored-licenses.sh`, exactly as today |
 | R-6 | The Swift layer has no riscv64 backend for our ABI, weakening the three-architecture claim (ADR-44, ADR-46) | Medium | riscv64 coverage becomes partial | Gate arm64 and x86_64 for Swift, and state riscv64 as unavailable for that layer until a backend lands — do not claim it |

@@ -36,7 +36,11 @@ allowed='System/rv_system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\
 bad=""
 seen="|"
 while IFS= read -r line; do
-	name=$(printf '%s\n' "$line" | sed -E 's/^#(include|import)[[:space:]]*<([^>]*)>.*$/\2/')
+	# grep guarantees the line is "#include <name>" or "#import <name>", so
+	# bash's own prefix and suffix strips get the name; no sed, which the
+	# host-tool gate bans from build scripts.
+	name=${line#*<}
+	name=${name%>*}
 	case "$seen" in *"|$name|"*) continue ;; esac
 	if [[ $name =~ ^($allowed)$ ]]; then
 		continue

@@ -315,6 +315,11 @@ that holds content today; *new* marks one created by the first component that ne
 ```
 ravynos/
 ├── VENDORS                     pinned upstream sources (S01)            present
+├── Vendor/<vendor>/<component>/  pristine third-party seed, never built,
+│                               pinned in VENDORS (S01)                 present:
+│                               cocotron/foundation (MIT) and
+│                               apple-oss/corefoundation and
+│                               apple-oss/objc4 (APSL-2.0)
 ├── Images/<name>/              OS image manifests for rv image (S01, S33)   new
 ├── Kernel/                     kernel
 │   ├── xnu/                    Apple XNU, pristine (S05)               present
@@ -342,9 +347,10 @@ ravynos/
 ├── Frameworks/<Name>/          CoreFoundation, Foundation, IOKit, Security,
 │                               CoreGraphics … AppKit, Metal (S15, S21–S31)  present:
 │                               AppKit, CoreFoundation, CoreGraphics, CoreText
-│                               and Foundation hold their first cut; an adopted
-│                               upstream tree lives in that component's
-│                               upstream/ and is pinned in VENDORS
+│                               and Foundation hold their first cut; a framework
+│                               directory holds first-party material only, and
+│                               the seed it adopts from lives under Vendor/,
+│                               pinned in VENDORS
 ├── Server/<daemon>/            launchd, WindowServer, system daemons
 │                               (S17, S18, S22, …)                        new
 ├── Userland/<project>/         BSD commands, zsh (S32)                   new

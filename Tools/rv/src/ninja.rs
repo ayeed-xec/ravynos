@@ -1029,6 +1029,10 @@ mod tests {
     /// has no path to a component it does not declare.
     #[test]
     fn a_dependent_sees_only_its_declared_deps_in_the_sysroot() {
+        if !ninja_available() {
+            eprintln!("skipped: ninja is not on this host");
+            return;
+        }
         let mut manifests = BTreeMap::new();
         for name in ["liba", "libb"] {
             let mut m = manifest(&DYLIB.replace("libhello", name));

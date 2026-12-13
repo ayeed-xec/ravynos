@@ -54,11 +54,11 @@ done
 # shellcheck source=Tools/ci/vendors.sh
 . "$root/Tools/ci/vendors.sh"
 vendors_read "$root/VENDORS"
-if [[ ! -v vendor_index[cctools-port] ]]; then
+if ! vendors_index_of cctools-port; then
     echo "error: VENDORS has no cctools-port entry to fetch" >&2
     exit 1
 fi
-mapfile -t prune < <(printf '%s' "${vendor_prunes[${vendor_index[cctools-port]}]}")
+mapfile -t prune < <(printf '%s' "${vendor_prunes[$vendors_i]}")
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
 # shellcheck source=Tools/toolchain/fetch-pruned.sh

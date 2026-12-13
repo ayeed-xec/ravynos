@@ -1485,8 +1485,8 @@ that backs it:
   [15-foundation.md](15-foundation.md)). Reproduced on the macOS arm64 development host
   on 2026-12-09:
   - **B-V, adoption made real.** The three upstream trees are vendored verbatim into
-    their component's `upstream/` — `Frameworks/CoreFoundation/upstream`,
-    `Frameworks/Foundation/upstream`, `Foundation/objc4/upstream`, 1,317 files — and
+    `Vendor/` — `Vendor/apple-oss/corefoundation`,
+    `Vendor/cocotron/foundation`, `Vendor/apple-oss/objc4`, 1,317 files — and
     pinned in `VENDORS` by the tree id `origin/darwin` gives them
     (`0de21562a0`, `6197b7546c`, `553b883e7d`). Read back with a temporary index, each
     staged subtree id equals its source tree id exactly, so the copy is byte-identical

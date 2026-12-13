@@ -222,7 +222,7 @@ never to another's.
 
 | Cut | Owns | Depends on | Its gate |
 |---|---|---|---|
-| B-V | `VENDORS` pins, `Tools/fetch/`, `Frameworks/CoreFoundation/upstream/`, `Frameworks/Foundation/upstream/`, `Foundation/objc4/upstream/` | W1's resolver for pins | `rv vendors check` holds every pinned tree; the vendored paths are skipped by every gate from VENDORS, not from a hardcoded list |
+| B-V | `VENDORS` pins, `Tools/fetch/`, `Vendor/cocotron/foundation/`, `Vendor/apple-oss/corefoundation/`, `Vendor/apple-oss/objc4/` | W1's resolver for pins | `rv vendors check` holds every pinned tree; the vendored paths are skipped by every gate from VENDORS, not from a hardcoded list |
 | B-S | `Foundation/libSystem/` (the seam) | — | `Tests/apps/ui-runtime` still builds with `-nostdinc` |
 | B-F1 | `Frameworks/Foundation/src/` | B-S, B-CF | every constant resolves in an outside link test — geometry pair **landed**, `NSDebugDescriptionErrorKey` and `NSKeyedArchiveRootObjectKey` **landed** on the CF/string substrate; the rest of the `NSString *const` set waits on `__NSCFString` |
 | B-F2 | `Frameworks/Foundation/src/classes/` | B-F1, B-S | per-class behaviour test, not a symbol-exists test |

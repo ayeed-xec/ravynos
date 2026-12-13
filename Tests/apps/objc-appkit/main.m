@@ -72,7 +72,7 @@ int main(void)
     check(app != nil, "NSApplication sharedApplication");
 
     NSWindow *window = [[NSWindow alloc] initWithContentRect:CGRectMake(0, 0, 480, 320)
-                                                  titleUTF8:"Preferences"];
+                                                   titleUTF8:"Preferences"];
     check(window != nil, "NSWindow allocates");
     check(same([window titleUTF8], "Preferences"), "NSWindow title round-trips");
 

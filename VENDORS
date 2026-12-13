@@ -120,7 +120,7 @@ fetch      = true
 
 [[vendor]]
 name       = "corefoundation-adopt"
-path       = "Frameworks/CoreFoundation/upstream"
+path       = "Vendor/apple-oss/corefoundation"
 upstream   = "https://github.com/ayeed-xec/ravynos"
 tag        = "darwin"
 commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
@@ -131,7 +131,7 @@ fetch      = false
 
 [[vendor]]
 name       = "foundation-adopt"
-path       = "Frameworks/Foundation/upstream"
+path       = "Vendor/cocotron/foundation"
 upstream   = "https://github.com/ayeed-xec/ravynos"
 tag        = "darwin"
 commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"
@@ -142,7 +142,7 @@ fetch      = false
 
 [[vendor]]
 name       = "objc4-adopt"
-path       = "Foundation/objc4/upstream"
+path       = "Vendor/apple-oss/objc4"
 upstream   = "https://github.com/ayeed-xec/ravynos"
 tag        = "darwin"
 commit     = "b11ffb453dcb807fdd374dcc2585cacf3a4d789b"

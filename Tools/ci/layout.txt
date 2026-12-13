@@ -59,6 +59,10 @@ comp  Frameworks/CoreGraphics
 comp  Frameworks/CoreText
 comp  Frameworks/Foundation
 
+dir   Vendor
+part  Vendor/apple-oss
+part  Vendor/cocotron
+
 new   Server
 new   Userland
 new   Apps

@@ -19,10 +19,7 @@
 @class NSWindow;
 
 /* Darwin's run-loop modes. The C core has no modes yet, so both stop here. */
-enum {
-    NSDefaultRunLoopMode = 0,
-    NSModalPanelRunLoopMode = 1
-};
+enum { NSDefaultRunLoopMode = 0, NSModalPanelRunLoopMode = 1 };
 
 @interface NSApplication : NSResponder
 

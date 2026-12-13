@@ -306,9 +306,9 @@ impl Engine {
             // A tab starts a recipe only while a rule is being built; GNU make
             // also accepts a tab-indented assignment at top level, which
             // MakeInc.cmd:18-22 relies on.
-            let line = if line.starts_with('\t') {
+            let line = if let Some(rest) = line.strip_prefix('\t') {
                 if let Some(index) = rule {
-                    self.rules[index].recipe.push(line[1..].to_string());
+                    self.rules[index].recipe.push(rest.to_string());
                     continue;
                 }
                 line.trim_start().to_string()
@@ -719,9 +719,7 @@ impl Engine {
                 let slice: Vec<String> = w
                     .into_iter()
                     .enumerate()
-                    .filter(|(i, _)| {
-                        *i + 1 >= start && end == 0 || *i + 1 >= start && *i + 1 <= end
-                    })
+                    .filter(|(i, _)| *i + 1 >= start && end == 0 || *i + 1 >= start && *i < end)
                     .map(|(_, w)| w)
                     .collect();
                 Ok(slice.join(" "))
@@ -766,7 +764,7 @@ impl Engine {
             "basename" => Ok(words(&expanded(0, self)?)
                 .into_iter()
                 .map(|w| match w.rfind('.') {
-                    Some(i) if w[i..].contains('/') == false => w[..i].to_string(),
+                    Some(i) if !w[i..].contains('/') => w[..i].to_string(),
                     _ => w,
                 })
                 .collect::<Vec<_>>()

@@ -129,7 +129,10 @@
     rvb_view_set_needs_display(_impl, needed != NO);
 }
 
-- (void)setBackgroundColorRed:(CGFloat)red green:(CGFloat)green blue:(CGFloat)blue alpha:(CGFloat)alpha
+- (void)setBackgroundColorRed:(CGFloat)red
+                        green:(CGFloat)green
+                         blue:(CGFloat)blue
+                        alpha:(CGFloat)alpha
 {
     rvb_view_set_background(_impl, red, green, blue, alpha);
 }

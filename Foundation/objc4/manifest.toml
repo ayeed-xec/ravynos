@@ -8,10 +8,10 @@ state   = "incomplete"
 kind    = "static-lib"
 
 # Our own substrates only: the message-send assembly and the ISA header they are
-# written against. upstream/ holds the pristine objc4 tree this is derived from
-# and is never built (VENDORS pins it): objc-runtime-new.mm and its C++ headers
-# need the Darwin SDK and a C++ front end, so the runtime proper is adopted in
-# slices -- the messengers first, then the cache and class tables.
+# written against. Vendor/apple-oss/objc4 holds the pristine objc4 tree this is
+# derived from and is never built (VENDORS pins it): objc-runtime-new.mm and its
+# C++ headers need the Darwin SDK and a C++ front end, so the runtime proper is
+# adopted in slices -- the messengers first, then the cache and class tables.
 sources = ["asm/**.s", "asm/**.S", "include/**.h"]
 
 deps.internal = []
