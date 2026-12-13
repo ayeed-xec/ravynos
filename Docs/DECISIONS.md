@@ -1038,3 +1038,19 @@ the release rather than compared.
 *Rejected:* pinning each project at its newest tag, which would mix releases; and
 checking the manifest in `Tools/ci/gates.sh`, whose image has no network.
 
+### ADR-58 — A merge commit is judged by the commits it brings
+
+**Accepted (2026-12-13).** The commit gate in `Tools/ci/check-commit-subjects.sh` skips
+merge commits (`git rev-list --no-merges`). A merge commit's subject and identity are
+made by whoever performs the merge, not by the author of the change: a merge through
+the GitHub web UI is committed by `GitHub <noreply@github.com>` with the subject `Merge
+pull request #N from …`, which fails the subject and identity rules of
+SYSTEM-DESIGN.md 2.7 while saying nothing about the work. The commits a merge brings
+are still judged, in the run that offered them (the pull request's own `ci` run, and
+the push run over `<before>..HEAD`, where they appear as ordinary commits). PR #1 and
+PR #2 were merged through the web UI, so their merge commits stay in `darwin-clean`'s
+history and are not rewritten.
+
+*Rejected:* rewriting `darwin-clean` to drop the two merge commits, which would change
+history the owner has already published; and exempting a fixed list of merge SHAs,
+which rots with every merge.
