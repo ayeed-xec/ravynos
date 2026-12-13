@@ -16,6 +16,19 @@
 void ccaes_raw_encrypt_block(const struct ccaes_key *key, const void *in, void *out);
 void ccaes_raw_decrypt_block(const struct ccaes_key *key, const void *in, void *out);
 
+/*
+ * SubWord of the key schedule. It starts as the bitsliced circuit, which is
+ * both the oracle and what a CPU without AES instructions keeps; the one-time
+ * backend choice in `ccaes_impl()` swaps in the instruction version where the
+ * ISA has one. Both return the FIPS 197 S-box byte for each of `w`'s four
+ * bytes, in place of the word's byte order.
+ */
+extern uint32_t (*ccaes_sub_word)(uint32_t w);
+
+#if defined(__aarch64__)
+uint32_t ccaes_armv8_sub_word(uint32_t w);
+#endif
+
 #if defined(__x86_64__) || defined(__i386__)
 /* The VAES backend: the same seam, with four blocks per instruction. */
 const struct ccaes_impl *ccaes_vaes_impl(void);

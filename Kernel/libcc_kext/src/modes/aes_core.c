@@ -353,22 +353,38 @@ static void store_state(uint8_t s[16], const uint32_t p[8])
     }
 }
 
-/* A single byte through the same circuit, for the key schedule. */
-static uint8_t sbox_byte(uint8_t x)
+/* Four bytes through one pass of the same circuit, for the key schedule: the
+ * planes hold byte j in bit j, so a SubWord costs one circuit, not four. */
+static uint32_t bitsliced_sub_word(uint32_t w)
 {
     uint32_t p[8];
-    uint8_t out = 0;
+    uint32_t out = 0;
     unsigned bit;
+    unsigned j;
 
     for (bit = 0; bit < 8; bit++) {
-        p[bit] = (uint32_t)((x >> bit) & 1u);
+        p[bit] = 0;
+    }
+    for (j = 0; j < 4; j++) {
+        unsigned byte = (unsigned)(w >> (24 - 8 * j)) & 0xffu;
+
+        for (bit = 0; bit < 8; bit++) {
+            p[bit] |= ((byte >> bit) & 1u) << j;
+        }
     }
     sub_bytes(p);
-    for (bit = 0; bit < 8; bit++) {
-        out = (uint8_t)(out | ((p[bit] & 1u) << bit));
+    for (j = 0; j < 4; j++) {
+        unsigned byte = 0;
+
+        for (bit = 0; bit < 8; bit++) {
+            byte |= ((p[bit] >> j) & 1u) << bit;
+        }
+        out = (out << 8) | byte;
     }
     return out;
 }
+
+uint32_t (*ccaes_sub_word)(uint32_t w) = bitsliced_sub_word;
 
 static uint8_t xtime(uint8_t a)
 {
@@ -378,13 +394,6 @@ static uint8_t xtime(uint8_t a)
 static uint32_t be32(const uint8_t *p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
-}
-
-static uint32_t sub_word(uint32_t w)
-{
-    return (uint32_t)sbox_byte((uint8_t)(w >> 24)) << 24 |
-           (uint32_t)sbox_byte((uint8_t)(w >> 16)) << 16 |
-           (uint32_t)sbox_byte((uint8_t)(w >> 8)) << 8 | sbox_byte((uint8_t)w);
 }
 
 /* ---- public entry points ---- */
@@ -400,6 +409,7 @@ void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw)
     if (key_len != 16 && key_len != 24 && key_len != 32) {
         cc_abort("aes: key length is not 16, 24 or 32 bytes");
     }
+    (void)ccaes_impl();
     key->rounds = (unsigned)(nk + 6);
 
     for (i = 0; i < nk; i++) {
@@ -410,12 +420,12 @@ void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw)
         uint32_t t = key->rk[i - 1];
 
         if (i % nk == 0) {
-            t = sub_word((t << 8) | (t >> 24));
+            t = ccaes_sub_word((t << 8) | (t >> 24));
             t ^= (uint32_t)rcon << 24;
             rcon = xtime(rcon);
         }
         else if (nk > 6 && i % nk == 4) {
-            t = sub_word(t);
+            t = ccaes_sub_word(t);
         }
         key->rk[i] = key->rk[i - (unsigned)nk] ^ t;
     }

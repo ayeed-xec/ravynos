@@ -322,6 +322,32 @@ static const struct ccaes_impl armv8 = {
     .gcm_blocks = aes_gcm_blocks,
 };
 
+/*
+ * SubWord of the key schedule on the AES instructions. `aese` with a zero
+ * round key is AddRoundKey(0), SubBytes, ShiftRows, so its ShiftRows is undone
+ * by reading the four S-box bytes out of the columns they land in: the word's
+ * bytes enter column 0 and leave the instruction at byte offsets 0, 13, 10 and
+ * 7, which `vqtbl1q_u8` gathers back into order. One instruction pair per
+ * four S-box lookups, and no data-dependent address anywhere.
+ */
+CC_AES_ARMV8_TARGET uint32_t ccaes_armv8_sub_word(uint32_t w)
+{
+    static const uint8_t gather[16] = {0,  13, 10, 7,  16, 16, 16, 16,
+                                       16, 16, 16, 16, 16, 16, 16, 16};
+    uint8x16_t v = vdupq_n_u8(0);
+    uint64_t lane;
+
+    v = vsetq_lane_u8((uint8_t)(w >> 24), v, 0);
+    v = vsetq_lane_u8((uint8_t)(w >> 16), v, 1);
+    v = vsetq_lane_u8((uint8_t)(w >> 8), v, 2);
+    v = vsetq_lane_u8((uint8_t)w, v, 3);
+    v = vaeseq_u8(v, vdupq_n_u8(0));
+    v = vqtbl1q_u8(v, vld1q_u8(gather));
+    lane = vgetq_lane_u64(vreinterpretq_u64_u8(v), 0);
+    return (uint32_t)(lane & 0xffu) << 24 | (uint32_t)((lane >> 8) & 0xffu) << 16 |
+           (uint32_t)((lane >> 16) & 0xffu) << 8 | (uint32_t)((lane >> 24) & 0xffu);
+}
+
 const struct ccaes_impl *ccaes_armv8_impl(void)
 {
     return &armv8;

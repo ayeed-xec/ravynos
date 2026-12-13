@@ -105,6 +105,7 @@ const struct ccaes_impl *ccaes_impl(void)
 #if defined(__aarch64__)
         if (cc_cpu_has(CC_CPU_ARM_AES)) {
             impl = ccaes_armv8_impl();
+            ccaes_sub_word = ccaes_armv8_sub_word;
         }
 #endif
 
