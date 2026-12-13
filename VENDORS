@@ -158,3 +158,17 @@ tree       = "553b883e7d24679a59b92748ca93bafb95309807"
 license    = "APSL-2.0"
 provenance = "Libraries/objc4/_PROVENANCE"
 fetch      = false
+
+# The macOS 26.5 components (distribution-macOS tag macos-265, Docs/STATUS.md).
+# Each is imported at the tag the release names for it, whole, into the
+# component's `upstream`; `rv vendors import` wrote the tag, commit and tree.
+
+[[vendor]]
+name       = "libclosure"
+path       = "Libraries/libclosure/upstream"
+upstream   = "https://github.com/apple-oss-distributions/libclosure"
+tag        = "none"
+commit     = "none"
+tree       = ""
+license    = "APSL-2.0"
+provenance = "Libraries/libclosure/_PROVENANCE"
