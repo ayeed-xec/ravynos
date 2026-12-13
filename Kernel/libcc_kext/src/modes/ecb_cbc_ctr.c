@@ -10,7 +10,7 @@
  * a partial block's position in the bytes it has not consumed.
  */
 
-#include "../cpu/cc_cpu_x86.h"
+#include "../cpu/cc_cpu.h"
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccmem.h>
 
@@ -215,19 +215,17 @@ static void ctr_batch_scalar(unsigned char *blocks, size_t batch, unsigned char 
  * steps it (the carry stays in the lane, matching the 128-bit counter as long
  * as the field does not leave 2^32, which `ctr_batch` checks), and one
  * `_mm_shuffle_epi8` per counter puts the four big-endian bytes back. Eight
- * counters leave per step, all from one unmodified base, so the stores do not
- * wait on a carry chain. SSSE3 is checked once; a CPU without it stays scalar.
+ * counters leave per step, counters 8..15 of the batch from `base + 8`, so
+ * each group must start where the last one ended — a base that never advances
+ * repeats the first group's counters and keystream (CVE-class keystream reuse).
+ * SSSE3 is asked once through the shared cc_cpu probe, so CC_NO_ACCEL=1 keeps
+ * the scalar oracle; a CPU without it stays scalar too.
  */
 #define CTR_SSSE3 __attribute__((target("ssse3,sse2")))
 
 static int ctr_have_ssse3(void)
 {
-    static int cached = -1;
-
-    if (cached < 0) {
-        cached = ((cc_cpu_x86_features() & CC_CPU_SSSE3) != 0) ? 1 : 0;
-    }
-    return cached;
+    return cc_cpu_has(CC_CPU_SSSE3) ? 1 : 0;
 }
 
 CTR_SSSE3 static __m128i ctr_vector_block(__m128i prefix, __m128i base, __m128i bswap, int n)
@@ -245,7 +243,9 @@ CTR_SSSE3 static void ctr_batch_vector(unsigned char *blocks, size_t batch, unsi
     __m128i prefix = _mm_and_si128(_mm_loadu_si128((const __m128i *)(const void *)counter),
                                    _mm_setr_epi32(-1, -1, -1, 0));
     __m128i base = _mm_setr_epi32(0, 0, 0, (int)c);
+    const __m128i step8 = _mm_setr_epi32(0, 0, 0, 8);
     size_t k = 0;
+    size_t grouped;
 
     for (; k + 8 <= batch; k += 8) {
         _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * k),
@@ -264,12 +264,16 @@ CTR_SSSE3 static void ctr_batch_vector(unsigned char *blocks, size_t batch, unsi
                          ctr_vector_block(prefix, base, bswap, 6));
         _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * (k + 7)),
                          ctr_vector_block(prefix, base, bswap, 7));
+        base = _mm_add_epi32(base, step8);
     }
+    grouped = k;
+    /* `base` already carries the counters of the full groups, so the tail is
+     * addressed from it, not from the batch start. */
     for (; k < batch; k++) {
         _mm_storeu_si128((__m128i *)(void *)(blocks + 16 * k),
-                         ctr_vector_block(prefix, base, bswap, (int)k));
+                         ctr_vector_block(prefix, base, bswap, (int)(k - grouped)));
     }
-    base = _mm_add_epi32(base, _mm_setr_epi32(0, 0, 0, (int)batch));
+    base = _mm_add_epi32(base, _mm_setr_epi32(0, 0, 0, (int)(batch - grouped)));
     _mm_storeu_si128((__m128i *)(void *)counter,
                      _mm_or_si128(prefix, _mm_shuffle_epi8(base, bswap)));
 }
