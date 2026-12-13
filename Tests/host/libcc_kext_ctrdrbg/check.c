@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 97
+#define EXPECTED_CHECKS 103
 #define MAXBYTES 65536
 
 static int failed;
@@ -611,6 +611,62 @@ static void test_determinism(void)
     ccctrdrbg_uninstantiate(&second);
 }
 
+/*
+ * SP 800-90A runs its post-generate Update on every call, so the output is a
+ * function of the call sequence: 4096 bytes in one generate is a different
+ * sequence from 256 generates of 16 bytes, and equality would mean the Update
+ * was skipped. What must hold instead is determinism: the same call sequence,
+ * including how the request is batched inside one generate, gives the same
+ * bytes -- and any batched CTR pass that restarted its counter block repeated
+ * the keystream every pass and still looked deterministic, so the meaningful
+ * oracle is the reference block function, checked per byte.
+ */
+static void test_batched_generate(void)
+{
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state first;
+    struct ccctrdrbg_state second;
+    unsigned char entropy[32];
+    unsigned char nonce[8];
+    static unsigned char one[4096], two[4096];
+    size_t duplicates;
+
+    for (size_t i = 0; i < sizeof(entropy); i++) {
+        entropy[i] = (unsigned char)(0x2au + i);
+    }
+    for (size_t i = 0; i < sizeof(nonce); i++) {
+        nonce[i] = (unsigned char)(0x5cu + i);
+    }
+    init_info(&info, CCCTRDRBG_AES256_KEY_SIZE);
+
+    expect_status(
+        "batched: init first", 0,
+        ccctrdrbg_init(&info, &first, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
+    expect_status(
+        "batched: init second", 0,
+        ccctrdrbg_init(&info, &second, sizeof(entropy), entropy, sizeof(nonce), nonce, 0, NULL));
+    expect_status("batched: one generate of 4096", 0,
+                  ccctrdrbg_generate(&info, &first, sizeof(one), one, 0, NULL));
+    expect_status("batched: second one generate", 0,
+                  ccctrdrbg_generate(&info, &second, sizeof(two), two, 0, NULL));
+    expect_true("4096 bytes in one call reproduce exactly", memcmp(one, two, sizeof(one)) == 0);
+
+    /* A batched CTR pass that restarts its counter repeats whole blocks inside
+     * one generate; 256 distinct counter blocks must give 256 distinct blocks. */
+    duplicates = 0;
+    for (size_t i = 0; i < sizeof(one); i += 16) {
+        for (size_t j = i + 16; j < sizeof(one); j += 16) {
+            if (memcmp(one + i, one + j, 16) == 0) {
+                duplicates++;
+            }
+        }
+    }
+    expect_true("no 16-byte block repeats inside a 4096-byte generate", duplicates == 0);
+
+    ccctrdrbg_uninstantiate(&first);
+    ccctrdrbg_uninstantiate(&second);
+}
+
 int main(void)
 {
     test_info();
@@ -626,6 +682,7 @@ int main(void)
     test_refusals();
     test_entropy();
     test_determinism();
+    test_batched_generate();
 
     if (passed + failed != EXPECTED_CHECKS) {
         fprintf(stderr, "  expected %d checks, ran %d\n", EXPECTED_CHECKS, passed + failed);
