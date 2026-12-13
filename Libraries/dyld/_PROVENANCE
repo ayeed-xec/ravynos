@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Imported from GitHub: apple-oss-distributions/dyld.git
-* Tag: none
-* Commit: none
+* Tag: dyld-1378
+* Commit: fd8d0c4d52320ebf64db34f3cb280310d905c5ae
 * Upstream URL: https://github.com/apple-oss-distributions/dyld
 * Files vendored: the complete tree at the tag, into Libraries/dyld/upstream, without
   the pruned paths listed under `prune` in VENDORS
