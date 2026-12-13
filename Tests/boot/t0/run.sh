@@ -41,7 +41,7 @@ says() {
 }
 
 for arch in arm64 x86_64; do
-	target=$arch-apple-macos26.5
+	target=$arch-unknown-macos26.5
 	bin=$BUILD_DIR/t0-$arch
 
 	if out=$("$cc" --target=$target -static -nostdlib -fno-stack-protector \
