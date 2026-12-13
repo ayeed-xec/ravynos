@@ -131,8 +131,49 @@ CC_AES_ARMV8_TARGET static void aes_decrypt_blocks(const struct ccaes_key *key, 
 {
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
+    size_t i = 0;
 
-    for (size_t i = 0; i < nblocks; i++) {
+    for (; i + 8 <= nblocks; i += 8) {
+        uint8x16_t k = load_key(key, key->rounds);
+        uint8x16_t b0 = veorq_u8(vld1q_u8(src + 16 * (i + 0)), k);
+        uint8x16_t b1 = veorq_u8(vld1q_u8(src + 16 * (i + 1)), k);
+        uint8x16_t b2 = veorq_u8(vld1q_u8(src + 16 * (i + 2)), k);
+        uint8x16_t b3 = veorq_u8(vld1q_u8(src + 16 * (i + 3)), k);
+        uint8x16_t b4 = veorq_u8(vld1q_u8(src + 16 * (i + 4)), k);
+        uint8x16_t b5 = veorq_u8(vld1q_u8(src + 16 * (i + 5)), k);
+        uint8x16_t b6 = veorq_u8(vld1q_u8(src + 16 * (i + 6)), k);
+        uint8x16_t b7 = veorq_u8(vld1q_u8(src + 16 * (i + 7)), k);
+
+        k = load_key(key, key->rounds - 1);
+        b0 = veorq_u8(inv_round(b0), k);
+        b1 = veorq_u8(inv_round(b1), k);
+        b2 = veorq_u8(inv_round(b2), k);
+        b3 = veorq_u8(inv_round(b3), k);
+        b4 = veorq_u8(inv_round(b4), k);
+        b5 = veorq_u8(inv_round(b5), k);
+        b6 = veorq_u8(inv_round(b6), k);
+        b7 = veorq_u8(inv_round(b7), k);
+        for (unsigned round = key->rounds - 1; round >= 1; round--) {
+            k = load_key(key, round - 1);
+            b0 = veorq_u8(inv_round(vaesimcq_u8(b0)), k);
+            b1 = veorq_u8(inv_round(vaesimcq_u8(b1)), k);
+            b2 = veorq_u8(inv_round(vaesimcq_u8(b2)), k);
+            b3 = veorq_u8(inv_round(vaesimcq_u8(b3)), k);
+            b4 = veorq_u8(inv_round(vaesimcq_u8(b4)), k);
+            b5 = veorq_u8(inv_round(vaesimcq_u8(b5)), k);
+            b6 = veorq_u8(inv_round(vaesimcq_u8(b6)), k);
+            b7 = veorq_u8(inv_round(vaesimcq_u8(b7)), k);
+        }
+        vst1q_u8(dst + 16 * (i + 0), b0);
+        vst1q_u8(dst + 16 * (i + 1), b1);
+        vst1q_u8(dst + 16 * (i + 2), b2);
+        vst1q_u8(dst + 16 * (i + 3), b3);
+        vst1q_u8(dst + 16 * (i + 4), b4);
+        vst1q_u8(dst + 16 * (i + 5), b5);
+        vst1q_u8(dst + 16 * (i + 6), b6);
+        vst1q_u8(dst + 16 * (i + 7), b7);
+    }
+    for (; i < nblocks; i++) {
         vst1q_u8(dst + 16 * i, decrypt_one(key, vld1q_u8(src + 16 * i)));
     }
 }
