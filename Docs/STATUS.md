@@ -1925,3 +1925,51 @@ each is W1 work and stays open in its own entry until then.
 | W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
+
+## The macOS 26.5 components (wave 1)
+
+Every Apple open-source component the macOS 26 release publishes and ravynOS needs is
+imported at the tag `apple-oss-distributions/distribution-macOS` names for it at release
+tag `macos-265` (`macOS 26.5`), whole, into its component's `upstream` (ADR-57);
+`Tools/fetch/distribution-tags.sh` compares every pin with that manifest and passed for
+all 24 Apple trees on 2026-12-13. Files are tracked paths (`git ls-files`); "builds" is
+no everywhere — none of these trees is wired into a build yet, which is W2 work.
+
+| component | layer | tag | files | builds | wave |
+|---|---|---|---|---|---|
+| Kernel/xnu | kernel | xnu-12377.121.6 | 6023 | no | 0 |
+| Kernel/IOKitUser | kernel | IOKitUser-100231.120.3 | 337 | no | 1 |
+| Kernel/kext_tools | kernel | kext_tools-779 | 148 | no | 1 |
+| Libraries/libSystem | foundation | Libsystem-1356 | 24 | no | 1 |
+| Libraries/Libc | foundation | Libc-1752.120.2 | 1500 | no | 1 |
+| Libraries/libplatform | foundation | libplatform-375.120.2 | 137 | no | 1 |
+| Libraries/libpthread | foundation | libpthread-539.100.4 | 208 | no | 1 |
+| Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
+| Libraries/libclosure | foundation | libclosure-96 | 12 | no | 1 |
+| Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
+| Libraries/objc4 | foundation | objc4-951.7 | 131 | no | 0 (re-pinned, wave 1) |
+| Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
+| Services/configd | server | configd-1405.120.5 | 412 | no | 1 |
+| Services/Libnotify | server | Libnotify-348.120.4 | 102 | no | 1 |
+| Services/mDNSResponder | server | mDNSResponder-2881.120.11 | 550 | no | 1 |
+| Applications/shell_cmds | apps | shell_cmds-329 | 977 | no | 1 |
+| Applications/file_cmds | apps | file_cmds-479 | 234 | no | 1 |
+| Applications/text_cmds | apps | text_cmds-199 | 1150 | no | 1 |
+| Applications/system_cmds | apps | system_cmds-1042.120.1 | 280 | no | 1 |
+| Applications/network_cmds | apps | network_cmds-741.100.2 | 102 | no | 1 |
+| Applications/adv_cmds | apps | adv_cmds-237 | 160 | no | 1 |
+| Applications/misc_cmds | apps | misc_cmds-45 | 89 | no | 1 |
+| Applications/diskdev_cmds | apps | diskdev_cmds-757 | 126 | no | 1 |
+
+The import tasks that resolve to something already in the tree or to nothing the
+release publishes:
+
+| asked for | where it landed |
+|---|---|
+| libsyscall | inside `Kernel/xnu/libsyscall` — xnu publishes it, no separate project |
+| xnu's libkern | inside `Kernel/xnu/libkern` — same |
+| CF | `Frameworks/CoreFoundation/upstream`, adopted earlier from the `darwin` ref; the 26.5 manifest names no CF tag, so ADR-57's comparator reports it outside the release |
+| libdispatch | `Tools/toolchain/libdispatch` at `swift-6.4.3-RELEASE` (Apache-2.0, swift-corelibs-libdispatch, wave 0) — the 26.5 manifest names no `libdispatch` tag |
+| launchd | not published: `apple-oss-distributions/launchd` is stale at `launchd-842.92.1` (10.8-era) and the 26.5 manifest names none, so nothing was imported; `Services/` stays as DESIGN 3.2 lists it |
+| SystemConfiguration | no repository exists under that name in `apple-oss-distributions`; the 26.5 manifest publishes `configd`, which is imported as `Services/configd`, and `system_config`, which the task list does not name and which is not imported |
+| cctools/ld64 | `Tools/toolchain/ld64` and the `llvm-project` pin (wave 0) cover the toolchain; the 26.5 manifest names neither, so ADR-57 reports them outside the release |
