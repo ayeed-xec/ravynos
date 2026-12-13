@@ -164,8 +164,8 @@ int main(void)
                         rng_fill(pt, text_len);
                         rng_fill(aad, aad_len);
 
-                        ok &= ccgcm_one_shot(enc, key, key_len, iv, 12, aad_p, aad_len,
-                                             pt_p, text_len, ct, tag, CCGCM_TAG_SIZE) == 0;
+                        ok &= ccgcm_one_shot(enc, key, key_len, iv, 12, aad_p, aad_len, pt_p,
+                                             text_len, ct, tag, CCGCM_TAG_SIZE) == 0;
 
                         chunk = 16;
                         stream_enc(enc, key_len, key, iv, aad, aad_len, pt, text_len, chunk, out,
@@ -199,9 +199,9 @@ int main(void)
 
                             memcpy(bad, tag, sizeof(bad));
                             bad[0] ^= 0x80;
-                            completed = ccgcm_one_shot(dec, key, key_len, iv, 12, aad_p,
-                                                       aad_len, ct, text_len, back, computed,
-                                                       CCGCM_TAG_SIZE) == 0;
+                            completed =
+                                ccgcm_one_shot(dec, key, key_len, iv, 12, aad_p, aad_len, ct,
+                                               text_len, back, computed, CCGCM_TAG_SIZE) == 0;
                             ok &= completed;
                             ok &= cc_cmp_safe(CCGCM_TAG_SIZE, computed, bad) != 0;
                         }
@@ -209,9 +209,8 @@ int main(void)
 #if defined(__APPLE__)
                         if (apple != NULL) {
                             unsigned char actag[CCGCM_TAG_SIZE];
-                            int st = apple(0 /* kCCAlgorithmAES */, key, key_len, iv, 12,
-                                           aad_p, aad_len, pt_p, text_len, out, actag,
-                                           CCGCM_TAG_SIZE);
+                            int st = apple(0 /* kCCAlgorithmAES */, key, key_len, iv, 12, aad_p,
+                                           aad_len, pt_p, text_len, out, actag, CCGCM_TAG_SIZE);
 
                             apple_compared++;
                             if (st != 0 || !same_bytes(out, ct, text_len) ||
@@ -222,8 +221,8 @@ int main(void)
 #endif
 
                         if (!ok) {
-                            fprintf(stderr, "  case key=%zu blocks=%zu tail=%zu aad=%zu\n",
-                                    key_len, blocks, tails[ti], aad_len);
+                            fprintf(stderr, "  case key=%zu blocks=%zu tail=%zu aad=%zu\n", key_len,
+                                    blocks, tails[ti], aad_len);
                         }
                         expect_true("case", ok);
                     }
