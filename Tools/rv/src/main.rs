@@ -99,7 +99,7 @@ fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
         }
         // A fixture tree carries its components before it has a `build/`;
         // without this it is widened to the checkout that contains it.
-        if holds_components(&dir) {
+        if holds_components(dir) {
             return dir.to_path_buf();
         }
         // A tree whose manifests are not there yet, or a fixture tree: its own
