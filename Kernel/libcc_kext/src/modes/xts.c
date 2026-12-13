@@ -10,7 +10,15 @@
 
 #include <corecrypto/ccxts.h>
 
+#include "aes_priv.h"
+
 #define XTS_BLOCK CCAES_BLOCK_SIZE
+
+/* Blocks per batched call. The AES back-end keeps eight blocks in flight, so
+ * eight is the depth at which the tweak walk stops being the bottleneck; the
+ * tweak itself is still computed one block at a time, because each one is the
+ * previous one times x. */
+#define XTS_BATCH 8
 
 /* t = alpha * t, with t read as a little-endian 128-bit field element and
  * x^128 reduced by x^7 + x^2 + x + 1. */
@@ -46,6 +54,48 @@ static void xts_xex(const struct ccaes_key *key, const uint8_t t[XTS_BLOCK], int
         out[i] = (uint8_t)(tmp[i] ^ t[i]);
     }
     cc_clear(sizeof(tmp), tmp);
+}
+
+/* A run of whole blocks, eight at a time: the eight tweaks come from walking
+ * the same power of x, then one batched AES call covers them and the XORs are
+ * the same masked loads the single-block path does. */
+static void xts_xex_run(const struct ccxts_ctx *state, uint8_t t[XTS_BLOCK], int decrypt,
+                        const uint8_t *src, uint8_t *dst, size_t blocks)
+{
+    uint8_t tweaks[XTS_BATCH][XTS_BLOCK];
+    uint8_t buf[XTS_BATCH][XTS_BLOCK];
+    size_t done = 0;
+
+    while (done < blocks) {
+        size_t n = blocks - done < XTS_BATCH ? blocks - done : XTS_BATCH;
+        size_t j, i;
+
+        for (j = 0; j < n; j++) {
+            for (i = 0; i < XTS_BLOCK; i++) {
+                tweaks[j][i] = t[i];
+            }
+            xts_mul_alpha(t);
+        }
+        for (j = 0; j < n; j++) {
+            for (i = 0; i < XTS_BLOCK; i++) {
+                buf[j][i] = (uint8_t)(src[(done + j) * XTS_BLOCK + i] ^ tweaks[j][i]);
+            }
+        }
+        if (decrypt != 0) {
+            ccaes_impl()->decrypt_blocks(&state->data_key, n, buf, buf);
+        }
+        else {
+            ccaes_impl()->encrypt_blocks(&state->data_key, n, buf, buf);
+        }
+        for (j = 0; j < n; j++) {
+            for (i = 0; i < XTS_BLOCK; i++) {
+                dst[(done + j) * XTS_BLOCK + i] = (uint8_t)(buf[j][i] ^ tweaks[j][i]);
+            }
+        }
+        done += n;
+    }
+    cc_clear(sizeof(tweaks), tweaks);
+    cc_clear(sizeof(buf), buf);
 }
 
 static int xts_init(const struct ccmode_xts *mode, void *ctx, size_t key_len, const void *key1,
@@ -88,6 +138,7 @@ static void xts_encrypt(const void *ctx, const void *tweak, size_t nbytes, const
     uint8_t keep[XTS_BLOCK];
     size_t full = nbytes / XTS_BLOCK;
     size_t rem = nbytes % XTS_BLOCK;
+    size_t bulk;
 
     if (nbytes < XTS_BLOCK) {
         return;
@@ -95,14 +146,13 @@ static void xts_encrypt(const void *ctx, const void *tweak, size_t nbytes, const
 
     ccaes_encrypt_block(&state->tweak_key, tweak, t);
 
-    /* Every block but the last one is a plain XEX block. */
-    for (size_t i = 0; i + 1 < full; i++) {
-        xts_xex(&state->data_key, t, 0, src + i * XTS_BLOCK, dst + i * XTS_BLOCK);
-        xts_mul_alpha(t);
+    /* With no tail every block is a plain XEX block; with a tail the last one
+     * belongs to the stealing step below. */
+    bulk = rem == 0 ? full : full - 1;
+    if (bulk != 0) {
+        xts_xex_run(state, t, 0, src, dst, bulk);
     }
-
     if (rem == 0) {
-        xts_xex(&state->data_key, t, 0, src + (full - 1) * XTS_BLOCK, dst + (full - 1) * XTS_BLOCK);
         return;
     }
 
@@ -152,6 +202,7 @@ static void xts_decrypt(const void *ctx, const void *tweak, size_t nbytes, const
     uint8_t keep[XTS_BLOCK];
     size_t full = nbytes / XTS_BLOCK;
     size_t rem = nbytes % XTS_BLOCK;
+    size_t bulk;
 
     if (nbytes < XTS_BLOCK) {
         return;
@@ -159,13 +210,13 @@ static void xts_decrypt(const void *ctx, const void *tweak, size_t nbytes, const
 
     ccaes_encrypt_block(&state->tweak_key, tweak, t);
 
-    for (size_t i = 0; i + 1 < full; i++) {
-        xts_xex(&state->data_key, t, 1, src + i * XTS_BLOCK, dst + i * XTS_BLOCK);
-        xts_mul_alpha(t);
+    /* Same split as encrypt: the stealing step owns the last block when the
+     * length is not a multiple of the block size. */
+    bulk = rem == 0 ? full : full - 1;
+    if (bulk != 0) {
+        xts_xex_run(state, t, 1, src, dst, bulk);
     }
-
     if (rem == 0) {
-        xts_xex(&state->data_key, t, 1, src + (full - 1) * XTS_BLOCK, dst + (full - 1) * XTS_BLOCK);
         return;
     }
 
