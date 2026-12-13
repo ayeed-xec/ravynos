@@ -9,10 +9,9 @@
 #
 # The one thing configure would have done — config.h — is checked in next to
 # this script (bmake/config.h) and copied into the object directory; its
-# derivation is recorded in Tools/toolchain/bmake/_PROVENANCE. _PATH_DEFSYSPATH
-# is baked to the tree's mk/, without which bmake refuses to start ("no system
-# rules (sys.mk)"), and `-m mk` is stamped onto the binary through the
-# MAKEFLAGS-style env var the sources read at startup (main.c: emake_sysmk).
+# derivation is recorded in Tools/toolchain/bmake/_PROVENANCE. The real binary
+# and the mk/ it reads are installed beside the wrapper, so the entry carries
+# its own system rules and a rebuild matches it byte for byte.
 
 set -euo pipefail
 
@@ -36,7 +35,7 @@ mkdir -p "$(dirname "$out")" "$obj"
 
 cp "$(dirname "$0")/config.h" "$obj/config.h"
 
-CFLAGS="-O2 -g0 -fuse-ld=lld -ffile-prefix-map=$src=/bmake -ffile-prefix-map=$obj=/bmake-obj -I$src -I$src/lst.lib -I$obj -DHAVE_CONFIG_H"
+CFLAGS=(-O2 -g0 -fuse-ld=lld "-ffile-prefix-map=$src=/bmake" "-ffile-prefix-map=$obj=/bmake-obj" -I"$src" -I"$src/lst.lib" -I"$obj" -DHAVE_CONFIG_H)
 
 # make.h:467 defines `FILE *debug_file` in a header every unit includes; the
 # 2020 upstream still built because C compilers merged common blocks. Clang's
@@ -45,21 +44,19 @@ objs=()
 for c in "$src"/*.c "$src"/lst.lib/*.c; do
 	o="$obj/$(basename "${c%.c}").o"
 	objs+=("$o")
-	clang $CFLAGS -fcommon -c "$c" -o "$o"
+	clang "${CFLAGS[@]}" -fcommon -c "$c" -o "$o"
 done
 
-clang $CFLAGS -fcommon "${objs[@]}" -o "$out"
+prefix=$(cd "$(dirname "$out")/.." && pwd)
+mkdir -p "$prefix/libexec" "$prefix/share"
+cp -a "$src/mk" "$prefix/share/mk"
+clang "${CFLAGS[@]}" -fcommon "${objs[@]}" -o "$prefix/libexec/bmake-real"
 
-# -m mk makes the sys.mk directory the one this build proved, so the binary is
-# self-contained: no install step, no global default path. The wrapper names
-# the real binary absolutely, because bmake runs from whatever directory a
-# Makefile is in.
-wrapper="$obj/bmake-real"
-mv "$out" "$wrapper"
-wrapper=$(cd "$(dirname "$wrapper")" && pwd)/$(basename "$wrapper")
-mk=$(cd "$src/mk" && pwd)
-cat > "$out" <<EOF
+# The wrapper resolves its own directory, so the entry can be moved and a
+# rebuild produces the same bytes; -m names the mk/ installed beside it.
+cat > "$out" <<'EOF'
 #!/bin/bash
-exec "$wrapper" -m "$mk" "\$@"
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+exec "$here/libexec/bmake-real" -m "$here/share/mk" "$@"
 EOF
 chmod +x "$out"
