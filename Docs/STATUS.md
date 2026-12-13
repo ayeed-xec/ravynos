@@ -973,7 +973,8 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   compile on x86_64 and 195 on arm64, so the link is not reached and no undefined
   symbol list exists yet. The first error of each failing unit groups as: 62
   `unknown type name 'ipc_entry_t'`, 41 `'DriverKit/OSObject.h' file not found`
-  (GAP-48, the S10 iig), 11 `use of undeclared identifier 'CCGCM_IV_NBYTES'` and 6
+  (GAP-48, the S10 iig), 11 `use of undeclared identifier 'CCGCM_IV_NBYTES'`
+  (fixed below) and 6
   `ccder_read_blob`, 8 `'assym.s' file not found` (genassym.c does not compile, so
   the generated assembly is never produced), 8 a header the tree does not carry
   (`loop.h`, `pty.h`, `firehose_buffer_private.h`: features this release does not
@@ -981,9 +982,13 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   kernel-private types come from `makedefs/MakeInc.def:1249`, which defines
   `MACH_KERNEL_PRIVATE` for the kext, libsa and boot builds but not for a single
   monolithic kernel; deciding that switch is the open design question, not a
-  missing include. `CCGCM_*` is in newer `libcc_kext` than `darwin-clean` carries
-  (`Kernel/libcc_kext/include/corecrypto/ccgcm.h` has no `CCGCM_IV_NBYTES`), which
-  is the corecrypto session's branch, not this one's to write.
+  missing include. Since 2026-12-13 `wave-2-t0-boot` carries the two names in
+  `Kernel/libcc_kext/include/corecrypto/ccgcm.h` (`CCGCM_IV_NBYTES` 12,
+  `CCGCM_BLOCK_NBYTES` 16; the header had only `CCGCM_TAG_SIZE` and
+  `CCGCM_IV_SIZE`), and the unit the CI frontier stopped at,
+  `osfmk/kdp/output_stages/out_disk.c`, now compiles on both arches with the plan
+  run directly (752 edges on x86_64, 754 on arm64, 0 failures). The other units in
+  that group were not re-measured.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
   (Apache-2.0), seeded in `old:Libraries/libfirehose_kernel`. `libcc_kext` now
   exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
