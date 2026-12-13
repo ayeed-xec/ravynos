@@ -21,7 +21,7 @@
  * `ccpoly1305_finalize`, and the tag does not depend on which one ran.
  */
 
-#include "../cpu/cc_cpu_x86.h"
+#include "../cpu/cc_cpu.h"
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccpoly1305.h>
 
@@ -124,12 +124,7 @@ static void block(struct ccpoly1305_ctx *ctx, const unsigned char *m, uint32_t h
 
 static int poly1305_have_avx2(void)
 {
-    static int cached = -1;
-
-    if (cached < 0) {
-        cached = ((cc_cpu_x86_features() & CC_CPU_AVX2) != 0) ? 1 : 0;
-    }
-    return cached;
+    return cc_cpu_has(CC_CPU_AVX2) ? 1 : 0;
 }
 
 /* out = a * b mod 2^130-5: the five-term limb convolution `block` runs, with

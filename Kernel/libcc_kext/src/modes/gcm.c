@@ -15,7 +15,7 @@
  * The context is caller-owned and fixed size, so no allocation and no VLA.
  */
 
-#include "../cpu/cc_cpu_x86.h"
+#include "../cpu/cc_cpu.h"
 #include <corecrypto/ccgcm.h>
 #include <corecrypto/ccmem.h>
 
@@ -209,12 +209,7 @@ static void gcm_counter_batch_scalar(unsigned char *out, size_t batch,
 
 static int gcm_have_ssse3(void)
 {
-    static int cached = -1;
-
-    if (cached < 0) {
-        cached = ((cc_cpu_x86_features() & CC_CPU_SSSE3) != 0) ? 1 : 0;
-    }
-    return cached;
+    return cc_cpu_has(CC_CPU_SSSE3) ? 1 : 0;
 }
 
 GCM_SSSE3 static __m128i gcm_counter_block(__m128i prefix, __m128i base, __m128i bswap, int n)

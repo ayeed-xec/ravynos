@@ -11,7 +11,7 @@
  */
 
 #include "ghash.h"
-#include "../cpu/cc_cpu_x86.h"
+#include "../cpu/cc_cpu.h"
 
 #if defined(__x86_64__) || defined(__i386__)
 #define CCGHASH_X86 1
@@ -119,15 +119,7 @@ CCGHASH_PCLMUL static __m128i gfmul_pclmul(__m128i a, __m128i b)
 
 static int ccghash_have_pclmul(void)
 {
-    static int cached = -1;
-
-    if (cached < 0) {
-        cached = (((cc_cpu_x86_features() & CC_CPU_CLMUL) != 0) &&
-                  ((cc_cpu_x86_features() & CC_CPU_SSSE3) != 0))
-                     ? 1
-                     : 0;
-    }
-    return cached;
+    return (cc_cpu_has(CC_CPU_CLMUL) && cc_cpu_has(CC_CPU_SSSE3)) ? 1 : 0;
 }
 
 /* Convert between the spec's two big-endian words and the polynomial domain. */

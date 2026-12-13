@@ -12,7 +12,7 @@
  * the OpenSSL differential harness.
  */
 
-#include "../cpu/cc_cpu_x86.h"
+#include "../cpu/cc_cpu.h"
 #include <corecrypto/ccdigest.h>
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -55,12 +55,7 @@ static const uint32_t k256[64] = {
 
 int ccsha256_have_shani(void)
 {
-    static int cached = -1;
-
-    if (cached < 0) {
-        cached = ((cc_cpu_x86_features() & CC_CPU_SHA_NI) != 0) ? 1 : 0;
-    }
-    return cached;
+    return cc_cpu_has(CC_CPU_SHA_NI) ? 1 : 0;
 }
 
 SHA256_TARGET void ccsha256_compress_shani(ccdigest_state_t vstate, size_t nblocks,
