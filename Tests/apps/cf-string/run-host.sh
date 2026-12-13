@@ -29,16 +29,16 @@ mkdir -p "$run"
 $cc -std=c11 -O1 -g -Wall -Wextra -Werror -nostdinc -isystem "$resource/include" \
     -I"$root/Libraries/libSystem/include" \
     -I"$root/Frameworks/CoreFoundation/include" \
-    -I"$root/Frameworks/Foundation/include" \
+    -I"$root/Docs/design/archive/c-prototype/Foundation-include" \
     -I"$root/Frameworks/CoreGraphics/include" \
     -c "$root/Frameworks/CoreFoundation/src/CFString.c" -o "$run/CFString.o"
 
 $cc -std=c11 -O1 -g -Wall -Wextra -Werror -nostdinc -isystem "$resource/include" \
     -I"$root/Libraries/libSystem/include" \
     -I"$root/Frameworks/CoreFoundation/include" \
-    -I"$root/Frameworks/Foundation/include" \
+    -I"$root/Docs/design/archive/c-prototype/Foundation-include" \
     -I"$root/Frameworks/CoreGraphics/include" \
-    -c "$root/Frameworks/Foundation/src/NSString.c" -o "$run/NSString.o"
+    -c "$root/Docs/design/archive/c-prototype/Foundation-src/NSString.c" -o "$run/NSString.o"
 
 # Objective-C, no headers, no message sends: no objc_msgSend needed.
 $cc -x objective-c -std=c11 -O1 -g -Wall -Wextra -Werror \
@@ -48,7 +48,7 @@ $cc -x objective-c -std=c11 -O1 -g -Wall -Wextra -Werror \
 $cc -std=c11 -O1 -g -Wall -Wextra -Werror \
     -I"$root/Libraries/libSystem/include" \
     -I"$root/Frameworks/CoreFoundation/include" \
-    -I"$root/Frameworks/Foundation/include" \
+    -I"$root/Docs/design/archive/c-prototype/Foundation-include" \
     "$here/main.c" "$run/literal.o" "$run/CFString.o" "$run/NSString.o" \
     -o "$run/cf-string"
 
