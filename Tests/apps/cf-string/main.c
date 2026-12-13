@@ -16,8 +16,19 @@
 #include <string.h>
 
 /*
- * The two keys are defined by Frameworks/Foundation/src/NSString.c, but no
- * public header declares them yet, so the test states the declarations it links
+ * The GNU Objective-C runtime's load function. literal.m is compiled by clang's
+ * GNU ABI on a Linux host, which registers it through this one call; the check
+ * has no runtime by design, so the reference is answered here and does nothing.
+ */
+void __objc_exec_class(void *module)
+{
+    (void)module;
+}
+
+/*
+ * The two keys are defined by the archived Foundation prototype
+ * (Docs/design/archive/c-prototype/Foundation-src/NSString.c), but no public
+ * header declares them yet, so the test states the declarations it links
  * against. When Foundation.h grows them, drop these.
  */
 extern NSString *const NSDebugDescriptionErrorKey;
