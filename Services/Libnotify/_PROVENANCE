@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Imported from GitHub: apple-oss-distributions/Libnotify.git
-* Tag: none
-* Commit: none
+* Tag: Libnotify-348.120.4
+* Commit: 227c145bcf26ec93e18304ba81306a3014d9bd56
 * Upstream URL: https://github.com/apple-oss-distributions/Libnotify
 * Files vendored: the complete tree at the tag, into Services/Libnotify/upstream, without
   the pruned paths listed under `prune` in VENDORS
