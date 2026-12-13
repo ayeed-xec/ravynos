@@ -10,3 +10,5 @@ trustcache-api
 xcrun-from-environment
 kalloc-type-host-clang
 ipc-space-lock-types
+san-denylists-without-corecrypto
+iokit-without-driverkit-headers
