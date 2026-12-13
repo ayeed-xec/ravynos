@@ -5,3 +5,5 @@ name    = "diskdev_cmds"
 layer   = "apps"
 license = "APSL-2.0"
 state   = "incomplete"
+kind    = "executable"
+sources = []
