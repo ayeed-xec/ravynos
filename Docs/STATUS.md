@@ -1013,22 +1013,45 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `CCGCM_IV_SIZE`), which cleared the unit the earlier frontier stopped at,
   `osfmk/kdp/output_stages/out_disk.c`.
   Measured 2026-12-14 with xnu's own Makefiles under GNU Make 3.81 (ADR-60), in
-  `.scratch/xnu-make/` with SRCROOT/OBJROOT/DSTROOT, `ARCH_CONFIGS=X86_64`,
-  `KERNEL_CONFIGS=RELEASE`, `PLATFORM=MacOSX` (the ABI this project boots), `XCRUN="rv
-  sdk -t x86_64-ravynos"` and byacc from `Tools/toolchain`: `build_setup` succeeds —
-  the seven SETUP host tools build, 14 objects, and `parser.o` is byacc's — and 867 MI
-  headers are exported. The build then stops at the first MIG step (`clock.h`):
-  `mig: line 213: : command not found`, because our mig locates the C preprocessor
-  through `/usr/bin/xcrun` against our SDKROOT, which has no Apple SDK behind it. No
-  kernel translation unit is compiled on this path, so its count is not yet
-  comparable with 180: the MIG step stands before every compile.
-  Four build-side gaps were found and closed on the way there: the SDK sysroot carried
-  no `usr/local/libexec/availability.pl` (`bsd/sys/make_symbol_aliasing.sh` reads it;
-  ours is `Tools/toolchain/availability.pl`), both x86_64 denylists named
-  `osfmk/corecrypto` paths that ADR-12 removed (now
-  `Kernel/patches/san-denylists-without-corecrypto/`), `iokit/DriverKit` headers need
-  Apple's `iig`, which no toolchain here has (now
-  `Kernel/patches/iokit-without-driverkit-headers/`; no kernel source includes them),
+  `.scratch/xnu-make/` with SRCROOT/OBJROOT/DSTROOT, `ARCH_CONFIGS=X86_64` and
+  `ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=VMAPPLE`, `KERNEL_CONFIGS=RELEASE`,
+  `PLATFORM=MacOSX` (the ABI this project boots), `XCRUN="rv sdk -t <arch>-ravynos"`,
+  byacc from `Tools/toolchain` and our own mig. `build_setup` succeeds (14 objects,
+  `parser.o` is byacc's), 867 MI headers are exported, the MIG steps run, and
+  `build_all` compiles the kernel, so this path is now measurable in translation
+  units: 888 units compile and 72 fail on x86_64, 852 compile and 73 fail on arm64,
+  against 844 of 1024 on the hand-made plan. What the makefiles buy is the
+  kernel-private types: `makedefs/MakeInc.def:1249` sets `-DMACH_KERNEL_PRIVATE` for
+  the monolithic kernel, so the `ipc` group the hand-made plan loses to `ipc_entry_t`
+  compiles here (23 `ipc_*.o`). What remains on x86_64 groups as 19 units stopped by
+  the `DriverKit/OSObject.h` include in `libkern/c++/OSObject.h` (Apple generates that
+  header with `iig`, which no toolchain here has), 15 by corecrypto names
+  `Kernel/libcc_kext` does not carry yet (`ccder_read_blob`, `ccgcm_reset`,
+  `cc_ctx_sizeof`, the `iv`/`enc_ctx`/`dec_ctx` members), 10 by `-Wvla` in
+  `libkern/crypto/corecrypto_aes.c`, 3 by headers the tree does not carry
+  (`os/firehose_buffer_private.h`, `CodeSignature/Entitlements.h`), and 19 single-unit
+  causes. `iokit` and `libsa` compile nothing at all: `doconf` recurses into
+  `iokit/Tests/TestServices`, whose Makefile runs `iig`, and `libsa` stops at
+  `bootstrap.cpp` before any of its units. The count is `make -k -j8` with
+  `CFLAGS_EXTRA` silencing diagnostics this host's Apple clang 17 raises and the
+  stage-1 clang may not (`-Wmissing-include-dirs`, `-Wpoison-system-directories`,
+  `-Wreserved-identifier`, `-Wpointer-to-int-cast`, `-Wvoid-pointer-to-int-cast`,
+  `-Wvoid-pointer-to-enum-cast`, `-Wimplicit-int-conversion`,
+  `-Wunused-but-set-variable`) plus `-I Kernel/libcc_kext/include` for
+  `<corecrypto/*.h>`; no flag changes what a compile means. Nothing links on either
+  arch, so there is no link command to quote and GAP-15 stays open.
+  Build-side gaps closed on the way there: the SDK sysroot carried no
+  `usr/local/libexec/availability.pl`, which `bsd/sys/make_symbol_aliasing.sh` reads
+  (`Tools/toolchain/availability.pl` is the table and is now executable;
+  `Kernel/patches/availability-table-from-environment/` lets the environment name the
+  file, because `rv sdk` rebuilds the sysroot on every query), both x86_64 denylists
+  named `osfmk/corecrypto` paths that ADR-12 removed (now
+  `Kernel/patches/san-denylists-without-corecrypto/`), `osfmk/conf/files` still listed
+  the 29 corecrypto sources ADR-12 removed (now
+  `Kernel/patches/osfmk-conf-without-corecrypto/`), `iokit/DriverKit` headers need
+  Apple's `iig` (now `Kernel/patches/iokit-without-driverkit-headers/`; no kernel
+  source includes them), our mig found no C preprocessor when `xcrun` saw no Apple SDK
+  and read a set-but-empty `MIGCOM` as set (patches 08 and 09 in `Tools/mig/patches/`),
   and `rv sdk -show-sdk-version` answered the placeholder 0.1, which reached clang as
   `-mmacosx-version-min=0.1` (`RV_SDK_VERSION` now carries the product version, and
   `rv sdk -find bison` answers byacc, ADR-48). `Tools/mig/build.sh` also forced

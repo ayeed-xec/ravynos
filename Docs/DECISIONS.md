@@ -1107,6 +1107,9 @@ Versions in use: GNU Make 3.81 from the host on macOS (the version Xcode ships, 
 oldest xnu's Makefiles are written for), and GNU make in the gates image for CI; the
 image pins it and the pin is recorded with the image bump.
 
+What the make path compiles per arch, and the cause of every unit it does not, is
+GAP-15 in `Docs/STATUS.md`.
+
 *Rejected:* vendoring GNU make (it would put GPL material in the tree and a GPL binary
 in the SDK, which ADR-48 forbids); rewriting xnu's Makefiles permissively (a permanent
 fork of a pinned tree); and keeping the hand-made plan as the product path (it is the
