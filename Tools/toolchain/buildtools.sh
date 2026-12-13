@@ -67,7 +67,7 @@ check_installed() {
     }
     "$CACHE/bin/byacc" -V >/dev/null 2>&1
     "$CACHE/bin/unifdef" -V >/dev/null 2>&1
-    "$CACHE/bin/bmake" -V >/dev/null 2>&1
+    "$CACHE/bin/bmake" -V MAKE_VERSION >/dev/null 2>&1
     "$CACHE/bin/config" >/dev/null 2>&1 </dev/null || true
     echo "buildtools OK: $KEY"
     echo "  bin: $CACHE/bin"
