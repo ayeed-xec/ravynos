@@ -93,13 +93,17 @@ fn not_built(stage: &str, what: &str) -> Result<(), String> {
 /// tree; a fixture tree has a `build/` but no manifests, and must not be
 /// widened to the checkout that contains it.
 fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
+    // `Tests/` holds `Tests/apps/hello-cli`, and `apps` is a layer, so a
+    // component-holding directory is only an anchor when the path came from a
+    // build tree; anywhere else it is a directory that looks like a tree.
+    let under_build = passes_through_build(&from);
     for dir in from.ancestors() {
         if dir.join("Kernel").join("manifest.toml").is_file() {
             return dir.to_path_buf();
         }
         // A fixture tree carries its components before it has a `build/`;
         // without this it is widened to the checkout that contains it.
-        if holds_components(dir) {
+        if under_build && holds_components(dir) {
             return dir.to_path_buf();
         }
         // A tree whose manifests are not there yet, or a fixture tree: its own
@@ -110,6 +114,20 @@ fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
         }
     }
     from
+}
+
+/// True when `from` sits below a `build/` before it reaches the checkout that
+/// holds it: the shape every fixture tree under `rv-tests/` has.
+fn passes_through_build(from: &std::path::Path) -> bool {
+    for dir in from.ancestors().skip(1) {
+        if dir.join("Kernel").join("manifest.toml").is_file() {
+            return false;
+        }
+        if dir.file_name().is_some_and(|name| name == "build") {
+            return true;
+        }
+    }
+    false
 }
 
 /// True when `dir` is itself a tree: a layer directory holding a component's
@@ -1770,6 +1788,26 @@ mod tests {
         assert_eq!(
             tree_root(checkout.join("build/x86_64-ravynos/xnu/src")),
             checkout
+        );
+        std::fs::remove_dir_all(&checkout).unwrap();
+    }
+
+    #[test]
+    fn a_tests_dir_holding_a_layer_is_not_taken_for_the_tree() {
+        let checkout = std::env::temp_dir().join(format!("rv-tests-{}", std::process::id()));
+        for rel in [
+            "Kernel/manifest.toml",
+            "Tests/apps/hello-cli/manifest.toml",
+            "Tests/rv/codesign/run.sh",
+        ] {
+            let path = checkout.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+        }
+        assert_eq!(
+            tree_root(checkout.join("Tests/rv/codesign")),
+            checkout,
+            "`apps` is a layer, so only a path under a build tree may anchor on components"
         );
         std::fs::remove_dir_all(&checkout).unwrap();
     }
