@@ -416,10 +416,11 @@ fi
 
 # Link stage. Compiling proves a source reads the seam; linking proves it asks
 # the seam for nothing else. Every object an architecture produced -- each
-# framework source and the objc4 substrate -- is relocatable-linked against a
-# stub that stands in for S13, and whatever is still undefined afterwards must
-# be a framework cross-reference, because the frameworks ship together and may
-# call each other. llvm-nm reads the result, found for the symbol proof above.
+# framework source and the objc4 substrate -- is resolved against a stub that
+# stands in for S13, and whatever is still undefined afterwards must be a
+# framework cross-reference, because the frameworks ship together and may call
+# each other. ELF is relocatable-linked; Mach-O is read as objects, because
+# ld64.lld has no -r and prompts for a main instead. llvm-nm reads the result.
 echo "link stage: llvm-nm is $llvm_nm"
 # Every definition here answers a demand the compiled objects actually make:
 # the S13 functions are the ones rv_system.h names, and the objc4 slow paths are
@@ -516,17 +517,35 @@ for arch in arm64 x86_64 riscv64; do
         exit 1
     fi
     linked="$objdir/linked-$arch.o"
-    if ! out=$("$lcc" "${llink[@]+"${llink[@]}"}" "${lcompile[@]+"${lcompile[@]}"}" \
-        -target "$triple" -r -nostdlib -o "$linked" "${objs[@]}" "$stub_obj" 2>&1); then
-        printf '%s\n' "$out" >&2
-        echo "error: $arch: the framework objects and the substrate do not link" \
-            "together for $triple" >&2
-        exit 1
-    fi
-    if ! undef=$("$llvm_nm" -u -j "$linked" 2>&1); then
-        printf '%s\n' "$undef" >&2
-        echo "error: $arch: llvm-nm could not read $linked" >&2
-        exit 1
+    if [ "$container" = macho ]; then
+        # ld64.lld has no -r, so the definitions and the demands are read from
+        # the objects themselves: their union is what the relocatable link would
+        # have made, and a demand a definition answers is not undefined.
+        if ! defs=$("$llvm_nm" -g --defined-only -j "${objs[@]}" "$stub_obj" 2>&1); then
+            printf '%s\n' "$defs" >&2
+            echo "error: $arch: llvm-nm could not read the objects" >&2
+            exit 1
+        fi
+        if ! undef=$("$llvm_nm" -u -j "${objs[@]}" 2>&1); then
+            printf '%s\n' "$undef" >&2
+            echo "error: $arch: llvm-nm could not read the objects" >&2
+            exit 1
+        fi
+        undef=$(printf '%s\n' "$undef" | sort -u |
+            grep -vxF -f <(printf '%s\n' "$defs") || true)
+    else
+        if ! out=$("$lcc" "${llink[@]+"${llink[@]}"}" "${lcompile[@]+"${lcompile[@]}"}" \
+            -target "$triple" -r -nostdlib -o "$linked" "${objs[@]}" "$stub_obj" 2>&1); then
+            printf '%s\n' "$out" >&2
+            echo "error: $arch: the framework objects and the substrate do not link" \
+                "together for $triple" >&2
+            exit 1
+        fi
+        if ! undef=$("$llvm_nm" -u -j "$linked" 2>&1); then
+            printf '%s\n' "$undef" >&2
+            echo "error: $arch: llvm-nm could not read $linked" >&2
+            exit 1
+        fi
     fi
     leaks=
     n_undef=0
