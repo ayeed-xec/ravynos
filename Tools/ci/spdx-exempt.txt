@@ -22,6 +22,18 @@ Kernel/libcc_kext/LICENSE
 Frameworks/CoreFoundation/APPLE_LICENSE
 Frameworks/Foundation/LICENSE.txt
 Libraries/objc4/APPLE_LICENSE
+Applications/diskdev_cmds/APPLE_LICENSE
+Applications/network_cmds/APPLE_LICENSE
+Applications/system_cmds/APPLE_LICENSE
+Kernel/IOKitUser/APPLE_LICENSE
+Kernel/kext_tools/APPLE_LICENSE
+Libraries/Libc/APPLE_LICENSE
+Libraries/dyld/APPLE_LICENSE
+Libraries/libSystem/APPLE_LICENSE
+Libraries/libplatform/APPLE_LICENSE
+Services/Libnotify/APPLE_LICENSE
+Services/configd/APPLE_LICENSE
+Services/mDNSResponder/LICENSE
 
 # The Contributor Covenant 2.1, CC-BY-4.0, which the licence policy does not
 # list; adopting it is the owner's decision (ADR-37).
