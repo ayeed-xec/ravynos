@@ -610,7 +610,14 @@ has since changed, the entry says so and points at the evidence.
   as Mach-O for macOS 27.2, but they write and exit through Linux system calls (`syscall`
   1/60 on x86_64, `svc 0` 64/93 on arm64), so they are file-format fixtures for the
   Mach-O assertion and not Darwin programs. `libhello` makes no system call. The first
-  Darwin program is the T0 program of W1.
+  Darwin program is the T0 program of W1. Since 2026-12-13 that program exists:
+  `Tests/boot/t0` builds it for both targets with the stage-1 clang (`-static
+  -nostdlib -e _start`), reads argv and envp off the initial stack, writes through
+  trap 4 and exits 42, and its harness judges the artifact (16 checks: cputype,
+  MH_EXECUTE, `NOUNDEFS`, no `LC_LOAD_DYLIB`, entry command, `svc #0x80` / `syscall`,
+  the stack passed to `t0_main`). macOS refuses to execute a static Mach-O user
+  binary, so running it still waits on the kernel link (GAP-12..GAP-16) and on the
+  platform in `Docs/spec/QEMU-MINIMAL-PLATFORM.md`.
 - GAP-08 Partly closed. `rust-toolchain.toml` pins Rust 1.97.0 with rustfmt and clippy,
   and CI calls cargo with `--locked`. The gate image's rustup installs
   `x86_64-unknown-linux-musl`; `gates.sh` builds rv for it, fails unless file(1) reports
