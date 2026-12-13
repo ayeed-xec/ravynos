@@ -993,3 +993,48 @@ one case for each.
 the folder is opened), and skipping every git-ignored path, which would hide the stray
 object file the gate exists to catch.
 
+### ADR-55 — The deprecated BSD ids are BSD, and the policy accepts them
+
+**Accepted (2026-12-13).** Importing Libc, shell_cmds, text_cmds, system_cmds,
+adv_cmds, misc_cmds and diskdev_cmds at their macOS 26.5 tags brought 70 files whose
+SPDX header says `BSD-2-Clause-FreeBSD` or `BSD-2-Clause-NetBSD`. SPDX deprecated both
+ids in favour of `BSD-2-Clause` and `BSD-2-Clause-Views`; the code under them is the
+two-clause BSD grant with a third clause in an unrelated file, which section 2.1 accepts
+as BSD. `Tools/ci/licence-policy.txt` therefore allows both ids, and the vendored
+licence gate reads that one list as it does for every other id. Pruning the 70 files
+instead would have dropped `sort`, `grep`, `tr`, `at`, `ncal` and `md5` sources that
+carry nothing copyleft.
+
+*Rejected:* rewriting the SPDX headers of a pinned tree to the current id (a local
+change to a pristine tree, ADR-17); and pruning the files (they are BSD code the tree
+needs, excluded only by an id spelling).
+
+### ADR-56 — Apple's command projects live under Applications/
+
+**Accepted (2026-12-13).** The macOS 26.5 distribution publishes the BSD command
+projects (`shell_cmds`, `file_cmds`, `text_cmds`, `system_cmds`, `network_cmds`,
+`adv_cmds`, `misc_cmds`, `diskdev_cmds`) that install into `/bin`, `/usr/bin` and
+`/sbin`, and Docs/DESIGN.md 3.2 has no group for those prefixes. Section 3.2's rule is
+one directory per Apple project, grouped by where it installs, so each project is a
+component under `Applications/`, which §3.2 now describes as the user-space programs:
+the Finder, Dock, Terminal and System Settings equivalents plus the BSD commands. The
+layout gate keeps the prose and `Tools/ci/layout.txt` in step.
+
+*Rejected:* a new top-level `Commands/` group (a seventh group for one install prefix,
+against ADR-30's closed layout), and `Toolchain/`, which 3.2 reserves for the shipped
+compiler.
+
+### ADR-57 — The macOS 26 distribution manifest is the pin of record
+
+**Accepted (2026-12-13).** Every Apple tree here is pinned at the tag that
+`apple-oss-distributions/distribution-macOS` names for it, read at the release tag
+`macos-265` (`macOS 26.5`), the release whose manifest names `xnu-12377.121.6` — the
+tag `Kernel/xnu` was already pinned at. `Tools/fetch/distribution-tags.sh` compares the
+`tag` of every vendored tree whose upstream is an `apple-oss-distributions` repository
+with that manifest and fails on a mismatch; a tree whose upstream is elsewhere (LLVM,
+byacc, unifdef, cctools-port, swift-corelibs-libdispatch, bmake) is reported as outside
+the release rather than compared.
+
+*Rejected:* pinning each project at its newest tag, which would mix releases; and
+checking the manifest in `Tools/ci/gates.sh`, whose image has no network.
+

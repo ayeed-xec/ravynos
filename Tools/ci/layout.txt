@@ -38,8 +38,8 @@ part  Kernel/xnu
 part  Kernel/patches
 comp  Kernel/libcc_kext
 dir   Kernel/Extensions
-dir   Kernel/IOKitUser
-dir   Kernel/kext_tools
+comp  Kernel/IOKitUser
+comp  Kernel/kext_tools
 
 dir   Boot
 part  Boot/elf2pe
@@ -54,6 +54,12 @@ comp  Libraries/libhello
 comp  Libraries/libcorecrypto
 comp  Libraries/libSystem
 comp  Libraries/objc4
+comp  Libraries/dyld
+comp  Libraries/Libc
+comp  Libraries/libclosure
+comp  Libraries/libmalloc
+comp  Libraries/libplatform
+comp  Libraries/libpthread
 
 group Frameworks
 comp  Frameworks/AppKit
@@ -61,10 +67,22 @@ comp  Frameworks/CoreFoundation
 comp  Frameworks/CoreGraphics
 comp  Frameworks/CoreText
 comp  Frameworks/Foundation
+comp  Frameworks/Security
 
 dir   PrivateFrameworks
 dir   Services
+comp  Services/configd
+comp  Services/Libnotify
+comp  Services/mDNSResponder
 dir   Applications
+comp  Applications/adv_cmds
+comp  Applications/diskdev_cmds
+comp  Applications/file_cmds
+comp  Applications/misc_cmds
+comp  Applications/network_cmds
+comp  Applications/shell_cmds
+comp  Applications/system_cmds
+comp  Applications/text_cmds
 dir   SDK
 dir   Toolchain
 

@@ -104,12 +104,16 @@ ravynos/
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
+│   ├── dyld/  Libc/  libclosure/  libmalloc/  libplatform/  libpthread/
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
-│   ├── CoreFoundation/  CoreGraphics/  CoreText/    C
+│   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C
 ├── PrivateFrameworks/            → /System/Library/PrivateFrameworks (SkyLight)
 ├── Services/                     launchd, WindowServer, cfprefsd, notifyd, configd
+│   └── configd/  Libnotify/  mDNSResponder/   the ones the 26.5 release publishes
 ├── Applications/                 Finder, Dock, Terminal, System Settings equivalents
+│   └── adv_cmds/  diskdev_cmds/  file_cmds/  misc_cmds/  network_cmds/
+│       shell_cmds/  system_cmds/  text_cmds/   the BSD commands (/bin, /usr/bin, /sbin)
 ├── SDK/                          generates MacOSX.sdk (headers and .tbd) from Frameworks/
 ├── Toolchain/                    the shipped compiler: LLVM, ld64, mig, iig, codesign
 ├── Tools/                        the build harness

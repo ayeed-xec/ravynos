@@ -40,6 +40,11 @@ allow APSL-2.0
 allow BSD-2-Clause
 allow BSD-3-Clause
 allow BSD-4-Clause
+# The deprecated SPDX spellings FreeBSD and NetBSD files carry (ADR-55); each
+# is BSD-2-Clause with a third clause only in an unrelated file, and the tree
+# takes the code under BSD-2-Clause.
+allow BSD-2-Clause-FreeBSD
+allow BSD-2-Clause-NetBSD
 allow MIT
 allow Apache-2.0
 allow Zlib
