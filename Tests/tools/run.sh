@@ -357,7 +357,7 @@ test_doc_paths() {
 	for stale in 'Docs/rfc/' '.mlai/DECISIONS.md' 'Tools/license-audit.py'; do
 		if grep -qF -- "$stale" "$ROOT/Docs/DESIGN.md"; then bad "DESIGN.md still names $stale"; else ok; fi
 	done
-	for live in Docs/design/DECISIONS.md Tools/ci/check-spdx.sh Tools/ci/check-host-tools.sh; do
+	for live in Docs/DECISIONS.md Tools/ci/check-spdx.sh Tools/ci/check-host-tools.sh; do
 		if [ -e "$ROOT/$live" ]; then ok; else bad "DESIGN.md points at missing $live"; fi
 	done
 }

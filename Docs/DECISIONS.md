@@ -4,7 +4,7 @@
 # Decisions
 
 Each entry records one design decision: what was chosen, what else was considered, and
-why. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) states only the outcome and cites the entry.
+why. [DESIGN.md](DESIGN.md) states only the outcome and cites the entry.
 An entry is changed by adding a new entry that supersedes it, never by editing history.
 
 Status is one of **accepted** (in force) or **proposed** (awaiting the project owner).
@@ -287,7 +287,7 @@ the driver kit (S11).
 ### ADR-27 — PureDarwin as a seed source
 
 **Accepted.** PureDarwin's code may seed ravynOS components under the rules in
-[PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md): each file is taken only under its own stated
+[PUREDARWIN-SEEDS.md](design/archive/PUREDARWIN-SEEDS.md): each file is taken only under its own stated
 license, with "MPL-2.0 OR BSD-2-Clause" files taken as BSD-2-Clause; MPL-2.0-only,
 GPL, LGPL, CDDL and unlicensed files are not taken; taken code is vendored with
 `_PROVENANCE` and patches like any upstream; PureDarwin's in-place XNU edits are re-cut
@@ -703,9 +703,9 @@ headers **plus the MIT-licensed first-party files already on the `darwin` branch
 (§4.1 of 14-app-runtime.md: 1,468 of 1,469 `.m` files carry MIT headers; the
 GPL-mentioning bundled subtrees — fontconfig, gettext-tiny, freetype, `Security/` —
 stay out)**, starting from the seed already in `Frameworks/` and
-`Tests/apps/ui-runtime`. The boundary itself is `Foundation/libSystem`: frameworks bind
+`Tests/apps/ui-runtime`. The boundary itself is `Libraries/libSystem`: frameworks bind
 to `System/rv_system.h`, never to the host's libc, and `run-host.sh` fails the build if
-one reaches past it. `Docs/design/14-app-runtime.md` states the phases, gates and licence
+one reaches past it. `Docs/design/archive/14-app-runtime.md` states the phases, gates and licence
 ledger; the phases map onto the existing W2–W7 waves rather than renumbering them.
 
 Why this and not the alternatives. Loading Apple's closed frameworks from a user's own
@@ -763,7 +763,7 @@ an app compiles against, not a network stack. `Security` stays refused; authenti
 keychain reach those symbols through our own implementation. `QuartzCore`'s 24 `.m` files
 carry no licence header at all, so each needs its provenance established before adoption,
 and `CoreFoundation.old` (78 files, 38 `.m`) is superseded by `CoreFoundation` and is not
-adopted. [14-app-runtime.md](14-app-runtime.md) §4.2 carries the per-directory table.
+adopted. [14-app-runtime.md](design/archive/14-app-runtime.md) §4.2 carries the per-directory table.
 
 ### ADR-44 — LLVM is never asked for the riscv64 Mach-O container
 
@@ -862,3 +862,104 @@ that was run, not assumed.
 What is open: `Tools/rv` has no riscv64 user-space path (S08, `riscv64-ravynos` is
 `not_built` under ADR-03). When it lands it must pass `-march=rv64gc`, or its objects
 will not link against the substrate.
+
+---
+
+### ADR-47 — The parity target is macOS 26 (Darwin 25) and its SDK
+
+**Accepted.** The design target is macOS 26, the SDK that ships with it, and the
+`apple-oss-distributions` tags released for it. This narrows ADR-01, whose user-space
+target was macOS 27.2.1: an OS line whose sources Apple has not published cannot be
+built or checked here, and the kernel of record (`xnu-12377`) is the Darwin 25 line.
+Raising the target later is a new entry.
+
+*Rejected:* tracking the newest announced macOS while the xnu and SDK pair in the tree
+is macOS 26.
+
+### ADR-48 — APSL-2.0 is accepted; GPL, LGPL and AGPL are rejected; clean-room study is allowed
+
+**Accepted.** The accepted licences are APSL-2.0 (and APSL-1.x for old drivers), BSD,
+MIT, ISC, Apache-2.0 with or without the LLVM exception, zlib, FTL and Unicode. APSL
+is accepted because xnu and Apple's frameworks are APSL and parity requires them.
+GPL, LGPL and AGPL are rejected everywhere, including build scripts and generated
+files. GPL projects (GNUstep, Darling, Linux, GNU tools) may be studied for design
+only: write a plain-language spec in `Docs/spec/` first, then implement from that spec
+and public documentation, never copying or translating their code, tables or
+constants. MPL, CC-BY-SA and other copyleft need an entry of their own.
+
+*Rejected:* a blanket ban that also forbids reading a GPL project (it would give up
+the design knowledge without protecting the code), and case-by-case licensing (it
+produces a tree nobody can audit).
+
+### ADR-49 — Third-party code lives in its component; there is no Vendor/ folder
+
+**Accepted.** An adopted tree lives in `<component>/upstream/`; local changes are that
+component's `patches/` series or first-party sources; its `LICENSE`/`APPLE_LICENSE`
+and `_PROVENANCE` sit beside them. A `VENDORS` pin names the component directory, the
+upstream subtree, the upstream project and tag, and the list of local changes;
+`rv vendors check` holds it there. Provenance names the real project
+(`apple-oss-distributions/<project>@<tag>`, `cjwl/cocotron`, ...), never a mirror
+branch.
+
+The `Vendor/` staging copies of CF, objc4 and Cocotron Foundation are removed: none
+was byte-identical to a public tag, so no honest pin could name one, and Wave 1
+imports current tags. Their licence files stay with the components. This entry
+supersedes the import mechanism of ADR-37 and ADR-43, not their licence conclusions.
+
+*Rejected:* keeping pristine copies outside their components; the pin then describes a
+tree nobody builds, which is how the mirror address survived in `_PROVENANCE`.
+
+### ADR-50 — `Tools/rv` is frozen for Wave 0
+
+**Accepted.** No new `rv` subcommands, flags or manifest schema beyond what the
+restructure needs: component-directory pins, the new build paths, and the checks that
+hold them. New build capability waits until the structure has landed and the gates
+pass.
+
+*Rejected:* adding build steps opportunistically while every path is moving.
+
+
+### ADR-51 — A VENDORS entry pins a tree, and `path` names the vendored directory
+
+**Accepted (2026-12-13).** An entry whose vendored files are committed pins them by
+git tree id, and `tag` and `commit` both say `none` when the content matches no
+published tag or commit: the tree id is the whole claim, and `rv vendors check`
+compares it with `git rev-parse HEAD:<path>` (`Tools/rv/src/vendors.rs:39`). A tree
+that names a tag may still carry `commit = "none"` only if it names one, and a real
+tag with `commit = "none"` is a schema error. The three adopted trees use this:
+checked on 2026-12-13, their tree ids equal no commit or tag in
+`apple-oss-distributions/CF`, `apple-oss-distributions/objc4` or `cjwl/cocotron`.
+
+`path` names the directory the vendored files are in — `Frameworks/CoreFoundation/upstream`
+for an adopted tree — not the component around it. This narrows ADR-49's wording
+("a pin names the component directory, the upstream subtree"): every gate that skips
+vendored code skips `path` whole (`rv vendors paths`, `Tools/ci/vendors.sh`), and
+with `path` set to the component the component's own manifest, provenance and README
+would leave the licence gate untested. `subdirs` keeps its ADR-17 meaning, the
+subtree a pin covers when `path` holds a whole upstream repository (`Tools/mig/upstream`
+with `migcom.tproj`).
+
+*Rejected:* claiming a tag the content does not match, to keep `commit` a 40-hex id;
+pinning `origin/darwin` as if it were an upstream; a second key saying which of
+`path` and `path/subdir` is vendored, when the path itself can say it.
+
+### ADR-52 — The C framework prototypes are archived and not built
+
+**Accepted (2026-12-13).** `Frameworks/AppKit` and `Frameworks/Foundation` were
+written as C cores with an Objective-C class over them. DESIGN.md 2 and 7 replace
+both with Objective-C against the objc4 ABI in Wave 2, so their sources, headers and
+the harnesses that drove them move to `Docs/design/archive/c-prototype/` and stop
+being built. Their manifests list no sources and export nothing until the rewrite.
+
+Retired with them: `Tools/ci/check-objc.sh` (it compiled those sources and would
+otherwise pass having compiled nothing), `Tests/apps/objc-appkit`,
+`Tests/apps/ui-runtime`, `Tests/host/foundation_geometry`, and the four UI-runtime
+rows of `Tools/ci/check-quality.sh`. That gate now scores six rows — format,
+licence, host-tool, architecture, per-file compile p95 and p95 against the
+baseline — and still passes with one row failed.
+
+*Rejected:* keeping the prototype compiled so the benchmark keeps running, which
+would leave two implementations of the same framework and keep the wave's failure
+mode (a hand-written surface without resolved behaviour) in the tree. The benchmark
+returns with the Objective-C AppKit; until then the gate says what it no longer
+measures.

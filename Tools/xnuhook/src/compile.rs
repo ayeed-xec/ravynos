@@ -493,7 +493,7 @@ fn sources(
             }
             // Apple's corecrypto is not open source — its files carry the
             // Internal Use License Agreement — and ADR-12 replaces it with
-            // BoringSSL's `libcc_kext` (`Docs/design/DECISIONS.md:115`), so
+            // BoringSSL's `libcc_kext` (`Docs/DECISIONS.md:115`), so
             // the file is dropped in favour of the libcc_kext source(s)
             // `CORECRYPTO_REPLACEMENTS` records for it. An entry the table
             // does not name is refused rather than skipped: a new Apple

@@ -3,7 +3,7 @@
 
 # Status
 
-Where the code stands against [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md), subsystem by
+Where the code stands against [SYSTEM-DESIGN.md](design/archive/SYSTEM-DESIGN.md), subsystem by
 subsystem. This is the only document that records status; update it in the same commit
 as the code it describes. Gaps are numbered GAP-01 onward and bugs BUG-01 onward; the
 numbers are permanent, and a closed item is marked closed, not deleted.
@@ -139,7 +139,23 @@ What exists, and whether it is a real implementation:
   seam measurement: `libswiftCore.dylib` demands 261 libSystem symbols; the
   seam supplies 10. Owner decision (2026-12-10): every framework targets the
   27.2 surface, not a 10.15 floor; see
-  [08-frameworks.md](08-frameworks.md) §"Cut status".
+  [08-frameworks.md](design/archive/08-frameworks.md) §"Cut status".
+- **Wave 0 restructure** (2026-12-13; ADR-47 to ADR-52). One design of record,
+  [DESIGN.md](DESIGN.md); the 4.0 design, its chapters, roadmap, diagrams and the C
+  framework prototypes moved to [design/archive/](design/archive/) (ADR-52 retires the
+  prototypes and their gate). `Foundation/` is `Libraries/`, matching where `/usr/lib`
+  content belongs. There is no `Vendor/`: the three adopted trees sit in their
+  component's `upstream/` (`Frameworks/CoreFoundation`, `Frameworks/Foundation`,
+  `Libraries/objc4`), and `VENDORS` pins each by tree id with no tag or commit claimed,
+  since no upstream tag or commit publishes those tree ids (ADR-51). Nine target
+  directories (`Kernel/Extensions`, `Kernel/IOKitUser`, `Kernel/kext_tools`,
+  `PrivateFrameworks`, `Services`, `Applications`, `SDK`, `Toolchain`,
+  `Tests/conformance`) hold a README each and `Tools/ci/layout.txt` lists the whole
+  tree. Verified on the macOS arm64 host: `cargo test` in `Tools/rv` 225 passed,
+  0 failed; the layout, format, SPDX, host-tool and architecture gates exit 0;
+  `check-quality.sh` scores 6/6 with compile p95 77 ms against a re-recorded
+  baseline of 69 ms; `rv vendors check` passes against the commit. Paths named in
+  entries above are as written on their date; `Foundation/` is `Libraries/` now.
 
 ## Bugs
 
@@ -1454,10 +1470,10 @@ that backs it:
   and prints no compiler warning, and the build-tools build and `--verify` in
   https://github.com/ayeed-xec/ravynos/actions/runs/46278541439 print none either.
 - App-runtime seed **landed, not yet scored** (ADR-42; AR-0 of
-  [14-app-runtime.md](14-app-runtime.md)): six components enter the tree —
-  `Foundation/libSystem` (the only header a framework may include),
+  [14-app-runtime.md](design/archive/14-app-runtime.md)): six components enter the tree —
+  `Libraries/libSystem` (the only header a framework may include),
   `Frameworks/CoreGraphics`, `Frameworks/CoreText`, `Frameworks/AppKit`,
-  `Frameworks/Foundation` (the `NSEdgeInsets` pair of B-F1, [15-foundation.md](15-foundation.md))
+  `Frameworks/Foundation` (the `NSEdgeInsets` pair of B-F1, [15-foundation.md](design/archive/15-foundation.md))
   and the `Tests/apps/ui-runtime` proof app — every one `state = "incomplete"` in its manifest.
   Reproduced on the macOS arm64 development host on 2026-12-09:
   `bash Tests/apps/ui-runtime/run-host.sh` prints `ui-runtime: 29 checks passed` and
@@ -1471,7 +1487,7 @@ that backs it:
   failed`. None of it has an independent score yet, and the arm64 Mach-O hand-off stays
   WP1.2 (BUG-06).
 - App-runtime sourcing is decided, not yet built (ADR-43; §4.2 of
-  [14-app-runtime.md](14-app-runtime.md)): the owner chose the MIT plus APSL-2.0 line,
+  [14-app-runtime.md](design/archive/14-app-runtime.md)): the owner chose the MIT plus APSL-2.0 line,
   so the `darwin` branch's MIT frameworks are adopted file by file and its APSL-2.0
   directories (`CoreFoundation`, `CFNetwork`, `DirectoryService`, `OpenDirectory`) are
   admissible on ADR-42's terms; `Security/` and the bundled fontconfig, gettext-tiny,
@@ -1482,7 +1498,7 @@ that backs it:
   is in the tree when that decision was recorded. It is now: the three bullets below
   vendored it, pinned it and started building on it.
 - Lane B's first three cuts **landed, not yet scored** (ADR-42, ADR-43; §6 of
-  [15-foundation.md](15-foundation.md)). Reproduced on the macOS arm64 development host
+  [15-foundation.md](design/archive/15-foundation.md)). Reproduced on the macOS arm64 development host
   on 2026-12-09:
   - **B-V, adoption made real.** The three upstream trees are vendored verbatim into
     `Vendor/` — `Vendor/apple-oss/corefoundation`,

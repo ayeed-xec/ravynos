@@ -291,7 +291,7 @@ fn render(
         "Demand counts nodes of Apple's public documentation index by type. Supply counts the \
          `@interface` and `@protocol` declarations in our headers under \
          `Frameworks/<framework>/include` and in the pristine seed that framework's manifest \
-         names under `Vendor/`. Names and counts only.\n\n",
+         names under `<component>/upstream/`. Names and counts only.\n\n",
     );
 
     out.push_str("## Demand\n\n| type | count |\n| --- | ---: |\n");
@@ -448,8 +448,8 @@ fn fetch_demand(framework: &Framework) -> Result<BTreeMap<String, u64>, String> 
 
 /// The seed a component adopts its API from, taken from `[vendored] path` in
 /// its own manifest. A framework directory holds first-party material only;
-/// the pristine tree lives under `Vendor/` and is pinned in `VENDORS`
-/// (Docs/design/SYSTEM-DESIGN.md 3.2).
+/// the pristine tree lives under the component's `upstream/` and is pinned in
+/// `VENDORS` (Docs/DESIGN.md 3.2).
 fn vendored_path(base: &Path) -> Result<Option<PathBuf>, String> {
     let file = base.join("manifest.toml");
     let Ok(bytes) = fs::read(&file) else {

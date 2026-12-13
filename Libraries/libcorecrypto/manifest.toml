@@ -5,7 +5,7 @@
 # sources the kernel uses (Kernel/libcc_kext). Foundation may not depend on the
 # kernel layer, so there is no dependency on libcc_kext; `source_root` shares
 # the sources and the exported <corecrypto/*.h> surface with a second tree
-# instead of forking them into Foundation/, exactly as Kernel/xnu/libsyscall
+# instead of forking them into Libraries/, exactly as Kernel/xnu/libsyscall
 # shares XNU's sources (SYSTEM-DESIGN S01).
 
 name = "libcorecrypto"

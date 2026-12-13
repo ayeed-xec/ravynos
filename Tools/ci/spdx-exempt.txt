@@ -15,8 +15,13 @@
 
 # Licence texts: the file is the licence, and its first line names it.
 LICENSE
-Foundation/libhello/LICENSE
+Libraries/libhello/LICENSE
 Kernel/libcc_kext/LICENSE
+# Copied beside the component that adopts the tree, so the licence travels with
+# it (ADR-49); the tree itself stays pristine under upstream/.
+Frameworks/CoreFoundation/APPLE_LICENSE
+Frameworks/Foundation/LICENSE.txt
+Libraries/objc4/APPLE_LICENSE
 
 # The Contributor Covenant 2.1, CC-BY-4.0, which the licence policy does not
 # list; adopting it is the owner's decision (ADR-37).

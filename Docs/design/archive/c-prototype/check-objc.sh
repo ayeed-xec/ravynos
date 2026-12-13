@@ -25,7 +25,7 @@ mkdir -p "$run/obj" "$run/mobj"
 cc=${CC:-clang}
 cflags="-std=c11 -O1 -g -Wall -Wextra -Werror"
 objcflags="-x objective-c -fobjc-runtime=macosx-10.15 -fno-objc-arc -Wno-objc-root-class"
-sysinc="-I$root/Foundation/libSystem/include -I$root/Frameworks/CoreFoundation/include -I$root/Frameworks/CoreGraphics/include -I$root/Frameworks/CoreText/include -I$root/Frameworks/AppKit/include -I$root/Frameworks/Foundation/include -isystem $($cc -print-resource-dir)/include -nostdinc"
+sysinc="-I$root/Libraries/libSystem/include -I$root/Frameworks/CoreFoundation/include -I$root/Frameworks/CoreGraphics/include -I$root/Frameworks/CoreText/include -I$root/Frameworks/AppKit/include -I$root/Frameworks/Foundation/include -isystem $($cc -print-resource-dir)/include -nostdinc"
 # The classes are compiled against the host's objc/ headers (Class, id, SEL,
 # BOOL and objc_msgSend are the runtime's, not ours), so -nostdinc is left off
 # here. What keeps an Apple header out of AppKit is the include scan below, not

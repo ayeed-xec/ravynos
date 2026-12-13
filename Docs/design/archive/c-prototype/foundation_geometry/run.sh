@@ -14,7 +14,7 @@ mkdir -p "$dir"
 clang -std=c11 -Wall -Wextra -Werror -Wshadow \
 	-I"$root/Frameworks/CoreGraphics/include" \
 	-I"$root/Frameworks/Foundation/include" \
-	-I"$root/Foundation/libSystem/include" \
+	-I"$root/Libraries/libSystem/include" \
 	-o "$dir/check" \
 	"$root/Frameworks/CoreGraphics/src/CGGeometry.c" \
 	"$root/Frameworks/Foundation/src/NSGeometry.c" \

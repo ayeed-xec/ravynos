@@ -23,5 +23,5 @@ libs    = ["CoreFoundation.dylib"]
 # The seed this framework adopts its API from. It is pristine third-party code,
 # never built as part of the framework, and pinned in VENDORS under this path.
 [vendored]
-path    = "Vendor/apple-oss/corefoundation"
+path    = "Frameworks/CoreFoundation/upstream"
 license = "APSL-2.0"

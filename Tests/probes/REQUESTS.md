@@ -89,7 +89,7 @@ placeholders.
    `filesystem` line matches.
 4. A probe whose section ends in `build-failed`, `setup-failed` or a non-zero `== exit`
    settles nothing; its claims stay `pending-probe` and the request says why.
-5. Set the request's State, and update the WP0.10 entry in `Docs/design/STATUS.md`.
+5. Set the request's State, and update the WP0.10 entry in `Docs/STATUS.md`.
 
 ## Requests
 

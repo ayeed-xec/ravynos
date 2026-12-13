@@ -3,7 +3,7 @@
 
 # Kernel
 
-The `xnu` component (SYSTEM-DESIGN.md S05). `Kernel/xnu` is Apple's tree at
+The `xnu` component (Docs/DESIGN.md 3.2). `Kernel/xnu` is Apple's tree at
 the tag pinned in `VENDORS`, never edited; `Kernel/patches` is the rvpatch
 series applied to the build copy (ADR-10). `manifest.toml` names
 `Tools/xnuhook` as the build hook.

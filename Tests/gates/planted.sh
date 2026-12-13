@@ -21,7 +21,7 @@ work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 # cannot vouch for root in this script (SC2031).
 layout_gate_src=$root/Tools/ci/check-layout.sh
 layout_table_src=$root/Tools/ci/layout.txt
-layout_doc_src=$root/Docs/design/SYSTEM-DESIGN.md
+layout_doc_src=$root/Docs/DESIGN.md
 
 passed=0
 failed=0
@@ -828,9 +828,9 @@ test_layout_gate() {
 		bad "layout gate: no fixture tree"
 		return
 	}
-	mkdir -p "$d/Tools/ci" "$d/Docs/design"
+	mkdir -p "$d/Tools/ci" "$d/Docs"
 	cp "$layout_gate_src" "$layout_table_src" "$d/Tools/ci/"
-	cp "$layout_doc_src" "$d/Docs/design/"
+	cp "$layout_doc_src" "$d/Docs/"
 	while IFS= read -r line; do
 		case $line in
 		'' | '#'*) continue ;;
@@ -858,21 +858,21 @@ test_layout_gate() {
 	expect_caught "$p/$gate" "layout gate catches an undeclared top-level directory" "Extra/"
 
 	p=$(copy_of "$d" layout-child)
-	mkdir -p "$p/Foundation/libnew"
-	printf 'int x;\n' >"$p/Foundation/libnew/x.c"
+	mkdir -p "$p/Libraries/libnew"
+	printf 'int x;\n' >"$p/Libraries/libnew/x.c"
 	commit_all "$p"
 	expect_caught "$p/$gate" "layout gate catches an undeclared child of a group" \
-		"Foundation/libnew/"
+		"Libraries/libnew/"
 
 	# A declared component with no manifest is a directory that is not built
 	# and does not say so.
 	p=$(copy_of "$d" layout-nomanifest)
-	printf 'comp  Foundation/libnomanifest\n' >>"$p/Tools/ci/layout.txt"
-	mkdir -p "$p/Foundation/libnomanifest"
-	printf 'int x;\n' >"$p/Foundation/libnomanifest/x.c"
+	printf 'comp  Libraries/libnomanifest\n' >>"$p/Tools/ci/layout.txt"
+	mkdir -p "$p/Libraries/libnomanifest"
+	printf 'int x;\n' >"$p/Libraries/libnomanifest/x.c"
 	commit_all "$p"
 	expect_caught "$p/$gate" "layout gate catches a component without a manifest" \
-		"Foundation/libnomanifest/ is declared a component but has no manifest.toml"
+		"Libraries/libnomanifest/ is declared a component but has no manifest.toml"
 
 	# A manifest in a test subtree would make rv build a test as a component.
 	p=$(copy_of "$d" layout-partmanifest)

@@ -20,7 +20,7 @@ mkdir -p "$run/frames"
 
 cc=${CC:-clang}
 cflags="-std=c11 -O1 -g -Wall -Wextra -Werror"
-sysinc="-I$root/Foundation/libSystem/include -I$root/Frameworks/CoreFoundation/include -I$root/Frameworks/CoreGraphics/include -I$root/Frameworks/CoreText/include -I$root/Frameworks/AppKit/include -I$root/Frameworks/Foundation/include -isystem $($cc -print-resource-dir)/include -nostdinc"
+sysinc="-I$root/Libraries/libSystem/include -I$root/Frameworks/CoreFoundation/include -I$root/Frameworks/CoreGraphics/include -I$root/Frameworks/CoreText/include -I$root/Frameworks/AppKit/include -I$root/Frameworks/Foundation/include -isystem $($cc -print-resource-dir)/include -nostdinc"
 
 # Only these headers may appear in a framework source or public header: the
 # libSystem seam, a public header of one of our own frameworks, a compiler
@@ -58,7 +58,7 @@ for src in "$root"/Frameworks/*/src/*.c; do
 done
 
 $cc $cflags \
-	-I"$root/Foundation/libSystem/include" \
+	-I"$root/Libraries/libSystem/include" \
 	-I"$root/Frameworks/CoreFoundation/include" \
 	-I"$root/Frameworks/CoreGraphics/include" \
 	-I"$root/Frameworks/CoreText/include" \

@@ -183,12 +183,10 @@ resource_include() {
     printf '%s/include\n' "$rd"
 }
 
-seam=(-I"$root/Foundation/libSystem/include"
+seam=(-I"$root/Libraries/libSystem/include"
     -I"$root/Frameworks/CoreFoundation/include"
     -I"$root/Frameworks/CoreGraphics/include"
-    -I"$root/Frameworks/CoreText/include"
-    -I"$root/Frameworks/AppKit/include"
-    -I"$root/Frameworks/Foundation/include")
+    -I"$root/Frameworks/CoreText/include")
 # -fno-stack-protector: the stack protector is a build option (rv turns it on
 # for a shipped image), not something a source asks for, and the host's clang
 # enables it by default on Darwin. Left on, the objects demand __stack_chk_fail
@@ -324,7 +322,7 @@ asm_probe="$objdir/asm-probe.c"
     echo 'void *rv_asm_probe(void) { return (void *)objc_msgSend; }'
 } >"$asm_probe"
 
-asm_sources=("$root"/Foundation/objc4/asm/*.s)
+asm_sources=("$root"/Libraries/objc4/asm/*.s)
 asm_ok=0
 for src in "${asm_sources[@]}"; do
     label="objc4/asm/$(basename "$src")"
@@ -346,7 +344,7 @@ for src in "${asm_sources[@]}"; do
     fi
     obj="$objdir/asm-$base.o"
     out=
-    if ! out=$("$asm_cc" -x assembler-with-cpp -I"$root/Foundation/objc4/include" \
+    if ! out=$("$asm_cc" -x assembler-with-cpp -I"$root/Libraries/objc4/include" \
         "${extra[@]+"${extra[@]}"}" -target "$triple" -c -o "$obj" "$src" 2>&1); then
         printf '%s\n' "$out" >&2
         echo "error: $label: assembly failed for $triple" >&2
@@ -379,7 +377,7 @@ for src in "${asm_sources[@]}"; do
     asm_ok=$((asm_ok + 1))
 done
 if [ "${#asm_sources[@]}" -ne 3 ]; then
-    echo "error: expected 3 Foundation/objc4/asm/*.s substrates, found ${#asm_sources[@]}." >&2
+    echo "error: expected 3 Libraries/objc4/asm/*.s substrates, found ${#asm_sources[@]}." >&2
     exit 1
 fi
 
@@ -496,7 +494,7 @@ for arch in arm64 x86_64 riscv64; do
     fi
     stub_obj="$objdir/seam-stub-$arch.o"
     if ! out=$("$lcc" "${cflags[@]}" "${lcompile[@]+"${lcompile[@]}"}" \
-        -target "$triple" -I "$root/Foundation/libSystem/include" \
+        -target "$triple" -I "$root/Libraries/libSystem/include" \
         -c -o "$stub_obj" "$seam_stub" 2>&1); then
         printf '%s\n' "$out" >&2
         echo "error: $arch: the seam stub does not compile for $triple" >&2
@@ -524,7 +522,7 @@ for arch in arm64 x86_64 riscv64; do
     done <<<"$undef"
     if [ -n "$leaks" ]; then
         echo "error: $arch: seamed objects demand symbols the seam does not name:$leaks" >&2
-        echo "       add them to Foundation/libSystem/include/System/rv_system.h in the" \
+        echo "       add them to Libraries/libSystem/include/System/rv_system.h in the" \
             "same change, or stop calling them." >&2
         exit 1
     fi

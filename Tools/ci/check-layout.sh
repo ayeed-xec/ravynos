@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# The tree holds only the layout of SYSTEM-DESIGN.md 3.2 (ADR-30): a directory
+# The tree holds only the layout of Docs/DESIGN.md 3.2 (ADR-30): a directory
 # exists because a component, a tool or a test in it is built or run, never
 # because someone may want it later. Tools/ci/layout.txt is that layout in the
 # form this gate reads, and the two are checked against each other, so a
@@ -34,7 +34,7 @@ if ! command -v git >/dev/null 2>&1; then
 fi
 
 table=Tools/ci/layout.txt
-doc=Docs/design/SYSTEM-DESIGN.md
+doc=Docs/DESIGN.md
 status=0
 
 err() {
@@ -153,7 +153,7 @@ while IFS= read -r d; do
 	[[ $d == .* ]] && continue
 	[[ $d == build ]] && continue
 	if ! kind_of "$d" >/dev/null; then
-		err "$d/ is a top-level directory $table does not declare; add it there and in SYSTEM-DESIGN 3.2, or put the work in a directory that exists"
+		err "$d/ is a top-level directory $table does not declare; add it there and in Docs/DESIGN.md 3.2, or put the work in a directory that exists"
 	fi
 done <"$dirs"
 
@@ -201,7 +201,7 @@ for d in "${declared[@]}"; do
 		rest=${c#"$d"/}
 		[[ $rest == */* ]] && continue
 		kind_of "$c" >/dev/null && continue
-		err "$c/ is a directory $table does not declare (under $d/); declare it there and in SYSTEM-DESIGN 3.2"
+		err "$c/ is a directory $table does not declare (under $d/); declare it there and in Docs/DESIGN.md 3.2"
 	done <"$dirs"
 done
 

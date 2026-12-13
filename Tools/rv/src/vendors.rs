@@ -47,9 +47,9 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
         if v.tag.is_empty() {
             failures.push(format!("{}: no tag", v.name));
         }
-        if !looks_like_sha(&v.commit) {
+        if !looks_like_sha(&v.commit) && !(v.tag == "none" && v.commit == "none") {
             failures.push(format!(
-                "{}: commit '{}' is not a 40-hex id",
+                "{}: commit '{}' is not a 40-hex id (only tag 'none' with commit 'none' may pin by tree id, ADR-51)",
                 v.name, v.commit
             ));
         }
@@ -91,7 +91,13 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
             Some(got) if got == v.tree => checked += 1,
             Some(got) => failures.push(format!(
                 "{}: {spec} is {got}, pinned {} for {}",
-                v.name, v.tree, v.tag
+                v.name,
+                v.tree,
+                if v.tag == "none" {
+                    "the tree id"
+                } else {
+                    &v.tag
+                }
             )),
             None => failures.push(format!("{}: cannot read {spec} from git", v.name)),
         }
@@ -391,6 +397,8 @@ fn looks_like_sha(id: &str) -> bool {
 }
 
 fn prune_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
+    // A `prune` path is relative to the entry's `path`, not to the pinned tree:
+    // import writes `<subdir>/file` for a tree it fetched into `path` (ADR-17).
     let mut failures = Vec::new();
     for rel in &v.prune {
         if rel.is_empty() || rel.starts_with('/') || rel.split('/').any(|c| c == "..") {
@@ -718,6 +726,53 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         run(&work, &["add", "."]);
         run(&work, &["commit", "-q", "-m", "pin"]);
         (work, v2)
+    }
+
+    /// ADR-51: a tree adopted from a local ref claims no tag and no commit, so
+    /// both say `none` and the tree id is the pin; a real tag may not pair with
+    /// `commit = "none"`.
+    #[test]
+    fn a_tree_pin_needs_no_tag_or_commit() {
+        let root = std::env::temp_dir().join(format!("rv-vendors-treepin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("V/up/upstream")).unwrap();
+        std::fs::write(root.join("V/up/upstream/a.c"), "one\n").unwrap();
+        run(&root, &["init", "-q"]);
+        run(&root, &["add", "."]);
+        let tree = run(&root, &["write-tree", "--prefix=V/up/upstream/"]);
+        let entry = |tag: &str, commit: &str| {
+            format!(
+                "[[vendor]]\nname     = \"up\"\npath     = \"V/up/upstream\"\n\
+                 upstream = \"https://example.invalid/up\"\ntag      = \"{tag}\"\n\
+                 commit   = \"{commit}\"\ntree     = \"{tree}\"\nlicense  = \"MIT\"\n\
+                 provenance = \"V/_PROVENANCE\"\nfetch    = false\n"
+            )
+        };
+        std::fs::write(
+            root.join("V/_PROVENANCE"),
+            "* Upstream URL: https://example.invalid/up\n* Tag: none\n* Commit: none\n\
+             * License: MIT\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("VENDORS"), entry("none", "none")).unwrap();
+        run(&root, &["add", "."]);
+        run(&root, &["commit", "-q", "-m", "pin"]);
+        check(&root).expect("a tree id pins an entry that names no tag or commit");
+        assert_eq!(
+            paths(&root).unwrap(),
+            vec![String::from("V/up/upstream")],
+            "the gate skips the vendored tree, not the component around it"
+        );
+
+        std::fs::write(root.join("VENDORS"), entry("v1", "none")).unwrap();
+        run(&root, &["add", "VENDORS"]);
+        run(&root, &["commit", "-q", "-m", "tag without a commit"]);
+        let err = check(&root).unwrap_err();
+        assert!(
+            err.contains("only tag 'none' with commit 'none' may pin by tree id"),
+            "{err}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Import replaces the tree with the tag's, keeps a pruned file out and
