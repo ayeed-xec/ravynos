@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Imported from GitHub: apple-oss-distributions/Libc.git
-* Tag: none
-* Commit: none
+* Tag: Libc-1752.120.2
+* Commit: 4e34d0559e3a1b081afeb8604d9e204a1f31321d
 * Upstream URL: https://github.com/apple-oss-distributions/Libc
 * Files vendored: the complete tree at the tag, into Libraries/Libc/upstream, without
   the pruned paths listed under `prune` in VENDORS
