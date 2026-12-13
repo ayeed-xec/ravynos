@@ -21,6 +21,8 @@
 #include <corecrypto/cc.h>
 #include <corecrypto/ccaes.h>
 
+#define CCGCM_BLOCK_NBYTES 16
+#define CCGCM_IV_NBYTES 12
 #define CCGCM_TAG_SIZE 16
 #define CCGCM_IV_SIZE 12
 
