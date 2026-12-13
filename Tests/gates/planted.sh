@@ -482,6 +482,24 @@ test_pristine_gate() {
 	expect_caught "$p/$gate" "pristine gate catches an untracked file" \
 		Kernel/xnu/extra.c
 
+	# Finder writes .DS_Store into any folder it shows. An ignored one is OS
+	# metadata rather than a change to the pinned tree (ADR-53), so it must not
+	# fail the gate, and one that is not ignored must still be caught.
+	p=$(copy_of "$d" pristine-ds-store)
+	printf '.DS_Store\n' >"$p/.gitignore"
+	printf 'Bud1\0\0\0\0' >"$p/Kernel/xnu/.DS_Store"
+	commit_all "$p"
+	expect_clean "$p/$gate" "pristine gate ignores ignored Finder metadata"
+	mkdir -p "$p/Kernel/xnu/docs"
+	printf 'Bud1\0\0\0\0' >"$p/Kernel/xnu/docs/.DS_Store"
+	expect_clean "$p/$gate" "pristine gate ignores Finder metadata in a subdirectory"
+
+	# An untracked .DS_Store is not ignored metadata any more: it would ship.
+	p=$(copy_of "$d" pristine-ds-store-plain)
+	printf 'Bud1\0\0\0\0' >"$p/Kernel/xnu/.DS_Store"
+	expect_caught "$p/$gate" "pristine gate still catches an untracked .DS_Store" \
+		Kernel/xnu/.DS_Store
+
 	p=$(copy_of "$d" pristine-committed)
 	printf 'int x; /* committed change */\n' >"$p/Kernel/xnu/bsd.c"
 	commit_all "$p"

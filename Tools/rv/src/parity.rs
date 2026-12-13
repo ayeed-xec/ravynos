@@ -55,7 +55,9 @@ const FRAMEWORKS: [Framework; 6] = [
     Framework {
         name: "appkit",
         title: "AppKit",
-        supply: Some("AppKit"),
+        // The prototype is archived and nothing supplies headers until the Wave 2
+        // rewrite (ADR-53).
+        supply: None,
     },
     Framework {
         name: "coregraphics",

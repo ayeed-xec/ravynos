@@ -140,7 +140,7 @@ What exists, and whether it is a real implementation:
   seam supplies 10. Owner decision (2026-12-10): every framework targets the
   27.2 surface, not a 10.15 floor; see
   [08-frameworks.md](design/archive/08-frameworks.md) §"Cut status".
-- **Wave 0 restructure** (2026-12-13; ADR-47 to ADR-52). One design of record,
+- **Wave 0 restructure** (2026-12-13; ADR-47 to ADR-54). One design of record,
   [DESIGN.md](DESIGN.md); the 4.0 design, its chapters, roadmap, diagrams and the C
   framework prototypes moved to [design/archive/](design/archive/) (ADR-52 retires the
   prototypes and their gate). `Foundation/` is `Libraries/`, matching where `/usr/lib`
@@ -152,9 +152,16 @@ What exists, and whether it is a real implementation:
   `PrivateFrameworks`, `Services`, `Applications`, `SDK`, `Toolchain`,
   `Tests/conformance`) hold a README each and `Tools/ci/layout.txt` lists the whole
   tree. Verified on the macOS arm64 host: `cargo test` in `Tools/rv` 225 passed,
-  0 failed; the layout, format, SPDX, host-tool and architecture gates exit 0;
-  `check-quality.sh` scores 6/6 with compile p95 77 ms against a re-recorded
-  baseline of 69 ms; `rv vendors check` passes against the commit. Paths named in
+  0 failed; the layout, format, SPDX, host-tool, architecture and parity gates exit 0,
+  the parity gate reporting `OK (appkit foundation)` with AppKit supplying nothing and
+  Foundation the 331 classes and 12 protocols its snapshot records; `check-quality.sh`
+  scores 6/6 with compile p95 69 ms against a re-recorded baseline of 64 ms;
+  `rv vendors check` passes, and `check-xnu-pristine.sh` passes since ADR-54 made it
+  ignore the git-ignored `Kernel/xnu/.DS_Store` that Finder left behind. The two
+  bash-4 gates (`check-vendored-licenses.sh`, `check-corecrypto-contract.sh`) refuse
+  on this host by design, as CONVENTIONS.md records; `Tests/gates/planted.sh` scores
+  111 passed, 1 failed, the failure being that same vendored-licence gate's planted
+  case. Paths named in
   entries above are as written on their date; `Foundation/` is `Libraries/` now.
 
 ## Bugs

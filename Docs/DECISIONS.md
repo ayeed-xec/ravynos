@@ -963,3 +963,33 @@ would leave two implementations of the same framework and keep the wave's failur
 mode (a hand-written surface without resolved behaviour) in the tree. The benchmark
 returns with the Objective-C AppKit; until then the gate says what it no longer
 measures.
+
+### ADR-53 — The parity rows follow the retired prototypes
+
+**Accepted (2026-12-13).** The parity ratchet measured AppKit's and Foundation's
+headers in `Frameworks/<Name>/include`, which ADR-52 removed. AppKit's row in
+`Tools/rv/src/parity.rs` now measures no supply (`supply: None`), the shape CoreData
+and QuartzCore already use, so the gate compares the zero-supply snapshot it holds
+and still reports the demand AppKit must meet. Foundation keeps
+`Frameworks/Foundation/upstream` as its seed through the manifest's `[vendored] path`
+(as CoreFoundation does), so its supply stays at the 331 classes and 12 protocols its
+snapshot records.
+
+*Rejected:* deleting `Docs/spec/parity/appkit.md`, which would drop the demand table
+from the tree; and leaving the include directory in the layout with nothing in it,
+which ADR-30 forbids.
+
+### ADR-54 — Finder metadata is not a local change to a pinned tree
+
+**Accepted (2026-12-13).** `Tools/ci/check-xnu-pristine.sh` treats every path git
+reports under `Kernel/xnu` as a local change, ignored ones included, so a stray build
+artifact cannot pass as pristine. macOS writes a `.DS_Store` into every folder Finder
+shows, which turned a browsed checkout into a failed gate for a file that carries no
+upstream content. The gate now drops such a line only when git marks it ignored
+(`!!`); a tracked or untracked `.DS_Store` is still a failure, and `Tests/gates/` holds
+one case for each.
+
+*Rejected:* deleting the file during a check run (Finder writes it again the next time
+the folder is opened), and skipping every git-ignored path, which would hide the stray
+object file the gate exists to catch.
+
