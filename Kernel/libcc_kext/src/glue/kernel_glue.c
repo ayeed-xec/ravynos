@@ -106,7 +106,7 @@ static bool rdrand64(uint64_t *out)
     }
 #endif
 
-    __asm__ __volatile__("mrs %0, s3_3_c4_c2_2\n\tcset %1, ne" : "=r"(v), "=r"(ok));
+    __asm__ __volatile__("mrs %0, s3_3_c2_c4_0\n\tcset %1, ne" : "=r"(v), "=r"(ok));
     *out = v;
 
     return ok != 0;
@@ -227,10 +227,12 @@ bool cc_dit_supported(void)
      * kext and the freestanding dylib have no sysctlbyname to ask. */
     return apple_feature("hw.optional.arm.FEAT_DIT");
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
-    uint64_t pfr0;
+    uint64_t pfr1;
 
-    __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(pfr0));
-    return ((pfr0 >> 24) & 0xfu) != 0;
+    /* ID_AA64PFR1_EL1.BITS[27:24]; readable at EL0, and PSTATE.DIT traps on a
+     * CPU without the feature, so the ID register is the only safe probe. */
+    __asm__ __volatile__("mrs %0, s3_0_c0_c4_1" : "=r"(pfr1));
+    return ((pfr1 >> 24) & 0xfu) != 0;
 #else
     return false;
 #endif
