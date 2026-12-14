@@ -76,7 +76,7 @@ static bool apple_feature(const char *name)
 }
 #endif
 
-/* HWCAP_RNG in the arm64 kernel's AT_HWCAP bitmap. */
+/* FEAT_RNG is HWCAP2_RNG, AT_HWCAP2 bit 16; AT_HWCAP bit 16 is DCPOP. */
 #define CC_HWCAP_RNG (1ul << 16)
 
 static bool rdrand64(uint64_t *out)
@@ -85,7 +85,7 @@ static bool rdrand64(uint64_t *out)
     uint64_t ok = 0;
 
 #if defined(__linux__)
-    if ((getauxval(AT_HWCAP) & CC_HWCAP_RNG) == 0) {
+    if ((getauxval(AT_HWCAP2) & CC_HWCAP_RNG) == 0) {
         return false;
     }
 #elif defined(__APPLE__)
@@ -226,6 +226,13 @@ bool cc_dit_supported(void)
     /* EL0 cannot read the ID registers on Darwin; FEAT_DIT is published. A
      * kext and the freestanding dylib have no sysctlbyname to ask. */
     return apple_feature("hw.optional.arm.FEAT_DIT");
+#elif defined(__aarch64__) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
+    unsigned long hwcap;
+
+    /* HWCAP_DIT, AT_HWCAP bit 24: PSTATE.DIT traps on a CPU without the
+     * feature, and EL0 on Linux cannot read ID_AA64PFR1_EL1. */
+    hwcap = getauxval(AT_HWCAP);
+    return (hwcap & (1ul << 24)) != 0;
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
     uint64_t pfr1;
 
