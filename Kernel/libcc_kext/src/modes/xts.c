@@ -66,6 +66,11 @@ static void xts_xex_run(const struct ccxts_ctx *state, uint8_t t[XTS_BLOCK], int
     uint8_t buf[XTS_BATCH][XTS_BLOCK];
     size_t done = 0;
 
+    if (ccaes_impl()->xts_blocks != NULL &&
+        ccaes_impl()->xts_blocks(&state->data_key, t, decrypt, blocks, src, dst) == 0) {
+        return;
+    }
+
     while (done < blocks) {
         size_t n = blocks - done < XTS_BATCH ? blocks - done : XTS_BATCH;
         size_t j, i;

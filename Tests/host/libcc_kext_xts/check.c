@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAXBYTES 128
+#define MAXBYTES 256
 
 static int passed;
 static int failed;
@@ -241,14 +241,29 @@ int main(void)
            "9A785634120000000000000000000000", "000102030405060708090A0B0C0D0E0F10111213",
            "9D84C813F719AA2C7BE3F66171C7C5C2EDBF9DAC");
 
+    /* Vector 4's data unit at eight blocks, one whole tweak batch; the first
+     * two blocks are the standard's own prefix. */
+    vector("IEEE 1619 vector 4 (128-byte unit, eight blocks)",
+           "2718281828459045235360287471352631415926535897932384626433832795",
+           "00000000000000000000000000000000",
+           "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F"
+           "202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F"
+           "404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F"
+           "606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F",
+           "27A7479BEFA1D476489F308CD4CFA6E2A96E4BBE3208FF25287DD3819616E89C"
+           "C78CF7F5E543445F8333D8FA7F56000005279FA5D8B5E4AD40E736DDB4D35412"
+           "328063FD2AAB53E5EA1E0A9F332500A5DF9487D07A5C92CC512C8866C7E860CE"
+           "93FDF166A24912B422976146AE20CE846BB7DC9BA94A767AAEF20C0D61AD0265");
+
     /* Block boundaries and longer stealing cases, for both a 128-bit and a
      * 256-bit data key: 0, 1 and 15 are rejected, 16 has no tail, 17 and 31
-     * steal against one block, 33 and 48 against two or three. */
+     * steal against one block, 33 and 48 against two or three, and 128, 136,
+     * 144 and 256 cross the eight-block tweak batch. */
     short_unit(0);
     short_unit(1);
     short_unit(15);
     for (size_t key_len = 16; key_len <= 32; key_len += 16) {
-        static const size_t lengths[] = {16, 17, 31, 32, 33, 47, 48, 64};
+        static const size_t lengths[] = {16, 17, 31, 32, 33, 47, 48, 64, 128, 136, 144, 256};
         for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             roundtrip(key_len, lengths[i], 0);
             roundtrip(key_len, lengths[i], 1);

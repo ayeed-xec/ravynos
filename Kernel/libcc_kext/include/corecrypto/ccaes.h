@@ -71,6 +71,9 @@ struct ccaes_impl {
     int (*gcm_blocks)(const struct ccaes_key *, const uint64_t h[2], uint64_t y[2],
                       unsigned char *counter, size_t nblocks, const void *in, void *out,
                       int decrypt, unsigned char *keystream);
+    /* Whole-unit XTS kernel: masks nblocks blocks, leaves `t` at the next one. */
+    int (*xts_blocks)(const struct ccaes_key *, unsigned char *t, int decrypt, size_t nblocks,
+                      const void *in, void *out);
 };
 
 /* The backend this CPU will use, and the portable one for a suite that compares
