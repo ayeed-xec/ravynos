@@ -103,14 +103,12 @@ What exists, and whether it is a real implementation:
   `llvm-readtapi`) and the build tools, each with its own cache key and a
   rebuild-and-compare `--verify` (GAP-55, GAP-61); `llvm`, `byacc` and `unifdef` have
   manifests naming their recipes (ADR-36, GAP-62).
-- `Tools/xnuhook/` — the S05 hook, planning the byacc parsers and their header
-  comments' post-steps and the exported header layout (`EXPORT_HDRS`) for
-  `osfmk/libsa` so far; `rv build xnu` runs it for both targets. The
-  parser output is not compiled yet: the compile needs configure and `xnu-config`
-  output (`meta_features.h`, the arm64 CPU and board defines), iig and mig headers,
-  the rest of the exported header layout and the stage-1 SDK's headers. rv's compile rule passes
-  `-nostdlibinc` for Mach-O targets, as XNU does, so clang's own headers are
-  reachable (`Tools/rv/src/flags.rs`, `Tools/xnuhook/README.md`).
+- `Kernel/make.sh` — builds xnu with its own Makefiles under GNU make, with the
+  stage-1 clang, byacc, mig, `config` and the build tools' FreeBSD sed and one true
+  awk (ADR-60, ADR-61). The gates run it for x86_64 and arm64 and hold the number of
+  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; nothing links yet
+  (GAP-15). The hand-made plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`)
+  is retired (ADR-62).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
   hand-off; the XNU hand-off proper (device tree, `Revision` 1, arm64) is W1 work

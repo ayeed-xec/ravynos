@@ -1114,3 +1114,59 @@ GAP-15 in `Docs/STATUS.md`.
 in the SDK, which ADR-48 forbids); rewriting xnu's Makefiles permissively (a permanent
 fork of a pinned tree); and keeping the hand-made plan as the product path (it is the
 reason for GAP-15).
+
+### ADR-61 — The gates build xnu with its own Makefiles and hold a compile floor
+
+**Accepted (2026-12-14, owner chose permissive host tools).** Lands the runner
+ADR-60 waits for. `Kernel/make.sh <arch> <run-dir>` runs xnu's unmodified Makefiles
+with GNU make on the Linux gate host, with the stage-1 clang (`CC` is
+`clang --target=<arch>-ravynos-macosx`), byacc, our mig and the patched tree
+`rv build xnu --ninja-only` writes. On Linux, xnu's own scripts need more than make:
+`bsd/kern/makesyscalls.sh` and `SETUP/config/doconf` call `sed` and `awk` by name,
+and `doconf` is a csh script. So:
+
+- `sed` and `awk` are FreeBSD sed and the one true awk from chimerautils v15.1.2
+  (BSD-2-Clause, Lucent notice for awk), built by the build-tools recipe into
+  `libexec/bsdutils/` and put first on PATH by the runner alone, which refuses to
+  run if either resolves elsewhere. No GNU sed or awk runs in the xnu build.
+- `csh` is tcsh (BSD-3-Clause) from the pinned gate image.
+- `SETUP/config` is the stage-1 `config` (hand-written scanner, no flex or m4). The
+  three SETUP tools that need macOS headers and run only at link time
+  (`kextsymboltool`, `setsegname`, `installfile`) are seeded as `false`, so a link
+  that reached them would fail; `INSTALL` is coreutils `install`. `decomment` and
+  `replacecontents` are built from xnu's sources with a two-line host shim
+  (`libc.h`, `getprogname`). The macOS probes (`sysctl hw.*`, `sw_vers`,
+  `codesign`) are answered on the command line. `config/newvers.pl` is perl and is
+  not given a replacement: `version.c` does not compile and counts as a failure.
+- The host-tool gate's exception is `make` in `Kernel/make.sh` and the `make`
+  package name in the image recipe's apt list, nothing else; planted tests prove
+  `gmake`, `sed`, `awk` and `patch` in that file, `make` in another file and
+  `RUN make` in the image recipe are still reported.
+
+The kernel does not link (GAP-15), so the gate asserts only what is true: the number
+of translation units compiled per arch (`*.o` and `*.cpo` under the object root,
+SETUP excluded) is at least the floor in `Tools/ci/xnu-compile-floor.txt`. A run above
+the floor prints a notice to raise it; a run below fails. The floor only rises.
+
+*Rejected:* widening ADR-60 to GNU sed, awk and perl (option A: quicker, but it would
+make ADR-17's deny list meaningless for the kernel build); a macOS runner (option C:
+Apple clang, not stage 1, and Xcode's GPL flex); asserting a link (it would be red
+until GAP-15 closes and say nothing about regressions).
+
+### ADR-62 — rv's hand-made xnu plan is retired
+
+**Accepted (2026-12-14).** ADR-50 freezes `Tools/rv` except for removals; this is
+one. With xnu built by its own Makefiles (ADR-61), the code that re-created them is
+removed: `Tools/xnuhook` (the hook: parsers, exported headers, doconf, MIG,
+assym, features, compile and link planning; 7,121 lines with tests and lockfile)
+and three rv modules that served only it, `make.rs` (a GNU-make reader),
+`configure.rs` (the `config` front end) and `hdrs.rs` (`rv hdrs`, `rv preflight`),
+3,253 lines, plus 35 lines of their wiring: 10,409 lines in all. `Kernel/manifest.toml`
+names no hook; xnu is a declared, unbuilt component to rv. Kept because something
+else uses them: the S01 hook contract (`hook.rs`, held by
+`Tests/rv/positive-schema`), `xcrun.rs` (`rv sdk` answers xnu's `XCRUN`),
+`hostinfo.rs` (`rv shell`), the vendors and patch code (the runner's patched tree).
+`rv test byacc-grammars` now runs byacc on the two libkern grammars directly.
+Lost with xnuhook: its test that every `<corecrypto/...>` name the kernel includes
+resolves in `Kernel/libcc_kext/include`; the compile floor now catches a missing
+header as a failed unit.

@@ -23,7 +23,7 @@ on:
   push:
     branches: [main, darwin-clean, 'wp/**']
   pull_request:
-    branches: [main, darwin-clean]
+    branches: [main, darwin-clean, wave-2-t0-boot]
   workflow_run:
     workflows: [stage1-llvm]
     types: [completed]
