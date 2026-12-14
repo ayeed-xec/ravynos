@@ -34,6 +34,15 @@
 
 #define CC_AES_ARMV8_TARGET __attribute__((target("+crypto")))
 
+/*
+ * Why: the fused eight-block kernel pays two GHASH power steps before it
+ * encrypts anything, so below a few blocks of buffer the four-block chain is
+ * faster; the crossover is measured per length, not guessed.
+ */
+#ifndef CC_AES_GCM8_MIN_BYTES
+#define CC_AES_GCM8_MIN_BYTES 512
+#endif
+
 /* The portable schedule keeps each round-key word big-endian (b0 in the top
  * byte, as `add_round_key` reads it); the instruction wants the sixteen bytes
  * in place order, so each word is swapped on the way in. */
@@ -416,7 +425,7 @@ CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const
         return -1;
     }
 
-    if (nblocks >= 8) {
+    if (nblocks >= 8 && nblocks * 16u >= (size_t)CC_AES_GCM8_MIN_BYTES) {
         struct ccaes_gcm8_args args = {
             .key = key,
             .hp = hp,
