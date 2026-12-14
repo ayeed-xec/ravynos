@@ -15,10 +15,11 @@ mkdir -p "$dir"
 xnu="$root/Kernel/xnu"
 flags=(-std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion -Wmissing-prototypes)
 clang "${flags[@]}" \
-	-I"$xnu/EXTERNAL_HEADERS" -I"$xnu/libkern" -I"$root/Kernel/libcc_kext/include" \
+	-I"$root/Tests/host/include" -I"$xnu/EXTERNAL_HEADERS" -I"$xnu/libkern" \
+	-I"$root/Kernel/libcc_kext/include" \
 	-o "$dir/check.o" -c "$root/Tests/host/libcc_kext_ccder/check.c"
 clang "${flags[@]}" \
-	-I"$xnu/EXTERNAL_HEADERS" -I"$xnu/libkern" \
+	-I"$root/Tests/host/include" -I"$xnu/EXTERNAL_HEADERS" -I"$xnu/libkern" \
 	-o "$dir/fallback.o" -c "$root/Tests/host/libcc_kext_ccder/fallback.c"
 clang -o "$dir/check" "$dir/check.o" "$dir/fallback.o"
 "$dir/check"

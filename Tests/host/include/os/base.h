@@ -4,8 +4,9 @@
 /*
  * Why: the Apple SDK's <os/base.h> is absent on a Linux host, and the
  * CoreEntitlements headers need only its enum macros and printf annotation,
- * so builds off macOS get those spellings here. Bounds attributes come from
- * the sibling ptrcheck.h, which defines them empty without -fbounds-safety.
+ * so host suites reach this through -idirafter and the SDK still wins on
+ * macOS. Bounds attributes come from ptrcheck.h, which defines them empty
+ * without -fbounds-safety. Kernel/xnu stays pristine (ADR-10).
  */
 #ifndef _COMPAT_OS_BASE_H
 #define _COMPAT_OS_BASE_H
