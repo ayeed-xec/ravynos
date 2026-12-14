@@ -13,19 +13,19 @@
 
 /*
  * `src/arch/arm64/sha3_armv8.c` holds Keccak-f[1600] on the ARMv8.2 SHA-3
- * instructions. Its unit is empty unless the compiler targeted FEAT_SHA3, so a
- * build that does not have it links the portable permutation from keccak.c
- * alone. Selection is per call: it needs both that compile-time feature and
- * the CPU probe.
+ * instructions. Its unit is non-empty wherever it can assemble, so a build for
+ * an architecture without the feature links the portable permutation from
+ * keccak.c alone. Selection is per call: it needs the CPU probe, which reads
+ * no ID register on a host that would trap.
  */
-#if defined(__ARM_FEATURE_SHA3)
+#if defined(__aarch64__)
 #include "../cpu/cc_cpu.h"
 void cckeccak_f1600_armv82(uint64_t state[25]);
 #endif
 
 static void sha3_permute(uint64_t state[25])
 {
-#if defined(__ARM_FEATURE_SHA3)
+#if defined(__aarch64__)
     if (cc_cpu_has(CC_CPU_ARM_SHA3)) {
         cckeccak_f1600_armv82(state);
         return;

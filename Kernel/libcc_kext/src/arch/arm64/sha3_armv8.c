@@ -14,14 +14,14 @@
  * from memory: destination 0..24 in order, then the source lane, the column
  * of d, and 64 - rho (XAR rotates right).
  *
- * The unit is empty unless the compiler was asked for FEAT_SHA3, so a build
- * for an older architecture still links, and the caller then keeps using the
- * portable permutation in keccak.c.
+ * The guard is the architecture, not the compile-time feature, so the unit
+ * is non-empty wherever it can assemble and the caller keeps using the
+ * portable permutation in keccak.c whenever the CPU probe says no.
  */
 
 #include <corecrypto/ccsha3.h>
 
-#if defined(__ARM_FEATURE_SHA3)
+#if defined(__aarch64__)
 
 #include <arm_neon.h>
 
@@ -106,4 +106,4 @@ __attribute__((target("+sha3"))) void cckeccak_f1600_armv82(uint64_t state[25])
 
 #undef XAR_OP
 
-#endif /* __ARM_FEATURE_SHA3 */
+#endif /* __aarch64__ */
