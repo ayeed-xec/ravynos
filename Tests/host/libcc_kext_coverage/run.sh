@@ -75,7 +75,7 @@ suites=(
 	libcc_kext_dh libcc_kext_kdf libcc_kext_kmac libcc_kext_kw
 	libcc_kext_pbkdf2
 	libcc_kext_scrypt
-	libcc_kext_ed448 libcc_kext_sha1_shani
+	libcc_kext_ed448
 	libcc_kext_p256
 	libcc_kext_mlkem
 	libcc_kext_mldsa
@@ -92,12 +92,16 @@ suites=(
 	libcc_kext_xts libcorecrypto_smoke
 	libcc_kext_aes_kat libcc_kext_aes_ref libcc_kext_asn1 libcc_kext_blowfish
 	libcc_kext_cast libcc_kext_ccn libcc_kext_ctr libcc_kext_des_cksum
-	libcc_kext_md2 libcc_kext_md4 libcc_kext_mem libcc_kext_modes
+	libcc_kext_md2 libcc_kext_md4 libcc_kext_modes
 	libcc_kext_rc2 libcc_kext_rc4 libcc_kext_rsa_pub libcc_kext_glue
 )
 # The timing (`libcc_kext_ct`) and throughput (`libcc_kext_bench`) suites are
 # deliberately absent: they run hundreds of thousands of timed calls and would
 # multiply this harness's runtime without covering a line the others miss.
+# libcc_kext_mem is absent too: it renames the four libc routines into its own
+# object (mem/run.sh), so it adds no coverage of the library's copies.
+# The shani unit exists only on x86_64, and its check.c calls it by name.
+[ "$(uname -m)" != x86_64 ] || suites+=(libcc_kext_sha1_shani)
 for s in "${suites[@]}"; do
 	# a suite may hold more than its check.c (the registry's flip.c is one)
 	ssrc=()

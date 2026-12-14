@@ -42,9 +42,11 @@ archs=(x86_64 arm64 riscv64)
 # architecture this machine runs is compiled with the host clang; the other two
 # need a cross compiler.
 host=$(uname -m)
+# The riscv compiler is named -14 in the CI image, so CC_RISCV64 wins when set.
+riscv=${CC_RISCV64:-riscv64-linux-gnu-gcc}
 case $host in
-x86_64 | amd64) compilers=(clang aarch64-linux-gnu-gcc riscv64-linux-gnu-gcc) ;;
-*) compilers=(x86_64-linux-gnu-gcc clang riscv64-linux-gnu-gcc) ;;
+x86_64 | amd64) compilers=(clang aarch64-linux-gnu-gcc "$riscv") ;;
+*) compilers=(x86_64-linux-gnu-gcc clang "$riscv") ;;
 esac
 
 # An architecture whose compiler is not installed is skipped with its reason,
