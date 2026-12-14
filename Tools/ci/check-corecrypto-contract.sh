@@ -52,14 +52,6 @@ if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
 fi
 write=0
 
-# mapfile and declare -A need bash 4; bash 3.2 (macOS /bin/bash) must say so
-# rather than fail halfway through judging the contract. CI runs the pinned
-# image, which has bash 5.
-if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
-	echo "error: bash 4 or newer is required for the corecrypto contract gate" >&2
-	echo "       (this shell is $BASH_VERSION); run it in the Tools/ci image." >&2
-	exit 1
-fi
 [ "${1:-}" = "--write" ] || [ -z "${1:-}" ] || {
 	echo "usage: $0 [--write]" >&2
 	exit 2
