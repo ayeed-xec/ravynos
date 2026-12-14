@@ -15,7 +15,7 @@
  * string of any length rather than as a number that has to fit the modulus.
  */
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #include <corecrypto/cc.h>
 #include <corecrypto/ccdigest.h>

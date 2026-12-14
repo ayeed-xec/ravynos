@@ -62,7 +62,7 @@ static bool cpuid_hypervisor(void)
 #include <sys/auxv.h>
 #endif
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(KERNEL) && !defined(__KERNEL__) && !defined(CCGLUE_FREESTANDING)
 /*
  * Hosted Darwin runs at EL0, where a read of an ID register traps as an illegal
  * instruction, and it publishes the same fields as hw.optional.arm.*.
@@ -221,8 +221,10 @@ bool cc_is_vmm_present(void)
 
 bool cc_dit_supported(void)
 {
-#if defined(__aarch64__) && defined(__APPLE__)
-    /* EL0 cannot read the ID registers on Darwin; FEAT_DIT is published. */
+#if defined(__aarch64__) && defined(__APPLE__) && !defined(KERNEL) && !defined(__KERNEL__) &&      \
+    !defined(CCGLUE_FREESTANDING)
+    /* EL0 cannot read the ID registers on Darwin; FEAT_DIT is published. A
+     * kext and the freestanding dylib have no sysctlbyname to ask. */
     return apple_feature("hw.optional.arm.FEAT_DIT");
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
     uint64_t pfr0;

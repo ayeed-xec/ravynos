@@ -38,6 +38,9 @@
 #ifndef cc_memcmp
 #define cc_memcmp(a, b, n) __builtin_memcmp((a), (b), (n))
 #endif
+#ifndef cc_strlen
+#define cc_strlen(s) __builtin_strlen((s))
+#endif
 
 #if !defined(_STRING_H_) && !defined(_STRING_H) && !defined(__STRING_H__)
 
@@ -45,6 +48,7 @@
 #define memmove(dst, src, n) cc_memmove((dst), (src), (n))
 #define memset(dst, c, n) cc_memset((dst), (c), (n))
 #define memcmp(a, b, n) cc_memcmp((a), (b), (n))
+#define strlen(s) cc_strlen((s))
 
 #endif /* no <string.h> seen */
 

@@ -23,8 +23,8 @@
 
 #include <corecrypto/ccmldsa.h>
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
-#include <string.h>
 
 #define MLD_N 256
 #define MLD_Q 8380417

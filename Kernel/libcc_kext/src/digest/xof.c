@@ -9,7 +9,6 @@
 
 #include <corecrypto/ccxof.h>
 #include <stddef.h>
-#include <string.h>
 
 const struct ccxof_info *ccxof_shake128_info(void)
 {

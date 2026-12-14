@@ -11,3 +11,4 @@ memmove
 memset
 memcmp
 strlen
+bzero

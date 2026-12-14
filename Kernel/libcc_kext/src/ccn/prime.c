@@ -15,7 +15,7 @@
  * which is why this file needs no second big-integer implementation.
  */
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #include <corecrypto/ccprime.h>
 #include <corecrypto/ccrand.h>

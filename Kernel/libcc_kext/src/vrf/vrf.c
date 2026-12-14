@@ -28,10 +28,10 @@
 
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cced25519.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha2.h>
 #include <corecrypto/ccvrf.h>
 #include <stddef.h>
-#include <string.h>
 
 #define CCVRF_C_NBYTES 16u
 #define CCVRF_POINT_NBYTES 32u

@@ -11,7 +11,7 @@
 
 #include <corecrypto/cclr.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 /* The largest block `cclr` takes, in bytes, and the round input that holds
  * it: the round byte plus a half block, zero-padded to whole AES blocks. */

@@ -72,8 +72,8 @@ done
 # the current code does not use yet; only unexpected symbols fail the gate.
 actual=$dir/undefined.txt
 expected=$dir/allow.txt
-nm -u "$dir/libcc_kext.o" | sed -n 's/^ *[Uw] \(.*\)$/\1/p' | LC_ALL=C sort -u >"$actual"
-sed -e 's/#.*//' "$allow" | awk 'NF { print $1 }' | LC_ALL=C sort -u >"$expected"
+nm -u "$dir/libcc_kext.o" | awk 'NF { s = $NF; sub(/^_/, "", s); print s }' | LC_ALL=C sort -u >"$actual"
+sed -e 's/#.*//' "$allow" | awk 'NF { s = $1; sub(/^_/, "", s); print s }' | LC_ALL=C sort -u >"$expected"
 
 unexpected=$(LC_ALL=C comm -23 "$actual" "$expected")
 if [ -n "$unexpected" ]; then
@@ -81,7 +81,7 @@ if [ -n "$unexpected" ]; then
 	for sym in $unexpected; do
 		echo "  $sym" >&2
 		for obj in "$dir"/obj/*.o; do
-			if nm -u "$obj" 2>/dev/null | grep -qE "^ *U $sym$"; then
+			if nm -u "$obj" 2>/dev/null | awk 'NF { s = $NF; sub(/^_/, "", s); print s }' | grep -qx "$sym"; then
 				echo "    from ${obj#"$dir"/obj/}" >&2
 			fi
 		done

@@ -23,8 +23,8 @@
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccsha.h>
 
+#include <corecrypto/ccmem.h>
 #include <stdint.h>
-#include <string.h>
 
 typedef uint64_t u64;
 typedef unsigned __int128 u128;

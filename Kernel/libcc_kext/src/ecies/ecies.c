@@ -14,9 +14,9 @@
 #include <corecrypto/ccecies.h>
 #include <corecrypto/ccgcm.h>
 #include <corecrypto/cchkdf.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha2.h>
 #include <stddef.h>
-#include <string.h>
 
 size_t ccecies_ciphertext_size(size_t plaintext_nbytes)
 {

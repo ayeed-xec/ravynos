@@ -189,6 +189,12 @@ step "vendored trees match their pins"
 Tools/ci/check-xnu-pristine.sh
 "$RV" vendors check
 
+step "libcorecrypto links freestanding for arm64 and x86_64"
+# libcorecrypto is the only component built with CCGLUE_FREESTANDING and no
+# libSystem behind it, so an undefined symbol there is a link failure CI cannot
+# see until the whole-tree build reaches it.
+Tools/ci/check-libcorecrypto-link.sh
+
 step "rv build of the whole tree, which runs the S02 Mach-O assertion after every link"
 # hello and hello-cli are Mach-O files that make Linux system calls, not
 # Darwin programs (GAP-07); the assertion checks their format only. xnu's

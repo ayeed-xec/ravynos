@@ -15,9 +15,9 @@
 #include <corecrypto/ccec.h>
 #include <corecrypto/cchkdf.h>
 #include <corecrypto/cchmac.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha2.h>
 #include <corecrypto/ccsigma.h>
-#include <string.h>
 
 #define SIGMA_DOMAIN "ravynOS sigma v1"
 #define SIGMA_MAX_CONTEXT 64

@@ -11,9 +11,9 @@
 
 #include <corecrypto/cc.h>
 #include <corecrypto/cckem.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccrand.h>
 #include <stddef.h>
-#include <string.h>
 
 /* The context in cckem.h is fixed-size, so it carries the largest parameter
  * set: ML-KEM-1024's encapsulation key, decapsulation key and ciphertext. */

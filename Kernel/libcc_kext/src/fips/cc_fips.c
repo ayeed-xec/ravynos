@@ -29,8 +29,8 @@
 
 #include <corecrypto/cc_fips.h>
 
+#include <corecrypto/ccmem.h>
 #include <stdint.h>
-#include <string.h>
 
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccccm.h>

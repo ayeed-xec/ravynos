@@ -19,7 +19,7 @@
 #include <corecrypto/ccctrdrbg.h>
 #include <corecrypto/ccrand.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 static struct ccctrdrbg_info system_info;
 static struct ccctrdrbg_state system_drbg;

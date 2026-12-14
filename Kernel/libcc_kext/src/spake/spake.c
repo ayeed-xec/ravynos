@@ -16,9 +16,9 @@
 #include <corecrypto/ccec.h>
 #include <corecrypto/cchkdf.h>
 #include <corecrypto/cchmac.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha2.h>
 #include <corecrypto/ccspake.h>
-#include <string.h>
 
 #define SPAKE_NBYTES CCSPAKE_P256_SCALAR_NBYTES
 #define SPAKE_PNBYTES CCSPAKE_P256_POINT_NBYTES

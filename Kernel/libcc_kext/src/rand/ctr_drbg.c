@@ -16,7 +16,7 @@
 
 #include <corecrypto/cc.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #define CCCTRDRBG_MAGIC ((uint64_t)0x4354524452424731ULL)
 

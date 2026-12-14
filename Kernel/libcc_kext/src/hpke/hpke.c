@@ -16,8 +16,6 @@
  * the argument check rather than answered with a truncated value.
  */
 
-#include <string.h>
-
 #include <corecrypto/cc.h>
 #include <corecrypto/cccurve25519.h>
 #include <corecrypto/ccgcm.h>

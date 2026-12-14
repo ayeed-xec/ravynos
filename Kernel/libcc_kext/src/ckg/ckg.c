@@ -13,8 +13,8 @@
 #include <corecrypto/ccckg.h>
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cchkdf.h>
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha2.h>
-#include <string.h>
 
 #define CKG_COMMIT_DOMAIN "ravynOS CKG v1 commitment"
 #define CKG_SECRET_INFO "ravynOS CKG v1 shared secret"

@@ -16,9 +16,9 @@
  * modulus, so one conditional subtraction finishes it.
  */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccpolyzp_po2cyc.h>
 #include <stddef.h>
-#include <string.h>
 
 uint64_t ccpolyzp_po2cyc_scalar_cond_sub(uint64_t a, uint64_t modulus)
 {

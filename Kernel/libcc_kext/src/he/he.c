@@ -19,7 +19,6 @@
 
 #include <corecrypto/cche.h>
 #include <stddef.h>
-#include <string.h>
 
 /* round(a * t / q): the nearest plaintext word. */
 static uint64_t scale_down(uint64_t a, uint64_t q, uint64_t t)

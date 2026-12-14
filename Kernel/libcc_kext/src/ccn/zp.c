@@ -12,7 +12,7 @@
  * check has passed.
  */
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 #include <corecrypto/cczp.h>
 

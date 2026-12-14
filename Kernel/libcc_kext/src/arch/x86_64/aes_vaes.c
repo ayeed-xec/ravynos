@@ -19,8 +19,8 @@
 
 #if defined(__x86_64__) || defined(__i386__)
 
+#include <corecrypto/ccmem.h>
 #include <immintrin.h>
-#include <string.h>
 
 #include "../../modes/aes_priv.h"
 

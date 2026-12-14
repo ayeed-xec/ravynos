@@ -32,8 +32,8 @@
 
 #include <corecrypto/ccmlkem.h>
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
-#include <string.h>
 
 #define MLK_N 256
 #define MLK_Q 3329

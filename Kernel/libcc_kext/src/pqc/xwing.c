@@ -30,7 +30,7 @@
 #include <corecrypto/ccsha3.h>
 #include <corecrypto/ccxwing.h>
 
-#include <string.h>
+#include <corecrypto/ccmem.h>
 
 /* ML-KEM-768 decapsulation key and polynomial-vector sizes (FIPS 203 Table 2). */
 #define XW_MLKEM_SK_NBYTES 2400
