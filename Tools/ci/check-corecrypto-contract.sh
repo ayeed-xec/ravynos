@@ -18,10 +18,6 @@
 # when a unit outside that list disagrees, or when a listed unit now compiles
 # (the entry is then stale and must go). It may only shrink; today it is empty.
 #
-# The header set's own adequacy is proved elsewhere: every `<corecrypto/...>`
-# name the kernel includes must resolve in this root
-# (`Tools/xnuhook/src/compile.rs`, `the_kernel_corecrypto_header_names_all_resolve`).
-#
 # usage: check-corecrypto-contract.sh [--write]
 #        --write regenerates the list from the tree
 set -uo pipefail
