@@ -65,6 +65,14 @@ owned_c() {
     while IFS= read -r file; do
         case "$file" in
         Kernel/xnu/* | Tools/mig/upstream/* | Tests/fixtures/mig/golden/* | build/*) continue ;;
+        # iig's checked-in output is compared byte for byte (Tests/iig/golden.sh)
+        # and rewritable only by the tool: formatting it here would fail that
+        # test and come back the next time the goldens are updated.
+        Tests/iig/golden/*) continue ;;
+        # LLVM's published clang-c C API headers, taken unmodified from the
+        # local SDK's LLVM (Tools/iig/manifest.toml says why they are here):
+        # upstream formatting, like Tools/mig/upstream/*, not ours to reformat.
+        Tools/iig/include/*) continue ;;
         esac
         printf '%s\n' "$file"
     done
