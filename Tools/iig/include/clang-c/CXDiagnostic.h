@@ -32,35 +32,35 @@ LLVM_CLANG_C_EXTERN_C_BEGIN
  * Describes the severity of a particular diagnostic.
  */
 enum CXDiagnosticSeverity {
-  /**
-   * A diagnostic that has been suppressed, e.g., by a command-line
-   * option.
-   */
-  CXDiagnostic_Ignored = 0,
+    /**
+     * A diagnostic that has been suppressed, e.g., by a command-line
+     * option.
+     */
+    CXDiagnostic_Ignored = 0,
 
-  /**
-   * This diagnostic is a note that should be attached to the
-   * previous (non-note) diagnostic.
-   */
-  CXDiagnostic_Note = 1,
+    /**
+     * This diagnostic is a note that should be attached to the
+     * previous (non-note) diagnostic.
+     */
+    CXDiagnostic_Note = 1,
 
-  /**
-   * This diagnostic indicates suspicious code that may not be
-   * wrong.
-   */
-  CXDiagnostic_Warning = 2,
+    /**
+     * This diagnostic indicates suspicious code that may not be
+     * wrong.
+     */
+    CXDiagnostic_Warning = 2,
 
-  /**
-   * This diagnostic indicates that the code is ill-formed.
-   */
-  CXDiagnostic_Error = 3,
+    /**
+     * This diagnostic indicates that the code is ill-formed.
+     */
+    CXDiagnostic_Error = 3,
 
-  /**
-   * This diagnostic indicates that the code is ill-formed such
-   * that future parser recovery is unlikely to produce useful
-   * results.
-   */
-  CXDiagnostic_Fatal = 4
+    /**
+     * This diagnostic indicates that the code is ill-formed such
+     * that future parser recovery is unlikely to produce useful
+     * results.
+     */
+    CXDiagnostic_Fatal = 4
 };
 
 /**
@@ -88,36 +88,35 @@ CINDEX_LINKAGE unsigned clang_getNumDiagnosticsInSet(CXDiagnosticSet Diags);
  * \returns the requested diagnostic. This diagnostic must be freed
  * via a call to \c clang_disposeDiagnostic().
  */
-CINDEX_LINKAGE CXDiagnostic clang_getDiagnosticInSet(CXDiagnosticSet Diags,
-                                                     unsigned Index);
+CINDEX_LINKAGE CXDiagnostic clang_getDiagnosticInSet(CXDiagnosticSet Diags, unsigned Index);
 
 /**
  * Describes the kind of error that occurred (if any) in a call to
  * \c clang_loadDiagnostics.
  */
 enum CXLoadDiag_Error {
-  /**
-   * Indicates that no error occurred.
-   */
-  CXLoadDiag_None = 0,
+    /**
+     * Indicates that no error occurred.
+     */
+    CXLoadDiag_None = 0,
 
-  /**
-   * Indicates that an unknown error occurred while attempting to
-   * deserialize diagnostics.
-   */
-  CXLoadDiag_Unknown = 1,
+    /**
+     * Indicates that an unknown error occurred while attempting to
+     * deserialize diagnostics.
+     */
+    CXLoadDiag_Unknown = 1,
 
-  /**
-   * Indicates that the file containing the serialized diagnostics
-   * could not be opened.
-   */
-  CXLoadDiag_CannotLoad = 2,
+    /**
+     * Indicates that the file containing the serialized diagnostics
+     * could not be opened.
+     */
+    CXLoadDiag_CannotLoad = 2,
 
-  /**
-   * Indicates that the serialized diagnostics file is invalid or
-   * corrupt.
-   */
-  CXLoadDiag_InvalidFile = 3
+    /**
+     * Indicates that the serialized diagnostics file is invalid or
+     * corrupt.
+     */
+    CXLoadDiag_InvalidFile = 3
 };
 
 /**
@@ -133,8 +132,8 @@ enum CXLoadDiag_Error {
  * \returns A loaded CXDiagnosticSet if successful, and NULL otherwise.  These
  * diagnostics should be released using clang_disposeDiagnosticSet().
  */
-CINDEX_LINKAGE CXDiagnosticSet clang_loadDiagnostics(
-    const char *file, enum CXLoadDiag_Error *error, CXString *errorString);
+CINDEX_LINKAGE CXDiagnosticSet clang_loadDiagnostics(const char *file, enum CXLoadDiag_Error *error,
+                                                     CXString *errorString);
 
 /**
  * Release a CXDiagnosticSet and all of its contained diagnostics.
@@ -161,65 +160,65 @@ CINDEX_LINKAGE void clang_disposeDiagnostic(CXDiagnostic Diagnostic);
  * behavior of \c clang_formatDiagnostic().
  */
 enum CXDiagnosticDisplayOptions {
-  /**
-   * Display the source-location information where the
-   * diagnostic was located.
-   *
-   * When set, diagnostics will be prefixed by the file, line, and
-   * (optionally) column to which the diagnostic refers. For example,
-   *
-   * \code
-   * test.c:28: warning: extra tokens at end of #endif directive
-   * \endcode
-   *
-   * This option corresponds to the clang flag \c -fshow-source-location.
-   */
-  CXDiagnostic_DisplaySourceLocation = 0x01,
+    /**
+     * Display the source-location information where the
+     * diagnostic was located.
+     *
+     * When set, diagnostics will be prefixed by the file, line, and
+     * (optionally) column to which the diagnostic refers. For example,
+     *
+     * \code
+     * test.c:28: warning: extra tokens at end of #endif directive
+     * \endcode
+     *
+     * This option corresponds to the clang flag \c -fshow-source-location.
+     */
+    CXDiagnostic_DisplaySourceLocation = 0x01,
 
-  /**
-   * If displaying the source-location information of the
-   * diagnostic, also include the column number.
-   *
-   * This option corresponds to the clang flag \c -fshow-column.
-   */
-  CXDiagnostic_DisplayColumn = 0x02,
+    /**
+     * If displaying the source-location information of the
+     * diagnostic, also include the column number.
+     *
+     * This option corresponds to the clang flag \c -fshow-column.
+     */
+    CXDiagnostic_DisplayColumn = 0x02,
 
-  /**
-   * If displaying the source-location information of the
-   * diagnostic, also include information about source ranges in a
-   * machine-parsable format.
-   *
-   * This option corresponds to the clang flag
-   * \c -fdiagnostics-print-source-range-info.
-   */
-  CXDiagnostic_DisplaySourceRanges = 0x04,
+    /**
+     * If displaying the source-location information of the
+     * diagnostic, also include information about source ranges in a
+     * machine-parsable format.
+     *
+     * This option corresponds to the clang flag
+     * \c -fdiagnostics-print-source-range-info.
+     */
+    CXDiagnostic_DisplaySourceRanges = 0x04,
 
-  /**
-   * Display the option name associated with this diagnostic, if any.
-   *
-   * The option name displayed (e.g., -Wconversion) will be placed in brackets
-   * after the diagnostic text. This option corresponds to the clang flag
-   * \c -fdiagnostics-show-option.
-   */
-  CXDiagnostic_DisplayOption = 0x08,
+    /**
+     * Display the option name associated with this diagnostic, if any.
+     *
+     * The option name displayed (e.g., -Wconversion) will be placed in brackets
+     * after the diagnostic text. This option corresponds to the clang flag
+     * \c -fdiagnostics-show-option.
+     */
+    CXDiagnostic_DisplayOption = 0x08,
 
-  /**
-   * Display the category number associated with this diagnostic, if any.
-   *
-   * The category number is displayed within brackets after the diagnostic text.
-   * This option corresponds to the clang flag
-   * \c -fdiagnostics-show-category=id.
-   */
-  CXDiagnostic_DisplayCategoryId = 0x10,
+    /**
+     * Display the category number associated with this diagnostic, if any.
+     *
+     * The category number is displayed within brackets after the diagnostic text.
+     * This option corresponds to the clang flag
+     * \c -fdiagnostics-show-category=id.
+     */
+    CXDiagnostic_DisplayCategoryId = 0x10,
 
-  /**
-   * Display the category name associated with this diagnostic, if any.
-   *
-   * The category name is displayed within brackets after the diagnostic text.
-   * This option corresponds to the clang flag
-   * \c -fdiagnostics-show-category=name.
-   */
-  CXDiagnostic_DisplayCategoryName = 0x20
+    /**
+     * Display the category name associated with this diagnostic, if any.
+     *
+     * The category name is displayed within brackets after the diagnostic text.
+     * This option corresponds to the clang flag
+     * \c -fdiagnostics-show-category=name.
+     */
+    CXDiagnostic_DisplayCategoryName = 0x20
 };
 
 /**
@@ -237,8 +236,7 @@ enum CXDiagnosticDisplayOptions {
  *
  * \returns A new string containing for formatted diagnostic.
  */
-CINDEX_LINKAGE CXString clang_formatDiagnostic(CXDiagnostic Diagnostic,
-                                               unsigned Options);
+CINDEX_LINKAGE CXString clang_formatDiagnostic(CXDiagnostic Diagnostic, unsigned Options);
 
 /**
  * Retrieve the set of display options most similar to the
@@ -252,8 +250,7 @@ CINDEX_LINKAGE unsigned clang_defaultDiagnosticDisplayOptions(void);
 /**
  * Determine the severity of the given diagnostic.
  */
-CINDEX_LINKAGE enum CXDiagnosticSeverity
-    clang_getDiagnosticSeverity(CXDiagnostic);
+CINDEX_LINKAGE enum CXDiagnosticSeverity clang_getDiagnosticSeverity(CXDiagnostic);
 
 /**
  * Retrieve the source location of the given diagnostic.
@@ -280,8 +277,7 @@ CINDEX_LINKAGE CXString clang_getDiagnosticSpelling(CXDiagnostic);
  * \returns A string that contains the command-line option used to enable this
  * warning, such as "-Wconversion" or "-pedantic".
  */
-CINDEX_LINKAGE CXString clang_getDiagnosticOption(CXDiagnostic Diag,
-                                                  CXString *Disable);
+CINDEX_LINKAGE CXString clang_getDiagnosticOption(CXDiagnostic Diag, CXString *Disable);
 
 /**
  * Retrieve the category number for this diagnostic.
@@ -305,8 +301,7 @@ CINDEX_LINKAGE unsigned clang_getDiagnosticCategory(CXDiagnostic);
  *
  * \returns The name of the given diagnostic category.
  */
-CINDEX_DEPRECATED CINDEX_LINKAGE CXString
-clang_getDiagnosticCategoryName(unsigned Category);
+CINDEX_DEPRECATED CINDEX_LINKAGE CXString clang_getDiagnosticCategoryName(unsigned Category);
 
 /**
  * Retrieve the diagnostic category text for a given diagnostic.
@@ -334,8 +329,7 @@ CINDEX_LINKAGE unsigned clang_getDiagnosticNumRanges(CXDiagnostic);
  *
  * \returns the requested source range.
  */
-CINDEX_LINKAGE CXSourceRange clang_getDiagnosticRange(CXDiagnostic Diagnostic,
-                                                      unsigned Range);
+CINDEX_LINKAGE CXSourceRange clang_getDiagnosticRange(CXDiagnostic Diagnostic, unsigned Range);
 
 /**
  * Determine the number of fix-it hints associated with the
@@ -368,8 +362,8 @@ CINDEX_LINKAGE unsigned clang_getDiagnosticNumFixIts(CXDiagnostic Diagnostic);
  * \returns A string containing text that should be replace the source
  * code indicated by the \c ReplacementRange.
  */
-CINDEX_LINKAGE CXString clang_getDiagnosticFixIt(
-    CXDiagnostic Diagnostic, unsigned FixIt, CXSourceRange *ReplacementRange);
+CINDEX_LINKAGE CXString clang_getDiagnosticFixIt(CXDiagnostic Diagnostic, unsigned FixIt,
+                                                 CXSourceRange *ReplacementRange);
 
 /**
  * @}

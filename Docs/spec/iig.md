@@ -55,10 +55,11 @@ name and `M` the method name.
 
 | Name | Kind | Needed by |
 |---|---|---|
-| `C_Methods` | macro, member declarations | `OSMetaClass.h:1835`, pasted into the class body of a class the kernel owns |
-| `C_KernelMethods` | macro, `_Impl`/`_Invoke`/`ivars` declarations | `OSMetaClass.h:1836` |
+| `C_Methods` | macro, the public method declarations (`virtual M(args)`, `static M(args)`) | `OSMetaClass.h:1835`, pasted into the class body of every class in the set: the kernel's own code calls these names internally (`IOUserServer.cpp:343 UpdateReport`, `:181 Start`) and a kext overrides them |
+| `C_KernelMethods` | macro, `_Impl`/`_Invoke`/`Dispatch` declarations | `OSMetaClass.h:1836` |
 | `C_M_Args` | macro, the parameter list with names | `IOUserServer.cpp:263` via `DEFN`, `OSObject.iig:310`; not emitted for a `LOCALONLY` method |
-| `C::M_Impl` | member function | `IOUserServer.cpp:263`, `:652`, `IOExtensiblePaniclog.cpp:149`; a `LOCALONLY` method is declared under its own name and implemented by the kernel (`IOUserServer.cpp:2422`, `:2074`) |
+| `C::M_Impl` | member function, under the parameters the kernel .cpp spells out | `IOUserServer.cpp:242` (`SetName_Impl(const char *)`), `:272`, `IOExtensiblePaniclog.cpp:149`; a `LOCALONLY` method is declared under its own name and implemented by the kernel (`IOUserServer.cpp:2422`, `:2074`) |
+| `C::M` | member function, forwards to `M_Impl` | the public name a kernel .cpp calls; kernel-to-dext marshalling is a later stage |
 | `C::M_Invoke` | member function, unmarshals and calls `M_Impl` | the `Dispatch` this tool emits; not emitted for a `LOCALONLY` method |
 | `C_M_ID` | `inline constexpr uint64_t` | `IOUserServer.cpp:3159` (dispatch by `msgid`); not emitted for a `LOCALONLY` method, which has no message |
 | `C_Instantiate_ID` | not generated | `IOUserServer.h:56` supplies `OSObject_Instantiate_ID`; a second definition cannot coexist |
@@ -83,7 +84,7 @@ name and `M` the method name.
 
 ## Header layout (`--header`)
 
-11. Order: the generated-by line, the guard, `<stdint.h>`, `<stddef.h>`,
+11. Order: the SPDX lines, the generated-by line, the guard, `<stdint.h>`, `<stddef.h>`,
     `<DriverKit/IOReturn.h>`, `<DriverKit/IORPC.h>`, the `.iig` includes of the input,
     an include of the header that defines each base class the input does not declare
     itself (`IODataQueueDispatchSource.iig:267` derives from `IODispatchSource` and
@@ -91,13 +92,15 @@ name and `M` the method name.
     structs, typedefs, enums and constants, then a forward declaration for every class
     in the set. A `#define` comes before the decls because an enum is spelled with one
     (`IOUserClient.iig:71`).
-12. `#if KERNEL`: for each class, `C_Methods` (empty for a class the kernel owns, whose
-    own header already declares its methods), `C_KernelMethods` (`M_Impl`, `M_Invoke`,
+12. `#if KERNEL`: for each class, `C_Methods` (the public declarations, pasted by
+    `C_KernelMethods`' host class body and called by the kernel's own code),
+    `C_KernelMethods` (`M_Impl`, `M_Invoke`,
     `virtual kern_return_t Dispatch(const IORPC)` for a class the kernel owns, whose
     header pastes this macro into the class body, `struct C_IVars;` and
     `C_IVars * ivars;`), and, for a class the kernel does not own, the class body
-    itself built on `OSDeclareDefaultStructorsWithDispatch(C)` with `Dispatch` among
-    its declarations. The half
+    itself built on `OSDeclareDefaultStructorsWithDispatch(C)`, with `C_Methods` and
+    `C_KernelMethods` pasted inside it and `typedef <base> super;` (the kernel's own
+    blocks spell the base that way, `IODataQueueDispatchSourceShared.h:37`). The half
     opens with `<libkern/c++/OSObject.h>` (the base of every class in the set) and then
     the kernel headers the input names in an `#if KERNEL` block or an `@iig
     implementation` body; a `DriverKit/` include the input names there is left to the
@@ -112,10 +115,14 @@ name and `M` the method name.
 
 15. The file is wrapped in `#if KERNEL`, includes `<DriverKit/<stem>.h>` and the
     `@iig implementation` blocks, then per class: the metaclass definition (only for a
-    class the kernel does not own), `Dispatch`, and `M_Invoke` for each method.
+    class the kernel does not own), `Dispatch`, `M_Invoke` for each method, and the
+    public `M` for each method that is not `LOCALONLY`, which forwards to `M_Impl`.
 16. `Dispatch` switches on `msgid` and calls `M_Invoke`; an unknown ID is passed to
     `super::Dispatch` (U:3159). `M_Invoke` reads the arguments from the message,
-    calls `M_Impl` with `C_M_Args`, and writes the result to the reply (P:184-191).
+    calls `M_Impl` with the parameters the `.iig` declares (`SetName_Impl(const
+    char *)`), and writes the result to the reply (P:184-191). `M_Impl` is declared in
+    `C_KernelMethods` under the same parameter list, because that is the signature the
+    kernel's own `.cpp` defines it with; a `C_M_Args` argument would not match.
 17. Marshalling is scalar-only in this stage: every argument occupies one 8-byte slot,
     in declaration order, and out-arguments are written back in the same order. A
     pointer, a port name and an integer share the slot width; objects and strings are
@@ -132,4 +139,9 @@ name and `M` the method name.
 
 19. Same input, same flags, same bytes: no clock, no absolute path in an output, no map
     iteration order. `Tests/iig/golden.sh` regenerates all 38 files, diffs them against
-    `Tests/iig/golden/` and runs the generation twice to prove it.
+    `Tests/iig/golden/` and runs the generation twice to prove it. The two runs are
+    compared before formatting; the checked-in copies are the tool's output passed
+    through the repository's `.clang-format`, so they pass
+    `Tools/ci/check-format.sh` like any other header we own. The 19 `--dump-model`
+    snapshots under `Tests/iig/model/` carry the same three header lines and are
+    regenerated the same way.

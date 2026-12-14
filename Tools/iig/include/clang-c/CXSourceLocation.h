@@ -43,8 +43,8 @@ LLVM_CLANG_C_EXTERN_C_BEGIN
  * to map a source location to a particular file, line, and column.
  */
 typedef struct {
-  const void *ptr_data[2];
-  unsigned int_data;
+    const void *ptr_data[2];
+    unsigned int_data;
 } CXSourceLocation;
 
 /**
@@ -54,9 +54,9 @@ typedef struct {
  * starting and end locations from a source range, respectively.
  */
 typedef struct {
-  const void *ptr_data[2];
-  unsigned begin_int_data;
-  unsigned end_int_data;
+    const void *ptr_data[2];
+    unsigned begin_int_data;
+    unsigned end_int_data;
 } CXSourceRange;
 
 /**
@@ -72,8 +72,7 @@ CINDEX_LINKAGE CXSourceLocation clang_getNullLocation(void);
  * \returns non-zero if the source locations refer to the same location, zero
  * if they refer to different locations.
  */
-CINDEX_LINKAGE unsigned clang_equalLocations(CXSourceLocation loc1,
-                                             CXSourceLocation loc2);
+CINDEX_LINKAGE unsigned clang_equalLocations(CXSourceLocation loc1, CXSourceLocation loc2);
 
 /**
  * Determine for two source locations if the first comes
@@ -105,16 +104,14 @@ CINDEX_LINKAGE CXSourceRange clang_getNullRange(void);
  * Retrieve a source range given the beginning and ending source
  * locations.
  */
-CINDEX_LINKAGE CXSourceRange clang_getRange(CXSourceLocation begin,
-                                            CXSourceLocation end);
+CINDEX_LINKAGE CXSourceRange clang_getRange(CXSourceLocation begin, CXSourceLocation end);
 
 /**
  * Determine whether two ranges are equivalent.
  *
  * \returns non-zero if the ranges are the same, zero if they differ.
  */
-CINDEX_LINKAGE unsigned clang_equalRanges(CXSourceRange range1,
-                                          CXSourceRange range2);
+CINDEX_LINKAGE unsigned clang_equalRanges(CXSourceRange range1, CXSourceRange range2);
 
 /**
  * Returns non-zero if \p range is null.
@@ -143,10 +140,8 @@ CINDEX_LINKAGE int clang_Range_isNull(CXSourceRange range);
  * \param offset [out] if non-NULL, will be set to the offset into the
  * buffer to which the given source location points.
  */
-CINDEX_LINKAGE void clang_getExpansionLocation(CXSourceLocation location,
-                                               CXFile *file, unsigned *line,
-                                               unsigned *column,
-                                               unsigned *offset);
+CINDEX_LINKAGE void clang_getExpansionLocation(CXSourceLocation location, CXFile *file,
+                                               unsigned *line, unsigned *column, unsigned *offset);
 
 /**
  * Retrieve the file, line and column represented by the given source
@@ -188,8 +183,7 @@ CINDEX_LINKAGE void clang_getExpansionLocation(CXSourceLocation location,
  * \param column [out] if non-NULL, will be set to the column number of the
  * source location. For an invalid source location, zero is returned.
  */
-CINDEX_LINKAGE void clang_getPresumedLocation(CXSourceLocation location,
-                                              CXString *filename,
+CINDEX_LINKAGE void clang_getPresumedLocation(CXSourceLocation location, CXString *filename,
                                               unsigned *line, unsigned *column);
 
 /**
@@ -200,9 +194,8 @@ CINDEX_LINKAGE void clang_getPresumedLocation(CXSourceLocation location,
  * #clang_getExpansionLocation(). See that interface's documentation for
  * details.
  */
-CINDEX_LINKAGE void clang_getInstantiationLocation(CXSourceLocation location,
-                                                   CXFile *file, unsigned *line,
-                                                   unsigned *column,
+CINDEX_LINKAGE void clang_getInstantiationLocation(CXSourceLocation location, CXFile *file,
+                                                   unsigned *line, unsigned *column,
                                                    unsigned *offset);
 
 /**
@@ -227,10 +220,8 @@ CINDEX_LINKAGE void clang_getInstantiationLocation(CXSourceLocation location,
  * \param offset [out] if non-NULL, will be set to the offset into the
  * buffer to which the given source location points.
  */
-CINDEX_LINKAGE void clang_getSpellingLocation(CXSourceLocation location,
-                                              CXFile *file, unsigned *line,
-                                              unsigned *column,
-                                              unsigned *offset);
+CINDEX_LINKAGE void clang_getSpellingLocation(CXSourceLocation location, CXFile *file,
+                                              unsigned *line, unsigned *column, unsigned *offset);
 
 /**
  * Retrieve the file, line, column, and offset represented by
@@ -255,8 +246,7 @@ CINDEX_LINKAGE void clang_getSpellingLocation(CXSourceLocation location,
  * \param offset [out] if non-NULL, will be set to the offset into the
  * buffer to which the given source location points.
  */
-CINDEX_LINKAGE void clang_getFileLocation(CXSourceLocation location,
-                                          CXFile *file, unsigned *line,
+CINDEX_LINKAGE void clang_getFileLocation(CXSourceLocation location, CXFile *file, unsigned *line,
                                           unsigned *column, unsigned *offset);
 
 /**
@@ -275,12 +265,12 @@ CINDEX_LINKAGE CXSourceLocation clang_getRangeEnd(CXSourceRange range);
  * Identifies an array of ranges.
  */
 typedef struct {
-  /** The number of ranges in the \c ranges array. */
-  unsigned count;
-  /**
-   * An array of \c CXSourceRanges.
-   */
-  CXSourceRange *ranges;
+    /** The number of ranges in the \c ranges array. */
+    unsigned count;
+    /**
+     * An array of \c CXSourceRanges.
+     */
+    CXSourceRange *ranges;
 } CXSourceRangeList;
 
 /**

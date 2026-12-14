@@ -43,7 +43,6 @@ Docs/CODE_OF_CONDUCT.md
 # write.
 Tools/rv/Cargo.lock
 Tools/xnuhook/Cargo.lock
-Tools/iig/Cargo.lock
 
 # One value, read verbatim: by rv with include_str!, by the shell scripts
 # with `read -r`.
@@ -75,65 +74,3 @@ Tests/fixtures/mig/golden/keywordsUser.c
 Tests/fixtures/mig/golden/trivial.h
 Tests/fixtures/mig/golden/trivialServer.c
 Tests/fixtures/mig/golden/trivialUser.c
-
-# iig's output for Kernel/xnu/iokit/**.iig, written by Tests/iig/golden.sh
-# --update and compared byte for byte, and the --dump-model snapshots of the
-# same inputs: a header added by hand is what the next update erases. The
-# .iig inputs they come from carry the header.
-Tests/iig/golden/DriverKit/IOBufferMemoryDescriptor.h
-Tests/iig/golden/DriverKit/IOBufferMemoryDescriptor.iig.cpp
-Tests/iig/golden/DriverKit/IODMACommand.h
-Tests/iig/golden/DriverKit/IODMACommand.iig.cpp
-Tests/iig/golden/DriverKit/IODataQueueDispatchSource.h
-Tests/iig/golden/DriverKit/IODataQueueDispatchSource.iig.cpp
-Tests/iig/golden/DriverKit/IODispatchQueue.h
-Tests/iig/golden/DriverKit/IODispatchQueue.iig.cpp
-Tests/iig/golden/DriverKit/IODispatchSource.h
-Tests/iig/golden/DriverKit/IODispatchSource.iig.cpp
-Tests/iig/golden/DriverKit/IOEventLink.h
-Tests/iig/golden/DriverKit/IOEventLink.iig.cpp
-Tests/iig/golden/DriverKit/IOExtensiblePaniclog.h
-Tests/iig/golden/DriverKit/IOExtensiblePaniclog.iig.cpp
-Tests/iig/golden/DriverKit/IOInterruptDispatchSource.h
-Tests/iig/golden/DriverKit/IOInterruptDispatchSource.iig.cpp
-Tests/iig/golden/DriverKit/IOMemoryDescriptor.h
-Tests/iig/golden/DriverKit/IOMemoryDescriptor.iig.cpp
-Tests/iig/golden/DriverKit/IOMemoryMap.h
-Tests/iig/golden/DriverKit/IOMemoryMap.iig.cpp
-Tests/iig/golden/DriverKit/IOService.h
-Tests/iig/golden/DriverKit/IOService.iig.cpp
-Tests/iig/golden/DriverKit/IOServiceNotificationDispatchSource.h
-Tests/iig/golden/DriverKit/IOServiceNotificationDispatchSource.iig.cpp
-Tests/iig/golden/DriverKit/IOServiceStateNotificationDispatchSource.h
-Tests/iig/golden/DriverKit/IOServiceStateNotificationDispatchSource.iig.cpp
-Tests/iig/golden/DriverKit/IOUserClient.h
-Tests/iig/golden/DriverKit/IOUserClient.iig.cpp
-Tests/iig/golden/DriverKit/IOUserServer.h
-Tests/iig/golden/DriverKit/IOUserServer.iig.cpp
-Tests/iig/golden/DriverKit/IOWorkGroup.h
-Tests/iig/golden/DriverKit/IOWorkGroup.iig.cpp
-Tests/iig/golden/DriverKit/OSAction.h
-Tests/iig/golden/DriverKit/OSAction.iig.cpp
-Tests/iig/golden/DriverKit/OSObject.h
-Tests/iig/golden/DriverKit/OSObject.iig.cpp
-Tests/iig/golden/Tests/TestServices/TestDextRematch.h
-Tests/iig/golden/Tests/TestServices/TestDextRematch.iig.cpp
-Tests/iig/model/IOBufferMemoryDescriptor.model
-Tests/iig/model/IODMACommand.model
-Tests/iig/model/IODataQueueDispatchSource.model
-Tests/iig/model/IODispatchQueue.model
-Tests/iig/model/IODispatchSource.model
-Tests/iig/model/IOEventLink.model
-Tests/iig/model/IOExtensiblePaniclog.model
-Tests/iig/model/IOInterruptDispatchSource.model
-Tests/iig/model/IOMemoryDescriptor.model
-Tests/iig/model/IOMemoryMap.model
-Tests/iig/model/IOService.model
-Tests/iig/model/IOServiceNotificationDispatchSource.model
-Tests/iig/model/IOServiceStateNotificationDispatchSource.model
-Tests/iig/model/IOUserClient.model
-Tests/iig/model/IOUserServer.model
-Tests/iig/model/IOWorkGroup.model
-Tests/iig/model/OSAction.model
-Tests/iig/model/OSObject.model
-Tests/iig/model/TestDextRematch.model

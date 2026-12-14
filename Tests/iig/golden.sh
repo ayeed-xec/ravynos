@@ -10,6 +10,12 @@
 #   Tests/iig/golden.sh            compare
 #   Tests/iig/golden.sh --update   rewrite the checked-in copies
 #
+# The checked-in copies are clang-formatted output: the tool emits the SPDX
+# header and readable code, and both this script and Tests/iig/golden/ run it
+# through the repository's .clang-format, so the goldens pass the format gate
+# like any other header we own (Tools/ci/check-format.sh). Determinism is
+# compared on the raw bytes, before formatting.
+#
 # The tool must be built first (Tools/iig/build.sh); IIG= names another binary.
 set -euo pipefail
 
@@ -21,6 +27,10 @@ if [ "${1:-}" = "--update" ]; then
 fi
 if [ ! -x "$iig" ]; then
 	echo "golden.sh: no iig at $iig (run Tools/iig/build.sh, or set IIG)" >&2
+	exit 1
+fi
+if ! command -v clang-format >/dev/null 2>&1; then
+	echo "golden.sh: clang-format is required to format the goldens" >&2
 	exit 1
 fi
 
@@ -60,6 +70,12 @@ if ! diff -r "$scratch/one" "$scratch/two" >/dev/null; then
 fi
 
 count=$(find "$scratch/one" -name '*.h' -o -name '*.iig.cpp' | wc -l | tr -d ' ')
+
+# The checked-in copies are formatted: the same .clang-format the gate resolves,
+# named explicitly because the scratch tree is outside the repository.
+find "$scratch/one" -name '*.h' -o -name '*.iig.cpp' | while read -r f; do
+	clang-format -i --style="file:$tree/.clang-format" "$f"
+done
 
 if [ "$update" = yes ]; then
 	mkdir -p "$tree/Tests/iig/golden/DriverKit" "$tree/Tests/iig/golden/Tests/TestServices"

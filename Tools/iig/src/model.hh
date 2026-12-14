@@ -16,6 +16,14 @@ struct Arg {
 	std::string type;   // as written, typedefs preserved: "OSAction *"
 	std::string name;
 	std::string annot;  // "TYPE(OSAction::Cancel)" or "", one per argument
+	// The canonical type is an array: IOServiceName is `char[128]`, so the
+	// spelling above gives no `[` to see and the cast must add the pointer.
+	bool isArray = false;
+	// What the marshalled word is cast to. An array parameter decays to a
+	// pointer to its element, so a scalar array (`const IODispatchQueueName`,
+	// canonical `const char[256]`) casts to `const char *` rather than to a
+	// pointer to the array. Empty means the cast uses `type` unchanged.
+	std::string castType;
 };
 
 struct Method {
@@ -23,6 +31,7 @@ struct Method {
 	std::string ret;      // "kern_return_t"
 	bool isStatic = false;
 	bool isVirtual = false;
+	bool isConst = false;  // `M() const`: IOService.iig:527 GetProvider, IOMemoryMap.iig:80
 	bool deprecated = false;
 	std::vector<Arg> args;
 	std::vector<std::string> opts;  // KERNEL, LOCAL, TYPE, QUEUENAME, ...
@@ -49,6 +58,9 @@ struct Unit {
 	std::vector<std::string> kernelIncludes;  // headers the kernel already has
 	std::vector<std::string> forwardTypes;  // declared-but-not-defined names
 	std::vector<std::string> decls;  // typedefs/enums/consts, verbatim text
+	// Kernel-side spellings from the input's `#if !__IIG` branch, which the
+	// __IIG parse never sees: OSObject.iig:127 `typedef OSObject OSContainer`.
+	std::vector<std::string> kernelTypedefs;
 	std::vector<Class> classes;
 
 	Class *find(const std::string &name);

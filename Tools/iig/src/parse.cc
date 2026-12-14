@@ -8,10 +8,13 @@
 
 #include "parse.hh"
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -42,13 +45,28 @@ bool isIigAttr(const std::string &a) {
 		"kernel", "native", "local", "localonly", "remote", "localhost",
 		"invokereply", "reply", "portmakesend", "portcopysend", "target",
 	};
-	std::string head = lower(a.substr(0, a.find('(')));
+	std::string head = lower(a.substr(0, a.find_first_of("(=")));
 	for (const char *n : names) {
 		if (head == n) {
 			return true;
 		}
 	}
 	return head == "type" || head == "extends" || head == "queuename" || head == "name";
+}
+
+// "extends=IODispatchQueue" and "extends(IODispatchQueue)" are the same fact;
+// the .iig macros spell them with `=`, so accept both rather than pin one.
+std::string attrValue(const std::string &a, const std::string &key) {
+	const size_t k = key.size();
+	if (a.size() > k && a.compare(0, k, key) == 0) {
+		if (a[k] == '=') {
+			return a.substr(k + 1);
+		}
+		if (a[k] == '(' && a.back() == ')') {
+			return a.substr(k + 1, a.size() - k - 2);
+		}
+	}
+	return std::string();
 }
 
 // The annotation string of an AnnotateAttr is its spelling. Its extent is not
@@ -344,9 +362,14 @@ void addImplBlocks(Ctx *, CXCursor cursor, std::vector<std::pair<unsigned, std::
 	}
 }
 
-void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink) {
+// allMethods: the class carries the KERNEL or NATIVE attribute, so every method
+// in its declaration belongs to the interface, not only the ones spelled with an
+// attribute. The kernel implements those without one under `_Impl` all the same
+// (IOExtensiblePaniclog.cpp:149 Create_Impl from `static kern_return_t Create`,
+// IOService.h `virtual kern_return_t SetName` -> IOUserServer.cpp:242).
+void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink, bool allMethods) {
 	std::vector<std::string> annots = annotationsOf(cursor, ctx->tu);
-	bool interesting = false;
+	bool interesting = allMethods;
 	for (const std::string &a : annots) {
 		if (isIigAttr(a)) {
 			interesting = true;
@@ -362,11 +385,13 @@ void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink) {
 	m.ret = take(clang_getTypeSpelling(clang_getResultType(fn)));
 	m.isStatic = clang_CXXMethod_isStatic(cursor) != 0;
 	m.isVirtual = clang_CXXMethod_isVirtual(cursor) != 0;
+	m.isConst = clang_CXXMethod_isConst(cursor) != 0;
 	m.deprecated = clang_getCursorAvailability(cursor) == CXAvailability_Deprecated;
 	for (const std::string &a : annots) {
 		m.opts.push_back(a);
-		if (a.compare(0, 5, "type(") == 0) {
-			m.typeTarget = inner(a);
+		std::string t = attrValue(a, "type");
+		if (!t.empty()) {
+			m.typeTarget = t;
 		}
 	}
 
@@ -376,6 +401,11 @@ void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink) {
 		Arg a;
 		a.type = take(clang_getTypeSpelling(clang_getCursorType(p)));
 		a.name = take(clang_getCursorSpelling(p));
+		// IOServiceName is `typedef char IOServiceName[128]`: the spelled type
+		// carries no `[`, so the marshalling cast has to ask the canonical one
+		// whether the parameter is an array.
+		std::string canon = take(clang_getTypeSpelling(clang_getCanonicalType(clang_getCursorType(p))));
+		a.isArray = !canon.empty() && canon.back() == ']';
 		// libclang spells an array parameter with the dimension on the type
 		// ("const char[1024]"). C++ wants it on the name, so move it there.
 		if (!a.name.empty() && !a.type.empty() && a.type.back() == ']') {
@@ -388,6 +418,39 @@ void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink) {
 			}
 		}
 		std::vector<std::string> pa = argAnnotations(p, ctx->tu);
+		// A pointer-to-const element (`IOMemoryDescriptor *const
+		// withDescriptors[32]`) decays to `IOMemoryDescriptor **`: the qualifier
+		// is not part of the parameter's type once the array decays, and the
+		// kernel spells the parameter that way (IOUserServer.cpp:801).
+		// IOServiceName and the other scalar arrays keep the typedef spelling,
+		// which is what their _Impl takes.
+		if (a.isArray && a.type.size() > 6 && a.type.compare(a.type.size() - 5, 5, "const") == 0 &&
+		    a.type[a.type.size() - 6] == '*') {
+			a.type.erase(a.type.size() - 5);
+			a.type += "*";
+			// The decayed pointer is the whole parameter: the dimension the
+			// .iig wrote is not part of the kernel's signature either.
+			size_t bracket = a.name.rfind('[');
+			if (bracket != std::string::npos) {
+				a.name.erase(bracket);
+			}
+		}
+		// A scalar array decays to a pointer to its element, so the marshalled
+		// word is cast to that pointer, not to a pointer to the array
+		// (`(const IODispatchQueueName *)` is `const char (*)[256]`).
+		if (a.isArray && (a.type.empty() || a.type.back() != '*')) {
+			std::string elem = canon;
+			size_t bracket = elem.rfind('[');
+			if (bracket != std::string::npos) {
+				elem.erase(bracket);
+			}
+			while (!elem.empty() && elem.back() == ' ') {
+				elem.pop_back();
+			}
+			if (!elem.empty()) {
+				a.castType = elem + " *";
+			}
+		}
 		for (const std::string &s : pa) {
 			if (isIigAttr(s)) {
 				a.annot = s;
@@ -463,15 +526,15 @@ std::string baseOf(CXCursor cursor, CXTranslationUnit tu) {
 // the rest of the line and the directive (IOUserClient.iig:405 puts
 // IO_USER_CLIENT_METHOD_ARGUMENTS_CURRENT_VERSION inside an enum) is already
 // carried by the unit's defines.
-std::string declText(Ctx *ctx, CXCursor cursor) {
+std::string declText(CXTranslationUnit tu, CXCursor cursor) {
 	CXSourceRange range = clang_getCursorExtent(cursor);
 	CXToken *tokens = nullptr;
 	unsigned count = 0;
-	clang_tokenize(ctx->tu, range, &tokens, &count);
+	clang_tokenize(tu, range, &tokens, &count);
 	std::string text;
 	unsigned skipLine = 0;
 	for (unsigned i = 0; i < count; i++) {
-		CXSourceLocation loc = clang_getTokenLocation(ctx->tu, tokens[i]);
+		CXSourceLocation loc = clang_getTokenLocation(tu, tokens[i]);
 		CXFile file = nullptr;
 		unsigned line = 0;
 		unsigned column = 0;
@@ -484,14 +547,14 @@ std::string declText(Ctx *ctx, CXCursor cursor) {
 		if (clang_getTokenKind(tokens[i]) == CXToken_Comment) {
 			continue;
 		}
-		std::string tok = take(clang_getTokenSpelling(ctx->tu, tokens[i]));
+		std::string tok = take(clang_getTokenSpelling(tu, tokens[i]));
 		if (tok == "#") {
 			skipLine = line;
 			continue;
 		}
 		text += (text.empty() ? "" : " ") + tok;
 	}
-	clang_disposeTokens(ctx->tu, tokens, count);
+	clang_disposeTokens(tu, tokens, count);
 	return text;
 }
 
@@ -516,7 +579,7 @@ void visitTopLevel(Ctx *ctx, CXCursor cursor, std::vector<std::pair<unsigned, st
 		// The .iig's own typedefs, enums and constants: the generated header
 		// must spell them again or method signatures do not resolve
 		// (IODispatchQueue.iig:37-42, consumed at IODispatchQueue.h:501).
-		std::string text = declText(ctx, cursor);
+		std::string text = declText(ctx->tu, cursor);
 		if (!text.empty()) {
 			ctx->unit->decls.push_back(text + ";");
 		}
@@ -540,6 +603,7 @@ void visitTopLevel(Ctx *ctx, CXCursor cursor, std::vector<std::pair<unsigned, st
 		c.name = take(clang_getCursorSpelling(cursor));
 		c.base = baseOf(cursor, ctx->tu);
 		bool iigClass = false;
+		std::string extendsTarget;
 		for (const std::string &a : annots) {
 			if (a == "kernel") {
 				c.kernel = true;
@@ -549,29 +613,53 @@ void visitTopLevel(Ctx *ctx, CXCursor cursor, std::vector<std::pair<unsigned, st
 				c.native = true;
 				iigClass = true;
 			}
+			// class EXTENDS (IODispatchQueue) IODispatchQueuePrivate: the block
+			// adds kernel-side methods to a class declared earlier in the same
+			// input, and the kernel implements them as members of that class
+			// (IOUserServer.cpp:2388 IODispatchQueue::SetPort_Impl,
+			// IODataQueueDispatchSourceShared.h:63).
+			std::string e = attrValue(a, "extends");
+			if (!e.empty()) {
+				extendsTarget = e;
+			}
 		}
 		struct Collect {
 			Ctx *ctx;
 			Class *c;
-		} state = { ctx, &c };
+			bool all;
+		} state = { ctx, &c, iigClass || !extendsTarget.empty() };
 		clang_visitChildren(
 		    cursor,
 		    [](CXCursor child, CXCursor, CXClientData data) {
 			    auto *s = static_cast<Collect *>(data);
 			    CXCursorKind k = clang_getCursorKind(child);
 			    if (k == CXCursor_CXXMethod || k == CXCursor_ConversionFunction) {
-				    addMethod(s->ctx, child, s->c->methods);
+				    addMethod(s->ctx, child, s->c->methods, s->all);
 			    }
 			    return CXChildVisit_Continue;
 		    },
 		    &state);
+		if (!extendsTarget.empty()) {
+			// Extension blocks are not a class of their own: their methods are
+			// members of the class named in EXTENDS. Annotation values arrive
+			// lowered, so the match ignores case. A target declared later in
+			// the same input would not be found; none is.
+			for (Class &have : ctx->unit->classes) {
+				if (lower(have.name) == lower(extendsTarget)) {
+					for (const Method &m : c.methods) {
+						have.methods.push_back(m);
+					}
+					return;
+				}
+			}
+		}
 		if (!iigClass && c.methods.empty()) {
 			// A plain aggregate the input defines (IOMemoryDescriptor.iig:70
 			// IOAddressSegment, IOUserClient.iig:104 IOUserClientMethodArguments):
 			// its own method signatures and the kernel's headers use it, so the
 			// header spells it again.
 			if (kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl) {
-				std::string text = declText(ctx, cursor);
+				std::string text = declText(ctx->tu, cursor);
 				if (!text.empty()) {
 					ctx->unit->decls.push_back(text + ";");
 				}
@@ -609,7 +697,7 @@ void collectFunctions(Ctx *ctx) {
 			    std::string target = inner(a);
 			    for (Class &c : s->ctx->unit->classes) {
 				    if (c.name == target) {
-					    addMethod(s->ctx, child, c.functions);
+					    addMethod(s->ctx, child, c.functions, false);
 					    break;
 				    }
 			    }
@@ -617,6 +705,189 @@ void collectFunctions(Ctx *ctx) {
 		    return CXChildVisit_Continue;
 	    },
 	    &state);
+}
+
+bool hasOpt(const Method &m, const char *opt) {
+	for (const std::string &o : m.opts) {
+		if (o == opt) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Method name -> the rpc annotation the class declares for it.
+using RpcMap = std::map<std::string, std::string>;
+
+RpcMap rpcOfClass(CXTranslationUnit tu, const std::string &className) {
+	RpcMap out;
+	struct Walk {
+		CXTranslationUnit tu;
+		const std::string *name;
+		RpcMap *out;
+	};
+	Walk w = { tu, &className, &out };
+	clang_visitChildren(
+	    clang_getTranslationUnitCursor(tu),
+	    [](CXCursor c, CXCursor, CXClientData data) {
+		    auto *s = static_cast<Walk *>(data);
+		    if (clang_getCursorKind(c) != CXCursor_ClassDecl ||
+		        lower(take(clang_getCursorSpelling(c))) != lower(*s->name)) {
+			    return CXChildVisit_Recurse;
+		    }
+		    clang_visitChildren(
+		        c,
+		        [](CXCursor m, CXCursor, CXClientData d) {
+			        auto *st = static_cast<Walk *>(d);
+			        if (clang_getCursorKind(m) != CXCursor_CXXMethod) {
+				        return CXChildVisit_Continue;
+			        }
+			        std::string rpc;
+			        for (const std::string &a : annotationsOf(m, st->tu)) {
+				        if (a == "invokereply") {
+					        rpc = "invokereply";
+				        } else if (a == "reply" && rpc.empty()) {
+					        rpc = "reply";
+				        }
+			        }
+			        if (!rpc.empty()) {
+				        (*st->out)[lower(take(clang_getCursorSpelling(m)))] = rpc;
+			        }
+			        return CXChildVisit_Continue;
+		        },
+		        s);
+		    return CXChildVisit_Continue;
+	    },
+	    &w);
+	return out;
+}
+
+// The `#if !__IIG` branch is the kernel-side spelling of the same header, and
+// the generated header stands in for it: OSObject.iig:127 says `typedef
+// OSObject OSContainer` there, while the __IIG branch only forward-declares the
+// class, and the typedef itself sits behind `#if KERNEL`. Parsing the input a
+// second time with __IIG off and KERNEL on collects those typedefs.
+void collectKernelTypedefs(const std::string &path, const std::vector<std::string> &args,
+    std::vector<std::string> &out) {
+	std::vector<std::string> keep;
+	bool haveKernel = false;
+	for (const std::string &a : args) {
+		if (a.compare(0, 7, "-D__IIG") == 0) {
+			continue;
+		}
+		if (a.compare(0, 9, "-DKERNEL") == 0) {
+			haveKernel = true;
+		}
+		keep.push_back(a);
+	}
+	if (!haveKernel) {
+		keep.push_back("-DKERNEL=1");
+	}
+	std::vector<const char *> argv;
+	for (const std::string &a : keep) {
+		argv.push_back(a.c_str());
+	}
+	CXIndex index = clang_createIndex(1, 0);
+	CXTranslationUnit tu = nullptr;
+	CXErrorCode rc = clang_parseTranslationUnit2(index, path.c_str(), argv.data(),
+	    static_cast<int>(argv.size()), nullptr, 0, 0, &tu);
+	if (rc != CXError_Success || !tu) {
+		clang_disposeIndex(index);
+		return;
+	}
+	struct Collect {
+		CXTranslationUnit tu;
+		std::vector<std::string> *out;
+	};
+	Collect c = { tu, &out };
+	clang_visitChildren(
+	    clang_getTranslationUnitCursor(tu),
+	    [](CXCursor cur, CXCursor, CXClientData data) {
+		    auto *s = static_cast<Collect *>(data);
+		    if (clang_getCursorKind(cur) != CXCursor_TypedefDecl ||
+		        !clang_Location_isFromMainFile(clang_getCursorLocation(cur))) {
+			    return CXChildVisit_Continue;
+		    }
+		    std::string name = take(clang_getCursorSpelling(cur));
+		    // The kernel branch spells types the input has not declared yet
+		    // (OSObject.iig:127 typedefs OSObject, which only exists outside
+		    // KERNEL), so clang recovers with `int`. The source text is the
+		    // spelling the header needs.
+		    std::string text = declText(s->tu, cur);
+		    if (!name.empty() && !text.empty()) {
+			    s->out->push_back(text + ";");
+		    }
+		    return CXChildVisit_Continue;
+	    },
+	    &c);
+	clang_disposeTranslationUnit(tu);
+	clang_disposeIndex(index);
+}
+
+// An override of a method declared INVOKEREPLY (or REPLY) inherits that fact:
+// the kernel defines the subclass's M_Impl with the IORPC too
+// (IODataQueueDispatchSourceShared.h:63, IOUserServer.cpp:1660, :2057), though
+// the override in the input says only LOCAL. The base declaration is usually in
+// another input (IODispatchSource.iig:63), so the peer `<Base>.iig` beside the
+// input is parsed for it.
+void inheritOverrides(Unit &unit, const std::string &dir, const std::vector<std::string> &args) {
+	for (Class &c : unit.classes) {
+		if (c.base.empty()) {
+			continue;
+		}
+		bool need = false;
+		for (const Method &m : c.methods) {
+			if (!hasOpt(m, "invokereply") && !hasOpt(m, "reply")) {
+				need = true;
+			}
+		}
+		if (!need) {
+			continue;
+		}
+		RpcMap rpc;
+		Class *base = nullptr;
+		for (Class &b : unit.classes) {
+			if (lower(b.name) == lower(c.base)) {
+				base = &b;
+			}
+		}
+		if (base) {
+			for (const Method &m : base->methods) {
+				if (hasOpt(m, "invokereply")) {
+					rpc[lower(m.name)] = "invokereply";
+				} else if (hasOpt(m, "reply")) {
+					rpc[lower(m.name)] = "reply";
+				}
+			}
+		} else {
+			std::string peer = dir + "/" + c.base + ".iig";
+			if (access(peer.c_str(), R_OK) != 0) {
+				continue;
+			}
+			std::vector<const char *> argv;
+			for (const std::string &a : args) {
+				argv.push_back(a.c_str());
+			}
+			CXIndex index = clang_createIndex(1, 0);
+			CXTranslationUnit tu = nullptr;
+			CXErrorCode rc = clang_parseTranslationUnit2(index, peer.c_str(), argv.data(),
+			    static_cast<int>(argv.size()), nullptr, 0, 0, &tu);
+			if (rc == CXError_Success && tu) {
+				rpc = rpcOfClass(tu, c.base);
+				clang_disposeTranslationUnit(tu);
+			}
+			clang_disposeIndex(index);
+		}
+		for (Method &m : c.methods) {
+			if (hasOpt(m, "invokereply") || hasOpt(m, "reply")) {
+				continue;
+			}
+			auto it = rpc.find(lower(m.name));
+			if (it != rpc.end()) {
+				m.opts.push_back(it->second);
+			}
+		}
+	}
 }
 
 }  // namespace
@@ -730,6 +1001,8 @@ bool parse(const std::string &path, const std::string &framework,
 	for (Class &c : unit.classes) {
 		c.owned = !unit.kernelIncludes.empty();
 	}
+	collectKernelTypedefs(path, args, unit.kernelTypedefs);
+	inheritOverrides(unit, dir, args);
 
 	clang_disposeTranslationUnit(tu);
 	clang_disposeIndex(index);
@@ -747,6 +1020,9 @@ Class *Unit::find(const std::string &name) {
 
 std::string dump(const Unit &unit) {
 	std::string out;
+	out += "# SPDX-License-Identifier: BSD-2-Clause\n";
+	out += "# Copyright (c) 2026 The ravynOS Authors\n";
+	out += "# Generated by Tools/iig from " + unit.source + ". Do not edit.\n";
 	out += "unit " + unit.stem + "\n";
 	out += "framework " + unit.framework + "\n";
 	for (const std::string &i : unit.includes) {
@@ -758,6 +1034,9 @@ std::string dump(const Unit &unit) {
 	for (const auto &d : unit.defines) {
 		out += "define " + d.first + " " + d.second + "\n";
 	}
+	for (const std::string &d : unit.kernelTypedefs) {
+		out += "kernel-typedef " + d + "\n";
+	}
 	for (const std::string &b : unit.implBlocks) {
 		out += "impl-block\n" + indentLines(b, "  ");
 	}
@@ -767,6 +1046,7 @@ std::string dump(const Unit &unit) {
 		auto method = [&out](const Method &m, const char *kind) {
 			out += "  " + std::string(kind) + " " + m.name + " ret=" + m.ret +
 			    " static=" + (m.isStatic ? "1" : "0") + " virtual=" + (m.isVirtual ? "1" : "0") +
+			    " const=" + (m.isConst ? "1" : "0") +
 			    " args=" + std::to_string(m.args.size());
 			for (const std::string &o : m.opts) {
 				out += " " + o;

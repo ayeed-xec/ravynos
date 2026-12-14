@@ -52,7 +52,7 @@ generate "$ROOT/Kernel/xnu/iokit/Tests/TestServices/TestDextRematch.iig" \
 
 export_hdrs=${RV_EXPORT_HDRS:-}
 if [[ -z $export_hdrs ]]; then
-	for candidate in "$ROOT"/build/*-ravynos/xnu/EXPORT_HDRS; do
+	for candidate in "$ROOT"/build/*-ravynos/xnu/obj/EXPORT_HDRS "$ROOT"/build/*-ravynos/xnu/EXPORT_HDRS; do
 		if [[ -d $candidate/iokit ]]; then
 			export_hdrs=$candidate
 			break

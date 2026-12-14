@@ -49,7 +49,7 @@ CINDEX_LINKAGE time_t clang_getFileTime(CXFile SFile);
  * across an indexing session.
  */
 typedef struct {
-  unsigned long long data[3];
+    unsigned long long data[3];
 } CXFileUniqueID;
 
 /**

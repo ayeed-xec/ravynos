@@ -45,18 +45,16 @@ typedef struct CXVirtualFileOverlayImpl *CXVirtualFileOverlay;
  *
  * \param options is reserved, always pass 0.
  */
-CINDEX_LINKAGE CXVirtualFileOverlay
-clang_VirtualFileOverlay_create(unsigned options);
+CINDEX_LINKAGE CXVirtualFileOverlay clang_VirtualFileOverlay_create(unsigned options);
 
 /**
  * Map an absolute virtual file path to an absolute real one.
  * The virtual path must be canonicalized (not contain "."/"..").
  * \returns 0 for success, non-zero to indicate an error.
  */
-CINDEX_LINKAGE enum CXErrorCode
-clang_VirtualFileOverlay_addFileMapping(CXVirtualFileOverlay,
-                                        const char *virtualPath,
-                                        const char *realPath);
+CINDEX_LINKAGE enum CXErrorCode clang_VirtualFileOverlay_addFileMapping(CXVirtualFileOverlay,
+                                                                        const char *virtualPath,
+                                                                        const char *realPath);
 
 /**
  * Set the case sensitivity for the \c CXVirtualFileOverlay object.
@@ -64,9 +62,8 @@ clang_VirtualFileOverlay_addFileMapping(CXVirtualFileOverlay,
  * option can be used to override the default.
  * \returns 0 for success, non-zero to indicate an error.
  */
-CINDEX_LINKAGE enum CXErrorCode
-clang_VirtualFileOverlay_setCaseSensitivity(CXVirtualFileOverlay,
-                                            int caseSensitive);
+CINDEX_LINKAGE enum CXErrorCode clang_VirtualFileOverlay_setCaseSensitivity(CXVirtualFileOverlay,
+                                                                            int caseSensitive);
 
 /**
  * Write out the \c CXVirtualFileOverlay object to a char buffer.
@@ -77,10 +74,10 @@ clang_VirtualFileOverlay_setCaseSensitivity(CXVirtualFileOverlay,
  * \param out_buffer_size pointer to receive the buffer size.
  * \returns 0 for success, non-zero to indicate an error.
  */
-CINDEX_LINKAGE enum CXErrorCode
-clang_VirtualFileOverlay_writeToBuffer(CXVirtualFileOverlay, unsigned options,
-                                       char **out_buffer_ptr,
-                                       unsigned *out_buffer_size);
+CINDEX_LINKAGE enum CXErrorCode clang_VirtualFileOverlay_writeToBuffer(CXVirtualFileOverlay,
+                                                                       unsigned options,
+                                                                       char **out_buffer_ptr,
+                                                                       unsigned *out_buffer_size);
 
 /**
  * free memory allocated by libclang, such as the buffer returned by
@@ -106,24 +103,21 @@ typedef struct CXModuleMapDescriptorImpl *CXModuleMapDescriptor;
  *
  * \param options is reserved, always pass 0.
  */
-CINDEX_LINKAGE CXModuleMapDescriptor
-clang_ModuleMapDescriptor_create(unsigned options);
+CINDEX_LINKAGE CXModuleMapDescriptor clang_ModuleMapDescriptor_create(unsigned options);
 
 /**
  * Sets the framework module name that the module.modulemap describes.
  * \returns 0 for success, non-zero to indicate an error.
  */
 CINDEX_LINKAGE enum CXErrorCode
-clang_ModuleMapDescriptor_setFrameworkModuleName(CXModuleMapDescriptor,
-                                                 const char *name);
+clang_ModuleMapDescriptor_setFrameworkModuleName(CXModuleMapDescriptor, const char *name);
 
 /**
  * Sets the umbrella header name that the module.modulemap describes.
  * \returns 0 for success, non-zero to indicate an error.
  */
-CINDEX_LINKAGE enum CXErrorCode
-clang_ModuleMapDescriptor_setUmbrellaHeader(CXModuleMapDescriptor,
-                                            const char *name);
+CINDEX_LINKAGE enum CXErrorCode clang_ModuleMapDescriptor_setUmbrellaHeader(CXModuleMapDescriptor,
+                                                                            const char *name);
 
 /**
  * Write out the \c CXModuleMapDescriptor object to a char buffer.
@@ -134,10 +128,10 @@ clang_ModuleMapDescriptor_setUmbrellaHeader(CXModuleMapDescriptor,
  * \param out_buffer_size pointer to receive the buffer size.
  * \returns 0 for success, non-zero to indicate an error.
  */
-CINDEX_LINKAGE enum CXErrorCode
-clang_ModuleMapDescriptor_writeToBuffer(CXModuleMapDescriptor, unsigned options,
-                                       char **out_buffer_ptr,
-                                       unsigned *out_buffer_size);
+CINDEX_LINKAGE enum CXErrorCode clang_ModuleMapDescriptor_writeToBuffer(CXModuleMapDescriptor,
+                                                                        unsigned options,
+                                                                        char **out_buffer_ptr,
+                                                                        unsigned *out_buffer_size);
 
 /**
  * Dispose a \c CXModuleMapDescriptor object.
@@ -151,4 +145,3 @@ CINDEX_LINKAGE void clang_ModuleMapDescriptor_dispose(CXModuleMapDescriptor);
 LLVM_CLANG_C_EXTERN_C_END
 
 #endif /* CLANG_C_BUILD_SYSTEM_H */
-

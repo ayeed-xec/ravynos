@@ -9,7 +9,10 @@
 # that a hand-rolled parser cannot see through. The vendored clang-c
 # headers under include/ are LLVM's, Apache-2.0 WITH LLVM-exception (the
 # licence ADR-22 accepts); a host clang ships libclang.dylib but not
-# those headers. The earlier Rust version (parse.rs, emit.rs) is replaced,
+# those headers. They are clang-formatted in tree: the format gate holds
+# every C header we carry to .clang-format, and Tools/ci is not this
+# tool's to carve exceptions into, so only whitespace differs from the
+# SDK copies. The earlier Rust version (parse.rs, emit.rs) is replaced,
 # not extended: it could not parse the dialect at all.
 name    = "iig"
 layer   = "build-toolchain"

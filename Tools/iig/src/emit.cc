@@ -42,10 +42,16 @@ std::string argsList(const Method &m) {
 }
 
 // An array parameter decays to a pointer, so its marshalled word is cast to
-// the element type with a pointer qualifier rather than to an array.
+// the element type with a pointer qualifier rather than to an array. A spelled
+// array (`const char name[128]`) says so itself; a typedef to one
+// (`IOServiceName`) only says so in its canonical type.
 std::string castTo(const Arg &a) {
+	if (!a.castType.empty()) {
+		return "(" + a.castType + ")";
+	}
 	std::string type = a.type;
-	if (!a.name.empty() && a.name.back() == ']' && !type.empty() && type.back() != '*') {
+	bool array = a.isArray || (!a.name.empty() && a.name.back() == ']');
+	if (array && !type.empty() && type.back() != '*') {
 		type += " *";
 	}
 	return "(" + type + ")";
@@ -71,6 +77,63 @@ bool hasOption(const Method &m, const char *name) {
 // argument types (IOService.iig:1087/:1121) stay distinct C++ overloads.
 bool localOnly(const Method &m) {
 	return hasOption(m, "localonly");
+}
+
+// LOCAL: the kernel implements M_Impl and calls it from the dispatch path; the
+// public name is called from kernel C++ and has no message. A public wrapper
+// cannot invent an IORPC, so these get a declaration and no forward.
+bool localCall(const Method &m) {
+	return hasOption(m, "local");
+}
+
+// INVOKEREPLY is what puts the IORPC in front of the kernel's M_Impl: the base
+// declaration carries it (IODispatchSource.iig:63 CheckForWork) and the kernel
+// defines M_Impl(const IORPC rpc, ...) for the classes that answer it
+// (IODataQueueDispatchSourceShared.h:63, IOUserServer.cpp:1660, :2057). A LOCAL
+// method without it takes only the interface's parameters
+// (IOUserServer.cpp:263 Start_Impl, :1449 SetEnable_Impl), so the flag is not
+// the same thing as LOCAL. An override does not repeat the annotation and its
+// base is usually declared in another input, so only the annotated method itself
+// is known here; that is stated in Docs/spec/iig.md.
+bool takesRpc(const Method &m) {
+	return hasOption(m, "invokereply");
+}
+
+// The public name takes the rpc for REPLY too (IOUserServer.cpp:1712
+// InterruptOccurred(rpc, ...)), while its _Impl does not (IOUserServer.cpp:1719
+// InterruptOccurred_Impl(OSAction *, uint64_t, uint64_t)).
+bool declTakesRpc(const Method &m) {
+	return takesRpc(m) || hasOption(m, "reply");
+}
+
+std::string constSuffix(const Method &m) {
+	return m.isConst ? " const" : "";
+}
+
+// The _Impl parameter list: INVOKEREPLY prefixes the kernel's rpc argument.
+std::string implArgs(const Method &m) {
+	std::string list = argsList(m);
+	if (!takesRpc(m)) {
+		return list;
+	}
+	return list.empty() ? "const IORPC rpc" : "const IORPC rpc, " + list;
+}
+
+// The declared parameter list on the kernel side, which takes the rpc for a
+// REPLY method as well as an INVOKEREPLY one.
+std::string declArgs(const Method &m) {
+	std::string list = argsList(m);
+	if (!declTakesRpc(m)) {
+		return list;
+	}
+	return list.empty() ? "const IORPC rpc" : "const IORPC rpc, " + list;
+}
+
+// init and free are declared by every kernel header that declares the class
+// (OSObject.h init/free, IOService.h:758/:768), so pasting them again into
+// that class body is a redeclaration.
+bool isCtorOrFree(const Method &m) {
+	return m.name == "init" || m.name == "free";
 }
 
 // A base class the unit does not declare itself lives in its own header
@@ -210,39 +273,49 @@ void emitArgsAndMessages(std::string &out, const Unit &unit) {
 
 void emitMethodsMacro(std::string &out, const Class &c, const char *name, bool kernelHalf) {
 	out += "#define " + c.name + "_" + name;
-	if (!kernelHalf && c.owned) {
-		// The kernel's own class declares these methods; pasting them again
-		// would be a duplicate member (OSMetaClass.h:1832, _OS_ADD_METHODS).
-		out += " \\\n\t\n\n";
-		return;
+	// A kernel-owned class body is declared by its own header, which pastes
+	// this macro where OSDeclareDefaultStructors ends in `protected:`
+	// (OSMetaClass.h:1880). The kernel .cpp calls those methods through a
+	// pointer (IOUserServer.cpp:3503 object->Dispatch), so the paste opens
+	// public and hands the class back to protected for what follows.
+	if (c.owned) {
+		out += " \\\npublic:";
 	}
 	bool any = false;
 	for (const Method &m : c.methods) {
 		if (kernelHalf) {
 			if (localOnly(m)) {
-				// Declared once: a class the kernel does not own pastes
-				// C_Methods, which already names it, and a class the kernel
-				// owns brings its own declaration for a virtual method it
-				// overrides (libkern/c++/OSObject.h:261 `virtual bool init()`).
-				// What is left is a static factory the kernel only implements
-				// (IOUserServer.cpp:2074, IOService.iig:1087).
-				if (!c.owned || m.isVirtual) {
-					continue;
-				}
-				out += " \\\n\t" + std::string(m.isStatic ? "static " : "") + m.ret + " " +
-				    m.name + "(" + argsList(m) + ");";
-				any = true;
+				// Declared by C_Methods, which the same class body pastes: a
+				// LOCALONLY method has no _Impl and no message (the kernel .cpp
+				// implements it under its own name, IOUserServer.cpp:2422,
+				// :2074), so C_Methods is its only declaration.
 				continue;
 			}
-			// _Impl is what the kernel .cpp defines and Dispatch calls;
-			// non-virtual on purpose: it is not a dext override point.
-			out += " \\\n\t" + m.ret + " " + m.name + "_Impl(" + c.name + "_" + m.name + "_Args);";
+			// _Impl is what the kernel .cpp defines and Dispatch calls, under
+			// the parameters it spells out (IOUserServer.cpp:242 SetName_Impl,
+			// :272 UpdateReport_Impl, IOExtensiblePaniclog.cpp:149): a macro
+			// argument list would be a different signature. Non-virtual on
+			// purpose: it is not a dext override point. A LOCAL method takes the
+			// kernel's rpc first (IODataQueueDispatchSourceShared.h:63).
+			out += " \\\n\t" + m.ret + " " + m.name + "_Impl(" + implArgs(m) + ");";
 			out += " \\\n\tkern_return_t " + m.name + "_Invoke(const IORPC rpc);";
 		} else {
+			if (c.owned && isCtorOrFree(m)) {
+				// The kernel's own header declares init and free in the class
+				// body already (IOService.h:758, :768): a second declaration
+				// there is a redeclaration, not an overload.
+				continue;
+			}
+			// The kernel .cpp defines these out-of-line under their own names
+			// (IOService::Start, IODispatchQueue::OnQueue) and calls them from
+			// inside the class, so the class body needs the declaration whether
+			// the body is ours (emitKernelClassBody) or the kernel's.
 			if (m.isStatic) {
-				out += " \\\n\tstatic " + m.ret + " " + m.name + "(" + argsList(m) + ");";
+				out += " \\\n\tstatic " + m.ret + " " + m.name + "(" + declArgs(m) + ")" +
+				    constSuffix(m) + ";";
 			} else {
-				out += " \\\n\tvirtual " + m.ret + " " + m.name + "(" + argsList(m) + ");";
+				out += " \\\n\tvirtual " + m.ret + " " + m.name + "(" + declArgs(m) + ")" +
+				    constSuffix(m) + ";";
 			}
 		}
 		any = true;
@@ -251,6 +324,10 @@ void emitMethodsMacro(std::string &out, const Class &c, const char *name, bool k
 		// The kernel class is declared by its own header, which pastes this
 		// macro into the class body; Dispatch is defined by the .iig.cpp.
 		out += " \\\n\tvirtual kern_return_t Dispatch(const IORPC rpc);";
+		any = true;
+	}
+	if (c.owned) {
+		out += " \\\nprotected:";
 		any = true;
 	}
 	if (!any) {
@@ -265,6 +342,9 @@ void emitKernelClassBody(std::string &out, const Class &c) {
 	out += "{\n";
 	out += "\tOSDeclareDefaultStructors(" + c.name + ");\n\n";
 	out += "public:\n\n";
+	// The kernel's own implementation blocks spell the base as super
+	// (IODataQueueDispatchSourceShared.h:37, :272).
+	out += "\ttypedef " + (c.base.empty() ? std::string("OSMetaClassBase") : c.base) + " super;\n\n";
 	out += c.name + "_Methods\n\n";
 	out += c.name + "_KernelMethods\n\n";
 	out += "\tvirtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;\n\n";
@@ -280,11 +360,15 @@ void emitUserClassBody(std::string &out, const Class &c) {
 	out += "{\n";
 	out += "\tOSDeclareDefaultStructorsWithDispatch(" + c.name + ");\n\n";
 	out += "public:\n\n";
+	// The dext side sees the interface as the .iig declares it: the rpc argument
+	// is a kernel-side fact (C_KernelMethods), not part of a dext override.
 	for (const Method &m : c.methods) {
 		if (m.isStatic) {
-			out += "\tstatic " + m.ret + " " + m.name + "(" + argsList(m) + ");\n\n";
+			out += "\tstatic " + m.ret + " " + m.name + "(" + argsList(m) + ")" + constSuffix(m) +
+			    ";\n\n";
 		} else {
-			out += "\tvirtual " + m.ret + " " + m.name + "(" + argsList(m) + ");\n\n";
+			out += "\tvirtual " + m.ret + " " + m.name + "(" + argsList(m) + ")" + constSuffix(m) +
+			    ";\n\n";
 		}
 	}
 	out += "};\n\n";
@@ -345,10 +429,32 @@ void emitOSActionSubclasses(std::string &out, const Unit &unit) {
 	}
 }
 
+// The name a typedef declares: the identifier before an array suffix
+// (`typedef char IODispatchQueueName[256];`) or the closing semicolon.
+std::string typedefName(const std::string &d) {
+	std::string s = d;
+	while (!s.empty() && (s.back() == ';' || s.back() == ' ')) {
+		s.pop_back();
+	}
+	if (!s.empty() && s.back() == ']') {
+		std::size_t lb = s.rfind('[');
+		if (lb != std::string::npos) {
+			s = s.substr(0, lb);
+		}
+		while (!s.empty() && s.back() == ' ') {
+			s.pop_back();
+		}
+	}
+	std::size_t sep = s.find_last_of(" \t*");
+	return sep == std::string::npos ? s : s.substr(sep + 1);
+}
+
 }  // namespace
 
 std::string emitHeader(const Unit &unit) {
 	std::string out;
+	out += "// SPDX-License-Identifier: BSD-2-Clause\n";
+	out += "// Copyright (c) 2026 The ravynOS Authors\n\n";
 	out += "/* Generated by Tools/iig from " + unit.source + ". Do not edit. */\n";
 	out += "#ifndef " + guardFor(unit) + "\n";
 	out += "#define " + guardFor(unit) + "\n\n";
@@ -372,9 +478,42 @@ std::string emitHeader(const Unit &unit) {
 	// Forward declarations come before the input's own decls: a typedef names a
 	// class before the header defines it (OSObject.iig:50 `typedef OSObject *
 	// OSObjectPtr`, OSObject.h:10).
+	// The input's kernel-side typedefs stand in place of the class: the kernel
+	// branch says `typedef OSObject OSContainer` (OSObject.iig:127), so a
+	// `class OSContainer;` beside it would contradict the kernel header.
+	std::vector<std::string> kdefs;
+	std::vector<std::string> knames;
+	for (const std::string &d : unit.kernelTypedefs) {
+		std::string name = typedefName(d);
+		bool have = false;
+		for (const std::string &e : unit.decls) {
+			if (e == d) {
+				have = true;
+			}
+		}
+		for (const std::string &n : knames) {
+			if (n == name) {
+				have = true;
+			}
+		}
+		if (!have && !name.empty()) {
+			knames.push_back(name);
+			kdefs.push_back(d);
+		}
+	}
+
 	std::vector<std::string> fwd = forwardDecls(unit);
+	std::vector<std::string> kfwd;
 	for (const std::string &name : fwd) {
-		out += "class " + name + ";\n";
+		bool kernelType = false;
+		for (const std::string &n : knames) {
+			if (n == name) {
+				kernelType = true;
+			}
+		}
+		if (!kernelType) {
+			out += "class " + name + ";\n";
+		}
 	}
 	if (!fwd.empty()) {
 		out += "\n";
@@ -410,13 +549,56 @@ std::string emitHeader(const Unit &unit) {
 				have = true;
 			}
 		}
-		if (!have) {
-			out += d + ";\n";
-			fwd.push_back(bare);
+		if (have) {
+			continue;
 		}
+		bool kernelType = false;
+		for (const std::string &k : knames) {
+			if (k == bare) {
+				kernelType = true;
+			}
+		}
+		if (kernelType) {
+			bool listed = false;
+			for (const std::string &k : kfwd) {
+				if (k == bare) {
+					listed = true;
+				}
+			}
+			if (!listed) {
+				kfwd.push_back(bare);
+			}
+		} else {
+			out += d + ";\n";
+		}
+		fwd.push_back(bare);
+	}
+	// The input's kernel-side typedefs stand in for the class they name
+	// (OSObject.iig:127 `typedef OSObject OSContainer`), so the kernel gets the
+	// typedef and the user-space branch keeps the declaration it replaces.
+	if (!kdefs.empty()) {
+		out += "#if KERNEL\n";
+		for (const std::string &d : kdefs) {
+			out += d + "\n";
+		}
+		if (!kfwd.empty()) {
+			out += "#else\n";
+			for (const std::string &n : kfwd) {
+				out += "class " + n + ";\n";
+			}
+		}
+		out += "#endif\n\n";
 	}
 	for (const std::string &n : forwardDecls(unit)) {
-		out += "class " + n + ";\n";
+		bool kernelType = false;
+		for (const std::string &k : knames) {
+			if (k == n) {
+				kernelType = true;
+			}
+		}
+		if (!kernelType) {
+			out += "class " + n + ";\n";
+		}
 	}
 	if (!fwd.empty()) {
 		out += "\n";
@@ -470,6 +652,8 @@ std::string emitHeader(const Unit &unit) {
 
 std::string emitImpl(const Unit &unit) {
 	std::string out;
+	out += "// SPDX-License-Identifier: BSD-2-Clause\n";
+	out += "// Copyright (c) 2026 The ravynOS Authors\n\n";
 	out += "/* Generated by Tools/iig from " + unit.source + ". Do not edit. */\n\n";
 	out += "#include <DriverKit/" + unit.stem + ".h>\n\n";
 	out += "#if KERNEL\n\n";
@@ -552,8 +736,11 @@ std::string emitImpl(const Unit &unit) {
 					out += m.ret + " result = ";
 				}
 				out += m.name + "_Impl(";
+				if (takesRpc(m)) {
+					out += "rpc";
+				}
 				for (size_t i = 0; i < n; i++) {
-					if (i) {
+					if (i || takesRpc(m)) {
 						out += ", ";
 					}
 					out += castTo(m.args[i]) + " request->content.__args[" + std::to_string(i) + "]";
@@ -563,12 +750,47 @@ std::string emitImpl(const Unit &unit) {
 					out += "\treply->content.__result = result;\n";
 				}
 			} else if (m.ret == "void") {
-				out += "\t" + m.name + "_Impl();\n";
+				out += "\t" + m.name + "_Impl(" + (takesRpc(m) ? "rpc" : "") + ");\n";
 			} else {
-				out += "\treturn " + m.name + "_Impl();\n";
+				out += "\treturn " + m.name + "_Impl(" + (takesRpc(m) ? "rpc" : "") + ");\n";
 			}
 			out += "\treturn kIOReturnSuccess;\n";
 			out += "}\n\n";
+		}
+
+		// The public name is what the kernel's own code calls
+		// (IOUserServer.cpp:343 UpdateReport, :181 Start) and what a kext
+		// overrides, so it needs a kernel-side definition: forward to the
+		// _Impl the kernel .cpp provides. Kernel-to-dext marshalling is a
+		// later stage (Docs/spec/iig.md, Impl layout).
+		for (const Method &m : c.methods) {
+			if (c.owned || localOnly(m) || localCall(m) || declTakesRpc(m) || m.isStatic) {
+				// The kernel's own .cpp defines a public method of a class it
+				// owns; only a class we generate the body of needs one here. A
+				// LOCAL method cannot be forwarded: its _Impl wants the IORPC
+				// that only the dispatch path has.
+				continue;
+			}
+			out += "\n" + m.ret + "\n";
+			out += c.name + "::" + m.name + "(\n";
+			out += "\t" + argsList(m) + ")" + constSuffix(m) + "\n";
+			out += "{\n";
+			if (m.ret != "void") {
+				out += "\treturn ";
+			} else {
+				out += "\t";
+			}
+			// A const method forwards through the non-const _Impl the kernel
+			// defines; the cast is the kernel's own convention for that.
+			out += (m.isConst ? "const_cast<" + c.name + " *>(this)->" : std::string()) + m.name +
+			    "_Impl(";
+			for (size_t i = 0; i < m.args.size(); i++) {
+				if (i) {
+					out += ", ";
+				}
+				out += m.args[i].name.empty() ? ("a" + std::to_string(i)) : m.args[i].name;
+			}
+			out += ");\n}\n\n";
 		}
 	}
 
