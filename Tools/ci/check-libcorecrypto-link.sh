@@ -63,7 +63,7 @@ for arch in arm64 x86_64; do
 	for unit in $units; do
 		obj=$dir/$arch/$(printf '%s' "${unit#"$library/"}" | tr '/' '_').o
 		if ! "$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
-			--target="$arch-apple-macosx$deployment" -ffreestanding -fno-builtin \
+			-arch "$arch" -mmacosx-version-min="$deployment" -ffreestanding -fno-builtin \
 			-fblocks -nostdinc -DCCGLUE_FREESTANDING=1 \
 			-isystem "$res" -I "$library/include" \
 			-c "$unit" -o "$obj"; then
