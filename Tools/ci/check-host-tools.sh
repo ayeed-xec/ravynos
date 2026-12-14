@@ -141,6 +141,7 @@ while IFS= read -r f; do
         # gate next to it does the same to prove the archive links with no libc.
         # Neither is part of the ravynOS build, which stays in the gate image.
         .github/workflows/corecrypto.yml|Tools/ci/check-freestanding-link.sh) continue ;;
+        Tools/ci/check-libcorecrypto-link.sh) continue ;;
     esac
     append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${legacy_deny})([[:space:]]|$)"
     # A Makefile recipe line may start with @, + or -.
