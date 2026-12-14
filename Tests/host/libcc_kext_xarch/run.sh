@@ -37,11 +37,14 @@ units()
 
 build()
 {
-	local arch=$1 out=$2 list
+	local arch=$1 out=$2 list target=""
 	list=$(units "$arch")
+	if [ "$(uname -s)" = Darwin ]; then
+		target="-arch $arch"
+	fi
 	# shellcheck disable=SC2086
 	"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
-		-arch "$arch" -I"$library/include" -I"$library/src/modes" \
+		$target -I"$library/include" -I"$library/src/modes" \
 		-o "$out" $list "$root/Tests/host/libcc_kext_xarch/check.c"
 }
 
@@ -73,8 +76,8 @@ x86_64)
 	legs=(x86_64)
 	;;
 *)
-	echo "libcc_kext_xarch: this host is $host; the corpus runs on arm64 and x86_64" >&2
-	exit 1
+	echo "libcc_kext_xarch: SKIP: this host is $host; the corpus runs on arm64 and x86_64"
+	exit 0
 	;;
 esac
 

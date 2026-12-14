@@ -26,6 +26,7 @@ units+=(
 	"$library/src/rand/ctr_drbg.c"
 	"$library/src/modes/aes_core.c"
 	"$library/src/modes/aes_dispatch.c"
+	"$library/src/modes/aes_ni.c"
 	"$library/src/mac/hmac.c"
 	"$library/src/misc/cc_misc.c"
 	"$library/src/cpu/probe.c"

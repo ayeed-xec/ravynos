@@ -140,7 +140,7 @@ echo "libcc_kext_coverage: per-file unexecuted lines"
 for f in "$dir"/*.gcov; do
 	n=$(grep -cE '^ *#####:' "$f" || true)
 	[ "$n" -eq 0 ] || printf '  %4d  %s\n' "$n" "$(basename "$f" .gcov)"
-done | sort -rn
+done | sort -rn || true
 
 echo "libcc_kext_coverage: artifacts in $dir"
 

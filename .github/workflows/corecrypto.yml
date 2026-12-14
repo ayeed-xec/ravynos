@@ -118,6 +118,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang-18 gcc-14 gcc gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu \
+            libc6-dev-arm64-cross libc6-dev-riscv64-cross \
             qemu-user jq libssl-dev
 
       - name: Put the job's compiler on PATH as clang

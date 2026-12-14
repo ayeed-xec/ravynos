@@ -16,7 +16,6 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/modes" -name 'ghash.c' -o -name 'aes_core.c' -o -name 'aes_dispatch.c' -o -name 'aes_ni.c' | sort)
-units+=("$library/src/arch/x86_64/aes_vaes.c")
 . "$root/Tests/host/libcc_kext_units.sh"
 while IFS= read -r line; do units+=("$line"); done < <(cc_accel_units "$library")
 units+=("$library/src/misc/cc_misc.c" "$library/src/cpu/probe.c")
