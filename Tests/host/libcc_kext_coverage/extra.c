@@ -35,7 +35,9 @@
 
 #include "ghash.h"
 
+#if defined(__x86_64__) || defined(__i386__)
 void ccsha256_compress_shani(uint32_t state[8], size_t nblocks, const void *data);
+#endif
 void ccsha256_compress_portable(uint32_t state[8], size_t nblocks, const void *data);
 #include <corecrypto/ccrc4.h>
 #include <corecrypto/ccrsa_pub.h>
@@ -783,8 +785,31 @@ static void check_backends_and_kdfs(void)
     }
 }
 
-/* Both GHASH folds and both SHA-256 compressions, so the accelerated and the
- * specification paths are each executed on any CPU, and agree where they meet. */
+/* The x86 SHA-NI compression; no other arch defines it. */
+#if defined(__x86_64__) || defined(__i386__)
+static void check_sha256_shani_path(void)
+{
+    uint32_t s1[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+                      0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+    uint32_t s2[8];
+    unsigned char block[64];
+
+    for (int i = 0; i < 64; i++) {
+        block[i] = (unsigned char)(i * 5 + 2);
+    }
+    memcpy(s2, s1, sizeof(s1));
+    ccsha256_compress_shani(s1, 1, block);
+    ccsha256_compress_portable(s2, 1, block);
+    if (memcmp(s1, s2, sizeof(s1)) != 0) {
+        failures++;
+    }
+    ccsha256_compress_shani(s1, 0, block);
+    ccsha256_compress_portable(s2, 0, block);
+}
+#endif
+
+/* Both GHASH folds, so the accelerated and the specification paths are each
+ * executed on any CPU, and agree where they meet. */
 static void check_ghash_and_sha256_paths(void)
 {
     unsigned char hb[16];
@@ -792,10 +817,6 @@ static void check_ghash_and_sha256_paths(void)
     uint64_t h[2];
     uint64_t ya[2] = {0, 0};
     uint64_t ys[2] = {0, 0};
-    uint32_t s1[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
-                      0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
-    uint32_t s2[8];
-    unsigned char block[64];
 
     for (int i = 0; i < 16; i++) {
         hb[i] = (unsigned char)(i * 3 + 1);
@@ -814,17 +835,9 @@ static void check_ghash_and_sha256_paths(void)
         failures++;
     }
 
-    for (int i = 0; i < 64; i++) {
-        block[i] = (unsigned char)(i * 5 + 2);
-    }
-    memcpy(s2, s1, sizeof(s1));
-    ccsha256_compress_shani(s1, 1, block);
-    ccsha256_compress_portable(s2, 1, block);
-    if (memcmp(s1, s2, sizeof(s1)) != 0) {
-        failures++;
-    }
-    ccsha256_compress_shani(s1, 0, block);
-    ccsha256_compress_portable(s2, 0, block);
+#if defined(__x86_64__) || defined(__i386__)
+    check_sha256_shani_path();
+#endif
 }
 
 /* The four-block ChaCha path, its counter-wrap refusal, and the AEAD bulk run
