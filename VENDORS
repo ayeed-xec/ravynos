@@ -10,8 +10,6 @@
 # rule accepts (ADR-17). The pin covers the pruned tree; a listed path that
 # reappears fails the check. A fetched tree's pruned paths are never
 # downloaded: Tools/toolchain/fetch-pruned.sh fetches without them (ADR-41).
-# Pruned parsers are rebuild outputs: Tools/xnuhook plans their byacc
-# regeneration for the xnu build (S05) and reads xnu's list from here.
 # `fetch = true` trees are downloaded to `build/vendor/<name>` and verified by
 # `commit`; they are never committed, so they carry no `tree`.
 # `provenance` names the tree's _PROVENANCE file (SYSTEM-DESIGN.md 2.1). Its
@@ -111,6 +109,16 @@ commit     = "2804df52f8f85eeefed64670bbb44895cd703478"
 license    = "BSD-3-Clause"
 provenance = "Tools/toolchain/bmake/_PROVENANCE"
 prune      = ["configure", "configure.in", "boot-strap", "aclocal.m4", "PSD.doc/Makefile", "PSD.doc/tutorial.ms", "mk/ChangeLog"]
+fetch      = true
+
+[[vendor]]
+name       = "chimerautils"
+path       = "build/vendor/chimerautils"
+upstream   = "https://github.com/chimera-linux/chimerautils"
+tag        = "v15.1.2"
+commit     = "6937121c68e2ae4d3741280671a98d7ebfbf0d56"
+license    = "BSD-2-Clause"
+provenance = "Tools/toolchain/chimerautils/_PROVENANCE"
 fetch      = true
 
 # The three adopted trees sit in their component's `upstream/` directory

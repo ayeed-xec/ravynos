@@ -46,6 +46,7 @@ done
     bash "$SCRIPT_DIR/vendor-pin.sh" byacc
     bash "$SCRIPT_DIR/vendor-pin.sh" unifdef
     bash "$SCRIPT_DIR/vendor-pin.sh" bmake
+    bash "$SCRIPT_DIR/vendor-pin.sh" chimerautils
     # The first line of `clang --version` is the same on x86_64 and arm64
     # hosts; the target triple and machine tell the binaries apart.
     printf 'host %s %s\n' "$(uname -sm)" "$(clang -dumpmachine 2>/dev/null || echo none)"

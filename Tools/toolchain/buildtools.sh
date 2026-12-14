@@ -77,6 +77,7 @@ fetch_sources() {
     bash "$HERE/fetch.sh" byacc $REFETCH
     bash "$HERE/fetch.sh" unifdef $REFETCH
     bash "$HERE/fetch.sh" bmake $REFETCH
+    bash "$HERE/fetch.sh" chimerautils $REFETCH
 }
 
 if [ "$VERIFY" -eq 1 ]; then
@@ -115,7 +116,7 @@ bash "$HERE/build.sh" "$run/install" "$run/obj"
 {
     echo "buildtools $KEY"
     echo "commit: $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo none)"
-    for name in byacc unifdef bmake; do
+    for name in byacc unifdef bmake chimerautils; do
         mapfile -t pin < <(bash "$HERE/vendor-pin.sh" "$name")
         echo "$name: ${pin[1]} ${pin[2]}"
     done
