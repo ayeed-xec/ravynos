@@ -56,13 +56,14 @@ void ccsha256_compress_zknh(ccdigest_state_t vstate, size_t nblocks, const void 
                    (uint32_t)data[4 * i + 2] << 8 | (uint32_t)data[4 * i + 3];
         }
         for (int i = 16; i < 64; i++) {
-            w[i] = w[i - 16] + __builtin_riscv_sha256sig0(w[i - 15]) + w[i - 7] +
-                   __builtin_riscv_sha256sig1(w[i - 2]);
+            w[i] = w[i - 16] + (uint32_t)__builtin_riscv_sha256sig0(w[i - 15]) + w[i - 7] +
+                   (uint32_t)__builtin_riscv_sha256sig1(w[i - 2]);
         }
 
         for (int i = 0; i < 64; i++) {
-            const uint32_t t1 = hh + __builtin_riscv_sha256sum1(e) + ch(e, f, g) + k256[i] + w[i];
-            const uint32_t t2 = __builtin_riscv_sha256sum0(a) + maj(a, b, c);
+            const uint32_t t1 =
+                hh + (uint32_t)__builtin_riscv_sha256sum1(e) + ch(e, f, g) + k256[i] + w[i];
+            const uint32_t t2 = (uint32_t)__builtin_riscv_sha256sum0(a) + maj(a, b, c);
 
             hh = g;
             g = f;

@@ -153,7 +153,7 @@ CC_GHASH_PMULL_TARGET static inline void gh_store(uint64_t w[2], uint64x2_t v)
     w[1] = load_be64(be + 8);
 }
 
-CC_GHASH_PMULL_TARGET static inline void gh_powers(uint64x2_t hp[8], size_t count, uint64x2_t hv)
+CC_GHASH_PMULL_TARGET static inline void gh_powers(uint64x2_t *hp, size_t count, uint64x2_t hv)
 {
     hp[0] = hv;
     for (size_t k = 1; k < count; k++) {
