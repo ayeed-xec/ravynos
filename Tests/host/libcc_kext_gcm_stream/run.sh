@@ -89,10 +89,26 @@ for arch in "${legs[@]}"; do
 		status=$?
 		printf '%s\n' "$res" >"$dir/$arch-$mode.txt"
 		printf '%-16s %s\n' "$arch $mode" "$(printf '%s\n' "$res" | grep '^libcc_kext_gcm_stream:')"
-		p=$(printf '%s\n' "$res" | sed -n 's/^libcc_kext_gcm_stream: \([0-9]*\) passed.*/\1/p')
-		f=$(printf '%s\n' "$res" | sed -n 's/.*passed, \([0-9]*\) failed.*/\1/p')
-		c=$(printf '%s\n' "$res" | sed -n 's/^apple_gcm: \([0-9]*\) compared.*/\1/p')
-		m=$(printf '%s\n' "$res" | sed -n 's/^apple_gcm: [0-9]* compared, \([0-9]*\) mismatched.*/\1/p')
+		p=""
+		f=""
+		c=""
+		m=""
+		while IFS= read -r line; do
+			case $line in
+			"libcc_kext_gcm_stream: "*" passed, "*" failed"*)
+				p=${line#libcc_kext_gcm_stream: }
+				p=${p%% *}
+				f=${line#* passed, }
+				f=${f%% *}
+				;;
+			"apple_gcm: "*" compared, "*" mismatched"*)
+				c=${line#apple_gcm: }
+				c=${c%% *}
+				m=${line#* compared, }
+				m=${m%% *}
+				;;
+			esac
+		done <<<"$res"
 		if [ "$cases" -eq 0 ]; then
 			cases=${p:-0}
 		elif [ "${p:-0}" -ne "$cases" ]; then
