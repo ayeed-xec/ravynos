@@ -75,7 +75,7 @@ esac
 kernel_flags=(-std=gnu++2b -fsyntax-only -nostdlibinc -fapple-kext -arch "$arch"
 	-isysroot "$sdk" -w -D__IIG=1 -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE
 	-DPRIVATE -DRELEASE -DIOKIT -DLIBKERNCPP -DAPPLE -DXNU_TARGET_OS_OSX
-	-DXNU_PLATFORM_MacOSX "${machine_flags[@]}" -I "$OUT" -I "$export_hdrs/iokit"
+	-DXNU_PLATFORM_MacOSX ${machine_flags[@]+"${machine_flags[@]}"} -I "$OUT" -I "$export_hdrs/iokit"
 	-I "$export_hdrs/osfmk" -I "$export_hdrs/bsd" -I "$export_hdrs/libkern"
 	-I "$export_hdrs/pexpert" -I "$export_hdrs/security"
 	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS")

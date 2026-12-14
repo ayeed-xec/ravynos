@@ -294,6 +294,7 @@ struct IOUserClient_KernelCompletion_Rpl {
     virtual void KernelCompletion(OSAction *action, IOReturn status,                               \
                                   const IOUserClientAsyncArgumentsArray asyncData,                 \
                                   uint32_t asyncDataCount);                                        \
+    kern_return_t CreateActionKernelCompletion(size_t referenceSize, OSAction **action);           \
                                                                                                    \
   protected:
 

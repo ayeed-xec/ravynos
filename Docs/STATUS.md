@@ -889,6 +889,16 @@ has since changed, the entry says so and points at the evidence.
   build saved the key `76b9aace…` entry there
   (https://github.com/ayeed-xec/ravynos/actions/runs/46318026012, attempt 2, job
   "stage-1 LLVM component", step "The LLVM component is cached" passed).
+- GAP-70 Open, for the CI owner. `check-quality.sh` compile-p95 drifts against its
+  recorded baseline: the baseline is 64 ms and the same five-file recipe measures
+  84-97 ms on this host (best-of-3 for `Frameworks/CoreFoundation/src/CFString.c`
+  alone is about 97 ms). Cause suspected, not proved: the macOS 26.5 component pins
+  (`0c57a5b09a` Libsystem-1356 and the rest under `Frameworks/`, `Libraries/`) grew
+  the headers those files compile against; the baseline was recorded before they
+  landed. The gate still passes when the host is quiet, so this is drift, not a
+  regression in the tree's code. Not re-recorded here: `Tools/ci/` (including
+  `quality-baseline.txt`) is outside this work stream, so re-recording the baseline
+  is the CI owner's call, after confirming the host is idle.
 - GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/scanner/lexxer.c`; it was in
   `Tools/mig/generated/`, a name that called it generated output; GAP-46),
   and `Tools/mig/build.sh` no longer installs anything: it takes byacc and rvpatch
@@ -1830,20 +1840,25 @@ each is W1 work and stays open in its own entry until then.
   `--dump-model` snapshots, and `Tests/iig/driverkit-headers.sh` compiles each of the 18
   headers and its `.iig.cpp` in kernel mode against the exported tree (18/18, 0 errors)
   and checks the OSClassDescription table's designators against the kernel's struct.
-  Measured 2026-12-14 with `make -k -j8` under the ADR-60 GNU make recipe, RELEASE:
-  x86_64 before the generator, 915 `.o`, 3 `.cpo` (0 iokit), 95 errors, 22 of them
-  `DriverKit/OSObject.h file not found`; after, 904 `.o`, 119 `.cpo` (94 iokit), 105
-  errors and none about a missing DriverKit header. arm64: before, 880 `.o`, 3 `.cpo`,
-  94 errors, 22 not-found; after, 881 `.o`, 120 `.cpo` (95 iokit), 96 errors, none
-  not-found. Still open: iokit and libsa are not green. Two iokit errors are left on
-  x86_64, both in upstream `iokit/Kernel/IOUserServer.cpp` and both about
-  `IOInterruptDispatchSource`'s REPLY method, which `IOInterruptDispatchSource.iig:152`
-  declares `void` while the caller uses it as an `IOReturn`
-  (`IOUserServer.cpp:6592` `CreateActionKernelCompletion` is not declared there, and
-  `IOUserServer.cpp:1712` assigns its `void` result to an `IOReturn`); that is the
-  xnu source's own contract with Apple's generator, not a parse or emit error. The
-  other 103 errors are outside iokit: the corecrypto include shadowing described above,
-  the 6 headers the tree does not carry, and their knock-on uses.
+  Measured 2026-12-15 with `make -k -j8` under the ADR-60 GNU make recipe, RELEASE
+  (runs `impl-r1`/`impl-r2` under `.scratch/xnu-make/w12/`, same `CFLAGS_EXTRA` recipe
+  as the 2026-12-14 runs below): x86_64 before the generator, 915 `.o`, 3 `.cpo`
+  (0 iokit), 95 errors, 22 of them `DriverKit/OSObject.h file not found`; after, 904
+  `.o`, 119 `.cpo` (94 iokit), 103 errors and none in iokit. arm64: before, 880 `.o`,
+  3 `.cpo`, 94 errors, 22 not-found; after, 881 `.o`, 120 `.cpo` (95 iokit), 94 errors,
+  none in iokit. iokit compiles 0-error on both arches. An earlier 2026-12-14 measurement
+  (`w2iig26`/`w2iig27`) reported 90 `_Impl`-mismatch errors and 105 total (x86_64); those
+  headers had been seeded before the array-cast and kernel-typedef generator fixes and
+  were stale — with the current generator the mismatch class is zero. Still open: iokit
+  and libsa are not green, and iokit's 0 is with `iokit_cpo=94` of ~95 units (libsa
+  compiles one; nothing links on either arch, GAP-15 stays open). The two
+  `IOUserServer.cpp` REPLY-method errors from the 2026-12-14 run are fixed in the
+  generator: the kernel-side dispatch form of a REPLY method now returns `kern_return_t`
+  when the source spells `void` (`IOUserServer.cpp:1712`), and the `CreateAction<M>`
+  factory per kernel `TYPE` method is now emitted (`OSAction.h:55-66`'s rule;
+  `IOUserServer.cpp:6592` `CreateActionKernelCompletion`). The other 103 errors are
+  outside iokit: the corecrypto include shadowing described above, the 6 headers the
+  tree does not carry, and their knock-on uses.
 - GNU ld in cmake's compiler-identification and `--help` probes of the stage-1 LLVM
   configure in the stage0 image (ADR-35, GAP-40); fixed with the next change to an LLVM
   input, since any such change costs a cold LLVM build.

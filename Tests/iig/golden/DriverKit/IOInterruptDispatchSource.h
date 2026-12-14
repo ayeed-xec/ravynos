@@ -298,8 +298,8 @@ struct IOInterruptDispatchSource_InterruptOccurred_Rpl {
     virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
     virtual kern_return_t GetLastInterrupt(uint64_t *count, uint64_t *time);                       \
     virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous);                         \
-    virtual void InterruptOccurred(const IORPC rpc, OSAction *action, uint64_t count,              \
-                                   uint64_t time);
+    virtual kern_return_t InterruptOccurred(const IORPC rpc, OSAction *action, uint64_t count,     \
+                                            uint64_t time);
 
 #define IOInterruptDispatchSource_KernelMethods                                                    \
     kern_return_t Create_Impl(IOService *provider, uint32_t index, IODispatchQueue *queue,         \

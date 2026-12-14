@@ -310,11 +310,17 @@ void emitMethodsMacro(std::string &out, const Class &c, const char *name, bool k
 			// (IOService::Start, IODispatchQueue::OnQueue) and calls them from
 			// inside the class, so the class body needs the declaration whether
 			// the body is ours (emitKernelClassBody) or the kernel's.
+			// The dispatch entry of a REPLY method returns the send status,
+			// not the _Impl's result (DriverKit/IOInterruptDispatchSource.h in
+			// the SDK: `kern_return_t InterruptOccurred(IORPC rpc, ...)` next
+			// to `void InterruptOccurred_Impl(...)`), so a source-side void
+			// becomes kern_return_t here.
+			std::string rpcRet = declTakesRpc(m) ? "kern_return_t" : m.ret;
 			if (m.isStatic) {
-				out += " \\\n\tstatic " + m.ret + " " + m.name + "(" + declArgs(m) + ")" +
+				out += " \\\n\tstatic " + rpcRet + " " + m.name + "(" + declArgs(m) + ")" +
 				    constSuffix(m) + ";";
 			} else {
-				out += " \\\n\tvirtual " + m.ret + " " + m.name + "(" + declArgs(m) + ")" +
+				out += " \\\n\tvirtual " + rpcRet + " " + m.name + "(" + declArgs(m) + ")" +
 				    constSuffix(m) + ";";
 			}
 		}
@@ -325,6 +331,21 @@ void emitMethodsMacro(std::string &out, const Class &c, const char *name, bool k
 		// macro into the class body; Dispatch is defined by the .iig.cpp.
 		out += " \\\n\tvirtual kern_return_t Dispatch(const IORPC rpc);";
 		any = true;
+	}
+	if (!kernelHalf && c.owned) {
+		// Apple generates one factory per TYPE method on a kernel class
+		// (OSAction.h:55-66: "CreateAction{name of method with type
+		// attribute}", `kern_return_t CreateActionX(size_t referenceSize,
+		// OSAction **action)`), which is what the kernel calls at
+		// IOUserServer.cpp:6592 CreateActionKernelCompletion.
+		for (const Method &m : c.methods) {
+			if (m.typeTarget.empty() || !hasOption(m, "kernel")) {
+				continue;
+			}
+			out += " \\\n\tkern_return_t CreateAction" + m.name +
+			    "(size_t referenceSize, OSAction ** action);";
+			any = true;
+		}
 	}
 	if (c.owned) {
 		out += " \\\nprotected:";
