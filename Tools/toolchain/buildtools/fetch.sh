@@ -35,6 +35,7 @@ vendors_index_of "$NAME" || {
 }
 prune=()
 while IFS= read -r line; do
+    [ -n "$line" ] || continue
     prune+=("$line")
 done <<<"${vendor_prunes[vendors_i]}"
 # shellcheck source=Tools/ci/licence-policy.sh
