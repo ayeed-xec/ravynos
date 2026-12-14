@@ -52,6 +52,11 @@ static int failures;
 extern const struct ccaes_impl *ccaes_ni_impl(void) __attribute__((weak));
 extern const struct ccaes_impl *ccaes_armv8_impl(void) __attribute__((weak));
 
+/* The parser behind CC_CPU_DISABLE lives in probe.c; no suite reaches it
+ * without this variable set, so the gate runs its own passes over it. */
+#include "cpu/cc_cpu.h"
+uint32_t cc_cpu_disable_bits(const char *list);
+
 static void expect_bytes(const void *got, const void *want, size_t n)
 {
     if (memcmp(got, want, n) != 0) {
@@ -1001,14 +1006,11 @@ static void check_table_and_glue(void)
         failures++;
     }
 
-    if (!cc_rdrand(&word)) {
-        /* A machine without the instruction: cc_rand_generate would abort, so
-         * only the failure return is exercised here. */
-        failures++;
-    }
-    else {
+    if (cc_rdrand(&word)) {
         cc_rand_generate(fill, sizeof(fill));
     }
+    /* A machine without the instruction (Apple Silicon has no FEAT_RNG) gets
+     * the fail-closed return, which is the correct result, not a failure. */
     if (cc_current_arch() == NULL || cc_current_arch()[0] == 0) {
         failures++;
     }
@@ -1455,6 +1457,77 @@ static void check_entropy_and_probes(void)
     cc_glue_set_console(NULL);
 }
 
+/* FIPS 180-4 known answers: no suite hashes with SHA-512, and the scalar pass
+ * is the only one over the portable compression function. */
+static void check_sha512_kat(void)
+{
+    static const unsigned char abc[3] = {'a', 'b', 'c'};
+    static const unsigned char empty_out[64] = {
+        0xcf, 0x83, 0xe1, 0x35, 0x7e, 0xef, 0xb8, 0xbd, 0xf1, 0x54, 0x28, 0x50, 0xd6,
+        0x6d, 0x80, 0x07, 0xd6, 0x20, 0xe4, 0x05, 0x0b, 0x57, 0x15, 0xdc, 0x83, 0xf4,
+        0xa9, 0x21, 0xd3, 0x6c, 0xe9, 0xce, 0x47, 0xd0, 0xd1, 0x3c, 0x5d, 0x85, 0xf2,
+        0xb0, 0xff, 0x83, 0x18, 0xd2, 0x87, 0x7e, 0xec, 0x2f, 0x63, 0xb9, 0x31, 0xbd,
+        0x47, 0x41, 0x7a, 0x81, 0xa5, 0x38, 0x32, 0x7a, 0xf9, 0x27, 0xda, 0x3e,
+    };
+    static const unsigned char abc_out[64] = {
+        0xdd, 0xaf, 0x35, 0xa1, 0x93, 0x61, 0x7a, 0xba, 0xcc, 0x41, 0x73, 0x49, 0xae,
+        0x20, 0x41, 0x31, 0x12, 0xe6, 0xfa, 0x4e, 0x89, 0xa9, 0x7e, 0xa2, 0x0a, 0x9e,
+        0xee, 0xe6, 0x4b, 0x55, 0xd3, 0x9a, 0x21, 0x92, 0x99, 0x2a, 0x27, 0x4f, 0xc1,
+        0xa8, 0x36, 0xba, 0x3c, 0x23, 0xa3, 0xfe, 0xeb, 0xbd, 0x45, 0x4d, 0x44, 0x23,
+        0x64, 0x3c, 0xe8, 0x0e, 0x2a, 0x9a, 0xc9, 0x4f, 0xa5, 0x4c, 0xa4, 0x9f,
+    };
+    const struct ccdigest_info *di = ccsha512_di();
+    unsigned char out[64];
+
+    if (di == NULL || di->output_size != sizeof out) {
+        failures++;
+        return;
+    }
+    ccdigest(di, sizeof abc, abc, out);
+    expect_bytes(out, abc_out, sizeof out);
+    ccdigest(di, 0, abc, out);
+    expect_bytes(out, empty_out, sizeof out);
+}
+
+/* The CC_CPU_DISABLE parser: valid names accumulate the named bits, "all" and
+ * an unknown name clear every bit (fail closed), separators are commas,
+ * spaces and tabs. Runs in-process so every branch is counted; the
+ * fresh-process passes in run.sh prove it through the real entry point too. */
+static void check_cpu_disable_parser(void)
+{
+    static const struct {
+        const char *list;
+        uint32_t bits;
+    } cases[] = {
+#if defined(__aarch64__)
+        {"aes", CC_CPU_ARM_AES},
+        {" aes\tsha2 ", CC_CPU_ARM_AES | CC_CPU_ARM_SHA2},
+        {"aes,,neon", CC_CPU_ARM_AES | CC_CPU_ARM_NEON},
+        {"aes,", CC_CPU_ARM_AES},
+#elif defined(__x86_64__) || defined(__i386__)
+        {"aes", CC_CPU_AES},
+        {" aes\tsha-ni ", CC_CPU_AES | CC_CPU_SHA_NI},
+        {"aes,,clmul", CC_CPU_AES | CC_CPU_CLMUL},
+        {"aes,", CC_CPU_AES},
+#elif defined(__riscv) && __riscv_xlen == 64
+        {"v", CC_CPU_RV_V},
+        {" v\tzkn ", CC_CPU_RV_V | CC_CPU_RV_ZKN},
+        {"v,,zknh", CC_CPU_RV_V | CC_CPU_RV_ZKNH},
+        {"v,", CC_CPU_RV_V},
+#endif
+        {"all", 0xffffffffu},
+        {"nosuchthing", 0xffffffffu},
+        {"", 0},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        if (cc_cpu_disable_bits(cases[i].list) != cases[i].bits) {
+            failures++;
+        }
+    }
+}
+
 int main(void)
 {
     check_aes_ecb();
@@ -1480,6 +1553,8 @@ int main(void)
     check_gcm_four_blocks();
     check_gcm_partial_block();
     check_entropy_and_probes();
+    check_sha512_kat();
+    check_cpu_disable_parser();
     check_table_and_glue();
     return failures != 0;
 }

@@ -79,4 +79,8 @@ const struct cc_cpu *cc_cpu_features(void);
 /* True when every bit in `feature` is present. A single bit is the usual call. */
 bool cc_cpu_has(uint32_t feature);
 
+/* The parser behind CC_CPU_DISABLE, exported so the coverage suite can test
+ * the list grammar in-process instead of only through a fresh process. */
+uint32_t cc_cpu_disable_bits(const char *list);
+
 #endif /* LIBCC_KEXT_SRC_CPU_CC_CPU_H */

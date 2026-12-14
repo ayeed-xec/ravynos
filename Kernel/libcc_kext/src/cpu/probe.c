@@ -91,7 +91,7 @@ static bool cc_cpu_name_is(const char *start, size_t len, const char *name)
 }
 
 /* The feature bits a comma- or space-separated CC_CPU_DISABLE list names. */
-static uint32_t cc_cpu_disable_bits(const char *list)
+uint32_t cc_cpu_disable_bits(const char *list)
 {
     uint32_t bits = 0;
 

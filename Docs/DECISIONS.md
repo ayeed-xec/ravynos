@@ -875,6 +875,26 @@ is not reported as one.
 
 ---
 
+### ADR-68 — Coverage excludes only code the CI runners cannot execute, by name
+
+**Accepted (2026-12-15).** The coverage gate keeps its 95% line floor on
+x86_64, but GitHub's x86_64 runners have no AVX-512 and no VAES, so two kernels
+can never execute there: `src/arch/x86_64/aes_vaes.c` (whole file) and
+`chacha20_blocks16` in `src/modes/chacha20.c`. Both are listed by name in
+`Tests/host/libcc_kext_coverage/run.sh` with the file that dispatches them and
+the feature bit that gates them; the gate fails if the listed file or function
+is missing, or if the guard file does not contain
+`cc_cpu_has(CC_CPU_VAES)` / `cc_cpu_has(CC_CPU_AVX512F)`, and it prints every
+exclusion with its guard and reason. Excluded lines leave both the numerator
+and the denominator; the raw percentage is printed alongside so the exclusion
+cannot hide a drop.
+
+Measured on the arm64 container run of 2026-12-15: 511 of 60,549 lines
+unexecuted after the exclusions (99%). The same run corrected the branch
+counter, which had missed `taken 0` in `gcov -c` output: 1,017 of 6,031
+branches uncovered (83%), so the 98% branch floor is not met and stays open —
+it is not lowered here.
+
 ### ADR-42 — The application runtime is tiered: Apple's permissive releases under, our clean-room frameworks over
 
 Decided: the runtime an application loads on ravynOS is built in two halves with one

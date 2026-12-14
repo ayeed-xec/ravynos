@@ -52,8 +52,10 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 
 # The vendored headers are on the path after ours, the order the kernel uses:
-# the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h.
-cc=(gcc -O0 -g --coverage -std=gnu11 -I"$library/include" -I"$library/src/modes"
+# the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h. The fault
+# seam compiles the FIPS failure branches in; a library build never sets it.
+cc=(gcc -O0 -g --coverage -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
+	-I"$library/src" -I"$library/src/modes"
 	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
 
 units=()
@@ -129,20 +131,108 @@ if ! CC_NO_ACCEL=1 "$dir/bin/extra" >"$dir/bin/extra_scalar.log" 2>&1; then
 	cat "$dir/bin/extra_scalar.log" >&2
 	exit 1
 fi
+# The CC_CPU_DISABLE parser runs once per process, so each value is its own
+# pass: "all" and a typo fail closed, a list clears only the names it lists.
+for v in all aes "aes,,nosuchthing"; do
+	if ! CC_CPU_DISABLE="$v" "$dir/bin/extra" >"$dir/bin/extra_disable.log" 2>&1; then
+		echo "libcc_kext_coverage: suite extra (CC_CPU_DISABLE=$v) failed" >&2
+		cat "$dir/bin/extra_disable.log" >&2
+		exit 1
+	fi
+done
+# The FIPS self-tests' failure branches: one injected fault per site, then the
+# same sweep on the portable backends.
+"${cc[@]}" -I"$library/src/fips" -o "$dir/bin/fips_fault" \
+	"$root/Tests/host/libcc_kext_coverage/fips_fault.c" "${objs[@]}" -lm
+if ! "$dir/bin/fips_fault" >"$dir/bin/fips_fault.log" 2>&1; then
+	echo "libcc_kext_coverage: suite fips_fault failed" >&2
+	cat "$dir/bin/fips_fault.log" >&2
+	exit 1
+fi
+if ! CC_NO_ACCEL=1 "$dir/bin/fips_fault" >"$dir/bin/fips_fault_scalar.log" 2>&1; then
+	echo "libcc_kext_coverage: suite fips_fault (scalar) failed" >&2
+	cat "$dir/bin/fips_fault_scalar.log" >&2
+	exit 1
+fi
 for src in "${units[@]}"; do
 	rel=${src#"$library/src/"}
 	(cd "$dir" && gcov -b -c -o "$obj/${rel%/*}" "$src" >>"$dir/gcov.txt" 2>&1)
 done
 
-total=$(cat "$dir"/*.gcov | grep -c '^branch ' || true)
-uncovered=$(cat "$dir"/*.gcov | grep -Ec '^branch .*(never executed|taken 0(\.0+)?%)' || true)
-covered=$((total - uncovered))
-percent=$((covered * 100 / (total ? total : 1)))
+# Named line-coverage exclusions: only code whose ISA features the machine
+# running this gate cannot execute, every entry behind the cc_cpu_has() check
+# that keeps it off such a machine. The list is checked, not trusted: a missing
+# guard fails the run, and a machine that has the feature has to cover it.
+# source|region|file holding the guard|guard feature|why
+exclusions=(
+	"src/arch/x86_64/aes_vaes.c|all|src/modes/aes_dispatch.c|CC_CPU_VAES|VAES and VPCLMUL kernels, dispatched on cc_cpu_has(CC_CPU_VAES)"
+	"src/modes/chacha20.c|fn:chacha20_blocks16|src/modes/chacha20.c|CC_CPU_AVX512F|the sixteen-block pass, pinned to AVX-512F by its target attribute"
+)
 
-lines_run=$(cat "$dir"/*.gcov | grep -cE '^ *[0-9]+\*?:' || true)
-lines_off=$(cat "$dir"/*.gcov | grep -cE '^ *#####:' || true)
+excl_whole=""
+excl_spans=""
+for e in "${exclusions[@]}"; do
+	IFS='|' read -r esrc region guard_file feature why <<<"$e"
+	gname=$(basename "$esrc")
+	if ! grep -q "cc_cpu_has($feature)" "$library/$guard_file"; then
+		echo "libcc_kext_coverage: exclusion '$esrc' is not behind cc_cpu_has($feature) in $guard_file" >&2
+		exit 1
+	fi
+	if [ "$region" = all ]; then
+		excl_whole="$excl_whole $gname"
+	else
+		fn=${region#fn:}
+		start=$(grep -n "$fn" "$library/$esrc" | grep -E '^[0-9]+:(static )?.*\b'"$fn"'(\(|$)' | head -1 | cut -d: -f1)
+		if [ -z "$start" ]; then
+			echo "libcc_kext_coverage: exclusion region '$region' not found in $esrc" >&2
+			exit 1
+		fi
+		end=$(awk -v s="$start" 'NR >= s && n && /^}/ { print NR; exit } /^{/ { n = 1 }' "$library/$esrc")
+		excl_spans="$excl_spans;$gname:$start:$end"
+	fi
+done
+excl_whole=${excl_whole# }
+excl_spans=${excl_spans#;}
+
+read -r total uncovered lines_run lines_off excl_run excl_off excl_branch < <(
+	awk -v whole="$excl_whole" -v spans="$excl_spans" '
+	BEGIN {
+		n = split(whole, w, " "); for (i = 1; i <= n; i++) ALL[w[i]] = 1
+		m = split(spans, s, ";"); for (i = 1; i <= m; i++) {
+			split(s[i], p, ":"); LO[p[1]] = p[2] + 0; HI[p[1]] = p[3] + 0
+		}
+	}
+	FNR == 1 {
+		base = FILENAME; sub(/.*\//, "", base); sub(/\.gcov$/, "", base)
+		skip = (base in ALL); ln = -1
+	}
+	/^branch / {
+		if (skip) xb++; else { tb++; if ($0 ~ /never executed|taken 0(\.0+)?(%| |$)/) ub++ }
+		next
+	}
+	/^ *[-0-9#+*]*#*\*?:/ || /^ *#####:/ {
+		off = ($0 ~ /^ *#####:/)
+		split($0, a, ":"); if (a[2] + 0 > 0) ln = a[2] + 0
+		skip = (base in ALL) || ((base in LO) && ln >= LO[base] && ln <= HI[base])
+		if (skip) { if (off) xo++; else xr++ } else { if (off) ol++; else rl++ }
+	}
+	END { printf "%d %d %d %d %d %d %d\n", tb, ub, rl, ol, xr, xo, xb }
+	' "$dir"/*.gcov)
+
+total=${total:-0} uncovered=${uncovered:-0} lines_run=${lines_run:-0} lines_off=${lines_off:-0}
 lines_total=$((lines_run + lines_off))
+raw_lines_total=$((lines_total + excl_run + excl_off))
+raw_lines_percent=$((lines_run * 100 / (raw_lines_total ? raw_lines_total : 1)))
 lines_percent=$((lines_run * 100 / (lines_total ? lines_total : 1)))
+percent=$((total ? (total - uncovered) * 100 / total : 100))
+
+if [ "${#exclusions[@]}" -gt 0 ]; then
+	echo "libcc_kext_coverage: named line-coverage exclusions ($excl_run executable, $excl_off unexecuted lines, $excl_branch branches)"
+	for e in "${exclusions[@]}"; do
+		IFS='|' read -r esrc region guard_file feature why <<<"$e"
+		echo "  $esrc $region: $why (guarded by cc_cpu_has($feature) in $guard_file; this machine does not have $feature, so it cannot execute)"
+	done
+fi
 
 echo "libcc_kext_coverage: per-file unexecuted lines"
 for f in "$dir"/*.gcov; do
@@ -161,5 +251,5 @@ if [ "$lines_percent" -lt "$line_floor" ]; then
 	echo "libcc_kext_coverage: line coverage ${lines_percent}% is below the ${line_floor}% floor" >&2
 	status=1
 fi
-echo "libcc_kext_coverage: $total branches, $uncovered uncovered (${percent}%); $lines_total lines, $lines_off unexecuted (${lines_percent}%)"
+echo "libcc_kext_coverage: $total branches, $uncovered uncovered (${percent}%); $lines_total lines after named exclusions, $lines_off unexecuted (${lines_percent}%; raw ${raw_lines_percent}% of $raw_lines_total)"
 exit "$status"

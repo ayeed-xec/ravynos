@@ -63,6 +63,15 @@ static int fail(const char *what)
     return -1;
 }
 
+#ifdef CCFIPS_FAULT_INJECTION
+/* Test build only: counts comparison sites and, when armed, makes the n-th
+ * comparison report a mismatch so the POST walks its real failure branch. */
+#include "cc_fips_fault.h"
+
+static int fault_count;
+static int fault_target;
+#endif
+
 static int hexval(char c)
 {
     if (c >= '0' && c <= '9') {
@@ -118,6 +127,10 @@ static int matches_hex(const void *got, const char *hex)
     }
     return 1;
 }
+
+#ifdef CCFIPS_FAULT_INJECTION
+#define matches_hex(got, hex) (ccfips_fault() ? 0 : matches_hex(got, hex))
+#endif
 
 static const char mlkem_encap_ek[] =
     "018A1FC1E2BD2C86099CA1558111661DFC88832419CBEB09E5353C0D210FE7B8460807938F694247B9AB59F3024108"
@@ -1281,3 +1294,35 @@ const char *ccfips_last_failure(void)
 {
     return failure;
 }
+
+#ifdef CCFIPS_FAULT_INJECTION
+bool ccfips_fault(void)
+{
+    fault_count++;
+    if (fault_count == fault_target) {
+        return true;
+    }
+    return false;
+}
+
+void ccfips_fault_reset(int target)
+{
+    fault_count = 0;
+    fault_target = target;
+}
+
+int ccfips_fault_sites(void)
+{
+    return fault_count;
+}
+
+int ccfips_test_decode_hex(char *out, const char *hex, size_t n)
+{
+    return decode_hex(hex, (uint8_t *)out, n);
+}
+
+int ccfips_test_matches_hex(const void *got, const char *hex)
+{
+    return matches_hex(got, hex);
+}
+#endif
