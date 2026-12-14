@@ -47,6 +47,15 @@ if ! command -v sha256sum >/dev/null 2>&1; then
 	exit 1
 fi
 
+# This gate keeps its sets in associative arrays. bash 3.2, which macOS still
+# ships as /bin/bash, has none, and without this check the gate used to exit 0
+# having audited nothing. CI runs it in the pinned image, which has bash 5.
+if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+	echo "error: bash 4 or newer is required for the vendored licence gate" >&2
+	echo "       (this shell is $BASH_VERSION); run it in the Tools/ci image." >&2
+	exit 1
+fi
+
 status=0
 notice() { echo "notice: $*"; }
 die() {

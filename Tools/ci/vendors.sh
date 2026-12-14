@@ -16,9 +16,9 @@
 # After vendors_read, entry i is vendor_names[i], vendor_paths[i],
 # vendor_upstreams[i], vendor_tags[i], vendor_commits[i], vendor_trees[i],
 # vendor_lics[i], vendor_fetches[i] (true or empty) and vendor_prunes[i] (one
-# path per line); vendor_index_of <name> prints its i. vendor_index is the same
-# map as an associative array where bash has one, for the toolchain scripts that
-# index it directly.
+# path per line); vendors_index_of <name> finds its i in vendors_i.
+# vendor_pathspecs prints the `:!` git pathspecs that exclude every vendored
+# tree, so a gate skips VENDORS-pinned paths without naming any of them.
 
 vendors_die() {
 	echo "error: $*" >&2
@@ -52,43 +52,55 @@ vendor_trees=()
 vendor_lics=()
 vendor_fetches=()
 vendor_prunes=()
-vendor_index_ready=0
-if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
-	declare -A vendor_index
-	vendor_index_ready=1
-fi
 
-# vendor_index_of <name>: the entry's number, or failure when VENDORS names no
-# such entry. A scan, because bash 3.2 has no associative arrays and this file
-# is read by every gate.
-vendor_index_of() {
-	local v=0
-	while [ "$v" -lt "${#vendor_names[@]}" ]; do
-		if [ "${vendor_names[$v]}" = "$1" ]; then
-			printf '%s' "$v"
+# vendors_index_of <name>: the i whose vendor_names[i] is <name>, in
+# vendors_i. A scan, because bash 3.2 — which macOS still ships as /bin/bash —
+# has no associative arrays, and the gate scripts must run where a developer
+# builds. VENDORS holds a handful of entries, so the scan is free.
+vendors_i=''
+vendors_index_of() {
+	local i
+	[ "${#vendor_names[@]}" -gt 0 ] || return 1
+	for i in "${!vendor_names[@]}"; do
+		[ "${vendor_names[i]}" != "$1" ] || {
+			vendors_i=$i
 			return 0
-		fi
-		v=$((v + 1))
+		}
 	done
 	return 1
+}
+
+# vendor_pathspecs: print the git pathspecs that exclude every vendored tree
+# VENDORS pins, one per line, for `git ls-files` and friends. Call vendors_read
+# first: it dies on a VENDORS it cannot read, and an empty list of vendored
+# trees is an error too, so a gate can never silently scan nothing. Both the
+# directory itself and everything under it are named, so the exclusion holds
+# for callers that use plain pathspecs and for `:(glob)` callers.
+vendor_pathspecs() {
+	local i
+	[ "${#vendor_paths[@]}" -gt 0 ] || vendors_die "VENDORS lists no vendored trees"
+	for i in "${!vendor_paths[@]}"; do
+		printf ':!%s\n' "${vendor_paths[i]}"
+		printf ':!%s/**\n' "${vendor_paths[i]}"
+	done
 }
 
 # vendors_finish: record the entry vendors_read has just read; it sees
 # vendors_read's locals.
 vendors_finish() {
+	local existing
 	[ "$in_entry" -eq 1 ] || return 0
 	[ -n "$name" ] || vendors_die "$file:$lineno: a vendor entry has no name"
 	[ -n "$path" ] || vendors_die "$file:$lineno: vendor $name has no path"
 	[ -n "$lic" ] || vendors_die "$file:$lineno: vendor $name has no license"
 	[[ $name =~ ^[A-Za-z0-9._-]+$ ]] ||
 		vendors_die "$file:$lineno: vendor name '$name' is not a plain name"
-	if vendor_index_of "$name" >/dev/null 2>&1; then
-		vendors_die "$file:$lineno: two entries are named $name"
-	fi
+	[ "${#vendor_names[@]}" -gt 0 ] || existing=''
+	for existing in ${vendor_names[@]+"${vendor_names[@]}"}; do
+		[ "$existing" != "$name" ] ||
+			vendors_die "$file:$lineno: two entries are named $name"
+	done
 	validate_rel "$path" "$file:$lineno: path"
-	if [ "$vendor_index_ready" -eq 1 ]; then
-		vendor_index[$name]=${#vendor_names[@]}
-	fi
 	vendor_names+=("$name")
 	vendor_paths+=("$path")
 	vendor_upstreams+=("$upstream")

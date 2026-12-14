@@ -464,6 +464,16 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// The gate image has util-linux's `setsid`; macOS does not, so the two
+    /// cases that build a process outside the test's group cannot run there.
+    fn host_has(tool: &str) -> bool {
+        std::process::Command::new(tool)
+            .arg("--version")
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false)
+    }
+
     /// The timeout holds even when a process that left the test's process
     /// group keeps its output open: rv stops waiting for that output too.
     #[test]
@@ -473,6 +483,10 @@ mod tests {
             ("timeout-setsid", "setsid sleep 20 & sleep 20"),
             ("timeout-held", "setsid sleep 20 & exit 0"),
         ] {
+            if command.contains("setsid") && !host_has("setsid") {
+                eprintln!("skipped {label}: setsid is not on this host");
+                continue;
+            }
             let dir = tree(
                 label,
                 &format!("name = \"demo\"\nkind = \"script\"\nrun = \"{command}\"\ntimeout = 1\n"),

@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 /*
- * The architecture feature seam (ADR-46).
+ * The architecture feature seam (ADR-67).
  *
  * Every accelerated kernel under src/arch/ asks this seam which instructions
  * the current CPU implements. The seam is filled once, on first use, by a

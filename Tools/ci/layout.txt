@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# The tree holds only the layout of SYSTEM-DESIGN.md 3.2 (ADR-30), in the form
+# The tree holds only the layout of Docs/DESIGN.md 3.2 (ADR-30), in the form
 # Tools/ci/check-layout.sh reads. One directory per line, as "<kind> <path>".
 #
 #   dir    a container that builds nothing; it holds no manifest.toml, and
@@ -18,13 +18,17 @@
 #
 # The gate also refuses a "Legacy" path anywhere in the tree: the old ravynOS
 # desktop tree is not parked in the tree, it is read from history at commit
-# 5112c72bc and named old:<path>. Add a directory here and in SYSTEM-DESIGN
-# 3.2 together; the gate checks the two against each other.
+# 5112c72bc and named old:<path>. Add a directory here and in DESIGN.md 3.2
+# together; the gate checks the two against each other.
+#
+# A directory that the target needs and no component fills yet is declared dir
+# and carries a README saying what lands there (DESIGN.md 3.2), so the shape of
+# the tree is visible now and the README answers "what goes here" without a
+# design document open.
 
 dir   Docs
 dir   Docs/design
-part  Docs/design/.guide
-part  Docs/design/diagrams
+part  Docs/design/archive
 part  Docs/spec
 
 new   Images
@@ -33,10 +37,9 @@ group Kernel
 part  Kernel/xnu
 part  Kernel/patches
 comp  Kernel/libcc_kext
-new   Kernel/port
-new   Kernel/libfirehose_kernel
-new   Kernel/Extensions
-new   Kernel/ForeignKPI
+dir   Kernel/Extensions
+comp  Kernel/IOKitUser
+comp  Kernel/kext_tools
 
 dir   Boot
 part  Boot/elf2pe
@@ -46,18 +49,46 @@ part  Boot/mkfat
 part  Boot/mkkernel
 part  Boot/testkernel
 
-group Foundation
-comp  Foundation/libhello
-comp  Foundation/libcorecrypto
+group Libraries
+comp  Libraries/libhello
+comp  Libraries/libcorecrypto
+comp  Libraries/libSystem
+comp  Libraries/objc4
+comp  Libraries/dyld
+comp  Libraries/Libc
+comp  Libraries/libclosure
+comp  Libraries/libmalloc
+comp  Libraries/libplatform
+comp  Libraries/libpthread
 
-new   Frameworks
-new   Server
-new   Userland
-new   Apps
-new   Compat
+group Frameworks
+comp  Frameworks/AppKit
+comp  Frameworks/CoreFoundation
+comp  Frameworks/CoreGraphics
+comp  Frameworks/CoreText
+comp  Frameworks/Foundation
+comp  Frameworks/Security
+
+dir   PrivateFrameworks
+dir   Services
+comp  Services/configd
+comp  Services/Libnotify
+comp  Services/mDNSResponder
+dir   Applications
+comp  Applications/adv_cmds
+comp  Applications/diskdev_cmds
+comp  Applications/file_cmds
+comp  Applications/misc_cmds
+comp  Applications/network_cmds
+comp  Applications/shell_cmds
+comp  Applications/system_cmds
+comp  Applications/text_cmds
+dir   SDK
+dir   Toolchain
 
 dir   Tools
 part  Tools/ci
+part  Tools/fetch
 comp  Tools/iig
 part  Tools/mig
 part  Tools/rv
@@ -75,6 +106,7 @@ comp  Tools/xnuhook
 dir   Tests
 part  Tests/apps
 part  Tests/boot
+dir   Tests/conformance
 part  Tests/fixtures
 part  Tests/gates
 part  Tests/host
@@ -83,6 +115,3 @@ part  Tests/probes
 part  Tests/rv
 part  Tests/toolchain
 part  Tests/tools
-new   Tests/images
-new   Tests/kpi
-new   Tests/perf

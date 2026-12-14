@@ -23,11 +23,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 vendors_read "$ROOT/VENDORS"
 
 want=$1
-[ -n "${vendor_index[$want]:-}" ] || {
+vendors_index_of "$want" || {
     echo "error: no VENDORS entry named $want" >&2
     exit 1
 }
-i=${vendor_index[$want]}
+i=$vendors_i
 [ "${vendor_fetches[i]}" = true ] || vendors_die "VENDORS entry $want is not fetch = true"
 if [ -z "${vendor_upstreams[i]}" ] || [ -z "${vendor_tags[i]}" ]; then
     vendors_die "VENDORS entry $want needs upstream and tag"

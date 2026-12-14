@@ -309,9 +309,9 @@ fn config_binary(tree: &Path) -> Result<PathBuf, String> {
             return Ok(candidate);
         }
     }
-    Err(format!(
+    Err(String::from(
         "error: E-CONFIG: no config binary; set RV_CONFIG or build one with\n  \
-         bash Tools/toolchain/buildtools/config/build.sh Kernel/xnu/SETUP/config <out>/config <obj>"
+         bash Tools/toolchain/buildtools/config/build.sh Kernel/xnu/SETUP/config <out>/config <obj>",
     ))
 }
 
@@ -539,7 +539,7 @@ mod tests {
         let dir = scratch("headers").join("out");
         fs::create_dir_all(&dir).unwrap();
         let step = Step {
-            program: PathBuf::from("/bin/true"),
+            program: PathBuf::from("/usr/bin/true"),
             argv: Vec::new(),
             cwd: dir.clone(),
             dirs: Vec::new(),

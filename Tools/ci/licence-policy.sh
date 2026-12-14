@@ -17,28 +17,47 @@
 # fold of `İ` to `i` would let `MİT` pass as MIT.
 export LC_ALL=C
 
-# ascii_lower / ascii_upper <text>: <text> folded in ASCII, as a gate written
-# for bash 4 spells `${text,,}` and `${text^^}`. bash 3.2 has no case folding
-# in parameter expansion, and a `${text,,}` there is a bad substitution that
-# aborts the command it appears in, so the fold is a helper both shells run.
+# ascii_lower <s> / ascii_upper <s>: fold ASCII letters only, in pure bash —
+# bash 3.2, which macOS still ships as /bin/bash, has no ${x,,}, no ${x^^} and
+# no `declare -l`, and one tr process per file is tens of thousands of forks a
+# gate. The 26 letters are unique in the table, so the prefix before a hit is
+# its index.
+licence_fold_uc=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+licence_fold_lc=abcdefghijklmnopqrstuvwxyz
 ascii_lower() {
-	case $1 in
-	*[A-Z]*) printf '%s' "$1" | tr 'A-Z' 'a-z' ;;
-	*) printf '%s' "$1" ;;
-	esac
+	local s=$1 out='' c i pre
+	for ((i = 0; i < ${#s}; i++)); do
+		c=${s:i:1}
+		case $licence_fold_uc in
+		*"$c"*)
+			pre=${licence_fold_uc%%"$c"*}
+			c=${licence_fold_lc:${#pre}:1}
+			;;
+		esac
+		out+=$c
+	done
+	printf '%s' "$out"
 }
-
 ascii_upper() {
-	case $1 in
-	*[a-z]*) printf '%s' "$1" | tr 'a-z' 'A-Z' ;;
-	*) printf '%s' "$1" ;;
-	esac
+	local s=$1 out='' c i pre
+	for ((i = 0; i < ${#s}; i++)); do
+		c=${s:i:1}
+		case $licence_fold_lc in
+		*"$c"*)
+			pre=${licence_fold_lc%%"$c"*}
+			c=${licence_fold_uc:${#pre}:1}
+			;;
+		esac
+		out+=$c
+	done
+	printf '%s' "$out"
 }
 
 licence_policy_txt="$root/Tools/ci/licence-policy.txt"
 licence_policy_allow=''
 licence_policy_prohibit=''
 licence_policy_exception=''
+licence_prohibit_folded=''
 if [ ! -r "$licence_policy_txt" ]; then
 	echo "error: cannot read $licence_policy_txt; the gate cannot judge a licence" >&2
 	exit 1
@@ -88,6 +107,10 @@ for family in "${licence_policy_text_family[@]}"; do
 		;;
 	esac
 done
+# Folded once here, not once per token in copyleft: it is the hottest fold
+# in the SPDX gate, and folding it per call was one pass over the list for
+# every token of every file.
+licence_prohibit_folded=$(ascii_lower "$licence_policy_prohibit")
 
 # listed <list> <id>: an exact id from one list, either case. Callers pass only
 # tokens that passed licence_id, so the id is never empty.
@@ -105,9 +128,10 @@ listed() {
 # letter: GPL-2.0-only, GPL_2.0, GPLv2, GPL2, LGPLv2.1+, GNU-GPL-2.0 and
 # LicenseRef-GPL-2.0 are GPL-family; GPLish, GPLvanity and xGPL are not.
 copyleft() {
-	local id family rest head after
+	local id
 	id=$(ascii_lower "$1")
-	for family in $(ascii_lower "$licence_policy_prohibit"); do
+	local family rest head after
+	for family in $licence_prohibit_folded; do
 		# `head` is all of the id before this occurrence, not just what follows
 		# the last one, so GPLGPL-2.0 sees the letter before its second GPL.
 		rest=$id
@@ -257,20 +281,13 @@ licence_verdict() {
 # it: whitespace, `*` and `/` dropped from both ends and a closing `-->`
 # removed, until neither is left. An empty rest is no header.
 spdx_tag='SPDX-License-Identifier:'
+spdx_tag_folded=$(ascii_lower "$spdx_tag")
 spdx_expr=''
 spdx_value() {
-	local line=$1 head
-	# The tag as the file spells it first, without folding: that is every
-	# tracked file but the odd one, and a fold costs a fork under bash 3.2.
-	if [[ $line == *"$spdx_tag"* ]]; then
-		head=${line%%"$spdx_tag"*}
-	else
-		line=$(ascii_lower "$line")
-		head=$spdx_tag
-		head=$(ascii_lower "$head")
-		[[ $line == *"$head"* ]] || return 1
-		head=${line%%"$head"*}
-	fi
+	local lower head
+	lower=$(ascii_lower "$1")
+	[[ $lower == *"$spdx_tag_folded"* ]] || return 1
+	head=${lower%%"$spdx_tag_folded"*}
 	spdx_expr=${1:${#head}+${#spdx_tag}}
 	while :; do
 		spdx_expr=${spdx_expr#"${spdx_expr%%[!*/[:space:]]*}"}

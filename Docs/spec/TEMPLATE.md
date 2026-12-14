@@ -4,7 +4,7 @@
 # <Subsystem>: <topic>
 
 One paragraph: what behavior this spec covers and which subsystem in
-[../design/SYSTEM-DESIGN.md](../design/SYSTEM-DESIGN.md) implements it.
+[../design/archive/SYSTEM-DESIGN.md](../design/archive/SYSTEM-DESIGN.md) implements it.
 
 ## Sources
 

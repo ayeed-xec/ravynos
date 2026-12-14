@@ -28,11 +28,13 @@ host_tools=(cmake ninja clang clang++ ld.lld llvm-ar llvm-ranlib)
 # shellcheck source=Tools/ci/vendors.sh
 . "$STAGE1_DIR/../ci/vendors.sh"
 vendors_read "$STAGE1_DIR/../../VENDORS"
+vendors_index_of llvm-project ||
+    vendors_die "VENDORS has no llvm-project entry"
 
 key=$(
     {
         (cd "$STAGE1_DIR" && sha256sum "${inputs[@]}")
-        printf 'prune %s\n' "${vendor_prunes[${vendor_index[llvm-project]}]}"
+        printf 'prune %s\n' "${vendor_prunes[$vendors_i]}"
         for tool in "${host_tools[@]}"; do
             host_tool "$tool"
         done
