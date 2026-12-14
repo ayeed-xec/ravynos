@@ -48,8 +48,9 @@ void ccsha256_compress_portable(uint32_t state[8], size_t nblocks, const void *d
 
 static int failures;
 
-/* Declared weak: aes_ni.c compiles to nothing where the assembler has no AES. */
+/* A call through an absent weak symbol faults instead of returning null. */
 extern const struct ccaes_impl *ccaes_ni_impl(void) __attribute__((weak));
+extern const struct ccaes_impl *ccaes_armv8_impl(void) __attribute__((weak));
 
 static void expect_bytes(const void *got, const void *want, size_t n)
 {
@@ -1005,7 +1006,9 @@ static void check_table_and_glue(void)
          * only the failure return is exercised here. */
         failures++;
     }
-    cc_rand_generate(fill, sizeof(fill));
+    else {
+        cc_rand_generate(fill, sizeof(fill));
+    }
     if (cc_current_arch() == NULL || cc_current_arch()[0] == 0) {
         failures++;
     }
@@ -1248,7 +1251,9 @@ static void check_narrow_aes(void)
     unsigned char key[32], in[16 * 20], out[16 * 20], back[16 * 20];
     struct ccaes_key schedule;
     unsigned char iva[16], ivb[16];
-    const struct ccaes_impl *ni = ccaes_ni_impl();
+    const struct ccaes_impl *ni = (ccaes_ni_impl != NULL)
+                                      ? ccaes_ni_impl()
+                                      : ((ccaes_armv8_impl != NULL) ? ccaes_armv8_impl() : NULL);
     const struct ccaes_impl *slow = ccaes_portable_impl();
 
     if (ni == NULL || ni == slow || ni->encrypt_blocks == NULL || ni->decrypt_blocks == NULL ||
