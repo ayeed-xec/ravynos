@@ -16,10 +16,12 @@ on:
   push:
     paths:
       - "Kernel/libcc_kext/**"
-      - "Foundation/libcorecrypto/**"
+      - "Libraries/libcorecrypto/**"
       - "Tests/host/libcc_kext*/**"
       - "Tools/ci/check-freestanding-link.sh"
       - "Tools/ci/check-corecrypto-contract.sh"
+      - "Tools/ci/check-libcorecrypto-link.sh"
+      - "Tools/ci/libcorecrypto-symbols.txt"
       - "Tools/ci/bench-compare.sh"
       - "Tools/ci/run-host-suites.sh"
       - "Tools/ci/freestanding/**"
@@ -27,10 +29,12 @@ on:
   pull_request:
     paths:
       - "Kernel/libcc_kext/**"
-      - "Foundation/libcorecrypto/**"
+      - "Libraries/libcorecrypto/**"
       - "Tests/host/libcc_kext*/**"
       - "Tools/ci/check-freestanding-link.sh"
       - "Tools/ci/check-corecrypto-contract.sh"
+      - "Tools/ci/check-libcorecrypto-link.sh"
+      - "Tools/ci/libcorecrypto-symbols.txt"
       - "Tools/ci/bench-compare.sh"
       - "Tools/ci/run-host-suites.sh"
       - "Tools/ci/freestanding/**"
@@ -114,7 +118,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang-18 gcc-14 gcc gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu \
-            qemu-user jq
+            qemu-user jq libssl-dev
 
       - name: Put the job's compiler on PATH as clang
         run: |

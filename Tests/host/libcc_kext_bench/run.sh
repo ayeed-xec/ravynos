@@ -4,8 +4,12 @@
 #
 # The performance baseline for Kernel/libcc_kext (quality-bar item 7). It
 # checks one known vector per primitive, then times the public entry points
-# over 64 KiB and reports MiB/s and cycles/byte. This host is x86_64 Linux:
-# the arm64 reference Apple's numbers are compared against needs its own run.
+# over 64 KiB next to OpenSSL's in the same process and reports MiB/s,
+# cycles/byte and the ratio to OpenSSL.
+#
+# The ratio is what Tools/ci/bench-compare.sh gates on: MiB/s on a shared
+# machine moves by ±15% between runs, while our speed divided by a reference
+# measured immediately before it does not.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -15,11 +19,38 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$root/Kernel/libcc_kext/src" -name '*.c' | sort)
-clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
-	-I"$library/include" -O2 \
-	-o "$dir/bench" \
-	"${units[@]}" "$root/Tests/host/libcc_kext_bench/bench.c"
+
+build() {
+	clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
+		-I"$library/include" -O2 \
+		-o "$dir/bench" \
+		"$@" "${units[@]}" "$root/Tests/host/libcc_kext_bench/bench.c"
+}
+
+ref_flags=(-DBENCH_OPENSSL=1)
+if [ -n "${OPENSSL_PREFIX:-}" ]; then
+	ref_flags+=(-I"$OPENSSL_PREFIX/include" -L"$OPENSSL_PREFIX/lib")
+fi
+ref_flags+=(-lcrypto)
+
+have_ref=1
+if ! build "${ref_flags[@]}" 2>"$dir/ref.log"; then
+	have_ref=0
+	if [ -n "${BENCH_JSON:-}" ]; then
+		echo "error: OpenSSL libcrypto is needed for the ratio the gate compares; set" >&2
+		echo "OPENSSL_PREFIX to an OpenSSL 3 installation (or install libssl-dev)." >&2
+		cat "$dir/ref.log" >&2
+		exit 1
+	fi
+	echo "libcc_kext_bench: no OpenSSL libcrypto (set OPENSSL_PREFIX); the ratio column stays" >&2
+	echo "empty and Tools/ci/bench-compare.sh would refuse this run." >&2
+	build
+fi
+
 if [ -n "${BENCH_JSON:-}" ]; then
 	export LIBCC_KEXT_BENCH_JSON=$BENCH_JSON
+fi
+if [ "$have_ref" -eq 0 ]; then
+	echo "libcc_kext_bench: built without the reference"
 fi
 "$dir/bench"

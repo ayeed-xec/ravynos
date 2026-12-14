@@ -14,9 +14,12 @@
  * core; the 64 KiB rows above are unchanged.
  *
  * cycles/byte comes from the TSC, whose rate is calibrated against
- * CLOCK_MONOTONIC once per run. This is a measurement for the record, not a
- * gate: the quality bar's 2x target is judged against Apple's arm64 numbers,
- * which this x86_64 host cannot supply.
+ * CLOCK_MONOTONIC once per run; it is 0 where the host has no TSC.
+ *
+ * Each row is also timed against OpenSSL in the same process, and the ratio
+ * of the two is what Tools/ci/bench-compare.sh gates on: the quality bar's 2x
+ * target is judged against Apple's arm64 numbers, which this host cannot
+ * supply, but a ratio does not move when the machine does.
  */
 
 #include <corecrypto/cc.h>
@@ -33,6 +36,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#if defined(BENCH_OPENSSL)
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#endif
 
 #if defined(__x86_64__) || defined(__i386__)
 #include <x86intrin.h>
@@ -63,6 +71,7 @@ struct bench_result {
 struct bench_row {
     const char *name;
     bench_body body;
+    bench_body ref;
     size_t bytes;
 };
 
@@ -240,6 +249,143 @@ static void check_hmac_sha256(void)
     check_bytes("HMAC-SHA256 (RFC 4231 case 2)", 1, mac, sha256_di->output_size,
                 "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
 }
+
+/*
+ * The OpenSSL reference. Each row is timed here and in libcc_kext in the same
+ * process, so the ratio of the two cancels the machine's current speed and
+ * carries across runs on a shared host, where raw MiB/s drifts by ±15%. The
+ * gate (Tools/ci/bench-compare.sh) compares that ratio between two commits.
+ */
+#if defined(BENCH_OPENSSL)
+static unsigned char ref_out[BENCH_AES_BYTES];
+static unsigned char ref_tag[16];
+
+static void ref_digest(const EVP_MD *md, const unsigned char *in, size_t len)
+{
+    unsigned int out_len = 0;
+
+    (void)EVP_Digest(in, len, ref_out, &out_len, md, NULL);
+    bench_sink ^= ref_out[0];
+}
+
+static void ref_sha256(void)
+{
+    ref_digest(EVP_sha256(), bench_in, BENCH_BYTES);
+}
+
+static void ref_sha512(void)
+{
+    ref_digest(EVP_sha512(), bench_in, BENCH_BYTES);
+}
+
+static void ref_sha1(void)
+{
+    ref_digest(EVP_sha1(), bench_in, BENCH_BYTES);
+}
+
+static void ref_md5(void)
+{
+    ref_digest(EVP_md5(), bench_in, BENCH_BYTES);
+}
+
+/* One EVP call over the whole buffer, unpadded, the shape a bulk caller uses. */
+static void ref_cipher(const EVP_CIPHER *cipher, const unsigned char *key, const unsigned char *iv,
+                       const unsigned char *in, size_t len)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    int out_len = 0;
+    int total = 0;
+
+    if (ctx != NULL && EVP_EncryptInit_ex(ctx, cipher, NULL, NULL, NULL) == 1 &&
+        EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
+        EVP_EncryptInit_ex(ctx, NULL, NULL, key, iv) == 1 &&
+        EVP_EncryptUpdate(ctx, ref_out, &out_len, in, (int)len) == 1) {
+        total = out_len;
+    }
+    EVP_CIPHER_CTX_free(ctx);
+    if (total > 0) {
+        bench_sink ^= ref_out[total / 2];
+    }
+}
+
+static void ref_aes128_cbc(void)
+{
+    ref_cipher(EVP_aes_128_cbc(), aes128_key, cbc_iv_raw, bench_in, BENCH_BYTES);
+}
+
+static void ref_aes128_cbc_1mib(void)
+{
+    ref_cipher(EVP_aes_128_cbc(), aes128_key, cbc_iv_raw, aes_in, BENCH_AES_BYTES);
+}
+
+static void ref_aead(const EVP_CIPHER *cipher, const unsigned char *key, const unsigned char *iv)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    int out_len = 0;
+    int total = 0;
+
+    if (ctx != NULL && EVP_EncryptInit_ex(ctx, cipher, NULL, NULL, NULL) == 1 &&
+        EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, 12, NULL) == 1 &&
+        EVP_EncryptInit_ex(ctx, NULL, NULL, key, iv) == 1 &&
+        EVP_EncryptUpdate(ctx, ref_out, &out_len, bench_in, (int)BENCH_BYTES) == 1) {
+        total = out_len;
+        out_len = 0;
+        (void)EVP_EncryptFinal_ex(ctx, ref_out + total, &out_len);
+        (void)EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, (int)sizeof(ref_tag), ref_tag);
+    }
+    EVP_CIPHER_CTX_free(ctx);
+    bench_sink ^= ref_tag[0];
+}
+
+static void ref_aes256_gcm(void)
+{
+    ref_aead(EVP_aes_256_gcm(), aes256_key, gcm_iv_raw);
+}
+
+static void ref_chacha20poly1305(void)
+{
+    ref_aead(EVP_chacha20_poly1305(), aes256_key, chacha_nonce);
+}
+
+static void ref_hmac_sha256(void)
+{
+    unsigned char mac[EVP_MAX_MD_SIZE];
+    unsigned int len = 0;
+
+    (void)HMAC(EVP_sha256(), hmac_key, (int)sizeof(hmac_key), bench_in, BENCH_BYTES, mac, &len);
+    bench_sink ^= mac[0];
+}
+
+/* One EVP call per 16-byte block, the shape the blockwise rows time. */
+static void ref_ecb_blockwise(const EVP_CIPHER *cipher, const unsigned char *key)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    int out_len = 0;
+
+    if (ctx != NULL && EVP_EncryptInit_ex(ctx, cipher, NULL, key, NULL) == 1 &&
+        EVP_CIPHER_CTX_set_padding(ctx, 0) == 1) {
+        for (size_t off = 0; off < BENCH_AES_BYTES; off += CCAES_BLOCK_SIZE) {
+            (void)EVP_EncryptUpdate(ctx, ref_out + off, &out_len, aes_in + off, CCAES_BLOCK_SIZE);
+        }
+        bench_sink ^= ref_out[BENCH_AES_BYTES / 2];
+    }
+    EVP_CIPHER_CTX_free(ctx);
+}
+
+static void ref_aes128_ecb_blockwise(void)
+{
+    ref_ecb_blockwise(EVP_aes_128_ecb(), aes128_key);
+}
+
+static void ref_aes256_ecb_blockwise(void)
+{
+    ref_ecb_blockwise(EVP_aes_256_ecb(), aes256_key);
+}
+
+#define BENCH_REF(fn) fn
+#else
+#define BENCH_REF(fn) NULL
+#endif
 
 static void bench_sha256(void)
 {
@@ -437,6 +583,8 @@ struct bench_json_row {
     size_t bytes;
     double mib_per_second;
     double cycles_per_byte;
+    double openssl_mib_per_second;
+    double ratio;
 };
 static struct bench_json_row json_rows[BENCH_JSON_MAX];
 static size_t json_count;
@@ -450,13 +598,15 @@ static void write_json(const char *path)
         fprintf(stderr, "libcc_kext_bench: cannot write %s\n", path);
         return;
     }
-    fprintf(f, "{\n  \"schema\": 1,\n  \"results\": [\n");
+    fprintf(f, "{\n  \"schema\": 2,\n  \"results\": [\n");
     for (i = 0; i < json_count; i++) {
         fprintf(f,
                 "    {\"name\": \"%s\", \"bytes\": %zu, \"mib_per_second\": %.3f, "
-                "\"cycles_per_byte\": %.6f}%s\n",
+                "\"cycles_per_byte\": %.6f, \"openssl_mib_per_second\": %.3f, "
+                "\"ratio\": %.6f}%s\n",
                 json_rows[i].name, json_rows[i].bytes, json_rows[i].mib_per_second,
-                json_rows[i].cycles_per_byte, i + 1 < json_count ? "," : "");
+                json_rows[i].cycles_per_byte, json_rows[i].openssl_mib_per_second,
+                json_rows[i].ratio, i + 1 < json_count ? "," : "");
     }
     fprintf(f, "  ]\n}\n");
     fclose(f);
@@ -465,22 +615,37 @@ static void write_json(const char *path)
 static void run_row(const struct bench_row *row)
 {
     struct bench_result result = measure(row->body, row->bytes);
+    struct bench_result reference = {0.0, 0.0};
+    double ratio = 0.0;
+    char ratio_text[16];
     int sane = ok(result.mib_per_second, 1e12);
+
+    if (row->ref != NULL) {
+        reference = measure(row->ref, row->bytes);
+        if (ok(reference.mib_per_second, 1e12)) {
+            ratio = result.mib_per_second / reference.mib_per_second;
+        }
+        sane = sane && ok(ratio, 1e6);
+    }
+    snprintf(ratio_text, sizeof(ratio_text), "%.2f", ratio);
 
     if (json_count < BENCH_JSON_MAX) {
         json_rows[json_count].name = row->name;
         json_rows[json_count].bytes = row->bytes;
         json_rows[json_count].mib_per_second = result.mib_per_second;
         json_rows[json_count].cycles_per_byte = result.cycles_per_byte;
+        json_rows[json_count].openssl_mib_per_second = reference.mib_per_second;
+        json_rows[json_count].ratio = ratio;
         json_count++;
     }
 
 #if BENCH_HAVE_TSC
-    printf("%-24s %6zu %10.2f %12.3f\n", row->name, row->bytes / 1024, result.mib_per_second,
-           result.cycles_per_byte);
+    printf("%-24s %6zu %10.2f %12.3f %10s\n", row->name, row->bytes / 1024, result.mib_per_second,
+           result.cycles_per_byte, ratio_text);
     sane = sane && ok(result.cycles_per_byte, 1e9);
 #else
-    printf("%-24s %6zu %10.2f %12s\n", row->name, row->bytes / 1024, result.mib_per_second, "n/a");
+    printf("%-24s %6zu %10.2f %12s %10s\n", row->name, row->bytes / 1024, result.mib_per_second,
+           "n/a", ratio_text);
 #endif
     record(row->name, sane);
 }
@@ -488,17 +653,20 @@ static void run_row(const struct bench_row *row)
 int main(void)
 {
     static const struct bench_row rows[] = {
-        {"SHA-256", bench_sha256, BENCH_BYTES},
-        {"SHA-512", bench_sha512, BENCH_BYTES},
-        {"SHA-1 (reference)", bench_sha1, BENCH_BYTES},
-        {"MD5 (reference)", bench_md5, BENCH_BYTES},
-        {"AES-128-CBC encrypt", bench_aes128_cbc, BENCH_BYTES},
-        {"AES-256-GCM encrypt", bench_aes256_gcm, BENCH_BYTES},
-        {"ChaCha20-Poly1305", bench_chacha20poly1305, BENCH_BYTES},
-        {"HMAC-SHA256", bench_hmac_sha256, BENCH_BYTES},
-        {"AES-128-ECB blockwise", bench_aes128_ecb_blockwise, BENCH_AES_BYTES},
-        {"AES-256-ECB blockwise", bench_aes256_ecb_blockwise, BENCH_AES_BYTES},
-        {"AES-128-CBC 1 MiB", bench_aes128_cbc_1mib, BENCH_AES_BYTES},
+        {"SHA-256", bench_sha256, BENCH_REF(ref_sha256), BENCH_BYTES},
+        {"SHA-512", bench_sha512, BENCH_REF(ref_sha512), BENCH_BYTES},
+        {"SHA-1 (reference)", bench_sha1, BENCH_REF(ref_sha1), BENCH_BYTES},
+        {"MD5 (reference)", bench_md5, BENCH_REF(ref_md5), BENCH_BYTES},
+        {"AES-128-CBC encrypt", bench_aes128_cbc, BENCH_REF(ref_aes128_cbc), BENCH_BYTES},
+        {"AES-256-GCM encrypt", bench_aes256_gcm, BENCH_REF(ref_aes256_gcm), BENCH_BYTES},
+        {"ChaCha20-Poly1305", bench_chacha20poly1305, BENCH_REF(ref_chacha20poly1305), BENCH_BYTES},
+        {"HMAC-SHA256", bench_hmac_sha256, BENCH_REF(ref_hmac_sha256), BENCH_BYTES},
+        {"AES-128-ECB blockwise", bench_aes128_ecb_blockwise, BENCH_REF(ref_aes128_ecb_blockwise),
+         BENCH_AES_BYTES},
+        {"AES-256-ECB blockwise", bench_aes256_ecb_blockwise, BENCH_REF(ref_aes256_ecb_blockwise),
+         BENCH_AES_BYTES},
+        {"AES-128-CBC 1 MiB", bench_aes128_cbc_1mib, BENCH_REF(ref_aes128_cbc_1mib),
+         BENCH_AES_BYTES},
     };
 
     sha256_di = ccsha256_di();
@@ -550,9 +718,9 @@ int main(void)
            BENCH_REPS);
     printf("TSC: unavailable on this architecture; cycles/byte not reported\n\n");
 #endif
-    printf("%-24s %6s %10s %12s\n", "primitive", "KiB", "MiB/s", "cycles/byte");
-    printf("%-24s %6s %10s %12s\n", "------------------------", "------", "----------",
-           "------------");
+    printf("%-24s %6s %10s %12s %10s\n", "primitive", "KiB", "MiB/s", "cycles/byte", "x OpenSSL");
+    printf("%-24s %6s %10s %12s %10s\n", "------------------------", "------", "----------",
+           "------------", "---------");
 
     for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
         run_row(&rows[i]);
