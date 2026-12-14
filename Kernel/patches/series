@@ -11,6 +11,5 @@ xcrun-from-environment
 kalloc-type-host-clang
 ipc-space-lock-types
 san-denylists-without-corecrypto
-iokit-without-driverkit-headers
 osfmk-conf-without-corecrypto
 availability-table-from-environment
