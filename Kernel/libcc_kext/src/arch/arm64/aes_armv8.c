@@ -28,6 +28,10 @@
 
 #include "ghash_pmull_priv.h"
 
+#include "../../cpu/cc_cpu.h"
+
+#include "aes_gcm8_armv8_priv.h"
+
 #define CC_AES_ARMV8_TARGET __attribute__((target("+crypto")))
 
 /* The portable schedule keeps each round-key word big-endian (b0 in the top
@@ -387,11 +391,11 @@ CC_AES_ARMV8_TARGET static void aes_ctr_blocks(const struct ccaes_key *key, unsi
     vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
 }
 
-/* The GCM batch: four counters through all rounds, XORed with the data and
- * folded into GHASH inside the one loop, so the AES pipes and the polynomial
+/* The GCM batch: eight counters through all rounds, XORed with the data and
+ * folded into GHASH in the same pass, so the AES pipes and the polynomial
  * multiply pipes run together instead of in two passes over the buffer. The
- * fold keeps H^1..H^4, one dependency step per four blocks; a four-block live
- * set fits the vector registers, where eight blocks spilled. */
+ * fused kernel covers the groups of eight; the C path keeps H^1..H^8 and
+ * finishes a four-block group and a one-to-three block tail. */
 CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2],
                                               uint64_t y[2], unsigned char *counter, size_t nblocks,
                                               const void *in, void *out, int decrypt,
@@ -413,50 +417,61 @@ CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const
     }
 
     if (nblocks >= 8) {
-        gh_powers(hp, 8, hv);
-    }
-    else if (nblocks >= 4) {
-        gh_powers(hp, 4, hv);
-    }
-    /* Eight counters per step, and one group of keystream stays ahead of the
-     * group it serves: the AES of group k+1 issues while group k's fold is
-     * still in flight, so the two halves of the kernel overlap instead of
-     * adding up. */
-    {
-        uint8x16_t ks[8];
+        struct ccaes_gcm8_args args = {
+            .key = key,
+            .hp = hp,
+            .y = &yv,
+            .ctr = &ctr,
+            .src = src,
+            .dst = dst,
+            .groups = nblocks / 8,
+            .last = (unsigned char *)&last,
+            .decrypt = (uint64_t)decrypt,
+        };
 
-        if (i + 8 <= nblocks) {
+        gh_powers(hp, 8, hv);
+        /* Why: the fused kernel is aese+pmull with eor3, so it needs both. */
+        if (cc_cpu_has(CC_CPU_ARM_PMULL | CC_CPU_ARM_SHA3)) {
+            ccaes_armv8_gcm8(&args);
+            i = (nblocks / 8) * 8;
+        }
+        else {
+            uint8x16_t ks[8];
+
             for (int j = 0; j < 8; j++) {
                 ks[j] = ctr_block(ctr, (uint32_t)j + 1);
             }
             encrypt_8(key, ks);
             ctr = ctr_add(ctr, 8);
-        }
-        for (; i + 8 <= nblocks; i += 8) {
-            uint64x2_t x[8];
-
-            for (int j = 0; j < 8; j++) {
-                uint8x16_t m = vld1q_u8(src + 16 * (i + (size_t)j));
-                uint8x16_t ct = veorq_u8(m, ks[j]);
-
-                vst1q_u8(dst + 16 * (i + (size_t)j), ct);
-                x[j] = rev_block(decrypt ? m : ct);
-            }
-            last = ks[7];
-            if (i + 16 <= nblocks) {
-                uint8x16_t nx[8];
+            for (; i + 8 <= nblocks; i += 8) {
+                uint64x2_t x[8];
 
                 for (int j = 0; j < 8; j++) {
-                    nx[j] = ctr_block(ctr, (uint32_t)j + 1);
+                    uint8x16_t m = vld1q_u8(src + 16 * (i + (size_t)j));
+                    uint8x16_t ct = veorq_u8(m, ks[j]);
+
+                    vst1q_u8(dst + 16 * (i + (size_t)j), ct);
+                    x[j] = rev_block(decrypt ? m : ct);
                 }
-                encrypt_8(key, nx);
-                ctr = ctr_add(ctr, 8);
-                for (int j = 0; j < 8; j++) {
-                    ks[j] = nx[j];
+                last = ks[7];
+                if (i + 16 <= nblocks) {
+                    uint8x16_t nx[8];
+
+                    for (int j = 0; j < 8; j++) {
+                        nx[j] = ctr_block(ctr, (uint32_t)j + 1);
+                    }
+                    encrypt_8(key, nx);
+                    ctr = ctr_add(ctr, 8);
+                    for (int j = 0; j < 8; j++) {
+                        ks[j] = nx[j];
+                    }
                 }
+                yv = gh_fold8(hp, yv, x);
             }
-            yv = gh_fold8(hp, yv, x);
         }
+    }
+    else if (nblocks >= 4) {
+        gh_powers(hp, 4, hv);
     }
     for (; i + 4 <= nblocks; i += 4) {
         uint8x16_t b[4];
