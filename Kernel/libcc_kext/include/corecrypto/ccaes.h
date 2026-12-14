@@ -55,6 +55,10 @@ struct ccaes_impl {
     /* CBC feeds back, so the chain stays inside the backend; `iv` is updated. */
     void (*cbc_encrypt)(const struct ccaes_key *, unsigned char *iv, size_t nblocks, const void *in,
                         void *out);
+    /* Whole-run fused kernel: one pass, chaining XOR in registers, `iv` updated.
+     * NULL means the mode's own loop, which is also the oracle. */
+    void (*cbc_decrypt)(const struct ccaes_key *, unsigned char *iv, size_t nblocks, const void *in,
+                        void *out);
     /* Optional whole-run kernels. `ctr_blocks` XORs nblocks whole blocks with
      * the keystream from `counter` and advances it; it is used only when the
      * low 32 bits of the counter cannot wrap inside the run. `gcm_blocks`

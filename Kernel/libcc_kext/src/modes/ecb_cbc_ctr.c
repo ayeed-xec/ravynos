@@ -81,12 +81,24 @@ static int cbc_encrypt(const struct ccmode_cbc *mode, const void *ctx, const voi
  * decrypts in place, so each batch's ciphertext is copied out before the
  * backend writes over it, and the previous batch's last ciphertext block is
  * carried in `prev` for the first block of the next one.
+ *
+ * A backend with `cbc_decrypt` does the whole run itself in one pass; this loop
+ * stays as the oracle every backend is measured against.
  */
 #define CBC_DEC_BATCH 8
 
 static int cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const void *iv,
                        size_t nblocks, const void *in, void *out)
 {
+    if (nblocks == 0) {
+        return 0;
+    }
+    if (ccaes_impl()->cbc_decrypt != 0) {
+        ccaes_impl()->cbc_decrypt((const struct ccaes_key *)ctx, (unsigned char *)iv, nblocks, in,
+                                  out);
+        return 0;
+    }
+
     const struct ccaes_key *key = (const struct ccaes_key *)ctx;
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
@@ -96,9 +108,6 @@ static int cbc_decrypt(const struct ccmode_cbc *mode, const void *ctx, const voi
     size_t i = 0;
 
     (void)mode;
-    if (nblocks == 0) {
-        return 0;
-    }
     memcpy(prev, iv, sizeof(prev));
     while (i < nblocks) {
         size_t batch = nblocks - i;

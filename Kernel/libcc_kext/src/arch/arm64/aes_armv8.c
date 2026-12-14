@@ -192,6 +192,62 @@ CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, uns
     vst1q_u8(iv, chain);
 }
 
+/* Eight blocks, one round key loaded at a time: the fused kernel below keeps
+ * eight ciphertext copies live, so the keys cannot all sit in registers. */
+CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) void
+decrypt_8(const struct ccaes_key *key, uint8x16_t b[8])
+{
+    uint8x16_t k = load_key(key, key->rounds);
+
+    for (int j = 0; j < 8; j++) {
+        b[j] = veorq_u8(b[j], k);
+    }
+    k = load_key(key, key->rounds - 1);
+    for (int j = 0; j < 8; j++) {
+        b[j] = veorq_u8(inv_round(b[j]), k);
+    }
+    for (unsigned round = key->rounds - 1; round >= 1; round--) {
+        k = load_key(key, round - 1);
+        for (int j = 0; j < 8; j++) {
+            b[j] = veorq_u8(inv_round(vaesimcq_u8(b[j])), k);
+        }
+    }
+}
+
+/* One pass: the chaining XOR runs in registers before each store, and every
+ * ciphertext block is loaded first, so `out` may alias `in`. */
+CC_AES_ARMV8_TARGET static void aes_cbc_decrypt(const struct ccaes_key *key, unsigned char *iv,
+                                                size_t nblocks, const void *in, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    uint8x16_t chain = vld1q_u8(iv);
+    size_t i = 0;
+
+    for (; i + 8 <= nblocks; i += 8) {
+        uint8x16_t ct[8];
+        uint8x16_t b[8];
+
+        for (int j = 0; j < 8; j++) {
+            ct[j] = vld1q_u8(src + 16 * (i + (size_t)j));
+            b[j] = ct[j];
+        }
+        decrypt_8(key, b);
+        vst1q_u8(dst + 16 * (i + 0), veorq_u8(b[0], chain));
+        for (int j = 1; j < 8; j++) {
+            vst1q_u8(dst + 16 * (i + (size_t)j), veorq_u8(b[j], ct[j - 1]));
+        }
+        chain = ct[7];
+    }
+    for (; i < nblocks; i++) {
+        uint8x16_t ct = vld1q_u8(src + 16 * i);
+
+        vst1q_u8(dst + 16 * i, veorq_u8(decrypt_one(key, ct), chain));
+        chain = ct;
+    }
+    vst1q_u8(iv, chain);
+}
+
 /* Eight blocks through all rounds with the round keys loaded once: the fused
  * CTR kernel below feeds it eight independent counters. */
 CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) void
@@ -402,6 +458,7 @@ static const struct ccaes_impl armv8 = {
     .encrypt_blocks = aes_encrypt_blocks,
     .decrypt_blocks = aes_decrypt_blocks,
     .cbc_encrypt = aes_cbc_encrypt,
+    .cbc_decrypt = aes_cbc_decrypt,
     .ctr_blocks = aes_ctr_blocks,
     .gcm_blocks = aes_gcm_blocks,
 };
