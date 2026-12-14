@@ -24,8 +24,8 @@
  * definition.
  */
 #ifndef OS_ENUM
-#define OS_ENUM(_name, _type, ...)                                             \
-	__extension__ typedef enum _name : _type { __VA_ARGS__ } _name, _name##_t
+#define OS_ENUM(_name, _type, ...)                                                                 \
+    __extension__ typedef enum _name : _type { __VA_ARGS__ } _name, _name##_t
 #endif
 
 #ifndef OS_CLOSED_ENUM
