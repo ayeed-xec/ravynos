@@ -1016,24 +1016,33 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `.scratch/xnu-make/` with SRCROOT/OBJROOT/DSTROOT, `ARCH_CONFIGS=X86_64` and
   `ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=VMAPPLE`, `KERNEL_CONFIGS=RELEASE`,
   `PLATFORM=MacOSX` (the ABI this project boots), `XCRUN="rv sdk -t <arch>-ravynos"`,
-  byacc from `Tools/toolchain` and our own mig. `build_setup` succeeds (14 objects,
-  `parser.o` is byacc's), 867 MI headers are exported, the MIG steps run, and
-  `build_all` compiles the kernel, so this path is now measurable in translation
-  units. With `Tools/iig` as IIG (WP1.9) the same recipe gives 918 `.o` plus 114 C++
-  units, 89 of them iokit, on x86_64, and 881 `.o` plus 115 C++ units, 90 of them
-  iokit, on arm64. Without the generator the same recipe gives 915 `.o` and 3 C++ units
-  on x86_64 (880 and 3 on arm64), with 22 errors a missing `DriverKit/OSObject.h`.
+  byacc from `Tools/toolchain` and our own mig, `J=8` and `make -k`, with
+  `CFLAGS_EXTRA="-Wno-everything -I/Users/ayeed/Documents/MACOS/ravynos-probes/Kernel/libcc_kext/include"`
+  (absolute: the makefiles run with `src` as their working directory, so a relative
+  `-I` resolves against the wrong tree) and
+  `AVAILABILITY_PL=/Users/ayeed/Documents/MACOS/ravynos-probes/Tools/toolchain/availability.pl`.
+  That exact recipe, on the same tree, gives the before and the after numbers:
+  `build_setup` succeeds (14 objects, `parser.o` is byacc's), 867 MI headers are
+  exported, the MIG steps run, and `build_all` compiles the kernel, so this path is now
+  measurable in translation units. With `Tools/iig` as IIG (WP1.9) it gives 904 `.o`
+  plus 119 C++ units, 94 of them iokit, on x86_64, and 881 `.o` plus 120 C++ units, 95 of
+  them iokit, on arm64. Without the generator the build stops at `build_exporthdrs_mi`
+  (the `.iig` rule has no generator to call, so `iokit/DriverKit` never exports and the
+  units that include `DriverKit/*.h` never compile), and the same recipe then reports
+  915 `.o` and 3 C++ units on x86_64 (880 and 3 on arm64) with 95 errors on x86_64 (94
+  on arm64), 22 of them the missing `DriverKit/OSObject.h`. Both the before and the
+  after runs use exactly the `CFLAGS_EXTRA` above; the counts are from
+  `.scratch/xnu-make/w12/{after-x86,after-arm64,before-x86,before-arm64}`.
   What the makefiles buy is the kernel-private types: `makedefs/MakeInc.def:1249` sets
   `-DMACH_KERNEL_PRIVATE` for the monolithic kernel, so the `ipc` group the hand-made
   plan loses to `ipc_entry_t` compiles here (23 `ipc_*.o`). What remains on x86_64 is
-  108 errors outside iokit — 39 corecrypto type conflicts because
-  `-I Kernel/libcc_kext/include` shadows `EXTERNAL_HEADERS` in bsd, 6 headers the tree
-  does not carry (`os/firehose_buffer_private.h`,
-  `CodeSignature/Entitlements.h`), and their knock-on uses — plus the 136 iokit errors
-  listed under WP1.9. `iokit` compiles 89 of its units and `libsa` compiles one; the
-  count is `make -k -j8` with `CFLAGS_EXTRA="-Wno-everything -I Kernel/libcc_kext/include"`
-  for `<corecrypto/*.h>`; no flag changes what a compile means. Nothing links on either
-  arch, so there is no link command to quote and GAP-15 stays open.
+  103 errors outside iokit — 21 corecrypto type conflicts (`typedef 'cccbc_ctx' cannot
+  be referenced with the 'struct' specifier`) because `-I Kernel/libcc_kext/include`
+  shadows `EXTERNAL_HEADERS` in bsd, 6 headers the tree does not carry
+  (`os/firehose_buffer_private.h`, `CodeSignature/Entitlements.h`), and their knock-on
+  uses — plus the 2 iokit errors listed under WP1.9. `iokit` compiles 94 of its units
+  (95 on arm64) and `libsa` compiles one; no flag changes what a compile means. Nothing
+  links on either arch, so there is no link command to quote and GAP-15 stays open.
   Build-side gaps closed on the way there: the SDK sysroot carried no
   `usr/local/libexec/availability.pl`, which `bsd/sys/make_symbol_aliasing.sh` reads
   (`Tools/toolchain/availability.pl` is the table and is now executable;
@@ -1043,8 +1052,8 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `Kernel/patches/san-denylists-without-corecrypto/`), `osfmk/conf/files` still listed
   the 29 corecrypto sources ADR-12 removed (now
   `Kernel/patches/osfmk-conf-without-corecrypto/`), `iokit/DriverKit` headers need
-  Apple's `iig` (now `Kernel/patches/iokit-without-driverkit-headers/`; no kernel
-  source includes them), our mig found no C preprocessor when `xcrun` saw no Apple SDK
+  Apple's `iig` (`Tools/iig` generates them; the temporary patch that exported none is
+  gone), our mig found no C preprocessor when `xcrun` saw no Apple SDK
   and read a set-but-empty `MIGCOM` as set (patches 08 and 09 in `Tools/mig/patches/`),
   and `rv sdk -show-sdk-version` answered the placeholder 0.1, which reached clang as
   `-mmacosx-version-min=0.1` (`RV_SDK_VERSION` now carries the product version, and
@@ -1822,18 +1831,19 @@ each is W1 work and stays open in its own entry until then.
   headers and its `.iig.cpp` in kernel mode against the exported tree (18/18, 0 errors)
   and checks the OSClassDescription table's designators against the kernel's struct.
   Measured 2026-12-14 with `make -k -j8` under the ADR-60 GNU make recipe, RELEASE:
-  x86_64 before the generator, 915 `.o`, 0 iokit `.cpo`, 95 errors, 22 of them
-  `DriverKit/OSObject.h file not found`; after, 918 `.o`, 114 `.cpo` (89 iokit, 1
-  libsa), 244 errors and none about a missing DriverKit header. arm64: before, 880 `.o`,
-  0 iokit `.cpo`, 94 errors, 22 not-found; after, 881 `.o`, 115 `.cpo` (90 iokit), 235
-  errors, none not-found. Still open: iokit and libsa are not green. The 136 x86_64
-  iokit errors are the kernel-side class declarations a generated header cannot add from
-  outside: 72 `_Impl` definitions whose class header (`IOKit/IOUserServer.h`,
-  `IOKit/IOExtensiblePaniclog.h`, `System/IODataQueueDispatchSourceShared.h`) does not
-  paste `C_KernelMethods`, 17 `init`/`free` out-of-line definitions of OSObject's
-  LOCALONLY virtuals, 10 undeclared `super`, and their knock-on uses; the generator
-  emits each header and unit cleanly on its own, so these are the xnu headers'
-  contracts, not parse errors.
+  x86_64 before the generator, 915 `.o`, 3 `.cpo` (0 iokit), 95 errors, 22 of them
+  `DriverKit/OSObject.h file not found`; after, 904 `.o`, 119 `.cpo` (94 iokit), 105
+  errors and none about a missing DriverKit header. arm64: before, 880 `.o`, 3 `.cpo`,
+  94 errors, 22 not-found; after, 881 `.o`, 120 `.cpo` (95 iokit), 96 errors, none
+  not-found. Still open: iokit and libsa are not green. Two iokit errors are left on
+  x86_64, both in upstream `iokit/Kernel/IOUserServer.cpp` and both about
+  `IOInterruptDispatchSource`'s REPLY method, which `IOInterruptDispatchSource.iig:152`
+  declares `void` while the caller uses it as an `IOReturn`
+  (`IOUserServer.cpp:6592` `CreateActionKernelCompletion` is not declared there, and
+  `IOUserServer.cpp:1712` assigns its `void` result to an `IOReturn`); that is the
+  xnu source's own contract with Apple's generator, not a parse or emit error. The
+  other 103 errors are outside iokit: the corecrypto include shadowing described above,
+  the 6 headers the tree does not carry, and their knock-on uses.
 - GNU ld in cmake's compiler-identification and `--help` probes of the stage-1 LLVM
   configure in the stage0 image (ADR-35, GAP-40); fixed with the next change to an LLVM
   input, since any such change costs a cold LLVM build.
