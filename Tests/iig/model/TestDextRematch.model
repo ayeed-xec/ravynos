@@ -1,0 +1,13 @@
+unit TestDextRematch
+framework DriverKit
+include DriverKit/IOService.iig
+impl-block
+  #if KERNEL
+   #include "Tests/TestServices/TestDextRematchKernel.h"
+   #endif
+  
+class TestDextRematch base=IOService kernel=1 native=0 owned=1
+  method Start ret=kern_return_t static=0 virtual=1 args=1 local
+    arg IOService * provider
+  method Stop ret=kern_return_t static=0 virtual=1 args=1 local
+    arg IOService * provider

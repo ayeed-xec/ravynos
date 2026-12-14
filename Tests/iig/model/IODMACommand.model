@@ -1,0 +1,5 @@
+unit IODMACommand
+framework DriverKit
+include DriverKit/IOMemoryDescriptor.iig
+include DriverKit/IOService.iig
+class IODMACommand base=OSObject kernel=1 native=0 owned=1

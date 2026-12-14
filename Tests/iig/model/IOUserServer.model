@@ -1,0 +1,16 @@
+unit IOUserServer
+framework DriverKit
+include DriverKit/OSObject.iig
+include DriverKit/OSAction.iig
+include DriverKit/IOService.iig
+define kIOUserServrMaxPanicReasonLength 1024
+define kIOUserServrMaxExitReasonLength 1024
+define kIOUserServrMaxModulePathLength 1024
+impl-block
+  #include <IOKit/IOUserServer.h>
+  
+class IOUserServer base=IOService kernel=1 native=0 owned=1
+  method Exit ret=kern_return_t static=0 virtual=1 args=1 local
+    arg const char reason[1024]
+  method LoadModule ret=kern_return_t static=0 virtual=1 args=1 local
+    arg const char path[1024]

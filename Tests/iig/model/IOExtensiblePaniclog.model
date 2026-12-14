@@ -1,0 +1,10 @@
+unit IOExtensiblePaniclog
+framework DriverKit
+include DriverKit/OSObject.iig
+include DriverKit/IOBufferMemoryDescriptor.iig
+class IOExtensiblePaniclog base=OSObject kernel=1 native=0 owned=1
+  method ClaimBuffer ret=kern_return_t static=0 virtual=1 args=2 localonly
+    arg uint64_t * addr
+    arg uint64_t * len
+  method YieldBuffer ret=kern_return_t static=0 virtual=1 args=1 localonly
+    arg uint32_t used_len

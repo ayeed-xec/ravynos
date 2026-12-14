@@ -1,0 +1,8 @@
+unit IODispatchSource
+framework DriverKit
+include DriverKit/OSObject.iig
+class IODispatchSource base=OSObject kernel=1 native=1 owned=0
+  method CheckForWork ret=kern_return_t static=0 virtual=1 args=1 invokereply
+    arg bool synchronous
+  method SetEnable ret=kern_return_t static=0 virtual=1 args=1 local
+    arg bool enable

@@ -1,0 +1,22 @@
+unit IOServiceNotificationDispatchSource
+framework DriverKit
+include DriverKit/IODispatchQueue.iig
+include DriverKit/OSAction.iig
+include DriverKit/IOService.iig
+class IOServiceNotificationDispatchSource base=IODispatchSource kernel=1 native=1 owned=0
+  method Create ret=kern_return_t static=1 virtual=0 args=4 local
+    arg OSDictionary * matching
+    arg uint64_t options
+    arg IODispatchQueue * queue
+    arg IOServiceNotificationDispatchSource ** notification
+  method SetEnableWithCompletion ret=kern_return_t static=0 virtual=1 args=2 local
+    arg bool enable
+    arg IODispatchSourceCancelHandler handler
+  method Cancel ret=kern_return_t static=0 virtual=1 args=1 local
+    arg IODispatchSourceCancelHandler handler
+  method DeliverNotifications ret=kern_return_t static=0 virtual=0 args=1 localonly
+    arg IOServiceNotificationBlock block
+  method CheckForWork ret=kern_return_t static=0 virtual=1 args=1 local
+    arg bool synchronous
+  method ServiceNotificationReady ret=void static=0 virtual=1 args=1 local
+    arg OSAction * action target

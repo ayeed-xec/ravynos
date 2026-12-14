@@ -1,0 +1,6 @@
+unit IOBufferMemoryDescriptor
+framework DriverKit
+include DriverKit/IOMemoryDescriptor.iig
+class IOBufferMemoryDescriptor base=IOMemoryDescriptor kernel=1 native=0 owned=1
+  method GetAddressRange ret=kern_return_t static=0 virtual=0 args=1 localonly
+    arg IOAddressSegment * range

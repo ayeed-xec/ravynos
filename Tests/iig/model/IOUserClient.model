@@ -1,0 +1,36 @@
+unit IOUserClient
+framework DriverKit
+include DriverKit/OSAction.iig
+include DriverKit/IOService.iig
+include DriverKit/IOBufferMemoryDescriptor.iig
+define kIOUserClientQueueNameExternalMethod "IOUserClientQueueExternalMethod"
+define IO_USER_CLIENT_METHOD_ARGUMENTS_CURRENT_VERSION 2
+impl-block
+  #include <DriverKit/IOBufferMemoryDescriptor.h>
+  
+class IOUserClient base=IOService kernel=1 native=0 owned=1
+  method ExternalMethod ret=kern_return_t static=0 virtual=1 args=5 localonly queuename=iouserclientqueueexternalmethod
+    arg uint64_t selector
+    arg IOUserClientMethodArguments * arguments
+    arg const IOUserClientMethodDispatch * dispatch
+    arg OSObject * target
+    arg void * reference
+  method CopyClientEntitlements ret=kern_return_t static=0 virtual=1 args=1 local
+    arg OSDictionary ** entitlements
+  method _ExternalMethod ret=kern_return_t static=0 virtual=1 args=11 local queuename=iouserclientqueueexternalmethod
+    arg uint64_t selector
+    arg const IOUserClientScalarArray scalarInput
+    arg uint32_t scalarInputCount
+    arg OSData * structureInput
+    arg IOMemoryDescriptor * structureInputDescriptor
+    arg IOUserClientScalarArray scalarOutput
+    arg uint32_t * scalarOutputCount
+    arg uint64_t structureOutputMaximumSize
+    arg OSData ** structureOutput
+    arg IOMemoryDescriptor * structureOutputDescriptor
+    arg OSAction * completion
+  method KernelCompletion ret=void static=0 virtual=1 args=4 kernel type=iouserclient::asynccompletion
+    arg OSAction * action target
+    arg IOReturn status
+    arg const IOUserClientAsyncArgumentsArray asyncData
+    arg uint32_t asyncDataCount

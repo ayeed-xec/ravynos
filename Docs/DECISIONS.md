@@ -1114,3 +1114,38 @@ GAP-15 in `Docs/STATUS.md`.
 in the SDK, which ADR-48 forbids); rewriting xnu's Makefiles permissively (a permanent
 fork of a pinned tree); and keeping the hand-made plan as the product path (it is the
 reason for GAP-15).
+
+### ADR-61 — `iig` is one of ours: C++17 linked to libclang
+
+**Accepted (2026-12-14, owner decision).** Apple builds xnu by running its own `iig`
+over the `.iig` files in `Kernel/xnu/iokit/DriverKit`. Its output is not in the tree and
+its source is not open, so the kernel's DriverKit, IOKit and libsa units cannot compile
+for want of `DriverKit/*.h` (GAP-48). We write the generator ourselves, in C++17, linked
+to libclang's C API from the toolchain LLVM, and it ships as the Mac host tool
+`Tools/iig` next to `mig` and the toolchain wrappers.
+
+What was chosen and why:
+
+- **The AST, not hand-written parsing.** Apple's `.iig` dialect replaces keywords with
+  attributes (`KERNEL`, `TYPE(C::M)`, `QUEUENAME(x)`; `OSObject.iig:59-110`), which
+  arrive as `annotate(...)` attributes. Clang already expands the macros and evaluates
+  the `#if __IIG` sections; a hand parser has to reimplement both, and did, badly — the
+  Rust tool it replaces only recognised the subset its 18 headers exercised.
+- **Arguments follow the makefile.** `--def`, `--header`, `--impl`,
+  `--framework-name` and `-- <clang flags>` are the kernel's own (M:41-62); unknown
+  flags are accepted and ignored so the make line may grow.
+- **The generated code is ours, not Apple's.** Message IDs are 64-bit FNV-1a of the
+  method signature behind one hook, the marshalling is scalar-slot, and dispatch calls
+  the kernel's `_Impl` (see `Docs/spec/iig.md`). The header/impl names, though, are
+  Apple's and are fixed by the kernel that consumes them: `C_Methods` and
+  `C_KernelMethods` (`OSMetaClass.h:1835-1836`), `C_M_Args` (`IOUserServer.cpp:263`),
+  `C_M_ID` (`:3159`), `Dispatch` (`:3159`) and `C_IVars` (`:195-222`). A later stage can
+  swap the ID table and the wire format for Apple's without changing any consumer.
+- **Licence.** libclang is LLVM, Apache-2.0 WITH LLVM-exception, which ADR-48 permits.
+  No GPL tool is involved: libclang is linked, not shelled out.
+
+*Rejected:* extending the Rust `Tools/iig` (it is a second parser of a dialect clang
+already parses, and it cannot see the attributes); invoking `clang -ast-dump=json` as a
+subprocess and parsing the JSON (a second text format, and a per-file process the
+makefile would run 19 times); vendoring Apple's `iig` (not published, and not ours to
+license).
