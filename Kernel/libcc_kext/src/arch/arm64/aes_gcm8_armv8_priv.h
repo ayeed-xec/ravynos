@@ -34,7 +34,10 @@ void ccaes_armv8_gcm8(struct ccaes_gcm8_args *args);
 #define CC_GCM8_SYM "ccaes_armv8_gcm8"
 #endif
 
-__asm__("\t.macro CNT xp\n"
+/* Why: top-level asm takes no target attribute, so it names its own extensions. */
+__asm__("\t.arch_extension aes\n"
+        "\t.arch_extension sha3\n"
+        "\t.macro CNT xp\n"
         "\tadd\tv30.4s, v30.4s, v29.4s\n"
         "\trev32\t\\xp, v30.16b\n"
         "\t.endm\n"
