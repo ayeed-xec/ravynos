@@ -25,7 +25,7 @@
 #ifndef OS_ENUM
 #define OS_ENUM(_name, _type, ...)                                             \
 	typedef enum _name : _type _name, _name##_t;                           \
-	enum _name : _type
+	enum _name : _type { __VA_ARGS__ }
 #endif
 
 #ifndef OS_CLOSED_ENUM

@@ -117,7 +117,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang-18 gcc-14 gcc gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu \
+            clang-18 gcc-14 gcc gcc-aarch64-linux-gnu gcc-14-riscv64-linux-gnu \
             libc6-dev-arm64-cross libc6-dev-riscv64-cross \
             qemu-user jq libssl-dev
 
@@ -135,6 +135,7 @@ jobs:
           SUITE_SKIP: ${{ matrix.skip }}
           SUITE_ONLY: ${{ matrix.only }}
           LIBCC_REQUIRE_TOOLCHAIN: ${{ matrix.require_tools }}
+          CC_RISCV64: riscv64-linux-gnu-gcc-14
         run: |
           set -euo pipefail
           bash Tools/ci/run-host-suites.sh

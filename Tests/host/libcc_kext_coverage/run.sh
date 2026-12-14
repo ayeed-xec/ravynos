@@ -12,7 +12,7 @@
 # rounded in the library's favour.
 #
 # Coverage is a regression floor, not a correctness proof. The run fails when
-# branch coverage falls below COVERAGE_MIN (percent, default 78), so a change
+# branch coverage falls below COVERAGE_MIN (percent, default 98), so a change
 # that stops exercising code is caught. Uncovered branches are always listed.
 set -euo pipefail
 
@@ -90,6 +90,10 @@ suites=(
 	libcc_kext_rsa
 	libcc_kext_sha3 libcc_kext_table libcc_kext_table2 libcc_kext_x25519
 	libcc_kext_xts libcorecrypto_smoke
+	libcc_kext_aes_kat libcc_kext_aes_ref libcc_kext_asn1 libcc_kext_blowfish
+	libcc_kext_cast libcc_kext_ccn libcc_kext_ctr libcc_kext_des_cksum
+	libcc_kext_md2 libcc_kext_md4 libcc_kext_mem libcc_kext_modes
+	libcc_kext_rc2 libcc_kext_rc4 libcc_kext_rsa_pub libcc_kext_glue
 )
 # The timing (`libcc_kext_ct`) and throughput (`libcc_kext_bench`) suites are
 # deliberately absent: they run hundreds of thousands of timed calls and would
@@ -140,7 +144,7 @@ echo "libcc_kext_coverage: per-file unexecuted lines"
 for f in "$dir"/*.gcov; do
 	n=$(grep -cE '^ *#####:' "$f" || true)
 	[ "$n" -eq 0 ] || printf '  %4d  %s\n' "$n" "$(basename "$f" .gcov)"
-done | sort -rn || true
+done | sort -n || true
 
 echo "libcc_kext_coverage: artifacts in $dir"
 

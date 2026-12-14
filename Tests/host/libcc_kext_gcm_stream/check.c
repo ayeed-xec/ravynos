@@ -26,9 +26,11 @@
 
 static int failed;
 static long passed;
+#if defined(__APPLE__)
 static long apple_compared;
 static long apple_mismatched;
 static int apple_present;
+#endif
 
 typedef int (*apple_gcm_oneshot_t)(unsigned int, const void *, size_t, const void *, size_t,
                                    const void *, size_t, const void *, size_t, void *, void *,
