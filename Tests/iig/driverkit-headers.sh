@@ -27,7 +27,7 @@ bash "$ROOT/Tools/iig/build.sh" --out "$WORK/bin/iig" >/dev/null
 
 sdk=$(xcrun --show-sdk-path)
 gen_flags=(-I "$ROOT/Kernel/xnu/iokit" -I "$ROOT/Kernel/xnu/osfmk" -I "$ROOT/Kernel/xnu/bsd"
-	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS" -isysroot "$sdk" -x c++ -std=gnu++2b
+	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS" -isysroot "$sdk" -xc++ -std=gnu++2b
 	-D__IIG=1 -DDRIVERKIT_PRIVATE=1)
 
 generate() {  # $1 = .iig file, $2 = output header, $3 = output impl
@@ -77,10 +77,10 @@ kernel_flags=(-std=gnu++2b -fsyntax-only -nostdlibinc -fapple-kext -arch "$arch"
 	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS")
 
 for header in "$OUT"/DriverKit/*.h; do
-	clang++ -x c++-header "${kernel_flags[@]}" "$header"
+	clang++ -xc++-header "${kernel_flags[@]}" "$header"
 done
 for unit in "$OUT"/DriverKit/*.iig.cpp; do
-	clang++ -x c++ "${kernel_flags[@]}" "$unit"
+	clang++ -xc++ "${kernel_flags[@]}" "$unit"
 done
 
 # The description tables must be XNU's OSClassDescription, not a private copy:

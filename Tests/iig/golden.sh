@@ -36,7 +36,7 @@ fi
 
 sdk=$(xcrun --show-sdk-path)
 flags=(-I "$tree/Kernel/xnu/iokit" -I "$tree/Kernel/xnu/osfmk" -I "$tree/Kernel/xnu/bsd"
-       -I "$tree/Kernel/xnu/EXTERNAL_HEADERS" -isysroot "$sdk" -x c++ -std=gnu++2b
+       -I "$tree/Kernel/xnu/EXTERNAL_HEADERS" -isysroot "$sdk" -xc++ -std=gnu++2b
        -D__IIG=1 -DDRIVERKIT_PRIVATE=1)
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/iig-golden.XXXXXX")
