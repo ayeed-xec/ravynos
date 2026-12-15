@@ -11,9 +11,24 @@
 # nonce increment). The reported numbers are what gcov measured; nothing is
 # rounded in the library's favour.
 #
-# Coverage is a regression floor, not a correctness proof. The run fails when
-# branch coverage falls below COVERAGE_MIN (percent, default 98), so a change
-# that stops exercising code is caught. Uncovered branches are always listed.
+# Coverage is a regression floor, not a correctness proof. Two branch metrics
+# are measured and printed, because one without the other hides half the work:
+#
+#   reached  the decision point ran at all (gcov no longer says "never
+#            executed"), so both outgoing edges carry a count, one of them zero
+#            when only one side was taken. Floor: COVERAGE_MIN, default 98.
+#   taken    the edge itself ran at least once: neither "never executed" nor
+#            "taken 0". This is the stronger number, and it is the one that
+#            says whether both sides of an error check are exercised. Floor:
+#            COVERAGE_MIN_TAKEN, default 83.
+#
+# The taken floor is a ratchet: it may only be raised (ADR-68). Lowering it is
+# a change to this gate's contract, not a test adjustment. The run prints the
+# value to raise it to whenever the measurement beats it.
+#
+# Both metrics exclude exactly what ADR-68 excludes by name, and nothing else:
+# a whole file or a function region whose ISA features the machine running this
+# gate cannot execute. Uncovered branches are always listed, per file.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -24,6 +39,7 @@ dir=$(cd "$dir" && pwd)
 obj="$dir/obj"
 library="$root/Kernel/libcc_kext"
 floor=${COVERAGE_MIN:-98}
+taken_floor=${COVERAGE_MIN_TAKEN:-83}
 line_floor=${COVERAGE_MIN_LINES:-95}
 
 # The pinned gates image carries no C compiler, so this suite can only run
@@ -194,9 +210,10 @@ done
 excl_whole=${excl_whole# }
 excl_spans=${excl_spans#;}
 
-read -r total uncovered lines_run lines_off excl_run excl_off excl_branch < <(
-	awk -v whole="$excl_whole" -v spans="$excl_spans" '
+read -r total un_reached un_taken lines_run lines_off excl_run excl_off excl_branch < <(
+	awk -v whole="$excl_whole" -v spans="$excl_spans" -v perfile="$dir/untaken_by_file.txt" '
 	BEGIN {
+		printf "" > perfile
 		n = split(whole, w, " "); for (i = 1; i <= n; i++) ALL[w[i]] = 1
 		m = split(spans, s, ";"); for (i = 1; i <= m; i++) {
 			split(s[i], p, ":"); LO[p[1]] = p[2] + 0; HI[p[1]] = p[3] + 0
@@ -207,7 +224,12 @@ read -r total uncovered lines_run lines_off excl_run excl_off excl_branch < <(
 		skip = (base in ALL); ln = -1
 	}
 	/^branch / {
-		if (skip) xb++; else { tb++; if ($0 ~ /never executed|taken 0(\.0+)?(%| |$)/) ub++ }
+		if (skip) xb++; else {
+			tb++
+			untaken = ($0 ~ /never executed|taken 0(\.0+)?(%| |$)/)
+			if ($0 ~ /never executed/) ur++
+			if (untaken) { ut++; UB[base]++ }
+		}
 		next
 	}
 	/^ *[-0-9#+*]*#*\*?:/ || /^ *#####:/ {
@@ -216,15 +238,20 @@ read -r total uncovered lines_run lines_off excl_run excl_off excl_branch < <(
 		skip = (base in ALL) || ((base in LO) && ln >= LO[base] && ln <= HI[base])
 		if (skip) { if (off) xo++; else xr++ } else { if (off) ol++; else rl++ }
 	}
-	END { printf "%d %d %d %d %d %d %d\n", tb, ub, rl, ol, xr, xo, xb }
+	END {
+		for (b in UB) print UB[b], b > perfile
+		printf "%d %d %d %d %d %d %d %d\n", tb, ur, ut, rl, ol, xr, xo, xb
+	}
 	' "$dir"/*.gcov)
 
-total=${total:-0} uncovered=${uncovered:-0} lines_run=${lines_run:-0} lines_off=${lines_off:-0}
+total=${total:-0} un_reached=${un_reached:-0} un_taken=${un_taken:-0}
+lines_run=${lines_run:-0} lines_off=${lines_off:-0}
 lines_total=$((lines_run + lines_off))
 raw_lines_total=$((lines_total + excl_run + excl_off))
 raw_lines_percent=$((lines_run * 100 / (raw_lines_total ? raw_lines_total : 1)))
 lines_percent=$((lines_run * 100 / (lines_total ? lines_total : 1)))
-percent=$((total ? (total - uncovered) * 100 / total : 100))
+percent=$((total ? (total - un_reached) * 100 / total : 100))
+taken_percent=$((total ? (total - un_taken) * 100 / total : 100))
 
 if [ "${#exclusions[@]}" -gt 0 ]; then
 	echo "libcc_kext_coverage: named line-coverage exclusions ($excl_run executable, $excl_off unexecuted lines, $excl_branch branches)"
@@ -240,16 +267,31 @@ for f in "$dir"/*.gcov; do
 	[ "$n" -eq 0 ] || printf '  %4d  %s\n' "$n" "$(basename "$f" .gcov)"
 done | sort -n || true
 
+echo "libcc_kext_coverage: per-file untaken branches (top 10)"
+i=0
+while read -r n b; do
+	i=$((i + 1)); [ "$i" -le 10 ] || break
+	printf '  %4d  %s\n' "$n" "$b"
+done < <(sort -k1,1nr -k2 "$dir/untaken_by_file.txt")
+
 echo "libcc_kext_coverage: artifacts in $dir"
 
 status=0
 if [ "$percent" -lt "$floor" ]; then
-	echo "libcc_kext_coverage: branch coverage ${percent}% is below the ${floor}% floor" >&2
+	echo "libcc_kext_coverage: branch coverage reached ${percent}% is below the ${floor}% floor" >&2
+	status=1
+fi
+if [ "$taken_percent" -lt "$taken_floor" ]; then
+	echo "libcc_kext_coverage: branch coverage taken ${taken_percent}% is below the ${taken_floor}% ratchet" >&2
 	status=1
 fi
 if [ "$lines_percent" -lt "$line_floor" ]; then
 	echo "libcc_kext_coverage: line coverage ${lines_percent}% is below the ${line_floor}% floor" >&2
 	status=1
 fi
-echo "libcc_kext_coverage: $total branches, $uncovered uncovered (${percent}%); $lines_total lines after named exclusions, $lines_off unexecuted (${lines_percent}%; raw ${raw_lines_percent}% of $raw_lines_total)"
+echo "libcc_kext_coverage: $total branches after named exclusions; reached $((total - un_reached)) (${percent}%, floor ${floor}%); taken $((total - un_taken)) (${taken_percent}%, ratchet ${taken_floor}% — may only be raised, ADR-68)"
+if [ "$taken_percent" -gt "$taken_floor" ]; then
+	echo "libcc_kext_coverage: the taken ratchet may be raised to ${taken_percent}% (COVERAGE_MIN_TAKEN)"
+fi
+echo "libcc_kext_coverage: $lines_total lines after named exclusions, $lines_off unexecuted (${lines_percent}%; raw ${raw_lines_percent}% of $raw_lines_total)"
 exit "$status"

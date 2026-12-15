@@ -24,6 +24,7 @@
 #include <corecrypto/cckext.h>
 #include <corecrypto/ccmd2.h>
 #include <corecrypto/ccmd4.h>
+#include <corecrypto/ccmd5.h>
 #include <corecrypto/ccmode.h>
 #include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccn.h>
@@ -41,6 +42,7 @@ void ccsha256_compress_shani(uint32_t state[8], size_t nblocks, const void *data
 void ccsha256_compress_portable(uint32_t state[8], size_t nblocks, const void *data);
 #include <corecrypto/ccrc4.h>
 #include <corecrypto/ccrsa_pub.h>
+#include <corecrypto/ccrsa_sign.h>
 #include <corecrypto/ccsha1.h>
 #include <corecrypto/ccsha2.h>
 #include <stdlib.h>
@@ -1528,6 +1530,224 @@ static void check_cpu_disable_parser(void)
     }
 }
 
+/*
+ * Rejection paths of the AEAD modes, the DRBG limits and the RSA guards:
+ * the argument, length and state checks a caller relies on to be refused.
+ * Security-relevant first (ADR-68) -- tag and size verification, bounds, the
+ * reseed limit, signature rejection -- because accepting a malformed request
+ * is the failure that matters, and no vector suite reaches these returns.
+ */
+static void check_aead_rejection_guards(void)
+{
+    const struct ccmode_gcm *genc = ccaes_gcm_encrypt_mode();
+    const struct ccmode_chacha20poly1305 *cenc = ccchacha20poly1305_encrypt_mode();
+    struct ccgcm_ctx gctx;
+    struct ccchacha20poly1305_ctx cctx;
+    unsigned char key[32] = {0};
+    unsigned char iv[32] = {0};
+    unsigned char nonce[12] = {0};
+    unsigned char aad[16] = {0};
+    unsigned char in[32] = {0};
+    unsigned char out[32];
+    unsigned char tag[16];
+
+    if (genc == NULL || cenc == NULL) {
+        failures++;
+        return;
+    }
+
+    /* GCM: key length outside {16, 24, 32}, then the IV and AAD state
+     * machine, then the finalize tag-size and pointer checks. */
+    if (genc->setkey(genc, &gctx, 15, key) != -1 || genc->setkey(genc, &gctx, 15, NULL) != -1 ||
+        genc->setkey(genc, &gctx, 32, key) != 0) {
+        failures++;
+    }
+    if (genc->set_iv(genc, &gctx, 0, iv) != -1 || genc->set_iv(genc, &gctx, 12, NULL) != -1) {
+        failures++;
+    }
+    if (genc->aad(genc, &gctx, 16, aad) != -1) { /* IV not set yet */
+        failures++;
+    }
+    if (genc->set_iv(genc, &gctx, 20, iv) != 0) { /* IV not a whole block: GHASH path */
+        failures++;
+    }
+    if (genc->set_iv(genc, &gctx, 32, iv) != 0) { /* two whole blocks: rem == 0 path */
+        failures++;
+    }
+    if (genc->aad(genc, &gctx, 16, NULL) != -1 || genc->aad(genc, &gctx, 16, aad) != 0 ||
+        genc->aad(genc, &gctx, 1, aad) != 0) { /* NULL with a length; AAD accumulates */
+        failures++;
+    }
+    if (genc->crypt(genc, &gctx, 16, NULL, out) != -1 ||
+        genc->crypt(genc, &gctx, 16, in, NULL) != -1 ||
+        genc->crypt(genc, &gctx, 16, in, out) != 0) {
+        failures++;
+    }
+    if (genc->aad(genc, &gctx, 1, aad) != -1) { /* AAD_DONE after crypt flush */
+        failures++;
+    }
+    if (genc->finalize(genc, &gctx, 17, tag) != -1 || genc->finalize(genc, &gctx, 16, NULL) != -1 ||
+        genc->finalize(genc, &gctx, 0, NULL) != 0) {
+        failures++;
+    }
+    if (ccgcm_one_shot_impl(genc, key, 15, iv, 12, NULL, 0, in, 16, out, tag, 16) != -1 ||
+        ccgcm_one_shot_impl(genc, key, 32, iv, 0, NULL, 0, in, 16, out, tag, 16) != -1) {
+        failures++;
+    }
+
+    /* ChaCha20-Poly1305: key length, nonce pointer, crypt/finalize ordering
+     * and the one-shot wrapper checks. */
+    if (cenc->setkey(cenc, NULL, 32, key) != -1 || cenc->setkey(cenc, &cctx, 31, key) != -1 ||
+        cenc->setkey(cenc, &cctx, 32, key) != 0) {
+        failures++;
+    }
+    if (cenc->set_iv(cenc, &cctx, NULL) != -1 || cenc->set_iv(cenc, &cctx, nonce) != 0) {
+        failures++;
+    }
+    if (cenc->crypt(cenc, &cctx, 16, NULL, out) != -1) {
+        failures++;
+    }
+    if (cenc->finalize(cenc, &cctx, 8, tag) != -1 || cenc->finalize(cenc, &cctx, 16, NULL) != -1 ||
+        cenc->finalize(cenc, &cctx, 16, tag) != 0) {
+        failures++;
+    }
+    if (cenc->setkey(cenc, &cctx, 32, key) != 0 ||
+        cenc->crypt(cenc, &cctx, 16, in, out) != -1) { /* crypt before the nonce */
+        failures++;
+    }
+    if (ccchacha20poly1305_one_shot(cenc, key, 31, nonce, NULL, 0, in, 16, out, tag, 16) != -1 ||
+        ccchacha20poly1305_one_shot(cenc, key, 32, nonce, NULL, 0, in, 16, out, NULL, 16) != -1) {
+        failures++;
+    }
+}
+
+/* The DRBG limits: SP 800-90A says a request above max_request_bytes and a
+ * generate past the reseed interval are refused, and instantiate rejects a
+ * null buffer offered with a non-zero length. */
+static void check_drbg_limit_guards(void)
+{
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state state;
+    unsigned char seed[32] = {0};
+    unsigned char out[64];
+
+    memset(&info, 0, sizeof(info));
+    info.key_size = 16;
+    info.max_request_bytes = 64;
+
+    if (ccctrdrbg_init(&info, &state, 16, seed, 8, NULL, 0, NULL) != -1 ||
+        ccctrdrbg_init(&info, &state, 16, seed, 8, seed, 8, NULL) != -1 ||
+        ccctrdrbg_init(&info, &state, 16, seed, 8, seed, 8, seed) != 0) {
+        failures++;
+    }
+    if (ccctrdrbg_generate(&info, &state, 65, out, 0, NULL) != -1) { /* over max_request_bytes */
+        failures++;
+    }
+    if (ccctrdrbg_generate(&info, &state, 16, out, 8, seed) != 0) {
+        failures++;
+    }
+    if (ccctrdrbg_reseed(&info, &state, 16, seed, 8, seed) != 0 ||
+        ccctrdrbg_generate(&info, &state, 16, out, 0, NULL) != 0) {
+        failures++;
+    }
+    state.reseed_counter = CCCTRDRBG_MAX_RESEED_INTERVAL + 1; /* the limit */
+    if (ccctrdrbg_generate(&info, &state, 16, out, 0, NULL) != -1) {
+        failures++;
+    }
+    memset(&state, 0, sizeof(state)); /* wrong magic, as if never instantiated */
+    if (ccctrdrbg_generate(&info, &state, 16, out, 0, NULL) != -1 ||
+        ccctrdrbg_reseed(&info, &state, 16, seed, 0, NULL) != -1) {
+        failures++;
+    }
+}
+
+/* The RSA guards: a private or public key that does not fit its fixed
+ * context, and sign/verify calls whose lengths or digest do not match. */
+static void check_rsa_guards(void)
+{
+    struct ccrsa_priv_key priv_key;
+    struct ccrsa_priv_ctx priv_ctx;
+    struct ccrsa_pub_ctx pub_ctx;
+    unsigned char blob[512] = {0};
+
+    memset(&priv_key, 0, sizeof(priv_key));
+    if (ccrsa_priv_ctx_init(NULL, &priv_key) != -1 || ccrsa_priv_ctx_init(&priv_ctx, NULL) != -1 ||
+        ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) { /* modulus_bits == 0 */
+        failures++;
+    }
+    priv_key.modulus_bits = 2048;
+    priv_key.modulus = blob;
+    if (ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) { /* modulus_len != (bits+7)/8 */
+        failures++;
+    }
+    priv_key.modulus_len = 256;
+    if (ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) { /* no exponent */
+        failures++;
+    }
+    priv_key.exponent = blob;
+    priv_key.exponent_len = 3;
+    if (ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) { /* no d */
+        failures++;
+    }
+    priv_key.d = blob;
+    priv_key.d_len = 300; /* longer than the modulus */
+    if (ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) {
+        failures++;
+    }
+    priv_key.d_len = 256;
+    priv_key.p = blob; /* CRT present but only partly: refuse */
+    if (ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) {
+        failures++;
+    }
+    priv_key.q = blob;
+    priv_key.dp = blob;
+    priv_key.dq = blob;
+    priv_key.qinv = blob;
+    if (ccrsa_priv_ctx_init(&priv_ctx, &priv_key) != -1) { /* p_len == 0 */
+        failures++;
+    }
+
+    memset(&priv_ctx, 0, sizeof(priv_ctx));
+    if (ccrsa_sign_pkcs1v15(NULL, ccsha256_di(), blob, 256, blob) != -1 ||
+        ccrsa_sign_pkcs1v15(&priv_ctx, ccsha256_di(), blob, 256, blob) != -1 ||
+        ccrsa_sign_pkcs1v15(&priv_ctx, ccmd5_di(), blob, 256, blob) != -1 ||
+        ccrsa_sign_pkcs1v15(&priv_ctx, ccsha256_di(), blob, 255, blob) != -1) {
+        failures++;
+    }
+    if (ccrsa_sign_pss(NULL, ccsha256_di(), blob, blob, 32, 256, blob) != -1 ||
+        ccrsa_sign_pss(&priv_ctx, ccmd5_di(), blob, blob, 32, 256, blob) != -1 ||
+        ccrsa_sign_pss(&priv_ctx, ccsha256_di(), blob, blob, 33, 256, blob) != -1 ||
+        ccrsa_sign_pss(&priv_ctx, ccsha256_di(), blob, NULL, 32, 256, blob) != -1) {
+        failures++;
+    }
+    priv_ctx.modulus_bits = 512; /* em_len 64 < hlen + salt_len + 2 */
+    priv_ctx.modulus_len = 64;
+    if (ccrsa_sign_pss(&priv_ctx, ccsha256_di(), blob, blob, 32, 64, blob) != -1) {
+        failures++;
+    }
+
+    memset(&pub_ctx, 0, sizeof(pub_ctx));
+    if (ccrsa_verify_pkcs1v15(NULL, ccsha256_di(), blob, 256, blob) != -1 ||
+        ccrsa_verify_pkcs1v15(&pub_ctx, NULL, blob, 256, blob) != -1 ||
+        ccrsa_verify_pkcs1v15(&pub_ctx, ccsha256_di(), blob, 256, blob) != -1 ||
+        ccrsa_verify_pss(NULL, ccsha256_di(), blob, 32, 256, blob) != -1 ||
+        ccrsa_verify_pss(&pub_ctx, ccsha256_di(), blob, 32, 256, blob) != -1) {
+        failures++;
+    }
+    pub_ctx.modulus_bits = 1024;
+    pub_ctx.modulus_len = 200; /* inconsistent with the bit count */
+    if (ccrsa_verify_pss(&pub_ctx, ccsha256_di(), blob, 32, 200, blob) != -1 ||
+        ccrsa_verify_pkcs1v15(&pub_ctx, ccsha256_di(), blob, 200, blob) != -1) {
+        failures++;
+    }
+    pub_ctx.modulus_bits = 512;
+    pub_ctx.modulus_len = 64;
+    memset(blob, 0x7f, 64); /* small modulus so a signature can reach it */
+    if (ccrsa_verify_pss(&pub_ctx, ccsha256_di(), blob, 32, 64, blob) != -1) {
+        failures++;
+    }
+}
+
 int main(void)
 {
     check_aes_ecb();
@@ -1556,5 +1776,8 @@ int main(void)
     check_sha512_kat();
     check_cpu_disable_parser();
     check_table_and_glue();
+    check_aead_rejection_guards();
+    check_drbg_limit_guards();
+    check_rsa_guards();
     return failures != 0;
 }
