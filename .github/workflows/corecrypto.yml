@@ -86,7 +86,7 @@ jobs:
             bench: "0"
             gates: "1"
           - name: macos-arm64-clang
-            os: macos-14
+            os: macos-15
             compiler: clang
             clang_link: ""
             require_tools: "0"
