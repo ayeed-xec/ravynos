@@ -162,17 +162,27 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .scratch/bench
-          # The commit to compare against. On a pull_request checkout HEAD is
-          # the merge ref (base + PR head), so HEAD^ is the base branch, whose
-          # bench harness can predate BENCH_JSON and the OpenSSL ratio: its
-          # run.sh writes no JSON and the comparison dies on a missing file.
-          # Compare the PR head against its own parent instead, which is the
-          # same comparison the push lane makes.
-          if [ "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 3 ]; then
-            parent=$(git rev-parse HEAD^2^)
-          else
-            parent=$(git rev-parse HEAD^)
+          # The commit to compare against: the first parent whose bench harness
+          # writes BENCH_JSON. A pull_request checkout is GitHub's merge ref
+          # (base + PR head), so there the PR head's parents are the ones read;
+          # on a push HEAD is the real commit, a merge included. One side of a
+          # merge can predate the harness and has no numbers to compare.
+          head=HEAD
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            head=HEAD^2
           fi
+          parent=
+          for candidate in $(git rev-parse "$head^@"); do
+            if git grep -q BENCH_JSON "$candidate" -- Tests/host/libcc_kext_bench/run.sh; then
+              parent=$candidate
+              break
+            fi
+          done
+          if [ -z "$parent" ]; then
+            echo "error: no parent of $head has a bench harness that writes BENCH_JSON" >&2
+            exit 1
+          fi
+          echo "comparing against $parent"
           mkdir -p .scratch/bench/parent-src
           # Only the trees the bench reads: a bare archive of the whole tree
           # also exports Frameworks/Security/upstream, whose .gitattributes
