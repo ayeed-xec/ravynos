@@ -27,8 +27,10 @@
 
 #define XAR_OP(dst, src, column, rotate) b[dst] = vxarq_u64(s[src], d[column], rotate)
 
-/* Why: names FEAT_SHA3 here so the unit does not depend on the build's -march. */
-__attribute__((target("+sha3"))) void cckeccak_f1600_armv82(uint64_t state[25])
+/* Why: names FEAT_SHA3 here so the unit does not depend on the build's -march.
+ * The arch= form, not "+sha3": gcc maps a bare "+sha3" onto the armv8-a
+ * baseline, where its FEAT_SHA3 intrinsics are still not inlinable. */
+__attribute__((target("arch=armv8.2-a+sha3"))) void cckeccak_f1600_armv82(uint64_t state[25])
 {
     /* FIPS 202 section 3.2.5: iota's round constants, RC[0] for round 0. */
     static const uint64_t iota_rc[24] = {

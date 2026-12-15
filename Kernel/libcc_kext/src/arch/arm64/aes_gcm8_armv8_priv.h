@@ -34,8 +34,17 @@ void ccaes_armv8_gcm8(struct ccaes_gcm8_args *args);
 #define CC_GCM8_SYM "ccaes_armv8_gcm8"
 #endif
 
-/* Why: top-level asm takes no target attribute, so it names its own extensions. */
-__asm__("\t.arch_extension aes\n"
+/* Why: top-level asm takes no target attribute, so it names its own
+ * extensions. gas (binutils before 2.41) leaves eor3 unavailable on the
+ * armv8-a baseline even with both extensions enabled, so the block first
+ * moves to the armv8.2-a baseline sha3 belongs to. It does not restore the
+ * baseline on the way out: the compiler re-emits .arch itself whenever a
+ * function's target changes (gcc emits `armv8-a+crypto` per file, clang per
+ * function), and a trailing `armv8-a` would strip crypto from that state and
+ * break every later function. Leaving the raised state only widens what the
+ * assembler accepts, never what the compiler emits. */
+__asm__("\t.arch armv8.2-a\n"
+        "\t.arch_extension aes\n"
         "\t.arch_extension sha3\n"
         "\t.macro CNT xp\n"
         "\tadd\tv30.4s, v30.4s, v29.4s\n"
