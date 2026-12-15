@@ -136,6 +136,9 @@ static int gcm_aad(const struct ccmode_gcm *mode, void *vctx, size_t aad_len, co
     if (!(ctx->flags & CCGCM_IV_SET) || (ctx->flags & CCGCM_AAD_DONE)) {
         return -1;
     }
+    if (aad_len != 0 && aad == NULL) {
+        return -1;
+    }
 
     while (aad_len != 0) {
         size_t space = CCGHASH_BLOCK_SIZE - ctx->aad_used;
@@ -344,6 +347,9 @@ static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, c
 
     (void)mode;
     if (!(ctx->flags & CCGCM_IV_SET)) {
+        return -1;
+    }
+    if (nbytes != 0 && (in == NULL || out == NULL)) {
         return -1;
     }
     gcm_flush_aad(ctx);
