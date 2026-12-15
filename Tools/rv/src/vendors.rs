@@ -628,8 +628,6 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
         assert!(failures[0].contains("must stay inside"), "{failures:?}");
     }
 
-    /// Tools/xnuhook repeats this lookup to find xnu's prune list and is held
-    /// to the same cases.
     #[test]
     fn pin_for_answers_the_shared_cases() {
         #[derive(Deserialize)]

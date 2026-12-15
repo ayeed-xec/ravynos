@@ -25,9 +25,32 @@ mkdir -p "$OUT/DriverKit" "$OUT/Tests/TestServices" "$WORK/bin"
 
 bash "$ROOT/Tools/iig/build.sh" --out "$WORK/bin/iig" >/dev/null
 
-sdk=$(xcrun --show-sdk-path)
+export_hdrs=${RV_EXPORT_HDRS:-}
+if [[ -z $export_hdrs ]]; then
+	for candidate in "$ROOT"/build/*-ravynos/xnu/obj/EXPORT_HDRS "$ROOT"/build/*-ravynos/xnu/EXPORT_HDRS; do
+		if [[ -d $candidate/iokit ]]; then
+			export_hdrs=$candidate
+			break
+		fi
+	done
+fi
+if [[ -z $export_hdrs ]]; then
+	echo "iig: no exported kernel headers (set RV_EXPORT_HDRS or build the kernel first)" >&2
+	exit 1
+fi
+arch=x86_64
+case "$export_hdrs" in
+*arm64*) arch=arm64 ;;
+esac
+
+# xcrun answers on a Mac; rv answers the same query from its own sysroot.
+if [[ -n ${RV:-} ]]; then
+	sdk=$("$RV" sdk -t "$arch-ravynos" --show-sdk-path)
+else
+	sdk=$(xcrun --show-sdk-path)
+fi
 gen_flags=(-I "$ROOT/Kernel/xnu/iokit" -I "$ROOT/Kernel/xnu/osfmk" -I "$ROOT/Kernel/xnu/bsd"
-	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS" -isysroot "$sdk" -xc++ -std=gnu++2b
+	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS" -I "$export_hdrs/bsd" -isysroot "$sdk" -xc++ -std=gnu++2b
 	-D__IIG=1 -DDRIVERKIT_PRIVATE=1)
 
 generate() {  # $1 = .iig file, $2 = output header, $3 = output impl
@@ -50,29 +73,11 @@ generate "$ROOT/Kernel/xnu/iokit/Tests/TestServices/TestDextRematch.iig" \
 	"$OUT/Tests/TestServices/TestDextRematch.iig.cpp" \
 	"$ROOT/Kernel/xnu/iokit/Tests/TestServices"
 
-export_hdrs=${RV_EXPORT_HDRS:-}
-if [[ -z $export_hdrs ]]; then
-	for candidate in "$ROOT"/build/*-ravynos/xnu/obj/EXPORT_HDRS "$ROOT"/build/*-ravynos/xnu/EXPORT_HDRS; do
-		if [[ -d $candidate/iokit ]]; then
-			export_hdrs=$candidate
-			break
-		fi
-	done
-fi
-if [[ -z $export_hdrs ]]; then
-	echo "iig: no exported kernel headers (set RV_EXPORT_HDRS or build the kernel first)" >&2
-	exit 1
-fi
-arch=x86_64
-case "$export_hdrs" in
-*arm64*) arch=arm64 ;;
-esac
-
 machine_flags=()
 case "$arch" in
 arm64*) machine_flags=(-DVMAPPLE) ;;
 esac
-kernel_flags=(-std=gnu++2b -fsyntax-only -nostdlibinc -fapple-kext -arch "$arch"
+kernel_flags=(-std=gnu++2b -fsyntax-only -nostdlibinc -fapple-kext "--target=$arch-ravynos-macosx"
 	-isysroot "$sdk" -w -D__IIG=1 -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE
 	-DPRIVATE -DRELEASE -DIOKIT -DLIBKERNCPP -DAPPLE -DXNU_TARGET_OS_OSX
 	-DXNU_PLATFORM_MacOSX ${machine_flags[@]+"${machine_flags[@]}"} -I "$OUT" -I "$export_hdrs/iokit"

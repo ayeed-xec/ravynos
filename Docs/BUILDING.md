@@ -34,3 +34,17 @@ __On Linux (tested on Arch 2025/12/21):__
 * Symlink `cc` and `c++` to clang to avoid accidental use of gcc: `rm -f /usr/bin/cc /usr/bin/c++; ln -sf clang /usr/bin/cc; ln -sf clang++ /usr/bin/c++`
 * Run: `cmake --fresh -S /path/to/ravynos -B /path/to/build -GNinja`
 * Run: `cmake --build /path/to/build`
+
+## The kernel (xnu)
+
+xnu is built by its own Makefiles (ADR-60, ADR-69). On top of the stage-1 LLVM
+and build tools (`rv bootstrap`), the host needs two programs, used for this and
+nothing else, never vendored or shipped:
+
+* GNU make (Ubuntu/Debian `make`; macOS ships GNU Make 3.81 with Xcode)
+* a csh at `/bin/csh` (tcsh, BSD-3-Clause)
+
+`sed` and `awk` come from the build tools (`libexec/bsdutils`, FreeBSD sed and the
+one true awk), not from the host. Then:
+
+* Run: `RV=<rv> PATH=$(Tools/toolchain/buildtools.sh --print-bin):$PATH Kernel/make.sh x86_64 .scratch/xnu-make/<run>`

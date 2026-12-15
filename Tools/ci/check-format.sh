@@ -71,7 +71,7 @@ owned_c() {
 }
 
 echo "== format gate: rustfmt"
-if ! rs_list=$(collect ':(glob)Tools/rv/src/**/*.rs' ':(glob)Tools/xnuhook/src/**/*.rs' ':(glob)Tools/*/tests/**/*.rs'); then
+if ! rs_list=$(collect ':(glob)Tools/rv/src/**/*.rs' ':(glob)Tools/*/tests/**/*.rs'); then
     echo "format gate: FAILED"
     exit 1
 fi
