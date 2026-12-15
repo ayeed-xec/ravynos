@@ -1424,3 +1424,16 @@ else uses them: the S01 hook contract (`hook.rs`, held by
 Lost with xnuhook: its test that every `<corecrypto/...>` name the kernel includes
 resolves in `Kernel/libcc_kext/include`; the compile floor now catches a missing
 header as a failed unit.
+
+### ADR-70 — Stage 1 carries the sanitizer and profile runtimes and `llvm-cov`
+
+**Accepted (2026-12-16, owner decision).** The gates image has no GCC, and the stage-1
+clang could not link `-fsanitize` or `--coverage`, so `libcc_kext_sanitize` and
+`libcc_kext_coverage` had nothing to run with there. `Tools/toolchain/llvm/build.sh` now
+builds compiler-rt's asan, ubsan and profile runtimes and `llvm-cov` from the same pinned
+llvm-project tree, and `hash-tools.sh` records them with the other tools. The coverage
+gate takes gcc with gcov or clang with `llvm-cov gcov`, holds both to ADR-68's floors,
+and fails when it measured nothing or a source could not be read.
+
+*Rejected:* GCC in the gates image (ADR-17); and leaving the two suites to
+`corecrypto.yml` alone, which would take them out of the gates.
