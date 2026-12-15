@@ -185,7 +185,9 @@ for src in "${units[@]}"; do
 done
 
 # A source gcov could not open has an empty report, which would count as covered.
-if grep -E 'No such file|[Cc]annot open|Could not open' "$dir/gcov.txt" >&2; then
+# A missing data file is not that: the unit never ran, and gcov reports it so.
+if grep -v 'cannot open data file, assuming not executed$' "$dir/gcov.txt" |
+	grep -E 'No such file|[Cc]annot open|Could not open' >&2; then
 	echo "libcc_kext_coverage: gcov did not read every source" >&2
 	exit 1
 fi
