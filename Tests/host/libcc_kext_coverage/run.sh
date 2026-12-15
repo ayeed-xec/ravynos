@@ -79,6 +79,9 @@ fi
 cc=("$cover_cc" -O0 -g --coverage -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
 	-I"$library/src" -I"$library/src/modes"
 	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
+# clang records a source path relative to the directory it ran in when the two
+# share one, and llvm-cov then cannot open it from $dir.
+[ "$cover_cc" != clang ] || cc+=(-fdebug-compilation-dir=/)
 
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
@@ -181,6 +184,12 @@ for src in "${units[@]}"; do
 	(cd "$dir" && "${cover_gcov[@]}" -b -c -o "$obj/${rel%/*}" "$src" >>"$dir/gcov.txt" 2>&1)
 done
 
+# A source gcov could not open has an empty report, which would count as covered.
+if grep -E 'No such file|[Cc]annot open|Could not open' "$dir/gcov.txt" >&2; then
+	echo "libcc_kext_coverage: gcov did not read every source" >&2
+	exit 1
+fi
+
 # Named line-coverage exclusions: only code whose ISA features the machine
 # running this gate cannot execute, every entry behind the cc_cpu_has() check
 # that keeps it off such a machine. The list is checked, not trusted: a missing
@@ -253,6 +262,10 @@ read -r total un_reached un_taken lines_run lines_off excl_run excl_off excl_bra
 total=${total:-0} un_reached=${un_reached:-0} un_taken=${un_taken:-0}
 lines_run=${lines_run:-0} lines_off=${lines_off:-0}
 lines_total=$((lines_run + lines_off))
+if [ "$total" -eq 0 ] || [ "$lines_total" -eq 0 ]; then
+	echo "libcc_kext_coverage: nothing was measured ($total branches, $lines_total lines)" >&2
+	exit 1
+fi
 raw_lines_total=$((lines_total + excl_run + excl_off))
 raw_lines_percent=$((lines_run * 100 / (raw_lines_total ? raw_lines_total : 1)))
 lines_percent=$((lines_run * 100 / (lines_total ? lines_total : 1)))
