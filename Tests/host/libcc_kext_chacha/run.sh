@@ -32,7 +32,7 @@ leg() {
 		-I"$library/include" \
 		-o "$out" \
 		"${units[@]}" "$root/Tests/host/libcc_kext_chacha/check.c"
-	printf '  %-6s CC_NO_ACCEL=%s  ' "${arch:-host}" "$accel"
+	printf '  %-6s CC_NO_ACCEL=%s\n' "${arch:-host}" "$accel"
 	CC_NO_ACCEL="$accel" $runner "$out"
 }
 

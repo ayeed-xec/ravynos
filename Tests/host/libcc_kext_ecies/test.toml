@@ -5,6 +5,6 @@
 # Round trip with a fixed ephemeral, tamper refusal on each composite
 # part, wrong-key and salt-change refusal, size helpers, NULL refusals.
 name = "libcc_kext_ecies"
-kind = "host"
-run = "run.sh"
+kind = "script"
+run = "bash run.sh"
 expect = "libcc_kext_ecies: 18 passed, 0 failed"
