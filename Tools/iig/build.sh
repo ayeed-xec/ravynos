@@ -6,7 +6,8 @@
 # It is C++17 linked to libclang's C API; the clang-c headers are vendored in
 # include/clang-c because a host clang ships libclang without them. The library
 # is the toolchain LLVM's when that install exists, otherwise the Mac's own:
-# Xcode's or the Command Line Tools'.
+# Xcode's or the Command Line Tools'. On Linux it is the one beside clang++:
+# the stage-1 LLVM installs lib/libclang.so next to its bin/.
 #
 #   Tools/iig/build.sh [--out <path>]
 #
@@ -33,6 +34,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 CXX=${CXX:-clang++}
+cxx_path=$(command -v "$CXX") || {
+	echo "build.sh: no $CXX on PATH" >&2
+	exit 1
+}
 
 # libclang: pick the first install that has both the dylib and a matching
 # clang-c/Index.h. The toolchain LLVM is the intended one (Tools/toolchain/llvm);
@@ -49,7 +54,7 @@ for candidate in \
 	fi
 done
 if [[ -z $LIBDIR ]]; then
-	for candidate in /usr/lib /usr/local/opt/llvm/lib /opt/homebrew/opt/llvm/lib; do
+	for candidate in "$(dirname "$cxx_path")/../lib" /usr/lib /usr/local/opt/llvm/lib /opt/homebrew/opt/llvm/lib; do
 		if [[ -f $candidate/libclang.so || -f $candidate/libclang.dylib ]]; then
 			LIBDIR=$candidate
 			break
@@ -60,6 +65,7 @@ if [[ -z $LIBDIR ]]; then
 	echo "build.sh: no libclang found; build the toolchain LLVM or install the Command Line Tools" >&2
 	exit 1
 fi
+LIBDIR=$(cd "$LIBDIR" && pwd)
 
 mkdir -p "$(dirname "$OUT")"
 "$CXX" -std=c++17 -O2 -Wall -Wextra -Werror \
