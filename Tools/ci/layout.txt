@@ -96,12 +96,12 @@ group Tools/toolchain
 part  Tools/toolchain/buildtools
 comp  Tools/toolchain/byacc
 comp  Tools/toolchain/bmake
+comp  Tools/toolchain/chimerautils
 comp  Tools/toolchain/config
 comp  Tools/toolchain/ld64
 comp  Tools/toolchain/libdispatch
 comp  Tools/toolchain/llvm
 comp  Tools/toolchain/unifdef
-comp  Tools/xnuhook
 
 dir   Tests
 part  Tests/apps

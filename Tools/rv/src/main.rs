@@ -3,10 +3,8 @@
 mod audit;
 mod bootstrap;
 mod codesign;
-mod configure;
 mod flags;
 mod graph;
-mod hdrs;
 mod hook;
 mod host;
 mod hostinfo;
@@ -14,7 +12,6 @@ mod image;
 mod kernelcache;
 mod license;
 mod macho;
-mod make;
 mod manifest;
 mod ninja;
 mod parity;
@@ -38,8 +35,6 @@ enum Cmd {
     AuditSize,
     Sdk,
     HostInfo,
-    Configure,
-    Make,
     Test,
     Image,
     KernelCache,
@@ -55,11 +50,7 @@ usage: rv graph [--reverse] [--forbid] [<component>...]
 usage: rv shell [-t <target>] [--print] [<component>]
 usage: rv sdk [-t <target>]
 usage: rv hostinfo [-productName|-productVersion|-buildVersion]
-usage: rv configure [--dry-run] [-m <machine>] [-o <out>] [-c <config>] [<component>...]
-usage: rv hdrs --root <dir> [--root <dir>] [--generated <path>]
 usage: rv parity --framework <name>|all [--check]
-usage: rv preflight <plan.json> [--strict]
-usage: rv make [-C <dir>] [-f <file>] [-p <var>] [<target>...] [<name>=<value>...]
 usage: rv test [<name>...]
 usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
@@ -199,16 +190,6 @@ fn main() {
         return;
     }
 
-    // Both read plans and directories of their own, so they answer before the
-    // tree's manifest graph is loaded and do not need a tree at all.
-    if cmd_arg == "hdrs" {
-        report(hdrs::run(&args));
-        return;
-    }
-    if cmd_arg == "preflight" {
-        report(hdrs::preflight_run(&args));
-        return;
-    }
     let tree = match root {
         Some(dir) => dir,
         None => tree_root(std::env::current_dir().expect("rv must run from the tree root")),
@@ -312,18 +293,6 @@ fn main() {
             // query, so nothing here consumes rv's own -t.
             names = args.clone();
             Cmd::HostInfo
-        }
-        "make" => {
-            // Everything after `make` belongs to the makefile reader,
-            // including -C, -f, -p and NAME=value, so names is the argv.
-            names = args.clone();
-            Cmd::Make
-        }
-        "configure" => {
-            // Every argument after `configure` belongs to the config front
-            // end, including -m, -o and -c, so rv's own -t is not parsed here.
-            names = args.clone();
-            Cmd::Configure
         }
         "shell" => {
             let mut rest = args.iter();
@@ -472,8 +441,6 @@ fn run(
             Some(_) => xcrun::sdk_front_end(tree, target, names),
         },
         Cmd::HostInfo => hostinfo::run(tree, names),
-        Cmd::Configure => configure::run(tree, names),
-        Cmd::Make => make::run(tree, names),
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;

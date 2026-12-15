@@ -143,13 +143,19 @@ while IFS= read -r f; do
         .github/workflows/corecrypto.yml|Tools/ci/check-freestanding-link.sh) continue ;;
         Tools/ci/check-libcorecrypto-link.sh) continue ;;
     esac
-    append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${legacy_deny})([[:space:]]|$)"
+    deny=$legacy_deny
+    loose=$legacy_deny
+    case "$f" in
+        Kernel/make.sh) deny=${legacy_deny/|make|/|} loose=$deny ;;
+        Tools/ci/Containerfile) loose=${legacy_deny/|make|/|} ;;
+    esac
+    append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${loose})([[:space:]]|$)"
     # A Makefile recipe line may start with @, + or -.
     case "$f" in
         *Makefile|*Makefile.*|*.mk) recipe='[-@+]*' ;;
         *) recipe='' ;;
     esac
-    append_hits "$f" "$(command_at "${legacy_deny}|${strict_deny}" "$recipe")"
+    append_hits "$f" "$(command_at "${deny}|${strict_deny}" "$recipe")"
     # `#!/usr/bin/env perl` names a program as much as a command line does.
     append_hits "$f" "^#!.*[/[:space:]](${legacy_deny}|${strict_deny})([[:space:]]|$)"
 

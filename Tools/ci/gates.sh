@@ -75,10 +75,10 @@ step "lint the CI and boot scripts"
 step "byacc's skeleton survives a three-argument realloc macro (S02)"
 Tests/toolchain/byacc-realloc/run.sh
 
-for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh; do
+for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh Kernel/make.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh
+shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tools/mig/tests/*.sh Boot/*.sh Kernel/make.sh
 
 step "host-tool, SPDX, format, layout and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -104,9 +104,6 @@ bash Tests/gates/bench-compare-test.sh
 
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
-
-step "iig: the DriverKit headers it generates compile (WP1.9)"
-Tests/iig/driverkit-headers.sh
 
 step "boot loader: malformed Mach-O is refused"
 Tests/boot/macho-parse.sh
@@ -201,12 +198,11 @@ Tools/ci/check-libcorecrypto-link.sh
 
 step "rv build of the whole tree, which runs the S02 Mach-O assertion after every link"
 # hello and hello-cli are Mach-O files that make Linux system calls, not
-# Darwin programs (GAP-07); the assertion checks their format only. xnu's
-# hook plan links nothing yet, so the whole-tree build ends with exactly one
-# error, E-NOT-BUILT S05 for xnu (exit 3). rv reports that only after ninja
-# built everything else and each link output passed the assertion, which rv
-# prints as a "mach-o ok" line. The outputs expected are the link edges rv
-# wrote into build.ninja, so a new component needs no change here.
+# Darwin programs (GAP-07); the assertion checks their format only. xnu is
+# built by Kernel/make.sh, not rv (ADR-69), so the whole-tree build has no
+# error. Each link output must pass the assertion, which rv prints as a
+# "mach-o ok" line. The outputs expected are the link edges rv wrote into
+# build.ninja, so a new component needs no change here.
 for arch in x86_64 arm64; do
     code=0
     out=$("$RV" build -t "$arch-ravynos" 2>&1) || code=$?
@@ -221,10 +217,8 @@ for arch in x86_64 arm64; do
         printf '%s\n' "$path"
     done | sort)
     problems=()
-    [ "$code" -eq 3 ] || problems+=("exit status $code, expected 3")
-    if [[ $errors != "error: E-NOT-BUILT S05: xnu is not built yet: "* ]] || [ "$(wc -l <<<"$errors")" -ne 1 ]; then
-        problems+=("errors were: ${errors:-none}; expected only E-NOT-BUILT S05 for xnu")
-    fi
+    [ "$code" -eq 0 ] || problems+=("exit status $code, expected 0")
+    [ -z "$errors" ] || problems+=("errors were: $errors")
     [ -n "$linked" ] || problems+=("build.ninja has no link edge")
     unchecked=$(comm -23 <(printf '%s\n' "$linked") <(printf '%s\n' "$checked"))
     [ -z "$unchecked" ] || problems+=("linked but not checked: ${unchecked//$'\n'/ }")
@@ -274,24 +268,22 @@ if "$RV" kernelcache "$RV" 2>/dev/null; then
     exit 1
 fi
 
-step "rv build xnu runs the xnuhook plan, then stops at E-NOT-BUILT S05"
-# rv test byacc-grammars, above, checks the parsers the plan writes.
-# The hook reads the pruned list from VENDORS through the xnu manifest, so
-# build.ninja's generator edge must re-run it when either changes. ninja
-# itself lists the edge's inputs, unescaped; rv names them from the tree's
-# canonical path.
-tree=$(pwd -P)
-for arch in x86_64 arm64; do
-    not_built build xnu -t "$arch-ravynos"
-    regen=$(ninja -C "build/$arch-ravynos" -t query build.ninja)
-    for input in VENDORS Kernel/manifest.toml; do
-        grep -Fx "    $tree/$input" <<<"$regen" >/dev/null || {
-            printf 'error: rv build xnu -t %s-ravynos: %s is not an input of the generator edge:\n%s\n' \
-                "$arch" "$input" "$regen" >&2
-            exit 1
-        }
-    done
-done
+step "xnu compiles through its own Makefiles no worse than its floor (ADR-69)"
+while read -r arch floor; do
+    case $arch in "" | "#"*) continue ;; esac
+    xnu_run=$(mktemp -d "$out_base/xnu.XXXXXX")
+    out=$(RV="$RV" Kernel/make.sh "$arch" "$xnu_run")
+    printf '%s\n' "$out"
+    result=$(tail -n 1 <<<"$out")
+    read -r _ _ _ units _ <<<"$result"
+    [ "$units" -ge "$floor" ] || {
+        echo "error: xnu $arch compiled $units units, below the floor $floor in Tools/ci/xnu-compile-floor.txt" >&2
+        exit 1
+    }
+    [ "$units" -eq "$floor" ] || echo "notice: xnu $arch is above its floor $floor; raise it in Tools/ci/xnu-compile-floor.txt"
+    step "iig: the DriverKit headers it generates compile for $arch (WP1.9)"
+    RV="$RV" RV_EXPORT_HDRS="$xnu_run/$arch-ravynos/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh
+done <Tools/ci/xnu-compile-floor.txt
 
 step "the read-only S01 commands answer for the built tree"
 # grep reads to the end (no -q), so rv never writes into a closed pipe.
@@ -305,9 +297,5 @@ read -r deployment <Tools/rv/deployment-version
 # The negative fixtures ran above as `rv test rv-negative`.
 step "license audit"
 "$RV" audit license
-
-step "xnuhook plans the byacc parsers (S05)"
-cargo test --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook"
-cargo clippy --locked --manifest-path Tools/xnuhook/Cargo.toml --target-dir "$cargo_out/xnuhook" --all-targets -- -D warnings
 
 printf '\nall gates passed\n'
