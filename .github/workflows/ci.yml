@@ -35,7 +35,9 @@ permissions:
 jobs:
   rerun:
     name: run again after stage1-llvm
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       needed: ${{ steps.earlier.outputs.needed }}

@@ -22,7 +22,7 @@ set -euo pipefail
 # its version.
 TOOLS=(bin/clang bin/clang++ bin/lld bin/ld.lld bin/ld64.lld bin/lld-link bin/wasm-ld bin/llvm-ar
     bin/llvm-nm bin/llvm-symbolizer bin/llvm-strip bin/llvm-objdump bin/llvm-lipo bin/llvm-readtapi
-    bin/dsymutil lib/libclang.so)
+    bin/llvm-cov bin/dsymutil lib/libclang.so)
 
 # clang compiles every C file against its resource headers (stddef.h,
 # stdint.h, the intrinsics), so they are as much the toolchain as the binaries.
@@ -41,6 +41,11 @@ if [ -z "$tag" ]; then
     exit 1
 fi
 HEADERS=lib/clang/${tag%%.*}/include
+# compiler-rt's runtimes, which clang links for -fsanitize and --coverage. The
+# directory is the host triple build.sh gives LLVM.
+for runtime in asan asan_cxx asan_static profile ubsan_standalone; do
+    TOOLS+=("lib/clang/${tag%%.*}/lib/$(uname -m)-unknown-linux-gnu/libclang_rt.$runtime.a")
+done
 
 if [ "$#" -ne 1 ]; then
     echo "usage: $0 <install-dir>|--list" >&2

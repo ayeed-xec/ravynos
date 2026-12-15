@@ -8,5 +8,5 @@
 name = "libcc_kext_coverage"
 kind = "script"
 run = "bash run.sh"
-expect = "libcc_kext_coverage:"
+expect = "libcc_kext_coverage: every floor held"
 timeout = 2400

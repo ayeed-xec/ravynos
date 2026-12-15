@@ -8,5 +8,5 @@
 name = "libcc_kext_sanitize"
 kind = "script"
 run = "bash run.sh"
-expect = "libcc_kext_sanitize:"
+expect = "libcc_kext_sanitize: 10846 passed, 0 failed"
 timeout = 1800
