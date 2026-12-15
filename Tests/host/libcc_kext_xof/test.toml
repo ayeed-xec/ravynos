@@ -6,6 +6,6 @@
 # streaming absorption in awkward chunks, output continuation across
 # squeezes, the refuse-after-squeeze phase boundary, and zeroing on clear.
 name = "libcc_kext_xof"
-kind = "host"
-run = "run.sh"
+kind = "script"
+run = "bash run.sh"
 expect = "libcc_kext_xof: 9 passed, 0 failed"

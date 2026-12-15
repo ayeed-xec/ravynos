@@ -160,7 +160,14 @@ mapfile -t tests <<<"$names"
     echo "error: no test.toml under Tests/ names a test to run" >&2
     exit 1
 }
-"$RV" test "${tests[@]}"
+# clang takes its target from the name it is run by, so these links are the
+# cross compilers of the libcc_kext arm64 and riscv64 suites; there is no GCC.
+mkdir "$cargo_out/cross"
+for triple in aarch64-linux-gnu riscv64-linux-gnu; do
+    ln -s "$llvm_bin/clang" "$cargo_out/cross/$triple-clang"
+done
+PATH="$PATH:$cargo_out/cross" CC_AARCH64=aarch64-linux-gnu-clang CC_RISCV64=riscv64-linux-gnu-clang \
+    "$RV" test "${tests[@]}"
 
 step "parity ratchet: our headers do not shrink against Docs/spec/parity"
 RV="$RV" Tools/ci/check-parity.sh

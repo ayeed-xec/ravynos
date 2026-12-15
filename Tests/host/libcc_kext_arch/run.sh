@@ -45,7 +45,7 @@ host=$(uname -m)
 # The riscv compiler is named -14 in the CI image, so CC_RISCV64 wins when set.
 riscv=${CC_RISCV64:-riscv64-linux-gnu-gcc}
 case $host in
-x86_64 | amd64) compilers=(clang aarch64-linux-gnu-gcc "$riscv") ;;
+x86_64 | amd64) compilers=(clang "${CC_AARCH64:-aarch64-linux-gnu-gcc}" "$riscv") ;;
 *) compilers=(x86_64-linux-gnu-gcc clang "$riscv") ;;
 esac
 

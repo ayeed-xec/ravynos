@@ -72,7 +72,9 @@ RUN printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: no
 # stage-1 clang links the host build tools against. They, and the libstdc++ and
 # libgcc_s that the stage-1 LLVM binaries load, are the build host's system
 # libraries, which ship in nothing ravynOS builds (ADR-40). libstdc++-13-dev is
-# the C++ headers Tools/iig is compiled against (C++17, ADR-61).
+# the C++ headers Tools/iig is compiled against (C++17, ADR-61). The -cross
+# packages are the same C library and libgcc for arm64 and riscv64, and
+# qemu-user runs what the libcc_kext suites build with them.
 # clang-format stays at 18 because the format gate pins its output to this
 # version (check-format.sh). ninja for rv's output, QEMU with firmware for the
 # boot smokes, shellcheck, git and jq for the gates. byacc and the other stage-1
@@ -84,7 +86,9 @@ RUN set -e; apt_try=0; \
     until apt-get -o Acquire::Retries=8 update \
        && apt-get -o Acquire::Retries=8 install -y --no-install-recommends \
             libc6-dev libgcc-13-dev libstdc++-13-dev clang-format-18 ninja-build \
-            qemu-system-x86 qemu-system-arm qemu-system-misc \
+            qemu-system-x86 qemu-system-arm qemu-system-misc qemu-user \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross \
+            libc6-dev-riscv64-cross libgcc-13-dev-riscv64-cross \
             ovmf qemu-efi-aarch64 qemu-efi-riscv64 opensbi \
             git curl ca-certificates openssl python3 shellcheck file jq make tcsh \
        && apt-get -o Acquire::Retries=8 -y --allow-downgrades dist-upgrade; do \

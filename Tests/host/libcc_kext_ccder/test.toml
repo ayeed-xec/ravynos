@@ -8,4 +8,4 @@
 name = "libcc_kext_ccder"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_ccder: 5 passed, 0 failed"
+expect = "libcc_kext_ccder: 5 passed, 0 failed (56 bytes, blob at 40)"
