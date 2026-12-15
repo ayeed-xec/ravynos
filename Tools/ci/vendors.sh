@@ -63,6 +63,7 @@ vendors_index_of() {
 	[ "${#vendor_names[@]}" -gt 0 ] || return 1
 	for i in "${!vendor_names[@]}"; do
 		[ "${vendor_names[i]}" != "$1" ] || {
+			# shellcheck disable=SC2034 # read by every gate that sources this file
 			vendors_i=$i
 			return 0
 		}

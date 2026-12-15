@@ -224,16 +224,19 @@ int main(void) { return 0; }'
 
 # A Darwin target must never see a header that exists only on the build host:
 # the include path is the target sysroot, not /usr/include (S01, GAP-06).
-mkdir -p "$WORK/host-header-leak/apps/leak/src"
+mkdir -p "$WORK/host-header-leak/apps/leak/include"
 printf '%s\n' 'name = "leak"
 layer = "apps"
-kind = "executable"
+kind = "dylib"
 license = "BSD-2-Clause"
 state = "experimental"
-sources = ["src/**.c"]
-deps.internal = []' >"$WORK/host-header-leak/apps/leak/manifest.toml"
-printf '%s\n' '// SPDX-License-Identifier: BSD-2-Clause
-#include <linux/types.h>' >"$WORK/host-header-leak/apps/leak/src/main.c"
+sources = ["include/**.h"]
+deps.internal = []
+
+[exports]
+headers = ["include/**.h"]' >"$WORK/host-header-leak/apps/leak/manifest.toml"
+printf '%s\n' '/* SPDX-License-Identifier: BSD-2-Clause */
+#include <linux/types.h>' >"$WORK/host-header-leak/apps/leak/include/leak.h"
 case_expect_tree_failure host-header-leak E-HOST-HEADER "$WORK/host-header-leak"
 
 # A component may include only its own headers and those exported by the

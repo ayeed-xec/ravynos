@@ -98,14 +98,15 @@ provenance = "Tools/toolchain/libdispatch/_PROVENANCE"
 fetch      = true
 
 # The mirror publishes no git tags (`api.github.com/repos/arichardson/bmake/tags`
-# returns an empty list), so there is no tag to name and the pin is the commit,
-# whose message names the release ("Update to bmake-20200212.tar.gz"). `none`
-# says that; it does not stand for a tag anyone could fetch.
+# returns an empty list), so the pin names the branch its commit is the tip of:
+# `master` at 2804df52 (checked 2026-12-13), whose message names the release
+# ("Update to bmake-20200212.tar.gz"). The ref check then holds the pin to that
+# commit and fails when the mirror moves, which is what the check is for.
 [[vendor]]
 name       = "bmake"
 path       = "build/vendor/bmake"
 upstream   = "https://github.com/arichardson/bmake"
-tag        = "none"
+tag        = "master"
 commit     = "2804df52f8f85eeefed64670bbb44895cd703478"
 license    = "BSD-3-Clause"
 provenance = "Tools/toolchain/bmake/_PROVENANCE"

@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 * Fetched from GitHub: arichardson/bmake.git (fetch = true, never committed)
-* Tag: none
+* Tag: master
 * Commit: 2804df52f8f85eeefed64670bbb44895cd703478
 * Upstream URL: https://github.com/arichardson/bmake
 * Upstream, in plain words: this mirror publishes no git tags (its tag list is
-  empty), so no tag can be named and the pin is the commit above, whose message
-  is "Update to bmake-20200212.tar.gz". It is a mirror of NetBSD's bmake with
+  empty), so the pin names the branch its commit is the tip of — `master` at
+  2804df52, checked 2026-12-13 — and the pin check fails the moment the mirror
+  moves it. The commit's message is "Update to bmake-20200212.tar.gz". It is a
+  mirror of NetBSD's bmake with
   Simon Gerraty's mk/ materialised, which github.com/NetBSD/bmake does not
   provide — that repository does not exist.
 * Local patches: none
