@@ -58,7 +58,9 @@ static bool cpuid_hypervisor(void)
 
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
 
-#if defined(__linux__)
+/* Linux user space reads auxv; a kernel and the freestanding dylib have no
+ * auxv and no getauxval, so they fall through to the MRS paths below. */
+#if defined(__linux__) && !defined(__KERNEL__) && !defined(CCGLUE_FREESTANDING)
 #include <sys/auxv.h>
 #endif
 
@@ -84,7 +86,7 @@ static bool rdrand64(uint64_t *out)
     uint64_t v = 0;
     uint64_t ok = 0;
 
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__KERNEL__) && !defined(CCGLUE_FREESTANDING)
     if ((getauxval(AT_HWCAP2) & CC_HWCAP_RNG) == 0) {
         return false;
     }
@@ -226,7 +228,8 @@ bool cc_dit_supported(void)
     /* EL0 cannot read the ID registers on Darwin; FEAT_DIT is published. A
      * kext and the freestanding dylib have no sysctlbyname to ask. */
     return apple_feature("hw.optional.arm.FEAT_DIT");
-#elif defined(__aarch64__) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
+#elif defined(__aarch64__) && defined(__linux__) && !defined(__KERNEL__) &&                        \
+    !defined(CCGLUE_FREESTANDING) && (defined(__GNUC__) || defined(__clang__))
     unsigned long hwcap;
 
     /* HWCAP_DIT, AT_HWCAP bit 24: PSTATE.DIT traps on a CPU without the
