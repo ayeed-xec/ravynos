@@ -162,9 +162,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .scratch/bench
-          parent=$(git rev-parse HEAD^)
+          # The commit to compare against. On a pull_request checkout HEAD is
+          # the merge ref (base + PR head), so HEAD^ is the base branch, whose
+          # bench harness can predate BENCH_JSON and the OpenSSL ratio: its
+          # run.sh writes no JSON and the comparison dies on a missing file.
+          # Compare the PR head against its own parent instead, which is the
+          # same comparison the push lane makes.
+          if [ "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 3 ]; then
+            parent=$(git rev-parse HEAD^2^)
+          else
+            parent=$(git rev-parse HEAD^)
+          fi
           mkdir -p .scratch/bench/parent-src
-          git archive "$parent" | tar -x -C .scratch/bench/parent-src
+          # Only the trees the bench reads: a bare archive of the whole tree
+          # also exports Frameworks/Security/upstream, whose .gitattributes
+          # marks tph.db as LFS and whose object is not on the server, so the
+          # smudge filter fails the step. Tests/host/libcc_kext_bench/run.sh
+          # reads Kernel/libcc_kext/{src,include} and its own bench.c, and
+          # sources nothing else.
+          git archive "$parent" Kernel/libcc_kext Tests/host \
+            | tar -x -C .scratch/bench/parent-src
           BENCH_JSON="$PWD/.scratch/bench/parent.json" \
             RV_BUILD_DIR="$PWD/.scratch/bench/parent-build" \
             bash .scratch/bench/parent-src/Tests/host/libcc_kext_bench/run.sh
