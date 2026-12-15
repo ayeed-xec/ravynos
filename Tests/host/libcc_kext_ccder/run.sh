@@ -13,7 +13,7 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_ccder.XXXXXX")}
 mkdir -p "$dir"
 
 xnu="$root/Kernel/xnu"
-flags=(-std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion -Wmissing-prototypes -Wno-unknown-pragmas) # gcc warns on the vendored #pragma mark
+flags=(-std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion -Wmissing-prototypes -Wno-unknown-pragmas) # the vendored #pragma mark warns under GNU frontends
 clang "${flags[@]}" \
 	-I"$root/Tests/host/include" -I"$xnu/EXTERNAL_HEADERS" -I"$xnu/libkern" \
 	-I"$root/Kernel/libcc_kext/include" \
