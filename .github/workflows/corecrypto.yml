@@ -13,7 +13,10 @@
 name: corecrypto
 
 on:
+  # A branch with a pull request is checked by that event alone: a second run per
+  # push only competes for the few macOS runners.
   push:
+    branches: [main, darwin-clean, 'wp/**']
     paths:
       - "Kernel/libcc_kext/**"
       - "Libraries/libcorecrypto/**"

@@ -389,7 +389,7 @@ test_stage1_key() {
 	# failure even though the tool was found.
 	local list t2 input
 	list=$(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
-	for t2 in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi lib/libclang.so; do
+	for t2 in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi bin/llvm-cov lib/libclang.so; do
 		if grep -qx "$t2" <<<"$list"; then ok; else bad "hash-tools: $t2 is not in the stage-1 list"; fi
 	done
 
