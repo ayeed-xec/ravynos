@@ -71,19 +71,20 @@ RUN printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: no
 # libc6-dev and libgcc-13-dev are the C library, crt files and libgcc that the
 # stage-1 clang links the host build tools against. They, and the libstdc++ and
 # libgcc_s that the stage-1 LLVM binaries load, are the build host's system
-# libraries, which ship in nothing ravynOS builds (ADR-40).
+# libraries, which ship in nothing ravynOS builds (ADR-40). libstdc++-13-dev is
+# the C++ headers Tools/iig is compiled against (C++17, ADR-61).
 # clang-format stays at 18 because the format gate pins its output to this
 # version (check-format.sh). ninja for rv's output, QEMU with firmware for the
-# boot smokes, shellcheck and git for the gates. byacc and the other stage-1
+# boot smokes, shellcheck, git and jq for the gates. byacc and the other stage-1
 # build tools are built from their pins by Tools/toolchain/buildtools.sh, not
 # installed from apt. No GCC, bison, flex or GNU make (ADR-17, ADR-24).
 RUN set -e; apt_try=0; \
     until apt-get -o Acquire::Retries=8 update \
        && apt-get -o Acquire::Retries=8 install -y --no-install-recommends \
-            libc6-dev libgcc-13-dev clang-format-18 ninja-build \
+            libc6-dev libgcc-13-dev libstdc++-13-dev clang-format-18 ninja-build \
             qemu-system-x86 qemu-system-arm qemu-system-misc \
             ovmf qemu-efi-aarch64 qemu-efi-riscv64 opensbi \
-            git curl ca-certificates openssl python3 shellcheck file \
+            git curl ca-certificates openssl python3 shellcheck file jq \
        && apt-get -o Acquire::Retries=8 -y --allow-downgrades dist-upgrade; do \
         apt_try=$((apt_try + 1)); \
         [ "${apt_try}" -lt 8 ] || { echo "snapshot unreachable after ${apt_try} attempts"; exit 1; }; \

@@ -6,6 +6,8 @@
 
 #include "emit.hh"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
