@@ -164,7 +164,14 @@ jobs:
           mkdir -p .scratch/bench
           parent=$(git rev-parse HEAD^)
           mkdir -p .scratch/bench/parent-src
-          git archive "$parent" | tar -x -C .scratch/bench/parent-src
+          # Only the trees the bench reads: a bare archive of the whole tree
+          # also exports Frameworks/Security/upstream, whose .gitattributes
+          # marks tph.db as LFS and whose object is not on the server, so the
+          # smudge filter fails the step. Tests/host/libcc_kext_bench/run.sh
+          # reads Kernel/libcc_kext/{src,include} and its own bench.c, and
+          # sources nothing else.
+          git archive "$parent" Kernel/libcc_kext Tests/host \
+            | tar -x -C .scratch/bench/parent-src
           BENCH_JSON="$PWD/.scratch/bench/parent.json" \
             RV_BUILD_DIR="$PWD/.scratch/bench/parent-build" \
             bash .scratch/bench/parent-src/Tests/host/libcc_kext_bench/run.sh
