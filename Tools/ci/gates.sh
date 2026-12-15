@@ -99,6 +99,9 @@ Tests/apps/cf-string/run-host.sh
 step "host-tool tests"
 Tests/tools/run.sh
 
+step "bench-compare: a slowdown must repeat to fail"
+bash Tests/gates/bench-compare-test.sh
+
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
 
