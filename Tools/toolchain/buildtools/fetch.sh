@@ -35,6 +35,7 @@ vendors_index_of "$NAME" || {
 }
 prune=()
 while IFS= read -r line; do
+    # vendors.sh keeps one path per line, with the trailing newline kept.
     [ -n "$line" ] || continue
     prune+=("$line")
 done <<<"${vendor_prunes[vendors_i]}"

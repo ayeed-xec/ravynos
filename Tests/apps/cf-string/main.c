@@ -16,8 +16,9 @@
 #include <string.h>
 
 /*
- * The two keys are defined by Frameworks/Foundation/src/NSString.c, but no
- * public header declares them yet, so the test states the declarations it links
+ * The two keys are defined by the archived Foundation prototype
+ * (Docs/design/archive/c-prototype/Foundation-src/NSString.c), but no public
+ * header declares them yet, so the test states the declarations it links
  * against. When Foundation.h grows them, drop these.
  */
 extern NSString *const NSDebugDescriptionErrorKey;

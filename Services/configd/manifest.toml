@@ -5,3 +5,5 @@ name    = "configd"
 layer   = "server"
 license = "APSL-2.0"
 state   = "incomplete"
+kind    = "executable"
+sources = []

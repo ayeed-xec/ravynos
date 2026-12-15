@@ -77,9 +77,21 @@ pub fn parse(args: &[String]) -> Result<Query, String> {
     Err(String::from("error: xcrun: no query given"))
 }
 
+/// xnu's makedefs ask for `bison` to run its parsers. bison and yacc are GPL
+/// programs (ADR-48), so the answer is always byacc, which parses the same
+/// grammars and marks its output `YYBYACC`; when byacc is absent the answer is
+/// absent too, never a GPL bison that happens to be on the host.
+fn tool_name(tool: &str) -> &str {
+    match tool {
+        "bison" | "yacc" => "byacc",
+        other => other,
+    }
+}
+
 /// One tool by name: every PATH entry in order, the way `hook::tools_on` does
 /// it, so the answer agrees with what a build actually runs.
 fn find(path: Option<&OsString>, tool: &str) -> Option<PathBuf> {
+    let tool = tool_name(tool);
     std::env::split_paths(path?)
         .map(|dir| dir.join(tool))
         .find(|candidate| candidate.is_file())
@@ -263,6 +275,30 @@ mod tests {
             answer(&Query::Find(String::from("lipo")), &c),
             Err(String::new()),
             "absent must be empty, so the caller exits 1"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn bison_and_yacc_resolve_to_byacc_and_never_to_a_gpl_parser() {
+        let dir = std::env::temp_dir().join(format!("rv-xcrun-byacc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("byacc"), b"").unwrap();
+        std::fs::write(dir.join("bison"), b"").unwrap();
+        let path = dir.clone().into_os_string();
+        let c = ctx(None, Some(&path));
+        for asked in ["bison", "yacc"] {
+            assert_eq!(
+                answer(&Query::Find(String::from(asked)), &c).unwrap(),
+                dir.join("byacc").display().to_string(),
+                "{asked} must be answered by byacc, not by the bison beside it"
+            );
+        }
+        std::fs::remove_file(dir.join("byacc")).unwrap();
+        assert_eq!(
+            answer(&Query::Find(String::from("bison")), &c),
+            Err(String::new()),
+            "with no byacc the answer is absent, never the GPL bison"
         );
         std::fs::remove_dir_all(&dir).ok();
     }

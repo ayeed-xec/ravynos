@@ -16,6 +16,7 @@
 #        (the range holds the commits whose messages are checked)
 
 set -euo pipefail
+trap 'code=$?; echo "error: gates.sh line $LINENO exited $code" >&2' ERR
 
 if [ "$#" -ne 2 ]; then
     echo "usage: $0 <stage-1 LLVM directory> <commit-range>" >&2

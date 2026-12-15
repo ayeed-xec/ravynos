@@ -1256,3 +1256,115 @@ the release rather than compared.
 
 *Rejected:* pinning each project at its newest tag, which would mix releases; and
 checking the manifest in `Tools/ci/gates.sh`, whose image has no network.
+
+### ADR-58 — A merge commit is judged by the commits it brings
+
+**Accepted (2026-12-13).** The commit gate in `Tools/ci/check-commit-subjects.sh` skips
+merge commits (`git rev-list --no-merges`). A merge commit's subject and identity are
+made by whoever performs the merge, not by the author of the change: a merge through
+the GitHub web UI is committed by `GitHub <noreply@github.com>` with the subject `Merge
+pull request #N from …`, which fails the subject and identity rules of
+SYSTEM-DESIGN.md 2.7 while saying nothing about the work. The commits a merge brings
+are still judged, in the run that offered them (the pull request's own `ci` run, and
+the push run over `<before>..HEAD`, where they appear as ordinary commits). PR #1 and
+PR #2 were merged through the web UI, so their merge commits stay in `darwin-clean`'s
+history and are not rewritten.
+
+*Rejected:* rewriting `darwin-clean` to drop the two merge commits, which would change
+history the owner has already published; and exempting a fixed list of merge SHAs,
+which rots with every merge.
+### ADR-59 — The byacc gate owns the parsers, not the kernel's compilation
+
+**Accepted (2026-12-14).** `rv test byacc-grammars` proved S02 by running
+`rv build xnu -t <arch>` — the whole kernel compile plan since W1 — and requiring
+E-NOT-BUILT S05 (exit 3) afterwards. Any translation unit that does not compile
+therefore failed a gate whose subject is the grammars: GAP-15's frontier (180 of 1024
+units on x86_64) kept CI red for a reason byacc cannot fix, and a real byacc
+regression would have hidden behind the same red. The gate now runs
+`rv build xnu -t <arch> --ninja-only` and asks ninja for the two parser outputs alone,
+keeping both of its assertions: byacc wrote them (`#define YYBYACC 1`) and they are
+current with their grammars (`ninja -n` says `no work to do`). Nothing leaves the
+suite: the whole-tree build and its exactly-one E-NOT-BUILT S05 error stay in
+`Tools/ci/gates.sh`, which is the gate that proves the tree builds.
+
+*Rejected:* tolerating a failed build in the byacc gate (it would have to drop the
+exit-3 assertion, and a broken byacc step would pass as "a kernel error"); and leaving
+the gate as it was until GAP-15 closes (byacc's own proof would stay unavailable for
+the whole of Wave 2).
+
+### ADR-60 — GNU make is a host tool for the xnu build, and nothing else
+
+**Accepted (2026-12-14, owner decision).** Narrows ADR-48. Apple builds
+xnu-12377.121.6 by running its own Makefiles with the GNU make that ships in Xcode
+(3.81). This project instead re-created that plan by hand, in `Tools/rv` and
+`Tools/xnuhook`, and GAP-15's ~180 failing units per arch are what a hand-made copy of
+a build system costs: flags, `MACH_KERNEL_PRIVATE`, exported headers, `assym.s` and the
+MIG steps are all maintained twice and drift. xnu is therefore built by running its own
+Makefiles with GNU make, and the hand-made plan is retired once that build works.
+
+The terms, which are the whole of the permission:
+
+- GNU make is a **host program only**. It is never vendored, committed, shipped in an
+  image or SDK, linked into a product, or used to build anything except xnu — and a
+  component whose *upstream* Makefile requires it, each one named here. The list today
+  is exactly: **xnu**. A second name is a new ADR, not an edit to this line.
+- GNU make's **output is this project's build**, not GPL material. No GPL file and no
+  GPL-generated source enters the tree or the product. byacc, not bison, runs the
+  grammars, and `rv sdk -find bison` answers byacc so that a GPL bison on the host is
+  never what a build runs.
+- `Tools/ci/check-host-tools.sh` keeps its deny list, and the exception for make is one
+  exact name in one named file (the xnu make runner), not a pattern. The planted test
+  proves the exception does not cover another GPL tool (`gmake` in a second component,
+  `sed`, `awk`, `patch`) and does not cover make outside that file. **This exception
+  lands with the runner**, in that commit and its planted test; until the runner exists
+  the gate carries no exception and make is denied everywhere, so the gate cannot
+  permit a program nothing runs.
+- The decision is **revisited later**, with kati or another permissive implementation
+  of the GNU make language, so the host dependency can go.
+
+Versions in use: GNU Make 3.81 from the host on macOS (the version Xcode ships, the
+oldest xnu's Makefiles are written for), and GNU make in the gates image for CI; the
+image pins it and the pin is recorded with the image bump.
+
+What the make path compiles per arch, and the cause of every unit it does not, is
+GAP-15 in `Docs/STATUS.md`.
+
+*Rejected:* vendoring GNU make (it would put GPL material in the tree and a GPL binary
+in the SDK, which ADR-48 forbids); rewriting xnu's Makefiles permissively (a permanent
+fork of a pinned tree); and keeping the hand-made plan as the product path (it is the
+reason for GAP-15).
+
+### ADR-61 — `iig` is one of ours: C++17 linked to libclang
+
+**Accepted (2026-12-14, owner decision).** Apple builds xnu by running its own `iig`
+over the `.iig` files in `Kernel/xnu/iokit/DriverKit`. Its output is not in the tree and
+its source is not open, so the kernel's DriverKit, IOKit and libsa units cannot compile
+for want of `DriverKit/*.h` (GAP-48). We write the generator ourselves, in C++17, linked
+to libclang's C API from the toolchain LLVM, and it ships as the Mac host tool
+`Tools/iig` next to `mig` and the toolchain wrappers.
+
+What was chosen and why:
+
+- **The AST, not hand-written parsing.** Apple's `.iig` dialect replaces keywords with
+  attributes (`KERNEL`, `TYPE(C::M)`, `QUEUENAME(x)`; `OSObject.iig:59-110`), which
+  arrive as `annotate(...)` attributes. Clang already expands the macros and evaluates
+  the `#if __IIG` sections; a hand parser has to reimplement both, and did, badly — the
+  Rust tool it replaces only recognised the subset its 18 headers exercised.
+- **Arguments follow the makefile.** `--def`, `--header`, `--impl`,
+  `--framework-name` and `-- <clang flags>` are the kernel's own (M:41-62); unknown
+  flags are accepted and ignored so the make line may grow.
+- **The generated code is ours, not Apple's.** Message IDs are 64-bit FNV-1a of the
+  method signature behind one hook, the marshalling is scalar-slot, and dispatch calls
+  the kernel's `_Impl` (see `Docs/spec/iig.md`). The header/impl names, though, are
+  Apple's and are fixed by the kernel that consumes them: `C_Methods` and
+  `C_KernelMethods` (`OSMetaClass.h:1835-1836`), `C_M_Args` (`IOUserServer.cpp:263`),
+  `C_M_ID` (`:3159`), `Dispatch` (`:3159`) and `C_IVars` (`:195-222`). A later stage can
+  swap the ID table and the wire format for Apple's without changing any consumer.
+- **Licence.** libclang is LLVM, Apache-2.0 WITH LLVM-exception, which ADR-48 permits.
+  No GPL tool is involved: libclang is linked, not shelled out.
+
+*Rejected:* extending the Rust `Tools/iig` (it is a second parser of a dialect clang
+already parses, and it cannot see the attributes); invoking `clang -ast-dump=json` as a
+subprocess and parsing the JSON (a second text format, and a per-file process the
+makefile would run 19 times); vendoring Apple's `iig` (not published, and not ours to
+license).

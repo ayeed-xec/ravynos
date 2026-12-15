@@ -12,6 +12,8 @@
 # usage: check-commit-subjects.sh [<range>]
 #   default: <upstream>..HEAD when an upstream is set, else HEAD^..HEAD, so the
 #   check looks at the commits being offered, not the imported upstream history.
+# ADR-58: a merge commit is not judged here; its own subject and identity are
+# GitHub's, and the commits it brings are judged in the run that offered them.
 
 set -euo pipefail
 
@@ -70,7 +72,7 @@ fi
 # A range git cannot resolve must fail here rather than read as no commits.
 # bash 3.2 (macOS /bin/bash) errors on an empty "$exclude[@]" under set -u,
 # which is the case in a tree with no baseline commit (the planted fixtures).
-if ! shas=$(git -C "$ROOT" rev-list "${revs[@]}" ${exclude[@]+"${exclude[@]}"}); then
+if ! shas=$(git -C "$ROOT" rev-list --no-merges "${revs[@]}" ${exclude[@]+"${exclude[@]}"}); then
     printf 'error: git rev-list could not read the range %s\n' "$RANGE" >&2
     exit 1
 fi
