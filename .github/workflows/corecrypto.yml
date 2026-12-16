@@ -27,6 +27,7 @@ on:
       - "Tools/ci/check-libcorecrypto-link.sh"
       - "Tools/ci/libcorecrypto-symbols.txt"
       - "Tools/ci/bench-compare.sh"
+      - "Tools/ci/bench-floor.sh"
       - "Tools/ci/run-host-suites.sh"
       - "Tools/ci/freestanding/**"
       - ".github/workflows/corecrypto.yml"
@@ -41,6 +42,7 @@ on:
       - "Tools/ci/check-libcorecrypto-link.sh"
       - "Tools/ci/libcorecrypto-symbols.txt"
       - "Tools/ci/bench-compare.sh"
+      - "Tools/ci/bench-floor.sh"
       - "Tools/ci/run-host-suites.sh"
       - "Tools/ci/freestanding/**"
       - ".github/workflows/corecrypto.yml"
@@ -220,6 +222,25 @@ jobs:
           run_bench .scratch/bench/parent-src parent2 parent2-build
           bash Tools/ci/bench-compare.sh .scratch/bench/parent.json .scratch/bench/head.json \
             .scratch/bench/parent2.json .scratch/bench/head2.json
+
+      - name: Hold the stored OpenSSL floors
+        if: matrix.bench == '1'
+        run: |
+          set -euo pipefail
+          floors=Tests/host/libcc_kext_bench/floors.txt
+          arch=$(uname -m)
+          # Below a floor once is a strike, as in the step above: the head is
+          # measured a second time and only a row low in both runs fails.
+          rc=0
+          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/head.json || rc=$?
+          if [ "$rc" -ne 2 ]; then
+            exit "$rc"
+          fi
+          BENCH_JSON="$PWD/.scratch/bench/floor.json" \
+            RV_BUILD_DIR="$PWD/.scratch/bench/floor-build" \
+            bash Tests/host/libcc_kext_bench/run.sh
+          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/head.json \
+            .scratch/bench/floor.json
 
       - name: Store the benchmark result
         if: matrix.bench == '1'

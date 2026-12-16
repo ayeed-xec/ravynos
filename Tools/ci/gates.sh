@@ -102,6 +102,9 @@ Tests/tools/run.sh
 step "bench-compare: a slowdown must repeat to fail"
 bash Tests/gates/bench-compare-test.sh
 
+step "bench-floor: a ratio under its stored floor twice must fail"
+bash Tests/gates/bench-floor-test.sh
+
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
 
