@@ -13,6 +13,7 @@ int ccp256_field_matches(const uint64_t a[4], const uint64_t b[4]);
 int ccp384_field_matches(const uint64_t a[6], const uint64_t b[6]);
 int ccp384_base_matches(const unsigned char scalar[48]);
 int ccp521_field_matches(const uint64_t a[9], const uint64_t b[9]);
+int ccp521_fp_matches(const uint64_t a[9], const uint64_t b[9]);
 int ccp521_base_matches(const unsigned char scalar[66]);
 void cced25519_ge_scalarmult_base(struct cced25519_ge *r, const unsigned char s[32]);
 int cced25519_fe_matches(const uint64_t f[5], const uint64_t g[5]);
@@ -354,6 +355,11 @@ static int p521_field_cases(void)
         }
         if (ccp521_field_matches(a, b) != 1) {
             fprintf(stderr, "p521 field: round %lu differs\n", round);
+            bad = 1;
+        }
+        compared++;
+        if (ccp521_fp_matches(a, b) != 1) {
+            fprintf(stderr, "p521 prime field: round %lu differs\n", round);
             bad = 1;
         }
         compared++;

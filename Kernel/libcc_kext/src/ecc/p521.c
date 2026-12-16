@@ -121,19 +121,7 @@ static const fe rr_n = {{
     0x000000000000003DULL,
 }};
 
-/* p - 2 and n - 2: the exponents of the two inversions (both moduli prime). */
-static const fe p_minus_2 = {{
-    0xFFFFFFFFFFFFFFFDULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0xFFFFFFFFFFFFFFFFULL,
-    0x00000000000001FFULL,
-}};
-
+/* n - 2: the exponent of the scalar inversion (n is prime). */
 static const fe n_minus_2 = {{
     0xBB6FB71E91386407ULL,
     0x3BB5C9B8899C47AEULL,
@@ -1091,54 +1079,369 @@ static void mod_pow(fe *r, const fe *a, const fe *e, const fe *m, u64 m0inv)
     cc_clear(sizeof(acc), &acc);
 }
 
+#define FP_MASK 0x03ffffffffffffffULL
+#define FP_TOP 0x01ffffffffffffffULL
+
+static inline void fp_carry_wide(fe *r, u128 r0, u128 r1, u128 r2, u128 r3, u128 r4, u128 r5,
+                                 u128 r6, u128 r7, u128 r8)
+{
+    const u64 lo0 = (u64)r0 & FP_MASK;
+    const u64 mid0 = (u64)(r0 >> 58) & FP_MASK;
+    const u64 hi0 = (u64)(r0 >> 116);
+    const u64 lo1 = (u64)r1 & FP_MASK;
+    const u64 mid1 = (u64)(r1 >> 58) & FP_MASK;
+    const u64 hi1 = (u64)(r1 >> 116);
+    const u64 lo2 = (u64)r2 & FP_MASK;
+    const u64 mid2 = (u64)(r2 >> 58) & FP_MASK;
+    const u64 hi2 = (u64)(r2 >> 116);
+    const u64 lo3 = (u64)r3 & FP_MASK;
+    const u64 mid3 = (u64)(r3 >> 58) & FP_MASK;
+    const u64 hi3 = (u64)(r3 >> 116);
+    const u64 lo4 = (u64)r4 & FP_MASK;
+    const u64 mid4 = (u64)(r4 >> 58) & FP_MASK;
+    const u64 hi4 = (u64)(r4 >> 116);
+    const u64 lo5 = (u64)r5 & FP_MASK;
+    const u64 mid5 = (u64)(r5 >> 58) & FP_MASK;
+    const u64 hi5 = (u64)(r5 >> 116);
+    const u64 lo6 = (u64)r6 & FP_MASK;
+    const u64 mid6 = (u64)(r6 >> 58) & FP_MASK;
+    const u64 hi6 = (u64)(r6 >> 116);
+    const u64 lo7 = (u64)r7 & FP_MASK;
+    const u64 mid7 = (u64)(r7 >> 58) & FP_MASK;
+    const u64 hi7 = (u64)(r7 >> 116);
+    const u64 lo8 = (u64)r8 & FP_MASK;
+    const u64 mid8 = (u64)(r8 >> 58) & FP_MASK;
+    const u64 hi8 = (u64)(r8 >> 116);
+    const u64 t0 = lo0 + 2 * mid8 + 2 * hi7;
+    const u64 t1 = lo1 + mid0 + 2 * hi8;
+    const u64 t2 = lo2 + mid1 + hi0;
+    const u64 t3 = lo3 + mid2 + hi1;
+    const u64 t4 = lo4 + mid3 + hi2;
+    const u64 t5 = lo5 + mid4 + hi3;
+    const u64 t6 = lo6 + mid5 + hi4;
+    const u64 t7 = lo7 + mid6 + hi5;
+    const u64 t8 = lo8 + mid7 + hi6;
+
+    r->l[0] = (t0 & FP_MASK) + 2 * (t8 >> 58);
+    r->l[1] = (t1 & FP_MASK) + (t0 >> 58);
+    r->l[2] = (t2 & FP_MASK) + (t1 >> 58);
+    r->l[3] = (t3 & FP_MASK) + (t2 >> 58);
+    r->l[4] = (t4 & FP_MASK) + (t3 >> 58);
+    r->l[5] = (t5 & FP_MASK) + (t4 >> 58);
+    r->l[6] = (t6 & FP_MASK) + (t5 >> 58);
+    r->l[7] = (t7 & FP_MASK) + (t6 >> 58);
+    r->l[8] = (t8 & FP_MASK) + (t7 >> 58);
+}
+
+static inline void fp_carry(fe *r)
+{
+    u64 c = 0;
+
+    for (int i = 0; i < LIMBS - 1; i++) {
+        const u64 v = r->l[i] + c;
+
+        r->l[i] = v & FP_MASK;
+        c = v >> 58;
+    }
+    r->l[LIMBS - 1] += c;
+    c = r->l[LIMBS - 1] >> 57;
+    r->l[LIMBS - 1] &= FP_TOP;
+    r->l[0] += c;
+}
+
 static void fe_mul(fe *r, const fe *a, const fe *b)
 {
-    mont_mul(r, a, b, &p_mod, P_M0INV);
+    const u64 a0 = a->l[0];
+    const u64 a1 = a->l[1];
+    const u64 a2 = a->l[2];
+    const u64 a3 = a->l[3];
+    const u64 a4 = a->l[4];
+    const u64 a5 = a->l[5];
+    const u64 a6 = a->l[6];
+    const u64 a7 = a->l[7];
+    const u64 a8 = a->l[8];
+    const u64 b0 = b->l[0];
+    const u64 b1 = b->l[1];
+    const u64 b2 = b->l[2];
+    const u64 b3 = b->l[3];
+    const u64 b4 = b->l[4];
+    const u64 b5 = b->l[5];
+    const u64 b6 = b->l[6];
+    const u64 b7 = b->l[7];
+    const u64 b8 = b->l[8];
+    const u64 c1 = 2 * b1;
+    const u64 c2 = 2 * b2;
+    const u64 c3 = 2 * b3;
+    const u64 c4 = 2 * b4;
+    const u64 c5 = 2 * b5;
+    const u64 c6 = 2 * b6;
+    const u64 c7 = 2 * b7;
+    const u64 c8 = 2 * b8;
+    const u128 r0 = (u128)a0 * b0 + (u128)a8 * c1 + (u128)a7 * c2 + (u128)a6 * c3 + (u128)a5 * c4 +
+                    (u128)a4 * c5 + (u128)a3 * c6 + (u128)a2 * c7 + (u128)a1 * c8;
+    const u128 r1 = (u128)a1 * b0 + (u128)a0 * b1 + (u128)a8 * c2 + (u128)a7 * c3 + (u128)a6 * c4 +
+                    (u128)a5 * c5 + (u128)a4 * c6 + (u128)a3 * c7 + (u128)a2 * c8;
+    const u128 r2 = (u128)a2 * b0 + (u128)a1 * b1 + (u128)a0 * b2 + (u128)a8 * c3 + (u128)a7 * c4 +
+                    (u128)a6 * c5 + (u128)a5 * c6 + (u128)a4 * c7 + (u128)a3 * c8;
+    const u128 r3 = (u128)a3 * b0 + (u128)a2 * b1 + (u128)a1 * b2 + (u128)a0 * b3 + (u128)a8 * c4 +
+                    (u128)a7 * c5 + (u128)a6 * c6 + (u128)a5 * c7 + (u128)a4 * c8;
+    const u128 r4 = (u128)a4 * b0 + (u128)a3 * b1 + (u128)a2 * b2 + (u128)a1 * b3 + (u128)a0 * b4 +
+                    (u128)a8 * c5 + (u128)a7 * c6 + (u128)a6 * c7 + (u128)a5 * c8;
+    const u128 r5 = (u128)a5 * b0 + (u128)a4 * b1 + (u128)a3 * b2 + (u128)a2 * b3 + (u128)a1 * b4 +
+                    (u128)a0 * b5 + (u128)a8 * c6 + (u128)a7 * c7 + (u128)a6 * c8;
+    const u128 r6 = (u128)a6 * b0 + (u128)a5 * b1 + (u128)a4 * b2 + (u128)a3 * b3 + (u128)a2 * b4 +
+                    (u128)a1 * b5 + (u128)a0 * b6 + (u128)a8 * c7 + (u128)a7 * c8;
+    const u128 r7 = (u128)a7 * b0 + (u128)a6 * b1 + (u128)a5 * b2 + (u128)a4 * b3 + (u128)a3 * b4 +
+                    (u128)a2 * b5 + (u128)a1 * b6 + (u128)a0 * b7 + (u128)a8 * c8;
+    const u128 r8 = (u128)a8 * b0 + (u128)a7 * b1 + (u128)a6 * b2 + (u128)a5 * b3 + (u128)a4 * b4 +
+                    (u128)a3 * b5 + (u128)a2 * b6 + (u128)a1 * b7 + (u128)a0 * b8;
+
+    fp_carry_wide(r, r0, r1, r2, r3, r4, r5, r6, r7, r8);
 }
 
 static void fe_sqr(fe *r, const fe *a)
 {
-    mont_mul(r, a, a, &p_mod, P_M0INV);
+    const u64 a0 = a->l[0];
+    const u64 a1 = a->l[1];
+    const u64 a2 = a->l[2];
+    const u64 a3 = a->l[3];
+    const u64 a4 = a->l[4];
+    const u64 a5 = a->l[5];
+    const u64 a6 = a->l[6];
+    const u64 a7 = a->l[7];
+    const u64 a8 = a->l[8];
+    const u64 d1 = 2 * a1;
+    const u64 d2 = 2 * a2;
+    const u64 d3 = 2 * a3;
+    const u64 d4 = 2 * a4;
+    const u64 d5 = 2 * a5;
+    const u64 d6 = 2 * a6;
+    const u64 d7 = 2 * a7;
+    const u64 d8 = 2 * a8;
+    const u64 q5 = 4 * a5;
+    const u64 q6 = 4 * a6;
+    const u64 q7 = 4 * a7;
+    const u64 q8 = 4 * a8;
+    const u128 r0 = (u128)a0 * a0 + (u128)a1 * q8 + (u128)a2 * q7 + (u128)a3 * q6 + (u128)a4 * q5;
+    const u128 r1 = (u128)a0 * d1 + (u128)a2 * q8 + (u128)a3 * q7 + (u128)a4 * q6 + (u128)a5 * d5;
+    const u128 r2 = (u128)a0 * d2 + (u128)a1 * a1 + (u128)a3 * q8 + (u128)a4 * q7 + (u128)a5 * q6;
+    const u128 r3 = (u128)a0 * d3 + (u128)a1 * d2 + (u128)a4 * q8 + (u128)a5 * q7 + (u128)a6 * d6;
+    const u128 r4 = (u128)a0 * d4 + (u128)a1 * d3 + (u128)a2 * a2 + (u128)a5 * q8 + (u128)a6 * q7;
+    const u128 r5 = (u128)a0 * d5 + (u128)a1 * d4 + (u128)a2 * d3 + (u128)a6 * q8 + (u128)a7 * d7;
+    const u128 r6 = (u128)a0 * d6 + (u128)a1 * d5 + (u128)a2 * d4 + (u128)a3 * a3 + (u128)a7 * q8;
+    const u128 r7 = (u128)a0 * d7 + (u128)a1 * d6 + (u128)a2 * d5 + (u128)a3 * d4 + (u128)a8 * d8;
+    const u128 r8 = (u128)a0 * d8 + (u128)a1 * d7 + (u128)a2 * d6 + (u128)a3 * d5 + (u128)a4 * a4;
+
+    fp_carry_wide(r, r0, r1, r2, r3, r4, r5, r6, r7, r8);
 }
 
 static void fe_add(fe *r, const fe *a, const fe *b)
 {
-    mod_add(r, a, b, &p_mod);
+    for (int i = 0; i < LIMBS; i++) {
+        r->l[i] = a->l[i] + b->l[i];
+    }
 }
 
 static void fe_sub(fe *r, const fe *a, const fe *b)
 {
-    mod_sub(r, a, b, &p_mod);
+    u64 v[LIMBS];
+
+    for (int i = 0; i < LIMBS - 1; i++) {
+        v[i] = a->l[i] + 32 * FP_MASK - b->l[i];
+    }
+    v[LIMBS - 1] = a->l[LIMBS - 1] + 32 * FP_TOP - b->l[LIMBS - 1];
+    r->l[0] = (v[0] & FP_MASK) + 2 * (v[LIMBS - 1] >> 58);
+    for (int i = 1; i < LIMBS; i++) {
+        r->l[i] = (v[i] & FP_MASK) + (v[i - 1] >> 58);
+    }
 }
 
 static void fe_double(fe *r, const fe *a)
 {
-    mod_add(r, a, a, &p_mod);
+    fe_add(r, a, a);
 }
 
 static void fe_triple(fe *r, const fe *a)
 {
     fe d;
 
-    fe_double(&d, a);
-    mod_add(r, &d, a, &p_mod);
+    fe_add(&d, a, a);
+    fe_add(r, &d, a);
+}
+
+static void fp_canon(fe *r, const fe *a)
+{
+    u64 differs = 0;
+    u64 keep;
+
+    fe_copy(r, a);
+    fp_carry(r);
+    fp_carry(r);
+    for (int i = 0; i < LIMBS - 1; i++) {
+        differs |= r->l[i] ^ FP_MASK;
+    }
+    differs |= r->l[LIMBS - 1] ^ FP_TOP;
+    keep = mask_nonzero(differs);
+    for (int i = 0; i < LIMBS; i++) {
+        r->l[i] &= keep;
+    }
+}
+
+static u64 fp_mask_zero(const fe *a)
+{
+    fe t;
+
+    fp_canon(&t, a);
+    return mask_zero(&t);
 }
 
 static void fe_to_mont(fe *r, const fe *a)
 {
-    mont_mul(r, a, &rr_p, &p_mod, P_M0INV);
+    fe t;
+
+    for (unsigned i = 0; i < LIMBS; i++) {
+        const unsigned bit = 58 * i;
+        const unsigned word = bit / 64;
+        const unsigned shift = bit % 64;
+        u64 v = a->l[word] >> shift;
+
+        if (shift != 0 && word + 1 < LIMBS) {
+            v |= a->l[word + 1] << (64 - shift);
+        }
+        t.l[i] = i + 1 < LIMBS ? v & FP_MASK : v;
+    }
+    fp_carry(&t);
+    fe_copy(r, &t);
 }
 
 static void fe_from_mont(fe *r, const fe *a)
 {
-    static const fe one = {{1}};
+    fe t, out;
 
-    mont_mul(r, a, &one, &p_mod, P_M0INV);
+    fp_canon(&t, a);
+    memset(&out, 0, sizeof(out));
+    for (unsigned i = 0; i < LIMBS; i++) {
+        const unsigned bit = 58 * i;
+        const unsigned word = bit / 64;
+        const unsigned shift = bit % 64;
+
+        out.l[word] |= t.l[i] << shift;
+        if (shift > 6 && word + 1 < LIMBS) {
+            out.l[word + 1] |= t.l[i] >> (64 - shift);
+        }
+    }
+    fe_copy(r, &out);
+}
+
+static void fp_sqr_n(fe *r, const fe *a, unsigned n)
+{
+    fe_sqr(r, a);
+    for (unsigned i = 1; i < n; i++) {
+        fe_sqr(r, r);
+    }
 }
 
 static void fe_inv(fe *r, const fe *a)
 {
-    mod_pow(r, a, &p_minus_2, &p_mod, P_M0INV);
+    fe e1, e2, e3, e4, e7, run, t;
+
+    fe_copy(&e1, a);
+    fe_sqr(&t, &e1);
+    fe_mul(&e2, &t, &e1);
+    fe_sqr(&t, &e2);
+    fe_mul(&e3, &t, &e1);
+    fp_sqr_n(&t, &e2, 2);
+    fe_mul(&e4, &t, &e2);
+    fp_sqr_n(&t, &e4, 3);
+    fe_mul(&e7, &t, &e3);
+    fe_copy(&run, &e4);
+    for (unsigned width = 4; width < 512; width *= 2) {
+        fp_sqr_n(&t, &run, width);
+        fe_mul(&run, &t, &run);
+    }
+    fp_sqr_n(&t, &run, 7);
+    fe_mul(&run, &t, &e7);
+    fp_sqr_n(&t, &run, 2);
+    fe_mul(r, &t, &e1);
+}
+
+int ccp521_fp_matches(const uint64_t a[9], const uint64_t b[9])
+{
+    fe x, y, sum, dif, want, got, fx, fy, fs, fd;
+    u64 diff = 0;
+
+    for (int i = 0; i < LIMBS; i++) {
+        x.l[i] = a[i];
+        y.l[i] = b[i];
+    }
+    x.l[LIMBS - 1] &= 0x3ff;
+    y.l[LIMBS - 1] &= 0x3ff;
+    mod_sub_ref(&x, &x, &p_mod, &p_mod);
+    mod_sub_ref(&y, &y, &p_mod, &p_mod);
+    mod_add_ref(&sum, &x, &y, &p_mod);
+    mod_sub_ref(&dif, &x, &y, &p_mod);
+    fe_to_mont(&fx, &x);
+    fe_to_mont(&fy, &y);
+    fe_add(&fs, &fx, &fy);
+    fe_sub(&fd, &fx, &fy);
+
+    mont_mul_ref(&want, &x, &y, &p_mod, P_M0INV);
+    mont_mul_ref(&want, &want, &rr_p, &p_mod, P_M0INV);
+    fe_mul(&got, &fx, &fy);
+    fe_from_mont(&got, &got);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    mont_mul_ref(&want, &sum, &dif, &p_mod, P_M0INV);
+    mont_mul_ref(&want, &want, &rr_p, &p_mod, P_M0INV);
+    fe_mul(&got, &fs, &fd);
+    fe_from_mont(&got, &got);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    mod_add_ref(&want, &want, &want, &p_mod);
+    mod_add_ref(&want, &want, &want, &p_mod);
+    mod_add_ref(&want, &want, &want, &p_mod);
+    mod_add_ref(&fx, &want, &want, &p_mod);
+    mod_add_ref(&want, &fx, &want, &p_mod);
+    fe_triple(&fx, &fs);
+    fe_double(&fy, &fd);
+    fe_double(&fy, &fy);
+    fe_double(&fy, &fy);
+    fe_mul(&got, &fx, &fy);
+    fe_from_mont(&got, &got);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    fe_sub(&got, &fd, &fy);
+    fe_add(&got, &got, &fy);
+    fe_from_mont(&got, &got);
+    fe_from_mont(&fx, &fd);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= fx.l[i] ^ got.l[i];
+    }
+    mont_mul_ref(&want, &sum, &sum, &p_mod, P_M0INV);
+    mont_mul_ref(&want, &want, &rr_p, &p_mod, P_M0INV);
+    fe_sqr(&got, &fs);
+    fe_from_mont(&got, &got);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    mont_mul_ref(&want, &dif, &dif, &p_mod, P_M0INV);
+    mont_mul_ref(&want, &want, &rr_p, &p_mod, P_M0INV);
+    fe_sqr(&got, &fd);
+    fe_from_mont(&got, &got);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    fe_inv(&got, &fd);
+    fe_mul(&got, &got, &fd);
+    fe_from_mont(&got, &got);
+    diff |= (got.l[0] ^ 1) & (0 - (u64)(fp_mask_zero(&fd) == 0));
+    for (int i = 1; i < LIMBS; i++) {
+        diff |= got.l[i];
+    }
+    return diff == 0;
 }
 
 static void sc_mul(fe *r, const fe *a, const fe *b)
@@ -1221,7 +1524,7 @@ static void pj_set_infinity(pj *r)
 
 static int pj_is_infinity(const pj *a)
 {
-    return (int)fe_is_zero(&a->z);
+    return (int)(fp_mask_zero(&a->z) & 1);
 }
 
 static void pj_mont_one(fe *r)
@@ -1329,9 +1632,9 @@ static u64 pj_equal(const pj *a, const pj *b)
     fe_mul(&s2, &s2, &z1z1);
 
     fe_sub(&t, &u1, &u2);
-    eq = mask_zero(&t);
+    eq = fp_mask_zero(&t);
     fe_sub(&t, &s1, &s2);
-    eq &= mask_zero(&t);
+    eq &= fp_mask_zero(&t);
     return eq;
 }
 
@@ -1348,8 +1651,8 @@ static void pj_add(pj *r, const pj *a, const pj *b)
     pj_add_general(&sum, a, b);
     pj_double(&dbl, a);
     eq = pj_equal(a, b);
-    inf_a = mask_zero(&a->z);
-    inf_b = mask_zero(&b->z);
+    inf_a = fp_mask_zero(&a->z);
+    inf_b = fp_mask_zero(&b->z);
 
     fe_select(&sum.x, &dbl.x, &sum.x, eq);
     fe_select(&sum.y, &dbl.y, &sum.y, eq);
@@ -1369,8 +1672,8 @@ static void pj_add(pj *r, const pj *a, const pj *b)
 static void pj_add_distinct(pj *r, const pj *a, const pj *b)
 {
     pj sum;
-    const u64 inf_a = mask_zero(&a->z);
-    const u64 inf_b = mask_zero(&b->z);
+    const u64 inf_a = fp_mask_zero(&a->z);
+    const u64 inf_b = fp_mask_zero(&b->z);
 
     pj_add_general(&sum, a, b);
     fe_select(&sum.x, &b->x, &sum.x, inf_a);
@@ -1429,7 +1732,7 @@ static void p521_mul(pj *r, const fe *scalar, const pj *p)
 static void pj_add_affine(pj *r, const pj *a, const fe *x2, const fe *y2, u64 skip)
 {
     fe z1z1, u2, s2, h, hh, i, j, rr, v, t, x3, y3, z3, one;
-    const u64 inf_a = mask_zero(&a->z);
+    const u64 inf_a = fp_mask_zero(&a->z);
 
     fe_sqr(&z1z1, &a->z);
     fe_mul(&u2, x2, &z1z1);
@@ -1558,7 +1861,7 @@ static int pub_decode(pj *q, const unsigned char pub[CCP521_PUBKEY_BYTES])
     fe_add(&rhs, &rhs, &bm);
 
     fe_sub(&t, &lhs, &rhs);
-    if (fe_is_zero(&t) == 0) {
+    if (fp_mask_zero(&t) == 0) {
         return -1;
     }
     return 0;
@@ -1671,6 +1974,10 @@ int ccp521_base_matches(const unsigned char scalar[CCP521_SCALAR_BYTES])
     }
     pj_affine(&x1, &y1, &fixed);
     pj_affine(&x2, &y2, &general);
+    fe_from_mont(&x1, &x1);
+    fe_from_mont(&y1, &y1);
+    fe_from_mont(&x2, &x2);
+    fe_from_mont(&y2, &y2);
     for (int i = 0; i < LIMBS; i++) {
         diff |= (x1.l[i] ^ x2.l[i]) | (y1.l[i] ^ y2.l[i]);
     }
@@ -1852,6 +2159,6 @@ int ccp521_ecdsa_verify(const unsigned char r[CCP521_SCALAR_BYTES],
     fe_from_mont(&x, &x);
     mod_sub(&x, &x, &n_mod, &n_mod);
 
-    fe_sub(&t, &x, &rp);
+    mod_sub(&t, &x, &rp, &n_mod);
     return (fe_is_zero(&t) != 0) ? 0 : -1;
 }
