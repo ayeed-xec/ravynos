@@ -17,9 +17,9 @@
  * derivation (RFC 6979 section 3.6), not the nonce itself. Pass NULL to get the
  * deterministic signature the RFC's test vectors specify.
  *
- * The implementation is one translation unit, src/ecc/p256.c: fixed-size
- * limb arithmetic, no allocation, and a fixed 256-step ladder whose control
- * flow does not depend on the scalar.
+ * The implementation is src/ecc/p256.c and the base-point table beside it:
+ * fixed-size limb arithmetic, no allocation, and fixed-window scalar
+ * multiplications whose control flow does not depend on the scalar.
  */
 
 #ifndef _CORECRYPTO_CCEC_H_

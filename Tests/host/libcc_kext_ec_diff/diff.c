@@ -134,6 +134,18 @@ static int point_cases(void)
     }
     bad |= same("doubling", 0, left, g2);
 
+    for (unsigned window = 0; window < 64; window++) {
+        for (unsigned digit = 1; digit < 16; digit++) {
+            memset(a, 0, sizeof(a));
+            a[31 - window / 2] = (unsigned char)(digit << (4 * (window % 2)));
+            if (ccp256_point_mul_base(left, a) != 0 || ccp256_point_mul(right, a, g) != 0) {
+                fprintf(stderr, "p256: table entry %u of window %u refused\n", digit, window);
+                return 1;
+            }
+            bad |= same("table entry", window * 16 + digit, left, right);
+        }
+    }
+
     for (unsigned round = 0; round < 280; round++) {
         scalar(a, round % 7);
         scalar(b, (round / 7) % 7);

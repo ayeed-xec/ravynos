@@ -58,20 +58,6 @@ static const fe curve_b = {{
     0x5AC635D8AA3A93E7ULL,
 }};
 
-static const fe gen_x = {{
-    0xF4A13945D898C296ULL,
-    0x77037D812DEB33A0ULL,
-    0xF8BCE6E563A440F2ULL,
-    0x6B17D1F2E12C4247ULL,
-}};
-
-static const fe gen_y = {{
-    0xCBB6406837BF51F5ULL,
-    0x2BCE33576B315ECEULL,
-    0x8EE7EB4A7C0F9E16ULL,
-    0x4FE342E2FE1A7F9BULL,
-}};
-
 /* R^2 mod m with R = 2^256, the constant that converts into Montgomery form. */
 static const fe rr_p = {{
     0x0000000000000003ULL,
@@ -687,14 +673,80 @@ static void p256_mul(pj *r, const fe *k, const pj *p)
     cc_clear(sizeof(pick), &pick);
 }
 
-static void pj_base(pj *g)
+static void pj_add_affine(pj *r, const pj *a, const fe *x2, const fe *y2, u64 skip)
 {
-    fe one;
+    fe z1z1, u2, s2, h, hh, i, j, rr, v, t, x3, y3, z3, one;
+    const u64 inf_a = mask_zero(&a->z);
+
+    fe_sqr(&z1z1, &a->z);
+    fe_mul(&u2, x2, &z1z1);
+    fe_mul(&s2, y2, &a->z);
+    fe_mul(&s2, &s2, &z1z1);
+
+    fe_sub(&h, &u2, &a->x);
+    fe_sqr(&hh, &h);
+    fe_double(&i, &hh);
+    fe_double(&i, &i);
+    fe_mul(&j, &h, &i);
+    fe_sub(&rr, &s2, &a->y);
+    fe_double(&rr, &rr);
+    fe_mul(&v, &a->x, &i);
+
+    fe_sqr(&x3, &rr);
+    fe_sub(&x3, &x3, &j);
+    fe_double(&t, &v);
+    fe_sub(&x3, &x3, &t);
+
+    fe_sub(&t, &v, &x3);
+    fe_mul(&t, &rr, &t);
+    fe_mul(&y3, &a->y, &j);
+    fe_double(&y3, &y3);
+    fe_sub(&y3, &t, &y3);
+
+    fe_add(&t, &a->z, &h);
+    fe_sqr(&z3, &t);
+    fe_sub(&z3, &z3, &z1z1);
+    fe_sub(&z3, &z3, &hh);
 
     pj_mont_one(&one);
-    fe_to_mont(&g->x, &gen_x);
-    fe_to_mont(&g->y, &gen_y);
-    fe_copy(&g->z, &one);
+    fe_select(&x3, x2, &x3, inf_a);
+    fe_select(&y3, y2, &y3, inf_a);
+    fe_select(&z3, &one, &z3, inf_a);
+
+    fe_select(&r->x, &a->x, &x3, skip);
+    fe_select(&r->y, &a->y, &y3, skip);
+    fe_select(&r->z, &a->z, &z3, skip);
+}
+
+static void p256_mul_base(pj *r, const fe *k)
+{
+    pj acc;
+    fe s, x, y;
+
+    mod_sub(&s, k, &n_mod, &n_mod);
+    pj_set_infinity(&acc);
+    for (int i = 0; i < CCP256_BASE_WINDOWS; i++) {
+        const u64 digit = (s.l[i >> 4] >> (4 * (i & 15))) & 15;
+
+        memset(&x, 0, sizeof(x));
+        memset(&y, 0, sizeof(y));
+        for (u64 e = 1; e <= CCP256_BASE_ENTRIES; e++) {
+            const u64 mask = (u64)0 - (((e ^ digit) - 1) >> 63);
+            const uint64_t *entry = ccp256_base_table[i][e - 1];
+
+            for (int w = 0; w < LIMBS; w++) {
+                x.l[w] |= entry[w] & mask;
+                y.l[w] |= entry[LIMBS + w] & mask;
+            }
+        }
+        pj_add_affine(&acc, &acc, &x, &y, (u64)0 - ((digit - 1) >> 63));
+    }
+
+    *r = acc;
+    cc_clear(sizeof(acc), &acc);
+    cc_clear(sizeof(s), &s);
+    cc_clear(sizeof(x), &x);
+    cc_clear(sizeof(y), &y);
 }
 
 /* Affine coordinates of a finite point, in the Montgomery domain. */
@@ -828,7 +880,7 @@ int ccp256_keygen(unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
                   const unsigned char random32[CCEC_P256_PRIVKEY_NBYTES])
 {
     fe d, x, y;
-    pj g, q;
+    pj q;
 
     bytes_to_fe(&d, random32);
     mod_sub(&d, &d, &n_mod, &n_mod);
@@ -836,8 +888,7 @@ int ccp256_keygen(unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
         d.l[0] = 1;
     }
 
-    pj_base(&g);
-    p256_mul(&q, &d, &g);
+    p256_mul_base(&q, &d);
     if (pj_is_infinity(&q) != 0) {
         return -1;
     }
@@ -935,13 +986,12 @@ int ccp256_point_mul(unsigned char out[CCEC_P256_POINT_NBYTES],
 int ccp256_point_mul_base(unsigned char out[CCEC_P256_POINT_NBYTES],
                           const unsigned char k[CCEC_P256_PRIVKEY_NBYTES])
 {
-    pj g, r;
+    pj r;
     fe s;
     int rc;
 
     hash_to_scalar(&s, k);
-    pj_base(&g);
-    p256_mul(&r, &s, &g);
+    p256_mul_base(&r, &s);
     rc = point_encode(out, &r);
     cc_clear(sizeof(r), &r);
     cc_clear(sizeof(s), &s);
@@ -1056,7 +1106,7 @@ int ccp256_ecdsa_sign(unsigned char r[CCEC_P256_HASH_NBYTES],
                       const unsigned char nonce32[CCEC_P256_PRIVKEY_NBYTES])
 {
     fe d, h, k, rp, sp, t, kinv, dm, hm, rm, tm, x, y;
-    pj base, R;
+    pj R;
 
     bytes_to_fe(&d, priv);
     if (fe_is_zero(&d) != 0 || limbs_ge(&d, &n_mod) != 0) {
@@ -1065,8 +1115,7 @@ int ccp256_ecdsa_sign(unsigned char r[CCEC_P256_HASH_NBYTES],
     hash_to_scalar(&h, msg_hash32);
     rfc6979_nonce(&k, &d, &h, nonce32);
 
-    pj_base(&base);
-    p256_mul(&R, &k, &base);
+    p256_mul_base(&R, &k);
     if (pj_is_infinity(&R) != 0) {
         return -1;
     }
@@ -1112,7 +1161,7 @@ int ccp256_ecdsa_verify(const unsigned char r[CCEC_P256_HASH_NBYTES],
                         const unsigned char pub[CCEC_P256_PUBKEY_NBYTES])
 {
     fe rp, sp, h, w, u1m, u2m, u1, u2, x, y, hm, wm, t;
-    pj q, base, a, b, sum;
+    pj q, a, b, sum;
 
     bytes_to_fe(&rp, r);
     bytes_to_fe(&sp, s);
@@ -1136,8 +1185,7 @@ int ccp256_ecdsa_verify(const unsigned char r[CCEC_P256_HASH_NBYTES],
     sc_mul(&u2m, &t, &wm);
     sc_from_mont(&u2, &u2m);
 
-    pj_base(&base);
-    p256_mul(&a, &u1, &base);
+    p256_mul_base(&a, &u1);
     p256_mul(&b, &u2, &q);
     pj_add(&sum, &a, &b);
     if (pj_is_infinity(&sum) != 0) {
