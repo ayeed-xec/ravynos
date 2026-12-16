@@ -31,11 +31,8 @@ __attribute__((weak)) void cc_platform_log(const char *msg);
 
 void cc_clear(size_t len, void *dst)
 {
-    volatile unsigned char *p = (volatile unsigned char *)dst;
-
-    while (len--) {
-        *p++ = 0;
-    }
+    cc_memset(dst, 0, len);
+    __asm__ __volatile__("" : : "r"(dst) : "memory");
 }
 
 int cc_cmp_safe(size_t num, const void *s1, const void *s2)

@@ -294,6 +294,31 @@ int main(void)
         }
     }
 
+    {
+        int bad = 0;
+
+        for (size_t off = 0; off < 8; off++) {
+            for (size_t len = 0; len <= 96; len++) {
+                unsigned char buf[128];
+
+                memset(buf, 0xa5, sizeof(buf));
+                cc_clear(len, buf + off);
+                for (size_t i = 0; i < sizeof(buf); i++) {
+                    const unsigned char want = (i >= off && i < off + len) ? 0 : 0xa5;
+
+                    bad |= buf[i] != want;
+                }
+            }
+        }
+        if (bad) {
+            fprintf(stderr, "  cc_clear: wrong bytes at some offset or length\n");
+            failed++;
+        }
+        else {
+            passed++;
+        }
+    }
+
     /* The fixed-width absorbs must feed exactly the big-endian bytes they
      * name: each is compared against a one-shot digest of that byte string,
      * so a wrong byte order or length fails here. */
@@ -398,8 +423,8 @@ int main(void)
 
     /* Pin the number of checks: a vector or a comparison dropped by accident
      * must fail here rather than quietly shrink the suite. */
-    if (passed + failed != 63) {
-        fprintf(stderr, "  ran %d checks, expected 63\n", passed + failed);
+    if (passed + failed != 64) {
+        fprintf(stderr, "  ran %d checks, expected 64\n", passed + failed);
         failed++;
     }
 
