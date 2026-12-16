@@ -13,3 +13,4 @@ ipc-space-lock-types
 san-denylists-without-corecrypto
 osfmk-conf-without-corecrypto
 availability-table-from-environment
+arm64-without-implicit-sme
