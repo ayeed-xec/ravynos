@@ -60,6 +60,10 @@ int main(int argc, char **argv) {
 			opt.impl = argv[++i];
 		} else if (std::strcmp(a, "--framework-name") == 0 && i + 1 < argc) {
 			opt.framework = argv[++i];
+		} else if (std::strncmp(a, "--target=", 9) == 0) {
+			// libclang's own default is the build host, which off Darwin
+			// is not a target the kernel's headers know.
+			opt.clangArgs.push_back(a);
 		} else if (std::strcmp(a, "--dump-model") == 0) {
 			opt.dumpModel = true;
 		} else if (std::strcmp(a, "--help") == 0 || std::strcmp(a, "-h") == 0) {
@@ -78,6 +82,13 @@ int main(int argc, char **argv) {
 	if (opt.framework.empty()) {
 		opt.framework = "DriverKit";
 	}
+
+#ifdef IIG_RESOURCE_DIR
+	// libclang can take its own headers (stdint.h) from a path relative to the
+	// working directory; name the directory of the clang this was built with.
+	// First, so a -resource-dir the caller passes still wins.
+	opt.clangArgs.insert(opt.clangArgs.begin(), "-resource-dir=" IIG_RESOURCE_DIR);
+#endif
 
 	std::string error;
 	iig::Unit unit;

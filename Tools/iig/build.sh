@@ -67,9 +67,15 @@ if [[ -z $LIBDIR ]]; then
 fi
 LIBDIR=$(cd "$LIBDIR" && pwd)
 
+# Off Darwin libclang comes from the same install as the compiler above.
+resource_flags=()
+if [[ $(uname -s) != Darwin ]]; then
+	resource_flags=("-DIIG_RESOURCE_DIR=\"$("$CXX" -print-resource-dir)\"")
+fi
+
 mkdir -p "$(dirname "$OUT")"
 "$CXX" -std=c++17 -O2 -Wall -Wextra -Werror \
-	-I"$HERE/include" \
+	-I"$HERE/include" ${resource_flags[@]+"${resource_flags[@]}"} \
 	"$HERE/src/main.cc" \
 	"$HERE/src/parse.cc" \
 	"$HERE/src/emit.cc" \
