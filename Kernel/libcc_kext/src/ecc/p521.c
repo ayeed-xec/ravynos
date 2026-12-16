@@ -1685,29 +1685,51 @@ static void pj_add_distinct(pj *r, const pj *a, const pj *b)
     *r = sum;
 }
 
-#define P521_WINDOW 4
-#define P521_TABLE (1 << P521_WINDOW)
-#define P521_NIBBLES 132
+#define P521_WINDOW 5
+#define P521_TABLE 17
+#define P521_WINDOWS 105
 
 static void p521_mul(pj *r, const fe *scalar, const pj *p)
 {
     pj table[P521_TABLE], acc, pick;
-    fe k;
+    fe k, zero, neg;
 
     mod_sub(&k, scalar, &n_mod, &n_mod);
+    memset(&zero, 0, sizeof(zero));
     pj_set_infinity(&table[0]);
     table[1] = *p;
-    for (int i = 2; i < P521_TABLE; i += 2) {
+    for (int i = 2; i < P521_TABLE - 1; i += 2) {
         pj_double(&table[i], &table[i / 2]);
         pj_add_distinct(&table[i + 1], &table[i], p);
     }
+    pj_double(&table[P521_TABLE - 1], &table[(P521_TABLE - 1) / 2]);
 
     pj_set_infinity(&acc);
-    for (int i = P521_NIBBLES - 1; i >= 0; i--) {
-        const u64 digit = (k.l[i >> 4] >> (P521_WINDOW * (i & 15))) & (P521_TABLE - 1);
+    for (int i = P521_WINDOWS - 1; i >= 0; i--) {
+        const int pos = P521_WINDOW * i - 1;
+        u64 bits, sign, digit;
 
-        for (int j = 0; j < P521_WINDOW; j++) {
-            pj_double(&acc, &acc);
+        if (pos < 0) {
+            bits = k.l[0] << 1;
+        }
+        else {
+            const unsigned word = (unsigned)pos / 64;
+            const unsigned shift = (unsigned)pos % 64;
+
+            bits = k.l[word] >> shift;
+            if (shift > 58 && word + 1 < LIMBS) {
+                bits |= k.l[word + 1] << (64 - shift);
+            }
+        }
+        bits &= 63;
+        sign = (u64)0 - (bits >> 5);
+        digit = ((63 - bits) & sign) | (bits & ~sign);
+        digit = (digit + 1) >> 1;
+
+        if (i != P521_WINDOWS - 1) {
+            for (int j = 0; j < P521_WINDOW; j++) {
+                pj_double(&acc, &acc);
+            }
         }
         memset(&pick, 0, sizeof(pick));
         for (u64 e = 0; e < P521_TABLE; e++) {
@@ -1719,6 +1741,8 @@ static void p521_mul(pj *r, const fe *scalar, const pj *p)
                 pick.z.l[w] |= table[e].z.l[w] & mask;
             }
         }
+        fe_sub(&neg, &zero, &pick.y);
+        fe_select(&pick.y, &neg, &pick.y, sign);
         pj_add_distinct(&acc, &acc, &pick);
     }
 
@@ -1727,6 +1751,7 @@ static void p521_mul(pj *r, const fe *scalar, const pj *p)
     cc_clear(sizeof(table), table);
     cc_clear(sizeof(acc), &acc);
     cc_clear(sizeof(pick), &pick);
+    cc_clear(sizeof(neg), &neg);
 }
 
 static void pj_add_affine(pj *r, const pj *a, const fe *x2, const fe *y2, u64 skip)
