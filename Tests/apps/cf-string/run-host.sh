@@ -29,15 +29,15 @@ resource=$($cc -print-resource-dir)
 mkdir -p "$run"
 
 $cc -std=c11 -O1 -g -Wall -Wextra -Werror -nostdinc -isystem "$resource/include" \
-    -I"$root/Libraries/libSystem/include" \
-    -I"$root/Frameworks/CoreFoundation/include" \
+    -I"$root/Manifests/libSystem/include" \
+    -I"$root/Manifests/CoreFoundation/include" \
     -I"$root/Docs/design/archive/c-prototype/Foundation-include" \
     -I"$root/Frameworks/CoreGraphics/include" \
-    -c "$root/Frameworks/CoreFoundation/src/CFString.c" -o "$run/CFString.o"
+    -c "$root/Manifests/CoreFoundation/src/CFString.c" -o "$run/CFString.o"
 
 $cc -std=c11 -O1 -g -Wall -Wextra -Werror -nostdinc -isystem "$resource/include" \
-    -I"$root/Libraries/libSystem/include" \
-    -I"$root/Frameworks/CoreFoundation/include" \
+    -I"$root/Manifests/libSystem/include" \
+    -I"$root/Manifests/CoreFoundation/include" \
     -I"$root/Docs/design/archive/c-prototype/Foundation-include" \
     -I"$root/Frameworks/CoreGraphics/include" \
     -c "$root/Docs/design/archive/c-prototype/Foundation-src/NSString.c" -o "$run/NSString.o"
@@ -49,8 +49,8 @@ $cc -x objective-c -std=c11 -O1 -g -Wall -Wextra -Werror -fobjc-runtime=macosx-2
 
 # The app compiles normally (stdio is allowed here) and links the objects.
 $cc -std=c11 -O1 -g -Wall -Wextra -Werror \
-    -I"$root/Libraries/libSystem/include" \
-    -I"$root/Frameworks/CoreFoundation/include" \
+    -I"$root/Manifests/libSystem/include" \
+    -I"$root/Manifests/CoreFoundation/include" \
     -I"$root/Docs/design/archive/c-prototype/Foundation-include" \
     "$here/main.c" "$run/literal.o" "$run/CFString.o" "$run/NSString.o" \
     -o "$run/cf-string"

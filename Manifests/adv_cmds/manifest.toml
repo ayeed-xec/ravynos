@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 name    = "adv_cmds"
-layer   = "apps"
+layer   = "commands"
 license = "APSL-2.0"
 state   = "incomplete"
 kind    = "executable"

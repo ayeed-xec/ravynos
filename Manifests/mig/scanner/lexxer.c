@@ -2,7 +2,7 @@
 // Copyright (c) 1999-2018 Apple, Inc. All rights reserved.
 // Copyright (c) 2026 The ravynOS Authors
 //
-// Derived from Tools/mig/upstream/migcom.tproj/lexxer.l: its rules and its
+// Derived from Tools/mig/migcom.tproj/lexxer.l: its rules and its
 // keyword table, written as C so the build needs no flex (ADR-17). The
 // flex-generated lexxer.c is pruned from the vendored tree. Being a derived
 // work, this file carries lexxer.l's licence and notices (ADR-39).

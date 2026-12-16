@@ -4,7 +4,7 @@
 * Tag: libclosure-96
 * Commit: 3668b0837f47be3cc1c404fb5e360f4ff178ca13
 * Upstream URL: https://github.com/apple-oss-distributions/libclosure
-* Files vendored: the complete tree at the tag, into Libraries/libclosure/upstream, without
+* Files vendored: the complete tree at the tag, into Libraries/libclosure, without
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
 * Local patches: none

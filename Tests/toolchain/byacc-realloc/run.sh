@@ -28,7 +28,7 @@ mkdir -p "$work/patched" "$work/pristine"
 
 # rvpatch applies the series; build it here so the test does not depend on which
 # buildtools cache a run happens to have.
-clang -O2 -std=gnu11 -Wall -Wextra -Werror -o "$work/rvpatch" "$root/Tools/mig/rvpatch.c"
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -o "$work/rvpatch" "$root/Manifests/mig/rvpatch.c"
 
 RVPATCH="$work/rvpatch" bash "$byacc_build" "$src" "$work/patched/byacc" "$work/obj-patched"
 

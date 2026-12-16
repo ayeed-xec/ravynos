@@ -4,7 +4,7 @@
 
 # Build the stage-1 build tools that are not LLVM: byacc, bmake and unifdef from
 # their fetched pins, rvpatch, mkfat and elf2pe from our sources, and mig/migcom
-# from Tools/mig with the byacc and rvpatch built here (SYSTEM-DESIGN.md S02).
+# by Manifests/mig/build.sh with the byacc and rvpatch built here (SYSTEM-DESIGN.md S02).
 # The clang and lld on PATH compile them (in CI, the cached stage-1 LLVM
 # component); nothing runs configure, make, bison or flex.
 #
@@ -60,7 +60,7 @@ CC=(clang -O2 -g0 -fuse-ld=lld "${MAPS[@]}")
 
 echo "buildtools: rvpatch, mkfat, elf2pe"
 OURS=(-std=gnu11 -Wall -Wextra -Werror)
-"${CC[@]}" "${OURS[@]}" -o "$OUT/bin/rvpatch" "$ROOT/Tools/mig/rvpatch.c"
+"${CC[@]}" "${OURS[@]}" -o "$OUT/bin/rvpatch" "$ROOT/Manifests/mig/rvpatch.c"
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/mkfat" "$ROOT/Boot/mkfat/mkfat.c"
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c"
 
@@ -100,7 +100,7 @@ for map in "${MAPS[@]}"; do
     mig_cflags+=(--cflag "$map")
 done
 BYACC="$OUT/bin/byacc" RVPATCH="$OUT/bin/rvpatch" \
-    bash "$ROOT/Tools/mig/build.sh" --out "$OBJ/mig" "${mig_cflags[@]}" \
+    bash "$ROOT/Manifests/mig/build.sh" --out "$OBJ/mig" "${mig_cflags[@]}" \
     >"$OBJ/mig.log" 2>&1 || {
     cat "$OBJ/mig.log" >&2
     exit 1

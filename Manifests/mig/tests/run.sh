@@ -3,7 +3,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # Every mig test against one mig: `rv test mig` runs this with the stage-1 mig
-# that Tools/toolchain/buildtools.sh builds from Tools/mig.
+# that Tools/toolchain/buildtools.sh builds from Manifests/mig.
 #
 # usage: run.sh [path/to/mig]   (default: the stage-1 mig)
 #

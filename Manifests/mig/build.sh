@@ -25,7 +25,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-VENDORED="$SCRIPT_DIR/upstream/migcom.tproj"
+VENDORED="$ROOT/Tools/mig/migcom.tproj"
 PATCHES="$SCRIPT_DIR/patches"
 SHIM="$SCRIPT_DIR/include"
 BYACC=${BYACC:-byacc}
@@ -77,9 +77,9 @@ while IFS= read -r line; do
     case "$line" in
         "* Tag: "*) TAG="${line#\* Tag: }" ;;
     esac
-done <"$SCRIPT_DIR/_PROVENANCE"
+done <"$SCRIPT_DIR/PROVENANCE"
 if [ -z "$TAG" ]; then
-    echo "error: no 'Tag:' line in Tools/mig/_PROVENANCE" >&2
+    echo "error: no 'Tag:' line in Manifests/mig/PROVENANCE" >&2
     exit 1
 fi
 DEPLOYMENT=""

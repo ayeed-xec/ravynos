@@ -9,9 +9,9 @@ with the install name
 (DESIGN.md 7): Objective-C against the objc4 ABI, starting from the adopted
 Cocotron tree rather than from a blank file.
 
-- [upstream/](upstream/) is pristine Cocotron Foundation. It is pinned in
-  VENDORS and never edited here; see [_PROVENANCE](_PROVENANCE).
-- [LICENSE.txt](LICENSE.txt) is that tree's MIT licence, as adopted.
+- [Frameworks/Foundation/](../../Frameworks/Foundation/) is pristine Cocotron
+  Foundation, with its MIT licence. It is pinned in VENDORS and never edited;
+  see [PROVENANCE](PROVENANCE).
 - [manifest.toml](manifest.toml) lists no sources and exports nothing yet, so
   `rv build` produces no Foundation product until the rewrite.
 

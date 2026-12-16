@@ -4,7 +4,7 @@
 * Tag: dyld-1378
 * Commit: fd8d0c4d52320ebf64db34f3cb280310d905c5ae
 * Upstream URL: https://github.com/apple-oss-distributions/dyld
-* Files vendored: the complete tree at the tag, into Libraries/dyld/upstream, without
+* Files vendored: the complete tree at the tag, into Libraries/dyld, without
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
 * Local patches: none

@@ -5,5 +5,5 @@
 # golden/, plus the -arch and -MD driver tests.
 name   = "mig"
 kind   = "script"
-run    = "bash ../../../Tools/mig/tests/run.sh"
+run    = "bash ../../../Manifests/mig/tests/run.sh"
 expect = "mig tests: all passed"

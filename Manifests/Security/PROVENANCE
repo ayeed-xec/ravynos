@@ -4,7 +4,7 @@
 * Tag: Security-61901.120.67
 * Commit: 97c3a4296c1ea06b0fe1877a7e616aa84450b5b2
 * Upstream URL: https://github.com/apple-oss-distributions/Security
-* Files vendored: the complete tree at the tag, into Frameworks/Security/upstream, without
+* Files vendored: the complete tree at the tag, into Frameworks/Security, without
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
 * Local patches: none

@@ -7,6 +7,7 @@ license = "BSD-2-Clause"
 state   = "working"
 kind    = "static-lib"
 
+source_root = "Kernel/libcc_kext"
 sources = [
     "src/**/*.c",
     "include/**.h",

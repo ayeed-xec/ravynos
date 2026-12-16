@@ -50,7 +50,7 @@ typedef const struct __CFAllocator *CFAllocatorRef;
 
 /*
  * Allocators are accepted and ignored: every created object is a single
- * libSystem malloc block (Libraries/libSystem/include/System/rv_system.h).
+ * libSystem malloc block (Manifests/libSystem/include/System/rv_system.h).
  * kCFAllocatorDefault is the only value that works, and NULL means it too.
  */
 #define kCFAllocatorDefault ((CFAllocatorRef)0)

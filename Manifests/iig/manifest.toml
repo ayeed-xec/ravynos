@@ -19,4 +19,5 @@ layer   = "build-toolchain"
 license = "BSD-2-Clause"
 state   = "working"
 kind    = "host-tool"
+source_root = "Tools/iig"
 sources = ["src/**.cc", "src/**.hh", "include/**.h"]

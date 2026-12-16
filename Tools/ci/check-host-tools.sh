@@ -48,11 +48,11 @@ component_deny='cmake|python3?'
 scripts=$(git ls-files -- '*.sh' '*.bash' '*.yml' '*.yaml' '*.mk' \
     ':(glob)**/Makefile' ':(glob)**/Makefile.*' ':(glob)**/CMakeLists.txt' '*.cmake' \
     ':(glob)**/Containerfile' \
-    ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' \
+    ':!Kernel/xnu/**' ':!Tools/mig/**' ':!build/**' \
     ${vendored_specs[@]+"${vendored_specs[@]}"} 2>/dev/null)
-rs=$(git ls-files -- '*.rs' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' \
+rs=$(git ls-files -- '*.rs' ':!Kernel/xnu/**' ':!Tools/mig/**' ':!build/**' \
     ${vendored_specs[@]+"${vendored_specs[@]}"} 2>/dev/null)
-py=$(git ls-files -- '*.py' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**' ':!build/**' \
+py=$(git ls-files -- '*.py' ':!Kernel/xnu/**' ':!Tools/mig/**' ':!build/**' \
     ${vendored_specs[@]+"${vendored_specs[@]}"} 2>/dev/null)
 specs=$(git ls-files -- ':(glob)Tests/**/test.toml' 2>/dev/null)
 if [ -z "$scripts" ] && [ -z "$rs" ]; then
@@ -239,8 +239,8 @@ if [ -n "$hits" ]; then
     status=1
 fi
 
-if [ ! -s Tools/mig/scanner/lexxer.c ]; then
-    echo "error: Tools/mig/scanner/lexxer.c is missing; the mig build would need flex and m4, which are not allowed" >&2
+if [ ! -s Manifests/mig/scanner/lexxer.c ]; then
+    echo "error: Manifests/mig/scanner/lexxer.c is missing; the mig build would need flex and m4, which are not allowed" >&2
     status=1
 fi
 

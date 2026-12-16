@@ -4,7 +4,7 @@
 * Tag: adv_cmds-237
 * Commit: 6bed8737a34dbb54782a18f47dccf933a9967a12
 * Upstream URL: https://github.com/apple-oss-distributions/adv_cmds
-* Files vendored: the complete tree at the tag, into Applications/adv_cmds/upstream, without
+* Files vendored: the complete tree at the tag, into Commands/adv_cmds, without
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
 * Local patches: none

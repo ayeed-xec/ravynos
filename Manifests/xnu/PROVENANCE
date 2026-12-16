@@ -13,7 +13,7 @@
   so it is left out (ADR-17)
 * License: APSL-2.0 (APPLE_LICENSE; the files that carry another licence
   header are fingerprinted in Tools/ci/vendored-licenses.txt)
-* Local patches: Kernel/patches (the series is applied by rvpatch to the
+* Local patches: Manifests/xnu/patches (the series is applied by rvpatch to the
   build copy in build/<target>/xnu/src)
 
 Kernel/xnu is the pristine upstream tree and is never edited (SYSTEM-DESIGN.md

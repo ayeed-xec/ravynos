@@ -11,7 +11,7 @@ byte for byte, with stderr required to be empty.
 They are the output of a migcom whose scanner flex generated from
 `migcom.tproj/lexxer.l`, apart from the version line, recorded when they
 landed (`0e5f15493a`). They therefore pin the hand-written
-`Tools/mig/scanner/lexxer.c` against the table `lexxer.l` describes: a
+`Manifests/mig/scanner/lexxer.c` against the table `lexxer.l` describes: a
 keyword mapped to the wrong token, flag or port disposition changes a stub.
 They are a regression pin, not a comparison with Apple's own mig binary; a
 differential run against one is a W1 item.
@@ -23,7 +23,7 @@ and `+`, which no grammar rule uses.
 
 ## Running them
 
-    bash Tools/mig/tests/run.sh <path to mig>
+    bash Manifests/mig/tests/run.sh <path to mig>
 
 Every path it takes may be relative; the scripts make them absolute before
 they change directory.

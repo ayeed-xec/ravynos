@@ -8,9 +8,6 @@ ravynOS.xcodeproj
 target/
 /build/*
 /Boot/build/
-/Tools/mig/bin/
-/Tools/mig/libexec/
-/Tools/mig/work/
 /Tools/build/
 /.scratch/
 *.bak

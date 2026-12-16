@@ -5,7 +5,7 @@
  * builds (arm64, x86_64, riscv64).
  *
  * The arm64 and x86_64 layouts are the ones Apple's objc4 uses (runtime/isa.h)
- * so that the message-send substrates in Libraries/objc4/asm are ABI-compatible
+ * so that the message-send substrates in Manifests/objc4/asm are ABI-compatible
  * with the reference runtime.  The riscv64 block does not exist upstream and is
  * ours: a 36-bit shiftcls covers Sv39 user addresses (below 2^39), leaving a
  * 6-bit magic, three flag bits and 16 bits of extra_rc.

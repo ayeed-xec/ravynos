@@ -60,7 +60,7 @@ SED_LOG=$WORK/sed.log
 
 mig() {
 	(cd "$WORK" && SED_LOG=$SED_LOG PATH="$WORK/shim:$PATH" \
-		"$MIG" -MD -I"$ROOT/Tools/mig/include" -I"$OSFMK" "$@")
+		"$MIG" -MD -I"$ROOT/Manifests/mig/include" -I"$OSFMK" "$@")
 }
 
 # spelled <path>: <path> as make reads it: "\ " for a blank, "\#" for #, "$$"

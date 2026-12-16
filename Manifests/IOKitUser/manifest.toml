@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 name    = "IOKitUser"
-layer   = "kernel"
+layer   = "frameworks"
 license = "APSL-2.0"
 state   = "incomplete"
 kind    = "dylib"

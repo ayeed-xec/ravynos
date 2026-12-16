@@ -10,7 +10,7 @@
  *
  * Why hand-written: `config` needs a scanner at build time and this tree
  * denies `lex` and `flex` by name (Tools/ci/check-host-tools.sh, S02 "tooling
- * boundary"); the precedent is Tools/mig/scanner/lexxer.c. flex is GPL, and
+ * boundary"); the precedent is Manifests/mig/scanner/lexxer.c. flex is GPL, and
  * ADR-21 records that the transcription of a .l takes the source's licence
  * (ADR-39) — hence BSD-2-Clause above, as for the rest of this repository.
  *

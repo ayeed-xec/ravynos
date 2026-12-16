@@ -19,7 +19,8 @@ on:
     branches: [main, darwin-clean, 'wp/**']
     paths:
       - "Kernel/libcc_kext/**"
-      - "Libraries/libcorecrypto/**"
+      - "Manifests/libcorecrypto/**"
+      - "Manifests/libcc_kext/**"
       - "Tests/host/libcc_kext*/**"
       - "Tools/ci/check-freestanding-link.sh"
       - "Tools/ci/check-corecrypto-contract.sh"
@@ -32,7 +33,8 @@ on:
   pull_request:
     paths:
       - "Kernel/libcc_kext/**"
-      - "Libraries/libcorecrypto/**"
+      - "Manifests/libcorecrypto/**"
+      - "Manifests/libcc_kext/**"
       - "Tests/host/libcc_kext*/**"
       - "Tools/ci/check-freestanding-link.sh"
       - "Tools/ci/check-corecrypto-contract.sh"
@@ -188,7 +190,7 @@ jobs:
           echo "comparing against $parent"
           mkdir -p .scratch/bench/parent-src
           # Only the trees the bench reads: a bare archive of the whole tree
-          # also exports Frameworks/Security/upstream, whose .gitattributes
+          # also exports Frameworks/Security, whose .gitattributes
           # marks tph.db as LFS and whose object is not on the server, so the
           # smudge filter fails the step. Tests/host/libcc_kext_bench/run.sh
           # reads Kernel/libcc_kext/{src,include} and its own bench.c, and

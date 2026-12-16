@@ -131,7 +131,7 @@ esac
 	cat "$DEFS"
 	printf '#error planted\n'
 } >"$WORK/error.defs"
-if (cd "$WORK" && "$MIG" -I"$ROOT/Tools/mig/include" -I"$ROOT/Kernel/xnu/osfmk" \
+if (cd "$WORK" && "$MIG" -I"$ROOT/Manifests/mig/include" -I"$ROOT/Kernel/xnu/osfmk" \
 	-header /dev/null -user /dev/null -server /dev/null error.defs >"$WORK/error.out" 2>&1); then
 	echo "error: mig exited 0 although the preprocessor failed: $(cat "$WORK/error.out")" >&2
 	exit 1

@@ -6,14 +6,14 @@
 * Commit: none
 * Upstream URL: https://github.com/cjwl/cocotron
 * Files vendored: Cocotron's `Foundation/` directory, complete, into
-  Frameworks/Foundation/upstream. Nothing was excluded: the audit
+  Frameworks/Foundation. Nothing was excluded: the audit
   (licence_scan_tree over the tree, plus a full-text scan for prohibited
   licence grants) found no GPL, LGPL, MPL or CC-BY-SA text anywhere in it, so
   VENDORS carries no prune entry.
 * License: MIT (LICENSE.txt; the tree carries no APPLE_LICENSE and no file
   grants a licence outside the ADR-39 accepted set)
 
-Frameworks/Foundation/upstream is the pristine upstream tree and is never
+Frameworks/Foundation is the pristine upstream tree and is never
 edited (DESIGN.md and ADR-10). `rv vendors check` holds its git tree to the
 `tree` id in VENDORS, and holds this file's upstream URL, tag, commit and
 licence to the VENDORS entry.
@@ -23,7 +23,7 @@ adopted tree is one snapshot of the Foundation framework, not a commit: on
 2026-12-13 its tree id (6197b7546cc1471dcd0f432f9f3176eba80a647a) equalled the
 `Foundation/` tree of none of the 14 branches of cjwl/cocotron. The pin of
 record is therefore the git tree id (ADR-51), which `rv vendors check` compares
-against `git rev-parse HEAD:Frameworks/Foundation/upstream`; the three files
+against `git rev-parse HEAD:Frameworks/Foundation`; the three files
 that carry CRLF line endings and the executable bit upstream
 (NSDate/NSDate_timeInterval.m, NSTimeZone/NSTimeZoneRegions.plist,
 NSTimeZone/NSTimeZoneTransition.m) are pinned verbatim, which is why the

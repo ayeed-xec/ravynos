@@ -4,7 +4,7 @@
 * Tag: Libsystem-1356
 * Commit: c23b51183e46e613375dc7639fb4bf11fbf59ba8
 * Upstream URL: https://github.com/apple-oss-distributions/Libsystem
-* Files vendored: the complete tree at the tag, into Libraries/libSystem/upstream, without
+* Files vendored: the complete tree at the tag, into Libraries/libSystem, without
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
 * Local patches: none

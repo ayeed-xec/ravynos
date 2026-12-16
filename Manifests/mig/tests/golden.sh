@@ -51,7 +51,7 @@ checked=0
 for defs in "$FIXTURES"/*.defs; do
 	name=$(basename "$defs" .defs)
 	if ! "$MIG" \
-		-I"$ROOT/Tools/mig/include" \
+		-I"$ROOT/Manifests/mig/include" \
 		-I"$ROOT/Kernel/xnu/osfmk" \
 		-header "$WORK/$name.h" \
 		-user "$WORK/${name}User.c" \

@@ -4,7 +4,7 @@
 #
 # Fingerprint the licence-bearing files of every vendored tree pinned by
 # VENDORS (GAP-65). The audit walks the code we own; before this gate nothing
-# looked inside Kernel/xnu or Tools/mig/upstream for copyleft material, so a
+# looked inside Kernel/xnu or Tools/mig for copyleft material, so a
 # GPL/LGPL/AGPL file could arrive there and no gate would say so.
 #
 # The fingerprint covers the licence texts at the tree root and one level below
