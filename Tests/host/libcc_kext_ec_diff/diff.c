@@ -11,6 +11,8 @@
 int ccp256_field_matches(const uint64_t a[4], const uint64_t b[4]);
 int ccp384_field_matches(const uint64_t a[6], const uint64_t b[6]);
 int ccp384_base_matches(const unsigned char scalar[48]);
+int ccp521_field_matches(const uint64_t a[9], const uint64_t b[9]);
+int ccp521_base_matches(const unsigned char scalar[66]);
 
 #define POINT CCEC_P256_POINT_NBYTES
 
@@ -312,6 +314,146 @@ static int p384_point_cases(void)
     return bad;
 }
 
+static const uint64_t p521_order[9] = {
+    0xbb6fb71e91386409ULL, 0x3bb5c9b8899c47aeULL, 0x7fcc0148f709a5d0ULL,
+    0x51868783bf2f966bULL, 0xfffffffffffffffaULL, 0xffffffffffffffffULL,
+    0xffffffffffffffffULL, 0xffffffffffffffffULL, 0x00000000000001ffULL};
+
+static int p521_field_cases(void)
+{
+    uint64_t a[9], b[9];
+    int bad = 0;
+
+    for (unsigned long round = 0; round < 60000; round++) {
+        for (int i = 0; i < 9; i++) {
+            const uint64_t r = rnd64();
+            const uint64_t q = rnd64();
+
+            a[i] = (round & 1u) != 0 && (r & 3u) != 0 ? edge_limbs[(r >> 8) % EDGES] : rnd64();
+            b[i] = (round & 2u) != 0 && (q & 3u) != 0 ? edge_limbs[(q >> 8) % EDGES] : rnd64();
+        }
+        if (round % 97 == 0) {
+            memcpy(a, p521_order, sizeof(a));
+            if (round % 2 != 0) {
+                memset(a, 0xff, 8 * sizeof(a[0]));
+            }
+            a[0] -= round % 5;
+        }
+        if (round % 89 == 0) {
+            memcpy(b, p521_order, sizeof(b));
+            if (round % 2 == 0) {
+                memset(b, 0xff, 8 * sizeof(b[0]));
+            }
+            b[0] -= round % 3;
+        }
+        if (ccp521_field_matches(a, b) != 1) {
+            fprintf(stderr, "p521 field: round %lu differs\n", round);
+            bad = 1;
+        }
+        compared++;
+    }
+    return bad;
+}
+
+static void p521_seed(unsigned char k[CCP521_KEY_BYTES], unsigned shape)
+{
+    for (int i = 0; i < CCP521_KEY_BYTES; i++) {
+        k[i] = (unsigned char)rnd64();
+    }
+    switch (shape) {
+    case 1:
+        memset(k, 0, CCP521_KEY_BYTES);
+        k[CCP521_KEY_BYTES - 1] = (unsigned char)(1 + rnd64() % 40);
+        break;
+    case 2:
+        memset(k, 0xff, 30);
+        break;
+    case 3:
+        memset(k, 0x0f, CCP521_KEY_BYTES);
+        break;
+    case 4:
+        memset(k, 0xf0, CCP521_KEY_BYTES);
+        break;
+    case 5:
+        memset(k, 0, CCP521_KEY_BYTES);
+        k[2 + rnd64() % (CCP521_KEY_BYTES - 2)] = (unsigned char)(1u << (rnd64() % 8));
+        break;
+    case 6:
+        memset(k + 33, 0, 33);
+        break;
+    default:
+        break;
+    }
+    k[0] &= 0x01;
+    k[1] &= 0x7f;
+}
+
+static int p521_point_cases(void)
+{
+    unsigned char sa[CCP521_KEY_BYTES], sb[CCP521_KEY_BYTES], da[CCP521_KEY_BYTES];
+    unsigned char db[CCP521_KEY_BYTES], pa[CCP521_PUBKEY_BYTES], pb[CCP521_PUBKEY_BYTES];
+    unsigned char ab[CCP521_COORD_BYTES], ba[CCP521_COORD_BYTES], hash[CCP521_HASH_BYTES];
+    unsigned char r[CCP521_SCALAR_BYTES], s[CCP521_SCALAR_BYTES];
+    int bad = 0;
+
+    for (unsigned nibble = 0; nibble < 131; nibble++) {
+        for (unsigned digit = 1; digit < 16; digit++) {
+            if (nibble == 130 && digit > 1) {
+                break;
+            }
+            memset(sa, 0, sizeof(sa));
+            sa[65 - nibble / 2] = (unsigned char)(digit << (4 * (nibble % 2)));
+            compared++;
+            if (ccp521_base_matches(sa) != 1) {
+                fprintf(stderr, "p521 base: digit %u of nibble %u differs\n", digit, nibble);
+                bad = 1;
+            }
+        }
+    }
+    for (unsigned round = 0; round < 42; round++) {
+        p521_seed(sa, round % 7);
+        compared++;
+        if (ccp521_base_matches(sa) != 1) {
+            fprintf(stderr, "p521 base: round %u differs\n", round);
+            bad = 1;
+        }
+    }
+
+    for (unsigned round = 0; round < 49; round++) {
+        p521_seed(sa, round % 7);
+        p521_seed(sb, (round / 7) % 7);
+        for (int i = 0; i < CCP521_HASH_BYTES; i++) {
+            hash[i] = (unsigned char)rnd64();
+        }
+        if (ccp521_keygen(pa, da, sa) != 0 || ccp521_keygen(pb, db, sb) != 0 ||
+            ccp521_ecdh(ab, pb, da) != 0 || ccp521_ecdh(ba, pa, db) != 0) {
+            fprintf(stderr, "p521: round %u refused a valid key\n", round);
+            return 1;
+        }
+        compared++;
+        if (memcmp(ab, ba, sizeof(ab)) != 0) {
+            fprintf(stderr, "p521 ecdh: round %u differs\n", round);
+            bad = 1;
+        }
+        compared++;
+        if (ccp521_ecdsa_sign(r, s, hash, da) != 0 || ccp521_ecdsa_verify(r, s, hash, pa) != 0) {
+            fprintf(stderr, "p521 ecdsa: round %u does not verify\n", round);
+            bad = 1;
+        }
+        hash[round % CCP521_HASH_BYTES] ^= 1;
+        compared++;
+        if (ccp521_ecdsa_verify(r, s, hash, pa) == 0) {
+            fprintf(stderr, "p521 ecdsa: round %u accepts another hash\n", round);
+            bad = 1;
+        }
+        fwrite(pa, 1, sizeof(pa), stdout);
+        fwrite(ab, 1, sizeof(ab), stdout);
+        fwrite(r, 1, sizeof(r), stdout);
+        fwrite(s, 1, sizeof(s), stdout);
+    }
+    return bad;
+}
+
 int main(void)
 {
     int bad = field_cases();
@@ -319,6 +461,8 @@ int main(void)
     bad |= point_cases();
     bad |= p384_field_cases();
     bad |= p384_point_cases();
+    bad |= p521_field_cases();
+    bad |= p521_point_cases();
     if (bad != 0) {
         return 1;
     }

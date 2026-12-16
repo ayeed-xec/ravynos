@@ -4,4 +4,4 @@
 name = "libcc_kext_ec_diff"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_ec_diff: the curve fields and scalar multiplications agree (59920 bytes)"
+expect = "libcc_kext_ec_diff: the curve fields and scalar multiplications agree (76090 bytes)"

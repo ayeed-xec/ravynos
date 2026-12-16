@@ -6,11 +6,11 @@
  * the contract in <corecrypto/ccp384.h>.
  *
  * Arithmetic is nine 64-bit limbs, little-endian, held in Montgomery form
- * for both the field modulus p and the group order n. One CIOS pass computes a
- * product, so a field or scalar multiply runs the same instructions whatever
- * its operands hold. The scalar multiply is a fixed 576-step Montgomery
- * ladder, and the group law resolves its exceptional cases (P = Q, P = -Q and
- * the point at infinity) by selecting between a general addition and a
+ * for both the field modulus p and the group order n. A product and its
+ * Montgomery reduction are fixed carry chains, so a field or scalar multiply
+ * runs the same instructions whatever its operands hold. The scalar multiply
+ * is a fixed 4-bit window with a masked table lookup, and the group law resolves its exceptional
+ * cases (P = Q, P = -Q and the point at infinity) by selecting between a general addition and a
  * doubling instead of branching on the operands.
  *
  * The constants are the ones FIPS 186-5 and SEC 2 publish; the suite checks
@@ -24,6 +24,8 @@
 
 #include <corecrypto/ccmem.h>
 #include <stdint.h>
+
+#include "p521_priv.h"
 
 typedef uint64_t u64;
 typedef unsigned __int128 u128;
@@ -185,18 +187,8 @@ static void fe_select(fe *r, const fe *a, const fe *b, u64 mask)
     }
 }
 
-static void fe_cswap(fe *a, fe *b, u64 mask)
-{
-    for (int i = 0; i < LIMBS; i++) {
-        u64 t = mask & (a->l[i] ^ b->l[i]);
-
-        a->l[i] ^= t;
-        b->l[i] ^= t;
-    }
-}
-
 /* r = a * b * R^-1 mod m: the CIOS method, one pass, fixed trip counts. */
-static void mont_mul(fe *r, const fe *a, const fe *b, const fe *m, u64 m0inv)
+static void mont_mul_ref(fe *r, const fe *a, const fe *b, const fe *m, u64 m0inv)
 {
     u64 t[LIMBS + 2];
 
@@ -254,7 +246,7 @@ static void mont_mul(fe *r, const fe *a, const fe *b, const fe *m, u64 m0inv)
 }
 
 /* r = a + b mod m for a, b < m. */
-static void mod_add(fe *r, const fe *a, const fe *b, const fe *m)
+static void mod_add_ref(fe *r, const fe *a, const fe *b, const fe *m)
 {
     u64 s[LIMBS];
     u64 carry = 0;
@@ -284,7 +276,7 @@ static void mod_add(fe *r, const fe *a, const fe *b, const fe *m)
 }
 
 /* r = a - b mod m for a, b < m. */
-static void mod_sub(fe *r, const fe *a, const fe *b, const fe *m)
+static void mod_sub_ref(fe *r, const fe *a, const fe *b, const fe *m)
 {
     u64 s[LIMBS];
     u64 borrow = 0;
@@ -307,19 +299,796 @@ static void mod_sub(fe *r, const fe *a, const fe *b, const fe *m)
     }
 }
 
+static inline u64 adc(u64 a, u64 b, u64 *carry)
+{
+    u64 s;
+    const u64 c1 = (u64)__builtin_add_overflow(a, b, &s);
+    const u64 c2 = (u64)__builtin_add_overflow(s, *carry, &s);
+
+    *carry = c1 | c2;
+    return s;
+}
+
+static inline u64 sbb(u64 a, u64 b, u64 *borrow)
+{
+    u64 d;
+    const u64 b1 = (u64)__builtin_sub_overflow(a, b, &d);
+    const u64 b2 = (u64)__builtin_sub_overflow(d, *borrow, &d);
+
+    *borrow = b1 | b2;
+    return d;
+}
+
+static inline void fe_product(u64 t[2 * LIMBS], const fe *a, const fe *b)
+{
+    u64 c;
+    u64 f;
+    u128 p0, p1, p2, p3, p4, p5, p6, p7, p8;
+
+    f = b->l[0];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[0] = (u64)p0;
+    t[1] = adc((u64)p1, (u64)(p0 >> 64), &c);
+    t[2] = adc((u64)p2, (u64)(p1 >> 64), &c);
+    t[3] = adc((u64)p3, (u64)(p2 >> 64), &c);
+    t[4] = adc((u64)p4, (u64)(p3 >> 64), &c);
+    t[5] = adc((u64)p5, (u64)(p4 >> 64), &c);
+    t[6] = adc((u64)p6, (u64)(p5 >> 64), &c);
+    t[7] = adc((u64)p7, (u64)(p6 >> 64), &c);
+    t[8] = adc((u64)p8, (u64)(p7 >> 64), &c);
+    t[9] = (u64)(p8 >> 64) + c;
+
+    f = b->l[1];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[1] = adc(t[1], (u64)p0, &c);
+    t[2] = adc(t[2], (u64)p1, &c);
+    t[3] = adc(t[3], (u64)p2, &c);
+    t[4] = adc(t[4], (u64)p3, &c);
+    t[5] = adc(t[5], (u64)p4, &c);
+    t[6] = adc(t[6], (u64)p5, &c);
+    t[7] = adc(t[7], (u64)p6, &c);
+    t[8] = adc(t[8], (u64)p7, &c);
+    t[9] = adc(t[9], (u64)p8, &c);
+    t[10] = c;
+    c = 0;
+    t[2] = adc(t[2], (u64)(p0 >> 64), &c);
+    t[3] = adc(t[3], (u64)(p1 >> 64), &c);
+    t[4] = adc(t[4], (u64)(p2 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p3 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p4 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p5 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p6 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p7 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p8 >> 64), &c);
+
+    f = b->l[2];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[2] = adc(t[2], (u64)p0, &c);
+    t[3] = adc(t[3], (u64)p1, &c);
+    t[4] = adc(t[4], (u64)p2, &c);
+    t[5] = adc(t[5], (u64)p3, &c);
+    t[6] = adc(t[6], (u64)p4, &c);
+    t[7] = adc(t[7], (u64)p5, &c);
+    t[8] = adc(t[8], (u64)p6, &c);
+    t[9] = adc(t[9], (u64)p7, &c);
+    t[10] = adc(t[10], (u64)p8, &c);
+    t[11] = c;
+    c = 0;
+    t[3] = adc(t[3], (u64)(p0 >> 64), &c);
+    t[4] = adc(t[4], (u64)(p1 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p2 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p3 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p4 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p5 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p6 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p7 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p8 >> 64), &c);
+
+    f = b->l[3];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[3] = adc(t[3], (u64)p0, &c);
+    t[4] = adc(t[4], (u64)p1, &c);
+    t[5] = adc(t[5], (u64)p2, &c);
+    t[6] = adc(t[6], (u64)p3, &c);
+    t[7] = adc(t[7], (u64)p4, &c);
+    t[8] = adc(t[8], (u64)p5, &c);
+    t[9] = adc(t[9], (u64)p6, &c);
+    t[10] = adc(t[10], (u64)p7, &c);
+    t[11] = adc(t[11], (u64)p8, &c);
+    t[12] = c;
+    c = 0;
+    t[4] = adc(t[4], (u64)(p0 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p1 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p2 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p3 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p4 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p5 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p6 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p7 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p8 >> 64), &c);
+
+    f = b->l[4];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[4] = adc(t[4], (u64)p0, &c);
+    t[5] = adc(t[5], (u64)p1, &c);
+    t[6] = adc(t[6], (u64)p2, &c);
+    t[7] = adc(t[7], (u64)p3, &c);
+    t[8] = adc(t[8], (u64)p4, &c);
+    t[9] = adc(t[9], (u64)p5, &c);
+    t[10] = adc(t[10], (u64)p6, &c);
+    t[11] = adc(t[11], (u64)p7, &c);
+    t[12] = adc(t[12], (u64)p8, &c);
+    t[13] = c;
+    c = 0;
+    t[5] = adc(t[5], (u64)(p0 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p1 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p2 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p3 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p4 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p5 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p6 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p7 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p8 >> 64), &c);
+
+    f = b->l[5];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[5] = adc(t[5], (u64)p0, &c);
+    t[6] = adc(t[6], (u64)p1, &c);
+    t[7] = adc(t[7], (u64)p2, &c);
+    t[8] = adc(t[8], (u64)p3, &c);
+    t[9] = adc(t[9], (u64)p4, &c);
+    t[10] = adc(t[10], (u64)p5, &c);
+    t[11] = adc(t[11], (u64)p6, &c);
+    t[12] = adc(t[12], (u64)p7, &c);
+    t[13] = adc(t[13], (u64)p8, &c);
+    t[14] = c;
+    c = 0;
+    t[6] = adc(t[6], (u64)(p0 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p1 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p2 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p3 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p4 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p5 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p6 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p7 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p8 >> 64), &c);
+
+    f = b->l[6];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[6] = adc(t[6], (u64)p0, &c);
+    t[7] = adc(t[7], (u64)p1, &c);
+    t[8] = adc(t[8], (u64)p2, &c);
+    t[9] = adc(t[9], (u64)p3, &c);
+    t[10] = adc(t[10], (u64)p4, &c);
+    t[11] = adc(t[11], (u64)p5, &c);
+    t[12] = adc(t[12], (u64)p6, &c);
+    t[13] = adc(t[13], (u64)p7, &c);
+    t[14] = adc(t[14], (u64)p8, &c);
+    t[15] = c;
+    c = 0;
+    t[7] = adc(t[7], (u64)(p0 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p1 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p2 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p3 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p4 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p5 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p6 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p7 >> 64), &c);
+    t[15] = adc(t[15], (u64)(p8 >> 64), &c);
+
+    f = b->l[7];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[7] = adc(t[7], (u64)p0, &c);
+    t[8] = adc(t[8], (u64)p1, &c);
+    t[9] = adc(t[9], (u64)p2, &c);
+    t[10] = adc(t[10], (u64)p3, &c);
+    t[11] = adc(t[11], (u64)p4, &c);
+    t[12] = adc(t[12], (u64)p5, &c);
+    t[13] = adc(t[13], (u64)p6, &c);
+    t[14] = adc(t[14], (u64)p7, &c);
+    t[15] = adc(t[15], (u64)p8, &c);
+    t[16] = c;
+    c = 0;
+    t[8] = adc(t[8], (u64)(p0 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p1 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p2 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p3 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p4 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p5 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p6 >> 64), &c);
+    t[15] = adc(t[15], (u64)(p7 >> 64), &c);
+    t[16] = adc(t[16], (u64)(p8 >> 64), &c);
+
+    f = b->l[8];
+    p0 = (u128)a->l[0] * f;
+    p1 = (u128)a->l[1] * f;
+    p2 = (u128)a->l[2] * f;
+    p3 = (u128)a->l[3] * f;
+    p4 = (u128)a->l[4] * f;
+    p5 = (u128)a->l[5] * f;
+    p6 = (u128)a->l[6] * f;
+    p7 = (u128)a->l[7] * f;
+    p8 = (u128)a->l[8] * f;
+    c = 0;
+    t[8] = adc(t[8], (u64)p0, &c);
+    t[9] = adc(t[9], (u64)p1, &c);
+    t[10] = adc(t[10], (u64)p2, &c);
+    t[11] = adc(t[11], (u64)p3, &c);
+    t[12] = adc(t[12], (u64)p4, &c);
+    t[13] = adc(t[13], (u64)p5, &c);
+    t[14] = adc(t[14], (u64)p6, &c);
+    t[15] = adc(t[15], (u64)p7, &c);
+    t[16] = adc(t[16], (u64)p8, &c);
+    t[17] = c;
+    c = 0;
+    t[9] = adc(t[9], (u64)(p0 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p1 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p2 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p3 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p4 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p5 >> 64), &c);
+    t[15] = adc(t[15], (u64)(p6 >> 64), &c);
+    t[16] = adc(t[16], (u64)(p7 >> 64), &c);
+    t[17] = adc(t[17], (u64)(p8 >> 64), &c);
+}
+
+static inline void reduce_finish(fe *r, const u64 t[2 * LIMBS], u64 carry, const fe *m)
+{
+    u64 d[LIMBS];
+    u64 borrow = 0;
+    u64 take;
+
+    for (int i = 0; i < LIMBS; i++) {
+        d[i] = sbb(t[LIMBS + i], m->l[i], &borrow);
+    }
+    take = mask_nonzero(carry | (borrow ^ 1));
+    for (int i = 0; i < LIMBS; i++) {
+        r->l[i] = (d[i] & take) | (t[LIMBS + i] & ~take);
+    }
+}
+
+static inline void reduce_any(fe *r, u64 t[2 * LIMBS], const fe *m, u64 m0inv)
+{
+    u64 carry = 0;
+    u64 c;
+    u64 low;
+    u64 high;
+    u64 f;
+    u128 p0, p1, p2, p3, p4, p5, p6, p7, p8;
+
+    f = t[0] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[0] = adc(t[0], (u64)p0, &c);
+    t[1] = adc(t[1], (u64)p1, &c);
+    t[2] = adc(t[2], (u64)p2, &c);
+    t[3] = adc(t[3], (u64)p3, &c);
+    t[4] = adc(t[4], (u64)p4, &c);
+    t[5] = adc(t[5], (u64)p5, &c);
+    t[6] = adc(t[6], (u64)p6, &c);
+    t[7] = adc(t[7], (u64)p7, &c);
+    t[8] = adc(t[8], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[1] = adc(t[1], (u64)(p0 >> 64), &c);
+    t[2] = adc(t[2], (u64)(p1 >> 64), &c);
+    t[3] = adc(t[3], (u64)(p2 >> 64), &c);
+    t[4] = adc(t[4], (u64)(p3 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p4 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p5 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p6 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p7 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[9] = adc(t[9], low + carry, &c);
+    carry = high + c;
+
+    f = t[1] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[1] = adc(t[1], (u64)p0, &c);
+    t[2] = adc(t[2], (u64)p1, &c);
+    t[3] = adc(t[3], (u64)p2, &c);
+    t[4] = adc(t[4], (u64)p3, &c);
+    t[5] = adc(t[5], (u64)p4, &c);
+    t[6] = adc(t[6], (u64)p5, &c);
+    t[7] = adc(t[7], (u64)p6, &c);
+    t[8] = adc(t[8], (u64)p7, &c);
+    t[9] = adc(t[9], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[2] = adc(t[2], (u64)(p0 >> 64), &c);
+    t[3] = adc(t[3], (u64)(p1 >> 64), &c);
+    t[4] = adc(t[4], (u64)(p2 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p3 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p4 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p5 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p6 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p7 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[10] = adc(t[10], low + carry, &c);
+    carry = high + c;
+
+    f = t[2] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[2] = adc(t[2], (u64)p0, &c);
+    t[3] = adc(t[3], (u64)p1, &c);
+    t[4] = adc(t[4], (u64)p2, &c);
+    t[5] = adc(t[5], (u64)p3, &c);
+    t[6] = adc(t[6], (u64)p4, &c);
+    t[7] = adc(t[7], (u64)p5, &c);
+    t[8] = adc(t[8], (u64)p6, &c);
+    t[9] = adc(t[9], (u64)p7, &c);
+    t[10] = adc(t[10], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[3] = adc(t[3], (u64)(p0 >> 64), &c);
+    t[4] = adc(t[4], (u64)(p1 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p2 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p3 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p4 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p5 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p6 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p7 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[11] = adc(t[11], low + carry, &c);
+    carry = high + c;
+
+    f = t[3] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[3] = adc(t[3], (u64)p0, &c);
+    t[4] = adc(t[4], (u64)p1, &c);
+    t[5] = adc(t[5], (u64)p2, &c);
+    t[6] = adc(t[6], (u64)p3, &c);
+    t[7] = adc(t[7], (u64)p4, &c);
+    t[8] = adc(t[8], (u64)p5, &c);
+    t[9] = adc(t[9], (u64)p6, &c);
+    t[10] = adc(t[10], (u64)p7, &c);
+    t[11] = adc(t[11], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[4] = adc(t[4], (u64)(p0 >> 64), &c);
+    t[5] = adc(t[5], (u64)(p1 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p2 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p3 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p4 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p5 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p6 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p7 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[12] = adc(t[12], low + carry, &c);
+    carry = high + c;
+
+    f = t[4] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[4] = adc(t[4], (u64)p0, &c);
+    t[5] = adc(t[5], (u64)p1, &c);
+    t[6] = adc(t[6], (u64)p2, &c);
+    t[7] = adc(t[7], (u64)p3, &c);
+    t[8] = adc(t[8], (u64)p4, &c);
+    t[9] = adc(t[9], (u64)p5, &c);
+    t[10] = adc(t[10], (u64)p6, &c);
+    t[11] = adc(t[11], (u64)p7, &c);
+    t[12] = adc(t[12], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[5] = adc(t[5], (u64)(p0 >> 64), &c);
+    t[6] = adc(t[6], (u64)(p1 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p2 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p3 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p4 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p5 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p6 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p7 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[13] = adc(t[13], low + carry, &c);
+    carry = high + c;
+
+    f = t[5] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[5] = adc(t[5], (u64)p0, &c);
+    t[6] = adc(t[6], (u64)p1, &c);
+    t[7] = adc(t[7], (u64)p2, &c);
+    t[8] = adc(t[8], (u64)p3, &c);
+    t[9] = adc(t[9], (u64)p4, &c);
+    t[10] = adc(t[10], (u64)p5, &c);
+    t[11] = adc(t[11], (u64)p6, &c);
+    t[12] = adc(t[12], (u64)p7, &c);
+    t[13] = adc(t[13], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[6] = adc(t[6], (u64)(p0 >> 64), &c);
+    t[7] = adc(t[7], (u64)(p1 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p2 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p3 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p4 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p5 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p6 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p7 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[14] = adc(t[14], low + carry, &c);
+    carry = high + c;
+
+    f = t[6] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[6] = adc(t[6], (u64)p0, &c);
+    t[7] = adc(t[7], (u64)p1, &c);
+    t[8] = adc(t[8], (u64)p2, &c);
+    t[9] = adc(t[9], (u64)p3, &c);
+    t[10] = adc(t[10], (u64)p4, &c);
+    t[11] = adc(t[11], (u64)p5, &c);
+    t[12] = adc(t[12], (u64)p6, &c);
+    t[13] = adc(t[13], (u64)p7, &c);
+    t[14] = adc(t[14], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[7] = adc(t[7], (u64)(p0 >> 64), &c);
+    t[8] = adc(t[8], (u64)(p1 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p2 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p3 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p4 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p5 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p6 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p7 >> 64), &c);
+    t[15] = adc(t[15], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[15] = adc(t[15], low + carry, &c);
+    carry = high + c;
+
+    f = t[7] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[7] = adc(t[7], (u64)p0, &c);
+    t[8] = adc(t[8], (u64)p1, &c);
+    t[9] = adc(t[9], (u64)p2, &c);
+    t[10] = adc(t[10], (u64)p3, &c);
+    t[11] = adc(t[11], (u64)p4, &c);
+    t[12] = adc(t[12], (u64)p5, &c);
+    t[13] = adc(t[13], (u64)p6, &c);
+    t[14] = adc(t[14], (u64)p7, &c);
+    t[15] = adc(t[15], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[8] = adc(t[8], (u64)(p0 >> 64), &c);
+    t[9] = adc(t[9], (u64)(p1 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p2 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p3 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p4 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p5 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p6 >> 64), &c);
+    t[15] = adc(t[15], (u64)(p7 >> 64), &c);
+    t[16] = adc(t[16], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[16] = adc(t[16], low + carry, &c);
+    carry = high + c;
+
+    f = t[8] * m0inv;
+    p0 = (u128)m->l[0] * f;
+    p1 = (u128)m->l[1] * f;
+    p2 = (u128)m->l[2] * f;
+    p3 = (u128)m->l[3] * f;
+    p4 = (u128)m->l[4] * f;
+    p5 = (u128)m->l[5] * f;
+    p6 = (u128)m->l[6] * f;
+    p7 = (u128)m->l[7] * f;
+    p8 = (u128)m->l[8] * f;
+    c = 0;
+    t[8] = adc(t[8], (u64)p0, &c);
+    t[9] = adc(t[9], (u64)p1, &c);
+    t[10] = adc(t[10], (u64)p2, &c);
+    t[11] = adc(t[11], (u64)p3, &c);
+    t[12] = adc(t[12], (u64)p4, &c);
+    t[13] = adc(t[13], (u64)p5, &c);
+    t[14] = adc(t[14], (u64)p6, &c);
+    t[15] = adc(t[15], (u64)p7, &c);
+    t[16] = adc(t[16], (u64)p8, &c);
+    low = c;
+    c = 0;
+    t[9] = adc(t[9], (u64)(p0 >> 64), &c);
+    t[10] = adc(t[10], (u64)(p1 >> 64), &c);
+    t[11] = adc(t[11], (u64)(p2 >> 64), &c);
+    t[12] = adc(t[12], (u64)(p3 >> 64), &c);
+    t[13] = adc(t[13], (u64)(p4 >> 64), &c);
+    t[14] = adc(t[14], (u64)(p5 >> 64), &c);
+    t[15] = adc(t[15], (u64)(p6 >> 64), &c);
+    t[16] = adc(t[16], (u64)(p7 >> 64), &c);
+    t[17] = adc(t[17], (u64)(p8 >> 64), &c);
+    high = c;
+    c = 0;
+    t[17] = adc(t[17], low + carry, &c);
+    carry = high + c;
+    reduce_finish(r, t, carry, m);
+}
+
+static inline void reduce_p(fe *r, u64 t[2 * LIMBS])
+{
+    u64 carry = 0;
+
+    for (int i = 0; i < LIMBS; i++) {
+        const u64 f = t[i];
+        u64 c = 0;
+        u64 c2 = 0;
+
+        t[i + 8] = adc(t[i + 8], f << 9, &c);
+        t[i + 9] = adc(t[i + 9], f >> 55, &c);
+        t[i + 9] = adc(t[i + 9], carry, &c2);
+        carry = c + c2;
+    }
+    reduce_finish(r, t, carry, &p_mod);
+}
+
+static void mont_mul(fe *r, const fe *a, const fe *b, const fe *m, u64 m0inv)
+{
+    u64 t[2 * LIMBS];
+
+    fe_product(t, a, b);
+    if (m == &p_mod) {
+        reduce_p(r, t);
+    }
+    else {
+        reduce_any(r, t, m, m0inv);
+    }
+}
+
+static void mod_add(fe *r, const fe *a, const fe *b, const fe *m)
+{
+    u64 s[LIMBS];
+    u64 d[LIMBS];
+    u64 carry = 0;
+    u64 borrow = 0;
+    u64 take;
+
+    for (int i = 0; i < LIMBS; i++) {
+        s[i] = adc(a->l[i], b->l[i], &carry);
+    }
+    for (int i = 0; i < LIMBS; i++) {
+        d[i] = sbb(s[i], m->l[i], &borrow);
+    }
+    take = mask_nonzero(carry | (borrow ^ 1));
+    for (int i = 0; i < LIMBS; i++) {
+        r->l[i] = (d[i] & take) | (s[i] & ~take);
+    }
+}
+
+static void mod_sub(fe *r, const fe *a, const fe *b, const fe *m)
+{
+    u64 d[LIMBS];
+    u64 borrow = 0;
+    u64 carry = 0;
+    u64 mask;
+
+    for (int i = 0; i < LIMBS; i++) {
+        d[i] = sbb(a->l[i], b->l[i], &borrow);
+    }
+    mask = (u64)0 - borrow;
+    for (int i = 0; i < LIMBS; i++) {
+        r->l[i] = adc(d[i], m->l[i] & mask, &carry);
+    }
+}
+
+int ccp521_field_matches(const uint64_t a[9], const uint64_t b[9])
+{
+    static const struct {
+        const fe *m;
+        u64 m0inv;
+    } fields[2] = {{&p_mod, P_M0INV}, {&n_mod, N_M0INV}};
+    u64 diff = 0;
+
+    for (int f = 0; f < 2; f++) {
+        const fe *m = fields[f].m;
+        fe x, y, want, got;
+
+        for (int i = 0; i < LIMBS; i++) {
+            x.l[i] = a[i];
+            y.l[i] = b[i];
+        }
+        x.l[LIMBS - 1] &= 0x3ff;
+        y.l[LIMBS - 1] &= 0x3ff;
+        mod_sub_ref(&x, &x, m, m);
+        mod_sub_ref(&y, &y, m, m);
+        mont_mul_ref(&want, &x, &y, m, fields[f].m0inv);
+        mont_mul(&got, &x, &y, m, fields[f].m0inv);
+        for (int i = 0; i < LIMBS; i++) {
+            diff |= want.l[i] ^ got.l[i];
+        }
+        mont_mul_ref(&want, &x, &x, m, fields[f].m0inv);
+        mont_mul(&got, &x, &x, m, fields[f].m0inv);
+        for (int i = 0; i < LIMBS; i++) {
+            diff |= want.l[i] ^ got.l[i];
+        }
+        mod_add_ref(&want, &x, &y, m);
+        mod_add(&got, &x, &y, m);
+        for (int i = 0; i < LIMBS; i++) {
+            diff |= want.l[i] ^ got.l[i];
+        }
+        mod_sub_ref(&want, &x, &y, m);
+        mod_sub(&got, &x, &y, m);
+        for (int i = 0; i < LIMBS; i++) {
+            diff |= want.l[i] ^ got.l[i];
+        }
+    }
+    return diff == 0;
+}
+
 /* r = a^e in the Montgomery domain. The exponent is a public constant. */
 static void mod_pow(fe *r, const fe *a, const fe *e, const fe *m, u64 m0inv)
 {
-    fe acc;
+    fe table[16], acc;
 
-    fe_copy(&acc, a);
-    for (int i = 521 - 2; i >= 0; i--) {
-        mont_mul(&acc, &acc, &acc, m, m0inv);
-        if (((e->l[i >> 6] >> (i & 63)) & 1) != 0) {
-            mont_mul(&acc, &acc, a, m, m0inv);
+    fe_copy(&table[0], a);
+    fe_copy(&table[1], a);
+    for (int i = 2; i < 16; i++) {
+        mont_mul(&table[i], &table[i - 1], a, m, m0inv);
+    }
+
+    fe_copy(&acc, &table[(e->l[LIMBS - 1] >> 8) & 15]);
+    for (int i = 521 / 4 - 1; i >= 0; i--) {
+        const u64 digit = (e->l[i >> 4] >> (4 * (i & 15))) & 15;
+
+        for (int j = 0; j < 4; j++) {
+            mont_mul(&acc, &acc, &acc, m, m0inv);
+        }
+        if (digit != 0) {
+            mont_mul(&acc, &acc, &table[digit], m, m0inv);
         }
     }
     fe_copy(r, &acc);
+    cc_clear(sizeof(table), table);
+    cc_clear(sizeof(acc), &acc);
 }
 
 static void fe_mul(fe *r, const fe *a, const fe *b)
@@ -597,33 +1366,148 @@ static void pj_add(pj *r, const pj *a, const pj *b)
     *r = sum;
 }
 
-static void pj_cswap(pj *a, pj *b, u64 mask)
+static void pj_add_distinct(pj *r, const pj *a, const pj *b)
 {
-    fe_cswap(&a->x, &b->x, mask);
-    fe_cswap(&a->y, &b->y, mask);
-    fe_cswap(&a->z, &b->z, mask);
+    pj sum;
+    const u64 inf_a = mask_zero(&a->z);
+    const u64 inf_b = mask_zero(&b->z);
+
+    pj_add_general(&sum, a, b);
+    fe_select(&sum.x, &b->x, &sum.x, inf_a);
+    fe_select(&sum.y, &b->y, &sum.y, inf_a);
+    fe_select(&sum.z, &b->z, &sum.z, inf_a);
+    fe_select(&sum.x, &a->x, &sum.x, inf_b);
+    fe_select(&sum.y, &a->y, &sum.y, inf_b);
+    fe_select(&sum.z, &a->z, &sum.z, inf_b);
+    *r = sum;
 }
 
-/* r = [k] p over a fixed 576-step ladder, most significant bit first. */
-static void p521_ladder(pj *r, const fe *k, const pj *p)
+#define P521_WINDOW 4
+#define P521_TABLE (1 << P521_WINDOW)
+#define P521_NIBBLES 132
+
+static void p521_mul(pj *r, const fe *scalar, const pj *p)
 {
-    pj r0, r1;
+    pj table[P521_TABLE], acc, pick;
+    fe k;
 
-    pj_set_infinity(&r0);
-    r1 = *p;
-
-    for (int i = 576 - 1; i >= 0; i--) {
-        u64 bit = (u64)0 - ((k->l[i >> 6] >> (i & 63)) & 1);
-
-        pj_cswap(&r0, &r1, bit);
-        pj_add(&r1, &r0, &r1);
-        pj_double(&r0, &r0);
-        pj_cswap(&r0, &r1, bit);
+    mod_sub(&k, scalar, &n_mod, &n_mod);
+    pj_set_infinity(&table[0]);
+    table[1] = *p;
+    for (int i = 2; i < P521_TABLE; i += 2) {
+        pj_double(&table[i], &table[i / 2]);
+        pj_add_distinct(&table[i + 1], &table[i], p);
     }
 
-    *r = r0;
-    cc_clear(sizeof(r0), &r0);
-    cc_clear(sizeof(r1), &r1);
+    pj_set_infinity(&acc);
+    for (int i = P521_NIBBLES - 1; i >= 0; i--) {
+        const u64 digit = (k.l[i >> 4] >> (P521_WINDOW * (i & 15))) & (P521_TABLE - 1);
+
+        for (int j = 0; j < P521_WINDOW; j++) {
+            pj_double(&acc, &acc);
+        }
+        memset(&pick, 0, sizeof(pick));
+        for (u64 e = 0; e < P521_TABLE; e++) {
+            const u64 mask = (u64)0 - (((e ^ digit) - 1) >> 63);
+
+            for (int w = 0; w < LIMBS; w++) {
+                pick.x.l[w] |= table[e].x.l[w] & mask;
+                pick.y.l[w] |= table[e].y.l[w] & mask;
+                pick.z.l[w] |= table[e].z.l[w] & mask;
+            }
+        }
+        pj_add_distinct(&acc, &acc, &pick);
+    }
+
+    *r = acc;
+    cc_clear(sizeof(k), &k);
+    cc_clear(sizeof(table), table);
+    cc_clear(sizeof(acc), &acc);
+    cc_clear(sizeof(pick), &pick);
+}
+
+static void pj_add_affine(pj *r, const pj *a, const fe *x2, const fe *y2, u64 skip)
+{
+    fe z1z1, u2, s2, h, hh, i, j, rr, v, t, x3, y3, z3, one;
+    const u64 inf_a = mask_zero(&a->z);
+
+    fe_sqr(&z1z1, &a->z);
+    fe_mul(&u2, x2, &z1z1);
+    fe_mul(&s2, y2, &a->z);
+    fe_mul(&s2, &s2, &z1z1);
+
+    fe_sub(&h, &u2, &a->x);
+    fe_sqr(&hh, &h);
+    fe_double(&i, &hh);
+    fe_double(&i, &i);
+    fe_mul(&j, &h, &i);
+    fe_sub(&rr, &s2, &a->y);
+    fe_double(&rr, &rr);
+    fe_mul(&v, &a->x, &i);
+
+    fe_sqr(&x3, &rr);
+    fe_sub(&x3, &x3, &j);
+    fe_double(&t, &v);
+    fe_sub(&x3, &x3, &t);
+
+    fe_sub(&t, &v, &x3);
+    fe_mul(&t, &rr, &t);
+    fe_mul(&y3, &a->y, &j);
+    fe_double(&y3, &y3);
+    fe_sub(&y3, &t, &y3);
+
+    fe_add(&t, &a->z, &h);
+    fe_sqr(&z3, &t);
+    fe_sub(&z3, &z3, &z1z1);
+    fe_sub(&z3, &z3, &hh);
+
+    pj_mont_one(&one);
+    fe_select(&x3, x2, &x3, inf_a);
+    fe_select(&y3, y2, &y3, inf_a);
+    fe_select(&z3, &one, &z3, inf_a);
+
+    fe_select(&r->x, &a->x, &x3, skip);
+    fe_select(&r->y, &a->y, &y3, skip);
+    fe_select(&r->z, &a->z, &z3, skip);
+}
+
+static void p521_mul_base(pj *r, const fe *k)
+{
+    pj acc;
+    fe s, x, y;
+
+    mod_sub(&s, k, &n_mod, &n_mod);
+    pj_set_infinity(&acc);
+    for (int lane = CCP521_BASE_STRIDE - 1; lane >= 0; lane--) {
+        if (lane != CCP521_BASE_STRIDE - 1) {
+            for (int j = 0; j < 4; j++) {
+                pj_double(&acc, &acc);
+            }
+        }
+        for (int i = 0; i < CCP521_BASE_WINDOWS; i++) {
+            const int nibble = CCP521_BASE_STRIDE * i + lane;
+            const u64 digit = (s.l[nibble >> 4] >> (4 * (nibble & 15))) & 15;
+
+            memset(&x, 0, sizeof(x));
+            memset(&y, 0, sizeof(y));
+            for (u64 e = 1; e <= CCP521_BASE_ENTRIES; e++) {
+                const u64 mask = (u64)0 - (((e ^ digit) - 1) >> 63);
+                const uint64_t *entry = ccp521_base_table[i][e - 1];
+
+                for (int w = 0; w < LIMBS; w++) {
+                    x.l[w] |= entry[w] & mask;
+                    y.l[w] |= entry[LIMBS + w] & mask;
+                }
+            }
+            pj_add_affine(&acc, &acc, &x, &y, (u64)0 - ((digit - 1) >> 63));
+        }
+    }
+
+    *r = acc;
+    cc_clear(sizeof(acc), &acc);
+    cc_clear(sizeof(s), &s);
+    cc_clear(sizeof(x), &x);
+    cc_clear(sizeof(y), &y);
 }
 
 static void pj_base(pj *g)
@@ -772,11 +1656,32 @@ static void rfc6979_nonce(fe *k, const fe *d, const fe *h)
     cc_clear(sizeof(hx), hx);
 }
 
+int ccp521_base_matches(const unsigned char scalar[CCP521_SCALAR_BYTES])
+{
+    pj g, fixed, general;
+    fe k, x1, y1, x2, y2;
+    u64 diff = 0;
+
+    bytes_to_fe(&k, scalar, CCP521_SCALAR_BYTES);
+    pj_base(&g);
+    p521_mul_base(&fixed, &k);
+    p521_mul(&general, &k, &g);
+    if (pj_is_infinity(&fixed) != 0 || pj_is_infinity(&general) != 0) {
+        return pj_is_infinity(&fixed) == pj_is_infinity(&general);
+    }
+    pj_affine(&x1, &y1, &fixed);
+    pj_affine(&x2, &y2, &general);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= (x1.l[i] ^ x2.l[i]) | (y1.l[i] ^ y2.l[i]);
+    }
+    return diff == 0;
+}
+
 int ccp521_keygen(unsigned char pub[CCP521_PUBKEY_BYTES], unsigned char priv[CCP521_KEY_BYTES],
                   const unsigned char random[CCP521_KEY_BYTES])
 {
     fe d, x, y;
-    pj g, q;
+    pj q;
 
     if (pub == NULL || priv == NULL || random == NULL) {
         return -1;
@@ -795,8 +1700,7 @@ int ccp521_keygen(unsigned char pub[CCP521_PUBKEY_BYTES], unsigned char priv[CCP
         d.l[0] = 1;
     }
 
-    pj_base(&g);
-    p521_ladder(&q, &d, &g);
+    p521_mul_base(&q, &d);
     if (pj_is_infinity(&q) != 0) {
         return -1;
     }
@@ -830,7 +1734,7 @@ int ccp521_ecdh(unsigned char out[CCP521_COORD_BYTES], const unsigned char pub[C
         return -1;
     }
 
-    p521_ladder(&r, &d, &q);
+    p521_mul(&r, &d, &q);
     if (pj_is_infinity(&r) != 0) {
         return -1;
     }
@@ -850,7 +1754,7 @@ int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP5
                       const unsigned char priv[CCP521_KEY_BYTES])
 {
     fe d, h, k, rp, sp, t, kinv, dm, hm, rm, tm, x, y;
-    pj base, R;
+    pj R;
 
     if (r == NULL || s == NULL || msg_hash == NULL || priv == NULL) {
         return -1;
@@ -863,8 +1767,7 @@ int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP5
     hash_to_scalar(&h, msg_hash);
     rfc6979_nonce(&k, &d, &h);
 
-    pj_base(&base);
-    p521_ladder(&R, &k, &base);
+    p521_mul_base(&R, &k);
     if (pj_is_infinity(&R) != 0) {
         return -1;
     }
@@ -910,7 +1813,7 @@ int ccp521_ecdsa_verify(const unsigned char r[CCP521_SCALAR_BYTES],
                         const unsigned char pub[CCP521_PUBKEY_BYTES])
 {
     fe rp, sp, h, w, u1m, u2m, u1, u2, x, y, hm, wm, t;
-    pj q, base, a, b, sum;
+    pj q, a, b, sum;
 
     if (r == NULL || s == NULL || msg_hash == NULL || pub == NULL) {
         return -1;
@@ -938,9 +1841,8 @@ int ccp521_ecdsa_verify(const unsigned char r[CCP521_SCALAR_BYTES],
     sc_mul(&u2m, &t, &wm);
     sc_from_mont(&u2, &u2m);
 
-    pj_base(&base);
-    p521_ladder(&a, &u1, &base);
-    p521_ladder(&b, &u2, &q);
+    p521_mul_base(&a, &u1);
+    p521_mul(&b, &u2, &q);
     pj_add(&sum, &a, &b);
     if (pj_is_infinity(&sum) != 0) {
         return -1;
