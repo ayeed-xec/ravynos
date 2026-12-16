@@ -366,75 +366,65 @@ ctr_block(uint32x4_t ctr, uint32_t add)
     return vrev32q_u8(vreinterpretq_u8_u32(ctr_add(ctr, add)));
 }
 
-/* Why: a literal round count is what lets rk[] live in registers, not the frame. */
-#define CTR_STREAM(NR, W)                                                                          \
-    do {                                                                                           \
-        uint8x16_t rk[(NR) + 1];                                                                   \
-        const uint32x4_t one =                                                                     \
-            vreinterpretq_u32_u64(vcombine_u64(vdup_n_u64(0), vdup_n_u64((uint64_t)1 << 32)));     \
-        for (int r = 0; r <= (NR); r++) {                                                          \
-            rk[r] = load_key(key, (unsigned)r);                                                    \
-        }                                                                                          \
-        while (i + (W) <= nblocks) {                                                               \
-            uint8x16_t b[(W)];                                                                     \
-            uint32x4_t c = ctr;                                                                    \
-            for (int j = 0; j < (W); j++) {                                                        \
-                b[j] = vrev32q_u8(vreinterpretq_u8_u32(c));                                        \
-                c = vaddq_u32(c, one);                                                             \
-            }                                                                                      \
-            ctr = c;                                                                               \
-            for (int r = 0; r + 1 < (NR); r++) {                                                   \
-                for (int j = 0; j < (W); j++) {                                                    \
-                    b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));                                     \
-                }                                                                                  \
-            }                                                                                      \
-            for (int j = 0; j < (W); j++) {                                                        \
-                b[j] = veorq_u8(veorq_u8(vaeseq_u8(b[j], rk[(NR) - 1]), rk[NR]),                   \
-                                vld1q_u8(src + 16 * (i + (size_t)j)));                             \
-                vst1q_u8(dst + 16 * (i + (size_t)j), b[j]);                                        \
-            }                                                                                      \
-            i += (W);                                                                              \
-        }                                                                                          \
-    } while (0)
-
-CC_AES_ARMV8_TARGET static size_t aes_ctr_stream(const struct ccaes_key *key, uint32x4_t *ctrp,
-                                                 size_t nblocks, const unsigned char *src,
-                                                 unsigned char *dst)
+CC_AES_INLINE uint32x4_t ctr_run(const struct ccaes_key *key, uint32x4_t ctr, size_t nblocks,
+                                 const unsigned char *src, unsigned char *dst, const unsigned nr)
 {
-    uint32x4_t ctr = *ctrp;
+    static const uint8_t step_bytes[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4};
+    const uint8x16_t step = vld1q_u8(step_bytes);
+    uint8x16_t rk[15];
     size_t i = 0;
 
-    /* Why: 64-block batches divide by 16 and 8, so only short buffers reach the 4. */
-    if (key->rounds == 10) {
-        CTR_STREAM(10, 16);
-        CTR_STREAM(10, 4);
+    enc_keys(key, rk, nr);
+    while (i + 4 <= nblocks) {
+        const size_t room = (256 - (size_t)(vgetq_lane_u32(ctr, 3) & 0xff)) / 4;
+        size_t quads = (nblocks - i) / 4;
+        uint8x16_t c[4];
+
+        if (room == 0) {
+            quads = 1;
+        }
+        else if (quads > room) {
+            quads = room;
+        }
+        for (int j = 0; j < 4; j++) {
+            c[j] = ctr_block(ctr, (uint32_t)j);
+        }
+        ctr = ctr_add(ctr, (uint32_t)(4 * quads));
+        for (; quads != 0; quads--, i += 4) {
+            uint8x16_t b[4];
+
+            for (int j = 0; j < 4; j++) {
+                b[j] = c[j];
+                c[j] = vaddq_u8(c[j], step);
+            }
+            for (unsigned r = 0; r + 1 < nr; r++) {
+                for (int j = 0; j < 4; j++) {
+                    b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));
+                }
+            }
+            for (int j = 0; j < 4; j++) {
+                b[j] = veorq_u8(veorq_u8(vaeseq_u8(b[j], rk[nr - 1]), rk[nr]),
+                                vld1q_u8(src + 16 * (i + (size_t)j)));
+                vst1q_u8(dst + 16 * (i + (size_t)j), b[j]);
+            }
+        }
     }
-    else if (key->rounds == 12) {
-        CTR_STREAM(12, 16);
-        CTR_STREAM(12, 4);
+    for (; i < nblocks; i++) {
+        const uint8x16_t b = enc_block(rk, nr, ctr_block(ctr, 0));
+
+        vst1q_u8(dst + 16 * i, veorq_u8(b, vld1q_u8(src + 16 * i)));
+        ctr = ctr_add(ctr, 1);
     }
-    else {
-        CTR_STREAM(14, 8);
-        CTR_STREAM(14, 4);
-    }
-    *ctrp = ctr;
-    return i;
+    return ctr;
 }
 
 CC_AES_ARMV8_TARGET static void aes_ctr_blocks(const struct ccaes_key *key, unsigned char *counter,
                                                size_t nblocks, const void *in, void *out)
 {
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
     uint32x4_t ctr = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(counter)));
-    size_t i = aes_ctr_stream(key, &ctr, nblocks, src, dst);
 
-    for (; i < nblocks; i++) {
-        uint8x16_t b = encrypt_one(key, ctr_block(ctr, 0));
-
-        vst1q_u8(dst + 16 * i, veorq_u8(b, vld1q_u8(src + 16 * i)));
-        ctr = ctr_add(ctr, 1);
-    }
+    CC_AES_BY_ROUNDS(
+        key, ctr = ctr_run(key, ctr, nblocks, (const unsigned char *)in, (unsigned char *)out, nr));
     vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
 }
 
