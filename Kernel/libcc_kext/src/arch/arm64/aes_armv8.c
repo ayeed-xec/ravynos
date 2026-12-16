@@ -583,6 +583,72 @@ CC_AES_ARMV8_TARGET static int aes_xts_blocks(const struct ccaes_key *key, unsig
     return 0;
 }
 
+CC_AES_INLINE void kw_run(const struct ccaes_key *key, size_t n, unsigned char *a, unsigned char *r,
+                          const unsigned nr, const int wrap)
+{
+    const uint8x16_t keep = vreinterpretq_u8_u64(vcombine_u64(vdup_n_u64(~0ULL), vdup_n_u64(0)));
+    uint8x16_t rk[15];
+    uint8x16_t fold, x;
+    uint64_t mix = 0;
+
+    if (wrap) {
+        enc_keys(key, rk, nr);
+    }
+    else {
+        dec_keys(key, rk, nr);
+    }
+    fold = veorq_u8(rk[0], vandq_u8(rk[nr], keep));
+    x = veorq_u8(vreinterpretq_u8_u64(vcombine_u64(vreinterpret_u64_u8(vld1_u8(a)), vdup_n_u64(0))),
+                 rk[nr]);
+    for (size_t j = 0; j < 6; j++) {
+        for (size_t i = 0; i < n; i++) {
+            const size_t at = wrap ? i : n - 1 - i;
+            const uint64_t t = wrap ? (uint64_t)(n * j + i + 1) : (uint64_t)(n * (5 - j) + (n - i));
+            unsigned char *slot = r + 8 * at;
+            uint8x16_t k;
+
+            if (!wrap) {
+                mix = __builtin_bswap64(t);
+            }
+            k = veorq_u8(vreinterpretq_u8_u64(
+                             vcombine_u64(vcreate_u64(mix), vreinterpret_u64_u8(vld1_u8(slot)))),
+                         fold);
+            x = vandq_u8(x, keep);
+            if (wrap) {
+                x = vaesmcq_u8(vaeseq_u8(x, k));
+                for (unsigned q = 1; q + 1 < nr; q++) {
+                    x = vaesmcq_u8(vaeseq_u8(x, rk[q]));
+                }
+                x = vaeseq_u8(x, rk[nr - 1]);
+                mix = __builtin_bswap64(t);
+            }
+            else {
+                x = vaesimcq_u8(vaesdq_u8(x, k));
+                for (unsigned q = 1; q + 1 < nr; q++) {
+                    x = vaesimcq_u8(vaesdq_u8(x, rk[q]));
+                }
+                x = vaesdq_u8(x, rk[nr - 1]);
+            }
+            vst1_u8(slot, vget_high_u8(veorq_u8(x, rk[nr])));
+        }
+    }
+    if (!wrap) {
+        mix = 0;
+    }
+    vst1_u8(a, veor_u8(vget_low_u8(veorq_u8(x, rk[nr])), vreinterpret_u8_u64(vcreate_u64(mix))));
+}
+
+CC_AES_ARMV8_TARGET void ccaes_armv8_kw(const struct ccaes_key *key, size_t n, unsigned char *a,
+                                        unsigned char *r, int wrap)
+{
+    if (wrap != 0) {
+        CC_AES_BY_ROUNDS(key, kw_run(key, n, a, r, nr, 1));
+    }
+    else {
+        CC_AES_BY_ROUNDS(key, kw_run(key, n, a, r, nr, 0));
+    }
+}
+
 static const struct ccaes_impl armv8 = {
     .name = "armv8-aes",
     .encrypt_blocks = aes_encrypt_blocks,

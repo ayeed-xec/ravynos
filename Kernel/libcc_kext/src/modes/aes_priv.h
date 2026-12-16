@@ -32,6 +32,8 @@ void ccaes_cbcmac(const struct ccaes_key *key, unsigned char x[16], size_t nbloc
 uint32_t ccaes_armv8_sub_word(uint32_t w);
 void ccaes_armv8_cbcmac(const struct ccaes_key *key, unsigned char *x, size_t nblocks,
                         const void *in);
+void ccaes_armv8_kw(const struct ccaes_key *key, size_t n, unsigned char *a, unsigned char *r,
+                    int wrap);
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
