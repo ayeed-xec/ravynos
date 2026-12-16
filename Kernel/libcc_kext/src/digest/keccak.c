@@ -219,8 +219,27 @@ void cckeccak_squeeze(struct ccsha3_ctx *ctx, size_t outlen, unsigned char *out)
         if (take > outlen) {
             take = outlen;
         }
-        for (size_t i = 0; i < take; i++) {
-            out[i] = get_byte(ctx->state, ctx->index + i);
+        {
+            size_t i = 0;
+
+            for (; i < take && ((ctx->index + i) & 7u) != 0; i++) {
+                out[i] = get_byte(ctx->state, ctx->index + i);
+            }
+            for (; i + 8 <= take; i += 8) {
+                const uint64_t lane = ctx->state[(ctx->index + i) >> 3];
+
+                out[i] = (unsigned char)lane;
+                out[i + 1] = (unsigned char)(lane >> 8);
+                out[i + 2] = (unsigned char)(lane >> 16);
+                out[i + 3] = (unsigned char)(lane >> 24);
+                out[i + 4] = (unsigned char)(lane >> 32);
+                out[i + 5] = (unsigned char)(lane >> 40);
+                out[i + 6] = (unsigned char)(lane >> 48);
+                out[i + 7] = (unsigned char)(lane >> 56);
+            }
+            for (; i < take; i++) {
+                out[i] = get_byte(ctx->state, ctx->index + i);
+            }
         }
         ctx->index += take;
         out += take;
