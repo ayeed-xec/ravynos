@@ -157,52 +157,22 @@ static void fe_tobytes(uint8_t s[32], const fe f)
     s[31] = (uint8_t)(h[4] >> 44);
 }
 
-/* h = f + g, carried so each limb is back under 2^51 + 19. */
 static void fe_add(fe h, const fe f, const fe g)
 {
-    uint64_t r[5];
-    uint64_t c;
-
     for (int i = 0; i < 5; i++) {
-        r[i] = f[i] + g[i];
-    }
-    for (int i = 0; i < 4; i++) {
-        c = r[i] >> 51;
-        r[i] &= FE_MASK;
-        r[i + 1] += c;
-    }
-    c = r[4] >> 51;
-    r[4] &= FE_MASK;
-    r[0] += 19 * c;
-    for (int i = 0; i < 5; i++) {
-        h[i] = r[i];
+        h[i] = f[i] + g[i];
     }
 }
 
-/* h = f - g mod p, adding 2p first so no limb goes negative. */
 static void fe_sub(fe h, const fe f, const fe g)
 {
-    uint64_t r[5];
-    uint64_t c;
-
-    r[0] = f[0] + FE_2P0 - g[0];
+    h[0] = f[0] + FE_2P0 - g[0];
     for (int i = 1; i < 5; i++) {
-        r[i] = f[i] + FE_2P1 - g[i];
-    }
-    for (int i = 0; i < 4; i++) {
-        c = r[i] >> 51;
-        r[i] &= FE_MASK;
-        r[i + 1] += c;
-    }
-    c = r[4] >> 51;
-    r[4] &= FE_MASK;
-    r[0] += 19 * c;
-    for (int i = 0; i < 5; i++) {
-        h[i] = r[i];
+        h[i] = f[i] + FE_2P1 - g[i];
     }
 }
 
-static void fe_mul(fe h, const fe f, const fe g)
+static void fe_mul_ref(fe h, const fe f, const fe g)
 {
     unsigned __int128 t[5];
     uint64_t c;
@@ -251,9 +221,90 @@ static void fe_mul(fe h, const fe f, const fe g)
     }
 }
 
+static inline void fe_carry_wide(fe h, unsigned __int128 r0, unsigned __int128 r1,
+                                 unsigned __int128 r2, unsigned __int128 r3, unsigned __int128 r4)
+{
+    uint64_t s0, s1;
+
+    r1 += (uint64_t)(r0 >> 51);
+    s0 = (uint64_t)r0 & FE_MASK;
+    r2 += (uint64_t)(r1 >> 51);
+    s1 = (uint64_t)r1 & FE_MASK;
+    r3 += (uint64_t)(r2 >> 51);
+    r4 += (uint64_t)(r3 >> 51);
+    s0 += 19 * (uint64_t)(r4 >> 51);
+    s1 += s0 >> 51;
+
+    h[0] = s0 & FE_MASK;
+    h[1] = s1;
+    h[2] = (uint64_t)r2 & FE_MASK;
+    h[3] = (uint64_t)r3 & FE_MASK;
+    h[4] = (uint64_t)r4 & FE_MASK;
+}
+
+static void fe_mul(fe h, const fe f, const fe g)
+{
+    const uint64_t f0 = f[0], f1 = f[1], f2 = f[2], f3 = f[3], f4 = f[4];
+    const uint64_t g0 = g[0], g1 = g[1], g2 = g[2], g3 = g[3], g4 = g[4];
+    const uint64_t g1_19 = 19 * g1, g2_19 = 19 * g2, g3_19 = 19 * g3, g4_19 = 19 * g4;
+    unsigned __int128 r0, r1, r2, r3, r4;
+
+    r0 = (unsigned __int128)f0 * g0 + (unsigned __int128)f1 * g4_19 +
+         (unsigned __int128)f2 * g3_19 + (unsigned __int128)f3 * g2_19 +
+         (unsigned __int128)f4 * g1_19;
+    r1 = (unsigned __int128)f0 * g1 + (unsigned __int128)f1 * g0 + (unsigned __int128)f2 * g4_19 +
+         (unsigned __int128)f3 * g3_19 + (unsigned __int128)f4 * g2_19;
+    r2 = (unsigned __int128)f0 * g2 + (unsigned __int128)f1 * g1 + (unsigned __int128)f2 * g0 +
+         (unsigned __int128)f3 * g4_19 + (unsigned __int128)f4 * g3_19;
+    r3 = (unsigned __int128)f0 * g3 + (unsigned __int128)f1 * g2 + (unsigned __int128)f2 * g1 +
+         (unsigned __int128)f3 * g0 + (unsigned __int128)f4 * g4_19;
+    r4 = (unsigned __int128)f0 * g4 + (unsigned __int128)f1 * g3 + (unsigned __int128)f2 * g2 +
+         (unsigned __int128)f3 * g1 + (unsigned __int128)f4 * g0;
+    fe_carry_wide(h, r0, r1, r2, r3, r4);
+}
+
 static void fe_sq(fe h, const fe f)
 {
-    fe_mul(h, f, f);
+    const uint64_t f0 = f[0], f1 = f[1], f2 = f[2], f3 = f[3], f4 = f[4];
+    const uint64_t f0_2 = 2 * f0, f1_2 = 2 * f1;
+    const uint64_t f1_38 = 38 * f1, f2_38 = 38 * f2, f3_38 = 38 * f3;
+    const uint64_t f3_19 = 19 * f3, f4_19 = 19 * f4;
+    unsigned __int128 r0, r1, r2, r3, r4;
+
+    r0 = (unsigned __int128)f0 * f0 + (unsigned __int128)f1_38 * f4 + (unsigned __int128)f2_38 * f3;
+    r1 = (unsigned __int128)f0_2 * f1 + (unsigned __int128)f2_38 * f4 +
+         (unsigned __int128)f3_19 * f3;
+    r2 = (unsigned __int128)f0_2 * f2 + (unsigned __int128)f1 * f1 + (unsigned __int128)f3_38 * f4;
+    r3 =
+        (unsigned __int128)f0_2 * f3 + (unsigned __int128)f1_2 * f2 + (unsigned __int128)f4_19 * f4;
+    r4 = (unsigned __int128)f0_2 * f4 + (unsigned __int128)f1_2 * f3 + (unsigned __int128)f2 * f2;
+    fe_carry_wide(h, r0, r1, r2, r3, r4);
+}
+
+int ccx25519_fe_matches(const uint64_t f[5], const uint64_t g[5])
+{
+    fe a, b, want, got;
+    uint8_t w[32], v[32];
+    int same = 1;
+
+    for (int i = 0; i < 5; i++) {
+        a[i] = f[i] & UINT64_C(0x3fffffffffffff);
+        b[i] = g[i] & UINT64_C(0x3fffffffffffff);
+    }
+    fe_mul_ref(want, a, b);
+    fe_mul(got, a, b);
+    fe_tobytes(w, want);
+    fe_tobytes(v, got);
+    same &= memcmp(w, v, 32) == 0;
+    fe_mul_ref(want, a, a);
+    fe_sq(got, a);
+    fe_tobytes(w, want);
+    fe_tobytes(v, got);
+    same &= memcmp(w, v, 32) == 0;
+    for (int i = 0; i < 5; i++) {
+        same &= got[i] < ((uint64_t)1 << 52);
+    }
+    return same;
 }
 
 /* h = 121666 * f, the a24 constant of RFC 7748. */

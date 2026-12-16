@@ -16,6 +16,7 @@ int ccp521_field_matches(const uint64_t a[9], const uint64_t b[9]);
 int ccp521_base_matches(const unsigned char scalar[66]);
 void cced25519_ge_scalarmult_base(struct cced25519_ge *r, const unsigned char s[32]);
 int cced25519_fe_matches(const uint64_t f[5], const uint64_t g[5]);
+int ccx25519_fe_matches(const uint64_t f[5], const uint64_t g[5]);
 void cced25519_ge_scalarmult_ref(struct cced25519_ge *r, const struct cced25519_ge *p,
                                  const unsigned char s[32]);
 
@@ -516,6 +517,11 @@ static int ed25519_cases(void)
         compared++;
         if (cced25519_fe_matches(f, g) != 1) {
             fprintf(stderr, "ed25519 field: round %lu differs\n", round);
+            bad = 1;
+        }
+        compared++;
+        if (ccx25519_fe_matches(f, g) != 1) {
+            fprintf(stderr, "x25519 field: round %lu differs\n", round);
             bad = 1;
         }
     }
