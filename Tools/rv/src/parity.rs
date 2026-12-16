@@ -42,7 +42,7 @@ struct Framework {
     name: &'static str,
     /// The heading and snapshot name.
     title: &'static str,
-    /// The directory under `Frameworks/` our headers live in, when we have one.
+    /// The component our headers belong to, when we have one.
     supply: Option<&'static str>,
 }
 
@@ -292,8 +292,7 @@ fn render(
     out.push_str(
         "Demand counts nodes of Apple's public documentation index by type. Supply counts the \
          `@interface` and `@protocol` declarations in our headers under \
-         `Frameworks/<framework>/include` and in the pristine seed that framework's manifest \
-         names under `<component>/upstream/`. Names and counts only.\n\n",
+         the component's `include/` and in the pristine seed its manifest names. Names and counts only.\n\n",
     );
 
     out.push_str("## Demand\n\n| type | count |\n| --- | ---: |\n");
@@ -448,30 +447,26 @@ fn fetch_demand(framework: &Framework) -> Result<BTreeMap<String, u64>, String> 
     Ok(counts)
 }
 
-/// The seed a component adopts its API from, taken from `[vendored] path` in
-/// its own manifest. A framework directory holds first-party material only;
-/// the pristine tree lives under the component's `upstream/` and is pinned in
-/// `VENDORS` (Docs/DESIGN.md 3.2).
-fn vendored_path(base: &Path) -> Result<Option<PathBuf>, String> {
-    let file = base.join("manifest.toml");
-    let Ok(bytes) = fs::read(&file) else {
-        return Ok(None);
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let manifest = crate::manifest::parse(&text)?;
-    if manifest.vendored.path.is_empty() {
-        return Ok(None);
-    }
-    let path = base.join("..").join("..").join(&manifest.vendored.path);
-    Ok(Some(path))
+/// The manifest of the component named `dir`, whose sources and `[vendored]`
+/// path say where its headers are (Docs/DESIGN.md 3.2).
+fn component(tree: &Path, dir: &str) -> Result<crate::manifest::Manifest, String> {
+    let home = Path::new("Manifests").join(dir);
+    let file = tree.join(&home).join("manifest.toml");
+    let text = fs::read_to_string(&file)
+        .map_err(|e| format!("error: E-PARITY: cannot read {}: {e}", file.display()))?;
+    let mut manifest = crate::manifest::parse(&text)?;
+    manifest.dir = home;
+    Ok(manifest)
 }
 
 fn measure(tree: &Path, framework: &Framework) -> Result<Supply, String> {
     let mut supply = Supply::default();
     if let Some(dir) = framework.supply {
-        let base = tree.join("Frameworks").join(dir);
-        let include = base.join("include");
-        let vendored = vendored_path(&base)?;
+        let manifest = component(tree, dir)?;
+        let include = tree.join(manifest.source_dir()).join("include");
+        let vendored = Some(&manifest.vendored.path)
+            .filter(|path| !path.is_empty())
+            .map(|path| tree.join(path));
         if !include.is_dir() && vendored.is_none() {
             return Err(format!(
                 "error: E-PARITY: {}: {} is not a directory and its manifest names no \

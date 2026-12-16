@@ -47,7 +47,7 @@ note() {
 # licence policy and VENDORS reader it sources.
 fresh() {
 	local d=$work/$1
-	mkdir -p "$d/Tools/ci" "$d/Tools/mig/scanner" "$d/Boot"
+	mkdir -p "$d/Tools/ci" "$d/Manifests/mig/scanner" "$d/Boot"
 	cp "$root/Tools/ci/$2" "$d/Tools/ci/$2"
 	cp "$root/Tools/ci/licence-policy.sh" "$root/Tools/ci/licence-policy.txt" \
 		"$root/Tools/ci/vendors.sh" "$root/Tools/ci/testspec.sh" "$d/Tools/ci/"
@@ -56,7 +56,7 @@ fresh() {
 	cp "$root/VENDORS" "$d/VENDORS"
 	# The host-tool gate also fails when the hand-written lexer is gone, which
 	# would make every other plant pass on the wrong error.
-	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Tools/mig/scanner/lexxer.c"
+	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Manifests/mig/scanner/lexxer.c"
 	git init -q "$d"
 	git -C "$d" config user.email tests@ravynos.invalid
 	git -C "$d" config user.name tests
@@ -114,7 +114,7 @@ expect_caught() {
 test_host_tool_gate() {
 	local d p gate=Tools/ci/check-host-tools.sh
 	d=$(fresh host check-host-tools.sh)
-	cp "$root/Tools/mig/scanner/lexxer.c" "$d/Tools/mig/scanner/"
+	cp "$root/Manifests/mig/scanner/lexxer.c" "$d/Manifests/mig/scanner/"
 	printf '#!/bin/bash\necho building\n' >"$d/Boot/good.sh"
 	commit_all "$d"
 	expect_clean "$d/$gate" "host-tool gate passes a clean tree"
@@ -442,7 +442,7 @@ test_pristine_gate() {
 	local d gate=Tools/ci/check-xnu-pristine.sh tree src
 	d=$work/pristine
 	src=$root/Tools/ci
-	mkdir -p "$d/Tools/ci" "$d/Kernel/xnu"
+	mkdir -p "$d/Tools/ci" "$d/Kernel/xnu" "$d/Manifests/xnu"
 	cp "$src/check-xnu-pristine.sh" "$src/vendors.sh" "$d/Tools/ci/"
 	printf 'int x;\n' >"$d/Kernel/xnu/bsd.c"
 	git init -q "$d"
@@ -462,9 +462,9 @@ test_pristine_gate() {
 		tree = "$tree"
 		license = "Apache-2.0"
 	EOF
-	printf '[vendored]\ntag = "xnu-test"\n' >"$d/Kernel/manifest.toml"
+	printf '[vendored]\ntag = "xnu-test"\n' >"$d/Manifests/xnu/manifest.toml"
 	printf '* Tag: xnu-test\n* Commit: 0123456789abcdef0123456789abcdef01234567\n' \
-		>"$d/Kernel/_PROVENANCE"
+		>"$d/Manifests/xnu/PROVENANCE"
 	commit_all "$d"
 
 	expect_clean "$d/$gate" "pristine gate passes a clean vendored tree"
@@ -506,17 +506,17 @@ test_pristine_gate() {
 	expect_caught "$p/$gate" "pristine gate catches a committed edit" Kernel/xnu
 
 	p=$(copy_of "$d" pristine-manifest)
-	printf '[vendored]\ntag = "xnu-other"\n' >"$p/Kernel/manifest.toml"
+	printf '[vendored]\ntag = "xnu-other"\n' >"$p/Manifests/xnu/manifest.toml"
 	commit_all "$p"
 	expect_caught "$p/$gate" "pristine gate catches a manifest tag drift" \
-		Kernel/manifest.toml
+		Manifests/xnu/manifest.toml
 
 	p=$(copy_of "$d" pristine-provenance)
 	printf '* Tag: xnu-test\n* Commit: fedcba9876543210fedcba9876543210fedcba98\n' \
-		>"$p/Kernel/_PROVENANCE"
+		>"$p/Manifests/xnu/PROVENANCE"
 	commit_all "$p"
 	expect_caught "$p/$gate" "pristine gate catches a provenance commit drift" \
-		Kernel/_PROVENANCE
+		Manifests/xnu/PROVENANCE
 
 	# The gate polices the vendored tree, not the repository: work elsewhere is
 	# what the rest of the build does all day.
@@ -842,9 +842,9 @@ test_spdx_gate
 test_format_gate
 # The layout gate reads a table of directories and the prose of SYSTEM-DESIGN
 # 3.2, so its fixture is that layout materialised: every dir and group as a
-# placeholder file, every comp with a manifest.
+# placeholder file, every comp and tool with its manifest.
 test_layout_gate() {
-	local d p gate=Tools/ci/check-layout.sh kind path
+	local d p gate=Tools/ci/check-layout.sh kind path meta
 	d=$(mktemp -d "$work/layout.XXXXXX") || {
 		bad "layout gate: no fixture tree"
 		return
@@ -861,9 +861,13 @@ test_layout_gate() {
 		[ "$kind" = new ] && continue
 		mkdir -p "$d/$path"
 		printf 'fixture\n' >"$d/$path/.keep"
-		if [ "$kind" = comp ]; then
-			printf 'name    = "%s"\n' "${path##*/}" >"$d/$path/manifest.toml"
-		fi
+		case $kind in
+		comp) meta=Manifests/${path##*/} ;;
+		tool) meta=$path ;;
+		*) continue ;;
+		esac
+		mkdir -p "$d/$meta"
+		printf 'name    = "%s"\n' "${path##*/}" >"$d/$meta/manifest.toml"
 	done <"$d/Tools/ci/layout.txt"
 	git init -q "$d"
 	git -C "$d" config user.email tests@ravynos.invalid
@@ -893,7 +897,37 @@ test_layout_gate() {
 	printf 'int x;\n' >"$p/Libraries/libnomanifest/x.c"
 	commit_all "$p"
 	expect_caught "$p/$gate" "layout gate catches a component without a manifest" \
-		"Libraries/libnomanifest/ is declared a component but has no manifest.toml"
+		"Libraries/libnomanifest/ is declared a component but has no Manifests/libnomanifest/manifest.toml"
+
+	# The folder of a component is its project's root, and nothing of ours is
+	# in it (ADR-71).
+	p=$(copy_of "$d" layout-metadata)
+	printf 'name    = "objc4"\n' >"$p/Libraries/objc4/manifest.toml"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches metadata inside a component" \
+		"Libraries/objc4/manifest.toml: a component folder is the project root"
+
+	p=$(copy_of "$d" layout-upstream)
+	mkdir -p "$p/Commands/file_cmds/upstream"
+	printf 'int x;\n' >"$p/Commands/file_cmds/upstream/ls.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches an upstream/ level" \
+		"Commands/file_cmds/upstream: a component folder is the project root"
+
+	p=$(copy_of "$d" layout-orphan)
+	mkdir -p "$p/Manifests/libgone"
+	printf 'name    = "libgone"\n' >"$p/Manifests/libgone/manifest.toml"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches metadata without a component" \
+		"Manifests/libgone/ is metadata for no component"
+
+	p=$(copy_of "$d" layout-notool)
+	printf 'tool  Tools/toolchain/nomanifest\n' >>"$p/Tools/ci/layout.txt"
+	mkdir -p "$p/Tools/toolchain/nomanifest"
+	printf 'int x;\n' >"$p/Tools/toolchain/nomanifest/x.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" "layout gate catches a tool without a manifest" \
+		"Tools/toolchain/nomanifest/ is declared a tool but has no manifest.toml"
 
 	# A manifest in a test subtree would make rv build a test as a component.
 	p=$(copy_of "$d" layout-partmanifest)

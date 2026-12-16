@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+name    = "Foundation"
+layer   = "frameworks"
+license = "BSD-2-Clause"
+state   = "incomplete"
+kind    = "dylib"
+
+# The Objective-C implementation lands in Wave 2 (DESIGN.md 7), starting from
+# Frameworks/Foundation; the C prototype it replaces is archived under
+# Docs/design/archive/c-prototype/, so this component lists no sources and
+# exports nothing until then.
+
+sources = []
+targets = ["host"]
+
+deps.internal = ["CoreGraphics", "libSystem"]
+
+# The seed this framework adopts its API from. It is pristine third-party code,
+# never built as part of the framework, and pinned in VENDORS under this path.
+[vendored]
+path    = "Frameworks/Foundation"
+license = "MIT"

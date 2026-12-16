@@ -4,8 +4,8 @@
 # Kernel
 
 The `xnu` component (Docs/DESIGN.md 3.2). `Kernel/xnu` is Apple's tree at
-the tag pinned in `VENDORS`, never edited; `Kernel/patches` is the rvpatch
-series applied to the build copy (ADR-10). `manifest.toml` names
+the tag pinned in `VENDORS`, never edited; `Manifests/xnu/patches` is the rvpatch
+series applied to the build copy (ADR-10). `Manifests/xnu/manifest.toml` names
 `Tools/xnuhook` as the build hook.
 
 State: incomplete (SYSTEM-DESIGN.md 2.4).
@@ -13,7 +13,7 @@ State: incomplete (SYSTEM-DESIGN.md 2.4).
 What `rv build xnu -t <target>` does today:
 
 - copies `Kernel/xnu` to `build/<target>/xnu/src/` and applies
-  `Kernel/patches/series` with rvpatch;
+  `Manifests/xnu/patches/series` with rvpatch;
 - builds `Tools/xnuhook` for `host`, runs it under the S01 hook contract and
   checks that it plans the same bytes twice;
 - builds what the plan holds: the two libkern parsers, regenerated with byacc

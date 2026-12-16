@@ -3,7 +3,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # S12 / WP1.11: the kernel build gets <TrustCache/API.h> from a patch in
-# Kernel/patches, because Kernel/xnu is vendored and stays pristine (ADR-10).
+# Manifests/xnu/patches, because Kernel/xnu is vendored and stays pristine (ADR-10).
 # This applies that patch to a scratch tree and compiles check.c against it, so
 # a patch that stops applying or a header whose types drift both fail here.
 #
@@ -16,10 +16,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 work=${RV_BUILD_DIR:-$root/build}/rv-tests
 mkdir -p "$work"
 dir=$(mktemp -d "$work/trustcache-api.XXXXXX")
-patch_file=$root/Kernel/patches/trustcache-api/0001-add-trustcache-api-header.patch
+patch_file=$root/Manifests/xnu/patches/trustcache-api/0001-add-trustcache-api-header.patch
 
-grep -qx trustcache-api "$root/Kernel/patches/series" ||
-	{ echo "error: Kernel/patches/series does not list trustcache-api" >&2; exit 1; }
+grep -qx trustcache-api "$root/Manifests/xnu/patches/series" ||
+	{ echo "error: Manifests/xnu/patches/series does not list trustcache-api" >&2; exit 1; }
 
 # The kernel build applies the series with rvpatch (Tools/rv/src/patch.rs does
 # the same), so the test uses it too: a patch that stops applying fails here.

@@ -44,7 +44,7 @@ if [ -n "${CRATE_LICENSES_FILE:-}" ]; then
 else
 	# A literal pathspec matches only the repository root, so the lockfiles are
 	# found with glob magic.
-	locks=$(git ls-files -- ':(glob)**/Cargo.lock' ':!Kernel/xnu/**' ':!Tools/mig/upstream/**')
+	locks=$(git ls-files -- ':(glob)**/Cargo.lock' ':!Kernel/xnu/**' ':!Tools/mig/**')
 	if [ -z "$locks" ]; then
 		echo "error: no Cargo.lock is tracked; the gate can see no licences" >&2
 		exit 1

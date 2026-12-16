@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+* Imported from GitHub: apple-oss-distributions/CF, adopted into this repository
+  from its origin/darwin ref
+* Tag: none
+* Commit: none
+* Upstream URL: https://github.com/apple-oss-distributions/CF
+* Files vendored: the complete tree, into Frameworks/CoreFoundation.
+  Nothing was excluded: no file in the tree names or grants a prohibited
+  licence (the audit is licence_scan_tree over the tree; APPLE_LICENSE is
+  APSL-2.0 and the MIT grant inside CFBridging.c, CFFileSecurity.h,
+  CFURLEnumerator.h/.c, CFXPCBridge.h and their siblings is accepted by
+  ADR-39), so VENDORS carries no prune entry.
+* License: APSL-2.0 (APPLE_LICENSE; the files that carry a MIT grant are
+  accepted by ADR-39 and fingerprinted in Tools/ci/vendored-licenses.txt)
+
+Frameworks/CoreFoundation is the pristine upstream tree and is never
+edited (DESIGN.md and ADR-10). `rv vendors check` holds its git tree to the
+`tree` id in VENDORS, and holds this file's upstream URL, tag, commit and
+licence to the VENDORS entry.
+
+No tag and no commit is claimed because the adopted tree matches no published
+release: on 2026-12-13 its tree id (0de21562a0cd84e29d29c48e06eb31649cd3a2d8)
+equalled no commit or tag in apple-oss-distributions/CF. The newest tag there,
+CF-1153.18, lacks the CFBridging.c, CFFileSecurity.h, CFURLEnumerator.c,
+CFURLEnumerator.h, CFXPCBridge.h and GNUMakefile this tree carries, so the
+adopted drop is newer than every published tag. The pin of record is therefore
+the git tree id (ADR-51), which `rv vendors check` compares against
+`git rev-parse HEAD:Frameworks/CoreFoundation`; the files that carry
+CRLF line endings upstream are pinned verbatim, which is why the repository
+sets core.autocrlf=false locally.

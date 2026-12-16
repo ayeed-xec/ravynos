@@ -3,7 +3,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # Kernel/xnu is a pristine upstream tree: every local change is a patch in
-# Kernel/patches, applied by rvpatch to the build copy (SYSTEM-DESIGN.md S01,
+# Manifests/xnu/patches, applied by rvpatch to the build copy (SYSTEM-DESIGN.md S01,
 # ADR-10). `rv vendors check` compares HEAD's tree id with VENDORS, so an edit
 # that is not committed is invisible to it. This check reads the working tree
 # too, and holds the manifest and provenance to the same pin.
@@ -34,7 +34,7 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
 
 # Read in bash, not awk or sed (SYSTEM-DESIGN.md 2.2): the first `tag = "…"`
 # line of the [vendored] section, and the first `* Tag:` and `* Commit:` lines
-# of _PROVENANCE.
+# of PROVENANCE.
 manifest_tag=""
 section=0
 while IFS= read -r line; do
@@ -48,9 +48,9 @@ while IFS= read -r line; do
 		fi
 		;;
 	esac
-done <Kernel/manifest.toml
+done <Manifests/xnu/manifest.toml
 [ "$manifest_tag" = "$tag" ] ||
-	fail "Kernel/manifest.toml [vendored] tag '$manifest_tag' is not the VENDORS tag '$tag'"
+	fail "Manifests/xnu/manifest.toml [vendored] tag '$manifest_tag' is not the VENDORS tag '$tag'"
 
 provenance_tag=""
 provenance_commit=""
@@ -60,11 +60,11 @@ while IFS= read -r line; do
 	elif [ -z "$provenance_commit" ] && [[ $line =~ ^\*\ Commit:[[:space:]]*(.*)$ ]]; then
 		provenance_commit=${BASH_REMATCH[1]}
 	fi
-done <Kernel/_PROVENANCE
+done <Manifests/xnu/PROVENANCE
 [ "$provenance_tag" = "$tag" ] ||
-	fail "Kernel/_PROVENANCE tag '$provenance_tag' is not the VENDORS tag '$tag'"
+	fail "Manifests/xnu/PROVENANCE tag '$provenance_tag' is not the VENDORS tag '$tag'"
 [ "$provenance_commit" = "$commit" ] ||
-	fail "Kernel/_PROVENANCE commit '$provenance_commit' is not the VENDORS commit '$commit'"
+	fail "Manifests/xnu/PROVENANCE commit '$provenance_commit' is not the VENDORS commit '$commit'"
 
 head_tree=$(git rev-parse --verify "HEAD:$path" 2>/dev/null) ||
 	fail "$path is not tracked at HEAD"
@@ -85,7 +85,7 @@ while IFS= read -r line; do
 	pristine="$pristine$line"$'\n'
 done <<<"$dirty"
 if [ -n "$pristine" ]; then
-	printf 'error: xnu pristine: %s has local changes; every change belongs in Kernel/patches:\n%s' \
+	printf 'error: xnu pristine: %s has local changes; every change belongs in Manifests/xnu/patches:\n%s' \
 		"$path" "$pristine" >&2
 	exit 1
 fi

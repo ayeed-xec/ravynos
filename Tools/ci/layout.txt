@@ -6,11 +6,15 @@
 #
 #   dir    a container that builds nothing; it holds no manifest.toml, and
 #          every subdirectory in it is declared here
-#   group  a container whose subdirectories are declared here, and which may
-#          itself be a component (Kernel/manifest.toml describes the kernel,
-#          which is built out of xnu/, patches/ and libcc_kext/)
-#   comp   a component; it must hold manifest.toml, and its contents are
-#          free-form: src/, include/, tests/, upstream/ and patches/
+#   group  a container whose subdirectories are declared here
+#   comp   a component's source root (ADR-71): an upstream project as its tag
+#          has it, or our own src/ and include/. Its manifest.toml, PROVENANCE
+#          and patches are in Manifests/<name>/, never in the folder itself.
+#          The folder is absent when the component builds another one's sources
+#          (libcorecrypto builds Kernel/libcc_kext)
+#   tool   a stage-1 recipe under Tools/toolchain: its manifest.toml and
+#          _PROVENANCE sit beside its build scripts, because the LLVM cache key
+#          hashes them there (ADR-71)
 #   part   a non-component subtree: tests, CI gates and build steps, whose
 #          contents are free-form because the globs of gates.sh name them
 #   new    not created yet; it must stay absent until its first component
@@ -33,13 +37,10 @@ part  Docs/spec
 
 new   Images
 
-group Kernel
-part  Kernel/xnu
-part  Kernel/patches
+dir   Kernel
+comp  Kernel/xnu
 comp  Kernel/libcc_kext
 dir   Kernel/Extensions
-comp  Kernel/IOKitUser
-comp  Kernel/kext_tools
 
 dir   Boot
 part  Boot/elf2pe
@@ -67,6 +68,7 @@ comp  Frameworks/CoreFoundation
 comp  Frameworks/CoreGraphics
 comp  Frameworks/CoreText
 comp  Frameworks/Foundation
+comp  Frameworks/IOKitUser
 comp  Frameworks/Security
 
 dir   PrivateFrameworks
@@ -74,15 +76,18 @@ dir   Services
 comp  Services/configd
 comp  Services/Libnotify
 comp  Services/mDNSResponder
+dir   Commands
+comp  Commands/adv_cmds
+comp  Commands/diskdev_cmds
+comp  Commands/file_cmds
+comp  Commands/kext_tools
+comp  Commands/misc_cmds
+comp  Commands/network_cmds
+comp  Commands/shell_cmds
+comp  Commands/system_cmds
+comp  Commands/text_cmds
 dir   Applications
-comp  Applications/adv_cmds
-comp  Applications/diskdev_cmds
-comp  Applications/file_cmds
-comp  Applications/misc_cmds
-comp  Applications/network_cmds
-comp  Applications/shell_cmds
-comp  Applications/system_cmds
-comp  Applications/text_cmds
+dir   Manifests
 dir   SDK
 dir   Toolchain
 
@@ -90,18 +95,18 @@ dir   Tools
 part  Tools/ci
 part  Tools/fetch
 comp  Tools/iig
-part  Tools/mig
+comp  Tools/mig
 part  Tools/rv
 group Tools/toolchain
 part  Tools/toolchain/buildtools
-comp  Tools/toolchain/byacc
-comp  Tools/toolchain/bmake
-comp  Tools/toolchain/chimerautils
-comp  Tools/toolchain/config
-comp  Tools/toolchain/ld64
-comp  Tools/toolchain/libdispatch
-comp  Tools/toolchain/llvm
-comp  Tools/toolchain/unifdef
+tool  Tools/toolchain/byacc
+tool  Tools/toolchain/bmake
+tool  Tools/toolchain/chimerautils
+tool  Tools/toolchain/config
+tool  Tools/toolchain/ld64
+tool  Tools/toolchain/libdispatch
+tool  Tools/toolchain/llvm
+tool  Tools/toolchain/unifdef
 
 dir   Tests
 part  Tests/apps

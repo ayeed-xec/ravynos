@@ -27,6 +27,7 @@ on:
       - 'Tools/toolchain/fetch-pruned.sh'
       - 'Tools/toolchain/host-tool.sh'
       - 'Tools/mig/**'
+      - 'Manifests/mig/**'
       - 'Tools/rv/deployment-version'
       - 'Boot/mkfat/**'
       - 'Boot/elf2pe/**'

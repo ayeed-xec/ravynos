@@ -9,7 +9,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/rv-host-tools.XXXXXX")
 
 CFLAGS=(-O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld)
-clang "${CFLAGS[@]}" -o "$WORK/rvpatch" "$ROOT/Tools/mig/rvpatch.c" || exit 1
+clang "${CFLAGS[@]}" -o "$WORK/rvpatch" "$ROOT/Manifests/mig/rvpatch.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/mkfat" "$ROOT/Boot/mkfat/mkfat.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/mkkernel" "$ROOT/Boot/mkkernel/mkkernel.c" || exit 1
@@ -419,8 +419,9 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/Manifests"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
@@ -437,7 +438,7 @@ test_buildtools_key() {
 	llvm=$(bash "$ROOT/Tools/toolchain/llvm/key.sh" "$t/Tools/toolchain")
 
 	local input
-	for input in Tools/toolchain/buildtools/build.sh Tools/mig/patches/series Boot/mkfat/mkfat.c \
+	for input in Tools/toolchain/buildtools/build.sh Manifests/mig/patches/series Boot/mkfat/mkfat.c \
 		Tools/rv/deployment-version VENDORS; do
 		if [ "$input" = VENDORS ]; then
 			rewrite "$t/VENDORS" '"t20260126"' '"t20251214"'
@@ -485,8 +486,9 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor" "$t/Kernel/xnu/SETUP"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/Manifests" "$t/build/vendor" "$t/Kernel/xnu/SETUP"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
+	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
@@ -702,16 +704,17 @@ SHIM
 }
 
 test_mig_deployment() {
-	# Tools/mig/build.sh writes Tools/rv/deployment-version into the mig it
+	# Manifests/mig/build.sh writes Tools/rv/deployment-version into the mig it
 	# installs. A target line in patch 03 that names its own version, or a file
 	# that holds no version, stops it before anything compiles; byacc is `true`,
 	# so a clean tree goes on to fail later, at the compile.
 	local t="$WORK/mig-deploy" port03
-	mkdir -p "$t/Tools/rv"
+	mkdir -p "$t/Tools/rv" "$t/Manifests"
 	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
-	port03=$t/Tools/mig/patches/03-mig-sh-linux-port.patch
-	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out-$1"; }
+	port03=$t/Manifests/mig/patches/03-mig-sh-linux-port.patch
+	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Manifests/mig/build.sh" --out "$t/out-$1"; }
 
 	next_out
 	mig_build clean >"$out" 2>&1
@@ -720,7 +723,7 @@ test_mig_deployment() {
 	rewrite "$port03" 'macosx@RV_DEPLOYMENT@"' 'macosx27.2"'
 	expect_fail "mig build takes a hard-coded target version" mig_build hardcoded
 	if grep -q 'without @RV_DEPLOYMENT@' "$out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$out")"; fi
-	cp "$ROOT/Tools/mig/patches/03-mig-sh-linux-port.patch" "$port03"
+	cp "$ROOT/Manifests/mig/patches/03-mig-sh-linux-port.patch" "$port03"
 
 	printf '27.2&x\n' >"$t/Tools/rv/deployment-version"
 	expect_fail "mig build takes a deployment version that is not one" mig_build bad-version
@@ -728,21 +731,22 @@ test_mig_deployment() {
 }
 
 test_mig_out() {
-	# Tools/mig/build.sh deletes nothing (AGENTS.md): it used to empty <out>/work
+	# Manifests/mig/build.sh deletes nothing (AGENTS.md): it used to empty <out>/work
 	# before each build and to write into Tools/mig without --out.
 	local t="$WORK/mig-out"
-	mkdir -p "$t/Tools/rv" "$t/out/work"
+	mkdir -p "$t/Tools/rv" "$t/Manifests" "$t/out/work"
 	cp -a "$ROOT/Tools/mig" "$t/Tools/"
+	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	touch "$t/out/work/kept"
 	expect_fail "mig build reuses a work directory that holds a file" \
-		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh" --out "$t/out"
+		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Manifests/mig/build.sh" --out "$t/out"
 	if [ -e "$t/out/work/kept" ] && grep -q 'is not empty' "$out"; then ok; else
 		bad "mig build did not refuse a work directory that holds a file: $(cat "$out")"
 	fi
 	expect_fail "mig build runs without --out" \
-		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Tools/mig/build.sh"
-	if grep -q '^usage:' "$out" && [ ! -e "$t/Tools/mig/work" ]; then ok; else
+		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Manifests/mig/build.sh"
+	if grep -q '^usage:' "$out" && [ ! -e "$t/Tools/mig/work" ] && [ ! -e "$t/Manifests/mig/work" ]; then ok; else
 		bad "mig build without --out did not stop at its usage: $(cat "$out")"
 	fi
 }

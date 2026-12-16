@@ -1140,6 +1140,9 @@ pass.
 
 ### ADR-51 — A VENDORS entry pins a tree, and `path` names the vendored directory
 
+**Superseded in part by ADR-71 (2026-12-16):** there is no `upstream/` directory any
+more; `path` names the component folder itself. The tree-id pin is unchanged.
+
 **Accepted (2026-12-13).** An entry whose vendored files are committed pins them by
 git tree id, and `tag` and `commit` both say `none` when the content matches no
 published tag or commit: the tree id is the whole claim, and `rv vendors check`
@@ -1437,3 +1440,40 @@ and fails when it measured nothing or a source could not be read.
 
 *Rejected:* GCC in the gates image (ADR-17); and leaving the two suites to
 `corecrypto.yml` alone, which would take them out of the gates.
+
+### ADR-71 — Component folders are upstream roots; metadata lives in `Manifests/`; `Commands/` group
+
+**Accepted (2026-12-16, owner decision).** A component folder is the upstream project
+root: the tree `VENDORS` pins, which is the tag minus the entry's `prune` paths.
+`Commands/file_cmds/ls/` is where Apple's `file_cmds/ls/` is. The `upstream/` level
+existed only so that our files would not change the pinned tree id (ADR-51); those files
+now sit outside the tree instead, and no pin changed.
+
+- `Manifests/<component>/` holds `manifest.toml`, `PROVENANCE` (was `_PROVENANCE`),
+  `patches/`, our notes, and any source of ours that used to sit beside `upstream/`:
+  `CoreFoundation/{src,include}`, `libSystem/include`, `objc4/{asm,include}` and
+  `mig/{build.sh,include,rvpatch.c,scanner,tests}`. A component we wrote ourselves keeps
+  its source in its folder, and its manifest names it with the existing `source_root`
+  key. The kernel is `Manifests/xnu/`, after its project.
+- `Commands/` takes the eight `*_cmds` projects and `kext_tools`, which install to `/bin`,
+  `/sbin`, `/usr/bin`, `/usr/sbin` and `/usr/libexec`. `rv` gains the layer `commands`,
+  with the dependencies `apps` may have. `IOKitUser` builds `IOKit.framework`, so it is in
+  `Frameworks/` and in that layer. `Applications/` is for `.app` bundles.
+- The licence copies beside `upstream/` were byte-identical to the vendored ones and are
+  gone. `libplatform`'s tag ships no licence file, so our copy moved to its manifest folder.
+- `Tools/toolchain/<tool>/` keeps its `manifest.toml` and `_PROVENANCE`. These folders hold
+  our recipes, not an upstream project, and `Tools/toolchain/llvm/key.sh` hashes that
+  `_PROVENANCE`: moving it changes the LLVM cache key and rebuilds stage 1, hours of work
+  for no change in the compiler. It can move with the next LLVM input change.
+- `Tests/` fixtures keep their manifests: they are test inputs.
+
+`Tools/ci/check-layout.sh` refuses a `manifest.toml`, `_PROVENANCE` or `upstream/` inside a
+component folder, and a `Manifests/` folder that belongs to no component. `Tools/rv` stays
+frozen (ADR-50) apart from what the move needs: the `commands` layer, the file that marks
+the tree root (`Manifests/xnu/manifest.toml`), and `rv parity` reading a framework's
+manifest from `Manifests/`.
+
+*Rejected:* keeping `upstream/`, which is in no Apple repository; a metadata file inside the
+tree with the pin taken over a filtered copy, which would make the pin check something
+other than `git rev-parse`; and our CoreFoundation and objc4 sources in a second folder next
+to the project, which would give one project two folders in its group.

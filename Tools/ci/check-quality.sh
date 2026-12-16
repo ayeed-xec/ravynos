@@ -38,8 +38,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 cc=${CC:-clang}
 cflags=(-std=c11 -O1 -g -Wall -Wextra -Werror)
-includes=(-I"$root/Libraries/libSystem/include"
-	-I"$root/Frameworks/CoreFoundation/include"
+includes=(-I"$root/Manifests/libSystem/include"
+	-I"$root/Manifests/CoreFoundation/include"
 	-I"$root/Frameworks/CoreGraphics/include"
 	-I"$root/Frameworks/CoreText/include"
 	-isystem "$("$cc" -print-resource-dir)/include")

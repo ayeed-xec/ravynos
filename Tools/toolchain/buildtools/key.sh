@@ -33,8 +33,8 @@ export LC_ALL=C
 shopt -s globstar nullglob dotglob
 for path in Tools/toolchain/buildtools/** Tools/toolchain/buildtools.sh \
     Tools/toolchain/fetch-pruned.sh Tools/toolchain/host-tool.sh \
-    Tools/mig/build.sh Tools/mig/_PROVENANCE Tools/mig/rvpatch.c \
-    Tools/mig/patches/** Tools/mig/scanner/** Tools/mig/include/** Tools/mig/upstream/** \
+    Manifests/mig/build.sh Manifests/mig/PROVENANCE Manifests/mig/rvpatch.c \
+    Manifests/mig/patches/** Manifests/mig/scanner/** Manifests/mig/include/** Tools/mig/** \
     Tools/rv/deployment-version Boot/mkfat/mkfat.c Boot/elf2pe/elf2pe.c; do
     if [ -f "$path" ] && [ ! -L "$path" ]; then
         inputs+=("$path")

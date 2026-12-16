@@ -10,7 +10,10 @@
 #
 # The gate refuses, each with the offending path named:
 #   - a top-level or declared-child directory that layout.txt does not declare;
-#   - a comp without manifest.toml, and a manifest.toml in a dir;
+#   - a comp without metadata in Manifests/<name>/, and a manifest.toml,
+#     _PROVENANCE or upstream/ in the folder itself (ADR-71);
+#   - a Manifests/<name>/ that belongs to no declared component;
+#   - a tool without manifest.toml, and a manifest.toml in a dir;
 #   - a new directory that already exists;
 #   - a Legacy path anywhere in the tree, which is never how the old tree is
 #     named: it is read from history as old:<path> at commit 5112c72bc;
@@ -111,9 +114,9 @@ while IFS= read -r line || [ -n "$line" ]; do
 		continue
 	fi
 	case $kind in
-	dir | group | comp | part | new) ;;
+	dir | group | comp | tool | part | new) ;;
 	*)
-		err "$table:$n: unknown kind '$kind' (dir, group, comp, part or new)"
+		err "$table:$n: unknown kind '$kind' (dir, group, comp, tool, part or new)"
 		continue
 		;;
 	esac
@@ -183,8 +186,19 @@ for d in "${declared[@]}"; do
 		fi
 		;;
 	comp)
+		meta=Manifests/${d##*/}
+		if [ ! -f "$meta/manifest.toml" ] && [ ! -f "$meta/PROVENANCE" ]; then
+			err "$d/ is declared a component but has no $meta/manifest.toml"
+		fi
+		for f in manifest.toml _PROVENANCE upstream; do
+			if [ -e "$d/$f" ]; then
+				err "$d/$f: a component folder is the project root; its metadata goes in $meta/ (ADR-71)"
+			fi
+		done
+		;;
+	tool)
 		if [ ! -f "$d/manifest.toml" ]; then
-			err "$d/ is declared a component but has no manifest.toml"
+			err "$d/ is declared a tool but has no manifest.toml"
 		fi
 		;;
 	group)
@@ -206,16 +220,20 @@ for d in "${declared[@]}"; do
 		;;
 	esac
 
-	# Every direct child present in the tree is declared. A component holds the
-	# free-form contents the contract allows (src/, include/, tests/, upstream/,
-	# patches/), and a part subtree holds tests and build steps named by the
-	# globs of gates.sh rather than one line each here.
-	case $kind in part | comp) continue ;; esac
+	# Every direct child present in the tree is declared. A component holds its
+	# project's own contents, and a part subtree holds tests and build steps
+	# named by the globs of gates.sh rather than one line each here.
+	case $kind in part | comp | tool) continue ;; esac
 	while IFS= read -r c; do
 		[[ $c == "$d"/* ]] || continue
 		rest=${c#"$d"/}
 		[[ $rest == */* ]] && continue
 		kind_of "$c" >/dev/null && continue
+		if [ "$d" = Manifests ]; then
+			grep -q "/$rest"$'\t'"comp\$" "$kinds" ||
+				err "$c/ is metadata for no component $table declares"
+			continue
+		fi
 		err "$c/ is a directory $table does not declare (under $d/); declare it there and in Docs/DESIGN.md 3.2"
 	done <"$dirs"
 done
