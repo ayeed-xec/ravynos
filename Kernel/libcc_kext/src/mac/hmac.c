@@ -8,17 +8,18 @@
  * outer state; `cchmac_update` may then be called any number of times before
  * `cchmac_final` puts the two halves together.
  *
- * The context layout is `cchmac.h`'s, which is the contract's. `HMAC_MAX_*`
- * below are this file's bound on a block and a chaining value, so the file
- * compiles against either header without needing a VLA in kernel code.
+ * The context layout is `cchmac.h`'s, which is the contract's. The scratch
+ * blocks take ccdigest.h's maxima rather than a local 64/128: SHA3-256 pads to
+ * its 136-byte rate, and a 128-byte scratch block would both truncate the pad
+ * and overflow the stack.
  */
 
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha.h>
 
-#define HMAC_MAX_BLOCK 128
-#define HMAC_MAX_STATE 64
+#define HMAC_MAX_BLOCK CCK_MAX_BLOCK
+#define HMAC_MAX_STATE CCK_MAX_DIGEST_OUTPUT
 
 void cchmac_init(const struct ccdigest_info *di, cchmac_ctx_t ctx, size_t key_len, const void *key)
 {

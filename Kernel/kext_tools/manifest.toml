@@ -5,3 +5,5 @@ name    = "kext_tools"
 layer   = "kernel"
 license = "APSL-2.0"
 state   = "incomplete"
+kind    = "executable"
+sources = []

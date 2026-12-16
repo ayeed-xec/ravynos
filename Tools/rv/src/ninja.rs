@@ -133,9 +133,13 @@ pub fn emit(
         let objs = compile_edges(manifests, m, &src_dir, &files, &staged, target, &mut edges)?;
         // A hook plans its own compiles and links; anything else that links
         // with nothing to link would leave its output unwritten and the build
-        // green.
+        // green. A component declared `incomplete` that names no source at all
+        // is a carried tree (SYSTEM-DESIGN.md 3.2 lists it before anything in
+        // it is built), so it makes no claim to link; the error stays for a
+        // component that lists sources which produce no object.
+        let declared_but_unbuilt = m.state == "incomplete" && m.sources.is_empty();
         let linking = m.kind == "static-lib" || crate::macho::filetype(&m.kind).is_some();
-        if objs.is_empty() && linking && m.hook.is_empty() {
+        if objs.is_empty() && linking && m.hook.is_empty() && !declared_but_unbuilt {
             return Err(format!(
                 "error: E-SCHEMA: {name}: kind '{}' links its objects, and its sources compile to none",
                 m.kind
@@ -1078,6 +1082,14 @@ mod tests {
         order: &[&str],
         installed: &[(&str, &str)],
     ) -> String {
+        emit_ok(manifests, order, installed).err().expect("refused")
+    }
+
+    fn emit_ok(
+        manifests: &BTreeMap<String, Manifest>,
+        order: &[&str],
+        installed: &[(&str, &str)],
+    ) -> Result<Emitted, String> {
         let order: Vec<String> = order.iter().map(|n| n.to_string()).collect();
         let mut by_name: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (name, path) in installed {
@@ -1096,8 +1108,6 @@ mod tests {
             &by_name,
             "llvm-ar",
         )
-        .err()
-        .expect("refused")
     }
 
     /// Two headers that would land on one sysroot path, from two exports or
@@ -1384,6 +1394,35 @@ mod tests {
             assert!(err.contains(stage), "{err}");
             fs::remove_dir_all(&dir).ok();
         }
+    }
+
+    /// A tree declared `incomplete` that names no source is carried, not built:
+    /// it makes no claim to link, so the build stays green. The moment it says
+    /// it works, or names a source that produces nothing, the refusal is back.
+    #[test]
+    fn a_declared_but_unbuilt_tree_makes_no_claim_to_link() {
+        let dir = std::env::temp_dir().join(format!("rv-ninja-declared-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/api.h"), "\n").unwrap();
+        for (state, accepted) in [("incomplete", true), ("working", false)] {
+            let text = DYLIB
+                .replace("state = \"working\"", &format!("state = \"{state}\""))
+                .replace("sources = [\"src/*.c\"]", "sources = []");
+            let mut m = manifest(&text);
+            m.dir = dir.clone();
+            let manifests = BTreeMap::from([(m.name.clone(), m)]);
+            let answer = emit_ok(&manifests, &["libhello"], &[]);
+            match (accepted, answer) {
+                (true, Ok(_)) => {}
+                (true, Err(err)) => panic!("an incomplete tree with no sources must build: {err}"),
+                (false, Ok(_)) => panic!("a working component that links nothing must be refused"),
+                (false, Err(err)) => assert!(
+                    err.contains("sources compile to none"),
+                    "the refusal must still name the reason: {err}"
+                ),
+            }
+        }
+        fs::remove_dir_all(&dir).ok();
     }
 
     /// A component whose link would have nothing to link fails the build

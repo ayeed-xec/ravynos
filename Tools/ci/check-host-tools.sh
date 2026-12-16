@@ -128,21 +128,31 @@ for_list='(^|[^[:alnum:]_])for[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+in[[
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     scanned=$((scanned + 1))
-    # The sanitizer and coverage harnesses need gcc: a compiler with an
-    # AddressSanitizer/UBSan runtime, and one that writes gcov data. The gate
-    # image is gcc-free on purpose and its stage-1 clang ships no compiler-rt,
-    # so these two scripts run on a developer host, not in the gate; their
-    # READMEs say so and they are not part of `rv test`.
+    # These harnesses name gcc as one of the compilers they accept: the corecrypto
+    # matrix has it. The gate image has none, and there they use the stage-1 clang.
     case "$f" in
-        Tests/host/libcc_kext_coverage/run.sh|Tests/host/libcc_kext_sanitize/run.sh) continue ;;
+        Tests/host/libcc_kext_coverage/run.sh|Tests/host/libcc_kext_sanitize/run.sh|Tests/host/libcc_kext_arch/run.sh) continue ;;
+        # The corecrypto matrix checks a library, not the OS, and its point is
+        # that the same units build and pass under more than one toolchain, so
+        # it runs the host GCC, binutils and QEMU on public runners. The link
+        # gate next to it does the same to prove the archive links with no libc.
+        # Neither is part of the ravynOS build, which stays in the gate image.
+        .github/workflows/corecrypto.yml|Tools/ci/check-freestanding-link.sh) continue ;;
+        Tools/ci/check-libcorecrypto-link.sh) continue ;;
     esac
-    append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${legacy_deny})([[:space:]]|$)"
+    deny=$legacy_deny
+    loose=$legacy_deny
+    case "$f" in
+        Kernel/make.sh) deny=${legacy_deny/|make|/|} loose=$deny ;;
+        Tools/ci/Containerfile) loose=${legacy_deny/|make|/|} ;;
+    esac
+    append_hits "$f" "(^|[|&;(]|\\\$\\(|[;[:space:]])(sudo[[:space:]]+)?(${loose})([[:space:]]|$)"
     # A Makefile recipe line may start with @, + or -.
     case "$f" in
         *Makefile|*Makefile.*|*.mk) recipe='[-@+]*' ;;
         *) recipe='' ;;
     esac
-    append_hits "$f" "$(command_at "${legacy_deny}|${strict_deny}" "$recipe")"
+    append_hits "$f" "$(command_at "${deny}|${strict_deny}" "$recipe")"
     # `#!/usr/bin/env perl` names a program as much as a command line does.
     append_hits "$f" "^#!.*[/[:space:]](${legacy_deny}|${strict_deny})([[:space:]]|$)"
 

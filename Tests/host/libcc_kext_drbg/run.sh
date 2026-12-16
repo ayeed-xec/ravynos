@@ -16,8 +16,12 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 # One translation unit per file, for the families this test links against.
 # (src/der is not part of the random interface and is left out.)
-mapfile -t units < <(find "$library/src/digest" "$library/src/mac" "$library/src/misc" \
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/cpu" "$library/src/digest" "$library/src/mac" "$library/src/misc" \
 	"$library/src/modes" "$library/src/rand" -name '*.c' | sort)
+. "$root/Tests/host/libcc_kext_units.sh"
+while IFS= read -r line; do units+=("$line"); done < <(cc_accel_units "$library")
+while IFS= read -r line; do units+=("$line"); done < <(cc_accel_modes_units "$library")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

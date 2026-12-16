@@ -14,3 +14,5 @@
 05-migcom-clang-warnings.patch
 06-mig-sh-preprocessor-status.patch
 07-mig-sh-clear-inherited-options.patch
+08-mig-sh-compiler-when-xcrun-has-no-sdk.patch
+09-mig-sh-empty-migcom-means-unset.patch

@@ -172,7 +172,7 @@ static void test_cts3(void)
 
         ok(ccpad_cts3_init(enc, &ctx, 16, key, iv0) == 0, "cts3: direct init");
         memset(direct, 0, sizeof(direct));
-        ok(ccpad_cts3_encrypt(enc, &ctx, len, pt, len, direct) == 0, "cts3: direct encrypt");
+        ok(cckpad_cts3_encrypt(enc, &ctx, len, pt, len, direct) == 0, "cts3: direct encrypt");
         snprintf(msg, sizeof(msg), "cts3: encrypt %zu matches library", len);
         ok(memcmp(out, direct, len) == 0, msg);
 
@@ -185,7 +185,7 @@ static void test_cts3(void)
 
         ok(ccpad_cts3_init(dec, &ctx, 16, key, iv0) == 0, "cts3: direct init dec");
         memset(direct, 0, sizeof(direct));
-        ok(ccpad_cts3_decrypt(dec, &ctx, len, out, len, direct) == 0, "cts3: direct decrypt");
+        ok(cckpad_cts3_decrypt(dec, &ctx, len, out, len, direct) == 0, "cts3: direct decrypt");
         snprintf(msg, sizeof(msg), "cts3: decrypt %zu matches library", len);
         ok(memcmp(direct, pt, len) == 0, msg);
     }

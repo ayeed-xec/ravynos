@@ -118,14 +118,14 @@ static void check_des_ecb(void)
     size_t i;
 
     CHECK(enc->init(enc, &ctx, sizeof(key), key) == 0);
-    enc->crypt(enc, &ctx, 2, plain, out);
+    enc->ecb(&ctx, 2, plain, out);
     for (i = 0; i < 2; i++) {
         ccdes_ecb_encrypt(&ctx, plain + i * CCDES_BLOCK_SIZE, direct + i * CCDES_BLOCK_SIZE);
     }
     CHECK(memcmp(out, direct, sizeof(out)) == 0);
 
     CHECK(dec->init(dec, &ctx, sizeof(key), key) == 0);
-    dec->crypt(dec, &ctx, 2, out, back);
+    dec->ecb(&ctx, 2, out, back);
     CHECK(memcmp(back, plain, sizeof(back)) == 0);
 
     CHECK(enc->init(enc, &ctx, CCDES3_KEY_SIZE, plain) != 0);
@@ -186,9 +186,9 @@ static void check_tdes(void)
     memcpy(iv0, iv, sizeof(iv0));
 
     CHECK(ecb_enc->init(ecb_enc, &ctx, sizeof(key), key) == 0);
-    ecb_enc->crypt(ecb_enc, &ctx, 2, plain, out);
+    ecb_enc->ecb(&ctx, 2, plain, out);
     CHECK(ecb_dec->init(ecb_dec, &ctx, sizeof(key), key) == 0);
-    ecb_dec->crypt(ecb_dec, &ctx, 2, out, back);
+    ecb_dec->ecb(&ctx, 2, out, back);
     CHECK(memcmp(back, plain, sizeof(back)) == 0);
 
     CHECK(cbc_enc->init(cbc_enc, &ctx, sizeof(key), key) == 0);

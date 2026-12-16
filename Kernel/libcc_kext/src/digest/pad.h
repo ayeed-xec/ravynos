@@ -13,10 +13,11 @@
 
 #include <corecrypto/ccdigest.h>
 
-/* The pad block is 0x80 then zeroes; no digest here blocks on more than 128
- * bytes, and a header that already says so keeps its number. */
+/* The pad block is 0x80 then zeroes; no digest here blocks on more than 144
+ * bytes (SHA3-224's rate, the widest), and a header that already says so keeps
+ * its number. */
 #ifndef CCK_MAX_BLOCK
-#define CCK_MAX_BLOCK 128
+#define CCK_MAX_BLOCK 144
 #endif
 
 /*

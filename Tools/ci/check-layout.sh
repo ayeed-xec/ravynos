@@ -85,6 +85,20 @@ present() {
 # typo in the kind would otherwise silently stop a directory being checked.
 declared=()
 n=0
+
+# declared_find <path>: its number in declared, or failure.
+declared_find() {
+	local d=0
+	while [ "$d" -lt "${#declared[@]}" ]; do
+		if [ "${declared[$d]}" = "$1" ]; then
+			printf '%s' "$d"
+			return 0
+		fi
+		d=$((d + 1))
+	done
+	return 1
+}
+
 while IFS= read -r line || [ -n "$line" ]; do
 	n=$((n + 1))
 	case $line in
@@ -115,6 +129,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 	fi
 	printf '%s\t%s\n' "$path" "$kind" >>"$kinds"
 	declared+=("$path")
+	declared_kind+=("$kind")
 done <"$table"
 
 if [ "${#declared[@]}" -eq 0 ]; then

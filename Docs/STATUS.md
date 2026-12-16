@@ -74,7 +74,7 @@ upward-link half of S01 done-when 4 moved to W1 by ADR-38 (GAP-66).
 | `Boot/loader` (WP0.9) | 8/10 at `a7b59b30ac`; `Tools/boot/*` scripts and the loader's parse tests unchanged since, and `Tests/boot/*` re-ran green at `73cf101e40` | independent reviewer agent | the W0 items of that review are closed (lane C, `7cbbcd3c28`): BUG-02 for x86_64, BUG-03, BUG-04, BUG-13, BUG-24 and BUG-30, a high-half `LC_UNIXTHREAD` test kernel (ADR-34), and `Boot/` inside the format gate; W1 work, not W0: device tree, `Revision` 1, `SetVirtualAddressMap` (BUG-05, BUG-25), the arm64 hand-off and Mach-O base (BUG-02 arm64, BUG-06) and the firmware IDT window (BUG-03) |
 | `Tools/mig` | 8/10 at `ba6747f1df` (re-scored; BUG-34 is not a W0 blocker) | independent reviewer agent | after 6/10 at `aba318d45b`, lane D landed the golden-output test, the `-arch` fix (BUG-32), `mig -MD` in bash (BUG-33), migcom under `-Werror`, the lexer in `scanner/` and the deployment version from `Tools/rv/deployment-version` (`e32a416fb1`); the 7/10 review's findings are fixed on `wp/mig-w0-close`: `rv test mig` runs the goldens of `Tests/fixtures/mig/*.defs`, which use every scanner keyword, and requires an empty stderr; the scanner is `APSL-1.0` as a port of `lexxer.l` and `_PROVENANCE` names what is pruned (ADR-39); `build.sh` deletes nothing; then (`wp/w0-closeout`, `wp/w0-closeout-r2`) the scanner reads `#` lines as `lexxer.l` does, the mach shims keep their Apple and CMU notices, and patch 07 stops an inherited `target` or other option variable from acting as an option; open: BUG-34 (cause found, in vendored migcom) |
 | `Tools/xnuhook` (parser step) | 8/10 at `ba6747f1df`, blocker fixed at `73cf101e40` (the plan makes its output directories; the new test replays every edge on a fresh tree) | independent reviewer agent | rv runs the hook for both arches and the pruned list is read from `VENDORS` (lane E, `7a4783866b`); what the 8/10 review found is fixed on `wp/xnuhook-w0-close`: the grammars' post-steps are plan edges, the VENDORS lookup is tested against rv's cases, errors carry codes, tests write no shared path and the gates' cargo output goes under `build/`; compiling the parser output is W1 work (`Tools/xnuhook/README.md` lists each blocker); then (`wp/w0-closeout`, `wp/w0-closeout-r2`) the hook refuses a `config` or `board` rv never sends and a post-step that replaces nothing, resolves the request path before reading the tree root from it, and its unit tests write under the cargo target directory |
-| CI and gates | 8/10 at `ba6747f1df`; the one hygiene item it named (`e5153166d3`'s 95-character subject) is still open, and the crate-licence gate now runs as a non-root user (`0410ea5a24`) | independent reviewer agent | every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40); the host-tool gate judges every command position and absolute path against the full 2.2 deny list, proved by planted forms and an independent name list (GAP-10); the commit gate also enforces the commit identity rule of 2.7 and says when a range is empty, and because it takes only the owner as author and committer, the owner merges locally: a GitHub web-UI merge is committed by `GitHub` and fails it; each gate and smoke runs once per push (the boot job owns the QEMU smokes); a push that changes an LLVM input fails ci until stage1-llvm saves the new entry, and ci then runs again for that commit by itself (workflow_run; not yet observed firing); the workflows and the CI image action pin their actions by commit; the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
+| CI and gates | 8/10 at `ba6747f1df`; the one hygiene item it named (`e5153166d3`'s 95-character subject) is still open, and the crate-licence gate now runs as a non-root user (`0410ea5a24`) | independent reviewer agent | every gate runs inside the pinned image and builds with the stage-1 clang (GAP-40); the host-tool gate judges every command position and absolute path against the full 2.2 deny list, proved by planted forms and an independent name list (GAP-10); the commit gate also enforces the commit identity rule of 2.7 and says when a range is empty, and since ADR-58 it judges a merge by the commits it brings rather than by the merge commit's own subject and identity, so a web-UI merge on `darwin-clean` no longer fails it; each gate and smoke runs once per push (the boot job owns the QEMU smokes); a push that changes an LLVM input fails ci until stage1-llvm saves the new entry, and ci then runs again for that commit by itself (workflow_run; not yet observed firing); the workflows and the CI image action pin their actions by commit; the S01 negative list is complete (GAP-65); GAP-64's owner action is done (`darwin-clean` is the default branch), and its weekly verify is scheduled, first run, started by hand, printed `stage1 verify OK: 76b9aace…` (run 46511899381, GAP-64 closed) |
 | FreeBSDPort | — | — | removed from the tree (WP0.0); rewrite under S11 (BUG-11, BUG-19, GAP-24) |
 | IOUSBFamily reconstruction | — | — | deleted (WP0.0); native stack in S10 (GAP-42, GAP-43) |
 | RavynXHCIPort | — | — | removed from the tree (WP0.0); rewrite when S10 starts (BUG-17, GAP-48) |
@@ -103,14 +103,12 @@ What exists, and whether it is a real implementation:
   `llvm-readtapi`) and the build tools, each with its own cache key and a
   rebuild-and-compare `--verify` (GAP-55, GAP-61); `llvm`, `byacc` and `unifdef` have
   manifests naming their recipes (ADR-36, GAP-62).
-- `Tools/xnuhook/` — the S05 hook, planning the byacc parsers and their header
-  comments' post-steps and the exported header layout (`EXPORT_HDRS`) for
-  `osfmk/libsa` so far; `rv build xnu` runs it for both targets. The
-  parser output is not compiled yet: the compile needs configure and `xnu-config`
-  output (`meta_features.h`, the arm64 CPU and board defines), iig and mig headers,
-  the rest of the exported header layout and the stage-1 SDK's headers. rv's compile rule passes
-  `-nostdlibinc` for Mach-O targets, as XNU does, so clang's own headers are
-  reachable (`Tools/rv/src/flags.rs`, `Tools/xnuhook/README.md`).
+- `Kernel/make.sh` — builds xnu with its own Makefiles under GNU make, with the
+  stage-1 clang, byacc, mig, `config` and the build tools' FreeBSD sed and one true
+  awk (ADR-60, ADR-69). The gates run it for x86_64 and arm64 and hold the number of
+  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; nothing links yet
+  (GAP-15). The hand-made plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`)
+  is retired (ADR-62).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
   hand-off; the XNU hand-off proper (device tree, `Revision` 1, arm64) is W1 work
@@ -610,7 +608,14 @@ has since changed, the entry says so and points at the evidence.
   as Mach-O for macOS 27.2, but they write and exit through Linux system calls (`syscall`
   1/60 on x86_64, `svc 0` 64/93 on arm64), so they are file-format fixtures for the
   Mach-O assertion and not Darwin programs. `libhello` makes no system call. The first
-  Darwin program is the T0 program of W1.
+  Darwin program is the T0 program of W1. Since 2026-12-13 that program exists:
+  `Tests/boot/t0` builds it for both targets with the stage-1 clang (`-static
+  -nostdlib -e _start`), reads argv and envp off the initial stack, writes through
+  trap 4 and exits 42, and its harness judges the artifact (16 checks: cputype,
+  MH_EXECUTE, `NOUNDEFS`, no `LC_LOAD_DYLIB`, entry command, `svc #0x80` / `syscall`,
+  the stack passed to `t0_main`). macOS refuses to execute a static Mach-O user
+  binary, so running it still waits on the kernel link (GAP-12..GAP-16) and on the
+  platform in `Docs/spec/QEMU-MINIMAL-PLATFORM.md`.
 - GAP-08 Partly closed. `rust-toolchain.toml` pins Rust 1.97.0 with rustfmt and clippy,
   and CI calls cargo with `--locked`. The gate image's rustup installs
   `x86_64-unknown-linux-musl`; `gates.sh` builds rv for it, fails unless file(1) reports
@@ -785,9 +790,11 @@ has since changed, the entry says so and points at the evidence.
 - S02 done-when (b): `rv test toolchain` builds `Tests/fixtures/toolchain` (C,
   Objective-C, assembler) for both Darwin targets with the stage-1 clang and `ld64.lld`,
   and rv's Mach-O assertion passes after each link; `rv test byacc-grammars` runs the
-  xnu hook plan for both targets and checks that byacc wrote the two libkern parsers and
-  that they are current with their grammars. Compiling them is part of the S05 compile
-  plan, and SETUP/config's `parser.c` waits for `Tools/config`; both are W1. Both tests
+  xnu hook plan for both targets and builds the two libkern parser edges alone,
+  checking that byacc wrote them and that they are current with their grammars
+  (ADR-59: the kernel's compile state belongs to the whole-tree gate). Compiling them
+  is part of the S05 compile plan, and SETUP/config's `parser.c` waits for
+  `Tools/config`; both are W1. Both tests
   run in the gates' `rv test` and pass in
   https://github.com/ayeed-xec/ravynos/actions/runs/46303103785 (attempt 2, job "gates
   in the pinned image": `mach-o ok: toolchain-fixture/toolchain-fixture (MH_EXECUTE,
@@ -880,6 +887,16 @@ has since changed, the entry says so and points at the evidence.
   build saved the key `76b9aace…` entry there
   (https://github.com/ayeed-xec/ravynos/actions/runs/46318026012, attempt 2, job
   "stage-1 LLVM component", step "The LLVM component is cached" passed).
+- GAP-70 Open, for the CI owner. `check-quality.sh` compile-p95 drifts against its
+  recorded baseline: the baseline is 64 ms and the same five-file recipe measures
+  84-97 ms on this host (best-of-3 for `Frameworks/CoreFoundation/src/CFString.c`
+  alone is about 97 ms). Cause suspected, not proved: the macOS 26.5 component pins
+  (`0c57a5b09a` Libsystem-1356 and the rest under `Frameworks/`, `Libraries/`) grew
+  the headers those files compile against; the baseline was recorded before they
+  landed. The gate still passes when the host is quiet, so this is drift, not a
+  regression in the tree's code. Not re-recorded here: `Tools/ci/` (including
+  `quality-baseline.txt`) is outside this work stream, so re-recording the baseline
+  is the CI owner's call, after confirming the host is idle.
 - GAP-11 Closed. The mig lexer is hand-written (`Tools/mig/scanner/lexxer.c`; it was in
   `Tools/mig/generated/`, a name that called it generated output; GAP-46),
   and `Tools/mig/build.sh` no longer installs anything: it takes byacc and rvpatch
@@ -968,7 +985,89 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   committed `parser.c` and `lexxer.c` were removed the same way. Pins live in
   `VENDORS`; `rv vendors check` fails CI on any drift (ADR-10).
 - GAP-15 No link: the link step resolves against a stub object; the listed undefined
-  symbols cover one object only.
+  symbols cover one object only. Measured 2026-12-14 with the xnuhook plan run
+  directly (no ninja on the build host): 180 of 1024 xnu translation units fail to
+  compile on x86_64 and 185 on arm64, so the link is not reached and no undefined
+  symbol list exists yet. The first error of each failing unit groups as: 78
+  `unknown type name 'ipc_entry_t'` or `'ipc_entry_bits_t'` (the kernel's
+  user-type switch), 40 `'DriverKit/OSObject.h' file not found` (GAP-48, the S10
+  iig), 8 `'assym.s' file not found` (genassym.c does not compile, so the generated
+  assembly is never produced), 6 `ccder_read_blob`, 16 a header the tree does not
+  carry (5 `loop.h`, 5 `debug.h`, 3 `pty.h`, 3 `firehose_buffer_private.h`:
+  features this release does not ship), and 32 in smaller groups (the
+  `_ut`/`vm_addr_struct_t` signatures, `host_get_special_port`,
+  `ccdigest_state_ccn`). The kernel-private types come from
+  `makedefs/MakeInc.def:1249`, which defines `MACH_KERNEL_PRIVATE` for the kext,
+  libsa and boot builds but not for a single monolithic kernel; deciding that
+  switch is the open design question, not a missing include.
+  The unit the 2026-12-13 CI frontier stopped at was one of these:
+  `osfmk/ipc/ipc_hash.c` failed with `redeclaration of 'ipc_lck_attr' with a
+  different type: 'lck_attr_t' (aka 'struct _lck_attr_') vs 'clock_attr_t' (aka
+  'int *')` at `src/osfmk/ipc/ipc_port.h:395`, first declared at `ipc_space.h:275`,
+  and again at `ipc_voucher.h:46`. Run directly the same unit says `unknown type
+  name 'lck_ticket_t'` at `ipc_space.h:142`: `osfmk/ipc/ipc_space.h` uses both
+  types under `MACH_KERNEL_PRIVATE` and includes no lock header, and
+  `osfmk/ipc/port.h:71` includes it before any kernel-private type exists. Fixed
+  2026-12-14 by `Kernel/patches/ipc-space-lock-types/0001-include-kern-locks.patch`
+  (series entry after `kalloc-type-host-clang`), which adds
+  `#include <kern/locks.h>` inside the header's existing `#ifdef
+  MACH_KERNEL_PRIVATE` block; its siblings that use the same types carry it
+  (`kern/task.h`, `kern/thread.h`, `ipc/ipc_voucher.h`). With the patch the
+  `ipc_hash.c` closure builds (752 edges on x86_64, 0 failures) and the 17 units of
+  the lock-type group leave the count: 197 -> 180 on x86_64, 195 -> 185 on arm64.
+  Since 2026-12-13 `wave-2-t0-boot` also carries the two names in
+  `Kernel/libcc_kext/include/corecrypto/ccgcm.h` (`CCGCM_IV_NBYTES` 12,
+  `CCGCM_BLOCK_NBYTES` 16; the header had only `CCGCM_TAG_SIZE` and
+  `CCGCM_IV_SIZE`), which cleared the unit the earlier frontier stopped at,
+  `osfmk/kdp/output_stages/out_disk.c`.
+  Measured 2026-12-14 with xnu's own Makefiles under GNU Make 3.81 (ADR-60), in
+  `.scratch/xnu-make/` with SRCROOT/OBJROOT/DSTROOT, `ARCH_CONFIGS=X86_64` and
+  `ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=VMAPPLE`, `KERNEL_CONFIGS=RELEASE`,
+  `PLATFORM=MacOSX` (the ABI this project boots), `XCRUN="rv sdk -t <arch>-ravynos"`,
+  byacc from `Tools/toolchain` and our own mig, `J=8` and `make -k`, with
+  `CFLAGS_EXTRA="-Wno-everything -I/Users/ayeed/Documents/MACOS/ravynos-probes/Kernel/libcc_kext/include"`
+  (absolute: the makefiles run with `src` as their working directory, so a relative
+  `-I` resolves against the wrong tree) and
+  `AVAILABILITY_PL=/Users/ayeed/Documents/MACOS/ravynos-probes/Tools/toolchain/availability.pl`.
+  That exact recipe, on the same tree, gives the before and the after numbers:
+  `build_setup` succeeds (14 objects, `parser.o` is byacc's), 867 MI headers are
+  exported, the MIG steps run, and `build_all` compiles the kernel, so this path is now
+  measurable in translation units. With `Tools/iig` as IIG (WP1.9) it gives 904 `.o`
+  plus 119 C++ units, 94 of them iokit, on x86_64, and 881 `.o` plus 120 C++ units, 95 of
+  them iokit, on arm64. Without the generator the build stops at `build_exporthdrs_mi`
+  (the `.iig` rule has no generator to call, so `iokit/DriverKit` never exports and the
+  units that include `DriverKit/*.h` never compile), and the same recipe then reports
+  915 `.o` and 3 C++ units on x86_64 (880 and 3 on arm64) with 95 errors on x86_64 (94
+  on arm64), 22 of them the missing `DriverKit/OSObject.h`. Both the before and the
+  after runs use exactly the `CFLAGS_EXTRA` above; the counts are from
+  `.scratch/xnu-make/w12/{after-x86,after-arm64,before-x86,before-arm64}`.
+  What the makefiles buy is the kernel-private types: `makedefs/MakeInc.def:1249` sets
+  `-DMACH_KERNEL_PRIVATE` for the monolithic kernel, so the `ipc` group the hand-made
+  plan loses to `ipc_entry_t` compiles here (23 `ipc_*.o`). What remains on x86_64 is
+  103 errors outside iokit — 21 corecrypto type conflicts (`typedef 'cccbc_ctx' cannot
+  be referenced with the 'struct' specifier`) because `-I Kernel/libcc_kext/include`
+  shadows `EXTERNAL_HEADERS` in bsd, 6 headers the tree does not carry
+  (`os/firehose_buffer_private.h`, `CodeSignature/Entitlements.h`), and their knock-on
+  uses — plus the 2 iokit errors listed under WP1.9. `iokit` compiles 94 of its units
+  (95 on arm64) and `libsa` compiles one; no flag changes what a compile means. Nothing
+  links on either arch, so there is no link command to quote and GAP-15 stays open.
+  Build-side gaps closed on the way there: the SDK sysroot carried no
+  `usr/local/libexec/availability.pl`, which `bsd/sys/make_symbol_aliasing.sh` reads
+  (`Tools/toolchain/availability.pl` is the table and is now executable;
+  `Kernel/patches/availability-table-from-environment/` lets the environment name the
+  file, because `rv sdk` rebuilds the sysroot on every query), both x86_64 denylists
+  named `osfmk/corecrypto` paths that ADR-12 removed (now
+  `Kernel/patches/san-denylists-without-corecrypto/`), `osfmk/conf/files` still listed
+  the 29 corecrypto sources ADR-12 removed (now
+  `Kernel/patches/osfmk-conf-without-corecrypto/`), `iokit/DriverKit` headers need
+  Apple's `iig` (`Tools/iig` generates them; the temporary patch that exported none is
+  gone), our mig found no C preprocessor when `xcrun` saw no Apple SDK
+  and read a set-but-empty `MIGCOM` as set (patches 08 and 09 in `Tools/mig/patches/`),
+  and `rv sdk -show-sdk-version` answered the placeholder 0.1, which reached clang as
+  `-mmacosx-version-min=0.1` (`RV_SDK_VERSION` now carries the product version, and
+  `rv sdk -find bison` answers byacc, ADR-48). `Tools/mig/build.sh` also forced
+  `-fuse-ld=lld`, so our mig could not be built on a macOS host at all; it now asks
+  for lld only when lld is present.
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
   (Apache-2.0), seeded in `old:Libraries/libfirehose_kernel`. `libcc_kext` now
   exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
@@ -1722,19 +1821,42 @@ each is W1 work and stays open in its own entry until then.
   purpose (its generator exits without the SDK's `availability.pl`). Checks:
   `cargo test` 26 + 5 + 6 passed, including a run of the planned edge and one
   that fails if an aliasing edge is planned.
-- `Tools/iig` (WP1.9): the generator reads `Kernel/xnu/iokit/DriverKit/*.iig` and
-  writes the headers the kext build compiles (`5bbf42d56a`). It evaluates the files'
-  `#if`/`#ifdef`/`#elif`/`#else` conditionals with `__IIG` on and `KERNEL` off, so only
-  the user-side classes reach a header; a name that sits on its own line stays out of
-  the return type, and each class is declared once.
-  `Tests/iig/driverkit-headers.sh` generates all 18 headers and compiles each as C++
-  (`clang++ -fblocks -std=gnu++20 -DXNU_PLATFORM_DriverKit -D__IIG=1`), printing
-  `iig: 18 generated DriverKit headers compile`, exit 0, and the crate's four unit
-  tests pass. Still open: `DriverKit/OSObject.h` now exists for the `Tools/xnuhook`
-  parsers, but the description tables are still the tool's own
-  `IIGClassDescription`/`IIGMethodEntry` rather than XNU's `OSClassDescription`
-  (`Kernel/xnu/iokit/DriverKit/IORPC.h:241`), and there are no golden files against
-  Apple's `iig` yet.
+- `Tools/iig` (WP1.9): the generator is C++17 on libclang's C API (ADR-61), replacing
+  the Rust one that only handled the user-side `#if` conditions. It parses all 19
+  inputs (18 `Kernel/xnu/iokit/DriverKit/*.iig` and
+  `Kernel/xnu/iokit/Tests/TestServices/TestDextRematch.iig`) with `-D__IIG=1` and 0
+  clang errors, and writes `<stem>.h` plus `<stem>.iig.cpp`: message ids from one FNV-1a
+  function, `_Args`/`_Msg`/`_Rpl` macros and structs, `C_Methods`/`C_KernelMethods`, a
+  `Dispatch` per class, and a class body only where the kernel does not declare the class
+  itself (a class whose input includes the kernel's own header, or whose
+  `@iig implementation` body names it, gets macros only: OSObject, IOService,
+  IOUserClient, IOMemoryDescriptor, IOMemoryMap, IOBufferMemoryDescriptor, IODMACommand,
+  IOExtensiblePaniclog, IOUserServer, TestDextRematch). `IIG=<tool> make exporthdrs`
+  installs all 18 generated headers under `obj/EXPORT_HDRS/iokit/DriverKit` with 0
+  errors. `Tests/iig/golden.sh` regenerates all 38 files twice, requires the two runs to
+  agree byte for byte and to match `Tests/iig/golden/`; `Tests/iig/model/` holds the 19
+  `--dump-model` snapshots, and `Tests/iig/driverkit-headers.sh` compiles each of the 18
+  headers and its `.iig.cpp` in kernel mode against the exported tree (18/18, 0 errors)
+  and checks the OSClassDescription table's designators against the kernel's struct.
+  Measured 2026-12-15 with `make -k -j8` under the ADR-60 GNU make recipe, RELEASE
+  (runs `impl-r1`/`impl-r2` under `.scratch/xnu-make/w12/`, same `CFLAGS_EXTRA` recipe
+  as the 2026-12-14 runs below): x86_64 before the generator, 915 `.o`, 3 `.cpo`
+  (0 iokit), 95 errors, 22 of them `DriverKit/OSObject.h file not found`; after, 904
+  `.o`, 119 `.cpo` (94 iokit), 103 errors and none in iokit. arm64: before, 880 `.o`,
+  3 `.cpo`, 94 errors, 22 not-found; after, 881 `.o`, 120 `.cpo` (95 iokit), 94 errors,
+  none in iokit. iokit compiles 0-error on both arches. An earlier 2026-12-14 measurement
+  (`w2iig26`/`w2iig27`) reported 90 `_Impl`-mismatch errors and 105 total (x86_64); those
+  headers had been seeded before the array-cast and kernel-typedef generator fixes and
+  were stale — with the current generator the mismatch class is zero. Still open: iokit
+  and libsa are not green, and iokit's 0 is with `iokit_cpo=94` of ~95 units (libsa
+  compiles one; nothing links on either arch, GAP-15 stays open). The two
+  `IOUserServer.cpp` REPLY-method errors from the 2026-12-14 run are fixed in the
+  generator: the kernel-side dispatch form of a REPLY method now returns `kern_return_t`
+  when the source spells `void` (`IOUserServer.cpp:1712`), and the `CreateAction<M>`
+  factory per kernel `TYPE` method is now emitted (`OSAction.h:55-66`'s rule;
+  `IOUserServer.cpp:6592` `CreateActionKernelCompletion`). The other 103 errors are
+  outside iokit: the corecrypto include shadowing described above, the 6 headers the
+  tree does not carry, and their knock-on uses.
 - GNU ld in cmake's compiler-identification and `--help` probes of the stage-1 LLVM
   configure in the stage0 image (ADR-35, GAP-40); fixed with the next change to an LLVM
   input, since any such change costs a cold LLVM build.
@@ -1921,7 +2043,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: the Mach-O test kernel boots in QEMU on x86_64 (WP0.9) | closed (BUG-01, BUG-04 and BUG-13 closed, BUG-02 closed for x86_64, BUG-03 closed for W0 with its IDT window open for W1; https://github.com/ayeed-xec/ravynos/actions/runs/46330253714, job "boot smokes in the pinned image", prints `smoke-macho: high-half LC_UNIXTHREAD kernel booted`) |
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
-| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`); `syscalls::generate` (GAP-41's kernel side) runs `bsd/kern/makesyscalls.sh` over the unifdef'd `bsd/kern/syscalls.master` and exports `sysproto.h`/`syscall.h`. Measured: libkern 27/31, bsd 132/148, osfmk 199/214, security 1/1 (359/394). `compile::sources` never plans `osfmk/corecrypto` — those files carry Apple's Internal Use License Agreement, so ADR-12 has BoringSSL's `libcc_kext` stand in for them, not their own compile. Frontier: 9 at `ipc_entry_bits_t` (the kernel's user-type switch), 7 at the `_ut`/`vm_addr_struct_t` signatures |
+| W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`); `syscalls::generate` (GAP-41's kernel side) runs `bsd/kern/makesyscalls.sh` over the unifdef'd `bsd/kern/syscalls.master` and exports `sysproto.h`/`syscall.h`. Measured: libkern 27/31, bsd 132/148, osfmk 199/214, security 1/1 (359/394). `compile::sources` never plans `osfmk/corecrypto` — those files carry Apple's Internal Use License Agreement, so ADR-12 has BoringSSL's `libcc_kext` stand in for them, not their own compile. Frontier: 9 at `ipc_entry_bits_t` (the kernel's user-type switch), 7 at the `_ut`/`vm_addr_struct_t` signatures. Measured again 2026-12-14 by running the plan directly after the `ipc-space-lock-types` include patch, 180 of 1024 units failing on x86_64 and 185 on arm64 (was 197/195), with the causes counted under GAP-15 |
 | W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
@@ -1970,6 +2092,7 @@ release publishes:
 | xnu's libkern | inside `Kernel/xnu/libkern` — same |
 | CF | `Frameworks/CoreFoundation/upstream`, adopted earlier from the `darwin` ref; the 26.5 manifest names no CF tag, so ADR-57's comparator reports it outside the release |
 | libdispatch | `Tools/toolchain/libdispatch` at `swift-6.4.3-RELEASE` (Apache-2.0, swift-corelibs-libdispatch, wave 0) — the 26.5 manifest names no `libdispatch` tag |
+| Libm | not published for 26.5: the manifest at `macos-265` names no `Libm` project (171 projects; `libm` matches only `libmalloc` and `libmd`), although `apple-oss-distributions/Libm` still publishes `Libm-2026`. ADR-57 makes that manifest the pin of record, so there is no 26.5 tag to pin, no `Libraries/libm` was created and no row above names one; the math symbols libSystem must supply stay on the fallback SYSTEM-DESIGN S13 already records (FreeBSD `msun`, BSD-2-Clause, clean-room) |
 | launchd | not published: `apple-oss-distributions/launchd` is stale at `launchd-842.92.1` (10.8-era) and the 26.5 manifest names none, so nothing was imported; `Services/` stays as DESIGN 3.2 lists it |
 | SystemConfiguration | no repository exists under that name in `apple-oss-distributions`; the 26.5 manifest publishes `configd`, which is imported as `Services/configd`, and `system_config`, which the task list does not name and which is not imported |
 | cctools/ld64 | `Tools/toolchain/ld64` and the `llvm-project` pin (wave 0) cover the toolchain; the 26.5 manifest names neither, so ADR-57 reports them outside the release |

@@ -111,3 +111,19 @@ grep -c x f | wc -l
 cargo build --target x86_64-unknown-linux-musl
 llvm-objdump -d x
 f() { echo "$(date) done"; }
+# ADR-69: GNU make runs from Kernel/make.sh alone, and the Containerfile may
+# name it as a package; nothing else about either file is exempt.
+== clean Kernel/make.sh
+make -k -j8 all
+(cd src && chop make all)
+== caught Kernel/make.sh
+gmake all
+sed -n 1p f
+awk 1 f
+patch -p1 <f
+== caught Kernel/other.sh
+make all
+== caught Libraries/libfoo/build.sh
+make -C src all
+== caught Tools/ci/Containerfile
+RUN make all

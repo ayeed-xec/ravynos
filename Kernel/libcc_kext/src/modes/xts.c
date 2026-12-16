@@ -10,7 +10,15 @@
 
 #include <corecrypto/ccxts.h>
 
+#include "aes_priv.h"
+
 #define XTS_BLOCK CCAES_BLOCK_SIZE
+
+/* Blocks per batched call. The AES back-end keeps eight blocks in flight, so
+ * eight is the depth at which the tweak walk stops being the bottleneck; the
+ * tweak itself is still computed one block at a time, because each one is the
+ * previous one times x. */
+#define XTS_BATCH 8
 
 /* t = alpha * t, with t read as a little-endian 128-bit field element and
  * x^128 reduced by x^7 + x^2 + x + 1. */
@@ -48,33 +56,82 @@ static void xts_xex(const struct ccaes_key *key, const uint8_t t[XTS_BLOCK], int
     cc_clear(sizeof(tmp), tmp);
 }
 
-static int xts_init(const struct ccmode_xts *mode, void *ctx, size_t key_len, const void *key)
+/* A run of whole blocks, eight at a time: the eight tweaks come from walking
+ * the same power of x, then one batched AES call covers them and the XORs are
+ * the same masked loads the single-block path does. */
+static void xts_xex_run(const struct ccxts_ctx *state, uint8_t t[XTS_BLOCK], int decrypt,
+                        const uint8_t *src, uint8_t *dst, size_t blocks)
+{
+    uint8_t tweaks[XTS_BATCH][XTS_BLOCK];
+    uint8_t buf[XTS_BATCH][XTS_BLOCK];
+    size_t done = 0;
+
+    if (ccaes_impl()->xts_blocks != NULL &&
+        ccaes_impl()->xts_blocks(&state->data_key, t, decrypt, blocks, src, dst) == 0) {
+        return;
+    }
+
+    while (done < blocks) {
+        size_t n = blocks - done < XTS_BATCH ? blocks - done : XTS_BATCH;
+        size_t j, i;
+
+        for (j = 0; j < n; j++) {
+            for (i = 0; i < XTS_BLOCK; i++) {
+                tweaks[j][i] = t[i];
+            }
+            xts_mul_alpha(t);
+        }
+        for (j = 0; j < n; j++) {
+            for (i = 0; i < XTS_BLOCK; i++) {
+                buf[j][i] = (uint8_t)(src[(done + j) * XTS_BLOCK + i] ^ tweaks[j][i]);
+            }
+        }
+        if (decrypt != 0) {
+            ccaes_impl()->decrypt_blocks(&state->data_key, n, buf, buf);
+        }
+        else {
+            ccaes_impl()->encrypt_blocks(&state->data_key, n, buf, buf);
+        }
+        for (j = 0; j < n; j++) {
+            for (i = 0; i < XTS_BLOCK; i++) {
+                dst[(done + j) * XTS_BLOCK + i] = (uint8_t)(buf[j][i] ^ tweaks[j][i]);
+            }
+        }
+        done += n;
+    }
+    cc_clear(sizeof(tweaks), tweaks);
+    cc_clear(sizeof(buf), buf);
+}
+
+static int xts_init(const struct ccmode_xts *mode, void *ctx, size_t key_len, const void *key1,
+                    const void *key2)
 {
     struct ccxts_ctx *state = ctx;
-    const uint8_t *raw = key;
 
     (void)mode;
+
     if (key_len != 16 && key_len != 24 && key_len != 32) {
         return -1;
     }
-    ccaes_expand_key(&state->data_key, key_len, raw);
-    ccaes_expand_key(&state->tweak_key, key_len, raw + key_len);
+    ccaes_expand_key(&state->data_key, key_len, key1);
+    ccaes_expand_key(&state->tweak_key, key_len, key2);
     return 0;
 }
 
-static void xts_set_tweak(const struct ccmode_xts *mode, void *tweak, const void *raw)
+static int xts_set_tweak(const void *ctx, void *tweak, const void *raw)
 {
     uint8_t *dst = tweak;
     const uint8_t *src = raw;
 
-    (void)mode;
+    (void)ctx;
     for (size_t i = 0; i < XTS_BLOCK; i++) {
         dst[i] = src[i];
     }
+    return 0;
 }
 
-static void xts_encrypt(const struct ccmode_xts *mode, const void *ctx, const void *tweak,
-                        size_t nbytes, const void *in, void *out)
+static void xts_encrypt(const void *ctx, const void *tweak, size_t nbytes, const void *in,
+                        void *out)
 {
     const struct ccxts_ctx *state = ctx;
     const uint8_t *src = in;
@@ -86,22 +143,21 @@ static void xts_encrypt(const struct ccmode_xts *mode, const void *ctx, const vo
     uint8_t keep[XTS_BLOCK];
     size_t full = nbytes / XTS_BLOCK;
     size_t rem = nbytes % XTS_BLOCK;
+    size_t bulk;
 
-    (void)mode;
     if (nbytes < XTS_BLOCK) {
         return;
     }
 
     ccaes_encrypt_block(&state->tweak_key, tweak, t);
 
-    /* Every block but the last one is a plain XEX block. */
-    for (size_t i = 0; i + 1 < full; i++) {
-        xts_xex(&state->data_key, t, 0, src + i * XTS_BLOCK, dst + i * XTS_BLOCK);
-        xts_mul_alpha(t);
+    /* With no tail every block is a plain XEX block; with a tail the last one
+     * belongs to the stealing step below. */
+    bulk = rem == 0 ? full : full - 1;
+    if (bulk != 0) {
+        xts_xex_run(state, t, 0, src, dst, bulk);
     }
-
     if (rem == 0) {
-        xts_xex(&state->data_key, t, 0, src + (full - 1) * XTS_BLOCK, dst + (full - 1) * XTS_BLOCK);
         return;
     }
 
@@ -137,8 +193,8 @@ static void xts_encrypt(const struct ccmode_xts *mode, const void *ctx, const vo
     cc_clear(sizeof(t), t);
 }
 
-static void xts_decrypt(const struct ccmode_xts *mode, const void *ctx, const void *tweak,
-                        size_t nbytes, const void *in, void *out)
+static void xts_decrypt(const void *ctx, const void *tweak, size_t nbytes, const void *in,
+                        void *out)
 {
     const struct ccxts_ctx *state = ctx;
     const uint8_t *src = in;
@@ -151,21 +207,21 @@ static void xts_decrypt(const struct ccmode_xts *mode, const void *ctx, const vo
     uint8_t keep[XTS_BLOCK];
     size_t full = nbytes / XTS_BLOCK;
     size_t rem = nbytes % XTS_BLOCK;
+    size_t bulk;
 
-    (void)mode;
     if (nbytes < XTS_BLOCK) {
         return;
     }
 
     ccaes_encrypt_block(&state->tweak_key, tweak, t);
 
-    for (size_t i = 0; i + 1 < full; i++) {
-        xts_xex(&state->data_key, t, 1, src + i * XTS_BLOCK, dst + i * XTS_BLOCK);
-        xts_mul_alpha(t);
+    /* Same split as encrypt: the stealing step owns the last block when the
+     * length is not a multiple of the block size. */
+    bulk = rem == 0 ? full : full - 1;
+    if (bulk != 0) {
+        xts_xex_run(state, t, 1, src, dst, bulk);
     }
-
     if (rem == 0) {
-        xts_xex(&state->data_key, t, 1, src + (full - 1) * XTS_BLOCK, dst + (full - 1) * XTS_BLOCK);
         return;
     }
 
@@ -210,7 +266,7 @@ static const struct ccmode_xts ccaes_xts_encrypt = {
     .custom = 0,
     .init = xts_init,
     .set_tweak = xts_set_tweak,
-    .crypt = xts_encrypt,
+    .xts = xts_encrypt,
 };
 
 static const struct ccmode_xts ccaes_xts_decrypt = {
@@ -220,7 +276,7 @@ static const struct ccmode_xts ccaes_xts_decrypt = {
     .custom = 0,
     .init = xts_init,
     .set_tweak = xts_set_tweak,
-    .crypt = xts_decrypt,
+    .xts = xts_decrypt,
 };
 
 const struct ccmode_xts *ccaes_xts_encrypt_mode(void)

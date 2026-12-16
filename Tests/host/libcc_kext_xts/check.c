@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAXBYTES 128
+#define MAXBYTES 256
 
 static int passed;
 static int failed;
@@ -87,7 +87,7 @@ static void vector(const char *name, const char *key_hex, const char *tweak_hex,
     size_t m = from_hex(ct, sizeof(ct), ct_hex);
     size_t t = from_hex(raw_tweak, sizeof(raw_tweak), tweak_hex);
     int ok = raw != (size_t)-1 && n != (size_t)-1 && m == n && t == sizeof(raw_tweak) &&
-             raw % 2 == 0 && ccxts_init(enc, enc_ctx, raw / 2, key) == 0;
+             raw % 2 == 0 && ccxts_init(enc, enc_ctx, raw / 2, key, key + raw / 2) == 0;
 
     memset(got, 0xa5, sizeof(got));
     memset(back, 0xa5, sizeof(back));
@@ -97,7 +97,7 @@ static void vector(const char *name, const char *key_hex, const char *tweak_hex,
         ok = memcmp(got, ct, n) == 0;
     }
     if (ok != 0) {
-        ok = ccxts_init(dec, dec_ctx, raw / 2, key) == 0;
+        ok = ccxts_init(dec, dec_ctx, raw / 2, key, key + raw / 2) == 0;
     }
     if (ok != 0) {
         ccxts_update(dec, dec_ctx, tweak, n, ct, back);
@@ -136,8 +136,8 @@ static void roundtrip(size_t key_len, size_t nbytes, int in_place)
     }
 
     if (ok != 0) {
-        ok = ccxts_init(enc, enc_ctx, key_len, key) == 0 &&
-             ccxts_init(dec, dec_ctx, key_len, key) == 0;
+        ok = ccxts_init(enc, enc_ctx, key_len, key, key + key_len) == 0 &&
+             ccxts_init(dec, dec_ctx, key_len, key, key + key_len) == 0;
     }
     if (ok != 0 && in_place != 0) {
         memcpy(out, in, nbytes);
@@ -171,7 +171,7 @@ static void short_unit(size_t nbytes)
     uint8_t in[MAXBYTES];
     uint8_t out[MAXBYTES];
     char name[64];
-    int ok = ccxts_init(enc, ctx, 16, key) == 0;
+    int ok = ccxts_init(enc, ctx, 16, key, key + 16) == 0;
 
     memset(in, 0x11, sizeof(in));
     memset(out, 0x5a, sizeof(out));
@@ -241,14 +241,29 @@ int main(void)
            "9A785634120000000000000000000000", "000102030405060708090A0B0C0D0E0F10111213",
            "9D84C813F719AA2C7BE3F66171C7C5C2EDBF9DAC");
 
+    /* Vector 4's data unit at eight blocks, one whole tweak batch; the first
+     * two blocks are the standard's own prefix. */
+    vector("IEEE 1619 vector 4 (128-byte unit, eight blocks)",
+           "2718281828459045235360287471352631415926535897932384626433832795",
+           "00000000000000000000000000000000",
+           "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F"
+           "202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F"
+           "404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F"
+           "606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F",
+           "27A7479BEFA1D476489F308CD4CFA6E2A96E4BBE3208FF25287DD3819616E89C"
+           "C78CF7F5E543445F8333D8FA7F56000005279FA5D8B5E4AD40E736DDB4D35412"
+           "328063FD2AAB53E5EA1E0A9F332500A5DF9487D07A5C92CC512C8866C7E860CE"
+           "93FDF166A24912B422976146AE20CE846BB7DC9BA94A767AAEF20C0D61AD0265");
+
     /* Block boundaries and longer stealing cases, for both a 128-bit and a
      * 256-bit data key: 0, 1 and 15 are rejected, 16 has no tail, 17 and 31
-     * steal against one block, 33 and 48 against two or three. */
+     * steal against one block, 33 and 48 against two or three, and 128, 136,
+     * 144 and 256 cross the eight-block tweak batch. */
     short_unit(0);
     short_unit(1);
     short_unit(15);
     for (size_t key_len = 16; key_len <= 32; key_len += 16) {
-        static const size_t lengths[] = {16, 17, 31, 32, 33, 47, 48, 64};
+        static const size_t lengths[] = {16, 17, 31, 32, 33, 47, 48, 64, 128, 136, 144, 256};
         for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             roundtrip(key_len, lengths[i], 0);
             roundtrip(key_len, lengths[i], 1);
@@ -256,6 +271,18 @@ int main(void)
     }
     roundtrip(24, 17, 0);
     roundtrip(24, 48, 0);
+
+    /* XTS takes two equal data keys of 16 or 32 bytes; anything else is a
+     * programming error, not a different cipher. */
+    {
+        const struct ccmode_xts *enc = ccaes_xts_encrypt_mode();
+        unsigned char key[64] = {0};
+
+        ccxts_ctx_decl(ccxts_ctx_size(enc), ctx);
+        result(ccxts_init(enc, ctx, 8, key, key + 8) != 0, "key size 8 rejected");
+        result(ccxts_init(enc, ctx, 20, key, key + 20) != 0, "key size 20 rejected");
+        result(ccxts_init(enc, ctx, 0, key, key) != 0, "key size 0 rejected");
+    }
 
     printf("libcc_kext_xts: %d passed, %d failed\n", passed, failed);
     return failed != 0;

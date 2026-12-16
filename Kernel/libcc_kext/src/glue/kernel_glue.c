@@ -16,6 +16,15 @@
 
 #include <corecrypto/ccmem.h>
 
+#if defined(__APPLE__)
+/*
+ * The one host call in this file, declared here rather than included: the
+ * contract gate builds this unit freestanding with no host header, and that is
+ * the contract the kernel build relies on too.
+ */
+extern int sysctlbyname(const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen);
+#endif
+
 static void *(*glue_alloc)(size_t size);
 static void (*glue_putc)(int c);
 
@@ -49,11 +58,60 @@ static bool cpuid_hypervisor(void)
 
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
 
+/* Linux user space reads auxv; a kernel and the freestanding dylib have no
+ * auxv and no getauxval, so they fall through to the MRS paths below. */
+#if defined(__linux__) && !defined(__KERNEL__) && !defined(CCGLUE_FREESTANDING)
+#include <sys/auxv.h>
+#endif
+
+#if defined(__APPLE__) && !defined(KERNEL) && !defined(__KERNEL__) && !defined(CCGLUE_FREESTANDING)
+/*
+ * Hosted Darwin runs at EL0, where a read of an ID register traps as an illegal
+ * instruction, and it publishes the same fields as hw.optional.arm.*.
+ */
+static bool apple_feature(const char *name)
+{
+    int value = 0;
+    size_t len = sizeof(value);
+
+    return sysctlbyname(name, &value, &len, NULL, 0) == 0 && value != 0;
+}
+#endif
+
+/* FEAT_RNG is HWCAP2_RNG, AT_HWCAP2 bit 16; AT_HWCAP bit 16 is DCPOP. */
+#define CC_HWCAP_RNG (1ul << 16)
+
 static bool rdrand64(uint64_t *out)
 {
-    /* RNDR is optional on ARMv8.5; report "absent" rather than emulate it. */
+    uint64_t v = 0;
+    uint64_t ok = 0;
+
+#if defined(__linux__) && !defined(__KERNEL__) && !defined(CCGLUE_FREESTANDING)
+    if ((getauxval(AT_HWCAP2) & CC_HWCAP_RNG) == 0) {
+        return false;
+    }
+#elif defined(__APPLE__)
+    /*
+     * Apple Silicon does not implement FEAT_RNG and macOS has no sysctl for it,
+     * so there is nothing to probe: report the instruction absent instead of
+     * executing one that faults.
+     */
     (void)out;
     return false;
+#else
+    uint64_t isar0 = 0;
+
+    __asm__ __volatile__("mrs %0, s3_0_c0_c6_0" : "=r"(isar0));
+    if (((isar0 >> 28) & 0xfu) == 0) {
+        /* RNDR is optional on ARMv8.5; report "absent" rather than emulate it. */
+        return false;
+    }
+#endif
+
+    __asm__ __volatile__("mrs %0, s3_3_c2_c4_0\n\tcset %1, ne" : "=r"(v), "=r"(ok));
+    *out = v;
+
+    return ok != 0;
 }
 
 static bool cpuid_hypervisor(void)
@@ -61,11 +119,59 @@ static bool cpuid_hypervisor(void)
     return false;
 }
 
+#elif defined(__riscv) && (__riscv_xlen == 64) && (defined(__GNUC__) || defined(__clang__))
+
+/*
+ * Zkr's entropy source: `csrrw rd, seed, x0` polls; bits 31:30 are the status,
+ * and only ES16 carries 16 bits of entropy in 15:0 (RISC-V scalar crypto 1.0.1,
+ * §31.1.4.1). WAIT and BIST are retried; DEAD is a hardware fault, so this
+ * reports failure and lets the caller fail closed.
+ */
+static bool zkr_seed16(uint16_t *out)
+{
+    for (unsigned tries = 0; tries < 64; tries++) {
+        uint64_t word = 0;
+
+        __asm__ __volatile__("csrrw %0, 0x015, x0" : "=r"(word));
+
+        switch (word >> 30) {
+        case 0: /* BIST */
+        case 1: /* WAIT */
+            continue;
+        case 2: /* ES16 */
+            *out = (uint16_t)word;
+            return true;
+        default: /* DEAD */
+            return false;
+        }
+    }
+
+    return false;
+}
+
+static bool rdrand64(uint64_t *out)
+{
+    uint64_t v = 0;
+
+    for (unsigned i = 0; i < 4; i++) {
+        uint16_t word = 0;
+
+        if (!zkr_seed16(&word)) {
+            return false;
+        }
+        v = (v << 16) | word;
+    }
+
+    *out = v;
+
+    return true;
+}
+
 #endif
 
 bool cc_rdrand(uint64_t *rand)
 {
-#if defined(__x86_64__) || defined(__aarch64__)
+#if defined(__x86_64__) || defined(__aarch64__) || (defined(__riscv) && __riscv_xlen == 64)
     return rdrand64(rand);
 #else
     (void)rand;
@@ -98,6 +204,8 @@ const char *cc_current_arch(void)
     return "x86_64";
 #elif defined(__aarch64__)
     return "arm64";
+#elif defined(__riscv) && (__riscv_xlen == 64)
+    return "riscv64";
 #else
     return "unknown";
 #endif
@@ -108,17 +216,33 @@ bool cc_is_vmm_present(void)
 #if defined(__x86_64__) || defined(__aarch64__)
     return cpuid_hypervisor();
 #else
+    /* riscv64 has no hypervisor-presence bit this code can read at EL1. */
     return false;
 #endif
 }
 
 bool cc_dit_supported(void)
 {
-#if defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
-    uint64_t pfr0;
+#if defined(__aarch64__) && defined(__APPLE__) && !defined(KERNEL) && !defined(__KERNEL__) &&      \
+    !defined(CCGLUE_FREESTANDING)
+    /* EL0 cannot read the ID registers on Darwin; FEAT_DIT is published. A
+     * kext and the freestanding dylib have no sysctlbyname to ask. */
+    return apple_feature("hw.optional.arm.FEAT_DIT");
+#elif defined(__aarch64__) && defined(__linux__) && !defined(__KERNEL__) &&                        \
+    !defined(CCGLUE_FREESTANDING) && (defined(__GNUC__) || defined(__clang__))
+    unsigned long hwcap;
 
-    __asm__ __volatile__("mrs %0, s3_3_c4_c2_5" : "=r"(pfr0));
-    return ((pfr0 >> 24) & 0xfu) != 0;
+    /* HWCAP_DIT, AT_HWCAP bit 24: PSTATE.DIT traps on a CPU without the
+     * feature, and EL0 on Linux cannot read ID_AA64PFR1_EL1. */
+    hwcap = getauxval(AT_HWCAP);
+    return (hwcap & (1ul << 24)) != 0;
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+    uint64_t pfr1;
+
+    /* ID_AA64PFR1_EL1.BITS[27:24]; readable at EL0, and PSTATE.DIT traps on a
+     * CPU without the feature, so the ID register is the only safe probe. */
+    __asm__ __volatile__("mrs %0, s3_0_c0_c4_1" : "=r"(pfr1));
+    return ((pfr1 >> 24) & 0xfu) != 0;
 #else
     return false;
 #endif

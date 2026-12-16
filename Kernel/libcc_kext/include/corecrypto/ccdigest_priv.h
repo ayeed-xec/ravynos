@@ -11,11 +11,14 @@
  * ccdigest_info` from `ccdigest.h` (`&ccsha512_ltc_di` at :162,
  * `&ccsha256_ltc_di` at :196). The kernel sources that did use the private
  * helpers (`ccdigest_copy_state()`, `ccdigest_final_64be()`,
- * `ccdigest_final_64le()`, `ccdigest_state_ccn()`) are the
+ * `ccdigest_final_64le()`) are the
  * `osfmk/corecrypto/*.c` files that `Tools/xnuhook/src/compile.rs` replaces
  * with libcc_kext units, and libcc_kext defines none of those helpers.
  * Declaring one here would make an extern that the kernel link cannot
  * resolve, so none is declared.
+ *
+ * `ccdigest_state_ccn()` is the exception: it needs no symbol of its own,
+ * so `ccdigest.h` provides it as a macro over the ordinary context layout.
  *
  * The public digest interface lives in `<corecrypto/ccdigest.h>`; this header
  * includes it so a translation unit that includes only this file still sees

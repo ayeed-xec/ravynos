@@ -35,14 +35,15 @@ static inline int ccrng_generate(struct ccrng_state *rng, size_t out_len, void *
 }
 
 /*
- * The kernel's singleton instance, backed by HMAC_DRBG/SHA-256. NULL until
+ * The kernel's singleton instance, backed by CTR_DRBG/AES-256
+ * (NIST SP 800-90A section 10.2.1 with the derivation function). NULL until
  * `ccrng_seed()` has succeeded.
  */
 struct ccrng_state *ccrng_get(void);
 
 /*
  * Seeds (or reseeds) the singleton from caller-supplied entropy. The entropy
- * input must be at least 32 bytes (the SHA-256 output size); `nonce` and
+ * input must be at least 32 bytes (the AES-256 key size); `nonce` and
  * `personalization` may be NULL with length 0. Returns 0 on success.
  */
 int ccrng_seed(size_t entropy_len, const void *entropy, size_t nonce_len, const void *nonce,

@@ -14,10 +14,13 @@ dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_sha3.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
-# Only the digest units and cc_clear: the tree also carries unrelated families
-# (der, kdf, ...) whose build state is not this test's subject.
-mapfile -t units < <(find "$library/src/digest" -name '*.c' | sort)
-units+=("$library/src/misc/cc_misc.c")
+# Only the digest units, HMAC and cc_clear: the tree also carries unrelated
+# families (der, kdf, ...) whose build state is not this test's subject.
+units=()
+while IFS= read -r line; do units+=("$line"); done < <(find "$library/src/digest" -name '*.c' | sort)
+units+=("$library/src/mac/hmac.c" "$library/src/misc/cc_misc.c" "$library/src/cpu/probe.c")
+. "$root/Tests/host/libcc_kext_units.sh"
+while IFS= read -r line; do units+=("$line"); done < <(cc_accel_units "$library")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

@@ -3,10 +3,8 @@
 mod audit;
 mod bootstrap;
 mod codesign;
-mod configure;
 mod flags;
 mod graph;
-mod hdrs;
 mod hook;
 mod host;
 mod hostinfo;
@@ -14,7 +12,6 @@ mod image;
 mod kernelcache;
 mod license;
 mod macho;
-mod make;
 mod manifest;
 mod ninja;
 mod parity;
@@ -38,8 +35,6 @@ enum Cmd {
     AuditSize,
     Sdk,
     HostInfo,
-    Configure,
-    Make,
     Test,
     Image,
     KernelCache,
@@ -55,11 +50,7 @@ usage: rv graph [--reverse] [--forbid] [<component>...]
 usage: rv shell [-t <target>] [--print] [<component>]
 usage: rv sdk [-t <target>]
 usage: rv hostinfo [-productName|-productVersion|-buildVersion]
-usage: rv configure [--dry-run] [-m <machine>] [-o <out>] [-c <config>] [<component>...]
-usage: rv hdrs --root <dir> [--root <dir>] [--generated <path>]
 usage: rv parity --framework <name>|all [--check]
-usage: rv preflight <plan.json> [--strict]
-usage: rv make [-C <dir>] [-f <file>] [-p <var>] [<target>...] [<name>=<value>...]
 usage: rv test [<name>...]
 usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
@@ -93,8 +84,17 @@ fn not_built(stage: &str, what: &str) -> Result<(), String> {
 /// tree; a fixture tree has a `build/` but no manifests, and must not be
 /// widened to the checkout that contains it.
 fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
+    // `Tests/` holds `Tests/apps/hello-cli`, and `apps` is a layer, so a
+    // component-holding directory is only an anchor when the path came from a
+    // build tree; anywhere else it is a directory that looks like a tree.
+    let under_build = passes_through_build(&from);
     for dir in from.ancestors() {
         if dir.join("Kernel").join("manifest.toml").is_file() {
+            return dir.to_path_buf();
+        }
+        // A fixture tree carries its components before it has a `build/`;
+        // without this it is widened to the checkout that contains it.
+        if under_build && holds_components(dir) {
             return dir.to_path_buf();
         }
         // A tree whose manifests are not there yet, or a fixture tree: its own
@@ -105,6 +105,37 @@ fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
         }
     }
     from
+}
+
+/// True when `from` sits below a `build/` before it reaches the checkout that
+/// holds it: the shape every fixture tree under `rv-tests/` has.
+fn passes_through_build(from: &std::path::Path) -> bool {
+    for dir in from.ancestors().skip(1) {
+        if dir.join("Kernel").join("manifest.toml").is_file() {
+            return false;
+        }
+        if dir.file_name().is_some_and(|name| name == "build") {
+            return true;
+        }
+    }
+    false
+}
+
+/// True when `dir` is itself a tree: a layer directory holding a component's
+/// manifest, in the `<layer>/<component>/manifest.toml` shape discovery reads.
+fn holds_components(dir: &std::path::Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|layer| {
+        let layer = layer.path();
+        graph::is_layer(&layer.file_name().unwrap_or_default().to_string_lossy())
+            && std::fs::read_dir(&layer).is_ok_and(|components| {
+                components
+                    .flatten()
+                    .any(|c| c.path().join("manifest.toml").is_file())
+            })
+    })
 }
 
 /// Where outputs go: `RV_BUILD_DIR` when it is set (a relative value is taken
@@ -159,16 +190,6 @@ fn main() {
         return;
     }
 
-    // Both read plans and directories of their own, so they answer before the
-    // tree's manifest graph is loaded and do not need a tree at all.
-    if cmd_arg == "hdrs" {
-        report(hdrs::run(&args));
-        return;
-    }
-    if cmd_arg == "preflight" {
-        report(hdrs::preflight_run(&args));
-        return;
-    }
     let tree = match root {
         Some(dir) => dir,
         None => tree_root(std::env::current_dir().expect("rv must run from the tree root")),
@@ -272,18 +293,6 @@ fn main() {
             // query, so nothing here consumes rv's own -t.
             names = args.clone();
             Cmd::HostInfo
-        }
-        "make" => {
-            // Everything after `make` belongs to the makefile reader,
-            // including -C, -f, -p and NAME=value, so names is the argv.
-            names = args.clone();
-            Cmd::Make
-        }
-        "configure" => {
-            // Every argument after `configure` belongs to the config front
-            // end, including -m, -o and -c, so rv's own -t is not parsed here.
-            names = args.clone();
-            Cmd::Configure
         }
         "shell" => {
             let mut rest = args.iter();
@@ -432,8 +441,6 @@ fn run(
             Some(_) => xcrun::sdk_front_end(tree, target, names),
         },
         Cmd::HostInfo => hostinfo::run(tree, names),
-        Cmd::Configure => configure::run(tree, names),
-        Cmd::Make => make::run(tree, names),
         Cmd::Test => {
             let build_host = |name: &str| {
                 build(tree, &manifests, &deps, "host", &[name.to_string()], flags)?;
@@ -1230,7 +1237,14 @@ fn sdk(
         let mut files = Vec::new();
         collect_files(&part, &part, &mut files)?;
         for rel in files {
-            if let Some(other) = merged.get(&rel) {
+            if let Some(&other) = merged.get(&rel) {
+                // Two components that build one source directory (source_root)
+                // export the same files; the copy already merged is this one.
+                if manifests[other].source_dir() == manifests[name].source_dir()
+                    && std::fs::read(fresh.join(&rel)).ok() == std::fs::read(part.join(&rel)).ok()
+                {
+                    continue;
+                }
                 return Err(format!(
                     "error: E-SCHEMA: {other} and {name} both stage usr/{rel}"
                 ));
@@ -1405,6 +1419,7 @@ mod tests {
         let mut m = tree(&[("libdispatch", "", &[]), ("xnu", "", &[])]);
         m.get_mut("libdispatch").unwrap().exports.headers = vec![String::from("dispatch/**.h")];
         m.get_mut("xnu").unwrap().hook = String::from("Tools/xnuhook");
+        m.get_mut("xnu").unwrap().dir = std::path::PathBuf::from("Kernel/xnu");
         let merged = sdk(&root, &m, "x86_64-ravynos");
         let read = |rel: &str| std::fs::read_to_string(sysroot.join(rel)).ok();
         let found = (
@@ -1419,7 +1434,18 @@ mod tests {
         std::fs::create_dir_all(sysroot.join("libdispatch/usr/include/sys")).unwrap();
         std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "y").unwrap();
         let clash = sdk(&root, &m, "x86_64-ravynos");
+        std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "x").unwrap();
+        let unrelated = sdk(&root, &m, "x86_64-ravynos");
+        for name in ["libdispatch", "xnu"] {
+            m.get_mut(name).unwrap().source_root = String::from("Kernel/shared");
+        }
+        let shared = sdk(&root, &m, "x86_64-ravynos");
+        std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "y").unwrap();
+        let differs = sdk(&root, &m, "x86_64-ravynos");
         std::fs::remove_dir_all(&root).ok();
+        shared.expect("components that build one source_root may stage one file");
+        unrelated.expect_err("equal bytes from two source directories");
+        differs.expect_err("different bytes from one source_root");
         merged.expect("merges");
         rerun.expect("merges again");
         assert!(
@@ -1730,5 +1756,45 @@ mod tests {
         let (key, value) = xcrun_env(std::path::Path::new("/usr/local/bin/rv"));
         assert_eq!(key, "XCRUN");
         assert_eq!(value, "/usr/local/bin/rv sdk");
+    }
+
+    #[test]
+    fn a_fixture_tree_under_a_build_dir_is_judged_as_itself() {
+        let checkout = std::env::temp_dir().join(format!("rv-tree-{}", std::process::id()));
+        for rel in [
+            "Kernel/manifest.toml",
+            "build/rv-tests/negative.1/apps/a/manifest.toml",
+        ] {
+            let path = checkout.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+        }
+        let fixture = checkout.join("build/rv-tests/negative.1");
+        assert_eq!(tree_root(fixture.clone()), fixture);
+        assert_eq!(
+            tree_root(checkout.join("build/x86_64-ravynos/xnu/src")),
+            checkout
+        );
+        std::fs::remove_dir_all(&checkout).unwrap();
+    }
+
+    #[test]
+    fn a_tests_dir_holding_a_layer_is_not_taken_for_the_tree() {
+        let checkout = std::env::temp_dir().join(format!("rv-tests-{}", std::process::id()));
+        for rel in [
+            "Kernel/manifest.toml",
+            "Tests/apps/hello-cli/manifest.toml",
+            "Tests/rv/codesign/run.sh",
+        ] {
+            let path = checkout.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+        }
+        assert_eq!(
+            tree_root(checkout.join("Tests/rv/codesign")),
+            checkout,
+            "`apps` is a layer, so only a path under a build tree may anchor on components"
+        );
+        std::fs::remove_dir_all(&checkout).unwrap();
     }
 }

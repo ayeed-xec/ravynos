@@ -41,9 +41,19 @@ void ccdes_cbc_encrypt(const struct ccdes_key *key, void *iv, size_t nblocks, co
 void ccdes_cbc_decrypt(const struct ccdes_key *key, void *iv, size_t nblocks, const void *in,
                        void *out);
 
+/*
+ * FIPS 113 (X9.9) CBC-MAC: CBC-encrypts the whole blocks under a zero IV and
+ * writes the final block to `out` (8 bytes; FIPS 113 takes its last four). Returns 0, or
+ * -1 with `out` zeroed when `in_nbytes` is zero or not a multiple of eight.
+ * With an 8-byte key the two forms chain under the same schedule.
+ */
+int ccdes_cbc_cksum(const struct ccdes_key *key, const void *in, size_t in_nbytes, void *out);
+/* See ccdes_cbc_cksum; EDE schedule, for a 24-byte key. */
+int ccdes3_cbc_cksum(const struct ccdes_key *key, const void *in, size_t in_nbytes, void *out);
+
 /* One-block 3DES (EDE) ECB; `in` and `out` are 8 bytes and may alias. */
-void ccdes3_ecb_encrypt(const struct ccdes_key *key, const void *in, void *out);
-/* See ccdes3_ecb_encrypt. */
+void ccdes3_ecb_encrypt(const struct ccdes_key *key, const void *in,
+                        void *out); /* See ccdes3_ecb_encrypt. */
 void ccdes3_ecb_decrypt(const struct ccdes_key *key, const void *in, void *out);
 void ccdes3_cbc_encrypt(const struct ccdes_key *key, void *iv, size_t nblocks, const void *in,
                         void *out);

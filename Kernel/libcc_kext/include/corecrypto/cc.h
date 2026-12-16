@@ -106,7 +106,7 @@ void cc_abort(const char *msg) __attribute__((noreturn));
  */
 #define cc_byte(x) ((uint8_t)(x))
 #define cc_ceiling(a, b) (((a) + (b) - 1) / (b))
-#define cc_ctx_sizeof(type) (sizeof(type))
+#define cc_ctx_sizeof(type, size) ((size) == 0 ? sizeof(type) : (size))
 
 /* cc_sized_by, cc_counted_by and cc_unsafe_forge_bidi_indexable were the
  * pointer-check annotations Apple's `cc_config.h` and `cc_priv.h` supplied, and

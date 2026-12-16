@@ -117,11 +117,18 @@ static void check(int cond, const char *what)
 /* Serialises the two clock reads around the call under test. */
 static uint64_t now_cycles(void)
 {
+#if defined(__x86_64__) || defined(__i386__)
     uint32_t lo, hi, aux;
 
     __asm__ __volatile__("lfence\n\trdtscp" : "=a"(lo), "=d"(hi), "=c"(aux) : : "memory");
     (void)aux;
     return ((uint64_t)hi << 32) | (uint64_t)lo;
+#else
+    uint64_t ticks;
+
+    __asm__ __volatile__("isb\n\tmrs %0, cntvct_el0" : "=r"(ticks) : : "memory");
+    return ticks;
+#endif
 }
 
 static void setup_classes(void)
@@ -390,8 +397,8 @@ static void op_ccpad_cts3_encrypt(unsigned cls, size_t idx)
 {
     const uint8_t *in = cls == 0 ? cts_in : cts_in_pool[idx % POOL_SIZE];
 
-    (void)ccpad_cts3_encrypt(cts_mode, (void *)&cts_fixed, sizeof cts_in, in, sizeof cts_out,
-                             cts_out);
+    (void)cckpad_cts3_encrypt(cts_mode, (void *)&cts_fixed, sizeof cts_in, in, sizeof cts_out,
+                              cts_out);
     sink ^= cts_out[0];
 }
 
@@ -622,7 +629,7 @@ static void guard_cts3(void)
     from_hex("6bc1bee22e409f96e93d7e117393172a", pt, AES_KEY_SIZE);
     from_hex("7649abac8119b246cee98e9b12e9197d", want, AES_KEY_SIZE);
     check(ccpad_cts3_init(mode, &ctx, AES_KEY_SIZE, key, iv) == 0 &&
-              ccpad_cts3_encrypt(mode, &ctx, sizeof pt, pt, sizeof got, got) == 0 &&
+              cckpad_cts3_encrypt(mode, &ctx, sizeof pt, pt, sizeof got, got) == 0 &&
               memcmp(got, want, sizeof want) == 0,
           "CBC-CS3 NIST F.2.1 16-byte vector");
 }

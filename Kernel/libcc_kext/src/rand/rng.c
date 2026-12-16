@@ -2,30 +2,73 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 /*
- * The kernel-facing random interface: a single HMAC_DRBG/SHA-256 instance
- * behind `struct ccrng_state`, plus unbiased ranged draws. The entropy is
- * supplied by the caller (`ccrng_seed`/`ccrng_reseed`); this file only
- * expands it. No allocation, and `ccrng_get()` is NULL until seeding succeeds.
+ * The kernel-facing random interface: a single CTR_DRBG/AES-256 instance
+ * (NIST SP 800-90A Rev 1 section 10.2.1 with the derivation function) behind
+ * `struct ccrng_state`, plus unbiased ranged draws. The entropy is supplied by
+ * the caller (`ccrng_seed`/`ccrng_reseed`); this file only expands it. No
+ * allocation, and `ccrng_get()` is NULL until seeding succeeds.
+ *
+ * Requests larger than the CTR_DRBG per-request limit are served in chunks, so
+ * a caller asking for a megabyte is not refused. The leading block of every
+ * chunk is compared with the leading block of the previous one: two equal
+ * blocks mean the instance has stopped producing fresh output, which
+ * uninstantiates it and fails closed (the continuous test of FIPS 140-3).
  */
 
 #include <corecrypto/cc.h>
-#include <corecrypto/ccdrbg.h>
+#include <corecrypto/ccctrdrbg.h>
 #include <corecrypto/ccrand.h>
-#include <corecrypto/ccsha.h>
 
-static struct ccdrbg_info system_info;
-static struct ccdrbg_state system_drbg;
+#include <corecrypto/ccmem.h>
+
+static struct ccctrdrbg_info system_info;
+static struct ccctrdrbg_state system_drbg;
+static unsigned char system_last[CCCTRDRBG_BLOCK_SIZE];
 static int system_seeded;
+
+/* Returns non-zero when the leading bytes of `out` repeat the previous
+ * chunk's; `out` becomes the new reference either way. */
+static int repetition_test(const void *out, size_t len)
+{
+    unsigned char block[CCCTRDRBG_BLOCK_SIZE] = {0};
+    size_t take = len < sizeof(block) ? len : sizeof(block);
+    int repeat;
+
+    if (take == 0) {
+        return 0;
+    }
+    memcpy(block, out, take);
+    repeat = memcmp(block, system_last, take) == 0;
+    memcpy(system_last, block, sizeof(system_last));
+    return repeat;
+}
 
 static int system_generate(struct ccrng_state *rng, size_t out_len, void *out)
 {
+    unsigned char *dst = (unsigned char *)out;
+    size_t done = 0;
+
     (void)rng;
     if (!system_seeded) {
         return -1;
     }
-    return ccdrbg_generate(&system_info, &system_drbg, out_len, out, 0, NULL) == CCDRBG_STATUS_OK
-               ? 0
-               : -1;
+    while (done < out_len) {
+        size_t take = out_len - done;
+
+        if (take > CCCTRDRBG_MAX_REQUEST_BYTES) {
+            take = CCCTRDRBG_MAX_REQUEST_BYTES;
+        }
+        if (ccctrdrbg_generate(&system_info, &system_drbg, take, dst + done, 0, NULL) != 0) {
+            return -1;
+        }
+        if (repetition_test(dst + done, take) != 0) {
+            ccctrdrbg_uninstantiate(&system_drbg);
+            system_seeded = 0;
+            return -1;
+        }
+        done += take;
+    }
+    return 0;
 }
 
 static struct ccrng_state system_rng = {system_generate};
@@ -38,14 +81,15 @@ struct ccrng_state *ccrng_get(void)
 int ccrng_seed(size_t entropy_len, const void *entropy, size_t nonce_len, const void *nonce,
                size_t personalization_len, const void *personalization)
 {
-    struct ccdrbg_info *info = &system_info;
+    struct ccctrdrbg_info *info = &system_info;
     int status;
 
-    ccdrbg_init_info(info, ccsha256_di());
-    status = ccdrbg_init(info, &system_drbg, entropy_len, entropy, nonce_len, nonce,
-                         personalization_len, personalization);
-    if (status != CCDRBG_STATUS_OK) {
-        ccdrbg_uninstantiate(&system_drbg);
+    ccctrdrbg_init_info(info, CCCTRDRBG_AES256_KEY_SIZE);
+    status = ccctrdrbg_init(info, &system_drbg, entropy_len, entropy, nonce_len, nonce,
+                            personalization_len, personalization);
+    memset(system_last, 0, sizeof(system_last));
+    if (status != 0) {
+        ccctrdrbg_uninstantiate(&system_drbg);
         system_seeded = 0;
         return status;
     }
@@ -57,10 +101,10 @@ int ccrng_reseed(size_t entropy_len, const void *entropy, size_t additional_len,
                  const void *additional)
 {
     if (!system_seeded) {
-        return CCDRBG_STATUS_ERR_PARAM;
+        return -1;
     }
-    return ccdrbg_reseed(&system_info, &system_drbg, entropy_len, entropy, additional_len,
-                         additional);
+    return ccctrdrbg_reseed(&system_info, &system_drbg, entropy_len, entropy, additional_len,
+                            additional);
 }
 
 uint64_t ccrng_uniform(struct ccrng_state *rng, uint64_t bound)

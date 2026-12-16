@@ -389,7 +389,7 @@ test_stage1_key() {
 	# failure even though the tool was found.
 	local list t2 input
 	list=$(bash "$ROOT/Tools/toolchain/llvm/hash-tools.sh" --list)
-	for t2 in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi lib/libclang.so; do
+	for t2 in bin/llvm-objdump bin/llvm-lipo bin/dsymutil bin/llvm-readtapi bin/llvm-cov lib/libclang.so; do
 		if grep -qx "$t2" <<<"$list"; then ok; else bad "hash-tools: $t2 is not in the stage-1 list"; fi
 	done
 
@@ -485,11 +485,12 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor"
+	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/build/vendor" "$t/Kernel/xnu/SETUP"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
 	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
+	cp -a "$ROOT/Kernel/xnu/SETUP/config" "$t/Kernel/xnu/SETUP/"
 	cp "$ROOT/VENDORS" "$t/"
 
 	# A cache entry without a complete build is refused, not emptied: it used

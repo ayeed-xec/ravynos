@@ -13,7 +13,8 @@
 # shellcheck disable=SC2154 # `root` comes from the gate that sources this file.
 
 # Case folding below must be ASCII, as it is in license.rs: under a UTF-8
-# locale `${x,,}` folds `İ` to `i`, and `MİT` would pass as MIT.
+# locale `tr A-Z a-z` would fold nothing beyond ASCII, and a locale-aware
+# fold of `İ` to `i` would let `MİT` pass as MIT.
 export LC_ALL=C
 
 # ascii_lower <s> / ascii_upper <s>: fold ASCII letters only, in pure bash —

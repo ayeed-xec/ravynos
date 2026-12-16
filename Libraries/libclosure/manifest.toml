@@ -5,3 +5,5 @@ name    = "libclosure"
 layer   = "foundation"
 license = "APSL-2.0"
 state   = "incomplete"
+kind    = "dylib"
+sources = []

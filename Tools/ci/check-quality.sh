@@ -116,7 +116,7 @@ for src in Frameworks/*/src/*.c; do
 	# the row is a maximum over the file set, so the one file that sets it
 	# is the one measured worst by noise (225 ms against 201 ms recorded).
 	best=
-	for try in 1 2 3; do
+	for _ in 1 2 3; do
 		t=$(elapsed_ms "$cc" "${cflags[@]}" "${sysinc[@]}" -c "$src" -o "$tmp/obj/$(basename "${src%.c}").o")
 		if [ -z "$best" ] || [ "$t" -lt "$best" ]; then
 			best=$t

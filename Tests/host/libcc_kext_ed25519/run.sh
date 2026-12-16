@@ -18,7 +18,11 @@ units=(
 	"$library/src/ecc/ed25519.c"
 	"$library/src/ecc/ed25519_field.c"
 )
-mapfile -t support < <(find "$library/src/digest" "$library/src/misc" -name '*.c' | sort)
+support=()
+while IFS= read -r line; do support+=("$line"); done < <(find "$library/src/digest" "$library/src/misc" -name '*.c' | sort)
+support+=("$library/src/cpu/probe.c")
+. "$root/Tests/host/libcc_kext_units.sh"
+while IFS= read -r line; do support+=("$line"); done < <(cc_accel_units "$library")
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \

@@ -141,11 +141,31 @@ static void test_rejections(void)
     ok("null output rejected", ccm_encrypt(16, key, nonce, 12, NULL, 0, data, 4, NULL, 16) != 0);
 }
 
+/*
+ * A 13-byte nonce means L = 2, so the message length field holds at most
+ * 2^16-1 bytes. One byte more must be refused before anything is written,
+ * and the same limit applies to the AAD length.
+ */
+static void test_length_limit(void)
+{
+    static unsigned char data[65536];
+    static unsigned char out[65536 + 16];
+    unsigned char key[16] = {0}, nonce[13] = {0};
+
+    memset(data, 0x3c, sizeof(data));
+    memset(out, 0x5a, sizeof(out));
+    ok("nbytes over the L=2 limit rejected",
+       ccm_encrypt(16, key, nonce, sizeof(nonce), NULL, 0, data, 65536, out, 16) != 0);
+    ok("aad_len over the L=2 limit rejected",
+       ccm_encrypt(16, key, nonce, sizeof(nonce), data, 65536, data, 1, out, 16) != 0);
+}
+
 int main(void)
 {
     test_examples();
     test_round_trips();
     test_rejections();
+    test_length_limit();
 
     printf("libcc_kext_ccm: %d passed, %d failed\n", passed, failed);
     return failed != 0;

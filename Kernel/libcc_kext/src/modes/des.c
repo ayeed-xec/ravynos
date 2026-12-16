@@ -251,6 +251,62 @@ void ccdes_cbc_decrypt(const struct ccdes_key *key, void *iv, size_t nblocks, co
     cc_clear(sizeof(chain), chain);
 }
 
+/*
+ * FIPS 113 (X9.9) message authentication: CBC encryption with a zero IV over
+ * whole eight-byte blocks, the final block written to `out`. A zero length or
+ * one that is not a multiple of eight is refused, with `out` zeroed so a
+ * caller cannot take a partial chain for a checksum. The single-DES form and
+ * the EDE form differ only in which schedule the chain runs under.
+ */
+int ccdes_cbc_cksum(const struct ccdes_key *key, const void *in, size_t in_nbytes, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    unsigned char chain[8] = {0};
+
+    if (in_nbytes == 0 || in_nbytes % 8 != 0) {
+        memset(dst, 0, 8);
+        return -1;
+    }
+    for (size_t i = 0; i < in_nbytes / 8; i++) {
+        unsigned char block[8];
+
+        for (size_t b = 0; b < 8; b++) {
+            block[b] = (unsigned char)(src[8 * i + b] ^ chain[b]);
+        }
+        des_crypt(key->subkeys, block, chain, 0);
+        cc_clear(sizeof(block), block);
+    }
+    memcpy(dst, chain, sizeof(chain));
+    cc_clear(sizeof(chain), chain);
+    return 0;
+}
+
+/* See ccdes_cbc_cksum; EDE schedule. */
+int ccdes3_cbc_cksum(const struct ccdes_key *key, const void *in, size_t in_nbytes, void *out)
+{
+    const unsigned char *src = (const unsigned char *)in;
+    unsigned char *dst = (unsigned char *)out;
+    unsigned char chain[8] = {0};
+
+    if (in_nbytes == 0 || in_nbytes % 8 != 0) {
+        memset(dst, 0, 8);
+        return -1;
+    }
+    for (size_t i = 0; i < in_nbytes / 8; i++) {
+        unsigned char block[8];
+
+        for (size_t b = 0; b < 8; b++) {
+            block[b] = (unsigned char)(src[8 * i + b] ^ chain[b]);
+        }
+        des3_crypt(key, block, chain, 0);
+        cc_clear(sizeof(block), block);
+    }
+    memcpy(dst, chain, sizeof(chain));
+    cc_clear(sizeof(chain), chain);
+    return 0;
+}
+
 void ccdes3_ecb_encrypt(const struct ccdes_key *key, const void *in, void *out)
 {
     des3_crypt(key, (const unsigned char *)in, (unsigned char *)out, 0);

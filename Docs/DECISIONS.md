@@ -690,7 +690,226 @@ over a full clone: the blobs are in the pack all the same. (3) Mirror the upstre
 trees without the pruned files: a second copy of each upstream to keep in step, and
 the pin would no longer be upstream's commit.
 
+### ADR-63 — libcc_kext is measured against XNU's contract, not against all of Apple's corecrypto
+
+**Accepted** (owner's decision: keep the library ours and native, and close gaps that
+have a caller or a standard's vectors).
+
+Measured against `github.com/apple/corecrypto` at the time of writing: 2215 files, 1392
+of them C, headers or assembly, about 190k lines of implementation once the 1.87M-line
+NIST vector corpus under `corecrypto_test/` is set aside, in 59 algorithm modules.
+`Kernel/libcc_kext` is 104 files and 13,974 lines (10,487 of C, 3,487 of headers) in 42
+host suites totalling about 11,500 lines of test code.
+
+The two trees are not the same product. Apple's is a user library for the whole system —
+TLS (`ccdh`, `ccec`, `ccrsa` key generation, `ccspake`, `ccsrp`, `ccsae`, `ccvrf`), the
+PQC suite (`ccmlkem`, `ccmldsa`, `cckyber`, `ccxwing`, `cckem`, `cchpke`), FIPS
+self-tests (`cc_fips`), homomorphic encryption (`cche`), hardware backends
+(`acceleratecrypto`, `corecrypto_thermal`, `prng_seedctl`) — and ours answers exactly
+what the xnu kernel calls through `register_crypto.h` and its own headers, plus the
+classic primitives a drop-in replacement is expected to name.
+
+The contract is complete, and that is a measurement rather than a claim: every `cc*()`
+symbol named anywhere under `Kernel/xnu` is declared by a header here (the seven
+remaining names are XNU's own wrappers and struct fields, not corecrypto entry points),
+and the host suites and `check-corecrypto-contract.sh` (0 of 50 units divergent) compile
+the library against the contract's declarations.
+
+Parity by module: 33 of Apple's 59 modules have an implementation here. Five are
+partial on purpose — `ccrsa` verifies but does not generate keys, `ccec25519` is
+X25519/Ed25519 and not the NIST curves, `ccn` carries add/sub/cmp/bit but no Montgomery
+or modular exponentiation, `ccrng` is the kernel's DRBG entry only, `ccxof` is SHAKE
+without cSHAKE/KMAC. The 27 absent modules are the userland surface above, and none of
+them has a caller in the tree.
+
+What this costs and what it buys. Apple's library is faster on the paths that matter
+(hand-written arm64 and x86_64 assembly for AES, SHA-2 and ChaCha; ours is portable C),
+has been fuzzed and audited far beyond anything here, and carries a FIPS certification.
+Ours is 14k lines a kernel reviewer can read in an afternoon, is the same code in the
+kernel and in the userland, and has no third-party licence attached. The quality
+argument does not rest on that comparison: it rests on the gates. `libcc_kext_contract`
+compiles every unit contract-first; `libcc_kext_coverage` holds 98% branch and 96% line;
+`libcc_kext_ct` holds the constant-time paths; `libcc_kext_sanitize` fuzzes under ASan
+and UBSan; and a differential harness against OpenSSL — 528 random-input checks across
+AES-ECB/CBC/CTR, AES-GCM (including non-96-bit IVs and streaming), AES-XTS with
+ciphertext stealing, AES-KW, ChaCha20-Poly1305, AES-CMAC, HMAC with over-long keys,
+MD5/SHA-1/SHA-2/SHA-3/SHAKE and HKDF/PBKDF2 — is what turned up the three defects this
+decision closes.
+
+The defect class worth recording: the library's constant bounds were sized for SHA-512
+(64-byte state, 128-byte block). SHA-3 has a 200-byte state and up to a 144-byte rate, so
+`ccdigest_di_decl(ccsha3_256_di())` was smaller than the context the engine clears,
+`cchmac` truncated the pad and wrote 8 bytes past its scratch block, and the SHA-3
+descriptors carried NULL `initial_state`/`final`/`compress` — so `ccdigest()` or
+`cchmac()` on a SHA-3 `di` dereferenced NULL. All three are fixed by taking the bounds
+from `CCK_MAX_STATE`/`CCK_MAX_BLOCK`/`CCK_MAX_DIGEST_OUTPUT` (200/144/64) and by giving
+each SHA-3 descriptor the sponge `compress` at its own rate and a FIPS 202 `final`. A
+new descriptor is now a change to those three constants and a suite that proves the
+context fits.
+
+Alternatives. (1) Vendor Apple's sources: the licence forbids redistribution, and
+`cc_clear.c` states it plainly (ADR-39's scan already prunes those files). (2) Reimplement
+all 59 modules for parity: tens of thousands of lines with no caller, which is more
+unaudited crypto, not better crypto. (3) Keep the contract-only surface and add a module
+only when a caller or a standard's vectors justify it — chosen.
+
+Consequences: the gap matrix above is the record a future parity request is measured
+against; a module that a caller starts needing is added with its suite in the same
+commit; and the differential harness is the first thing to run when a primitive changes.
+Riskiest assumption to prove first: that no future XNU merge calls a corecrypto entry
+point outside the current contract. The `cc*()` symbol sweep over `Kernel/xnu` is cheap
+enough to run in CI, and that is the check that would falsify it.
+
+### ADR-64 — AES acceleration is a backend seam, not a second implementation
+
+**Accepted** (owner's decision: raise the engineering score, not the line count).
+
+The portable AES is a bitsliced Boolean circuit: constant-time under any threat
+model, and 8.5 MB/s for AES-256 on x86_64 because every block goes through the
+same software circuit. The alternative was to keep it and accept the number, or
+to put a table-based AES in front of it, which is fast and leaks through the
+cache. Neither is right for a kernel that does IPsec and file encryption.
+
+Decision: one seam, `struct ccaes_impl` in `<corecrypto/ccaes.h>`, chosen once in
+`ccaes_impl()` — AES-NI when `__builtin_cpu_supports("aes")` says so, the
+bitsliced path otherwise. Both backends are constant-time (the instruction has no
+data-dependent timing, the circuit has no table), both read the same round keys,
+so a mode table, a suite and a caller cannot tell them apart except in speed.
+
+Measured, AES-256, 1 MiB, same build: ECB 8.5 → 1897 MB/s, CTR 8.5 → 1793, CBC
+encrypt 9.9 → 1014, CBC decrypt 8.7 → 642. CBC is the slow one because it is
+serial by definition; its decrypt path batches eight blocks and two 128-byte
+stack buffers to pay for the in-place case, which is how the kernel calls it.
+
+Consequences. `ccaes_encrypt_block()` is now one indirect call, so the one-block
+callers (GCM, CMAC, KW, XTS tweaks) get the accelerated block too, without
+knowing it. A new CPU backend (arm64's crypto extensions) is a third entry in the
+same structure and nothing else. The portable path stays, and `libcc_kext`
+compares the two on every key size so a backend that disagrees by a byte fails
+the suite instead of the kernel. Nothing here changes an ABI: the structure is
+ours, the mode tables are the contract's.
+
+Riskiest assumption: that the dispatch write is safe without a lock. It is a
+single pointer store of an idempotent value; every racing thread computes the
+same pointer, so the worst case is a redundant CPUID. That is documented at the
+store, and if a future backend ever needs per-CPU data it must not ride on it.
+
+### ADR-65 — scrypt's memory is the caller's, not the library's
+
+**Accepted** (owner's decision: no allocator in a kext).
+
+RFC 7914's ROMix needs 128*r*N bytes and cannot proceed without them; at
+N = 2^15, r = 8 that is 32 MiB. Apple's `ccscrypt` therefore takes a
+`struct ccscrypt_ctx` carrying a buffer, and so does this one: the structure is a
+pointer, `ccscrypt_workspace_nbytes(N, r, p)` says how many bytes to give it, and
+a NULL, misaligned or undersized-by-the-caller buffer is refused rather than
+trusted.
+
+Consequences. A caller that cannot spare the memory cannot use scrypt, which is
+the point — a KDF whose cost can be silently reduced by its implementation is
+not doing its job. The workspace is left dirty on success and cleared by the
+caller; the two 128*r scratch areas inside it are cleared here. The alternative,
+an internal static arena, would have made two concurrent derivations corrupt each
+other on a machine with one kernel address space.
+
+### ADR-66 — The hot primitives use the CPU's own instructions, and the specification stays the oracle
+
+**Accepted** (owner's decision: close the speed gap against Apple without giving
+up the readable definition of each algorithm).
+
+GHASH was a bit-at-a-time fold (128 iterations per block, 48 cycles/byte for
+AES-256-GCM) and SHA-256 was 64 scalar rounds. Both now have a second
+implementation chosen at run time: GHASH on PCLMULQDQ, SHA-256 on the SHA
+extensions. The portable code stays in the tree as the definition of the
+algorithm, not as a fallback nobody reads.
+
+The consequence that matters for review: an accelerated path is only accepted if
+a check holds it against the definition. `Tests/host/libcc_kext_ghash` runs
+SP 800-38D section 6.4's bit-at-a-time fold as its oracle over every block count
+from 1 to 17, both as one bulk call and one block at a time, plus 200 randomised
+(H, Y, data) cases and the published GCM vectors; the coverage driver runs
+`ccghash_blocks_spec` and `ccsha256_compress_portable` beside the accelerated
+functions and fails if they disagree. Neither backend can drift without a red
+suite.
+
+Measured on one x86_64 host (64 KiB buffers): AES-256-GCM 58 to 754 MiB/s,
+SHA-256 225 to 615 MiB/s, ChaCha20-Poly1305 240 to 500 MiB/s (four blocks per
+quarter-round on SSE2, and the AEAD now feeds the stream 4 KiB at a time instead
+of 16 bytes), AES-128-CBC unchanged at 1336. GCM is limited by its AES counter
+loop rather than by GHASH, and Poly1305 is now the larger half of the ChaCha cost.
+
+Rejected: keeping only the table-driven 4-bit GHASH (about 4x, but still an order
+of magnitude off a carry-less multiply per block), and a 2^44-limb Poly1305 and a
+VAES path for AEAD in the same pass — both are worth about 1.5x each and are left
+open rather than rushed.
+
+### ADR-67 — Architecture support is a feature seam, not a transcription
+
+**Accepted** (owner's decision: the library must run on amd64, arm64 and
+riscv64, and be comparable to Apple's on the architecture most of those machines
+run).
+
+The library had x86 SIMD inside algorithm files, `#if` guards scattered per file,
+and no arm64 or riscv64 code at all. That shape makes the build matrix a
+transcription exercise: every arch rewrite is a new conditional inside the same
+C file, and the failure mode is silent — `sha2_shani.c` included `<immintrin.h>`
+unconditionally and simply did not compile off x86.
+
+Adopted instead, generalising what `aes_dispatch.c` already did: one feature
+word (`src/cpu/cc_cpu.h`), filled once per architecture by a probe
+(CPUID/`__builtin_cpu_supports` on x86_64, `ID_AA64ISAR0_EL1` or `getauxval` on
+arm64, `riscv_hwprobe` or the compile-time target on riscv64), and one
+translation unit per accelerated kernel under `src/arch/<arch>/`. Algorithm
+files keep only the scalar oracle; the oracle is also the test oracle.
+
+A backend is admissible only if it passes the same vectors and the same
+randomised differential against the oracle as the portable path, and it is
+switchable at run time (`CC_NO_ACCEL=1` on hosted builds), so a regression
+bisects to one kernel instead of one build.
+
+Consequences. Correctness and speed are separate gates: every unit must compile
+for all three targets (`Tests/host/libcc_kext_arch`), and every backend must run
+its vectors on its own target before it is wired in. Speed on arm64 is recorded
+from qemu until there is an arm64 runner; it is not a hardware measurement and
+is not reported as one.
+
 ---
+
+### ADR-68 — Coverage excludes only code the CI runners cannot execute, by name
+
+**Accepted (2026-12-15).** The coverage gate keeps its 95% line floor on
+x86_64, but GitHub's x86_64 runners have no AVX-512 and no VAES, so two kernels
+can never execute there: `src/arch/x86_64/aes_vaes.c` (whole file) and
+`chacha20_blocks16` in `src/modes/chacha20.c`. Both are listed by name in
+`Tests/host/libcc_kext_coverage/run.sh` with the file that dispatches them and
+the feature bit that gates them; the gate fails if the listed file or function
+is missing, or if the guard file does not contain
+`cc_cpu_has(CC_CPU_VAES)` / `cc_cpu_has(CC_CPU_AVX512F)`, and it prints every
+exclusion with its guard and reason. Excluded lines leave both the numerator
+and the denominator; the raw percentage is printed alongside so the exclusion
+cannot hide a drop.
+
+Measured on the arm64 container run of 2026-12-15: 511 of 60,549 lines
+unexecuted after the exclusions (99%).
+
+**Amended (2026-12-15): the branch floor becomes two metrics.** The corrected
+branch counter (which now counts `taken 0` in `gcov -c` output) showed that
+"never executed" and "taken 0" measure different work, so the gate carries both
+and prints both:
+
+- **reached** — the decision point ran at all; both outgoing edges carry a
+  count, one possibly zero. Floor unchanged at 98% (`COVERAGE_MIN`). If a
+  change drops it below 98%, the fix is tests, never a lower floor.
+- **taken** — the edge itself ran at least once. Floor: 83%
+  (`COVERAGE_MIN_TAKEN`) at amendment time. This floor is a **ratchet**: it may
+  only be raised, and the run prints the value to raise it to whenever the
+  measurement beats it. Lowering it is a change to this gate's contract, not a
+  test adjustment.
+
+No branches are excluded beyond the two named kernels above; the per-file
+untaken counts are printed (top 10) so the next tests target the files that
+need them, security-relevant paths first (tag/MAC verification, length and
+bounds checks, DRBG limits, signature rejection).
 
 ### ADR-42 — The application runtime is tiered: Apple's permissive releases under, our clean-room frameworks over
 
@@ -1038,3 +1257,183 @@ the release rather than compared.
 *Rejected:* pinning each project at its newest tag, which would mix releases; and
 checking the manifest in `Tools/ci/gates.sh`, whose image has no network.
 
+### ADR-58 — A merge commit is judged by the commits it brings
+
+**Accepted (2026-12-13).** The commit gate in `Tools/ci/check-commit-subjects.sh` skips
+merge commits (`git rev-list --no-merges`). A merge commit's subject and identity are
+made by whoever performs the merge, not by the author of the change: a merge through
+the GitHub web UI is committed by `GitHub <noreply@github.com>` with the subject `Merge
+pull request #N from …`, which fails the subject and identity rules of
+SYSTEM-DESIGN.md 2.7 while saying nothing about the work. The commits a merge brings
+are still judged, in the run that offered them (the pull request's own `ci` run, and
+the push run over `<before>..HEAD`, where they appear as ordinary commits). PR #1 and
+PR #2 were merged through the web UI, so their merge commits stay in `darwin-clean`'s
+history and are not rewritten.
+
+*Rejected:* rewriting `darwin-clean` to drop the two merge commits, which would change
+history the owner has already published; and exempting a fixed list of merge SHAs,
+which rots with every merge.
+### ADR-59 — The byacc gate owns the parsers, not the kernel's compilation
+
+**Accepted (2026-12-14).** `rv test byacc-grammars` proved S02 by running
+`rv build xnu -t <arch>` — the whole kernel compile plan since W1 — and requiring
+E-NOT-BUILT S05 (exit 3) afterwards. Any translation unit that does not compile
+therefore failed a gate whose subject is the grammars: GAP-15's frontier (180 of 1024
+units on x86_64) kept CI red for a reason byacc cannot fix, and a real byacc
+regression would have hidden behind the same red. The gate now runs
+`rv build xnu -t <arch> --ninja-only` and asks ninja for the two parser outputs alone,
+keeping both of its assertions: byacc wrote them (`#define YYBYACC 1`) and they are
+current with their grammars (`ninja -n` says `no work to do`). Nothing leaves the
+suite: the whole-tree build and its exactly-one E-NOT-BUILT S05 error stay in
+`Tools/ci/gates.sh`, which is the gate that proves the tree builds.
+
+*Rejected:* tolerating a failed build in the byacc gate (it would have to drop the
+exit-3 assertion, and a broken byacc step would pass as "a kernel error"); and leaving
+the gate as it was until GAP-15 closes (byacc's own proof would stay unavailable for
+the whole of Wave 2).
+
+### ADR-60 — GNU make is a host tool for the xnu build, and nothing else
+
+**Accepted (2026-12-14, owner decision).** Narrows ADR-48. Apple builds
+xnu-12377.121.6 by running its own Makefiles with the GNU make that ships in Xcode
+(3.81). This project instead re-created that plan by hand, in `Tools/rv` and
+`Tools/xnuhook`, and GAP-15's ~180 failing units per arch are what a hand-made copy of
+a build system costs: flags, `MACH_KERNEL_PRIVATE`, exported headers, `assym.s` and the
+MIG steps are all maintained twice and drift. xnu is therefore built by running its own
+Makefiles with GNU make, and the hand-made plan is retired once that build works.
+
+The terms, which are the whole of the permission:
+
+- GNU make is a **host program only**. It is never vendored, committed, shipped in an
+  image or SDK, linked into a product, or used to build anything except xnu — and a
+  component whose *upstream* Makefile requires it, each one named here. The list today
+  is exactly: **xnu**. A second name is a new ADR, not an edit to this line.
+- GNU make's **output is this project's build**, not GPL material. No GPL file and no
+  GPL-generated source enters the tree or the product. byacc, not bison, runs the
+  grammars, and `rv sdk -find bison` answers byacc so that a GPL bison on the host is
+  never what a build runs.
+- `Tools/ci/check-host-tools.sh` keeps its deny list, and the exception for make is one
+  exact name in one named file (the xnu make runner), not a pattern. The planted test
+  proves the exception does not cover another GPL tool (`gmake` in a second component,
+  `sed`, `awk`, `patch`) and does not cover make outside that file. **This exception
+  lands with the runner**, in that commit and its planted test; until the runner exists
+  the gate carries no exception and make is denied everywhere, so the gate cannot
+  permit a program nothing runs.
+- The decision is **revisited later**, with kati or another permissive implementation
+  of the GNU make language, so the host dependency can go.
+
+Versions in use: GNU Make 3.81 from the host on macOS (the version Xcode ships, the
+oldest xnu's Makefiles are written for), and GNU make in the gates image for CI; the
+image pins it and the pin is recorded with the image bump.
+
+What the make path compiles per arch, and the cause of every unit it does not, is
+GAP-15 in `Docs/STATUS.md`.
+
+*Rejected:* vendoring GNU make (it would put GPL material in the tree and a GPL binary
+in the SDK, which ADR-48 forbids); rewriting xnu's Makefiles permissively (a permanent
+fork of a pinned tree); and keeping the hand-made plan as the product path (it is the
+reason for GAP-15).
+
+### ADR-61 — `iig` is one of ours: C++17 linked to libclang
+
+**Accepted (2026-12-14, owner decision).** Apple builds xnu by running its own `iig`
+over the `.iig` files in `Kernel/xnu/iokit/DriverKit`. Its output is not in the tree and
+its source is not open, so the kernel's DriverKit, IOKit and libsa units cannot compile
+for want of `DriverKit/*.h` (GAP-48). We write the generator ourselves, in C++17, linked
+to libclang's C API from the toolchain LLVM, and it ships as the Mac host tool
+`Tools/iig` next to `mig` and the toolchain wrappers.
+
+What was chosen and why:
+
+- **The AST, not hand-written parsing.** Apple's `.iig` dialect replaces keywords with
+  attributes (`KERNEL`, `TYPE(C::M)`, `QUEUENAME(x)`; `OSObject.iig:59-110`), which
+  arrive as `annotate(...)` attributes. Clang already expands the macros and evaluates
+  the `#if __IIG` sections; a hand parser has to reimplement both, and did, badly — the
+  Rust tool it replaces only recognised the subset its 18 headers exercised.
+- **Arguments follow the makefile.** `--def`, `--header`, `--impl`,
+  `--framework-name` and `-- <clang flags>` are the kernel's own (M:41-62); unknown
+  flags are accepted and ignored so the make line may grow.
+- **The generated code is ours, not Apple's.** Message IDs are 64-bit FNV-1a of the
+  method signature behind one hook, the marshalling is scalar-slot, and dispatch calls
+  the kernel's `_Impl` (see `Docs/spec/iig.md`). The header/impl names, though, are
+  Apple's and are fixed by the kernel that consumes them: `C_Methods` and
+  `C_KernelMethods` (`OSMetaClass.h:1835-1836`), `C_M_Args` (`IOUserServer.cpp:263`),
+  `C_M_ID` (`:3159`), `Dispatch` (`:3159`) and `C_IVars` (`:195-222`). A later stage can
+  swap the ID table and the wire format for Apple's without changing any consumer.
+- **Licence.** libclang is LLVM, Apache-2.0 WITH LLVM-exception, which ADR-48 permits.
+  No GPL tool is involved: libclang is linked, not shelled out.
+
+*Rejected:* extending the Rust `Tools/iig` (it is a second parser of a dialect clang
+already parses, and it cannot see the attributes); invoking `clang -ast-dump=json` as a
+subprocess and parsing the JSON (a second text format, and a per-file process the
+makefile would run 19 times); vendoring Apple's `iig` (not published, and not ours to
+license).
+
+### ADR-69 — The gates build xnu with its own Makefiles and hold a compile floor
+
+**Accepted (2026-12-14, owner chose permissive host tools).** Lands the runner
+ADR-60 waits for. `Kernel/make.sh <arch> <run-dir>` runs xnu's unmodified Makefiles
+with GNU make on the Linux gate host, with the stage-1 clang (`CC` is
+`clang --target=<arch>-ravynos-macosx`), byacc, our mig and the patched tree
+`rv build xnu --ninja-only` writes. On Linux, xnu's own scripts need more than make:
+`bsd/kern/makesyscalls.sh` and `SETUP/config/doconf` call `sed` and `awk` by name,
+and `doconf` is a csh script. So:
+
+- `sed` and `awk` are FreeBSD sed and the one true awk from chimerautils v15.1.2
+  (BSD-2-Clause, Lucent notice for awk), built by the build-tools recipe into
+  `libexec/bsdutils/` and put first on PATH by the runner alone, which refuses to
+  run if either resolves elsewhere. No GNU sed or awk runs in the xnu build.
+- `csh` is tcsh (BSD-3-Clause) from the pinned gate image.
+- `SETUP/config` is the stage-1 `config` (hand-written scanner, no flex or m4). The
+  three SETUP tools that need macOS headers and run only at link time
+  (`kextsymboltool`, `setsegname`, `installfile`) are seeded as `false`, so a link
+  that reached them would fail; `INSTALL` is coreutils `install`. `decomment` and
+  `replacecontents` are built from xnu's sources with a two-line host shim
+  (`libc.h`, `getprogname`). The macOS probes (`sysctl hw.*`, `sw_vers`,
+  `codesign`) are answered on the command line. `config/newvers.pl` is perl and is
+  not given a replacement: `version.c` does not compile and counts as a failure.
+- The host-tool gate's exception is `make` in `Kernel/make.sh` and the `make`
+  package name in the image recipe's apt list, nothing else; planted tests prove
+  `gmake`, `sed`, `awk` and `patch` in that file, `make` in another file and
+  `RUN make` in the image recipe are still reported.
+
+The kernel does not link (GAP-15), so the gate asserts only what is true: the number
+of translation units compiled per arch (`*.o` and `*.cpo` under the object root,
+SETUP excluded) is at least the floor in `Tools/ci/xnu-compile-floor.txt`. A run above
+the floor prints a notice to raise it; a run below fails. The floor only rises.
+
+*Rejected:* widening ADR-60 to GNU sed, awk and perl (option A: quicker, but it would
+make ADR-17's deny list meaningless for the kernel build); a macOS runner (option C:
+Apple clang, not stage 1, and Xcode's GPL flex); asserting a link (it would be red
+until GAP-15 closes and say nothing about regressions).
+
+### ADR-62 — rv's hand-made xnu plan is retired
+
+**Accepted (2026-12-14).** ADR-50 freezes `Tools/rv` except for removals; this is
+one. With xnu built by its own Makefiles (ADR-69), the code that re-created them is
+removed: `Tools/xnuhook` (the hook: parsers, exported headers, doconf, MIG,
+assym, features, compile and link planning; 7,121 lines with tests and lockfile)
+and three rv modules that served only it, `make.rs` (a GNU-make reader),
+`configure.rs` (the `config` front end) and `hdrs.rs` (`rv hdrs`, `rv preflight`),
+3,253 lines, plus 35 lines of their wiring: 10,409 lines in all. `Kernel/manifest.toml`
+names no hook; xnu is a declared, unbuilt component to rv. Kept because something
+else uses them: the S01 hook contract (`hook.rs`, held by
+`Tests/rv/positive-schema`), `xcrun.rs` (`rv sdk` answers xnu's `XCRUN`),
+`hostinfo.rs` (`rv shell`), the vendors and patch code (the runner's patched tree).
+`rv test byacc-grammars` now runs byacc on the two libkern grammars directly.
+Lost with xnuhook: its test that every `<corecrypto/...>` name the kernel includes
+resolves in `Kernel/libcc_kext/include`; the compile floor now catches a missing
+header as a failed unit.
+
+### ADR-70 — Stage 1 carries the sanitizer and profile runtimes and `llvm-cov`
+
+**Accepted (2026-12-16, owner decision).** The gates image has no GCC, and the stage-1
+clang could not link `-fsanitize` or `--coverage`, so `libcc_kext_sanitize` and
+`libcc_kext_coverage` had nothing to run with there. `Tools/toolchain/llvm/build.sh` now
+builds compiler-rt's asan, ubsan and profile runtimes and `llvm-cov` from the same pinned
+llvm-project tree, and `hash-tools.sh` records them with the other tools. The coverage
+gate takes gcc with gcov or clang with `llvm-cov gcov`, holds both to ADR-68's floors,
+and fails when it measured nothing or a source could not be read.
+
+*Rejected:* GCC in the gates image (ADR-17); and leaving the two suites to
+`corecrypto.yml` alone, which would take them out of the gates.

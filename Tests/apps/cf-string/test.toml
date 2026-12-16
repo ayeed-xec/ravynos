@@ -7,4 +7,4 @@
 name   = "cf-string"
 kind   = "script"
 run    = "bash run-host.sh"
-expect = "checks passed"
+expect = "cf-string: 23 checks passed"

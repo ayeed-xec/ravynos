@@ -21,7 +21,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 306
+#define EXPECTED_CHECKS 316
 #define MAXBYTES 64
 
 static int failed;
@@ -354,6 +354,57 @@ static void test_bad_key_length(void)
     expect_true("bad key length leaves an empty schedule", zero);
 }
 
+/*
+ * FIPS 113 CBC-MAC: zero-IV CBC over whole blocks, final block written out.
+ * The expected final blocks are CBC ciphertext blocks from OpenSSL 3.
+ */
+static void test_cbc_cksum(void)
+{
+    unsigned char raw[24], in[MAXBYTES], out[8];
+    struct ccdes_key key;
+
+    unhex("0123456789abcdef", raw);
+    unhex("0123456789abcdef", in);
+    ccdes_init(&key, 8, raw);
+
+    ccdes_cbc_cksum(&key, in, 8, out);
+    expect("CBC-MAC one block", "56cc09e7cfdc4cef", out, 8);
+
+    unhex("0123456789abcdeffedcba9876543210", in);
+    ccdes_cbc_cksum(&key, in, 16, out);
+    expect("CBC-MAC two blocks", "67fa7ac1e76356af", out, 8);
+
+    memset(out, 0xff, sizeof(out));
+    expect_true("CBC-MAC rejects a zero length", ccdes_cbc_cksum(&key, in, 0, out) != 0);
+    {
+        static const unsigned char zero[8] = {0};
+        expect_true("CBC-MAC zeroes the output on error", memcmp(out, zero, 8) == 0);
+    }
+
+    memset(out, 0xff, sizeof(out));
+    expect_true("CBC-MAC rejects a partial block", ccdes_cbc_cksum(&key, in, 12, out) != 0);
+    {
+        static const unsigned char zero[8] = {0};
+        expect_true("CBC-MAC partial error zeroes the output", memcmp(out, zero, 8) == 0);
+    }
+
+    unhex("0123456789abcdef23456789abcdef01456789abcdef0123", raw);
+    ccdes_init(&key, 24, raw);
+
+    unhex("0123456789abcdef", in);
+    ccdes3_cbc_cksum(&key, in, 8, out);
+    expect("3DES CBC-MAC one block", "f2afd84ee809e2b5", out, 8);
+
+    unhex("0123456789abcdeffedcba9876543210", in);
+    ccdes3_cbc_cksum(&key, in, 16, out);
+    expect("3DES CBC-MAC two blocks", "4323c84321bd5a51", out, 8);
+
+    memset(out, 0xff, sizeof(out));
+    expect_true("3DES CBC-MAC rejects a zero length", ccdes3_cbc_cksum(&key, in, 0, out) != 0);
+    memset(out, 0xff, sizeof(out));
+    expect_true("3DES CBC-MAC rejects a partial block", ccdes3_cbc_cksum(&key, in, 15, out) != 0);
+}
+
 int main(void)
 {
     test_des_ecb();
@@ -363,6 +414,7 @@ int main(void)
     test_weak_keys();
     test_odd_parity();
     test_bad_key_length();
+    test_cbc_cksum();
 
     if (passed + failed != EXPECTED_CHECKS) {
         fprintf(stderr, "  expected %d checks, ran %d\n", EXPECTED_CHECKS, passed + failed);

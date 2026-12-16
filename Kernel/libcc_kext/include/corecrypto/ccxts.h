@@ -32,10 +32,10 @@ struct ccmode_xts {
     size_t block_size;
     size_t key_size; /* data key length; the raw key is twice this */
     size_t custom;
-    int (*init)(const struct ccmode_xts *mode, void *ctx, size_t key_len, const void *key);
-    void (*set_tweak)(const struct ccmode_xts *mode, void *tweak, const void *raw);
-    void (*crypt)(const struct ccmode_xts *mode, const void *ctx, const void *tweak, size_t nbytes,
-                  const void *in, void *out);
+    int (*init)(const struct ccmode_xts *mode, void *ctx, size_t key_len, const void *key1,
+                const void *key2);
+    int (*set_tweak)(const void *ctx, void *tweak, const void *raw);
+    void (*xts)(const void *ctx, const void *tweak, size_t nblocks, const void *in, void *out);
 };
 
 const struct ccmode_xts *ccaes_xts_encrypt_mode(void);
@@ -48,9 +48,10 @@ const struct ccmode_xts *ccaes_xts_decrypt_mode(void);
 #define ccxts_ctx_decl(_size_, _name_) unsigned char _name_[sizeof(struct ccxts_ctx)] CC_ALIGNED(8)
 #define ccxts_tweak_decl(_size_, _name_) unsigned char _name_[CCAES_BLOCK_SIZE] CC_ALIGNED(8)
 
-#define ccxts_init(mode, ctx, key_len, key) ((mode)->init((mode), (ctx), (key_len), (key)))
+#define ccxts_init(mode, ctx, key_len, key1, key2)                                                 \
+    ((mode)->init((mode), (ctx), (key_len), (key1), (key2)))
 #define ccxts_set_tweak(mode, tweak, raw) ((mode)->set_tweak((mode), (tweak), (raw)))
 #define ccxts_update(mode, ctx, tweak, nbytes, in, out)                                            \
-    ((mode)->crypt((mode), (ctx), (tweak), (nbytes), (in), (out)))
+    ((mode)->xts((ctx), (tweak), (nbytes), (in), (out)))
 
 #endif /* _CORECRYPTO_CCXTS_H_ */

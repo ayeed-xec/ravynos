@@ -270,6 +270,67 @@ static void test_hmacs(void)
     }
 }
 
+/*
+ * The dispatch wrappers must refuse NULL data, or a NULL key of non-zero size,
+ * instead of handing them to HMAC or the digest. Each refusal is checked by
+ * what the surrounding stream produces: a refused update leaves the digest as
+ * if the call had not happened, and a refused one-shot leaves the output alone.
+ */
+static void test_null_arguments(void)
+{
+    const crypto_digest_alg_t alg = CRYPTO_DIGEST_ALG_SHA256;
+    const struct ccdigest_info *di = ccsha256_di();
+    static const char key[] = "Jefe";
+    static const char data[] = "what do ya want for nothing?";
+    unsigned char want[CCK_MAX_STATE];
+    unsigned char got[CCK_MAX_STATE];
+    unsigned char tag[CCK_MAX_STATE];
+    size_t ctx_size = crypto_hmac_ctx_size(alg);
+    size_t digest_ctx_size = crypto_digest_ctx_size(alg);
+
+    /* Reference: SHA-256("abc"), with a refused update before the real one. */
+    crypto_digest(alg, "abc", 3, want, sizeof(want));
+    crypto_digest_init(alg, dctx, digest_ctx_size);
+    crypto_digest_update(alg, dctx, digest_ctx_size, NULL, 1);
+    crypto_digest_update(alg, dctx, digest_ctx_size, "abc", 3);
+    crypto_digest_final(alg, dctx, digest_ctx_size, got, sizeof(got));
+    CHECK(memcmp(got, want, di->output_size) == 0);
+
+    /* A refused one-shot leaves the output untouched. */
+    memset(got, 0xAA, sizeof(got));
+    crypto_digest(alg, NULL, 1, got, sizeof(got));
+    CHECK(got[0] == 0xAA);
+
+    /* HMAC("Jefe", data) is the reference; a NULL key or data is refused. */
+    crypto_hmac_oneshot(alg, key, 4, data, strlen(data), want, sizeof(want));
+    memset(tag, 0xAA, sizeof(tag));
+    crypto_hmac_oneshot(alg, NULL, 4, data, strlen(data), tag, sizeof(tag));
+    CHECK(tag[0] == 0xAA);
+    memset(tag, 0xAA, sizeof(tag));
+    crypto_hmac_oneshot(alg, key, 4, NULL, 1, tag, sizeof(tag));
+    CHECK(tag[0] == 0xAA);
+
+    /* A refused init or update leaves the stream as if it had not happened. */
+    crypto_hmac_init(alg, hctx, ctx_size, NULL, 4);
+    crypto_hmac_init(alg, hctx, ctx_size, key, 4);
+    crypto_hmac_update(alg, hctx, ctx_size, NULL, 1);
+    crypto_hmac_update(alg, hctx, ctx_size, data, strlen(data));
+    crypto_hmac_final(alg, hctx, ctx_size, got, sizeof(got));
+    CHECK(memcmp(got, want, di->output_size) == 0);
+
+    /* Verify refuses a NULL key, NULL data, a NULL tag, and still accepts it. */
+    crypto_hmac_init(alg, hctx, ctx_size, key, 4);
+    crypto_hmac_update(alg, hctx, ctx_size, data, strlen(data));
+    crypto_hmac_final(alg, hctx, ctx_size, want, sizeof(want));
+    CHECK(!crypto_hmac_verify(alg, NULL, 4, data, strlen(data), want, di->output_size));
+    CHECK(!crypto_hmac_verify(alg, key, 4, NULL, 1, want, di->output_size));
+    CHECK(!crypto_hmac_verify(alg, key, 4, data, strlen(data), NULL, di->output_size));
+    CHECK(crypto_hmac_verify(alg, key, 4, data, strlen(data), want, di->output_size));
+    crypto_hmac_init(alg, hctx, ctx_size, key, 4);
+    crypto_hmac_update(alg, hctx, ctx_size, data, strlen(data));
+    CHECK(!crypto_hmac_final_verify(alg, hctx, ctx_size, NULL, di->output_size));
+}
+
 static void test_unknown_alg(void)
 {
     crypto_digest_alg_t unknown = (crypto_digest_alg_t)99;
@@ -320,8 +381,8 @@ static void test_mode_sizes(void)
 static void test_drbg(void)
 {
     static const char expected[] =
-        "3226437dd9f98b17591aad731383303213439f64d029a5764e84e36256ddeb79"
-        "e2d0f9bbbac0520ef7319ac9509d6e04759f5c7bb2324f9c0c61e4869cd2f2a8";
+        "5feb6d50cb2c15cd47d45dfef62657f24518b1daa2df3e9db1c8efe2e6bf280f"
+        "868d959b0061bd39c5b7be3feebda3dd9e50f8a9adb20c1e13f99212f038518c";
     unsigned char entropy[32];
     unsigned char out[64];
     unsigned char first[32];
@@ -350,8 +411,8 @@ static void test_drbg(void)
         entropy[i] = (unsigned char)i;
     }
 
-    /* Fixed seed -> the SP 800-90A HMAC_DRBG/SHA-256 stream computed
-     * independently (Python hmac) from entropy 00..1f. */
+    /* Fixed seed -> the SP 800-90A CTR_DRBG/AES-256 (with df) stream computed
+     * independently (Python, over the openssl AES oracle) from entropy 00..1f. */
     CHECK(ccrng_seed(sizeof(entropy), entropy, 0, NULL, 0, NULL) == 0);
     error = 123;
     rng = ccrng_get_fn(&error);
@@ -417,6 +478,7 @@ int main(void)
     test_mode_sizes();
     test_digests();
     test_hmacs();
+    test_null_arguments();
     test_unknown_alg();
     test_drbg();
 

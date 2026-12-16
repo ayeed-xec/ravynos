@@ -5,3 +5,5 @@ name    = "Security"
 layer   = "frameworks"
 license = "APSL-2.0"
 state   = "incomplete"
+kind    = "framework"
+sources = []
