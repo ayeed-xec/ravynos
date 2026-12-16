@@ -109,7 +109,7 @@ jobs:
               libcc_kext_rc2 libcc_kext_rc4 libcc_kext_registry
               libcc_kext_ripemd libcc_kext_sha3 libcc_kext_xof libcc_kext_xts
               libcc_kext_zp libcc_kext libcc_kext_aes_diff
-              libcc_kext_chapoly_diff libcc_kext_sha3_diff
+              libcc_kext_chapoly_diff libcc_kext_digest_diff libcc_kext_sha3_diff
             bench: "0"
             gates: "0"
     steps:
