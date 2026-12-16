@@ -4,7 +4,7 @@
 #
 # Branch coverage for the kernel crypto library (Kernel/libcc_kext).
 #
-# The library is compiled once with gcc's --coverage, every host suite's
+# The library is compiled once with --coverage, every host suite's
 # check.c is linked against those same objects and run, and then gcov is
 # asked for branch coverage over the whole source tree. extra.c adds the
 # calls no suite makes (ECB through the mode accessors and the ChaCha20
@@ -42,16 +42,22 @@ floor=${COVERAGE_MIN:-98}
 taken_floor=${COVERAGE_MIN_TAKEN:-83}
 line_floor=${COVERAGE_MIN_LINES:-95}
 
-# The pinned gates image carries no C compiler, so this suite can only run
-# where gcc and gcov exist: the corecrypto CI matrix installs them and sets
-# LIBCC_REQUIRE_TOOLCHAIN=1, which turns a missing tool there into a failure
-# rather than a skip.
-if ! command -v gcc >/dev/null 2>&1 || ! command -v gcov >/dev/null 2>&1; then
+# gcc with gcov, or the stage-1 clang with llvm-cov, whose `gcov` command reads
+# clang's --coverage data and prints gcov's format. The corecrypto CI matrix has
+# the first and the gates image the second; both set LIBCC_REQUIRE_TOOLCHAIN=1,
+# which turns a missing tool into a failure rather than a skip.
+if command -v gcc >/dev/null 2>&1 && command -v gcov >/dev/null 2>&1; then
+	cover_cc=gcc
+	cover_gcov=(gcov)
+elif command -v clang >/dev/null 2>&1 && command -v llvm-cov >/dev/null 2>&1; then
+	cover_cc=clang
+	cover_gcov=(llvm-cov gcov)
+else
 	if [ "${LIBCC_REQUIRE_TOOLCHAIN:-0}" = 1 ]; then
-		echo "libcc_kext_coverage: gcc and gcov are required here" >&2
+		echo "libcc_kext_coverage: gcc and gcov, or clang and llvm-cov, are required here" >&2
 		exit 1
 	fi
-	echo "libcc_kext_coverage: SKIP: gcc/gcov unavailable in this image"
+	echo "libcc_kext_coverage: SKIP: neither gcc/gcov nor clang/llvm-cov is here"
 	exit 0
 fi
 
@@ -70,9 +76,12 @@ fi
 # The vendored headers are on the path after ours, the order the kernel uses:
 # the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h. The fault
 # seam compiles the FIPS failure branches in; a library build never sets it.
-cc=(gcc -O0 -g --coverage -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
+cc=("$cover_cc" -O0 -g --coverage -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
 	-I"$library/src" -I"$library/src/modes"
 	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
+# clang records a source path relative to the directory it ran in when the two
+# share one, and llvm-cov then cannot open it from $dir.
+[ "$cover_cc" != clang ] || cc+=(-fdebug-compilation-dir=/)
 
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
@@ -172,8 +181,16 @@ if ! CC_NO_ACCEL=1 "$dir/bin/fips_fault" >"$dir/bin/fips_fault_scalar.log" 2>&1;
 fi
 for src in "${units[@]}"; do
 	rel=${src#"$library/src/"}
-	(cd "$dir" && gcov -b -c -o "$obj/${rel%/*}" "$src" >>"$dir/gcov.txt" 2>&1)
+	(cd "$dir" && "${cover_gcov[@]}" -b -c -o "$obj/${rel%/*}" "$src" >>"$dir/gcov.txt" 2>&1)
 done
+
+# A source gcov could not open has an empty report, which would count as covered.
+# A missing data file is not that: the unit never ran, and gcov reports it so.
+if grep -v 'cannot open data file, assuming not executed$' "$dir/gcov.txt" |
+	grep -E 'No such file|[Cc]annot open|Could not open' >&2; then
+	echo "libcc_kext_coverage: gcov did not read every source" >&2
+	exit 1
+fi
 
 # Named line-coverage exclusions: only code whose ISA features the machine
 # running this gate cannot execute, every entry behind the cc_cpu_has() check
@@ -247,6 +264,10 @@ read -r total un_reached un_taken lines_run lines_off excl_run excl_off excl_bra
 total=${total:-0} un_reached=${un_reached:-0} un_taken=${un_taken:-0}
 lines_run=${lines_run:-0} lines_off=${lines_off:-0}
 lines_total=$((lines_run + lines_off))
+if [ "$total" -eq 0 ] || [ "$lines_total" -eq 0 ]; then
+	echo "libcc_kext_coverage: nothing was measured ($total branches, $lines_total lines)" >&2
+	exit 1
+fi
 raw_lines_total=$((lines_total + excl_run + excl_off))
 raw_lines_percent=$((lines_run * 100 / (raw_lines_total ? raw_lines_total : 1)))
 lines_percent=$((lines_run * 100 / (lines_total ? lines_total : 1)))
@@ -294,4 +315,5 @@ if [ "$taken_percent" -gt "$taken_floor" ]; then
 	echo "libcc_kext_coverage: the taken ratchet may be raised to ${taken_percent}% (COVERAGE_MIN_TAKEN)"
 fi
 echo "libcc_kext_coverage: $lines_total lines after named exclusions, $lines_off unexecuted (${lines_percent}%; raw ${raw_lines_percent}% of $raw_lines_total)"
+[ "$status" -ne 0 ] || echo "libcc_kext_coverage: every floor held"
 exit "$status"

@@ -44,6 +44,22 @@ on:
       - 'Tools/ci/Containerfile'
       - '.github/actions/ci-image/**'
       - '.github/workflows/stage1-llvm.yml'
+  # A pull request reads only the caches of its own ref and of its base, so an
+  # entry for an LLVM input it changes has to be built here, in its scope.
+  pull_request:
+    branches: [main, darwin-clean]
+    paths:
+      - 'Tools/toolchain/stage1.sh'
+      - 'Tools/toolchain/fetch-pruned.sh'
+      - 'Tools/toolchain/host-tool.sh'
+      - 'Tools/toolchain/llvm/**'
+      # The manifest names the component for rv; it is not a key input. If it
+      # ever becomes one (llvm/key.sh), this exclusion must go.
+      - '!Tools/toolchain/llvm/manifest.toml'
+      - 'Tools/rv/src/bootstrap.rs'
+      - 'Tools/ci/Containerfile'
+      - '.github/actions/ci-image/**'
+      - '.github/workflows/stage1-llvm.yml'
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
@@ -107,11 +123,13 @@ jobs:
   verify:
     name: rv bootstrap --verify llvm
     needs: bootstrap
-    # A push whose key already has an entry, verified by the run that built it
+    # A push or pull request whose key already has an entry, verified by the run that built it
     # (an edit to the image or to this file that leaves the key alone), skips
     # the hours-long rebuild; a new entry, the weekly run and a run by hand
     # always verify.
-    if: needs.bootstrap.outputs.built == 'true' || github.event_name != 'push'
+    if: >-
+      needs.bootstrap.outputs.built == 'true' ||
+      (github.event_name != 'push' && github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

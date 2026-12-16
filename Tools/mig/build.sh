@@ -128,8 +128,15 @@ cd "$WORK/migcom.tproj"
 "$BYACC" -d -b y parser.y
 cp "$SCRIPT_DIR/scanner/lexxer.c" lexxer.c
 
+# lld is what the pinned Linux image links with. A macOS host has no lld, and
+# clang there drives the system ld64, which is the same compiler and the same
+# mig either way, so the flag is only passed when lld is there to take it.
+LINKER=()
+command -v ld.lld >/dev/null 2>&1 && LINKER=(-fuse-ld=lld)
+
 # -Werror is safe because the image pins clang; a bump clears new warnings by patch.
-clang -fuse-ld=lld -O2 -g0 -std=gnu11 -Wall -Werror "${EXTRA_CFLAGS[@]}" \
+clang ${LINKER[@]+"${LINKER[@]}"} -O2 -g0 -std=gnu11 -Wall -Werror \
+    ${EXTRA_CFLAGS[@]+"${EXTRA_CFLAGS[@]}"} \
     -I"$SHIM" \
     -DMIG_VERSION="\"$TAG\"" \
     -o "$WORK/migcom" \

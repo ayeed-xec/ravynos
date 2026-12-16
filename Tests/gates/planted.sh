@@ -525,6 +525,7 @@ test_pristine_gate() {
 	expect_clean "$p/$gate" "pristine gate ignores changes beside the vendored tree"
 }
 
+# shellcheck disable=SC2031 # the licence subshell below taints $out for shellcheck
 test_crate_licence_gate() {
 	local d p
 	d=$(fresh crates check-crate-licenses.sh)
@@ -670,6 +671,7 @@ test_crate_licence_gate() {
 	fi
 }
 
+# shellcheck disable=SC2031 # the licence subshell taints $out for shellcheck
 test_host_tool_matrix() {
 	local d tool n missed
 	local -a deny
@@ -698,6 +700,7 @@ test_host_tool_matrix() {
 	fi
 }
 
+# shellcheck disable=SC2031 # the licence subshell taints $out for shellcheck
 test_vendored_licence_gate() {
 	local d p line fetched gate=Tools/ci/check-vendored-licenses.sh
 	d=$(fresh vlic check-vendored-licenses.sh)

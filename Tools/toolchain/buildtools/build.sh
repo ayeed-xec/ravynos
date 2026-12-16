@@ -36,6 +36,7 @@ OBJ="$(cd "$2" && pwd -P)"
 BYACC_SRC="$ROOT/build/vendor/byacc"
 BMAKE_SRC="$ROOT/build/vendor/bmake"
 UNIFDEF_SRC="$ROOT/build/vendor/unifdef"
+CHIMERA_SRC="$ROOT/build/vendor/chimerautils"
 
 for tool in clang ld.lld; do
     command -v "$tool" >/dev/null 2>&1 || {
@@ -88,6 +89,10 @@ echo "buildtools: config"
 BYACC="$OUT/bin/byacc" PATH="$OUT/bin:$PATH" \
     bash "$SCRIPT_DIR/config/build.sh" \
     "$ROOT/Kernel/xnu/SETUP/config" "$OUT/bin/config" "$OBJ/config"
+
+echo "buildtools: sed, awk"
+BYACC="$OUT/bin/byacc" bash "$SCRIPT_DIR/chimerautils/build.sh" \
+    "$CHIMERA_SRC" "$OUT/libexec/bsdutils" "$OBJ/chimerautils"
 
 echo "buildtools: mig"
 mig_cflags=()

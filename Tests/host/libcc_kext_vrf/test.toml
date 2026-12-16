@@ -8,6 +8,6 @@
 # turn), tampered messages, wrong keys, non-canonical scalars, small-order
 # and malformed points, and malformed arguments.
 name = "libcc_kext_vrf"
-kind = "host"
-run = "run.sh"
+kind = "script"
+run = "bash run.sh"
 expect = "libcc_kext_vrf: 64 passed, 0 failed"

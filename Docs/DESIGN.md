@@ -119,10 +119,10 @@ ravynos/
 ├── Tools/                        the build harness
 │   ├── ci/                       the gates
 │   ├── rv/                       the build orchestrator
-│   ├── mig/  iig/  xnuhook/      generators and hook tools
+│   ├── mig/  iig/                generators
 │   ├── fetch/                    pinned downloads
-│   └── toolchain/                buildtools, byacc, bmake, config, ld64, libdispatch,
-│                                 llvm, unifdef
+│   └── toolchain/                buildtools, byacc, bmake, chimerautils, config, ld64,
+│                                 libdispatch, llvm, unifdef
 ├── Tests/
 │   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
 │   ├── apps/                     the app corpus with launch scripts

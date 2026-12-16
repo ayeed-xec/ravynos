@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
-# The kernel (S05). Its build is a plan from Tools/xnuhook, run on the
-# patched copy of Kernel/xnu: the byacc parsers, the generated headers, the
-# compile of every selected source, and the link that names -lcc_kext, which
-# is why the component depends on it.
 name    = "xnu"
 layer   = "kernel"
 license = "APSL-2.0"
@@ -12,7 +8,6 @@ state   = "incomplete"
 kind    = "executable"
 sources = []
 source_root = "Kernel/xnu"
-hook    = "Tools/xnuhook"
 targets = ["x86_64-ravynos", "arm64-ravynos"]
 
 [deps]
