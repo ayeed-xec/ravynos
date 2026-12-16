@@ -8,8 +8,8 @@
  * Arithmetic is four 64-bit limbs, little-endian, held in Montgomery form for
  * both the field modulus p and the group order n. One CIOS pass computes a
  * product, so a field or scalar multiply runs the same instructions whatever
- * its operands hold. The scalar multiply is a fixed 256-step Montgomery
- * ladder, and the group law resolves its exceptional cases (P = Q, P = -Q and
+ * its operands hold. The scalar multiply is a fixed 4-bit window with a masked
+ * table lookup, and the group law resolves its exceptional cases (P = Q, P = -Q and
  * the point at infinity) by selecting between a general addition and a
  * doubling instead of branching on the operands.
  *
@@ -25,6 +25,8 @@
 
 #include <corecrypto/ccmem.h>
 #include <stdint.h>
+
+#include "p256_priv.h"
 
 typedef uint64_t u64;
 typedef unsigned __int128 u128;
@@ -134,16 +136,6 @@ static void fe_select(fe *r, const fe *a, const fe *b, u64 mask)
 {
     for (int i = 0; i < LIMBS; i++) {
         r->l[i] = (a->l[i] & mask) | (b->l[i] & ~mask);
-    }
-}
-
-static void fe_cswap(fe *a, fe *b, u64 mask)
-{
-    for (int i = 0; i < LIMBS; i++) {
-        u64 t = mask & (a->l[i] ^ b->l[i]);
-
-        a->l[i] ^= t;
-        b->l[i] ^= t;
     }
 }
 
@@ -276,14 +268,132 @@ static void mod_pow(fe *r, const fe *a, const fe *e, const fe *m, u64 m0inv, con
     fe_copy(r, &acc);
 }
 
+static void fe_reduce(fe *r, u64 t[8])
+{
+    u64 d[LIMBS];
+    u64 carry = 0;
+    u64 borrow = 0;
+    u64 take;
+
+    for (int i = 0; i < LIMBS; i++) {
+        const u64 m = t[i];
+        const u64 lo = m << 32;
+        const u64 hi = m >> 32;
+        const u64 wl = (u64)0 - lo;
+        const u64 wh = m - hi - (u64)(lo != 0);
+        u128 acc = (u128)t[i + 1] + lo;
+
+        t[i + 1] = (u64)acc;
+        acc = (u128)t[i + 2] + hi + (u64)(acc >> 64);
+        t[i + 2] = (u64)acc;
+        acc = (u128)t[i + 3] + m + wl + (u64)(acc >> 64);
+        t[i + 3] = (u64)acc;
+        acc = (u128)t[i + 4] + wh + carry + (u64)(acc >> 64);
+        t[i + 4] = (u64)acc;
+        carry = (u64)(acc >> 64);
+    }
+
+    for (int i = 0; i < LIMBS; i++) {
+        const u128 s = (u128)t[LIMBS + i] - p_mod.l[i] - borrow;
+
+        d[i] = (u64)s;
+        borrow = (u64)((s >> 64) & 1);
+    }
+    take = mask_nonzero(carry | (borrow ^ 1));
+    for (int i = 0; i < LIMBS; i++) {
+        r->l[i] = (d[i] & take) | (t[LIMBS + i] & ~take);
+    }
+}
+
 static void fe_mul(fe *r, const fe *a, const fe *b)
 {
-    mont_mul(r, a, b, &p_mod, P_M0INV);
+    u64 t[8];
+    u64 c = 0;
+
+    for (int j = 0; j < LIMBS; j++) {
+        const u128 s = (u128)a->l[j] * b->l[0] + c;
+
+        t[j] = (u64)s;
+        c = (u64)(s >> 64);
+    }
+    t[LIMBS] = c;
+    for (int i = 1; i < LIMBS; i++) {
+        c = 0;
+        for (int j = 0; j < LIMBS; j++) {
+            const u128 s = (u128)a->l[j] * b->l[i] + t[i + j] + c;
+
+            t[i + j] = (u64)s;
+            c = (u64)(s >> 64);
+        }
+        t[i + LIMBS] = c;
+    }
+    fe_reduce(r, t);
 }
 
 static void fe_sqr(fe *r, const fe *a)
 {
-    mont_mul(r, a, a, &p_mod, P_M0INV);
+    u64 t[8];
+    u64 c = 0;
+    u64 top = 0;
+    u128 s;
+
+    t[0] = 0;
+    for (int j = 1; j < LIMBS; j++) {
+        s = (u128)a->l[j] * a->l[0] + c;
+        t[j] = (u64)s;
+        c = (u64)(s >> 64);
+    }
+    t[4] = c;
+    s = (u128)a->l[2] * a->l[1] + t[3];
+    t[3] = (u64)s;
+    s = (u128)a->l[3] * a->l[1] + t[4] + (u64)(s >> 64);
+    t[4] = (u64)s;
+    t[5] = (u64)(s >> 64);
+    s = (u128)a->l[3] * a->l[2] + t[5];
+    t[5] = (u64)s;
+    t[6] = (u64)(s >> 64);
+    t[7] = 0;
+
+    for (int i = 1; i < 8; i++) {
+        const u64 next = t[i] >> 63;
+
+        t[i] = (t[i] << 1) | top;
+        top = next;
+    }
+
+    c = 0;
+    for (int i = 0; i < LIMBS; i++) {
+        s = (u128)a->l[i] * a->l[i] + t[2 * i] + c;
+        t[2 * i] = (u64)s;
+        s = (u128)t[2 * i + 1] + (u64)(s >> 64);
+        t[2 * i + 1] = (u64)s;
+        c = (u64)(s >> 64);
+    }
+    fe_reduce(r, t);
+}
+
+int ccp256_field_matches(const uint64_t a[4], const uint64_t b[4])
+{
+    fe x, y, want, got;
+    u64 diff = 0;
+
+    for (int i = 0; i < LIMBS; i++) {
+        x.l[i] = a[i];
+        y.l[i] = b[i];
+    }
+    mod_sub(&x, &x, &p_mod, &p_mod);
+    mod_sub(&y, &y, &p_mod, &p_mod);
+    mont_mul(&want, &x, &y, &p_mod, P_M0INV);
+    fe_mul(&got, &x, &y);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    mont_mul(&want, &x, &x, &p_mod, P_M0INV);
+    fe_sqr(&got, &x);
+    for (int i = 0; i < LIMBS; i++) {
+        diff |= want.l[i] ^ got.l[i];
+    }
+    return diff == 0;
 }
 
 static void fe_add(fe *r, const fe *a, const fe *b)
@@ -461,9 +571,10 @@ static void pj_double(pj *r, const pj *a)
 }
 
 /* General addition (add-2007-bl), correct when P != Q and when P = -Q. */
-static void pj_add_general(pj *r, const pj *a, const pj *b)
+static u64 pj_add_general(pj *r, const pj *a, const pj *b)
 {
     fe z1z1, z2z2, u1, u2, s1, s2, h, i, j, rr, v, t, x3, y3, z3;
+    u64 same;
 
     fe_sqr(&z1z1, &a->z);
     fe_sqr(&z2z2, &b->z);
@@ -479,6 +590,7 @@ static void pj_add_general(pj *r, const pj *a, const pj *b)
     fe_sqr(&i, &t);
     fe_mul(&j, &h, &i);
     fe_sub(&rr, &s2, &s1);
+    same = mask_zero(&h) & mask_zero(&rr);
     fe_double(&rr, &rr);
     fe_mul(&v, &u1, &i);
 
@@ -502,28 +614,7 @@ static void pj_add_general(pj *r, const pj *a, const pj *b)
     fe_copy(&r->x, &x3);
     fe_copy(&r->y, &y3);
     fe_copy(&r->z, &z3);
-}
-
-/* 1 when a and b are the same affine point. */
-static u64 pj_equal(const pj *a, const pj *b)
-{
-    fe z1z1, z2z2, u1, u2, s1, s2, t;
-    u64 eq;
-
-    fe_sqr(&z1z1, &a->z);
-    fe_sqr(&z2z2, &b->z);
-    fe_mul(&u1, &a->x, &z2z2);
-    fe_mul(&u2, &b->x, &z1z1);
-    fe_mul(&s1, &a->y, &b->z);
-    fe_mul(&s1, &s1, &z2z2);
-    fe_mul(&s2, &b->y, &a->z);
-    fe_mul(&s2, &s2, &z1z1);
-
-    fe_sub(&t, &u1, &u2);
-    eq = mask_zero(&t);
-    fe_sub(&t, &s1, &s2);
-    eq &= mask_zero(&t);
-    return eq;
+    return same;
 }
 
 /*
@@ -536,9 +627,8 @@ static void pj_add(pj *r, const pj *a, const pj *b)
     pj sum, dbl;
     u64 eq, inf_a, inf_b;
 
-    pj_add_general(&sum, a, b);
+    eq = pj_add_general(&sum, a, b);
     pj_double(&dbl, a);
-    eq = pj_equal(a, b);
     inf_a = mask_zero(&a->z);
     inf_b = mask_zero(&b->z);
 
@@ -557,33 +647,44 @@ static void pj_add(pj *r, const pj *a, const pj *b)
     *r = sum;
 }
 
-static void pj_cswap(pj *a, pj *b, u64 mask)
+#define P256_WINDOW 4
+#define P256_TABLE (1 << P256_WINDOW)
+
+static void p256_mul(pj *r, const fe *k, const pj *p)
 {
-    fe_cswap(&a->x, &b->x, mask);
-    fe_cswap(&a->y, &b->y, mask);
-    fe_cswap(&a->z, &b->z, mask);
-}
+    pj table[P256_TABLE], acc, pick;
 
-/* r = [k] p over a fixed 256 steps, most significant bit first. */
-static void p256_ladder(pj *r, const fe *k, const pj *p)
-{
-    pj r0, r1;
-
-    pj_set_infinity(&r0);
-    r1 = *p;
-
-    for (int i = 255; i >= 0; i--) {
-        u64 bit = (u64)0 - ((k->l[i >> 6] >> (i & 63)) & 1);
-
-        pj_cswap(&r0, &r1, bit);
-        pj_add(&r1, &r0, &r1);
-        pj_double(&r0, &r0);
-        pj_cswap(&r0, &r1, bit);
+    pj_set_infinity(&table[0]);
+    table[1] = *p;
+    for (int i = 2; i < P256_TABLE; i += 2) {
+        pj_double(&table[i], &table[i / 2]);
+        pj_add(&table[i + 1], &table[i], p);
     }
 
-    *r = r0;
-    cc_clear(sizeof(r0), &r0);
-    cc_clear(sizeof(r1), &r1);
+    pj_set_infinity(&acc);
+    for (int i = 256 / P256_WINDOW - 1; i >= 0; i--) {
+        const u64 digit = (k->l[i >> 4] >> (P256_WINDOW * (i & 15))) & (P256_TABLE - 1);
+
+        for (int j = 0; j < P256_WINDOW; j++) {
+            pj_double(&acc, &acc);
+        }
+        memset(&pick, 0, sizeof(pick));
+        for (u64 e = 0; e < P256_TABLE; e++) {
+            const u64 mask = (u64)0 - (((e ^ digit) - 1) >> 63);
+
+            for (int w = 0; w < LIMBS; w++) {
+                pick.x.l[w] |= table[e].x.l[w] & mask;
+                pick.y.l[w] |= table[e].y.l[w] & mask;
+                pick.z.l[w] |= table[e].z.l[w] & mask;
+            }
+        }
+        pj_add(&acc, &acc, &pick);
+    }
+
+    *r = acc;
+    cc_clear(sizeof(table), table);
+    cc_clear(sizeof(acc), &acc);
+    cc_clear(sizeof(pick), &pick);
 }
 
 static void pj_base(pj *g)
@@ -736,7 +837,7 @@ int ccp256_keygen(unsigned char pub[CCEC_P256_PUBKEY_NBYTES],
     }
 
     pj_base(&g);
-    p256_ladder(&q, &d, &g);
+    p256_mul(&q, &d, &g);
     if (pj_is_infinity(&q) != 0) {
         return -1;
     }
@@ -824,7 +925,7 @@ int ccp256_point_mul(unsigned char out[CCEC_P256_POINT_NBYTES],
         return -1;
     }
     hash_to_scalar(&s, k);
-    p256_ladder(&r, &s, &q);
+    p256_mul(&r, &s, &q);
     rc = point_encode(out, &r);
     cc_clear(sizeof(r), &r);
     cc_clear(sizeof(s), &s);
@@ -840,7 +941,7 @@ int ccp256_point_mul_base(unsigned char out[CCEC_P256_POINT_NBYTES],
 
     hash_to_scalar(&s, k);
     pj_base(&g);
-    p256_ladder(&r, &s, &g);
+    p256_mul(&r, &s, &g);
     rc = point_encode(out, &r);
     cc_clear(sizeof(r), &r);
     cc_clear(sizeof(s), &s);
@@ -933,7 +1034,7 @@ int ccp256_ecdh(unsigned char out[CCEC_P256_HASH_NBYTES],
         return -1;
     }
 
-    p256_ladder(&r, &d, &q);
+    p256_mul(&r, &d, &q);
     if (pj_is_infinity(&r) != 0) {
         return -1;
     }
@@ -965,7 +1066,7 @@ int ccp256_ecdsa_sign(unsigned char r[CCEC_P256_HASH_NBYTES],
     rfc6979_nonce(&k, &d, &h, nonce32);
 
     pj_base(&base);
-    p256_ladder(&R, &k, &base);
+    p256_mul(&R, &k, &base);
     if (pj_is_infinity(&R) != 0) {
         return -1;
     }
@@ -1036,8 +1137,8 @@ int ccp256_ecdsa_verify(const unsigned char r[CCEC_P256_HASH_NBYTES],
     sc_from_mont(&u2, &u2m);
 
     pj_base(&base);
-    p256_ladder(&a, &u1, &base);
-    p256_ladder(&b, &u2, &q);
+    p256_mul(&a, &u1, &base);
+    p256_mul(&b, &u2, &q);
     pj_add(&sum, &a, &b);
     if (pj_is_infinity(&sum) != 0) {
         return -1;
