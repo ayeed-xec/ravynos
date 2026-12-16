@@ -1237,7 +1237,14 @@ fn sdk(
         let mut files = Vec::new();
         collect_files(&part, &part, &mut files)?;
         for rel in files {
-            if let Some(other) = merged.get(&rel) {
+            if let Some(&other) = merged.get(&rel) {
+                // Two components that build one source directory (source_root)
+                // export the same files; the copy already merged is this one.
+                if manifests[other].source_dir() == manifests[name].source_dir()
+                    && std::fs::read(fresh.join(&rel)).ok() == std::fs::read(part.join(&rel)).ok()
+                {
+                    continue;
+                }
                 return Err(format!(
                     "error: E-SCHEMA: {other} and {name} both stage usr/{rel}"
                 ));
@@ -1412,6 +1419,7 @@ mod tests {
         let mut m = tree(&[("libdispatch", "", &[]), ("xnu", "", &[])]);
         m.get_mut("libdispatch").unwrap().exports.headers = vec![String::from("dispatch/**.h")];
         m.get_mut("xnu").unwrap().hook = String::from("Tools/xnuhook");
+        m.get_mut("xnu").unwrap().dir = std::path::PathBuf::from("Kernel/xnu");
         let merged = sdk(&root, &m, "x86_64-ravynos");
         let read = |rel: &str| std::fs::read_to_string(sysroot.join(rel)).ok();
         let found = (
@@ -1426,7 +1434,18 @@ mod tests {
         std::fs::create_dir_all(sysroot.join("libdispatch/usr/include/sys")).unwrap();
         std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "y").unwrap();
         let clash = sdk(&root, &m, "x86_64-ravynos");
+        std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "x").unwrap();
+        let unrelated = sdk(&root, &m, "x86_64-ravynos");
+        for name in ["libdispatch", "xnu"] {
+            m.get_mut(name).unwrap().source_root = String::from("Kernel/shared");
+        }
+        let shared = sdk(&root, &m, "x86_64-ravynos");
+        std::fs::write(sysroot.join("libdispatch/usr/include/sys/x.h"), "y").unwrap();
+        let differs = sdk(&root, &m, "x86_64-ravynos");
         std::fs::remove_dir_all(&root).ok();
+        shared.expect("components that build one source_root may stage one file");
+        unrelated.expect_err("equal bytes from two source directories");
+        differs.expect_err("different bytes from one source_root");
         merged.expect("merges");
         rerun.expect("merges again");
         assert!(
