@@ -70,22 +70,6 @@ encrypt_one(const struct ccaes_key *key, uint8x16_t block)
     return veorq_u8(vaeseq_u8(x, load_key(key, key->rounds - 1)), load_key(key, key->rounds));
 }
 
-CC_AES_ARMV8_TARGET static uint8x16_t inv_round(uint8x16_t x)
-{
-    return vaesdq_u8(x, vdupq_n_u8(0));
-}
-
-CC_AES_ARMV8_TARGET static uint8x16_t decrypt_one(const struct ccaes_key *key, uint8x16_t block)
-{
-    uint8x16_t x = veorq_u8(inv_round(veorq_u8(block, load_key(key, key->rounds))),
-                            load_key(key, key->rounds - 1));
-
-    for (unsigned round = key->rounds - 1; round >= 1; round--) {
-        x = veorq_u8(inv_round(vaesimcq_u8(x)), load_key(key, round - 1));
-    }
-    return x;
-}
-
 #define CC_AES_INLINE CC_AES_ARMV8_TARGET static inline __attribute__((always_inline))
 
 CC_AES_INLINE void enc_keys(const struct ccaes_key *key, uint8x16_t rk[15], const unsigned nr)
@@ -236,28 +220,6 @@ CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, uns
 {
     CC_AES_BY_ROUNDS(key, cbc_encrypt_run(key, iv, nblocks, (const unsigned char *)in,
                                           (unsigned char *)out, nr));
-}
-
-/* Eight blocks, one round key loaded at a time: the fused kernel below keeps
- * eight ciphertext copies live, so the keys cannot all sit in registers. */
-CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) void
-decrypt_8(const struct ccaes_key *key, uint8x16_t b[8])
-{
-    uint8x16_t k = load_key(key, key->rounds);
-
-    for (int j = 0; j < 8; j++) {
-        b[j] = veorq_u8(b[j], k);
-    }
-    k = load_key(key, key->rounds - 1);
-    for (int j = 0; j < 8; j++) {
-        b[j] = veorq_u8(inv_round(b[j]), k);
-    }
-    for (unsigned round = key->rounds - 1; round >= 1; round--) {
-        k = load_key(key, round - 1);
-        for (int j = 0; j < 8; j++) {
-            b[j] = veorq_u8(inv_round(vaesimcq_u8(b[j])), k);
-        }
-    }
 }
 
 CC_AES_INLINE void cbc_decrypt_run(const struct ccaes_key *key, unsigned char *iv, size_t nblocks,
@@ -547,69 +509,69 @@ CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const
     return 0;
 }
 
-/* One step of the XTS tweak: a little-endian 128-bit shift with 0x87 folded in
- * for the bit that leaves the top. */
-CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) uint8x16_t xts_alpha1(uint8x16_t t)
+CC_AES_INLINE void xts_run(const struct ccaes_key *key, unsigned char *t, size_t nblocks,
+                           const unsigned char *src, unsigned char *dst, const unsigned nr,
+                           const int decrypt)
 {
-    static const uint8_t red[16] = {0x87, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    uint8x16_t carry = vshrq_n_u8(t, 7);
-    uint8x16_t up = vextq_u8(vdupq_n_u8(0), carry, 15);
-    uint8x16_t hi = vceqq_u8(vandq_u8(vdupq_laneq_u8(t, 15), vdupq_n_u8(0x80)), vdupq_n_u8(0x80));
+    const uint64x2_t start = vreinterpretq_u64_u8(vld1q_u8(t));
+    uint64_t lo = vgetq_lane_u64(start, 0);
+    uint64_t hi = vgetq_lane_u64(start, 1);
+    uint8x16_t rk[15];
+    size_t i = 0;
 
-    return veorq_u8(vorrq_u8(vshlq_n_u8(t, 1), up), vandq_u8(hi, vld1q_u8(red)));
+    if (decrypt) {
+        dec_keys(key, rk, nr);
+    }
+    else {
+        enc_keys(key, rk, nr);
+    }
+    for (; i + 4 <= nblocks; i += 4) {
+        uint8x16_t tw[4];
+        uint8x16_t b[4];
+
+        for (int j = 0; j < 4; j++) {
+            const uint64_t carry = (uint64_t)((int64_t)hi >> 63) & 0x87;
+
+            tw[j] = vreinterpretq_u8_u64(vcombine_u64(vcreate_u64(lo), vcreate_u64(hi)));
+            hi = (hi << 1) | (lo >> 63);
+            lo = (lo << 1) ^ carry;
+            b[j] = veorq_u8(vld1q_u8(src + 16 * (i + (size_t)j)), tw[j]);
+        }
+        if (decrypt) {
+            dec_4(rk, nr, b);
+        }
+        else {
+            enc_4(rk, nr, b);
+        }
+        for (int j = 0; j < 4; j++) {
+            vst1q_u8(dst + 16 * (i + (size_t)j), veorq_u8(b[j], tw[j]));
+        }
+    }
+    for (; i < nblocks; i++) {
+        const uint64_t carry = (uint64_t)((int64_t)hi >> 63) & 0x87;
+        const uint8x16_t tw = vreinterpretq_u8_u64(vcombine_u64(vcreate_u64(lo), vcreate_u64(hi)));
+        uint8x16_t b = veorq_u8(vld1q_u8(src + 16 * i), tw);
+
+        hi = (hi << 1) | (lo >> 63);
+        lo = (lo << 1) ^ carry;
+        b = decrypt ? dec_block(rk, nr, b) : enc_block(rk, nr, b);
+        vst1q_u8(dst + 16 * i, veorq_u8(b, tw));
+    }
+    vst1q_u8(t, vreinterpretq_u8_u64(vcombine_u64(vcreate_u64(lo), vcreate_u64(hi))));
 }
 
-/* Eight of those steps at once: a byte shift plus one carryless multiply of the
- * byte that leaves the top, so the chain of eight tweaks stays in registers. */
-CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) uint8x16_t xts_alpha8(uint8x16_t t)
-{
-    poly8x8_t top = vreinterpret_p8_u64(vget_low_u64(vreinterpretq_u64_u8(vextq_u8(t, t, 15))));
-    poly16x8_t red = vmull_p8(top, vreinterpret_p8_u64(vdup_n_u64(0x87)));
-
-    return veorq_u8(vextq_u8(vdupq_n_u8(0), t, 15), vreinterpretq_u8_p16(red));
-}
-
-/* The whole data unit in one pass: mask, cipher and unmask each block without a
- * buffer, and leave `t` at the next unit's start. */
 CC_AES_ARMV8_TARGET static int aes_xts_blocks(const struct ccaes_key *key, unsigned char *t,
                                               int decrypt, size_t nblocks, const void *in,
                                               void *out)
 {
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
-    uint8x16_t tw[8];
-    size_t i = 0;
-
-    tw[0] = vld1q_u8(t);
-    for (int j = 1; j < 8; j++) {
-        tw[j] = xts_alpha1(tw[j - 1]);
+    if (decrypt != 0) {
+        CC_AES_BY_ROUNDS(
+            key, xts_run(key, t, nblocks, (const unsigned char *)in, (unsigned char *)out, nr, 1));
     }
-    for (; i + 8 <= nblocks; i += 8) {
-        uint8x16_t b[8];
-
-        for (int j = 0; j < 8; j++) {
-            b[j] = veorq_u8(vld1q_u8(src + 16 * (i + (size_t)j)), tw[j]);
-        }
-        if (decrypt != 0) {
-            decrypt_8(key, b);
-        }
-        else {
-            encrypt_8(key, b);
-        }
-        for (int j = 0; j < 8; j++) {
-            vst1q_u8(dst + 16 * (i + (size_t)j), veorq_u8(b[j], tw[j]));
-            tw[j] = xts_alpha8(tw[j]);
-        }
+    else {
+        CC_AES_BY_ROUNDS(
+            key, xts_run(key, t, nblocks, (const unsigned char *)in, (unsigned char *)out, nr, 0));
     }
-    for (; i < nblocks; i++) {
-        uint8x16_t b = veorq_u8(vld1q_u8(src + 16 * i), tw[0]);
-
-        b = decrypt != 0 ? decrypt_one(key, b) : encrypt_one(key, b);
-        vst1q_u8(dst + 16 * i, veorq_u8(b, tw[0]));
-        tw[0] = xts_alpha1(tw[0]);
-    }
-    vst1q_u8(t, tw[0]);
-
     return 0;
 }
 
