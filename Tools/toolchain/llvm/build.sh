@@ -84,8 +84,10 @@ LOG="$OBJ/build.log"
 # which sit in different directories, compile the same paths into the tools.
 PREFIX_MAP="-ffile-prefix-map=$SRC=/llvm-project -ffile-prefix-map=$OBJ=/llvm-build"
 # The runtimes are a second cmake build, made with the clang built here: it takes
-# the prefix map from RUNTIMES_ARGS, and asks for the host triple again.
-RUNTIMES_ARGS="-DCMAKE_C_FLAGS=-g0 $PREFIX_MAP;-DCMAKE_CXX_FLAGS=-g0 $PREFIX_MAP"
+# the prefix map from RUNTIMES_ARGS, and asks for the host triple again. The
+# sanitizers turn line tables back on, for their .S files as well, so assembly
+# needs the map too or asan's archives hold the run directory.
+RUNTIMES_ARGS="-DCMAKE_C_FLAGS=-g0 $PREFIX_MAP;-DCMAKE_CXX_FLAGS=-g0 $PREFIX_MAP;-DCMAKE_ASM_FLAGS=-g0 $PREFIX_MAP"
 RUNTIMES_ARGS="$RUNTIMES_ARGS;-DLLVM_HOST_TRIPLE=$HOST_TRIPLE;-DCMAKE_PROJECT_Runtimes_INCLUDE=$SCRIPT_DIR/host-triple.cmake"
 COMPONENT_LIST=$(IFS=';' && printf '%s' "${COMPONENTS[*]}")
 
