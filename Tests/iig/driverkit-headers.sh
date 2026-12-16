@@ -49,7 +49,7 @@ if [[ -n ${RV:-} ]]; then
 else
 	sdk=$(xcrun --show-sdk-path)
 fi
-gen_flags=(-I "$ROOT/Kernel/xnu/iokit" -I "$ROOT/Kernel/xnu/osfmk" -I "$ROOT/Kernel/xnu/bsd"
+gen_flags=("--target=$arch-ravynos-macosx" -I "$ROOT/Kernel/xnu/iokit" -I "$ROOT/Kernel/xnu/osfmk" -I "$ROOT/Kernel/xnu/bsd"
 	-I "$ROOT/Kernel/xnu/EXTERNAL_HEADERS" -I "$export_hdrs/bsd" -isysroot "$sdk" -xc++ -std=gnu++2b
 	-D__IIG=1 -DDRIVERKIT_PRIVATE=1)
 

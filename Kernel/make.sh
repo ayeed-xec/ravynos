@@ -88,6 +88,7 @@ code=0
         "${configs[@]}" KERNEL_CONFIGS=RELEASE PLATFORM=MacOSX \
         RC_DARWIN_KERNEL_VERSION=12377.121.6 \
         MIGCC="$(type -P clang)" CC="clang --target=$target-macosx" CXX="clang++ --target=$target-macosx" \
+        OTHER_IIG_FLAGS="--target=$target-macosx" \
         XCRUN="$RV sdk -t $target" HOST_SDKROOT_RESOLVED=/ HOST_OS_VERSION=26.0 \
         HOST_CC="clang -idirafter $obj/hostcompat -include $obj/hostcompat/host.h" HOST_CODESIGN=true \
         SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 MEMORY_SIZE=17179869184 \
