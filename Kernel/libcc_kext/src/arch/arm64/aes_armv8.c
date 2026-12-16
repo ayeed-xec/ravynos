@@ -26,22 +26,9 @@
 
 #include "../../modes/aes_priv.h"
 
-#include "ghash_pmull_priv.h"
-
 #include "../../cpu/cc_cpu.h"
 
-#include "aes_gcm8_armv8_priv.h"
-
 #define CC_AES_ARMV8_TARGET __attribute__((target("+crypto")))
-
-/*
- * Why: the fused eight-block kernel pays two GHASH power steps before it
- * encrypts anything, so below a few blocks of buffer the four-block chain is
- * faster; the crossover is measured per length, not guessed.
- */
-#ifndef CC_AES_GCM8_MIN_BYTES
-#define CC_AES_GCM8_MIN_BYTES 512
-#endif
 
 /* The portable schedule keeps each round-key word big-endian (b0 in the top
  * byte, as `add_round_key` reads it); the instruction wants the sixteen bytes
@@ -52,22 +39,6 @@ load_key(const struct ccaes_key *key, unsigned round)
     const uint32_t *w = key->rk + 4 * round;
 
     return vrev32q_u8(vld1q_u8((const uint8_t *)w));
-}
-
-/* `aese` is AddRoundKey, SubBytes, ShiftRows in one instruction, so the chain
- * is AESE(key r) then AESMC for rounds 1..Nr-1, and the final round ends with
- * the plain AddRoundKey of round-key Nr ahead of the store. `aesd` is the
- * mirror (its AddRoundKey is folded in as well), so the key is XORed out here
- * and the instruction is used unkeyed. */
-CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) uint8x16_t
-encrypt_one(const struct ccaes_key *key, uint8x16_t block)
-{
-    uint8x16_t x = vaesmcq_u8(vaeseq_u8(block, load_key(key, 0)));
-
-    for (unsigned round = 1; round < key->rounds - 1; round++) {
-        x = vaesmcq_u8(vaeseq_u8(x, load_key(key, round)));
-    }
-    return veorq_u8(vaeseq_u8(x, load_key(key, key->rounds - 1)), load_key(key, key->rounds));
 }
 
 #define CC_AES_INLINE CC_AES_ARMV8_TARGET static inline __attribute__((always_inline))
@@ -261,55 +232,6 @@ CC_AES_ARMV8_TARGET static void aes_cbc_decrypt(const struct ccaes_key *key, uns
                                           (unsigned char *)out, nr));
 }
 
-/* Eight blocks through all rounds with the round keys loaded once: the fused
- * CTR kernel below feeds it eight independent counters. */
-CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) void
-encrypt_8(const struct ccaes_key *key, uint8x16_t b[8])
-{
-    uint8x16_t rk[15];
-    unsigned r;
-
-    for (r = 0; r <= key->rounds; r++) {
-        rk[r] = load_key(key, r);
-    }
-    for (int j = 0; j < 8; j++) {
-        b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[0]));
-    }
-    for (r = 1; r + 1 < key->rounds; r++) {
-        for (int j = 0; j < 8; j++) {
-            b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));
-        }
-    }
-    for (int j = 0; j < 8; j++) {
-        b[j] = veorq_u8(vaeseq_u8(b[j], rk[key->rounds - 1]), rk[key->rounds]);
-    }
-}
-
-/* Four blocks through all rounds, the shape the fused GCM kernel runs: it
- * keeps its live set (four counters, four H powers) inside the vector
- * registers instead of spilling. */
-CC_AES_ARMV8_TARGET static inline __attribute__((always_inline)) void
-encrypt_4(const struct ccaes_key *key, uint8x16_t b[4])
-{
-    uint8x16_t rk[15];
-    unsigned r;
-
-    for (r = 0; r <= key->rounds; r++) {
-        rk[r] = load_key(key, r);
-    }
-    for (int j = 0; j < 4; j++) {
-        b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[0]));
-    }
-    for (r = 1; r + 1 < key->rounds; r++) {
-        for (int j = 0; j < 4; j++) {
-            b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));
-        }
-    }
-    for (int j = 0; j < 4; j++) {
-        b[j] = veorq_u8(vaeseq_u8(b[j], rk[key->rounds - 1]), rk[key->rounds]);
-    }
-}
-
 /* The counter is big-endian, so the low 32-bit field is the last four bytes:
  * byte-swapping the words, adding, and swapping back moves that field and
  * nothing else. `ctr_fits` has already established that the field cannot carry
@@ -390,11 +312,180 @@ CC_AES_ARMV8_TARGET static void aes_ctr_blocks(const struct ccaes_key *key, unsi
     vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
 }
 
-/* The GCM batch: eight counters through all rounds, XORed with the data and
- * folded into GHASH in the same pass, so the AES pipes and the polynomial
- * multiply pipes run together instead of in two passes over the buffer. The
- * fused kernel covers the groups of eight; the C path keeps H^1..H^8 and
- * finishes a four-block group and a one-to-three block tail. */
+CC_AES_INLINE uint8x16_t gcm_mul_lo(uint8x16_t a, uint8x16_t b)
+{
+    uint8x16_t r;
+
+    __asm__("pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(a), "w"(b));
+    return r;
+}
+
+CC_AES_INLINE uint8x16_t gcm_mul_hi(uint8x16_t a, uint8x16_t b)
+{
+    uint8x16_t r;
+
+    __asm__("pmull2 %0.1q, %1.2d, %2.2d" : "=w"(r) : "w"(a), "w"(b));
+    return r;
+}
+
+CC_AES_INLINE uint8x16_t gcm_swap(uint8x16_t v)
+{
+    return vextq_u8(v, v, 8);
+}
+
+CC_AES_INLINE uint8x16_t gcm_reduce(uint8x16_t lo, uint8x16_t mid, uint8x16_t hi)
+{
+    const uint8x16_t poly = vreinterpretq_u8_u64(vdupq_n_u64(0xc200000000000000ULL));
+    const uint8x16_t t = gcm_mul_lo(lo, poly);
+    const uint8x16_t v = veorq_u8(veorq_u8(lo, gcm_swap(mid)), gcm_swap(t));
+
+    return veorq_u8(veorq_u8(hi, v), gcm_mul_hi(v, poly));
+}
+
+CC_AES_INLINE uint8x16_t gcm_mul(uint8x16_t a, uint8x16_t k)
+{
+    const uint8x16_t s = gcm_swap(k);
+
+    return gcm_reduce(gcm_mul_lo(a, k), veorq_u8(gcm_mul_lo(a, s), gcm_mul_hi(a, s)),
+                      gcm_mul_hi(a, k));
+}
+
+CC_AES_INLINE uint8x16_t gcm_words(uint64_t high, uint64_t low)
+{
+    return vreinterpretq_u8_u64(vcombine_u64(vcreate_u64(low), vcreate_u64(high)));
+}
+
+CC_AES_INLINE uint8x16_t gcm_twist(const uint64_t h[2])
+{
+    const uint64_t mask = 0 - (h[0] >> 63);
+
+    return gcm_words(((h[0] << 1) | (h[1] >> 63)) ^ (mask & 0xc200000000000000ULL),
+                     (h[1] << 1) ^ (mask & 1));
+}
+
+CC_AES_INLINE uint8x16_t gcm_rev(uint8x16_t v)
+{
+    static const uint8_t rev_bytes[16] = {15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+
+    return vqtbl1q_u8(v, vld1q_u8(rev_bytes));
+}
+
+CC_AES_INLINE uint8x16_t gcm_hash(uint8x16_t yv, const uint8x16_t k[8], const uint8x16_t s[8],
+                                  const unsigned char *p, const size_t n)
+{
+    uint8x16_t lo = vdupq_n_u8(0);
+    uint8x16_t mid = vdupq_n_u8(0);
+    uint8x16_t hi = vdupq_n_u8(0);
+
+    for (size_t j = 0; j < n; j++) {
+        const uint8x16_t x = gcm_rev(vld1q_u8(p + 16 * j));
+        const uint8x16_t kj = k[n - 1 - j];
+        const uint8x16_t sj = s[n - 1 - j];
+
+        lo = veorq_u8(lo, gcm_mul_lo(x, kj));
+        hi = veorq_u8(hi, gcm_mul_hi(x, kj));
+        mid = veorq_u8(mid, veorq_u8(gcm_mul_lo(x, sj), gcm_mul_hi(x, sj)));
+    }
+    lo = veorq_u8(lo, gcm_mul_lo(yv, k[n - 1]));
+    hi = veorq_u8(hi, gcm_mul_hi(yv, k[n - 1]));
+    mid = veorq_u8(mid, veorq_u8(gcm_mul_lo(yv, s[n - 1]), gcm_mul_hi(yv, s[n - 1])));
+    return gcm_reduce(lo, mid, hi);
+}
+
+CC_AES_INLINE void gcm_cipher4(const uint8x16_t rk[15], const unsigned nr, const uint8x16_t c[4],
+                               const unsigned char *src, unsigned char *dst)
+{
+    uint8x16_t b[4];
+
+    for (int j = 0; j < 4; j++) {
+        b[j] = c[j];
+    }
+    for (unsigned r = 0; r + 1 < nr; r++) {
+        for (int j = 0; j < 4; j++) {
+            b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));
+        }
+    }
+    for (int j = 0; j < 4; j++) {
+        vst1q_u8(dst + 16 * j,
+                 veorq_u8(veorq_u8(vaeseq_u8(b[j], rk[nr - 1]), rk[nr]), vld1q_u8(src + 16 * j)));
+    }
+}
+
+CC_AES_INLINE void gcm_run(const struct ccaes_key *key, const uint64_t h[2], uint64_t y[2],
+                           unsigned char *counter, size_t nblocks, const unsigned char *src,
+                           unsigned char *dst, unsigned char *keystream, const unsigned nr,
+                           const int decrypt)
+{
+    static const uint8_t step_bytes[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4};
+    const uint8x16_t step = vld1q_u8(step_bytes);
+    const size_t powers = nblocks < 8 ? nblocks : 8;
+    uint8x16_t yv = gcm_words(y[0], y[1]);
+    uint32x4_t ctr = ctr_add(vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(counter))), 1);
+    uint8_t low = (uint8_t)vgetq_lane_u32(ctr, 3);
+    uint8x16_t k[8];
+    uint8x16_t s[8];
+    uint8x16_t rk[15];
+    uint8x16_t c[4];
+    size_t tail;
+    size_t i = 0;
+
+    enc_keys(key, rk, nr);
+    k[0] = gcm_twist(h);
+    for (size_t j = 1; j < 8; j++) {
+        k[j] = j < powers ? gcm_mul(k[(j - 1) / 2], k[j / 2]) : k[0];
+    }
+    for (int j = 0; j < 8; j++) {
+        s[j] = gcm_swap(k[j]);
+    }
+    for (int j = 0; j < 4; j++) {
+        c[j] = ctr_block(ctr, (uint32_t)j);
+    }
+    for (; i + 8 <= nblocks; i += 8) {
+        if (decrypt) {
+            yv = gcm_hash(yv, k, s, src + 16 * i, 8);
+        }
+        for (size_t half = 0; half < 8; half += 4) {
+            gcm_cipher4(rk, nr, c, src + 16 * (i + half), dst + 16 * (i + half));
+            ctr = ctr_add(ctr, 4);
+            low = (uint8_t)(low + 4);
+            if (low < 4 || low > 252) {
+                for (int j = 0; j < 4; j++) {
+                    c[j] = ctr_block(ctr, (uint32_t)j);
+                }
+            }
+            else {
+                for (int j = 0; j < 4; j++) {
+                    c[j] = vaddq_u8(c[j], step);
+                }
+            }
+        }
+        if (!decrypt && i != 0) {
+            yv = gcm_hash(yv, k, s, dst + 16 * (i - 8), 8);
+        }
+    }
+    if (!decrypt && i != 0) {
+        yv = gcm_hash(yv, k, s, dst + 16 * (i - 8), 8);
+    }
+    tail = nblocks - i;
+    if (decrypt && tail != 0) {
+        yv = gcm_hash(yv, k, s, src + 16 * i, tail);
+    }
+    for (size_t j = 0; j < tail; j++) {
+        const uint8x16_t stream = enc_block(rk, nr, ctr_block(ctr, 0));
+
+        vst1q_u8(dst + 16 * (i + j), veorq_u8(stream, vld1q_u8(src + 16 * (i + j))));
+        ctr = ctr_add(ctr, 1);
+    }
+    if (!decrypt && tail != 0) {
+        yv = gcm_hash(yv, k, s, dst + 16 * i, tail);
+    }
+    ctr = ctr_add(ctr, 0xffffffffu);
+    vst1q_u8(keystream, enc_block(rk, nr, ctr_block(ctr, 0)));
+    vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
+    y[0] = vgetq_lane_u64(vreinterpretq_u64_u8(yv), 1);
+    y[1] = vgetq_lane_u64(vreinterpretq_u64_u8(yv), 0);
+}
+
 CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2],
                                               uint64_t y[2], unsigned char *counter, size_t nblocks,
                                               const void *in, void *out, int decrypt,
@@ -402,110 +493,18 @@ CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const
 {
     const unsigned char *src = (const unsigned char *)in;
     unsigned char *dst = (unsigned char *)out;
-    uint32x4_t ctr = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(counter)));
-    uint64x2_t hv = gh_load(h);
-    uint64x2_t yv = gh_load(y);
-    uint64x2_t hp[8];
-    uint8x16_t last;
-    uint32_t c = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
-                 ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
-    size_t i = 0;
+    const uint32_t c = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
+                       ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
 
     if (nblocks == 0 || (uint64_t)c + nblocks > 0xffffffffULL) {
         return -1;
     }
-
-    if (nblocks >= 8 && nblocks * 16u >= (size_t)CC_AES_GCM8_MIN_BYTES) {
-        struct ccaes_gcm8_args args = {
-            .key = key,
-            .hp = hp,
-            .y = &yv,
-            .ctr = &ctr,
-            .src = src,
-            .dst = dst,
-            .groups = nblocks / 8,
-            .last = (unsigned char *)&last,
-            .decrypt = (uint64_t)decrypt,
-        };
-
-        gh_powers(hp, 8, hv);
-        /* Why: the fused kernel is aese+pmull with eor3, so it needs both. */
-        if (cc_cpu_has(CC_CPU_ARM_PMULL | CC_CPU_ARM_SHA3)) {
-            ccaes_armv8_gcm8(&args);
-            i = (nblocks / 8) * 8;
-        }
-        else {
-            uint8x16_t ks[8];
-
-            for (int j = 0; j < 8; j++) {
-                ks[j] = ctr_block(ctr, (uint32_t)j + 1);
-            }
-            encrypt_8(key, ks);
-            ctr = ctr_add(ctr, 8);
-            for (; i + 8 <= nblocks; i += 8) {
-                uint64x2_t x[8];
-
-                for (int j = 0; j < 8; j++) {
-                    uint8x16_t m = vld1q_u8(src + 16 * (i + (size_t)j));
-                    uint8x16_t ct = veorq_u8(m, ks[j]);
-
-                    vst1q_u8(dst + 16 * (i + (size_t)j), ct);
-                    x[j] = rev_block(decrypt ? m : ct);
-                }
-                last = ks[7];
-                if (i + 16 <= nblocks) {
-                    uint8x16_t nx[8];
-
-                    for (int j = 0; j < 8; j++) {
-                        nx[j] = ctr_block(ctr, (uint32_t)j + 1);
-                    }
-                    encrypt_8(key, nx);
-                    ctr = ctr_add(ctr, 8);
-                    for (int j = 0; j < 8; j++) {
-                        ks[j] = nx[j];
-                    }
-                }
-                yv = gh_fold8(hp, yv, x);
-            }
-        }
+    if (decrypt != 0) {
+        CC_AES_BY_ROUNDS(key, gcm_run(key, h, y, counter, nblocks, src, dst, keystream, nr, 1));
     }
-    else if (nblocks >= 4) {
-        gh_powers(hp, 4, hv);
+    else {
+        CC_AES_BY_ROUNDS(key, gcm_run(key, h, y, counter, nblocks, src, dst, keystream, nr, 0));
     }
-    for (; i + 4 <= nblocks; i += 4) {
-        uint8x16_t b[4];
-        uint64x2_t x[4];
-
-        for (int j = 0; j < 4; j++) {
-            b[j] = ctr_block(ctr, (uint32_t)j + 1);
-        }
-        encrypt_4(key, b);
-        for (int j = 0; j < 4; j++) {
-            uint8x16_t m = vld1q_u8(src + 16 * (i + (size_t)j));
-            uint8x16_t ct = veorq_u8(m, b[j]);
-
-            vst1q_u8(dst + 16 * (i + (size_t)j), ct);
-            x[j] = rev_block(decrypt ? m : ct);
-        }
-        yv = gh_fold4(hp, yv, x);
-        ctr = ctr_add(ctr, 4);
-        last = b[3];
-    }
-    for (; i < nblocks; i++) {
-        uint8x16_t b = encrypt_one(key, ctr_block(ctr, 1));
-        uint8x16_t m = vld1q_u8(src + 16 * i);
-        uint8x16_t ct = veorq_u8(m, b);
-
-        vst1q_u8(dst + 16 * i, ct);
-        yv = gfmul(veorq_u64(yv, rev_block(decrypt ? m : ct)), hv);
-        ctr = ctr_add(ctr, 1);
-        last = b;
-    }
-
-    vst1q_u8(keystream, last);
-    vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
-    gh_store(y, yv);
-
     return 0;
 }
 
