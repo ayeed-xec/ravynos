@@ -9,7 +9,7 @@
 //! (`build/<target>/sysroot`) and the stage-1 bin — so this is a lookup, not an
 //! emulation.
 //!
-//! The tree's makedefs patch (`Kernel/patches/xcrun-from-environment`) lets
+//! The tree's makedefs patch (`Manifests/xnu/patches/xcrun-from-environment`) lets
 //! `XCRUN` come from the environment, so a hook step passes `XCRUN="rv sdk"`,
 //! and the vendored default `/usr/bin/xcrun` still stands for anyone building
 //! the tree as Apple shipped it.

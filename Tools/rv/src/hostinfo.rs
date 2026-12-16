@@ -110,7 +110,7 @@ pub fn values() -> Values {
 /// `$(shell sw_vers -productVersion)` only *inside*
 /// `ifeq ($(origin HOST_OS_VERSION),undefined)`, so exporting the variable
 /// makes that line unreachable. That is why this needs no entry under
-/// `Kernel/patches`: the guard is XNU's own, not something we added.
+/// `Manifests/xnu/patches`: the guard is XNU's own, not something we added.
 pub fn environment() -> Vec<(&'static str, String)> {
     vec![("HOST_OS_VERSION", values().product_version)]
 }

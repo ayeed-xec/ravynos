@@ -106,7 +106,7 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
     if failures.is_empty() {
         println!(
             "vendors gate OK: {checked} vendored trees match their pins; \
-             {} _PROVENANCE files match VENDORS",
+             {} provenance files match VENDORS",
             parsed.vendor.len()
         );
         return Ok(());
@@ -117,7 +117,7 @@ pub fn check(tree_root: &Path) -> Result<(), String> {
         .collect();
     lines.push(
         "       (SYSTEM-DESIGN.md S01 / ADR-10: vendored trees stay pristine; \
-         ADR-17: generated files stay pruned; 2.1 / ADR-37: _PROVENANCE repeats the pin)"
+         ADR-17: generated files stay pruned; 2.1 / ADR-37: the provenance file repeats the pin)"
             .to_string(),
     );
     Err(lines.join("\n"))
@@ -416,7 +416,7 @@ fn prune_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
     failures
 }
 
-/// SYSTEM-DESIGN.md 2.1: every vendored tree has a `_PROVENANCE` file, and
+/// SYSTEM-DESIGN.md 2.1: every vendored tree has a provenance file, and
 /// `provenance` names it. VENDORS stays the one record of the pin, so the file
 /// must repeat it, once each, as `* <label>: <value>` lines (ADR-37). The
 /// upstream URL, tag and commit are the whole rest of the line, as
@@ -428,7 +428,7 @@ fn provenance_failures(tree_root: &Path, v: &Vendor) -> Vec<String> {
     let file = &v.provenance;
     if file.is_empty() || file.starts_with('/') || file.split('/').any(|c| c == "..") {
         return vec![format!(
-            "{}: provenance '{file}' must name a _PROVENANCE file in the tree",
+            "{}: provenance '{file}' must name a provenance file in the tree",
             v.name
         )];
     }
@@ -537,15 +537,15 @@ tree   = "cba06fba7c9d041633c55cfa3e3130fc367a5a1b"
     fn migcom(prune: Vec<String>) -> Vendor {
         Vendor {
             name: "migcom".to_string(),
-            path: "Tools/mig/upstream".to_string(),
+            path: "Tools/mig".to_string(),
             tag: "bootstrap_cmds-138".to_string(),
             commit: "c71d2d72f48995baaea76148f61002e5299841de".to_string(),
             tree: "7ab1533c050d5104f0ad64956a03bd640464b160".to_string(),
-            patches: "Tools/mig/patches".to_string(),
+            patches: "Manifests/mig/patches".to_string(),
             subdirs: vec!["migcom.tproj".to_string()],
             upstream: String::new(),
             license: "APSL-2.0".to_string(),
-            provenance: "Tools/mig/_PROVENANCE".to_string(),
+            provenance: "Manifests/mig/PROVENANCE".to_string(),
             prune,
             fetch: false,
         }
@@ -556,7 +556,7 @@ tree   = "cba06fba7c9d041633c55cfa3e3130fc367a5a1b"
         let text = r#"
 [[vendor]]
 name    = "migcom"
-path    = "Tools/mig/upstream"
+path    = "Tools/mig"
 tag     = "bootstrap_cmds-138"
 commit  = "c71d2d72f48995baaea76148f61002e5299841de"
 tree    = "7ab1533c050d5104f0ad64956a03bd640464b160"
@@ -575,7 +575,7 @@ prune   = ["migcom.tproj/parser.c", "migcom.tproj/lexxer.c"]
     fn pruned_path_must_stay_absent() {
         let root = std::env::temp_dir().join(format!("rv-vendors-prune-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let dir = root.join("Tools/mig/upstream/migcom.tproj");
+        let dir = root.join("Tools/mig/migcom.tproj");
         std::fs::create_dir_all(&dir).unwrap();
         let rel = "migcom.tproj/parser.c".to_string();
 

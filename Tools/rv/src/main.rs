@@ -89,7 +89,7 @@ fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
     // build tree; anywhere else it is a directory that looks like a tree.
     let under_build = passes_through_build(&from);
     for dir in from.ancestors() {
-        if dir.join("Kernel").join("manifest.toml").is_file() {
+        if dir.join("Manifests/xnu/manifest.toml").is_file() {
             return dir.to_path_buf();
         }
         // A fixture tree carries its components before it has a `build/`;
@@ -111,7 +111,7 @@ fn tree_root(from: std::path::PathBuf) -> std::path::PathBuf {
 /// holds it: the shape every fixture tree under `rv-tests/` has.
 fn passes_through_build(from: &std::path::Path) -> bool {
     for dir in from.ancestors().skip(1) {
-        if dir.join("Kernel").join("manifest.toml").is_file() {
+        if dir.join("Manifests/xnu/manifest.toml").is_file() {
             return false;
         }
         if dir.file_name().is_some_and(|name| name == "build") {
@@ -1719,9 +1719,9 @@ mod tests {
             .join("x86_64-ravynos")
             .join("xnu")
             .join("src");
-        std::fs::create_dir_all(base.join("Kernel")).unwrap();
+        std::fs::create_dir_all(base.join("Manifests/xnu")).unwrap();
         std::fs::create_dir_all(&deep).unwrap();
-        std::fs::write(base.join("Kernel").join("manifest.toml"), "").unwrap();
+        std::fs::write(base.join("Manifests/xnu/manifest.toml"), "").unwrap();
         assert_eq!(tree_root(deep.clone()), base);
 
         // A fixture tree inside the checkout: its own `build/` stops the walk,
@@ -1762,7 +1762,7 @@ mod tests {
     fn a_fixture_tree_under_a_build_dir_is_judged_as_itself() {
         let checkout = std::env::temp_dir().join(format!("rv-tree-{}", std::process::id()));
         for rel in [
-            "Kernel/manifest.toml",
+            "Manifests/xnu/manifest.toml",
             "build/rv-tests/negative.1/apps/a/manifest.toml",
         ] {
             let path = checkout.join(rel);
@@ -1782,7 +1782,7 @@ mod tests {
     fn a_tests_dir_holding_a_layer_is_not_taken_for_the_tree() {
         let checkout = std::env::temp_dir().join(format!("rv-tests-{}", std::process::id()));
         for rel in [
-            "Kernel/manifest.toml",
+            "Manifests/xnu/manifest.toml",
             "Tests/apps/hello-cli/manifest.toml",
             "Tests/rv/codesign/run.sh",
         ] {

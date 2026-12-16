@@ -9,6 +9,7 @@ const FENCES: &[(&str, &[&str])] = &[
     ("frameworks", &["foundation"]),
     ("server", &["frameworks", "foundation"]),
     ("apps", &["frameworks", "foundation", "server"]),
+    ("commands", &["frameworks", "foundation", "server"]),
     ("compat", &["kernel"]),
     ("build-toolchain", &[]),
     (
@@ -20,6 +21,7 @@ const FENCES: &[(&str, &[&str])] = &[
             "frameworks",
             "server",
             "apps",
+            "commands",
             "compat",
             "build-toolchain",
         ],
@@ -219,8 +221,8 @@ mod tests {
     }
 
     #[test]
-    fn all_nine_layers_are_declared() {
-        assert_eq!(FENCES.len(), 9);
+    fn all_ten_layers_are_declared() {
+        assert_eq!(FENCES.len(), 10);
         for (layer, _) in FENCES {
             assert!(is_layer(layer));
         }
