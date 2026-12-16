@@ -13,6 +13,7 @@
 #include "../cpu/cc_cpu.h"
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccmem.h>
+#include <corecrypto/ccpad_compat.h>
 
 #if defined(__x86_64__) || defined(__i386__)
 #include <emmintrin.h>
@@ -434,7 +435,7 @@ static const struct ccmode_ecb ecb_decrypt_mode = {
 };
 
 static const struct ccmode_cbc cbc_encrypt_mode = {
-    .size = sizeof(struct ccaes_key),
+    .size = sizeof(struct cccbc_ctx),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,
@@ -444,7 +445,7 @@ static const struct ccmode_cbc cbc_encrypt_mode = {
 };
 
 static const struct ccmode_cbc cbc_decrypt_mode = {
-    .size = sizeof(struct ccaes_key),
+    .size = sizeof(struct cccbc_ctx),
     .block_size = CCAES_BLOCK_SIZE,
     .key_size = 32,
     .custom = 0,

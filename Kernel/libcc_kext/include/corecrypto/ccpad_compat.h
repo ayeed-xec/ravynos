@@ -30,9 +30,29 @@
 
 #include <corecrypto/cc.h>
 #include <corecrypto/ccaes.h>
+#include <corecrypto/ccdes.h>
 #include <corecrypto/ccpad.h>
 
-typedef struct ccaes_key cccbc_ctx;
+/*
+ * The CBC context XNU and this library's CTS3 bridge pass by pointer. It is a
+ * real tagged struct because XNU spells the same object both ways —
+ * `struct cccbc_ctx` (libkern/crypto/aes.h, gss_krb5_mech.c) and `cccbc_ctx`
+ * (this header, cts3_compat.c) — and when the typedef named another tag
+ * (`struct ccaes_key`), `struct cccbc_ctx` became an undefined, incompatible
+ * type and 21 kernel units stopped compiling (wave-2-t0-boot, Docs/STATUS.md).
+ *
+ * The AES schedule sits first, so a caller's AES-CBC context reads in place
+ * with no copy; the union also reserves room for the DES/3DES schedule the
+ * kernel runs through the same declaration macros, so a context sized for
+ * either cipher fits.
+ */
+struct cccbc_ctx {
+    union {
+        struct ccaes_key aes;
+        struct ccdes_key des;
+    } key;
+};
+typedef struct cccbc_ctx cccbc_ctx;
 typedef unsigned char cccbc_iv[CCAES_BLOCK_SIZE];
 
 typedef size_t (*ccpad_cts3_crypt_fn_t)(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_key,

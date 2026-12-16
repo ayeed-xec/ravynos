@@ -22,6 +22,7 @@
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccchacha_compat.h>
 #include <corecrypto/cck_der.h>
+#include <corecrypto/ccmode.h>
 #include <corecrypto/ccpad.h>
 #include <corecrypto/ccpad_compat.h>
 #include <corecrypto/ccrsa_pub.h>
@@ -29,6 +30,8 @@
 
 #include <stdio.h>
 #include <string.h>
+
+#include <stddef.h>
 
 static int passed;
 static int failed;
@@ -432,12 +435,40 @@ static void test_rsa(void)
        "rsa: 4097-bit modulus rejected");
 }
 
+/*
+ * The CBC context type must survive being written both ways XNU spells it in
+ * one translation unit: `struct cccbc_ctx` (libkern/crypto/aes.h,
+ * gss_krb5_mech.c) and `cccbc_ctx` (ccpad_compat.h, cts3_compat.c). When the
+ * typedef named another tag (`struct ccaes_key`), the two spellings were
+ * different types and 21 kernel units stopped compiling (wave-2-t0-boot,
+ * Docs/STATUS.md). The declaration macro must also yield a context at least
+ * as large as the CBC mode's own, with the AES schedule at offset 0 so the
+ * CTS3 bridge can copy it in place.
+ */
+static void test_ccbc_ctx_type(void)
+{
+    const struct ccmode_cbc *cbc = ccaes_cbc_encrypt_mode();
+    struct cccbc_ctx *tagged = NULL;
+    cccbc_ctx *named = tagged;
+
+    ok(sizeof(struct cccbc_ctx) >= (size_t)cbc->size, "ccbc: ctx fits the CBC mode's own");
+    ok(offsetof(struct cccbc_ctx, key.aes) == 0, "ccbc: AES schedule at offset 0");
+
+    cccbc_ctx_decl(cbc->size, ctx);
+    (void)ctx;
+
+    /* The two spellings are one type: the assignments must compile. */
+    tagged = named;
+    ok(tagged == NULL, "ccbc: struct cccbc_ctx and cccbc_ctx are one type");
+}
+
 int main(void)
 {
     test_table();
     test_cts3();
     test_chacha();
     test_rsa();
+    test_ccbc_ctx_type();
 
     printf("libcc_kext_table2: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
