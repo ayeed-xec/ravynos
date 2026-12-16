@@ -17,12 +17,12 @@
  *   Algorithm 14    K-PKE.KeyGen, 15 Encrypt, 16 Decrypt
  *   Algorithm 19    ML-KEM.KeyGen, 20 Encaps, 21 Decaps
  *
- * Coefficients are held in [0, q) as int16_t: q is 3329, so a normalised
- * coefficient always fits, and the arithmetic below reduces after every
- * multiply. The polynomial multiplications in the NTT domain are the plain
- * integer products of the standard; no Montgomery form is used, which keeps the
- * zeta table trivially checkable (it is generated from 17 as the standard
- * defines, not transcribed).
+ * Coefficients are int16_t. Encodings and compression see them in [0, q);
+ * between those points the transforms let them grow to a few multiples of q
+ * and reduce once. Products use Montgomery reduction with R = 2^16, so the
+ * zeta tables hold zeta * R mod q; `ccmlkem_arith_matches` regenerates them
+ * from 17 as the standard defines and checks every reduction against plain
+ * modular arithmetic. No reduction divides or branches on a coefficient.
  *
  * The one place this differs from a straight reading of the standard is that
  * the matrix A is never stored: a row is generated, multiplied into the
@@ -89,126 +89,122 @@ size_t ccmlkem_ct_nbytes(enum ccmlkem_param param)
 
 /* ---- arithmetic in Z_q -------------------------------------------------- */
 
-static int16_t mlk_norm(int32_t a)
+#define MLK_QINV 62209u
+#define MLK_R2 1353
+#define MLK_INV_SCALE 1441
+#define MLK_BARRETT 20159
+
+static inline int16_t mlk_fqmul(int16_t a, int16_t b)
 {
-    a %= MLK_Q;
-    if (a < 0) {
-        a += MLK_Q;
-    }
-    return (int16_t)a;
+    const int32_t p = (int32_t)a * b;
+    const int16_t t = (int16_t)((uint32_t)p * MLK_QINV);
+
+    return (int16_t)((p - (int32_t)t * MLK_Q) >> 16);
 }
 
-static int16_t mlk_add(int32_t a, int32_t b)
+static inline int16_t mlk_barrett(int16_t a)
 {
-    return mlk_norm(a + b);
+    const int16_t t = (int16_t)(((int32_t)a * MLK_BARRETT) >> 26);
+
+    return (int16_t)(a - t * MLK_Q);
 }
 
-static int16_t mlk_sub(int32_t a, int32_t b)
+static inline int16_t mlk_canon(int16_t a)
 {
-    return mlk_norm(a - b);
-}
+    int16_t r = (int16_t)(mlk_barrett(a) - MLK_Q);
 
-static int16_t mlk_mul(int32_t a, int32_t b)
-{
-    return mlk_norm(a * b);
-}
-
-/* ---- the zeta tables, generated from 17 as FIPS 203 section 4.3 defines ---- */
-
-/*
- * BitRev7 reverses seven bits, so BitRev7(i) is the index of the i-th root of
- * unity the NTT uses. pow17[e] = 17^e mod q for e < 256, which covers both
- * zeta = 17^BitRev7(i) and the base-case multipliers 17^(2*BitRev7(i)+1).
- */
-static unsigned mlk_bitrev7(unsigned i)
-{
-    unsigned r = 0;
-    unsigned b;
-
-    for (b = 0; b < 7; b++) {
-        r |= ((i >> b) & 1u) << (6 - b);
-    }
+    r = (int16_t)(r + ((r >> 15) & MLK_Q));
     return r;
 }
 
-static void mlk_powers17(int16_t pow17[256])
-{
-    int32_t acc = 1;
-    unsigned e;
+/* ---- the zeta tables: 17^BitRev7(i) and 17^(2 BitRev7(i) + 1), times R ---- */
 
-    for (e = 0; e < 256; e++) {
-        pow17[e] = (int16_t)acc;
-        acc = mlk_mul(acc, 17);
-    }
-}
+static const int16_t mlk_zetas[128] = {
+    2285, 2571, 2970, 1812, 1493, 1422, 287,  202,  3158, 622,  1577, 182,  962,  2127, 1855, 1468,
+    573,  2004, 264,  383,  2500, 1458, 1727, 3199, 2648, 1017, 732,  608,  1787, 411,  3124, 1758,
+    1223, 652,  2777, 1015, 2036, 1491, 3047, 1785, 516,  3321, 3009, 2663, 1711, 2167, 126,  1469,
+    2476, 3239, 3058, 830,  107,  1908, 3082, 2378, 2931, 961,  1821, 2604, 448,  2264, 677,  2054,
+    2226, 430,  555,  843,  2078, 871,  1550, 105,  422,  587,  177,  3094, 3038, 2869, 1574, 1653,
+    3083, 778,  1159, 3182, 2552, 1483, 2727, 1119, 1739, 644,  2457, 349,  418,  329,  3173, 3254,
+    817,  1097, 603,  610,  1322, 2044, 1864, 384,  2114, 3193, 1218, 1994, 2455, 220,  2142, 1670,
+    2144, 1799, 2051, 794,  1819, 2475, 2459, 478,  3221, 3021, 996,  991,  958,  1869, 1522, 1628,
+};
+
+static const int16_t mlk_gammas[128] = {
+    2226, 1103, 430,  2899, 555,  2774, 843,  2486, 2078, 1251, 871,  2458, 1550, 1779, 105,  3224,
+    422,  2907, 587,  2742, 177,  3152, 3094, 235,  3038, 291,  2869, 460,  1574, 1755, 1653, 1676,
+    3083, 246,  778,  2551, 1159, 2170, 3182, 147,  2552, 777,  1483, 1846, 2727, 602,  1119, 2210,
+    1739, 1590, 644,  2685, 2457, 872,  349,  2980, 418,  2911, 329,  3000, 3173, 156,  3254, 75,
+    817,  2512, 1097, 2232, 603,  2726, 610,  2719, 1322, 2007, 2044, 1285, 1864, 1465, 384,  2945,
+    2114, 1215, 3193, 136,  1218, 2111, 1994, 1335, 2455, 874,  220,  3109, 2142, 1187, 1670, 1659,
+    2144, 1185, 1799, 1530, 2051, 1278, 794,  2535, 1819, 1510, 2475, 854,  2459, 870,  478,  2851,
+    3221, 108,  3021, 308,  996,  2333, 991,  2338, 958,  2371, 1869, 1460, 1522, 1807, 1628, 1701,
+};
 
 /* ---- NTT, Algorithms 8 to 11 -------------------------------------------- */
 
-static void mlk_ntt(int16_t f[MLK_N], const int16_t pow17[256])
+static inline void mlk_fwd(int16_t *restrict lo, int16_t *restrict hi, int16_t zeta, unsigned len)
+{
+    for (unsigned j = 0; j < len; j++) {
+        const int16_t t = mlk_fqmul(zeta, hi[j]);
+
+        hi[j] = (int16_t)(lo[j] - t);
+        lo[j] = (int16_t)(lo[j] + t);
+    }
+}
+
+static inline void mlk_inv(int16_t *restrict lo, int16_t *restrict hi, int16_t zeta, unsigned len)
+{
+    for (unsigned j = 0; j < len; j++) {
+        const int16_t t = lo[j];
+
+        lo[j] = mlk_barrett((int16_t)(t + hi[j]));
+        hi[j] = mlk_fqmul(zeta, (int16_t)(hi[j] - t));
+    }
+}
+
+static void mlk_ntt(int16_t f[MLK_N])
 {
     unsigned i = 1;
-    unsigned len;
 
-    for (len = 128; len >= 2; len >>= 1) {
-        unsigned start;
-
-        for (start = 0; start < MLK_N; start += 2 * len) {
-            int16_t zeta = pow17[mlk_bitrev7(i)];
-            unsigned j;
-
-            i++;
-            for (j = start; j < start + len; j++) {
-                int16_t t = mlk_mul(zeta, f[j + len]);
-
-                f[j + len] = mlk_sub(f[j], t);
-                f[j] = mlk_add(f[j], t);
-            }
+    for (unsigned len = 128; len >= 2; len >>= 1) {
+        for (unsigned start = 0; start < MLK_N; start += 2 * len) {
+            mlk_fwd(f + start, f + start + len, mlk_zetas[i++], len);
         }
+    }
+    for (unsigned c = 0; c < MLK_N; c++) {
+        f[c] = mlk_canon(f[c]);
     }
 }
 
-static void mlk_invntt(int16_t f[MLK_N], const int16_t pow17[256])
+static void mlk_invntt(int16_t f[MLK_N])
 {
-    int i = 127;
-    unsigned len;
+    unsigned i = 127;
 
-    for (len = 2; len <= 128; len <<= 1) {
-        unsigned start;
-
-        for (start = 0; start < MLK_N; start += 2 * len) {
-            int16_t zeta = pow17[mlk_bitrev7((unsigned)i)];
-            unsigned j;
-
-            i--;
-            for (j = start; j < start + len; j++) {
-                int16_t t = f[j];
-
-                f[j] = mlk_add(t, f[j + len]);
-                f[j + len] = mlk_mul(zeta, mlk_sub(f[j + len], t));
-            }
+    for (unsigned c = 0; c < MLK_N; c++) {
+        f[c] = mlk_canon(f[c]);
+    }
+    for (unsigned len = 2; len <= 128; len <<= 1) {
+        for (unsigned start = 0; start < MLK_N; start += 2 * len) {
+            mlk_inv(f + start, f + start + len, mlk_zetas[i--], len);
         }
     }
-    /* 3303 is 128^-1 mod q, which the standard applies after the butterflies. */
-    for (i = 0; i < MLK_N; i++) {
-        f[i] = mlk_mul(f[i], 3303);
+    for (unsigned c = 0; c < MLK_N; c++) {
+        f[c] = mlk_canon(mlk_fqmul(f[c], MLK_INV_SCALE));
     }
 }
 
-static void mlk_mulntt(int16_t h[MLK_N], const int16_t f[MLK_N], const int16_t g[MLK_N],
-                       const int16_t pow17[256])
+static void mlk_mulntt_acc(int16_t h[MLK_N], const int16_t f[MLK_N], const int16_t g[MLK_N])
 {
-    unsigned i;
+    for (unsigned i = 0; i < 128; i++) {
+        const int16_t a0 = f[2 * i];
+        const int16_t a1 = f[2 * i + 1];
+        const int16_t b0 = g[2 * i];
+        const int16_t b1 = g[2 * i + 1];
+        const int16_t high = mlk_fqmul(mlk_fqmul(a1, b1), mlk_gammas[i]);
 
-    for (i = 0; i < 128; i++) {
-        int16_t gamma = pow17[2 * mlk_bitrev7(i) + 1];
-        int16_t a0 = f[2 * i];
-        int16_t a1 = f[2 * i + 1];
-        int16_t b0 = g[2 * i];
-        int16_t b1 = g[2 * i + 1];
-
-        /* BaseCaseMultiply (Algorithm 11). */
-        h[2 * i] = mlk_add(mlk_mul(a0, b0), mlk_mul(mlk_mul(a1, b1), gamma));
-        h[2 * i + 1] = mlk_add(mlk_mul(a0, b1), mlk_mul(a1, b0));
+        h[2 * i] = (int16_t)(h[2 * i] + mlk_fqmul(a0, b0) + high);
+        h[2 * i + 1] = (int16_t)(h[2 * i + 1] + mlk_fqmul(a0, b1) + mlk_fqmul(a1, b0));
     }
 }
 
@@ -258,18 +254,19 @@ static void mlk_byte_decode(int16_t f[MLK_N], const uint8_t *in, unsigned d)
  * is the standard's: (x << d) + q/2 over q, the reference's arithmetic. q is
  * odd, so q/2 is the floor.
  */
-static int16_t mlk_compress(int32_t x, unsigned d)
+static inline int16_t mlk_compress(int16_t x, unsigned d)
 {
-    uint32_t v = (((uint32_t)mlk_norm(x) << d) + (uint32_t)(MLK_Q / 2)) / (uint32_t)MLK_Q;
+    const uint32_t n = ((uint32_t)x << d) + (uint32_t)(MLK_Q / 2);
+    uint32_t v = (uint32_t)(((uint64_t)n * 1290167u) >> 32);
+    const int32_t rest = (int32_t)(n - v * (uint32_t)MLK_Q);
 
+    v += (uint32_t)(((int32_t)(MLK_Q - 1) - rest) >> 31) & 1u;
     return (int16_t)(v & ((1u << d) - 1u));
 }
 
-static int16_t mlk_decompress(int32_t y, unsigned d)
+static inline int16_t mlk_decompress(int16_t y, unsigned d)
 {
-    uint32_t v = ((uint32_t)y * (uint32_t)MLK_Q + (1u << (d - 1))) >> d;
-
-    return mlk_norm((int32_t)v);
+    return (int16_t)(((uint32_t)y * (uint32_t)MLK_Q + (1u << (d - 1))) >> d);
 }
 
 /* ---- sampling, Algorithms 6 and 7 --------------------------------------- */
@@ -289,9 +286,7 @@ static void mlk_prf(uint8_t *out, size_t outlen, const uint8_t s[32], uint8_t b)
     ccshake_squeeze(&ctx, outlen, out);
 }
 
-/* SamplePolyCBD_eta: the difference of the two eta-bit halves of each 2*eta
- * bits of B, bits taken little-endian within each byte. */
-static void mlk_cbd(int16_t f[MLK_N], const uint8_t *b, unsigned eta)
+static void mlk_cbd_ref(int16_t f[MLK_N], const uint8_t *b, unsigned eta)
 {
     unsigned i;
 
@@ -310,7 +305,35 @@ static void mlk_cbd(int16_t f[MLK_N], const uint8_t *b, unsigned eta)
 
             y += (int32_t)((b[bit >> 3] >> (bit & 7u)) & 1u);
         }
-        f[i] = mlk_norm(x - y);
+        f[i] = (int16_t)(x - y);
+    }
+}
+
+static void mlk_cbd(int16_t f[MLK_N], const uint8_t *b, unsigned eta)
+{
+    if (eta == 2) {
+        for (unsigned i = 0; i < MLK_N / 8; i++) {
+            const uint32_t t = (uint32_t)b[4 * i] | ((uint32_t)b[4 * i + 1] << 8) |
+                               ((uint32_t)b[4 * i + 2] << 16) | ((uint32_t)b[4 * i + 3] << 24);
+            const uint32_t d = (t & 0x55555555u) + ((t >> 1) & 0x55555555u);
+
+            for (unsigned j = 0; j < 8; j++) {
+                f[8 * i + j] =
+                    (int16_t)((int16_t)((d >> (4 * j)) & 3u) - (int16_t)((d >> (4 * j + 2)) & 3u));
+            }
+        }
+    }
+    else {
+        for (unsigned i = 0; i < MLK_N / 4; i++) {
+            const uint32_t t =
+                (uint32_t)b[3 * i] | ((uint32_t)b[3 * i + 1] << 8) | ((uint32_t)b[3 * i + 2] << 16);
+            const uint32_t d = (t & 0x249249u) + ((t >> 1) & 0x249249u) + ((t >> 2) & 0x249249u);
+
+            for (unsigned j = 0; j < 4; j++) {
+                f[4 * i + j] =
+                    (int16_t)((int16_t)((d >> (6 * j)) & 7u) - (int16_t)((d >> (6 * j + 3)) & 7u));
+            }
+        }
     }
 }
 
@@ -375,27 +398,16 @@ static void mlk_gen_row(int16_t row[MLK_N], const uint8_t rho[32], unsigned i, u
     }
 }
 
-/* t_hat = A o s_hat + e_hat, one accumulator per row. */
 static void mlk_matvec(int16_t out[4][MLK_N], const uint8_t rho[32], const int16_t s_hat[4][MLK_N],
-                       const struct mlk_params *p, const int16_t pow17[256], int transposed)
+                       const struct mlk_params *p, int transposed)
 {
-    unsigned i;
-
-    for (i = 0; i < p->k; i++) {
+    for (unsigned i = 0; i < p->k; i++) {
         int16_t row[MLK_N];
-        int16_t prod[MLK_N];
-        unsigned j;
-        unsigned c;
 
-        for (c = 0; c < MLK_N; c++) {
-            out[i][c] = 0;
-        }
-        for (j = 0; j < p->k; j++) {
+        memset(out[i], 0, sizeof(out[i]));
+        for (unsigned j = 0; j < p->k; j++) {
             mlk_gen_row(row, rho, i, j, transposed);
-            mlk_mulntt(prod, row, s_hat[j], pow17);
-            for (c = 0; c < MLK_N; c++) {
-                out[i][c] = mlk_add(out[i][c], prod[c]);
-            }
+            mlk_mulntt_acc(out[i], row, s_hat[j]);
         }
     }
 }
@@ -410,12 +422,9 @@ static void mlk_pke_keygen(const struct mlk_params *p, const uint8_t d[32], uint
     int16_t e[4][MLK_N];
     int16_t t[4][MLK_N];
     int16_t prf[64 * 3];
-    int16_t pow17[256];
     unsigned i;
     unsigned c;
     uint8_t n = 0;
-
-    mlk_powers17(pow17);
 
     memcpy(dk_in, d, 32);
     dk_in[32] = (uint8_t)p->k;
@@ -431,20 +440,26 @@ static void mlk_pke_keygen(const struct mlk_params *p, const uint8_t d[32], uint
     }
 
     for (i = 0; i < p->k; i++) {
-        mlk_ntt(s[i], pow17);
-        mlk_ntt(e[i], pow17);
+        mlk_ntt(s[i]);
+        mlk_ntt(e[i]);
     }
 
     /* t_hat = A o s_hat + e_hat, in the NTT domain. */
-    mlk_matvec(t, g, s, p, pow17, 0);
+    mlk_matvec(t, g, s, p, 0);
     for (i = 0; i < p->k; i++) {
         for (c = 0; c < MLK_N; c++) {
-            t[i][c] = mlk_add(t[i][c], e[i][c]);
+            t[i][c] = mlk_canon((int16_t)(mlk_fqmul(t[i][c], MLK_R2) + e[i][c]));
         }
         mlk_byte_encode(dk + i * 384, s[i], 12);
         mlk_byte_encode(ek + i * 384, t[i], 12);
     }
     memcpy(ek + p->k * 384, g, 32);
+
+    cc_clear(sizeof(g), g);
+    cc_clear(sizeof(dk_in), dk_in);
+    cc_clear(sizeof(s), s);
+    cc_clear(sizeof(e), e);
+    cc_clear(sizeof(prf), prf);
 }
 
 /* K-PKE.Encrypt (Algorithm 15): c1 = Compress_du(u), c2 = Compress_dv(v). */
@@ -458,13 +473,10 @@ static void mlk_pke_encrypt(const struct mlk_params *p, const uint8_t *ek, const
     int16_t mu[MLK_N];
     int16_t prf[64 * 3];
     int16_t tmp[MLK_N];
-    int16_t pow17[256];
     const uint8_t *rho = ek + p->k * 384;
     uint8_t n = 0;
     unsigned i;
     unsigned c;
-
-    mlk_powers17(pow17);
 
     for (i = 0; i < p->k; i++) {
         mlk_byte_decode(t_hat[i], ek + i * 384, 12);
@@ -472,49 +484,47 @@ static void mlk_pke_encrypt(const struct mlk_params *p, const uint8_t *ek, const
     for (i = 0; i < p->k; i++) {
         mlk_prf((uint8_t *)prf, 64 * p->eta1, r, n++);
         mlk_cbd(y[i], (const uint8_t *)prf, p->eta1);
-        mlk_ntt(y[i], pow17);
+        mlk_ntt(y[i]);
     }
 
     /* u = NTT^-1(A^T o y_hat) + e1, e1 sampled in the same loop. */
-    mlk_matvec(u, rho, y, p, pow17, 1);
+    mlk_matvec(u, rho, y, p, 1);
     for (i = 0; i < p->k; i++) {
         mlk_prf((uint8_t *)prf, 64 * p->eta2, r, n++);
         mlk_cbd(tmp, (const uint8_t *)prf, p->eta2);
-        mlk_invntt(u[i], pow17);
-        for (c = 0; c < MLK_N; c++) {
-            u[i][c] = mlk_add(u[i][c], tmp[c]);
-        }
+        mlk_invntt(u[i]);
         /* The encoding reads d bits per coefficient: compress first. */
         for (c = 0; c < MLK_N; c++) {
-            u[i][c] = mlk_compress(u[i][c], p->du);
+            u[i][c] = mlk_compress(mlk_canon((int16_t)(u[i][c] + tmp[c])), p->du);
         }
         mlk_byte_encode(ct + i * 32 * p->du, u[i], p->du);
     }
 
     /* v = NTT^-1(t_hat . y_hat) + e2 + Decompress_1(ByteDecode_1(m)). */
-    for (c = 0; c < MLK_N; c++) {
-        v[c] = 0;
-    }
+    memset(v, 0, sizeof(v));
     for (i = 0; i < p->k; i++) {
-        mlk_mulntt(tmp, t_hat[i], y[i], pow17);
-        for (c = 0; c < MLK_N; c++) {
-            v[c] = mlk_add(v[c], tmp[c]);
-        }
+        mlk_mulntt_acc(v, t_hat[i], y[i]);
     }
-    mlk_invntt(v, pow17);
+    mlk_invntt(v);
 
     for (i = 0; i < MLK_N; i++) {
         size_t bit = i; /* ByteDecode_1: one bit per coefficient */
 
-        mu[i] = mlk_decompress((m[bit >> 3] >> (bit & 7u)) & 1u, 1);
+        mu[i] = mlk_decompress((int16_t)((m[bit >> 3] >> (bit & 7u)) & 1u), 1);
     }
     mlk_prf((uint8_t *)prf, 64 * p->eta2, r, n++);
     mlk_cbd(tmp, (const uint8_t *)prf, p->eta2);
     for (c = 0; c < MLK_N; c++) {
-        v[c] = mlk_add(mlk_add(v[c], tmp[c]), mu[c]);
-        v[c] = mlk_compress(v[c], p->dv);
+        v[c] = mlk_compress(mlk_canon((int16_t)(v[c] + tmp[c] + mu[c])), p->dv);
     }
     mlk_byte_encode(ct + p->k * 32 * p->du, v, p->dv);
+
+    cc_clear(sizeof(y), y);
+    cc_clear(sizeof(u), u);
+    cc_clear(sizeof(v), v);
+    cc_clear(sizeof(mu), mu);
+    cc_clear(sizeof(prf), prf);
+    cc_clear(sizeof(tmp), tmp);
 }
 
 /* K-PKE.Decrypt (Algorithm 16): m = ByteEncode_1(Compress_1(v - s_hat . u)). */
@@ -524,41 +534,34 @@ static void mlk_pke_decrypt(const struct mlk_params *p, const uint8_t *dk, const
     int16_t s_hat[4][MLK_N];
     int16_t u[MLK_N];
     int16_t w[MLK_N];
-    int16_t tmp[MLK_N];
-    int16_t pow17[256];
     unsigned i;
     unsigned c;
 
-    mlk_powers17(pow17);
-
-    for (c = 0; c < MLK_N; c++) {
-        w[c] = 0;
-    }
+    memset(w, 0, sizeof(w));
     for (i = 0; i < p->k; i++) {
         mlk_byte_decode(s_hat[i], dk + i * 384, 12);
         mlk_byte_decode(u, ct + i * 32 * p->du, p->du);
         for (c = 0; c < MLK_N; c++) {
             u[c] = mlk_decompress(u[c], p->du);
         }
-        mlk_ntt(u, pow17);
-        mlk_mulntt(tmp, s_hat[i], u, pow17);
-        for (c = 0; c < MLK_N; c++) {
-            w[c] = mlk_add(w[c], tmp[c]);
-        }
+        mlk_ntt(u);
+        mlk_mulntt_acc(w, s_hat[i], u);
     }
-    mlk_invntt(w, pow17);
+    mlk_invntt(w);
     mlk_byte_decode(u, ct + p->k * 32 * p->du, p->dv);
     for (c = 0; c < MLK_N; c++) {
         u[c] = mlk_decompress(u[c], p->dv);
     }
     memset(m, 0, 32);
     for (c = 0; c < MLK_N; c++) {
-        int16_t bit = mlk_compress(mlk_sub(u[c], w[c]), 1);
+        const int16_t bit = mlk_compress(mlk_canon((int16_t)(u[c] - w[c])), 1);
 
-        if (bit != 0) {
-            m[c >> 3] |= (uint8_t)(1u << (c & 7u));
-        }
+        m[c >> 3] |= (uint8_t)((unsigned)bit << (c & 7u));
     }
+
+    cc_clear(sizeof(s_hat), s_hat);
+    cc_clear(sizeof(u), u);
+    cc_clear(sizeof(w), w);
 }
 
 /* ---- ML-KEM, Algorithms 19 to 21 ---------------------------------------- */
@@ -622,6 +625,8 @@ int ccmlkem_encaps(enum ccmlkem_param param, const uint8_t *pk, const uint8_t m[
     mlk_g(kr, sizeof(buf), buf);
     memcpy(ss, kr, 32);
     mlk_pke_encrypt(p, pk, m, kr + 32, ct);
+    cc_clear(sizeof(buf), buf);
+    cc_clear(sizeof(kr), kr);
     return 0;
 }
 
@@ -671,5 +676,98 @@ int ccmlkem_decaps(enum ccmlkem_param param, const uint8_t *sk, const uint8_t *c
     for (i = 0; i < 32; i++) {
         ss[i] = (uint8_t)((kr[i] & (uint8_t)~mask) | (kbar[i] & mask));
     }
+    cc_clear(sizeof(buf), buf);
+    cc_clear(sizeof(kr), kr);
+    cc_clear(sizeof(ct2), ct2);
+    cc_clear(sizeof(kbar), kbar);
     return 0;
+}
+
+static uint32_t mlk_plain_pow17(unsigned e)
+{
+    uint32_t acc = 1;
+
+    while (e-- != 0) {
+        acc = acc * 17u % MLK_Q;
+    }
+    return acc;
+}
+
+static unsigned mlk_bitrev7(unsigned i)
+{
+    unsigned r = 0;
+
+    for (unsigned b = 0; b < 7; b++) {
+        r |= ((i >> b) & 1u) << (6 - b);
+    }
+    return r;
+}
+
+int ccmlkem_arith_matches(void)
+{
+    static const unsigned widths[5] = {1, 4, 5, 10, 11};
+    int16_t a[MLK_N], b[MLK_N], ha[MLK_N], hb[MLK_N], prod[MLK_N], want[MLK_N];
+    uint8_t bytes[192];
+    uint32_t seed = 0x2545f491u;
+    int same = 1;
+
+    same &= ((uint32_t)MLK_Q * MLK_QINV & 0xffffu) == 1u;
+    for (unsigned i = 0; i < 128; i++) {
+        same &= (uint32_t)mlk_zetas[i] == (mlk_plain_pow17(mlk_bitrev7(i)) << 16) % MLK_Q;
+        same &= (uint32_t)mlk_gammas[i] == (mlk_plain_pow17(2 * mlk_bitrev7(i) + 1) << 16) % MLK_Q;
+    }
+    for (int32_t x = -32768; x <= 32767; x++) {
+        same &= mlk_canon((int16_t)x) == ((x % MLK_Q) + MLK_Q) % MLK_Q;
+    }
+    for (int32_t x = 0; x < MLK_Q; x++) {
+        for (int32_t y = -32768; y <= 32767; y += (x % 16 == 0) ? 1 : 37) {
+            const int64_t got = (int64_t)mlk_canon(mlk_fqmul((int16_t)x, (int16_t)y)) << 16;
+            const int64_t plain = (int64_t)x * y;
+
+            same &= ((got - plain) % MLK_Q) == 0;
+        }
+        for (unsigned w = 0; w < 5; w++) {
+            const unsigned d = widths[w];
+            const uint32_t plain =
+                ((((uint32_t)x << d) + (uint32_t)(MLK_Q / 2)) / (uint32_t)MLK_Q) & ((1u << d) - 1u);
+
+            same &= (uint32_t)mlk_compress((int16_t)x, d) == plain;
+        }
+    }
+    for (unsigned round = 0; round < 64; round++) {
+        for (unsigned i = 0; i < sizeof(bytes); i++) {
+            seed = seed * 1664525u + 1013904223u;
+            bytes[i] = (uint8_t)(round == 0 ? 0xffu : seed >> 24);
+        }
+        for (unsigned eta = 2; eta <= 3; eta++) {
+            mlk_cbd(a, bytes, eta);
+            mlk_cbd_ref(b, bytes, eta);
+            same &= memcmp(a, b, sizeof(a)) == 0;
+        }
+        for (unsigned i = 0; i < MLK_N; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            a[i] = (int16_t)((round == 1 ? MLK_Q - 1 : seed >> 8) % MLK_Q);
+            seed = seed * 1664525u + 1013904223u;
+            b[i] = (int16_t)((round == 1 ? MLK_Q - 1 : seed >> 8) % MLK_Q);
+        }
+        for (unsigned i = 0; i < MLK_N; i++) {
+            int64_t acc = 0;
+
+            for (unsigned j = 0; j < MLK_N; j++) {
+                const int64_t term = (int64_t)a[j] * b[(i - j) & 255u];
+
+                acc += j <= i ? term : -term;
+            }
+            want[i] = (int16_t)(((acc % MLK_Q) + MLK_Q) % MLK_Q);
+        }
+        memcpy(ha, a, sizeof(a));
+        memcpy(hb, b, sizeof(b));
+        mlk_ntt(ha);
+        mlk_ntt(hb);
+        memset(prod, 0, sizeof(prod));
+        mlk_mulntt_acc(prod, ha, hb);
+        mlk_invntt(prod);
+        same &= memcmp(prod, want, sizeof(want)) == 0;
+    }
+    return same;
 }
