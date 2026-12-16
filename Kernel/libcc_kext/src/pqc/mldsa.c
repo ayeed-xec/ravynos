@@ -105,94 +105,111 @@ static int32_t mld_center(int32_t a)
     return a;
 }
 
-/* ---- the zeta table, from the standard's root 1753 ---------------------- */
+/* ---- Montgomery products, R = 2^32, and the zeta table times R ---------- */
 
-static unsigned mld_bitrev8(unsigned i)
+#define MLD_QINV 58728449u
+#define MLD_INV_SCALE 41978
+
+static inline int32_t mld_fqmul(int32_t a, int32_t b)
 {
-    unsigned r = 0;
-    unsigned b;
+    const int64_t p = (int64_t)a * b;
+    const int32_t t = (int32_t)((uint32_t)p * MLD_QINV);
 
-    for (b = 0; b < 8; b++) {
-        r |= ((i >> b) & 1u) << (7 - b);
-    }
+    return (int32_t)((p - (int64_t)t * MLD_Q) >> 32);
+}
+
+static inline int32_t mld_canon(int32_t a)
+{
+    int32_t r = a - ((a + (1 << 22)) >> 23) * MLD_Q;
+
+    r += (r >> 31) & MLD_Q;
     return r;
 }
 
-/* pow1753[e] = 1753^e mod q for e < 256: zetas are 1753^BitRev8(i), and the
- * base-case multipliers of MultiplyNTTs are 1753^(2*BitRev8(i)+1). */
-static void mld_powers(int32_t pow[256])
-{
-    int64_t acc = 1;
-    unsigned e;
+static const int32_t mld_zetas[256] = {
+    4193792, 25847,   5771523, 7861508, 237124,  7602457, 7504169, 466468,  1826347, 2353451,
+    8021166, 6288512, 3119733, 5495562, 3111497, 2680103, 2725464, 1024112, 7300517, 3585928,
+    7830929, 7260833, 2619752, 6271868, 6262231, 4520680, 6980856, 5102745, 1757237, 8360995,
+    4010497, 280005,  2706023, 95776,   3077325, 3530437, 6718724, 4788269, 5842901, 3915439,
+    4519302, 5336701, 3574422, 5512770, 3539968, 8079950, 2348700, 7841118, 6681150, 6736599,
+    3505694, 4558682, 3507263, 6239768, 6779997, 3699596, 811944,  531354,  954230,  3881043,
+    3900724, 5823537, 2071892, 5582638, 4450022, 6851714, 4702672, 5339162, 6927966, 3475950,
+    2176455, 6795196, 7122806, 1939314, 4296819, 7380215, 5190273, 5223087, 4747489, 126922,
+    3412210, 7396998, 2147896, 2715295, 5412772, 4686924, 7969390, 5903370, 7709315, 7151892,
+    8357436, 7072248, 7998430, 1349076, 1852771, 6949987, 5037034, 264944,  508951,  3097992,
+    44288,   7280319, 904516,  3958618, 4656075, 8371839, 1653064, 5130689, 2389356, 8169440,
+    759969,  7063561, 189548,  4827145, 3159746, 6529015, 5971092, 8202977, 1315589, 1341330,
+    1285669, 6795489, 7567685, 6940675, 5361315, 4499357, 4751448, 3839961, 2091667, 3407706,
+    2316500, 3817976, 5037939, 2244091, 5933984, 4817955, 266997,  2434439, 7144689, 3513181,
+    4860065, 4621053, 7183191, 5187039, 900702,  1859098, 909542,  819034,  495491,  6767243,
+    8337157, 7857917, 7725090, 5257975, 2031748, 3207046, 4823422, 7855319, 7611795, 4784579,
+    342297,  286988,  5942594, 4108315, 3437287, 5038140, 1735879, 203044,  2842341, 2691481,
+    5790267, 1265009, 4055324, 1247620, 2486353, 1595974, 4613401, 1250494, 2635921, 4832145,
+    5386378, 1869119, 1903435, 7329447, 7047359, 1237275, 5062207, 6950192, 7929317, 1312455,
+    3306115, 6417775, 7100756, 1917081, 5834105, 7005614, 1500165, 777191,  2235880, 3406031,
+    7838005, 5548557, 6709241, 6533464, 5796124, 4656147, 594136,  4603424, 6366809, 2432395,
+    2454455, 8215696, 1957272, 3369112, 185531,  7173032, 5196991, 162844,  1616392, 3014001,
+    810149,  1652634, 4686184, 6581310, 5341501, 3523897, 3866901, 269760,  2213111, 7404533,
+    1717735, 472078,  7953734, 1723600, 6577327, 1910376, 6712985, 7276084, 8119771, 4546524,
+    5441381, 6144432, 7959518, 6094090, 183443,  7403526, 1612842, 4834730, 7826001, 3919660,
+    8332111, 7018208, 3937738, 1400424, 7534263, 1976782,
+};
 
-    for (e = 0; e < 256; e++) {
-        pow[e] = (int32_t)acc;
-        acc = (acc * 1753) % MLD_Q;
+static inline void mld_fwd(int32_t *restrict lo, int32_t *restrict hi, int32_t zeta, unsigned len)
+{
+    for (unsigned j = 0; j < len; j++) {
+        const int32_t t = mld_fqmul(zeta, hi[j]);
+
+        hi[j] = lo[j] - t;
+        lo[j] = lo[j] + t;
     }
 }
 
-/* Algorithm 41. */
-static void mld_ntt(int32_t a[MLD_N], const int32_t pow[256])
+static inline void mld_inv(int32_t *restrict lo, int32_t *restrict hi, int32_t zeta, unsigned len)
+{
+    for (unsigned j = 0; j < len; j++) {
+        const int32_t t = lo[j];
+
+        lo[j] = t + hi[j];
+        hi[j] = mld_fqmul(zeta, hi[j] - t);
+    }
+}
+
+static void mld_ntt(int32_t a[MLD_N])
 {
     unsigned k = 0;
-    unsigned len;
 
-    for (len = 128; len >= 1; len >>= 1) {
-        unsigned start;
-
-        for (start = 0; start < MLD_N; start += 2 * len) {
-            int32_t zeta = pow[mld_bitrev8(++k)];
-            unsigned j;
-
-            for (j = start; j < start + len; j++) {
-                int32_t t = mld_mod((int64_t)zeta * a[j + len]);
-
-                a[j + len] = mld_mod(a[j] - t);
-                a[j] = mld_mod(a[j] + t);
-            }
+    for (unsigned len = 128; len >= 1; len >>= 1) {
+        for (unsigned start = 0; start < MLD_N; start += 2 * len) {
+            mld_fwd(a + start, a + start + len, mld_zetas[++k], len);
         }
+    }
+    for (unsigned c = 0; c < MLD_N; c++) {
+        a[c] = mld_canon(a[c]);
     }
 }
 
-/* Algorithm 42: the inverse butterflies with negated roots, then 256^-1. */
-static void mld_invntt(int32_t a[MLD_N], const int32_t pow[256])
+static void mld_invntt(int32_t a[MLD_N])
 {
     unsigned k = 256;
-    unsigned len;
 
-    for (len = 1; len < 256; len <<= 1) {
-        unsigned start;
-
-        for (start = 0; start < MLD_N; start += 2 * len) {
-            int32_t zeta = mld_mod(-(int64_t)pow[mld_bitrev8(--k)]);
-            unsigned j;
-
-            for (j = start; j < start + len; j++) {
-                int32_t t = a[j];
-
-                a[j] = mld_mod(t + a[j + len]);
-                a[j + len] = mld_mod((int64_t)zeta * mld_mod(t - a[j + len]));
-            }
+    for (unsigned c = 0; c < MLD_N; c++) {
+        a[c] = mld_canon(a[c]);
+    }
+    for (unsigned len = 1; len < 256; len <<= 1) {
+        for (unsigned start = 0; start < MLD_N; start += 2 * len) {
+            mld_inv(a + start, a + start + len, mld_zetas[--k], len);
         }
     }
-    /* 256^-1 mod q. */
-    for (k = 0; k < MLD_N; k++) {
-        a[k] = mld_mod((int64_t)a[k] * 8347681);
+    for (unsigned c = 0; c < MLD_N; c++) {
+        a[c] = mld_canon(mld_fqmul(a[c], MLD_INV_SCALE));
     }
 }
 
-/* Algorithm 43. The transform runs the butterflies down to len = 1, so every
- * output slot holds one evaluation f(s) rather than a degree-2 residue; two
- * NTTs are multiplied slot by slot, with no base-case recombination. This is
- * checked against a negacyclic product by libcc_kext_mldsa. */
-static void mld_mulntt(int32_t h[MLD_N], const int32_t f[MLD_N], const int32_t g[MLD_N],
-                       const int32_t pow[256])
+static void mld_mulntt(int32_t h[MLD_N], const int32_t f[MLD_N], const int32_t g[MLD_N])
 {
-    unsigned i;
-
-    (void)pow;
-    for (i = 0; i < MLD_N; i++) {
-        h[i] = mld_mod((int64_t)f[i] * g[i]);
+    for (unsigned i = 0; i < MLD_N; i++) {
+        h[i] = mld_fqmul(f[i], g[i]);
     }
 }
 
@@ -605,26 +622,17 @@ static void mld_gen_row(int32_t row[MLD_N], const uint8_t rho[32], unsigned i, u
     mld_rej_ntt(row, rho, (uint8_t)j, (uint8_t)i);
 }
 
-/* out[i] = sum_j A[i][j] o v[j], the matrix-vector product in the NTT domain. */
 static void mld_matvec(int32_t out[MLD_KMAX][MLD_N], const uint8_t rho[32],
-                       const int32_t v[MLD_LMAX][MLD_N], unsigned k, unsigned l,
-                       const int32_t pow[256])
+                       const int32_t v[MLD_LMAX][MLD_N], unsigned k, unsigned l)
 {
     int32_t row[MLD_N];
-    int32_t prod[MLD_N];
-    unsigned i;
-    unsigned j;
-    unsigned c;
 
-    for (i = 0; i < k; i++) {
-        for (c = 0; c < MLD_N; c++) {
-            out[i][c] = 0;
-        }
-        for (j = 0; j < l; j++) {
+    for (unsigned i = 0; i < k; i++) {
+        memset(out[i], 0, sizeof(out[i]));
+        for (unsigned j = 0; j < l; j++) {
             mld_gen_row(row, rho, i, j);
-            mld_mulntt(prod, row, v[j], pow);
-            for (c = 0; c < MLD_N; c++) {
-                out[i][c] = mld_mod(out[i][c] + prod[c]);
+            for (unsigned c = 0; c < MLD_N; c++) {
+                out[i][c] += mld_fqmul(row[c], v[j][c]);
             }
         }
     }
@@ -636,7 +644,6 @@ int ccmldsa_keygen(enum ccmldsa_param param, const uint8_t xi[CCMLDSA_SEED_NBYTE
                    uint8_t *sk)
 {
     const struct mld_params *p = mld_get(param);
-    int32_t pow[256];
     int32_t s1[MLD_LMAX][MLD_N];
     int32_t s2[MLD_KMAX][MLD_N];
     int32_t t[MLD_KMAX][MLD_N];
@@ -652,8 +659,6 @@ int ccmldsa_keygen(enum ccmldsa_param param, const uint8_t xi[CCMLDSA_SEED_NBYTE
     if (p == 0 || xi == 0 || pk == 0 || sk == 0) {
         return -1;
     }
-    mld_powers(pow);
-
     memcpy(seed, xi, 32);
     seed[32] = (uint8_t)p->k;
     /* H(xi || k || l, 128): the rank bytes are k then l. */
@@ -680,11 +685,11 @@ int ccmldsa_keygen(enum ccmldsa_param param, const uint8_t xi[CCMLDSA_SEED_NBYTE
             for (c = 0; c < MLD_N; c++) {
                 s1_hat[i][c] = s1[i][c];
             }
-            mld_ntt(s1_hat[i], pow);
+            mld_ntt(s1_hat[i]);
         }
-        mld_matvec(t, out, s1_hat, p->k, p->l, pow);
+        mld_matvec(t, out, s1_hat, p->k, p->l);
         for (i = 0; i < p->k; i++) {
-            mld_invntt(t[i], pow);
+            mld_invntt(t[i]);
             for (c = 0; c < MLD_N; c++) {
                 t[i][c] = mld_mod(t[i][c] + s2[i][c]);
             }
@@ -736,7 +741,6 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
                  const void *msg, size_t msg_len, uint8_t *sig)
 {
     const struct mld_params *p = mld_get(param);
-    int32_t pow[256];
     int32_t y[MLD_LMAX][MLD_N];
     int32_t z[MLD_LMAX][MLD_N];
     int32_t w[MLD_KMAX][MLD_N];
@@ -748,6 +752,9 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
     int32_t w1[MLD_N];
     int32_t cs2[MLD_N];
     int32_t ct0[MLD_N];
+    int32_t s1_hat[MLD_LMAX][MLD_N];
+    int32_t s2_hat[MLD_KMAX][MLD_N];
+    int32_t t0_hat[MLD_KMAX][MLD_N];
     uint8_t mu[64];
     uint8_t rho_prime[64];
     uint8_t c_tilde[64];
@@ -763,13 +770,24 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
     if (p == 0 || sk == 0 || sig == 0 || (msg == 0 && msg_len != 0)) {
         return -1;
     }
-    mld_powers(pow);
-
     /* Algorithm 2: the message is signed as IntegerToBytes(0,1) ||
      * IntegerToBytes(0,1) || M, the empty context string. */
     mld_h(mu, sizeof(mu), sk + 64, 64, (const uint8_t[]){0x00, 0x00}, 2, msg, msg_len);
     mld_h(rho_prime, sizeof(rho_prime), sk + 32, 32, rnd, 32, mu, 64);
     (void)tr;
+
+    for (i = 0; i < p->l; i++) {
+        mld_unpack_eta(s1_hat[i], sk + 128 + i * pack_bytes, p->eta);
+        mld_ntt(s1_hat[i]);
+    }
+    for (i = 0; i < p->k; i++) {
+        const size_t sk_off = 128 + (size_t)p->l * pack_bytes;
+
+        mld_unpack_eta(s2_hat[i], sk + sk_off + i * pack_bytes, p->eta);
+        mld_ntt(s2_hat[i]);
+        mld_unpack_t0(t0_hat[i], sk + sk_off + (size_t)p->k * pack_bytes + i * 416);
+        mld_ntt(t0_hat[i]);
+    }
 
     for (;;) {
         /* y <- ExpandMask(rho', kappa), kappa = attempt * l */
@@ -800,11 +818,11 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
                 for (cidx = 0; cidx < MLD_N; cidx++) {
                     y_hat[i][cidx] = y[i][cidx];
                 }
-                mld_ntt(y_hat[i], pow);
+                mld_ntt(y_hat[i]);
             }
-            mld_matvec(w, sk, y_hat, p->k, p->l, pow);
+            mld_matvec(w, sk, y_hat, p->k, p->l);
             for (i = 0; i < p->k; i++) {
-                mld_invntt(w[i], pow);
+                mld_invntt(w[i]);
                 for (cidx = 0; cidx < MLD_N; cidx++) {
                     w[i][cidx] = mld_mod(w[i][cidx]);
                 }
@@ -836,19 +854,11 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
         for (i = 0; i < MLD_N; i++) {
             c_hat[i] = c[i];
         }
-        mld_ntt(c_hat, pow);
+        mld_ntt(c_hat);
 
         for (i = 0; i < p->l; i++) {
-            int32_t s1[MLD_N];
-            int32_t s1_hat[MLD_N];
-
-            mld_unpack_eta(s1, sk + 128 + i * pack_bytes, p->eta);
-            for (cidx = 0; cidx < MLD_N; cidx++) {
-                s1_hat[cidx] = s1[cidx];
-            }
-            mld_ntt(s1_hat, pow);
-            mld_mulntt(tmp_hat, c_hat, s1_hat, pow);
-            mld_invntt(tmp_hat, pow);
+            mld_mulntt(tmp_hat, c_hat, s1_hat[i]);
+            mld_invntt(tmp_hat);
             for (cidx = 0; cidx < MLD_N; cidx++) {
                 /* The centred residue: c*s1 is small, so its reduction into
                  * [0, q) must be undone before it is added to y. */
@@ -882,19 +892,10 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
         {
             int reject = 0;
             unsigned ones = 0;
-            size_t sk_off = 128 + (size_t)p->l * pack_bytes;
 
             for (i = 0; i < p->k; i++) {
-                int32_t s2[MLD_N];
-                int32_t s2_hat[MLD_N];
-
-                mld_unpack_eta(s2, sk + sk_off + i * pack_bytes, p->eta);
-                for (cidx = 0; cidx < MLD_N; cidx++) {
-                    s2_hat[cidx] = s2[cidx];
-                }
-                mld_ntt(s2_hat, pow);
-                mld_mulntt(tmp_hat, c_hat, s2_hat, pow);
-                mld_invntt(tmp_hat, pow);
+                mld_mulntt(tmp_hat, c_hat, s2_hat[i]);
+                mld_invntt(tmp_hat);
                 for (cidx = 0; cidx < MLD_N; cidx++) {
                     cs2[cidx] = mld_mod(tmp_hat[cidx]);
                 }
@@ -906,18 +907,9 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
                         reject = 1;
                     }
                 }
-                /* t0 is the last k*416 bytes of sk */
                 {
-                    int32_t t0[MLD_N];
-                    int32_t t0_hat[MLD_N];
-
-                    mld_unpack_t0(t0, sk + sk_off + (size_t)p->k * pack_bytes + i * 416);
-                    for (cidx = 0; cidx < MLD_N; cidx++) {
-                        t0_hat[cidx] = t0[cidx];
-                    }
-                    mld_ntt(t0_hat, pow);
-                    mld_mulntt(tmp_hat, c_hat, t0_hat, pow);
-                    mld_invntt(tmp_hat, pow);
+                    mld_mulntt(tmp_hat, c_hat, t0_hat[i]);
+                    mld_invntt(tmp_hat);
                     for (cidx = 0; cidx < MLD_N; cidx++) {
                         ct0[cidx] = mld_mod(-tmp_hat[cidx]);
                         if (mld_center(ct0[cidx]) >= (int32_t)p->gamma2 ||
@@ -956,6 +948,15 @@ int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[
             o += (p->gamma1_log2 == 17) ? 576 : 640;
         }
         mld_pack_hint(sig + o, h, p->k, p->omega);
+        cc_clear(sizeof(y), y);
+        cc_clear(sizeof(w), w);
+        cc_clear(sizeof(tmp_hat), tmp_hat);
+        cc_clear(sizeof(cs2), cs2);
+        cc_clear(sizeof(ct0), ct0);
+        cc_clear(sizeof(s1_hat), s1_hat);
+        cc_clear(sizeof(s2_hat), s2_hat);
+        cc_clear(sizeof(t0_hat), t0_hat);
+        cc_clear(sizeof(rho_prime), rho_prime);
         return 0;
     }
     (void)j;
@@ -968,7 +969,6 @@ int ccmldsa_verify(enum ccmldsa_param param, const uint8_t *pk, const void *msg,
                    const uint8_t *sig)
 {
     const struct mld_params *p = mld_get(param);
-    int32_t pow[256];
     int32_t t1[MLD_KMAX][MLD_N];
     int32_t z[MLD_LMAX][MLD_N];
     int32_t h[MLD_KMAX][MLD_N];
@@ -988,8 +988,6 @@ int ccmldsa_verify(enum ccmldsa_param param, const uint8_t *pk, const void *msg,
         return -1;
     }
     gamma1 = 1u << p->gamma1_log2;
-    mld_powers(pow);
-
     /* mu = H(H(pk, 64) || M, 64) */
     mld_h(pk_hash, sizeof(pk_hash), pk, p->pk_nbytes, 0, 0, 0, 0);
     /* Algorithm 2: mu = H(tr || 0 || 0 || M). */
@@ -1024,15 +1022,15 @@ int ccmldsa_verify(enum ccmldsa_param param, const uint8_t *pk, const void *msg,
             for (cidx = 0; cidx < MLD_N; cidx++) {
                 z_hat[i][cidx] = mld_mod(z[i][cidx]);
             }
-            mld_ntt(z_hat[i], pow);
+            mld_ntt(z_hat[i]);
         }
-        mld_matvec(w_approx, pk, z_hat, p->k, p->l, pow);
+        mld_matvec(w_approx, pk, z_hat, p->k, p->l);
     }
     mld_sample_in_ball(c, c_tilde, p->c_tilde, p->tau);
     for (i = 0; i < MLD_N; i++) {
         c_hat[i] = c[i];
     }
-    mld_ntt(c_hat, pow);
+    mld_ntt(c_hat);
 
     for (i = 0; i < p->k; i++) {
         int32_t t1p[MLD_N];
@@ -1044,10 +1042,10 @@ int ccmldsa_verify(enum ccmldsa_param param, const uint8_t *pk, const void *msg,
             t1p[cidx] = mld_mod((int64_t)t1[i][cidx] * (1 << MLD_D));
             t1_hat[cidx] = t1p[cidx];
         }
-        mld_ntt(t1_hat, pow);
-        mld_mulntt(tmp_hat, c_hat, t1_hat, pow);
-        mld_invntt(tmp_hat, pow);
-        mld_invntt(w_approx[i], pow);
+        mld_ntt(t1_hat);
+        mld_mulntt(tmp_hat, c_hat, t1_hat);
+        mld_invntt(tmp_hat);
+        mld_invntt(w_approx[i]);
         for (cidx = 0; cidx < MLD_N; cidx++) {
             w_approx[i][cidx] = mld_mod(w_approx[i][cidx] - tmp_hat[cidx]);
         }
@@ -1082,4 +1080,77 @@ int ccmldsa_verify(enum ccmldsa_param param, const uint8_t *pk, const void *msg,
             return diff == 0 ? 0 : -2;
         }
     }
+}
+
+static unsigned mld_bitrev8(unsigned i)
+{
+    unsigned r = 0;
+
+    for (unsigned b = 0; b < 8; b++) {
+        r |= ((i >> b) & 1u) << (7 - b);
+    }
+    return r;
+}
+
+int ccmldsa_arith_matches(void)
+{
+    static int32_t a[MLD_N], b[MLD_N], ha[MLD_N], hb[MLD_N], want[MLD_N];
+    int64_t power[256];
+    uint32_t seed = 0x9e3779b9u;
+    int same = 1;
+
+    same &= (uint32_t)MLD_Q * MLD_QINV == 1u;
+    power[0] = 1;
+    for (unsigned e = 1; e < 256; e++) {
+        power[e] = power[e - 1] * 1753 % MLD_Q;
+    }
+    for (unsigned i = 0; i < 256; i++) {
+        same &= mld_zetas[i] == (int32_t)((power[mld_bitrev8(i)] << 32) % MLD_Q);
+    }
+    for (int64_t x = INT32_MIN; x <= INT32_MAX - (1 << 22); x += 1009) {
+        same &= mld_canon((int32_t)x) == (int32_t)(((x % MLD_Q) + MLD_Q) % MLD_Q);
+    }
+    for (int64_t x = -3 * (int64_t)MLD_Q; x <= 3 * (int64_t)MLD_Q; x++) {
+        same &= mld_canon((int32_t)x) == (int32_t)(((x % MLD_Q) + MLD_Q) % MLD_Q);
+    }
+    for (unsigned round = 0; round < 2000000; round++) {
+        int64_t x, y, got;
+
+        seed = seed * 1664525u + 1013904223u;
+        x = (int32_t)seed;
+        seed = seed * 1664525u + 1013904223u;
+        y = (int64_t)(seed >> 8) % MLD_Q;
+        if (round < 8) {
+            x = (round & 1u) != 0 ? INT32_MAX : INT32_MIN;
+            y = (round & 2u) != 0 ? MLD_Q - 1 : (round & 4u) != 0 ? 1 : 0;
+        }
+        got = (int64_t)mld_canon(mld_fqmul((int32_t)x, (int32_t)y)) << 32;
+        same &= ((got - x * y) % MLD_Q) == 0;
+    }
+    for (unsigned round = 0; round < 24; round++) {
+        for (unsigned i = 0; i < MLD_N; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            a[i] = (int32_t)((round == 0 ? MLD_Q - 1 : seed >> 8) % MLD_Q);
+            seed = seed * 1664525u + 1013904223u;
+            b[i] = (int32_t)((round == 0 ? MLD_Q - 1 : seed >> 8) % MLD_Q);
+        }
+        for (unsigned i = 0; i < MLD_N; i++) {
+            int64_t acc = 0;
+
+            for (unsigned j = 0; j < MLD_N; j++) {
+                const int64_t term = (int64_t)a[j] * b[(i - j) & 255u] % MLD_Q;
+
+                acc += j <= i ? term : -term;
+            }
+            want[i] = (int32_t)(((acc % MLD_Q) + MLD_Q) % MLD_Q);
+        }
+        memcpy(ha, a, sizeof(a));
+        memcpy(hb, b, sizeof(b));
+        mld_ntt(ha);
+        mld_ntt(hb);
+        mld_mulntt(ha, ha, hb);
+        mld_invntt(ha);
+        same &= memcmp(ha, want, sizeof(want)) == 0;
+    }
+    return same;
 }

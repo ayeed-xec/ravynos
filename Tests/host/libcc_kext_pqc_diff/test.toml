@@ -4,4 +4,4 @@
 name = "libcc_kext_pqc_diff"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_pqc_diff: the lattice arithmetic and key exchanges agree (229888 bytes)"
+expect = "libcc_kext_pqc_diff: the lattice arithmetic, key exchanges and signatures agree (506888 bytes)"

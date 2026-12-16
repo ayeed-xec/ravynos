@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Copyright (c) 2026 The ravynOS Authors */
 
+#include <corecrypto/ccmldsa.h>
 #include <corecrypto/ccmlkem.h>
 
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+int ccmldsa_arith_matches(void);
 int ccmlkem_arith_matches(void);
 
 static int mlkem_cases(void)
@@ -44,15 +46,59 @@ static int mlkem_cases(void)
     return bad;
 }
 
+static int mldsa_cases(void)
+{
+    static const enum ccmldsa_param sets[3] = {CCMLDSA_44, CCMLDSA_65, CCMLDSA_87};
+    static uint8_t pk[2592], sk[4896], sig[4627], msg[256];
+    uint8_t xi[32], rnd[32];
+    int bad = 0;
+
+    for (unsigned round = 0; round < 30; round++) {
+        const enum ccmldsa_param set = sets[round % 3];
+        const size_t len = round * 7u;
+        const size_t sig_len = ccmldsa_sig_nbytes(set);
+
+        for (unsigned i = 0; i < 32; i++) {
+            xi[i] = (uint8_t)(round * 5u + i);
+            rnd[i] = (uint8_t)(round < 6 ? 0 : round * 17u + 3u * i);
+        }
+        for (unsigned i = 0; i < sizeof(msg); i++) {
+            msg[i] = (uint8_t)(round + 31u * i);
+        }
+        if (ccmldsa_keygen(set, xi, pk, sk) != 0 ||
+            ccmldsa_sign(set, sk, rnd, msg, len, sig) != 0 ||
+            ccmldsa_verify(set, pk, msg, len, sig) != 0) {
+            fprintf(stderr, "ml-dsa: round %u does not verify\n", round);
+            bad = 1;
+        }
+        fwrite(pk, 1, ccmldsa_pk_nbytes(set), stdout);
+        fwrite(sk, 1, ccmldsa_sk_nbytes(set), stdout);
+        fwrite(sig, 1, sig_len, stdout);
+
+        sig[(round * 131u) % sig_len] ^= (uint8_t)(1u << (round % 8));
+        if (ccmldsa_verify(set, pk, msg, len, sig) == 0) {
+            fprintf(stderr, "ml-dsa: round %u accepts a changed signature\n", round);
+            bad = 1;
+        }
+    }
+    return bad;
+}
+
 int main(void)
 {
     int bad = 0;
 
+    if (ccmldsa_arith_matches() != 1) {
+        fprintf(stderr,
+                "ml-dsa: the reductions, table or transforms differ from plain arithmetic\n");
+        return 1;
+    }
     if (ccmlkem_arith_matches() != 1) {
         fprintf(stderr,
                 "ml-kem: the reductions, tables or transforms differ from plain arithmetic\n");
-        bad = 1;
+        return 1;
     }
+    bad |= mldsa_cases();
     bad |= mlkem_cases();
     return bad;
 }
