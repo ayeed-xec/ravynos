@@ -209,18 +209,33 @@ CC_AES_ARMV8_TARGET static void aes_decrypt_blocks(const struct ccaes_key *key, 
                      ecb_run(key, nblocks, (const unsigned char *)in, (unsigned char *)out, nr, 1));
 }
 
-CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, unsigned char *iv,
-                                                size_t nblocks, const void *in, void *out)
+CC_AES_INLINE void cbc_encrypt_run(const struct ccaes_key *key, unsigned char *iv, size_t nblocks,
+                                   const unsigned char *src, unsigned char *dst, const unsigned nr)
 {
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
-    uint8x16_t chain = vld1q_u8(iv);
+    uint8x16_t rk[15];
+    uint8x16_t first, x, chain;
 
+    enc_keys(key, rk, nr);
+    first = veorq_u8(rk[0], rk[nr]);
+    chain = vld1q_u8(iv);
+    x = veorq_u8(chain, rk[nr]);
     for (size_t i = 0; i < nblocks; i++) {
-        chain = encrypt_one(key, veorq_u8(vld1q_u8(src + 16 * i), chain));
+        x = vaesmcq_u8(vaeseq_u8(x, veorq_u8(vld1q_u8(src + 16 * i), first)));
+        for (unsigned r = 1; r + 1 < nr; r++) {
+            x = vaesmcq_u8(vaeseq_u8(x, rk[r]));
+        }
+        x = vaeseq_u8(x, rk[nr - 1]);
+        chain = veorq_u8(x, rk[nr]);
         vst1q_u8(dst + 16 * i, chain);
     }
     vst1q_u8(iv, chain);
+}
+
+CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, unsigned char *iv,
+                                                size_t nblocks, const void *in, void *out)
+{
+    CC_AES_BY_ROUNDS(key, cbc_encrypt_run(key, iv, nblocks, (const unsigned char *)in,
+                                          (unsigned char *)out, nr));
 }
 
 /* Eight blocks, one round key loaded at a time: the fused kernel below keeps
@@ -245,38 +260,43 @@ decrypt_8(const struct ccaes_key *key, uint8x16_t b[8])
     }
 }
 
-/* One pass: the chaining XOR runs in registers before each store, and every
- * ciphertext block is loaded first, so `out` may alias `in`. */
-CC_AES_ARMV8_TARGET static void aes_cbc_decrypt(const struct ccaes_key *key, unsigned char *iv,
-                                                size_t nblocks, const void *in, void *out)
+CC_AES_INLINE void cbc_decrypt_run(const struct ccaes_key *key, unsigned char *iv, size_t nblocks,
+                                   const unsigned char *src, unsigned char *dst, const unsigned nr)
 {
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
+    uint8x16_t rk[15];
     uint8x16_t chain = vld1q_u8(iv);
     size_t i = 0;
 
-    for (; i + 8 <= nblocks; i += 8) {
-        uint8x16_t ct[8];
-        uint8x16_t b[8];
+    dec_keys(key, rk, nr);
+    for (; i + 4 <= nblocks; i += 4) {
+        uint8x16_t ct[4];
+        uint8x16_t b[4];
 
-        for (int j = 0; j < 8; j++) {
+        for (int j = 0; j < 4; j++) {
             ct[j] = vld1q_u8(src + 16 * (i + (size_t)j));
             b[j] = ct[j];
         }
-        decrypt_8(key, b);
-        vst1q_u8(dst + 16 * (i + 0), veorq_u8(b[0], chain));
-        for (int j = 1; j < 8; j++) {
+        dec_4(rk, nr, b);
+        vst1q_u8(dst + 16 * i, veorq_u8(b[0], chain));
+        for (int j = 1; j < 4; j++) {
             vst1q_u8(dst + 16 * (i + (size_t)j), veorq_u8(b[j], ct[j - 1]));
         }
-        chain = ct[7];
+        chain = ct[3];
     }
     for (; i < nblocks; i++) {
-        uint8x16_t ct = vld1q_u8(src + 16 * i);
+        const uint8x16_t ct = vld1q_u8(src + 16 * i);
 
-        vst1q_u8(dst + 16 * i, veorq_u8(decrypt_one(key, ct), chain));
+        vst1q_u8(dst + 16 * i, veorq_u8(dec_block(rk, nr, ct), chain));
         chain = ct;
     }
     vst1q_u8(iv, chain);
+}
+
+CC_AES_ARMV8_TARGET static void aes_cbc_decrypt(const struct ccaes_key *key, unsigned char *iv,
+                                                size_t nblocks, const void *in, void *out)
+{
+    CC_AES_BY_ROUNDS(key, cbc_decrypt_run(key, iv, nblocks, (const unsigned char *)in,
+                                          (unsigned char *)out, nr));
 }
 
 /* Eight blocks through all rounds with the round keys loaded once: the fused
