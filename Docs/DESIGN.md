@@ -86,7 +86,8 @@ symbol.
 ### 3.2 Repository layout
 
 One directory per Apple project, named as Apple names it, grouped by where it
-installs. This tree is the layout of record; `Tools/ci/layout.txt` is its machine
+installs. The folder is the upstream project root, as in Apple's own
+repositories; what ravynOS adds is in `Manifests/` (ADR-71). This tree is the layout of record; `Tools/ci/layout.txt` is its machine
 copy and `Tools/ci/check-layout.sh` fails when the two disagree.
 
 ```
@@ -96,11 +97,8 @@ ravynos/
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
-│   ├── patches/                  the patch series rv applies to the build copy
 │   ├── libcc_kext/               our corecrypto replacement
-│   ├── Extensions/               our IOKit drivers (storage, net, GPU, input)
-│   ├── IOKitUser/                IOKit user-space libraries
-│   └── kext_tools/               kextload, kextutil, kextstat
+│   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
@@ -108,18 +106,22 @@ ravynos/
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C
+│   └── IOKitUser/                builds IOKit.framework
 ├── PrivateFrameworks/            → /System/Library/PrivateFrameworks (SkyLight)
 ├── Services/                     launchd, WindowServer, cfprefsd, notifyd, configd
 │   └── configd/  Libnotify/  mDNSResponder/   the ones the 26.5 release publishes
+├── Commands/                     → /bin, /sbin, /usr/bin, /usr/sbin, /usr/libexec
+│   └── adv_cmds/  diskdev_cmds/  file_cmds/  kext_tools/  misc_cmds/
+│       network_cmds/  shell_cmds/  system_cmds/  text_cmds/
 ├── Applications/                 Finder, Dock, Terminal, System Settings equivalents
-│   └── adv_cmds/  diskdev_cmds/  file_cmds/  misc_cmds/  network_cmds/
-│       shell_cmds/  system_cmds/  text_cmds/   the BSD commands (/bin, /usr/bin, /sbin)
+├── Manifests/<component>/        manifest.toml, PROVENANCE, patches/ and any source of
+│                                 ours that belongs to an upstream component
 ├── SDK/                          generates MacOSX.sdk (headers and .tbd) from Frameworks/
 ├── Toolchain/                    the shipped compiler: LLVM, ld64, mig, iig, codesign
 ├── Tools/                        the build harness
 │   ├── ci/                       the gates
 │   ├── rv/                       the build orchestrator
-│   ├── mig/  iig/                generators
+│   ├── mig/  iig/                generators (mig's build is in Manifests/mig)
 │   ├── fetch/                    pinned downloads
 │   └── toolchain/                buildtools, byacc, bmake, chimerautils, config, ld64,
 │                                 libdispatch, llvm, unifdef
@@ -133,11 +135,14 @@ ravynos/
 Rules that keep it clean:
 
 - One framework is one directory, one install name, one test suite.
-- A component holds everything it adopts: `upstream/` for the pinned tree,
-  `patches/` for local changes, its `LICENSE`/`APPLE_LICENSE` and its
-  `_PROVENANCE`. There is no `Vendor/` staging folder.
-- Third-party trees are pristine. Local changes are a patch series or code in the
-  component, never edits to `upstream/`.
+- A component folder is the project root: for an adopted project, exactly the
+  tree `VENDORS` pins, with its own licence file and without the `prune` paths.
+  There is no `upstream/` level and no `Vendor/` staging folder.
+- Everything of ours about a component is in `Manifests/<component>/`: the build
+  manifest, the provenance, the patch series and any source beside the project.
+  Third-party trees are never edited.
+- `Tools/toolchain/<tool>/` is the exception: a stage-1 recipe keeps its manifest
+  and `_PROVENANCE` beside its scripts (ADR-71).
 - Empty directories that the target needs but no component fills yet are
   declared `dir` in `Tools/ci/layout.txt` and carry a README saying what lands
   there.
@@ -152,7 +157,7 @@ Rules that keep it clean:
 - C for the kernel, Mach and BSD layers, CoreFoundation, CoreGraphics, libc.
 - Objective-C (objc4 ABI) for Foundation, AppKit and the private frameworks.
 - Swift for SwiftUI and the newer frameworks, against the swift.org runtime.
-- Every adopted tree carries `_PROVENANCE`: upstream URL, tag, commit, license,
+- Every adopted tree has a `PROVENANCE`: upstream URL, tag, commit, license,
   and the list of local changes. `rv vendors check` holds the tree to its pin.
 - New code written for ravynOS is BSD-2-Clause.
 

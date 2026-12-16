@@ -138,6 +138,11 @@ What exists, and whether it is a real implementation:
   seam supplies 10. Owner decision (2026-12-10): every framework targets the
   27.2 surface, not a 10.15 floor; see
   [08-frameworks.md](design/archive/08-frameworks.md) §"Cut status".
+- **Flattened components** (2026-12-16; ADR-71). No `upstream/` level is left: a
+  component folder is the pinned project root, our metadata is in `Manifests/`, and
+  the command-line projects are in `Commands/`. Older entries here name the paths of
+  their date. [design/restructure-inventory.md](design/restructure-inventory.md) maps
+  old paths to new ones.
 - **Wave 0 restructure** (2026-12-13; ADR-47 to ADR-54). One design of record,
   [DESIGN.md](DESIGN.md); the 4.0 design, its chapters, roadmap, diagrams and the C
   framework prototypes moved to [design/archive/](design/archive/) (ADR-52 retires the
@@ -2052,7 +2057,7 @@ each is W1 work and stays open in its own entry until then.
 
 Every Apple open-source component the macOS 26 release publishes and ravynOS needs is
 imported at the tag `apple-oss-distributions/distribution-macOS` names for it at release
-tag `macos-265` (`macOS 26.5`), whole, into its component's `upstream` (ADR-57);
+tag `macos-265` (`macOS 26.5`), whole, as its component's folder (ADR-57, ADR-71);
 `Tools/fetch/distribution-tags.sh` compares every pin with that manifest and passed for
 all 24 Apple trees on 2026-12-13. Files are tracked paths (`git ls-files`); "builds" is
 no everywhere — none of these trees is wired into a build yet, which is W2 work.
@@ -2060,8 +2065,8 @@ no everywhere — none of these trees is wired into a build yet, which is W2 wor
 | component | layer | tag | files | builds | wave |
 |---|---|---|---|---|---|
 | Kernel/xnu | kernel | xnu-12377.121.6 | 6023 | no | 0 |
-| Kernel/IOKitUser | kernel | IOKitUser-100231.120.3 | 337 | no | 1 |
-| Kernel/kext_tools | kernel | kext_tools-779 | 148 | no | 1 |
+| Frameworks/IOKitUser | frameworks | IOKitUser-100231.120.3 | 337 | no | 1 |
+| Commands/kext_tools | commands | kext_tools-779 | 148 | no | 1 |
 | Libraries/libSystem | foundation | Libsystem-1356 | 24 | no | 1 |
 | Libraries/Libc | foundation | Libc-1752.120.2 | 1500 | no | 1 |
 | Libraries/libplatform | foundation | libplatform-375.120.2 | 137 | no | 1 |
@@ -2074,14 +2079,14 @@ no everywhere — none of these trees is wired into a build yet, which is W2 wor
 | Services/configd | server | configd-1405.120.5 | 412 | no | 1 |
 | Services/Libnotify | server | Libnotify-348.120.4 | 102 | no | 1 |
 | Services/mDNSResponder | server | mDNSResponder-2881.120.11 | 550 | no | 1 |
-| Applications/shell_cmds | apps | shell_cmds-329 | 977 | no | 1 |
-| Applications/file_cmds | apps | file_cmds-479 | 234 | no | 1 |
-| Applications/text_cmds | apps | text_cmds-199 | 1150 | no | 1 |
-| Applications/system_cmds | apps | system_cmds-1042.120.1 | 280 | no | 1 |
-| Applications/network_cmds | apps | network_cmds-741.100.2 | 102 | no | 1 |
-| Applications/adv_cmds | apps | adv_cmds-237 | 160 | no | 1 |
-| Applications/misc_cmds | apps | misc_cmds-45 | 89 | no | 1 |
-| Applications/diskdev_cmds | apps | diskdev_cmds-757 | 126 | no | 1 |
+| Commands/shell_cmds | commands | shell_cmds-329 | 977 | no | 1 |
+| Commands/file_cmds | commands | file_cmds-479 | 234 | no | 1 |
+| Commands/text_cmds | commands | text_cmds-199 | 1150 | no | 1 |
+| Commands/system_cmds | commands | system_cmds-1042.120.1 | 280 | no | 1 |
+| Commands/network_cmds | commands | network_cmds-741.100.2 | 102 | no | 1 |
+| Commands/adv_cmds | commands | adv_cmds-237 | 160 | no | 1 |
+| Commands/misc_cmds | commands | misc_cmds-45 | 89 | no | 1 |
+| Commands/diskdev_cmds | commands | diskdev_cmds-757 | 126 | no | 1 |
 
 The import tasks that resolve to something already in the tree or to nothing the
 release publishes:
@@ -2090,7 +2095,7 @@ release publishes:
 |---|---|
 | libsyscall | inside `Kernel/xnu/libsyscall` — xnu publishes it, no separate project |
 | xnu's libkern | inside `Kernel/xnu/libkern` — same |
-| CF | `Frameworks/CoreFoundation/upstream`, adopted earlier from the `darwin` ref; the 26.5 manifest names no CF tag, so ADR-57's comparator reports it outside the release |
+| CF | `Frameworks/CoreFoundation`, adopted earlier from the `darwin` ref; the 26.5 manifest names no CF tag, so ADR-57's comparator reports it outside the release |
 | libdispatch | `Tools/toolchain/libdispatch` at `swift-6.4.3-RELEASE` (Apache-2.0, swift-corelibs-libdispatch, wave 0) — the 26.5 manifest names no `libdispatch` tag |
 | Libm | not published for 26.5: the manifest at `macos-265` names no `Libm` project (171 projects; `libm` matches only `libmalloc` and `libmd`), although `apple-oss-distributions/Libm` still publishes `Libm-2026`. ADR-57 makes that manifest the pin of record, so there is no 26.5 tag to pin, no `Libraries/libm` was created and no row above names one; the math symbols libSystem must supply stay on the fallback SYSTEM-DESIGN S13 already records (FreeBSD `msun`, BSD-2-Clause, clean-room) |
 | launchd | not published: `apple-oss-distributions/launchd` is stale at `launchd-842.92.1` (10.8-era) and the 26.5 manifest names none, so nothing was imported; `Services/` stays as DESIGN 3.2 lists it |
