@@ -137,16 +137,19 @@ static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, in
      * costs. */
     while (left >= CCPOLY1305_BLOCK_SIZE && ctx->text_used == 0) {
         size_t take = left & ~(size_t)(CCPOLY1305_BLOCK_SIZE - 1);
-        const unsigned char *mac;
 
         if (take > 1024) {
             take = 1024;
         }
+        if (!encrypt) {
+            ccpoly1305_update(&ctx->poly, take, src);
+        }
         if (ccchacha20_crypt(&ctx->chacha, take, src, dst) != 0) {
             return -1;
         }
-        mac = encrypt ? dst : src;
-        ccpoly1305_update(&ctx->poly, take, mac);
+        if (encrypt) {
+            ccpoly1305_update(&ctx->poly, take, dst);
+        }
         src += take;
         dst += take;
         left -= take;
@@ -154,17 +157,19 @@ static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, in
 
     while (left > 0) {
         size_t take = CCPOLY1305_BLOCK_SIZE - ctx->text_used;
-        const unsigned char *mac;
 
         if (take > left) {
             take = left;
         }
+        if (!encrypt) {
+            memcpy(ctx->text_buf + ctx->text_used, src, take);
+        }
         if (ccchacha20_crypt(&ctx->chacha, take, src, dst) != 0) {
             return -1;
         }
-        /* Encrypt feeds the ciphertext it wrote, decrypt feeds its input. */
-        mac = encrypt ? dst : src;
-        memcpy(ctx->text_buf + ctx->text_used, mac, take);
+        if (encrypt) {
+            memcpy(ctx->text_buf + ctx->text_used, dst, take);
+        }
         ctx->text_used += take;
         if (ctx->text_used == CCPOLY1305_BLOCK_SIZE) {
             ccpoly1305_update(&ctx->poly, CCPOLY1305_BLOCK_SIZE, ctx->text_buf);
