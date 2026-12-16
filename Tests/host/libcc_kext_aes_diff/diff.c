@@ -204,10 +204,21 @@ static int ccm(size_t key_len, size_t len)
 
 static int cmac(size_t key_len, size_t len)
 {
-    unsigned char tag[16];
+    struct cccmac_ctx ctx;
+    unsigned char tag[16], pieces[16];
+    const unsigned char *in = plain + len % 5;
     int bad = 0;
 
-    bad |= cccmac_one_shot(key_len, key, len, plain + len % 5, tag) != 0;
+    bad |= cccmac_one_shot(key_len, key, len, in, tag) != 0;
+    bad |= cccmac_init(&ctx, key_len, key) != 0;
+    for (size_t done = 0; done < len;) {
+        const size_t take = piece(len - done, 1 + rnd32() % 16);
+
+        cccmac_update(&ctx, take, in + done);
+        done += take;
+    }
+    cccmac_final(&ctx, pieces);
+    bad |= memcmp(tag, pieces, sizeof(tag)) != 0;
     emit(tag, sizeof(tag));
     return bad;
 }

@@ -114,6 +114,30 @@ const struct ccaes_impl *ccaes_impl(void)
     return selected;
 }
 
+#define CBCMAC_BATCH 32
+
+void ccaes_cbcmac(const struct ccaes_key *key, unsigned char x[16], size_t nblocks, const void *in)
+{
+    const struct ccaes_impl *impl = ccaes_impl();
+    const unsigned char *p = (const unsigned char *)in;
+    unsigned char scratch[CCAES_BLOCK_SIZE * CBCMAC_BATCH];
+
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_AES)) {
+        ccaes_armv8_cbcmac(key, x, nblocks, in);
+        return;
+    }
+#endif
+    while (nblocks > 0) {
+        const size_t n = nblocks < CBCMAC_BATCH ? nblocks : CBCMAC_BATCH;
+
+        impl->cbc_encrypt(key, x, n, p, scratch);
+        p += n * CCAES_BLOCK_SIZE;
+        nblocks -= n;
+    }
+    cc_clear(sizeof(scratch), scratch);
+}
+
 void ccaes_encrypt_block(const struct ccaes_key *key, const void *in, void *out)
 {
     ccaes_impl()->encrypt_blocks(key, 1, in, out);

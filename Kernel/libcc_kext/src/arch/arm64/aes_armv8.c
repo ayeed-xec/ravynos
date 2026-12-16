@@ -165,7 +165,8 @@ CC_AES_ARMV8_TARGET static void aes_decrypt_blocks(const struct ccaes_key *key, 
 }
 
 CC_AES_INLINE void cbc_encrypt_run(const struct ccaes_key *key, unsigned char *iv, size_t nblocks,
-                                   const unsigned char *src, unsigned char *dst, const unsigned nr)
+                                   const unsigned char *src, unsigned char *dst, const unsigned nr,
+                                   const int store)
 {
     uint8x16_t rk[15];
     uint8x16_t first, x, chain;
@@ -181,7 +182,9 @@ CC_AES_INLINE void cbc_encrypt_run(const struct ccaes_key *key, unsigned char *i
         }
         x = vaeseq_u8(x, rk[nr - 1]);
         chain = veorq_u8(x, rk[nr]);
-        vst1q_u8(dst + 16 * i, chain);
+        if (store) {
+            vst1q_u8(dst + 16 * i, chain);
+        }
     }
     vst1q_u8(iv, chain);
 }
@@ -190,7 +193,13 @@ CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, uns
                                                 size_t nblocks, const void *in, void *out)
 {
     CC_AES_BY_ROUNDS(key, cbc_encrypt_run(key, iv, nblocks, (const unsigned char *)in,
-                                          (unsigned char *)out, nr));
+                                          (unsigned char *)out, nr, 1));
+}
+
+CC_AES_ARMV8_TARGET void ccaes_armv8_cbcmac(const struct ccaes_key *key, unsigned char *x,
+                                            size_t nblocks, const void *in)
+{
+    CC_AES_BY_ROUNDS(key, cbc_encrypt_run(key, x, nblocks, (const unsigned char *)in, 0, nr, 0));
 }
 
 CC_AES_INLINE void cbc_decrypt_run(const struct ccaes_key *key, unsigned char *iv, size_t nblocks,

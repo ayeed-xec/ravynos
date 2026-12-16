@@ -2,8 +2,9 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 /*
- * The bitsliced block functions, by name, for the portable backend. Nothing
- * outside `src/modes` includes this: a caller of <corecrypto/ccaes.h> uses
+ * The bitsliced block functions, by name, for the portable backend. Only
+ * `src/modes`, the arch backends and CMAC, for the shared CBC-MAC chain,
+ * include this: a caller of <corecrypto/ccaes.h> uses
  * `ccaes_encrypt_block()`, which goes through the dispatch seam, and the
  * portable backend is what that seam returns when there is no AES-NI.
  */
@@ -25,8 +26,12 @@ void ccaes_raw_decrypt_block(const struct ccaes_key *key, const void *in, void *
  */
 extern uint32_t (*ccaes_sub_word)(uint32_t w);
 
+void ccaes_cbcmac(const struct ccaes_key *key, unsigned char x[16], size_t nblocks, const void *in);
+
 #if defined(__aarch64__)
 uint32_t ccaes_armv8_sub_word(uint32_t w);
+void ccaes_armv8_cbcmac(const struct ccaes_key *key, unsigned char *x, size_t nblocks,
+                        const void *in);
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
