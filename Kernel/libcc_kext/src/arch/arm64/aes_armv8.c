@@ -86,109 +86,127 @@ CC_AES_ARMV8_TARGET static uint8x16_t decrypt_one(const struct ccaes_key *key, u
     return x;
 }
 
+#define CC_AES_INLINE CC_AES_ARMV8_TARGET static inline __attribute__((always_inline))
+
+CC_AES_INLINE void enc_keys(const struct ccaes_key *key, uint8x16_t rk[15], const unsigned nr)
+{
+    for (unsigned r = 0; r <= nr; r++) {
+        rk[r] = load_key(key, r);
+    }
+}
+
+CC_AES_INLINE void dec_keys(const struct ccaes_key *key, uint8x16_t rk[15], const unsigned nr)
+{
+    rk[0] = load_key(key, nr);
+    for (unsigned r = 1; r < nr; r++) {
+        rk[r] = vaesimcq_u8(load_key(key, nr - r));
+    }
+    rk[nr] = load_key(key, 0);
+}
+
+CC_AES_INLINE uint8x16_t enc_block(const uint8x16_t rk[15], const unsigned nr, uint8x16_t x)
+{
+    for (unsigned r = 0; r + 1 < nr; r++) {
+        x = vaesmcq_u8(vaeseq_u8(x, rk[r]));
+    }
+    return veorq_u8(vaeseq_u8(x, rk[nr - 1]), rk[nr]);
+}
+
+CC_AES_INLINE uint8x16_t dec_block(const uint8x16_t rk[15], const unsigned nr, uint8x16_t x)
+{
+    for (unsigned r = 0; r + 1 < nr; r++) {
+        x = vaesimcq_u8(vaesdq_u8(x, rk[r]));
+    }
+    return veorq_u8(vaesdq_u8(x, rk[nr - 1]), rk[nr]);
+}
+
+CC_AES_INLINE void enc_4(const uint8x16_t rk[15], const unsigned nr, uint8x16_t b[4])
+{
+    for (unsigned r = 0; r + 1 < nr; r++) {
+        for (int j = 0; j < 4; j++) {
+            b[j] = vaesmcq_u8(vaeseq_u8(b[j], rk[r]));
+        }
+    }
+    for (int j = 0; j < 4; j++) {
+        b[j] = veorq_u8(vaeseq_u8(b[j], rk[nr - 1]), rk[nr]);
+    }
+}
+
+CC_AES_INLINE void dec_4(const uint8x16_t rk[15], const unsigned nr, uint8x16_t b[4])
+{
+    for (unsigned r = 0; r + 1 < nr; r++) {
+        for (int j = 0; j < 4; j++) {
+            b[j] = vaesimcq_u8(vaesdq_u8(b[j], rk[r]));
+        }
+    }
+    for (int j = 0; j < 4; j++) {
+        b[j] = veorq_u8(vaesdq_u8(b[j], rk[nr - 1]), rk[nr]);
+    }
+}
+
+CC_AES_INLINE void ecb_run(const struct ccaes_key *key, size_t nblocks, const unsigned char *src,
+                           unsigned char *dst, const unsigned nr, const int decrypt)
+{
+    uint8x16_t rk[15];
+    size_t i = 0;
+
+    if (decrypt) {
+        dec_keys(key, rk, nr);
+    }
+    else {
+        enc_keys(key, rk, nr);
+    }
+    for (; i + 4 <= nblocks; i += 4) {
+        uint8x16_t b[4];
+
+        for (int j = 0; j < 4; j++) {
+            b[j] = vld1q_u8(src + 16 * (i + (size_t)j));
+        }
+        if (decrypt) {
+            dec_4(rk, nr, b);
+        }
+        else {
+            enc_4(rk, nr, b);
+        }
+        for (int j = 0; j < 4; j++) {
+            vst1q_u8(dst + 16 * (i + (size_t)j), b[j]);
+        }
+    }
+    for (; i < nblocks; i++) {
+        const uint8x16_t x = vld1q_u8(src + 16 * i);
+
+        vst1q_u8(dst + 16 * i, decrypt ? dec_block(rk, nr, x) : enc_block(rk, nr, x));
+    }
+}
+
+#define CC_AES_BY_ROUNDS(key, call)                                                                \
+    do {                                                                                           \
+        if ((key)->rounds == 10) {                                                                 \
+            const unsigned nr = 10;                                                                \
+            call;                                                                                  \
+        }                                                                                          \
+        else if ((key)->rounds == 12) {                                                            \
+            const unsigned nr = 12;                                                                \
+            call;                                                                                  \
+        }                                                                                          \
+        else {                                                                                     \
+            const unsigned nr = 14;                                                                \
+            call;                                                                                  \
+        }                                                                                          \
+    } while (0)
+
 CC_AES_ARMV8_TARGET static void aes_encrypt_blocks(const struct ccaes_key *key, size_t nblocks,
                                                    const void *in, void *out)
 {
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
-    size_t i = 0;
-
-    for (; i + 8 <= nblocks; i += 8) {
-        uint8x16_t b0 = vld1q_u8(src + 16 * (i + 0));
-        uint8x16_t b1 = vld1q_u8(src + 16 * (i + 1));
-        uint8x16_t b2 = vld1q_u8(src + 16 * (i + 2));
-        uint8x16_t b3 = vld1q_u8(src + 16 * (i + 3));
-        uint8x16_t b4 = vld1q_u8(src + 16 * (i + 4));
-        uint8x16_t b5 = vld1q_u8(src + 16 * (i + 5));
-        uint8x16_t b6 = vld1q_u8(src + 16 * (i + 6));
-        uint8x16_t b7 = vld1q_u8(src + 16 * (i + 7));
-        uint8x16_t k = load_key(key, 0);
-
-        b0 = vaesmcq_u8(vaeseq_u8(b0, k));
-        b1 = vaesmcq_u8(vaeseq_u8(b1, k));
-        b2 = vaesmcq_u8(vaeseq_u8(b2, k));
-        b3 = vaesmcq_u8(vaeseq_u8(b3, k));
-        b4 = vaesmcq_u8(vaeseq_u8(b4, k));
-        b5 = vaesmcq_u8(vaeseq_u8(b5, k));
-        b6 = vaesmcq_u8(vaeseq_u8(b6, k));
-        b7 = vaesmcq_u8(vaeseq_u8(b7, k));
-        for (unsigned round = 1; round < key->rounds - 1; round++) {
-            k = load_key(key, round);
-            b0 = vaesmcq_u8(vaeseq_u8(b0, k));
-            b1 = vaesmcq_u8(vaeseq_u8(b1, k));
-            b2 = vaesmcq_u8(vaeseq_u8(b2, k));
-            b3 = vaesmcq_u8(vaeseq_u8(b3, k));
-            b4 = vaesmcq_u8(vaeseq_u8(b4, k));
-            b5 = vaesmcq_u8(vaeseq_u8(b5, k));
-            b6 = vaesmcq_u8(vaeseq_u8(b6, k));
-            b7 = vaesmcq_u8(vaeseq_u8(b7, k));
-        }
-        k = load_key(key, key->rounds - 1);
-        uint8x16_t last = load_key(key, key->rounds);
-        vst1q_u8(dst + 16 * (i + 0), veorq_u8(vaeseq_u8(b0, k), last));
-        vst1q_u8(dst + 16 * (i + 1), veorq_u8(vaeseq_u8(b1, k), last));
-        vst1q_u8(dst + 16 * (i + 2), veorq_u8(vaeseq_u8(b2, k), last));
-        vst1q_u8(dst + 16 * (i + 3), veorq_u8(vaeseq_u8(b3, k), last));
-        vst1q_u8(dst + 16 * (i + 4), veorq_u8(vaeseq_u8(b4, k), last));
-        vst1q_u8(dst + 16 * (i + 5), veorq_u8(vaeseq_u8(b5, k), last));
-        vst1q_u8(dst + 16 * (i + 6), veorq_u8(vaeseq_u8(b6, k), last));
-        vst1q_u8(dst + 16 * (i + 7), veorq_u8(vaeseq_u8(b7, k), last));
-    }
-    for (; i < nblocks; i++) {
-        vst1q_u8(dst + 16 * i, encrypt_one(key, vld1q_u8(src + 16 * i)));
-    }
+    CC_AES_BY_ROUNDS(key,
+                     ecb_run(key, nblocks, (const unsigned char *)in, (unsigned char *)out, nr, 0));
 }
 
 CC_AES_ARMV8_TARGET static void aes_decrypt_blocks(const struct ccaes_key *key, size_t nblocks,
                                                    const void *in, void *out)
 {
-    const unsigned char *src = (const unsigned char *)in;
-    unsigned char *dst = (unsigned char *)out;
-    size_t i = 0;
-
-    for (; i + 8 <= nblocks; i += 8) {
-        uint8x16_t k = load_key(key, key->rounds);
-        uint8x16_t b0 = veorq_u8(vld1q_u8(src + 16 * (i + 0)), k);
-        uint8x16_t b1 = veorq_u8(vld1q_u8(src + 16 * (i + 1)), k);
-        uint8x16_t b2 = veorq_u8(vld1q_u8(src + 16 * (i + 2)), k);
-        uint8x16_t b3 = veorq_u8(vld1q_u8(src + 16 * (i + 3)), k);
-        uint8x16_t b4 = veorq_u8(vld1q_u8(src + 16 * (i + 4)), k);
-        uint8x16_t b5 = veorq_u8(vld1q_u8(src + 16 * (i + 5)), k);
-        uint8x16_t b6 = veorq_u8(vld1q_u8(src + 16 * (i + 6)), k);
-        uint8x16_t b7 = veorq_u8(vld1q_u8(src + 16 * (i + 7)), k);
-
-        k = load_key(key, key->rounds - 1);
-        b0 = veorq_u8(inv_round(b0), k);
-        b1 = veorq_u8(inv_round(b1), k);
-        b2 = veorq_u8(inv_round(b2), k);
-        b3 = veorq_u8(inv_round(b3), k);
-        b4 = veorq_u8(inv_round(b4), k);
-        b5 = veorq_u8(inv_round(b5), k);
-        b6 = veorq_u8(inv_round(b6), k);
-        b7 = veorq_u8(inv_round(b7), k);
-        for (unsigned round = key->rounds - 1; round >= 1; round--) {
-            k = load_key(key, round - 1);
-            b0 = veorq_u8(inv_round(vaesimcq_u8(b0)), k);
-            b1 = veorq_u8(inv_round(vaesimcq_u8(b1)), k);
-            b2 = veorq_u8(inv_round(vaesimcq_u8(b2)), k);
-            b3 = veorq_u8(inv_round(vaesimcq_u8(b3)), k);
-            b4 = veorq_u8(inv_round(vaesimcq_u8(b4)), k);
-            b5 = veorq_u8(inv_round(vaesimcq_u8(b5)), k);
-            b6 = veorq_u8(inv_round(vaesimcq_u8(b6)), k);
-            b7 = veorq_u8(inv_round(vaesimcq_u8(b7)), k);
-        }
-        vst1q_u8(dst + 16 * (i + 0), b0);
-        vst1q_u8(dst + 16 * (i + 1), b1);
-        vst1q_u8(dst + 16 * (i + 2), b2);
-        vst1q_u8(dst + 16 * (i + 3), b3);
-        vst1q_u8(dst + 16 * (i + 4), b4);
-        vst1q_u8(dst + 16 * (i + 5), b5);
-        vst1q_u8(dst + 16 * (i + 6), b6);
-        vst1q_u8(dst + 16 * (i + 7), b7);
-    }
-    for (; i < nblocks; i++) {
-        vst1q_u8(dst + 16 * i, decrypt_one(key, vld1q_u8(src + 16 * i)));
-    }
+    CC_AES_BY_ROUNDS(key,
+                     ecb_run(key, nblocks, (const unsigned char *)in, (unsigned char *)out, nr, 1));
 }
 
 CC_AES_ARMV8_TARGET static void aes_cbc_encrypt(const struct ccaes_key *key, unsigned char *iv,
