@@ -11,6 +11,22 @@
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
 
+#include "keccak_priv.h"
+
+/*
+ * `src/arch/arm64/sha3_armv8.c` holds Keccak-f[1600] on the ARMv8.2 SHA-3
+ * instructions. Its unit is non-empty wherever it can assemble, so a build for
+ * an architecture without the feature links the portable permutation from
+ * keccak.c alone. Selection is per call: it needs the CPU probe, which reads
+ * no ID register on a host that would trap.
+ */
+#if defined(__aarch64__)
+#include "../cpu/cc_cpu.h"
+void cckeccak_f1600_armv82(uint64_t state[25]);
+size_t cckeccak_absorb_armv82(uint64_t state[25], size_t rate, const unsigned char *data,
+                              size_t nblocks);
+#endif
+
 #define ROTL64(x, n) (((x) << (n)) | ((x) >> (64 - (n))))
 
 static uint64_t rotl64(uint64_t x, unsigned int n)
@@ -98,12 +114,53 @@ void cckeccak_init(struct ccsha3_ctx *ctx, size_t rate, unsigned char domain)
     ctx->domain = domain;
 }
 
-static void absorb_block(struct ccsha3_ctx *ctx, const unsigned char *block)
+static uint64_t load64(const unsigned char *p)
 {
-    for (size_t i = 0; i < ctx->rate; i++) {
-        xor_byte(ctx->state, i, block[i]);
+    return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) |
+           ((uint64_t)p[3] << 24) | ((uint64_t)p[4] << 32) | ((uint64_t)p[5] << 40) |
+           ((uint64_t)p[6] << 48) | ((uint64_t)p[7] << 56);
+}
+
+void cckeccak_xor_in(uint64_t state[25], const unsigned char *data, size_t len)
+{
+    size_t i = 0;
+
+    for (; i + 8 <= len; i += 8) {
+        state[i >> 3] ^= load64(data + i);
     }
-    cckeccak_f1600(ctx->state);
+    for (; i < len; i++) {
+        xor_byte(state, i, data[i]);
+    }
+}
+
+void cckeccak_permute(uint64_t state[25])
+{
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_SHA3)) {
+        cckeccak_f1600_armv82(state);
+        return;
+    }
+#endif
+    cckeccak_f1600(state);
+}
+
+void cckeccak_absorb_blocks(uint64_t state[25], size_t rate, const unsigned char *data,
+                            size_t nblocks)
+{
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_SHA3)) {
+        const size_t done = cckeccak_absorb_armv82(state, rate, data, nblocks);
+
+        data += done * rate;
+        nblocks -= done;
+    }
+#endif
+    while (nblocks != 0) {
+        cckeccak_xor_in(state, data, rate);
+        cckeccak_permute(state);
+        data += rate;
+        nblocks--;
+    }
 }
 
 void cckeccak_absorb(struct ccsha3_ctx *ctx, size_t len, const void *data)
@@ -123,13 +180,15 @@ void cckeccak_absorb(struct ccsha3_ctx *ctx, size_t len, const void *data)
         if (ctx->index < ctx->rate) {
             return;
         }
-        absorb_block(ctx, ctx->buf);
+        cckeccak_absorb_blocks(ctx->state, ctx->rate, ctx->buf, 1);
         ctx->index = 0;
     }
-    while (len >= ctx->rate) {
-        absorb_block(ctx, p);
-        p += ctx->rate;
-        len -= ctx->rate;
+    if (len >= ctx->rate) {
+        const size_t nblocks = len / ctx->rate;
+
+        cckeccak_absorb_blocks(ctx->state, ctx->rate, p, nblocks);
+        p += nblocks * ctx->rate;
+        len -= nblocks * ctx->rate;
     }
     if (len != 0) {
         memcpy(ctx->buf, p, len);
@@ -139,24 +198,32 @@ void cckeccak_absorb(struct ccsha3_ctx *ctx, size_t len, const void *data)
 
 void cckeccak_pad(struct ccsha3_ctx *ctx)
 {
-    for (size_t i = 0; i < ctx->index; i++) {
-        xor_byte(ctx->state, i, ctx->buf[i]);
-    }
+    cckeccak_xor_in(ctx->state, ctx->buf, ctx->index);
     xor_byte(ctx->state, ctx->index, ctx->domain);
     xor_byte(ctx->state, ctx->rate - 1, 0x80);
-    cckeccak_f1600(ctx->state);
+    cckeccak_permute(ctx->state);
     /* The state now holds the first block of output. */
     ctx->index = 0;
 }
 
 void cckeccak_squeeze(struct ccsha3_ctx *ctx, size_t outlen, unsigned char *out)
 {
-    for (size_t i = 0; i < outlen; i++) {
+    while (outlen != 0) {
+        size_t take;
+
         if (ctx->index == ctx->rate) {
-            cckeccak_f1600(ctx->state);
+            cckeccak_permute(ctx->state);
             ctx->index = 0;
         }
-        out[i] = get_byte(ctx->state, ctx->index);
-        ctx->index++;
+        take = ctx->rate - ctx->index;
+        if (take > outlen) {
+            take = outlen;
+        }
+        for (size_t i = 0; i < take; i++) {
+            out[i] = get_byte(ctx->state, ctx->index + i);
+        }
+        ctx->index += take;
+        out += take;
+        outlen -= take;
     }
 }
