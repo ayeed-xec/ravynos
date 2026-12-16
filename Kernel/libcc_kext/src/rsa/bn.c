@@ -7,7 +7,10 @@
  * stack array; there is no allocation and no I/O.
  */
 
+#include <corecrypto/ccmem.h>
 #include <corecrypto/ccrsa.h>
+
+#include "bn_priv.h"
 
 /* Little-endian limbs internally (word 0 least significant). */
 
@@ -105,8 +108,8 @@ static void bn_mont_mul(uint32_t *z, const uint32_t *a, const uint32_t *b, const
     }
 }
 
-int ccbn_mod_exp(uint32_t *dst, const uint32_t *base, const uint32_t *exp, const uint32_t *modulus,
-                 size_t len_words)
+int ccbn_mod_exp_ref(uint32_t *dst, const uint32_t *base, const uint32_t *exp,
+                     const uint32_t *modulus, size_t len_words)
 {
     uint32_t n[CCRSA_MAX_MODULUS_WORDS];
     uint32_t a[CCRSA_MAX_MODULUS_WORDS];
@@ -214,3 +217,281 @@ int ccbn_mod_exp(uint32_t *dst, const uint32_t *base, const uint32_t *exp, const
     }
     return 0;
 }
+
+#if defined(__SIZEOF_INT128__)
+
+#define BN_LIMBS (CCRSA_MAX_MODULUS_WORDS / 2)
+#define BN_WINDOW 4
+#define BN_TABLE (1u << BN_WINDOW)
+
+typedef unsigned __int128 bn_wide;
+
+struct bn_mont {
+    uint64_t n[BN_LIMBS];
+    uint64_t one[BN_LIMBS];
+    uint64_t r2[BN_LIMBS];
+    uint64_t scratch[2 * BN_LIMBS + 2];
+    uint64_t n0;
+    size_t k;
+};
+
+static uint64_t bn64_sub(uint64_t *r, const uint64_t *a, const uint64_t *b, size_t k)
+{
+    uint64_t borrow = 0;
+
+    for (size_t i = 0; i < k; i++) {
+        const bn_wide d = (bn_wide)a[i] - b[i] - borrow;
+
+        r[i] = (uint64_t)d;
+        borrow = (uint64_t)(d >> 64) & 1u;
+    }
+    return borrow;
+}
+
+static void bn64_reduce_once(uint64_t *r, uint64_t *d, const uint64_t *t, uint64_t top,
+                             const uint64_t *n, size_t k)
+{
+    const uint64_t borrow = bn64_sub(d, t, n, k);
+    const uint64_t take = 0u - (top | (borrow ^ 1u));
+
+    for (size_t i = 0; i < k; i++) {
+        r[i] = t[i] ^ ((t[i] ^ d[i]) & take);
+    }
+}
+
+static void bn64_mul(const struct bn_mont *m, uint64_t *t, uint64_t *z, const uint64_t *a,
+                     const uint64_t *b)
+{
+    const uint64_t *n = m->n;
+    const size_t k = m->k;
+
+    for (size_t i = 0; i <= k; i++) {
+        t[i] = 0;
+    }
+    for (size_t i = 0; i < k; i++) {
+        const uint64_t bi = b[i];
+        bn_wide p = (bn_wide)a[0] * bi + t[0];
+        const uint64_t q = (uint64_t)p * m->n0;
+        bn_wide r = (bn_wide)q * n[0] + (uint64_t)p;
+        uint64_t c1 = (uint64_t)(p >> 64);
+        uint64_t c2 = (uint64_t)(r >> 64);
+        bn_wide top;
+
+        for (size_t j = 1; j < k; j++) {
+            uint64_t lo;
+
+            p = (bn_wide)a[j] * bi + t[j];
+            lo = (uint64_t)p + c1;
+            c1 = (uint64_t)(p >> 64) + (lo < c1);
+            r = (bn_wide)q * n[j] + lo;
+            lo = (uint64_t)r + c2;
+            c2 = (uint64_t)(r >> 64) + (lo < c2);
+            t[j - 1] = lo;
+        }
+        top = (bn_wide)t[k] + c1 + c2;
+        t[k - 1] = (uint64_t)top;
+        t[k] = (uint64_t)(top >> 64);
+    }
+    bn64_reduce_once(z, t + k + 1, t, t[k], n, k);
+}
+
+static void bn64_double(struct bn_mont *m, uint64_t *a)
+{
+    uint64_t *t = m->scratch;
+    uint64_t carry = 0;
+
+    for (size_t i = 0; i < m->k; i++) {
+        const uint64_t hi = a[i] >> 63;
+
+        t[i] = (a[i] << 1) | carry;
+        carry = hi;
+    }
+    bn64_reduce_once(a, t + m->k, t, carry, m->n, m->k);
+}
+
+static void bn64_load(uint64_t *r, size_t k, const uint32_t *be, size_t len_words)
+{
+    for (size_t i = 0; i < k; i++) {
+        const size_t lo = 2 * i;
+        uint64_t v = be[len_words - 1 - lo];
+
+        if (lo + 1 < len_words) {
+            v |= (uint64_t)be[len_words - 2 - lo] << 32;
+        }
+        r[i] = v;
+    }
+}
+
+static void bn64_store(uint32_t *be, size_t len_words, const uint64_t *a)
+{
+    for (size_t i = 0; i < len_words; i++) {
+        be[len_words - 1 - i] = (uint32_t)(a[i / 2] >> (32u * (unsigned)(i % 2)));
+    }
+}
+
+static int bn64_setup(struct bn_mont *m, const uint32_t *modulus, size_t len_words)
+{
+    uint64_t acc[BN_LIMBS];
+    uint64_t inv = 1;
+    uint64_t any = 0;
+    size_t bits;
+
+    if (modulus == NULL || len_words == 0 || len_words > CCRSA_MAX_MODULUS_WORDS) {
+        return -1;
+    }
+    m->k = (len_words + 1) / 2;
+    bn64_load(m->n, m->k, modulus, len_words);
+    for (size_t i = 1; i < m->k; i++) {
+        any |= m->n[i];
+    }
+    if ((m->n[0] & 1u) == 0 || (any == 0 && m->n[0] < 3u)) {
+        return -1;
+    }
+    for (unsigned i = 0; i < 6; i++) {
+        inv *= 2u - m->n[0] * inv;
+    }
+    m->n0 = 0u - inv;
+
+    bits = 64u * m->k;
+    while (((m->n[(bits - 1) / 64u] >> ((bits - 1) % 64u)) & 1u) == 0) {
+        bits--;
+    }
+    for (size_t i = 0; i < m->k; i++) {
+        m->one[i] = 0;
+    }
+    m->one[(bits - 1) / 64u] = (uint64_t)1 << ((bits - 1) % 64u);
+    for (size_t i = bits - 1; i < 64u * m->k; i++) {
+        bn64_double(m, m->one);
+    }
+
+    for (size_t i = 0; i < m->k; i++) {
+        acc[i] = m->one[i];
+        m->r2[i] = m->one[i];
+    }
+    for (unsigned i = 0; i < 64; i++) {
+        bn64_double(m, acc);
+    }
+    for (unsigned bit = 8; bit-- > 0;) {
+        if ((m->k >> bit) > 1u) {
+            bn64_mul(m, m->scratch, m->r2, m->r2, m->r2);
+        }
+        if (((m->k >> bit) & 1u) != 0) {
+            bn64_mul(m, m->scratch, m->r2, m->r2, acc);
+        }
+    }
+    return 0;
+}
+
+static void bn64_finish(struct bn_mont *m, uint32_t *dst, size_t len_words, uint64_t *r,
+                        const uint64_t *last)
+{
+    bn64_mul(m, m->scratch, r, r, last);
+    bn64_store(dst, len_words, r);
+    cc_clear(sizeof(*m), m);
+}
+
+int ccbn_mod_exp(uint32_t *dst, const uint32_t *base, const uint32_t *exp, const uint32_t *modulus,
+                 size_t len_words)
+{
+    struct bn_mont m;
+    uint64_t table[BN_TABLE][BN_LIMBS];
+    uint64_t r[BN_LIMBS];
+    uint64_t pick[BN_LIMBS];
+    const uint64_t plain[BN_LIMBS] = {1};
+
+    if (dst == NULL || base == NULL || exp == NULL || bn64_setup(&m, modulus, len_words) != 0) {
+        return -1;
+    }
+    bn64_load(r, m.k, base, len_words);
+    for (size_t i = 0; i < m.k; i++) {
+        table[0][i] = m.one[i];
+    }
+    bn64_mul(&m, m.scratch, table[1], r, m.r2);
+    for (unsigned e = 2; e < BN_TABLE; e++) {
+        bn64_mul(&m, m.scratch, table[e], table[e - 1], table[1]);
+    }
+
+    for (size_t i = 0; i < m.k; i++) {
+        r[i] = m.one[i];
+    }
+    for (size_t word = 0; word < len_words; word++) {
+        for (unsigned shift = 32; shift != 0;) {
+            uint32_t digit;
+
+            shift -= BN_WINDOW;
+            digit = (exp[word] >> shift) & (BN_TABLE - 1u);
+            for (unsigned s = 0; s < BN_WINDOW; s++) {
+                bn64_mul(&m, m.scratch, r, r, r);
+            }
+            for (size_t i = 0; i < m.k; i++) {
+                pick[i] = 0;
+            }
+            for (uint32_t e = 0; e < BN_TABLE; e++) {
+                const uint64_t same = (uint64_t)(((e ^ digit) - 1u) >> 31) & 1u;
+                const uint64_t mask = 0u - same;
+
+                for (size_t i = 0; i < m.k; i++) {
+                    pick[i] |= table[e][i] & mask;
+                }
+            }
+            bn64_mul(&m, m.scratch, r, r, pick);
+        }
+    }
+
+    bn64_finish(&m, dst, len_words, r, plain);
+    cc_clear(sizeof(table), table);
+    cc_clear(sizeof(pick), pick);
+    cc_clear(sizeof(r), r);
+    return 0;
+}
+
+int ccbn_mod_exp_public(uint32_t *dst, const uint32_t *base, const uint32_t *exp,
+                        const uint32_t *modulus, size_t len_words)
+{
+    struct bn_mont m;
+    uint64_t x[BN_LIMBS];
+    uint64_t bm[BN_LIMBS];
+    uint64_t r[BN_LIMBS];
+    const uint64_t plain[BN_LIMBS] = {1};
+    size_t top;
+
+    if (dst == NULL || base == NULL || exp == NULL || bn64_setup(&m, modulus, len_words) != 0) {
+        return -1;
+    }
+    bn64_load(x, m.k, base, len_words);
+    bn64_mul(&m, m.scratch, bm, x, m.r2);
+    for (size_t i = 0; i < m.k; i++) {
+        r[i] = m.one[i];
+    }
+    top = 32u * len_words;
+    while (top > 0 && ((exp[len_words - 1 - (top - 1) / 32u] >> ((top - 1) % 32u)) & 1u) == 0) {
+        top--;
+    }
+    for (size_t bit = top; bit-- > 1;) {
+        bn64_mul(&m, m.scratch, r, r, r);
+        if (((exp[len_words - 1 - bit / 32u] >> (bit % 32u)) & 1u) != 0) {
+            bn64_mul(&m, m.scratch, r, r, bm);
+        }
+    }
+    if (top > 1) {
+        bn64_mul(&m, m.scratch, r, r, r);
+    }
+    bn64_finish(&m, dst, len_words, r, (exp[len_words - 1] & 1u) != 0 ? x : plain);
+    return 0;
+}
+
+#else /* !__SIZEOF_INT128__ */
+
+int ccbn_mod_exp(uint32_t *dst, const uint32_t *base, const uint32_t *exp, const uint32_t *modulus,
+                 size_t len_words)
+{
+    return ccbn_mod_exp_ref(dst, base, exp, modulus, len_words);
+}
+
+int ccbn_mod_exp_public(uint32_t *dst, const uint32_t *base, const uint32_t *exp,
+                        const uint32_t *modulus, size_t len_words)
+{
+    return ccbn_mod_exp_ref(dst, base, exp, modulus, len_words);
+}
+
+#endif /* __SIZEOF_INT128__ */

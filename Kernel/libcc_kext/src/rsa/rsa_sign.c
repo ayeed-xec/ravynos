@@ -13,6 +13,8 @@
 
 #include <corecrypto/ccmem.h>
 
+#include "bn_priv.h"
+
 static const uint8_t digest_info_sha256[] = {
     0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
     0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
@@ -558,7 +560,7 @@ int ccrsa_verify_pss(const struct ccrsa_pub_ctx *ctx, const struct ccdigest_info
     be_words_from_bytes(ctx->modulus, ctx->modulus_len, n, nwords);
     be_words_from_bytes(ctx->exponent, ctx->exponent_len, e, nwords);
     be_words_from_bytes(sig, sig_len, s, nwords);
-    if (ccbn_mod_exp(m, s, e, n, nwords) != 0) {
+    if (ccbn_mod_exp_public(m, s, e, n, nwords) != 0) {
         return -1;
     }
     be_words_to_bytes(m, nwords, ctx->modulus_len, recovered);
