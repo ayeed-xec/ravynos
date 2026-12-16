@@ -17,6 +17,8 @@
 
 #include <corecrypto/ccmem.h>
 
+#include "ed25519_priv.h"
+
 #define HALF_HASH 32
 #define HASH_SIZE 64
 
@@ -51,19 +53,14 @@ void cced25519_public_key(unsigned char pub[CCED25519_PUBLIC_KEY_SIZE],
                           const unsigned char seed[CCED25519_SEED_SIZE])
 {
     unsigned char h[HASH_SIZE], a[HALF_HASH];
-    struct cced25519_ge base, A;
+    struct cced25519_ge A;
 
     hash512(h, seed, CCED25519_SEED_SIZE, NULL, 0, NULL, 0);
     memcpy(a, h, HALF_HASH);
     clamp_scalar(a);
 
-    if (cced25519_ge_base(&base) != 0) {
-        memset(pub, 0, CCED25519_PUBLIC_KEY_SIZE);
-    }
-    else {
-        cced25519_ge_scalarmult(&A, &base, a);
-        cced25519_ge_encode(pub, &A);
-    }
+    cced25519_ge_scalarmult_base(&A, a);
+    cced25519_ge_encode(pub, &A);
     cc_clear(sizeof(h), h);
     cc_clear(sizeof(a), a);
 }
@@ -74,33 +71,27 @@ void cced25519_sign(unsigned char sig[CCED25519_SIGNATURE_SIZE], const void *msg
     unsigned char h[HASH_SIZE], a[HALF_HASH], prefix[HALF_HASH];
     unsigned char pub[CCED25519_PUBLIC_KEY_SIZE];
     unsigned char wide[HASH_SIZE], r[HALF_HASH], k[HALF_HASH], s[HALF_HASH];
-    struct cced25519_ge base, A, R;
+    struct cced25519_ge A, R;
 
     hash512(h, seed, CCED25519_SEED_SIZE, NULL, 0, NULL, 0);
     memcpy(a, h, HALF_HASH);
     clamp_scalar(a);
     memcpy(prefix, h + HALF_HASH, HALF_HASH);
 
-    if (cced25519_ge_base(&base) != 0) {
-        memset(sig, 0, CCED25519_SIGNATURE_SIZE);
-    }
-    else {
-        /* A = [a]B, the public key half of the signature. */
-        cced25519_ge_scalarmult(&A, &base, a);
-        cced25519_ge_encode(pub, &A);
+    /* A = [a]B, the public key half of the signature. */
+    cced25519_ge_scalarmult_base(&A, a);
 
-        /* r = SHA-512(prefix || M) mod L, R = [r]B. */
-        hash512(wide, prefix, HALF_HASH, msg, len, NULL, 0);
-        cced25519_sc_reduce(r, wide, HASH_SIZE);
-        cced25519_ge_scalarmult(&R, &base, r);
-        cced25519_ge_encode(sig, &R);
+    /* r = SHA-512(prefix || M) mod L, R = [r]B. */
+    hash512(wide, prefix, HALF_HASH, msg, len, NULL, 0);
+    cced25519_sc_reduce(r, wide, HASH_SIZE);
+    cced25519_ge_scalarmult_base(&R, r);
+    cced25519_ge_encode2(pub, &A, sig, &R);
 
-        /* k = SHA-512(R || A || M) mod L, S = r + k a mod L. */
-        hash512(wide, sig, HALF_HASH, pub, HALF_HASH, msg, len);
-        cced25519_sc_reduce(k, wide, HASH_SIZE);
-        cced25519_sc_muladd(s, k, a, r);
-        memcpy(sig + HALF_HASH, s, HALF_HASH);
-    }
+    /* k = SHA-512(R || A || M) mod L, S = r + k a mod L. */
+    hash512(wide, sig, HALF_HASH, pub, HALF_HASH, msg, len);
+    cced25519_sc_reduce(k, wide, HASH_SIZE);
+    cced25519_sc_muladd(s, k, a, r);
+    memcpy(sig + HALF_HASH, s, HALF_HASH);
 
     cc_clear(sizeof(h), h);
     cc_clear(sizeof(a), a);
@@ -115,7 +106,7 @@ static int verify_core(const unsigned char pub[CCED25519_PUBLIC_KEY_SIZE],
                        const unsigned char sig[CCED25519_SIGNATURE_SIZE], const void *msg,
                        size_t len, int strict)
 {
-    struct cced25519_ge A, R, base, sB, kA, sum;
+    struct cced25519_ge A, R, sB, kA, sum;
     unsigned char k[HALF_HASH], wide[HASH_SIZE];
     unsigned char lhs[32], rhs[32];
 
@@ -133,14 +124,10 @@ static int verify_core(const unsigned char pub[CCED25519_PUBLIC_KEY_SIZE],
         (cced25519_ge_is_small_order(&A) != 0 || cced25519_ge_is_small_order(&R) != 0)) {
         return -1;
     }
-    if (cced25519_ge_base(&base) != 0) {
-        return -1;
-    }
-
     hash512(wide, sig, HALF_HASH, pub, HALF_HASH, msg, len);
     cced25519_sc_reduce(k, wide, HASH_SIZE);
 
-    cced25519_ge_scalarmult(&sB, &base, sig + HALF_HASH);
+    cced25519_ge_scalarmult_base(&sB, sig + HALF_HASH);
     cced25519_ge_scalarmult(&kA, &A, k);
     cced25519_ge_add(&sum, &R, &kA);
 

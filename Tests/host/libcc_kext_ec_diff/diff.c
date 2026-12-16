@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 #include <corecrypto/ccec.h>
+#include <corecrypto/cced25519.h>
 #include <corecrypto/ccp384.h>
 
 #include <stdint.h>
@@ -13,6 +14,10 @@ int ccp384_field_matches(const uint64_t a[6], const uint64_t b[6]);
 int ccp384_base_matches(const unsigned char scalar[48]);
 int ccp521_field_matches(const uint64_t a[9], const uint64_t b[9]);
 int ccp521_base_matches(const unsigned char scalar[66]);
+void cced25519_ge_scalarmult_base(struct cced25519_ge *r, const unsigned char s[32]);
+int cced25519_fe_matches(const uint64_t f[5], const uint64_t g[5]);
+void cced25519_ge_scalarmult_ref(struct cced25519_ge *r, const struct cced25519_ge *p,
+                                 const unsigned char s[32]);
 
 #define POINT CCEC_P256_POINT_NBYTES
 
@@ -454,6 +459,101 @@ static int p521_point_cases(void)
     return bad;
 }
 
+static int ed25519_one(const struct cced25519_ge *base, const unsigned char k[32], unsigned id)
+{
+    struct cced25519_ge fixed, window, ref, point, w2, r2;
+    unsigned char a[32], b[32], c[32];
+    int bad = 0;
+
+    cced25519_ge_scalarmult_base(&fixed, k);
+    cced25519_ge_scalarmult(&window, base, k);
+    cced25519_ge_scalarmult_ref(&ref, base, k);
+    cced25519_ge_encode(a, &fixed);
+    cced25519_ge_encode(b, &window);
+    cced25519_ge_encode(c, &ref);
+    compared += 2;
+    if (memcmp(a, c, 32) != 0 || memcmp(b, c, 32) != 0) {
+        fprintf(stderr, "ed25519 base: case %u differs\n", id);
+        bad = 1;
+    }
+
+    point = ref;
+    for (int i = 0; i < 32; i++) {
+        a[i] = (unsigned char)(k[31 - i] ^ (unsigned char)id);
+    }
+    cced25519_ge_scalarmult(&w2, &point, a);
+    cced25519_ge_scalarmult_ref(&r2, &point, a);
+    cced25519_ge_encode(b, &w2);
+    cced25519_ge_encode(c, &r2);
+    compared++;
+    if (memcmp(b, c, 32) != 0) {
+        fprintf(stderr, "ed25519 point: case %u differs\n", id);
+        bad = 1;
+    }
+    fwrite(c, 1, 32, stdout);
+    return bad;
+}
+
+static int ed25519_cases(void)
+{
+    struct cced25519_ge base;
+    unsigned char k[32];
+    int bad = 0;
+
+    if (cced25519_ge_base(&base) != 0) {
+        return 1;
+    }
+    for (unsigned long round = 0; round < 200000; round++) {
+        uint64_t f[5], g[5];
+
+        for (int i = 0; i < 5; i++) {
+            const uint64_t r = rnd64();
+            const uint64_t q = rnd64();
+
+            f[i] = (round & 1u) != 0 && (r & 3u) != 0 ? edge_limbs[(r >> 8) % EDGES] : rnd64();
+            g[i] = (round & 2u) != 0 && (q & 3u) != 0 ? edge_limbs[(q >> 8) % EDGES] : rnd64();
+        }
+        compared++;
+        if (cced25519_fe_matches(f, g) != 1) {
+            fprintf(stderr, "ed25519 field: round %lu differs\n", round);
+            bad = 1;
+        }
+    }
+    for (unsigned nibble = 0; nibble < 64; nibble++) {
+        for (unsigned digit = 1; digit < 16; digit++) {
+            memset(k, 0, sizeof(k));
+            k[nibble / 2] = (unsigned char)(digit << (4 * (nibble % 2)));
+            bad |= ed25519_one(&base, k, nibble * 16 + digit);
+        }
+    }
+    for (unsigned round = 0; round < 70; round++) {
+        for (int i = 0; i < 32; i++) {
+            k[i] = (unsigned char)rnd64();
+        }
+        switch (round % 7) {
+        case 1:
+            memset(k, 0, sizeof(k));
+            break;
+        case 2:
+            memset(k, 0xff, sizeof(k));
+            break;
+        case 3:
+            memset(k, 0x0f, sizeof(k));
+            break;
+        case 4:
+            memset(k, 0xf0, sizeof(k));
+            break;
+        case 5:
+            memset(k + 1, 0, 31);
+            break;
+        default:
+            break;
+        }
+        bad |= ed25519_one(&base, k, 2000 + round);
+    }
+    return bad;
+}
+
 int main(void)
 {
     int bad = field_cases();
@@ -463,6 +563,7 @@ int main(void)
     bad |= p384_point_cases();
     bad |= p521_field_cases();
     bad |= p521_point_cases();
+    bad |= ed25519_cases();
     if (bad != 0) {
         return 1;
     }
