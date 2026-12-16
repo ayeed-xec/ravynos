@@ -15,6 +15,12 @@
 #include <corecrypto/ccchacha20poly1305.h>
 #include <corecrypto/ccmem.h>
 
+#if defined(__aarch64__)
+#include "../cpu/cc_cpu.h"
+size_t ccchacha20poly1305_bulk_neon(struct ccchacha20_ctx *ctx, struct ccpoly1305_ctx *poly,
+                                    size_t nbytes, const void *in, void *out, int encrypt);
+#endif
+
 static int setkey(const struct ccmode_chacha20poly1305 *mode, void *vctx, size_t key_len,
                   const void *key)
 {
@@ -128,6 +134,17 @@ static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, in
     }
     close_aad(ctx);
     ctx->text_len += (uint64_t)nbytes;
+
+#if defined(__aarch64__)
+    if (ctx->text_used == 0 && left >= 4 * CCCHACHA20_BLOCK_SIZE && cc_cpu_has(CC_CPU_ARM_NEON)) {
+        const size_t done =
+            ccchacha20poly1305_bulk_neon(&ctx->chacha, &ctx->poly, left, src, dst, encrypt);
+
+        src += done;
+        dst += done;
+        left -= done;
+    }
+#endif
 
     /* Whole blocks go straight through in 1 KiB runs: the ChaCha20 stream and
      * the Poly1305 MAC are independent per run, so the out-of-order engine
