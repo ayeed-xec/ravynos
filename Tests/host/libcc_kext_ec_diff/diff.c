@@ -2,12 +2,15 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 #include <corecrypto/ccec.h>
+#include <corecrypto/ccp384.h>
 
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 int ccp256_field_matches(const uint64_t a[4], const uint64_t b[4]);
+int ccp384_field_matches(const uint64_t a[6], const uint64_t b[6]);
+int ccp384_base_matches(const unsigned char scalar[48]);
 
 #define POINT CCEC_P256_POINT_NBYTES
 
@@ -173,11 +176,149 @@ static int point_cases(void)
     return bad;
 }
 
+static const uint64_t p384_prime[6] = {0x00000000ffffffffULL, 0xffffffff00000000ULL,
+                                       0xfffffffffffffffeULL, 0xffffffffffffffffULL,
+                                       0xffffffffffffffffULL, 0xffffffffffffffffULL};
+static const uint64_t p384_order[6] = {0xecec196accc52973ULL, 0x581a0db248b0a77aULL,
+                                       0xc7634d81f4372ddfULL, 0xffffffffffffffffULL,
+                                       0xffffffffffffffffULL, 0xffffffffffffffffULL};
+
+static int p384_field_cases(void)
+{
+    uint64_t a[6], b[6];
+    int bad = 0;
+
+    for (unsigned long round = 0; round < 100000; round++) {
+        for (int i = 0; i < 6; i++) {
+            const uint64_t r = rnd64();
+            const uint64_t q = rnd64();
+
+            a[i] = (round & 1u) != 0 && (r & 3u) != 0 ? edge_limbs[(r >> 8) % EDGES] : rnd64();
+            b[i] = (round & 2u) != 0 && (q & 3u) != 0 ? edge_limbs[(q >> 8) % EDGES] : rnd64();
+        }
+        if (round % 97 == 0) {
+            memcpy(a, round % 2 != 0 ? p384_prime : p384_order, sizeof(a));
+            a[0] -= round % 5;
+        }
+        if (round % 89 == 0) {
+            memcpy(b, round % 2 != 0 ? p384_order : p384_prime, sizeof(b));
+            b[0] -= round % 3;
+        }
+        if (ccp384_field_matches(a, b) != 1) {
+            fprintf(stderr, "p384 field: round %lu differs\n", round);
+            bad = 1;
+        }
+        compared++;
+    }
+    return bad;
+}
+
+static void p384_seed(unsigned char k[CCP384_KEY_BYTES], unsigned shape)
+{
+    for (int i = 0; i < CCP384_KEY_BYTES; i++) {
+        k[i] = (unsigned char)rnd64();
+    }
+    switch (shape) {
+    case 1:
+        memset(k, 0, CCP384_KEY_BYTES);
+        k[CCP384_KEY_BYTES - 1] = (unsigned char)(1 + rnd64() % 40);
+        break;
+    case 2:
+        memset(k, 0xff, 20);
+        k[20] = 0;
+        break;
+    case 3:
+        memset(k, 0x0f, CCP384_KEY_BYTES);
+        break;
+    case 4:
+        memset(k, 0xf0, CCP384_KEY_BYTES);
+        k[0] = 0x70;
+        break;
+    case 5:
+        memset(k, 0, CCP384_KEY_BYTES);
+        k[rnd64() % CCP384_KEY_BYTES] = (unsigned char)(1u << (rnd64() % 8));
+        break;
+    case 6:
+        memset(k + 24, 0, 24);
+        break;
+    default:
+        break;
+    }
+}
+
+static int p384_point_cases(void)
+{
+    unsigned char sa[CCP384_KEY_BYTES], sb[CCP384_KEY_BYTES], da[CCP384_KEY_BYTES];
+    unsigned char db[CCP384_KEY_BYTES], pa[CCP384_PUBKEY_BYTES], pb[CCP384_PUBKEY_BYTES];
+    unsigned char ab[CCP384_COORD_BYTES], ba[CCP384_COORD_BYTES], hash[CCP384_HASH_BYTES];
+    unsigned char r[CCP384_SCALAR_BYTES], s[CCP384_SCALAR_BYTES];
+    int bad = 0;
+
+    for (unsigned nibble = 0; nibble < 96; nibble++) {
+        for (unsigned digit = 1; digit < 16; digit++) {
+            memset(sa, 0, sizeof(sa));
+            sa[47 - nibble / 2] = (unsigned char)(digit << (4 * (nibble % 2)));
+            compared++;
+            if (ccp384_base_matches(sa) != 1) {
+                fprintf(stderr, "p384 base: digit %u of nibble %u differs\n", digit, nibble);
+                bad = 1;
+            }
+        }
+    }
+    for (unsigned round = 0; round < 70; round++) {
+        p384_seed(sa, round % 7);
+        if (round >= 35) {
+            memset(sa, 0xff, 24);
+        }
+        compared++;
+        if (ccp384_base_matches(sa) != 1) {
+            fprintf(stderr, "p384 base: round %u differs\n", round);
+            bad = 1;
+        }
+    }
+
+    for (unsigned round = 0; round < 98; round++) {
+        p384_seed(sa, round % 7);
+        p384_seed(sb, (round / 7) % 7);
+        for (int i = 0; i < CCP384_HASH_BYTES; i++) {
+            hash[i] = (unsigned char)rnd64();
+        }
+        if (ccp384_keygen(pa, da, sa) != 0 || ccp384_keygen(pb, db, sb) != 0 ||
+            ccp384_ecdh(ab, pb, da) != 0 || ccp384_ecdh(ba, pa, db) != 0) {
+            fprintf(stderr, "p384: round %u refused a valid key\n", round);
+            return 1;
+        }
+        compared++;
+        if (memcmp(ab, ba, sizeof(ab)) != 0) {
+            fprintf(stderr, "p384 ecdh: round %u differs\n", round);
+            bad = 1;
+        }
+        compared++;
+        if (ccp384_ecdsa_sign(r, s, hash, da) != 0 || ccp384_ecdsa_verify(r, s, hash, pa) != 0) {
+            fprintf(stderr, "p384 ecdsa: round %u does not verify\n", round);
+            bad = 1;
+        }
+        hash[round % CCP384_HASH_BYTES] ^= 1;
+        compared++;
+        if (ccp384_ecdsa_verify(r, s, hash, pa) == 0) {
+            fprintf(stderr, "p384 ecdsa: round %u accepts another hash\n", round);
+            bad = 1;
+        }
+        fwrite(pa, 1, sizeof(pa), stdout);
+        fwrite(ab, 1, sizeof(ab), stdout);
+        fwrite(r, 1, sizeof(r), stdout);
+        fwrite(s, 1, sizeof(s), stdout);
+    }
+    return bad;
+}
+
 int main(void)
 {
     int bad = field_cases();
 
     bad |= point_cases();
+    bad |= p384_field_cases();
+    bad |= p384_point_cases();
     if (bad != 0) {
         return 1;
     }
