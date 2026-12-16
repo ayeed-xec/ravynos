@@ -42,12 +42,14 @@ static const uint32_t k256[64] = {
 #define SHA256_R4(w, k)                                                                            \
     do {                                                                                           \
         const uint32x4_t wk = vaddq_u32((w), vld1q_u32(&k256[k]));                                 \
-        const uint32x4_t next = vsha256hq_u32(abcd, efgh, wk);                                     \
-        efgh = vsha256h2q_u32(efgh, abcd, wk);                                                     \
-        abcd = next;                                                                               \
+        uint32x4_t prev;                                                                           \
+        __asm__("mov %2.16b, %0.16b\n\t"                                                           \
+                "sha256h %q0, %q1, %3.4s\n\t"                                                      \
+                "sha256h2 %q1, %q2, %3.4s"                                                         \
+                : "+w"(abcd), "+w"(efgh), "=&w"(prev)                                              \
+                : "w"(wk));                                                                        \
     } while (0)
 
-/* Advance one group of four words: W += sigma0(W+4) + sigma1(W+14) + W+16. */
 #define SHA256_NEXT(w0, w1, w2, w3) (w0) = vsha256su1q_u32(vsha256su0q_u32((w0), (w1)), (w2), (w3))
 
 SHA256_CE_TARGET void ccsha256_compress_ce(ccdigest_state_t vstate, size_t nblocks,
