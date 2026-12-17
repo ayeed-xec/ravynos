@@ -98,6 +98,45 @@ static int one_length(size_t len)
     return bad;
 }
 
+static int mac_alone(size_t len, int edge)
+{
+    static unsigned char msg[MAXLEN + SLACK];
+    struct ccpoly1305_ctx ctx;
+    unsigned char key[32], tag[16], tag2[16];
+    const size_t off = len % 7;
+    size_t done = 0;
+    int bad;
+
+    rnd_bytes(key, sizeof(key));
+    rnd_bytes(msg + off, len);
+    if (edge) {
+        memset(key, 0xff, sizeof(key));
+        memset(msg + off, 0xff, len);
+    }
+    ccpoly1305_init(&ctx, key);
+    ccpoly1305_update(&ctx, len, msg + off);
+    ccpoly1305_finalize(&ctx, tag);
+
+    ccpoly1305_init(&ctx, key);
+    while (done < len) {
+        const size_t left = len - done;
+        size_t take = (rnd32() & 3) == 0 ? rnd32() % 17 : rnd32() % 700;
+
+        if (take > left || (rnd32() & 7) == 0) {
+            take = left;
+        }
+        ccpoly1305_update(&ctx, take, msg + off + done);
+        done += take;
+    }
+    ccpoly1305_finalize(&ctx, tag2);
+    bad = memcmp(tag, tag2, sizeof(tag)) != 0;
+    fwrite(tag, 1, sizeof(tag), stdout);
+    if (bad) {
+        fprintf(stderr, "libcc_kext_chapoly_diff: mac in pieces differs at %zu bytes\n", len);
+    }
+    return bad;
+}
+
 #define SHARED_ROUNDS 200000
 
 struct shared_job {
@@ -174,6 +213,14 @@ int main(void)
     }
     for (size_t i = 0; i < sizeof(extra) / sizeof(extra[0]); i++) {
         bad |= one_length(extra[i]);
+    }
+    for (size_t len = 0; len <= 1024; len++) {
+        bad |= mac_alone(len, 0);
+        bad |= mac_alone(len, 1);
+    }
+    for (size_t i = 0; i < sizeof(extra) / sizeof(extra[0]); i++) {
+        bad |= mac_alone(extra[i], 0);
+        bad |= mac_alone(extra[i], 1);
     }
     bad |= two_keys_at_once();
     return bad;
