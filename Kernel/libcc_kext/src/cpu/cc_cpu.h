@@ -73,6 +73,8 @@
 
 #define CC_CPU_VAES256 (1u << 20)
 
+#define CC_CPU_AVX512IFMA (1u << 21)
+
 struct cc_cpu {
     uint32_t have;
 };

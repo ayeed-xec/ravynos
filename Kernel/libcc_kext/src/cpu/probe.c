@@ -76,6 +76,7 @@ static const struct cc_cpu_kill cc_cpu_kills[] = {
     {"avx512f", CC_CPU_AVX512F},
     {"bmi2", CC_CPU_BMI2},
     {"vaes256", CC_CPU_VAES256},
+    {"avx512ifma", CC_CPU_AVX512IFMA},
 #elif defined(__riscv) && __riscv_xlen == 64
     {"v", CC_CPU_RV_V}, {"zkn", CC_CPU_RV_ZKN}, {"zknh", CC_CPU_RV_ZKNH}, {"zvbc", CC_CPU_RV_ZVBC},
 #endif

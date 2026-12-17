@@ -102,6 +102,9 @@ static inline uint32_t cc_cpu_x86_features(void)
     if (ymm_ok && (ecx7 & (1u << 9)) != 0 && (ebx7 & (1u << 5)) != 0) {
         have |= CC_CPU_VAES256;
     }
+    if (zmm_ok && (ebx7 & (1u << 16)) != 0 && (ebx7 & (1u << 21)) != 0) {
+        have |= CC_CPU_AVX512IFMA;
+    }
     return have;
 }
 

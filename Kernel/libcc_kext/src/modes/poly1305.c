@@ -469,6 +469,157 @@ POLY1305_AVX512 static void poly1305_blocks_avx512(struct ccpoly1305_ctx *ctx,
     cc_clear(sizeof s8, s8);
 }
 
+#if defined(__x86_64__)
+
+#define POLY1305_IFMA __attribute__((target("avx512f,avx512ifma")))
+#define POLY1305_M44 0xfffffffffffULL
+#define POLY1305_M42 0x3ffffffffffULL
+
+static void poly1305_to44(uint64_t out[3], const uint32_t in[5])
+{
+    uint64_t t = (uint64_t)in[0] + ((uint64_t)in[1] << 26);
+
+    out[0] = t & POLY1305_M44;
+    t = (t >> 44) + ((uint64_t)in[2] << 8) + ((uint64_t)in[3] << 34);
+    out[1] = t & POLY1305_M44;
+    out[2] = (t >> 44) + ((uint64_t)in[4] << 16);
+}
+
+static void poly1305_from44(uint32_t h[5], uint64_t l0, uint64_t l1, uint64_t l2, uint64_t u0,
+                            uint64_t u1, uint64_t u2)
+{
+    uint64_t g0, g1, g2, a0, a1, x;
+
+    g0 = l0 & POLY1305_M44;
+    x = l1 + (u0 << 8) + (l0 >> 44);
+    g1 = x & POLY1305_M44;
+    x = l2 + (u1 << 8) + (x >> 44);
+    g2 = x & POLY1305_M42;
+    x = g0 + ((x >> 42) + (u2 << 10)) * 5u;
+    g0 = x & POLY1305_M44;
+    x = g1 + (x >> 44);
+    g1 = x & POLY1305_M44;
+    x = g2 + (x >> 44);
+    g2 = x & POLY1305_M42;
+    a0 = (g0 & POLY1305_M26) + (x >> 42) * 5u;
+    a1 = ((g0 >> 26) | (g1 << 18)) & POLY1305_M26;
+    h[0] = (uint32_t)a0 & POLY1305_M26;
+    h[1] = (uint32_t)(a1 + (a0 >> 26));
+    h[2] = (uint32_t)(g1 >> 8) & POLY1305_M26;
+    h[3] = (uint32_t)((g1 >> 34) | (g2 << 10)) & POLY1305_M26;
+    h[4] = (uint32_t)(g2 >> 16);
+}
+
+#define POLY1305_IFMA_MUL(R, S)                                                                    \
+    do {                                                                                           \
+        l0 = _mm512_madd52lo_epu64(zero, h0, (R)[0]);                                              \
+        u0 = _mm512_madd52hi_epu64(zero, h0, (R)[0]);                                              \
+        l1 = _mm512_madd52lo_epu64(zero, h0, (R)[1]);                                              \
+        u1 = _mm512_madd52hi_epu64(zero, h0, (R)[1]);                                              \
+        l2 = _mm512_madd52lo_epu64(zero, h0, (R)[2]);                                              \
+        u2 = _mm512_madd52hi_epu64(zero, h0, (R)[2]);                                              \
+        l0 = _mm512_madd52lo_epu64(l0, h1, (S)[2]);                                                \
+        u0 = _mm512_madd52hi_epu64(u0, h1, (S)[2]);                                                \
+        l1 = _mm512_madd52lo_epu64(l1, h1, (R)[0]);                                                \
+        u1 = _mm512_madd52hi_epu64(u1, h1, (R)[0]);                                                \
+        l2 = _mm512_madd52lo_epu64(l2, h1, (R)[1]);                                                \
+        u2 = _mm512_madd52hi_epu64(u2, h1, (R)[1]);                                                \
+        l0 = _mm512_madd52lo_epu64(l0, h2, (S)[1]);                                                \
+        u0 = _mm512_madd52hi_epu64(u0, h2, (S)[1]);                                                \
+        l1 = _mm512_madd52lo_epu64(l1, h2, (S)[2]);                                                \
+        u1 = _mm512_madd52hi_epu64(u1, h2, (S)[2]);                                                \
+        l2 = _mm512_madd52lo_epu64(l2, h2, (R)[0]);                                                \
+        u2 = _mm512_madd52hi_epu64(u2, h2, (R)[0]);                                                \
+    } while (0)
+
+POLY1305_IFMA static void poly1305_blocks_ifma(struct ccpoly1305_ctx *ctx, const unsigned char *p,
+                                               size_t groups)
+{
+    const __m512i m44 = _mm512_set1_epi64((long long)POLY1305_M44);
+    const __m512i m42 = _mm512_set1_epi64((long long)POLY1305_M42);
+    const __m512i hibit = _mm512_set1_epi64((long long)1 << 40);
+    const __m512i even = _mm512_set_epi64(14, 12, 10, 8, 6, 4, 2, 0);
+    const __m512i odd = _mm512_set_epi64(15, 13, 11, 9, 7, 5, 3, 1);
+    const __m512i zero = _mm512_setzero_si512();
+    uint32_t pw[8][5];
+    uint64_t q[8][3], g[3];
+    __m512i r[3], s[3], r8[3], s8[3];
+    __m512i h0, h1, h2, l0, l1, l2, u0, u1, u2, c;
+    unsigned k;
+
+    memcpy(pw[0], ctx->r, sizeof pw[0]);
+    poly1305_mul(pw[1], pw[0], pw[0]);
+    poly1305_mul(pw[2], pw[1], pw[0]);
+    poly1305_mul(pw[3], pw[1], pw[1]);
+    poly1305_mul(pw[4], pw[3], pw[0]);
+    poly1305_mul(pw[5], pw[2], pw[2]);
+    poly1305_mul(pw[6], pw[5], pw[0]);
+    poly1305_mul(pw[7], pw[3], pw[3]);
+    for (k = 0; k < 8; k++) {
+        poly1305_to44(q[k], pw[k]);
+    }
+    for (k = 0; k < 3; k++) {
+        r[k] = _mm512_set_epi64((long long)q[0][k], (long long)q[1][k], (long long)q[2][k],
+                                (long long)q[3][k], (long long)q[4][k], (long long)q[5][k],
+                                (long long)q[6][k], (long long)q[7][k]);
+        s[k] = _mm512_add_epi64(_mm512_slli_epi64(r[k], 4), _mm512_slli_epi64(r[k], 2));
+        r8[k] = _mm512_set1_epi64((long long)q[7][k]);
+        s8[k] = _mm512_add_epi64(_mm512_slli_epi64(r8[k], 4), _mm512_slli_epi64(r8[k], 2));
+    }
+    poly1305_to44(g, ctx->h);
+    h0 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[0]);
+    h1 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[1]);
+    h2 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[2]);
+
+    for (;;) {
+        const __m512i y0 = _mm512_loadu_si512((const void *)p);
+        const __m512i y1 = _mm512_loadu_si512((const void *)(p + 64));
+        const __m512i lo = _mm512_permutex2var_epi64(y0, even, y1);
+        const __m512i hi = _mm512_permutex2var_epi64(y0, odd, y1);
+
+        h0 = _mm512_add_epi64(h0, _mm512_and_si512(lo, m44));
+        h1 = _mm512_add_epi64(
+            h1, _mm512_and_si512(
+                    _mm512_or_si512(_mm512_srli_epi64(lo, 44), _mm512_slli_epi64(hi, 20)), m44));
+        h2 = _mm512_add_epi64(h2, _mm512_or_si512(_mm512_srli_epi64(hi, 24), hibit));
+        p += 8 * CCPOLY1305_BLOCK_SIZE;
+        if (--groups == 0) {
+            break;
+        }
+
+        POLY1305_IFMA_MUL(r8, s8);
+        l1 = _mm512_add_epi64(l1, _mm512_slli_epi64(u0, 8));
+        l2 = _mm512_add_epi64(l2, _mm512_slli_epi64(u1, 8));
+        c = _mm512_srli_epi64(l0, 44);
+        h0 = _mm512_and_si512(l0, m44);
+        l1 = _mm512_add_epi64(l1, c);
+        c = _mm512_srli_epi64(l1, 44);
+        h1 = _mm512_and_si512(l1, m44);
+        l2 = _mm512_add_epi64(l2, c);
+        c = _mm512_add_epi64(_mm512_srli_epi64(l2, 42), _mm512_slli_epi64(u2, 10));
+        h2 = _mm512_and_si512(l2, m42);
+        h0 = _mm512_add_epi64(h0, _mm512_add_epi64(c, _mm512_slli_epi64(c, 2)));
+        c = _mm512_srli_epi64(h0, 44);
+        h0 = _mm512_and_si512(h0, m44);
+        h1 = _mm512_add_epi64(h1, c);
+    }
+
+    POLY1305_IFMA_MUL(r, s);
+    poly1305_from44(ctx->h, (uint64_t)_mm512_reduce_add_epi64(l0),
+                    (uint64_t)_mm512_reduce_add_epi64(l1), (uint64_t)_mm512_reduce_add_epi64(l2),
+                    (uint64_t)_mm512_reduce_add_epi64(u0), (uint64_t)_mm512_reduce_add_epi64(u1),
+                    (uint64_t)_mm512_reduce_add_epi64(u2));
+    cc_clear(sizeof pw, pw);
+    cc_clear(sizeof q, q);
+    cc_clear(sizeof g, g);
+    cc_clear(sizeof r, r);
+    cc_clear(sizeof s, s);
+    cc_clear(sizeof r8, r8);
+    cc_clear(sizeof s8, s8);
+}
+
+#endif
+
 static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data)
 {
     const unsigned char *p = (const unsigned char *)data;
@@ -493,7 +644,15 @@ static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, cons
 
     groups = nbytes / (8 * CCPOLY1305_BLOCK_SIZE);
     if (groups != 0 && cc_cpu_has(CC_CPU_AVX512F)) {
-        poly1305_blocks_avx512(ctx, p, groups);
+#if defined(__x86_64__)
+        if (cc_cpu_has(CC_CPU_AVX512IFMA)) {
+            poly1305_blocks_ifma(ctx, p, groups);
+        }
+        else
+#endif
+        {
+            poly1305_blocks_avx512(ctx, p, groups);
+        }
         p += groups * 8 * CCPOLY1305_BLOCK_SIZE;
         nbytes -= groups * 8 * CCPOLY1305_BLOCK_SIZE;
     }
