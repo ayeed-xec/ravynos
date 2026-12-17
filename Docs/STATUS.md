@@ -2060,7 +2060,8 @@ imported at the tag `apple-oss-distributions/distribution-macOS` names for it at
 tag `macos-265` (`macOS 26.5`), whole, as its component's folder (ADR-57, ADR-71);
 `Tools/fetch/distribution-tags.sh` compares every pin with that manifest and passed for
 all 24 Apple trees on 2026-12-13. Files are tracked paths (`git ls-files`); "builds" is
-no everywhere — none of these trees is wired into a build yet, which is W2 work.
+no everywhere: no tree here links anything yet. The one exception is not a link: xnu's
+user headers are staged by `xnu-headers` ("Userland core" at the end of this file).
 
 | component | layer | tag | files | builds | wave |
 |---|---|---|---|---|---|
@@ -2101,3 +2102,78 @@ release publishes:
 | launchd | not published: `apple-oss-distributions/launchd` is stale at `launchd-842.92.1` (10.8-era) and the 26.5 manifest names none, so nothing was imported; `Services/` stays as DESIGN 3.2 lists it |
 | SystemConfiguration | no repository exists under that name in `apple-oss-distributions`; the 26.5 manifest publishes `configd`, which is imported as `Services/configd`, and `system_config`, which the task list does not name and which is not imported |
 | cctools/ld64 | `Tools/toolchain/ld64` and the `llvm-project` pin (wave 0) cover the toolchain; the 26.5 manifest names neither, so ADR-57 reports them outside the release |
+
+## Userland core (dyld, libSystem, objc4)
+
+The goal is `libSystem.B.dylib`, `dyld` and `libobjc.A.dylib` built from the trees above
+for x86_64 and arm64, without a kernel that boots. The work goes in dependency order;
+this table is where it stands. A row says "builds" only for what `rv build` produced on
+the date given, and each claim below the table quotes the command and its exit status.
+
+| step | component | state (2026-12-17) |
+|---|---|---|
+| 1 | `xnu-headers`: the kernel's user headers | builds for both targets; the staged trees equal xnu's own `make installhdrs` |
+| 1 | `rv syscalls`: `sys/syscall.h` and the system call stubs | written; output compared with Apple's two scripts |
+| 2 | `libsyscall` → `libsystem_kernel.dylib` | not built: the stubs generate, nothing compiles them yet |
+| 2 | libplatform, libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built |
+| 2 | `libSystem.B.dylib` umbrella | not built |
+| 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
+| 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
+
+### What the first step proved
+
+`xnu-headers` (`Manifests/xnu-headers/`, ADR-72) stages what xnu's Makefiles install
+for user space: `usr/include` (477 files), `usr/local/include` (106) and
+`System.framework/PrivateHeaders` (702 for x86_64, 713 for arm64). The list is
+`installhdrs.txt`, 1,368 rows written by `installhdrs-list.sh` from a verbose run of
+xnu's own `make installhdrs`, so no row is hand-made; each row carries one of the seven
+`unifdef` flag sets xnu uses. Three headers are generated: two by xnu's shell scripts
+and `sys/syscall.h` by `rv syscalls header`.
+
+Commands, all run on 2026-12-17 with LLVM 21.1.6 (the `VENDORS` pin's release) and the
+stage-1 build tools on `PATH`, each into a new directory under `.scratch/`:
+
+- `RV=<rv> Kernel/make.sh x86_64 <run> installhdrs VERBOSE=YES` and the same for
+  `arm64`: `make exit 0` both. This is the reference, not part of the build.
+- `RV_BUILD_DIR=<dir> XNU_INSTALLHDRS=<run> rv test xnu-headers`: `test: 1 passed, 0
+  failed, 0 skipped`, exit 0. With `XNU_INSTALLHDRS` set the test runs `diff -r` between
+  the three staged trees and xnu's installed ones for both architectures; all six
+  comparisons were empty. Without it (the form CI runs) the test checks that every row
+  is staged once and that a probe compiles, and prints that the comparison did not run.
+- `rv syscalls stubs Kernel/xnu/bsd/kern/syscalls.master Kernel/xnu/libsyscall MacOSX
+  <outputs>`: exit 0. Its `stubs.S` was compared with the 443 stub files
+  `create-syscalls.pl` writes for `ARCHS="x86_64 arm64"`, joined in symbol order: `diff`
+  exit 0 once the `ZERO_EXTEND`/`SIGN_EXTEND` lines of a stub are sorted (Perl emits them
+  in hash order, rv in argument order), and the 13 custom stubs are byte-identical
+  (`cmp`, 0 differing). Perl ran on the development machine for this comparison only;
+  nothing in the tree runs it.
+- `cargo test --locked` in `Tools/rv`: `213 passed; 0 failed`, exit 0. `cargo clippy
+  --locked --all-targets -- -D warnings`: exit 0. `cargo fmt --check`: exit 0.
+- `rv build -t x86_64-ravynos` and `rv build -t arm64-ravynos` (whole tree): exit 0
+  both, five `mach-o ok` lines each, as before this change.
+- `Tools/ci/check-layout.sh`, `check-spdx.sh`, `check-host-tools.sh`, `check-quality.sh`
+  and `check-format.sh` (with clang-format 18): exit 0 each. `rv vendors check`: exit 0.
+  `shellcheck` on the two new scripts: exit 0.
+
+Not verified: `Tools/ci/gates.sh` as a whole, which needs the pinned gate image; CI on
+the pull request is that run.
+
+### What is known to be missing for the milestone
+
+- GAP-71. The milestone asks for each library's exported symbols to be compared with
+  the macOS 26 SDK's `.tbd` files. ADR-13 keeps Apple's SDK out of the repository and
+  out of the build, and no SDK is on the machine this work runs on. The comparison can
+  be a tool that takes an SDK path as an argument and is run on a Mac, with only its
+  result (symbol names missing and extra) recorded here; nothing from the SDK would be
+  copied. Not started, and the owner has to agree that this reading fits ADR-13.
+- `sys/types.h` and the mach headers do not compile from `xnu-headers` alone: they
+  include libpthread's `sys/_pthread/_pthread_types.h` and `Availability.h`. That is the
+  header cycle ADR-72 answers with header-only components; `libpthread-headers` and
+  `Libc-headers` are the next two.
+- rv compiles a `.s` file without the C preprocessor; libsyscall's `.s` files need it.
+  The generated stubs are `.S` for that reason, and the seven hand-written `.s` files
+  under `libsyscall/mach` and `libsyscall/wrappers` need a per-file flag in the manifest.
+- rv's `mig` rule compiles both the user and the server side of a `.defs` file;
+  `libsystem_kernel` takes the user side only, with per-file options.
+- compiler-rt builtins and the libc++ headers dyld and objc4 compile against are not in
+  the tree (stage 1 builds clang and lld only).

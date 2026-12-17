@@ -97,6 +97,7 @@ ravynos/
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
+│   │                             (xnu-headers, its user headers, is built from it)
 │   ├── libcc_kext/               our corecrypto replacement
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
@@ -128,7 +129,7 @@ ravynos/
 ├── Tests/
 │   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
 │   ├── apps/                     the app corpus with launch scripts
-│   └── gates, host, rv, tools, boot, iig, probes, fixtures, toolchain
+│   └── gates, host, rv, tools, boot, iig, probes, fixtures, toolchain, userland
 └── Images/                       not created yet: assembled OS images
 ```
 
