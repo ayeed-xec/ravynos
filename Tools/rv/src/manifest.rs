@@ -130,7 +130,8 @@ pub struct Manifest {
 }
 
 /// One generator step. `outputs` are written under the component's `gen/`
-/// directory and `inputs` are read under its sources. In `argv`, the words
+/// directory and `inputs` are read under its sources; an input written
+/// `gen:<path>` is another step's output, which chains two steps. In `argv`, the words
 /// `$in` and `$out` stand for those files, and `$src`, `$gen` and `$tree`
 /// inside a word for the two directories and the tree root. `tool = "rv"` runs
 /// rv itself with `argv` as its arguments (`rv syscalls`); without it
@@ -372,7 +373,20 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                     m.name
                 ));
             }
-            check_rel(path, "a generate path")?;
+            check_rel(path.strip_prefix("gen:").unwrap_or(path), "a generate path")?;
+        }
+        for chained in g.inputs.iter().filter_map(|i| i.strip_prefix("gen:")) {
+            let written_elsewhere = m
+                .generate
+                .iter()
+                .filter(|other| !std::ptr::eq(*other, g))
+                .any(|other| other.outputs.iter().any(|o| o == chained));
+            if !written_elsewhere {
+                return Err(format!(
+                    "E-SCHEMA: component '{}' has a generate step that reads gen:{chained}, which no other step writes",
+                    m.name
+                ));
+            }
         }
         // The words are written into build.ninja, like the flags below.
         if let Some(word) = g
@@ -591,6 +605,17 @@ patches = "Foundation/libdispatch/patches"
         let err =
             parse(&GOOD.replace("hook = \"\"\n", "install_list = \"../list.txt\"\n")).unwrap_err();
         assert!(err.contains("install_list must not contain '..'"), "{err}");
+        // A step may read what another step wrote, and only that.
+        let chain = "\n[[generate]]\noutputs = [\"g.h\"]\ninputs = [\"gen:sys/g.h\"]\nargv = [\"cp\", \"$in\", \"$out\"]\n";
+        let m = parse(&format!("{base}{step}{chain}")).expect("a chained step parses");
+        assert_eq!(m.generate[1].inputs, vec!["gen:sys/g.h"]);
+        for bad in [
+            chain.replace("gen:sys/g.h", "gen:g.h"),
+            chain.replace("sys/g.h", "none.h"),
+        ] {
+            let err = parse(&format!("{base}{step}{bad}")).unwrap_err();
+            assert!(err.contains("which no other step writes"), "{err}");
+        }
         // A hook plans its own installs and generators.
         let hooked = GOOD
             .replace("sources = [\"src/**.c\", \"src/**.s\"]", "sources = []")

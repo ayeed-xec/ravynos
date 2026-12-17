@@ -49,7 +49,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 const USAGE: &str = "usage: rv syscalls header <syscalls.master> <out>\n       \
-                     rv syscalls stubs <syscalls.master> <libsyscall> <platform> <out>...";
+                     rv syscalls stubs <syscalls.master> <libsyscall> <platform> <out>...\n       \
+                     rv syscalls mig-attributes <template> <header> <out>";
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args {
@@ -89,8 +90,73 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        [mode, template, header, out] if mode == "mig-attributes" => {
+            let template = read(Path::new(template))?;
+            let header = read(Path::new(header))?;
+            write(
+                Path::new(out),
+                mig_attributes(&template, &header).as_bytes(),
+            )
+        }
         _ => Err(USAGE.to_string()),
     }
+}
+
+/// `libsyscall/xcodescripts/filter_mig.awk`: the header mig wrote, with the
+/// attributes `mach/add_attributes_to_mig.txt` names printed on a line before
+/// each `kern_return_t <function>` they belong to. The template is blocks of
+/// attribute lines between `%{` and `%}`, each followed by the functions that
+/// get them; a function named under two blocks gets both.
+fn mig_attributes(template: &str, header: &str) -> String {
+    let mut prefix = String::new();
+    let mut in_prefix = false;
+    let mut attributes: BTreeMap<&str, String> = BTreeMap::new();
+    for line in awk_lines(template) {
+        if line.bytes().all(|b| b == b' ') || line.starts_with('#') {
+            continue;
+        }
+        if line.contains("%{") {
+            in_prefix = true;
+            prefix.clear();
+        } else if line.starts_with("%}") {
+            in_prefix = false;
+        } else if in_prefix {
+            if !prefix.is_empty() {
+                prefix.push('\n');
+            }
+            prefix.push_str(line);
+        } else {
+            match attributes.get_mut(line) {
+                Some(have) if !have.is_empty() => {
+                    have.push('\n');
+                    have.push_str(&prefix);
+                }
+                _ => {
+                    attributes.insert(line, prefix.clone());
+                }
+            }
+        }
+    }
+    let mut out = String::with_capacity(header.len());
+    for line in awk_lines(header) {
+        if line.starts_with("kern_return_t") {
+            let function = line.split([' ', '\t']).filter(|w| !w.is_empty()).nth(1);
+            if let Some(found) = function.and_then(|f| attributes.get(f)) {
+                out.push_str(found);
+                out.push('\n');
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The records awk reads: one per newline, and a last line without one counts.
+fn awk_lines(text: &str) -> impl Iterator<Item = &str> {
+    let body = text.strip_suffix('\n').unwrap_or(text);
+    body.split('\n')
+        .take(if text.is_empty() { 0 } else { usize::MAX })
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -938,5 +1004,22 @@ mod tests {
         exact.push(path("__read.S"));
         run(&exact).expect("the exact set");
         assert!(out.join("stubs.S").is_file() && out.join("__read.S").is_file());
+    }
+
+    /// filter_mig.awk on a template with two blocks: comment and blank lines
+    /// are skipped, a function under two blocks gets both prefixes, and only
+    /// the second word of a `kern_return_t` line is looked up.
+    #[test]
+    fn mig_attributes_go_before_the_functions_the_template_names() {
+        let template = "# comment\n\n%{\n__A\n__B\n%}\nfirst\nboth\n\n%{\n__C\n%}\nboth\n";
+        let header = "kern_return_t first\n(\n);\nkern_return_t\tboth\n(\n);\n\
+                      kern_return_t other\nkern_return_t\nextern int first;";
+        assert_eq!(
+            mig_attributes(template, header),
+            "__A\n__B\nkern_return_t first\n(\n);\n__A\n__B\n__C\nkern_return_t\tboth\n(\n);\n\
+             kern_return_t other\nkern_return_t\nextern int first;\n"
+        );
+        assert_eq!(mig_attributes(template, ""), "");
+        assert_eq!(mig_attributes("", "int x;\n"), "int x;\n");
     }
 }

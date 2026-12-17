@@ -430,7 +430,15 @@ fn generate_edges(m: &Manifest, src_dir: &Path, edges: &mut String) -> Result<Ve
                 m.name
             ));
         }
-        let ins: Vec<String> = g.inputs.iter().map(|i| format!("{src}/{i}")).collect();
+        // `gen:<path>` is what another step wrote, so ninja orders the two.
+        let ins: Vec<String> = g
+            .inputs
+            .iter()
+            .map(|i| match i.strip_prefix("gen:") {
+                Some(made) => format!("{gen}/{made}"),
+                None => format!("{src}/{i}"),
+            })
+            .collect();
         let mut argv: Vec<String> = Vec::new();
         // `tool = "rv"` is rv itself, the binary ninja already runs for
         // `stage`; the manifest check allows no other tool.
@@ -1627,7 +1635,9 @@ mod tests {
              state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
              source_root = \"Libraries/libg\"\n\
              [[generate]]\noutputs = [\"stubs.s\", \"nums.h\"]\ninputs = [\"master\"]\n\
-             tool = \"rv\"\nargv = [\"stubs\", \"$in\", \"$gen\"]\n",
+             tool = \"rv\"\nargv = [\"stubs\", \"$in\", \"$gen\"]\n\
+             [[generate]]\noutputs = [\"nums2.h\"]\ninputs = [\"master\", \"gen:nums.h\"]\n\
+             argv = [\"filter\", \"$in\", \"$out\"]\n",
         )
         .unwrap();
         m.dir = PathBuf::from("Manifests/libg");
@@ -1649,8 +1659,10 @@ mod tests {
         for line in [
             "build libg/gen/stubs.s libg/gen/nums.h: generate ../../Libraries/libg/master | $rv\n  \
              argv = $rv stubs ../../Libraries/libg/master libg/gen\n",
-            "build libg/gen/stubs.s.o: as libg/gen/stubs.s || libg/gen/stubs.s libg/gen/nums.h\n",
-            "build libg/src_x.c.o: cc ../../Libraries/libg/src/x.c || libg/gen/stubs.s libg/gen/nums.h\n",
+            "build libg/gen/nums2.h: generate ../../Libraries/libg/master libg/gen/nums.h\n  \
+             argv = filter ../../Libraries/libg/master libg/gen/nums.h libg/gen/nums2.h\n",
+            "build libg/gen/stubs.s.o: as libg/gen/stubs.s || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
+            "build libg/src_x.c.o: cc ../../Libraries/libg/src/x.c || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
             " -Ilibg/gen\n",
         ] {
             assert!(ninja.contains(line), "missing {line:?} in {ninja}");
