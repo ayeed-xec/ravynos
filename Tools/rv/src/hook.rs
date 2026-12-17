@@ -467,6 +467,21 @@ pub fn installed(name: &str, step: &Install) -> String {
 mod tests {
     use super::*;
 
+    /// Writes an executable script from a child that has exited before the
+    /// test runs it: a write fd held by the test thread could be inherited by
+    /// another test's fork and make the exec fail with ETXTBSY.
+    fn write_script(path: &Path, body: &str) {
+        let wrote = Command::new("sh")
+            .arg("-c")
+            .arg("printf '%s' \"$2\" >\"$1\" && chmod 755 \"$1\"")
+            .arg("sh")
+            .arg(path)
+            .arg(body)
+            .status()
+            .unwrap();
+        assert!(wrote.success());
+    }
+
     fn plan(json: &str) -> Plan {
         serde_json::from_str(json).expect("plan parses")
     }
@@ -608,13 +623,10 @@ mod tests {
         std::fs::create_dir_all(&out).unwrap();
         let hook = dir.join("hook");
         // Writes a plan on its first run only.
-        std::fs::write(
+        write_script(
             &hook,
             "#!/bin/sh\nd=$(dirname \"$2\")\n[ -e \"$d/ran\" ] && exit 0\n: >\"$d/ran\"\nprintf '{\"version\": 1, \"inputs\": [], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}' >\"$d/plan.json\"\n",
-        )
-        .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
         let request = Request {
             version: CONTRACT,
             component: String::from("xnu"),
@@ -801,15 +813,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rv-hook-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let hook = dir.join("hook");
-        std::fs::write(
+        write_script(
             &hook,
-            format!(
+            &format!(
                 "#!/bin/sh\nd=$(dirname \"$2\")\nprintf '{{\"version\": {CONTRACT}, \"inputs\": [], \"generate\": [], \"compile\": [], \"link\": [], \"install\": []}}' >\"$d/plan.json\"\n"
             ),
-        )
-        .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
         let request = Request {
             version: CONTRACT,
             component: String::from("xnu"),
