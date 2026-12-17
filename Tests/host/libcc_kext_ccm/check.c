@@ -158,6 +158,12 @@ static void test_length_limit(void)
        ccm_encrypt(16, key, nonce, sizeof(nonce), NULL, 0, data, 65536, out, 16) != 0);
     ok("aad_len over the L=2 limit rejected",
        ccm_encrypt(16, key, nonce, sizeof(nonce), data, 65536, data, 1, out, 16) != 0);
+#if SIZE_MAX > 0xffffffffu
+    ok("aad_len of 2^32 rejected with an 8-byte length field",
+       ccm_encrypt(16, key, nonce, 7, data, (size_t)1 << 32, data, 1, out, 16) != 0);
+#else
+    ok("aad_len of 2^32 cannot be expressed here", 1);
+#endif
 }
 
 int main(void)

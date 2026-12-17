@@ -337,6 +337,8 @@ static void gcm_next_block(struct ccgcm_ctx *ctx)
     ctx->counter_used = 0;
 }
 
+#define GCM_MAX_TEXT_BYTES ((1ULL << 36) - 32)
+
 static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, const void *in,
                      void *out, int decrypt)
 {
@@ -350,6 +352,9 @@ static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, c
         return -1;
     }
     if (nbytes != 0 && (in == NULL || out == NULL)) {
+        return -1;
+    }
+    if ((uint64_t)nbytes > GCM_MAX_TEXT_BYTES - (ctx->text_bits >> 3)) {
         return -1;
     }
     gcm_flush_aad(ctx);

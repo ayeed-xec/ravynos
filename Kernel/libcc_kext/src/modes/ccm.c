@@ -135,7 +135,8 @@ static int ccm_core(int encrypt, size_t key_len, const void *key, const void *no
     }
     /* The payload and AAD lengths must fit in L bytes. */
     limit = l >= 8 ? UINT64_MAX : ((1ULL << (8 * l)) - 1);
-    if ((uint64_t)nbytes > limit || (uint64_t)aad_len > limit) {
+    if ((uint64_t)nbytes > limit || (uint64_t)aad_len > limit ||
+        (uint64_t)aad_len > 0xffffffffULL) {
         return -1;
     }
 
