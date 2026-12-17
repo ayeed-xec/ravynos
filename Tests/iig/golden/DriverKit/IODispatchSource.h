@@ -158,8 +158,8 @@ struct IODispatchSource_SetEnable_Rpl {
 #if KERNEL
 
 #define IODispatchSource_Methods                                                                   \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
     virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
                                                   IODispatchSourceCancelHandler handler);          \
@@ -199,7 +199,10 @@ class IODispatchSource : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IODispatchSource_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

@@ -251,7 +251,7 @@ struct IODMACommand_PerformOperation_Rpl {
     kern_return_t PerformOperation_Impl(uint64_t options, uint64_t dmaOffset, uint64_t length,     \
                                         uint64_t dataOffset, IOMemoryDescriptor *data);            \
     kern_return_t PerformOperation_Invoke(const IORPC rpc);                                        \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

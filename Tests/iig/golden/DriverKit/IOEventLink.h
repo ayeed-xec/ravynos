@@ -142,8 +142,8 @@ struct IOEventLink_InvalidateKernel_Rpl {
 #if KERNEL
 
 #define IOEventLink_Methods                                                                        \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     static kern_return_t Create(OSString *name, IOUserClient *userClient,                          \
                                 IOEventLink **eventLink);                                          \
     virtual kern_return_t SetEventlinkPort(mach_port_t port);                                      \
@@ -191,7 +191,10 @@ class IOEventLink : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOEventLink_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

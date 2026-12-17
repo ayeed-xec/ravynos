@@ -11,7 +11,8 @@
 # usage: build.sh <src-dir> <prefix> <obj-dir> [<jobs>]
 #
 #   <src-dir>  a tree fetched by fetch.sh (has src/ and dispatch/)
-#   <prefix>   install prefix: include/dispatch/*.h and lib/libdispatch.a
+#   <prefix>   install prefix: include/dispatch/*.h, include/Block.h,
+#              lib/libdispatch.a and lib/libBlocksRuntime.a
 #   <obj-dir>  object and configuration directory, must be empty or absent
 #
 # The three arguments exist so a caller can keep each build in its own place;
@@ -35,7 +36,8 @@ for dir in "$PREFIX" "$OBJ"; do
         exit 1
     fi
 done
-mkdir -p "$PREFIX/lib" "$PREFIX/include" "$OBJ/config" "$OBJ/src" "$OBJ/src/event" "$OBJ/src/shims"
+mkdir -p "$PREFIX/lib" "$PREFIX/include" "$OBJ/config" "$OBJ/src" "$OBJ/src/event" "$OBJ/src/shims" \
+    "$OBJ/src/BlocksRuntime"
 
 if [ ! -d "$SRC/src" ] || [ ! -d "$SRC/dispatch" ]; then
     echo "error: $SRC is not a swift-corelibs-libdispatch tree (no src/ or dispatch/)" >&2
@@ -126,8 +128,13 @@ HEADER
 # <tree>/dispatch is deliberately NOT on the include path: libdispatch ships its
 # own <semaphore.h>-style names there and picking them up breaks the compile.
 INCLUDES=(-I"$OBJ" -I"$SRC" -I"$SRC/src" -I"$SRC/private")
-CFLAGS=(-c -std=gnu11 -D_GNU_SOURCE -Ddispatch_STATIC -fblocks -fPIC -O2 -w)
-CXXFLAGS=(-c -std=gnu++17 -D_GNU_SOURCE -Ddispatch_STATIC -fblocks -fPIC -O2 -w -fno-exceptions)
+# The prefix maps keep the source and object paths out of the objects (the
+# library's assertions name their file), so the ld64 that links them has the
+# same bytes wherever it is built (Tools/toolchain/ld64.sh --verify).
+OBJ_REAL=$(cd "$OBJ" && pwd -P)
+MAPS=("-ffile-prefix-map=$SRC=/libdispatch" "-ffile-prefix-map=$OBJ_REAL=/obj" "-ffile-prefix-map=$OBJ=/obj")
+CFLAGS=(-c -std=gnu11 -D_GNU_SOURCE -Ddispatch_STATIC -fblocks -fPIC -O2 -g0 -w "${MAPS[@]}")
+CXXFLAGS=(-c -std=gnu++17 -D_GNU_SOURCE -Ddispatch_STATIC -fblocks -fPIC -O2 -g0 -w -fno-exceptions "${MAPS[@]}")
 
 csources=(
     src/allocator.c src/apply.c src/benchmark.c src/data.c src/init.c
@@ -177,7 +184,23 @@ for pid in "${pids[@]}"; do
     fi
 done
 
-"$AR" rcs "$PREFIX/lib/libdispatch.a" "${outs[@]}"
+# D: no timestamps, uids or modes in the archive, so a rebuild elsewhere
+# (ld64.sh --verify) produces the same bytes.
+"$AR" rcsD "$PREFIX/lib/libdispatch.a" "${outs[@]}"
+
+# The blocks runtime (_Block_copy, _NSConcreteStackBlock, ...) that every
+# -fblocks object refers to. It is the tree's own src/BlocksRuntime, built as
+# the tree's cmake does: two C files, its directory on the include path. The
+# CI image carries no libblocksruntime package, so the copy built here is the
+# one ld64 links.
+blocks=()
+for rel in src/BlocksRuntime/data.c src/BlocksRuntime/runtime.c; do
+    out="$OBJ/${rel%.*}.o"
+    "$CC" "${CFLAGS[@]}" -I"$OBJ" -I"$SRC/src/BlocksRuntime" -o "$out" "$SRC/$rel"
+    blocks+=("$out")
+done
+"$AR" rcsD "$PREFIX/lib/libBlocksRuntime.a" "${blocks[@]}"
+cp "$SRC/src/BlocksRuntime/Block.h" "$PREFIX/include/Block.h"
 
 mkdir -p "$PREFIX/include/dispatch" "$PREFIX/include/os"
 cp "$SRC"/dispatch/*.h "$PREFIX/include/dispatch/"
@@ -185,3 +208,4 @@ cp "$SRC"/dispatch/*.h "$PREFIX/include/dispatch/"
 cp "$SRC"/os/*.h "$PREFIX/include/os/"
 
 echo "libdispatch: $(printf '%s\n' "${outs[@]}" | wc -l) object(s) -> $PREFIX/lib/libdispatch.a"
+echo "libdispatch: ${#blocks[@]} object(s) -> $PREFIX/lib/libBlocksRuntime.a"

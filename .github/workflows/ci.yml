@@ -186,6 +186,7 @@ jobs:
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
             Tests/boot/smoke-kernelcache.sh
+            Tests/boot/smoke-xnu-handoff.sh
             Tests/boot/smoke-arm64.sh
             Tests/boot/smoke-riscv64.sh
           '

@@ -3,7 +3,7 @@
 * Fetched from GitHub: tpoechtrager/cctools-port.git (fetch = true, never
   committed)
 * Tag: 1035.1.102-ld64-957.1
-* Commit: ef969083aecf77dee1814d6961a06b88af23edef
+* Commit: 7c795a0577400813459beed403ac1399197cd9a5
 * Upstream URL: https://github.com/tpoechtrager/cctools-port
 * License: APSL-2.0 (Apple Public Source License Version 2.0)
 * Local patches: none
@@ -21,5 +21,13 @@
 # configure/Makefile Linux build; the fork's tags name both the cctools and the
 # ld64 version it contains.
 #
-# The tree is not fetched or built yet: Tools/toolchain/ld64/build.sh, key.sh and
-# the stage-1 wiring are still to be written, so nothing here claims a build.
+# The branch moves: on 2026-12 it had advanced by one commit over the first pin
+# (ef969083ae..7c795a0577: 15 lines in ld64's relocatable-file parser that
+# act only when the environment sets OSXCROSS_GCC_LIBSTDCXX), so
+# the pin follows it; fetch.sh refuses a tree whose branch head is not the
+# pinned commit, which is how the move showed.
+#
+# Tools/toolchain/ld64.sh fetches the tree and builds ld64, cctools' libtool
+# and cctools' strip from it (ld64/build.sh, no configure or make run: both are
+# denied host tools) into build/toolchain/ld64-<key>/usr/bin; no binary is
+# committed (SYSTEM-DESIGN.md S02: fetched tools live outside git).

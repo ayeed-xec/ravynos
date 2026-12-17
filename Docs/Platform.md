@@ -46,7 +46,12 @@
 | Pict-FailedBoot | Override the progress element for a failed boot (OPTIONAL)                  |
 | FailedImage     | Override the icon for a failed boot (OPTIONAL)                              |
 | FailedCLUT      | Override the color table for a failed boot (OPTIONAL)                       |
-| DeviceTree      | Virtual address of the device tree blob. This is used during IOKit startup. |
+| DeviceTree      | Physical address and length of the device tree blob. This is used during IOKit startup. |
+
+Every entry is two 32-bit words, the physical address and the byte length of the
+data, which `IODTGetLoaderInfo` reads. The loader writes `DeviceTree`; `RAMDisk`,
+`Driver-<address>` and the kernel-collection entries are added by the stages that
+load them (`Docs/BootArgs.md`, "What the loader hands an x86_64 kernel").
 
 A CLUT is a length byte followed by up to 256 24-bit RGB values corresponding to the colors numbered 0x00 to 0xFF.
 Image data has a small header with dimension info and then is a pixel map where each entry is a color from the CLUT.  

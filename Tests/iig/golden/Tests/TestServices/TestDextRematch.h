@@ -102,8 +102,8 @@ struct TestDextRematch_Stop_Rpl {
 
 #define TestDextRematch_Methods                                                                    \
   public:                                                                                          \
-    virtual kern_return_t Start(IOService *provider);                                              \
-    virtual kern_return_t Stop(IOService *provider);                                               \
+    virtual kern_return_t Start(IOService *provider) APPLE_KEXT_OVERRIDE;                          \
+    virtual kern_return_t Stop(IOService *provider) APPLE_KEXT_OVERRIDE;                           \
     virtual bool ShouldStartFail();                                                                \
                                                                                                    \
   protected:
@@ -118,7 +118,7 @@ struct TestDextRematch_Stop_Rpl {
     kern_return_t Stop_Invoke(const IORPC rpc);                                                    \
     bool ShouldStartFail_Impl();                                                                   \
     kern_return_t ShouldStartFail_Invoke(const IORPC rpc);                                         \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

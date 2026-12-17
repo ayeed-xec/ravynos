@@ -1087,10 +1087,10 @@ struct IOService__NewUserClient_Rpl {
     virtual kern_return_t GetRegistryEntryID(uint64_t *registryEntryID);                           \
     virtual kern_return_t SetName(const IOServiceName name);                                       \
     virtual kern_return_t RegisterService();                                                       \
-    virtual kern_return_t SetDispatchQueue(const IODispatchQueueName name,                         \
-                                           IODispatchQueue *queue);                                \
+    virtual kern_return_t SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue) \
+        APPLE_KEXT_OVERRIDE;                                                                       \
     virtual kern_return_t CopyDispatchQueue(const IODispatchQueueName name,                        \
-                                            IODispatchQueue **queue);                              \
+                                            IODispatchQueue **queue) APPLE_KEXT_OVERRIDE;          \
     virtual kern_return_t CreateDefaultDispatchQueue(IODispatchQueue **queue);                     \
     virtual kern_return_t CopyProperties(OSDictionary **properties);                               \
     virtual kern_return_t SearchProperty(const IOPropertyName name,                                \
@@ -1241,7 +1241,7 @@ struct IOService__NewUserClient_Rpl {
     kern_return_t _NewUserClient_Impl(uint32_t type, OSDictionary *entitlements,                   \
                                       IOUserClient **userClient);                                  \
     kern_return_t _NewUserClient_Invoke(const IORPC rpc);                                          \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

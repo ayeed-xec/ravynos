@@ -32,6 +32,11 @@ struct Method {
 	bool isStatic = false;
 	bool isVirtual = false;
 	bool isConst = false;  // `M() const`: IOService.iig:527 GetProvider, IOMemoryMap.iig:80
+	// The method overrides a virtual of a base class the input can see
+	// (IODispatchSource.iig:49 `init() override`). The kernel pastes the
+	// declaration into a class body that marks its other overrides, so an
+	// unmarked one is -Winconsistent-missing-override there.
+	bool isOverride = false;
 	bool deprecated = false;
 	std::vector<Arg> args;
 	std::vector<std::string> opts;  // KERNEL, LOCAL, TYPE, QUEUENAME, ...

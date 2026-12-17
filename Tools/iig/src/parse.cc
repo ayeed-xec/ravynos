@@ -386,6 +386,13 @@ void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink, bool allMet
 	m.isStatic = clang_CXXMethod_isStatic(cursor) != 0;
 	m.isVirtual = clang_CXXMethod_isVirtual(cursor) != 0;
 	m.isConst = clang_CXXMethod_isConst(cursor) != 0;
+	{
+		CXCursor *overridden = nullptr;
+		unsigned count = 0;
+		clang_getOverriddenCursors(cursor, &overridden, &count);
+		m.isOverride = count != 0;
+		clang_disposeOverriddenCursors(overridden);
+	}
 	m.deprecated = clang_getCursorAvailability(cursor) == CXAvailability_Deprecated;
 	for (const std::string &a : annots) {
 		m.opts.push_back(a);
@@ -1046,7 +1053,7 @@ std::string dump(const Unit &unit) {
 		auto method = [&out](const Method &m, const char *kind) {
 			out += "  " + std::string(kind) + " " + m.name + " ret=" + m.ret +
 			    " static=" + (m.isStatic ? "1" : "0") + " virtual=" + (m.isVirtual ? "1" : "0") +
-			    " const=" + (m.isConst ? "1" : "0") +
+			    " const=" + (m.isConst ? "1" : "0") + " override=" + (m.isOverride ? "1" : "0") +
 			    " args=" + std::to_string(m.args.size());
 			for (const std::string &o : m.opts) {
 				out += " " + o;

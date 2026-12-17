@@ -133,8 +133,8 @@ struct IOWorkGroup_InvalidateKernel_Rpl {
 #if KERNEL
 
 #define IOWorkGroup_Methods                                                                        \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     static kern_return_t Create(OSString *name, IOUserClient *userClient,                          \
                                 IOWorkGroup **workgroup);                                          \
     virtual kern_return_t SetWorkGroupPort(mach_port_t port);                                      \
@@ -174,7 +174,10 @@ class IOWorkGroup : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOWorkGroup_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

@@ -124,7 +124,7 @@ struct IOBufferMemoryDescriptor_SetLength_Rpl {
     kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t SetLength_Impl(uint64_t length);                                                 \
     kern_return_t SetLength_Invoke(const IORPC rpc);                                               \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

@@ -235,7 +235,7 @@ struct IOExtensiblePaniclog_SetUsedLen_Rpl {
     kern_return_t CopyMemoryDescriptor_Invoke(const IORPC rpc);                                    \
     kern_return_t SetUsedLen_Impl(uint32_t used_len);                                              \
     kern_return_t SetUsedLen_Invoke(const IORPC rpc);                                              \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 
