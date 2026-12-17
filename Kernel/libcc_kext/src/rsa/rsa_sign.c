@@ -221,29 +221,13 @@ static void bn_add_low_be(uint32_t *out, size_t outn, const uint32_t *a, size_t 
 static int rsa_priv_op(const struct ccrsa_priv_ctx *ctx, const uint8_t *em, uint8_t *sig)
 {
     size_t nwords = (ctx->modulus_len + 3) / 4;
+    size_t pwords = (ctx->p_len + 3) / 4;
+    size_t qwords = (ctx->q_len + 3) / 4;
+    size_t prodn = pwords + qwords;
     uint32_t n[CCRSA_MAX_MODULUS_WORDS];
     uint32_t d[CCRSA_MAX_MODULUS_WORDS];
     uint32_t emw[CCRSA_MAX_MODULUS_WORDS];
     uint32_t outw[CCRSA_MAX_MODULUS_WORDS];
-
-    if (nwords == 0 || nwords > CCRSA_MAX_MODULUS_WORDS) {
-        return -1;
-    }
-    be_words_from_bytes(ctx->modulus, ctx->modulus_len, n, nwords);
-    be_words_from_bytes(em, ctx->modulus_len, emw, nwords);
-
-    if (!ctx->has_crt) {
-        be_words_from_bytes(ctx->d, ctx->d_len, d, nwords);
-        if (ccbn_mod_exp(outw, emw, d, n, nwords) != 0) {
-            return -1;
-        }
-        be_words_to_bytes(outw, nwords, ctx->modulus_len, sig);
-        return 0;
-    }
-
-    size_t pwords = (ctx->p_len + 3) / 4;
-    size_t qwords = (ctx->q_len + 3) / 4;
-    size_t prodn = pwords + qwords;
     uint32_t p[CCRSA_MAX_MODULUS_WORDS];
     uint32_t q[CCRSA_MAX_MODULUS_WORDS];
     uint32_t dp[CCRSA_MAX_MODULUS_WORDS];
@@ -255,8 +239,28 @@ static int rsa_priv_op(const struct ccrsa_priv_ctx *ctx, const uint8_t *em, uint
     uint32_t diff[CCRSA_MAX_MODULUS_WORDS];
     uint32_t h[CCRSA_MAX_MODULUS_WORDS];
     uint32_t prod[CCRSA_MAX_MODULUS_WORDS];
+    int rc = -1;
+
+    if (nwords == 0 || nwords > CCRSA_MAX_MODULUS_WORDS) {
+        return -1;
+    }
+    be_words_from_bytes(ctx->modulus, ctx->modulus_len, n, nwords);
+    be_words_from_bytes(em, ctx->modulus_len, emw, nwords);
+
+    if (!ctx->has_crt) {
+        be_words_from_bytes(ctx->d, ctx->d_len, d, nwords);
+        if (ccbn_mod_exp(outw, emw, d, n, nwords) == 0) {
+            be_words_to_bytes(outw, nwords, ctx->modulus_len, sig);
+            rc = 0;
+        }
+        cc_clear(sizeof(d), d);
+        cc_clear(sizeof(emw), emw);
+        cc_clear(sizeof(outw), outw);
+        return rc;
+    }
 
     if (pwords == 0 || qwords == 0 || prodn > CCRSA_MAX_MODULUS_WORDS) {
+        cc_clear(sizeof(emw), emw);
         return -1;
     }
     be_words_from_bytes(ctx->p, ctx->p_len, p, pwords);
@@ -266,20 +270,29 @@ static int rsa_priv_op(const struct ccrsa_priv_ctx *ctx, const uint8_t *em, uint
     be_words_from_bytes(ctx->qinv, ctx->qinv_len, qinv, pwords);
 
     bn_mod_be(m1, emw, nwords, p, pwords);
-    if (ccbn_mod_exp(m1, m1, dp, p, pwords) != 0) {
-        return -1;
-    }
     bn_mod_be(m2, emw, nwords, q, qwords);
-    if (ccbn_mod_exp(m2, m2, dq, q, qwords) != 0) {
-        return -1;
+    if (ccbn_mod_exp(m1, m1, dp, p, pwords) == 0 && ccbn_mod_exp(m2, m2, dq, q, qwords) == 0) {
+        bn_mod_be(m2p, m2, qwords, p, pwords);
+        bn_sub_mod_be(diff, m1, m2p, p, pwords);
+        bn_mulmod_be(h, diff, qinv, p, pwords);
+        bn_mul_be(prod, prodn, q, qwords, h, pwords);
+        bn_add_low_be(prod, prodn, m2, qwords);
+        be_words_to_bytes(prod, prodn, ctx->modulus_len, sig);
+        cc_clear(sizeof(m2p), m2p);
+        cc_clear(sizeof(diff), diff);
+        cc_clear(sizeof(h), h);
+        cc_clear(sizeof(prod), prod);
+        rc = 0;
     }
-    bn_mod_be(m2p, m2, qwords, p, pwords);
-    bn_sub_mod_be(diff, m1, m2p, p, pwords);
-    bn_mulmod_be(h, diff, qinv, p, pwords);
-    bn_mul_be(prod, prodn, q, qwords, h, pwords);
-    bn_add_low_be(prod, prodn, m2, qwords);
-    be_words_to_bytes(prod, prodn, ctx->modulus_len, sig);
-    return 0;
+    cc_clear(sizeof(emw), emw);
+    cc_clear(sizeof(p), p);
+    cc_clear(sizeof(q), q);
+    cc_clear(sizeof(dp), dp);
+    cc_clear(sizeof(dq), dq);
+    cc_clear(sizeof(qinv), qinv);
+    cc_clear(sizeof(m1), m1);
+    cc_clear(sizeof(m2), m2);
+    return rc;
 }
 
 /* MGF1 (RFC 8017 §B.2.1): mask = Hash(seed || counter) blocks. */
