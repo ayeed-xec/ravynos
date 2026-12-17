@@ -430,6 +430,16 @@ static void test_counter_limit(void)
     expect_true("counter at the top", ccchacha20_set_counter(&ctx, 0xffffffffu) == 0);
     expect_true("last block", ccchacha20_crypt(&ctx, CCCHACHA20_BLOCK_SIZE, out, out) == 0);
     expect_true("wrap refused", ccchacha20_crypt(&ctx, 1, out, out) != 0);
+
+    expect_true("init", ccchacha20_init(&ctx, 32, key) == 0);
+    expect_true("counter at zero", ccchacha20_set_counter(&ctx, 0) == 0);
+    ctx.state[12] = 0xffffffffu;
+    ctx.blocks = 0xffffffffu;
+    expect_true("block 2^32 - 1 from zero",
+                ccchacha20_crypt(&ctx, CCCHACHA20_BLOCK_SIZE, out, out) == 0);
+    expect_true("block 2^32 from zero refused", ccchacha20_crypt(&ctx, 1, out, out) != 0);
+    expect_true("a vector pass at block 2^32 from zero refused",
+                ccchacha20_crypt(&ctx, sizeof(out), out, out) != 0);
 }
 
 /* The same limit with a full SIMD pass: the vector path must stand aside and

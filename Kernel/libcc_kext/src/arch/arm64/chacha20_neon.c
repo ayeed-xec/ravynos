@@ -131,7 +131,7 @@ CC_CHACHA_PASS(cc_chacha_pass2_mac, 2, 0x55)
 
 static size_t cc_chacha_room(const struct ccchacha20_ctx *ctx, size_t want)
 {
-    const uint32_t start = ctx->state[12] - ctx->blocks;
+    const uint32_t start = ctx->state[12] - (uint32_t)ctx->blocks;
     const uint64_t room = 0x100000000ULL - ((uint64_t)start + (uint64_t)ctx->blocks);
 
     return want > room ? (size_t)room : want;
@@ -188,7 +188,7 @@ static void cc_chacha_run(struct ccchacha20_ctx *ctx, const unsigned char *src, 
         ctx->keystream[i] = (unsigned char)(last[i] ^ tail[i]);
     }
     cc_clear(sizeof(last), last);
-    ctx->blocks += (uint32_t)blocks;
+    ctx->blocks += (uint64_t)blocks;
 }
 
 void ccchacha20_blocks4_neon(const uint32_t state[CCCHACHA20_STATE_WORDS], void *out)
@@ -265,7 +265,7 @@ int ccchacha20_crypt_neon(struct ccchacha20_ctx *ctx, size_t nbytes, const void 
         memcpy(ctx->keystream, stream + whole, CCCHACHA20_BLOCK_SIZE);
         cc_clear(sizeof(stream), stream);
         ctx->state[12] = ctx->state[12] + (uint32_t)blocks;
-        ctx->blocks += (uint32_t)blocks;
+        ctx->blocks += (uint64_t)blocks;
         ctx->used = left - whole;
         return 0;
     }

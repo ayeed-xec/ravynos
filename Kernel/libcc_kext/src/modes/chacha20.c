@@ -549,7 +549,7 @@ int ccchacha20_crypt(struct ccchacha20_ctx *ctx, size_t nbytes, const void *in, 
              * from before the loop re-reads the first pass's input and leaks
              * the first pass's plaintext into every later block. */
             const unsigned char *feed = aliased ? NULL : src;
-            uint32_t start = ctx->state[12] - ctx->blocks;
+            uint32_t start = ctx->state[12] - (uint32_t)ctx->blocks;
 
             if ((uint64_t)start + (uint64_t)ctx->blocks + (uint64_t)vec > 0x100000000ULL) {
                 break;
@@ -569,7 +569,7 @@ int ccchacha20_crypt(struct ccchacha20_ctx *ctx, size_t nbytes, const void *in, 
                 }
             }
             ctx->state[12] = ctx->state[12] + (uint32_t)vec;
-            ctx->blocks += (uint32_t)vec;
+            ctx->blocks += (uint64_t)vec;
             src += pass;
             dst += pass;
             left -= pass;
@@ -581,7 +581,7 @@ int ccchacha20_crypt(struct ccchacha20_ctx *ctx, size_t nbytes, const void *in, 
         size_t take;
 
         if (ctx->used == CCCHACHA20_BLOCK_SIZE) {
-            uint32_t start = ctx->state[12] - ctx->blocks;
+            uint32_t start = ctx->state[12] - (uint32_t)ctx->blocks;
 
             /* The counter word must not wrap: refuse block 2^32 and beyond. */
             if ((uint64_t)start + (uint64_t)ctx->blocks > 0xffffffffULL) {
