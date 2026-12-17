@@ -116,6 +116,8 @@ static void close_aad(struct ccchacha20poly1305_ctx *ctx)
     }
 }
 
+#define CHACHAPOLY_RUN 16384
+
 static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, int encrypt)
 {
     struct ccchacha20poly1305_ctx *ctx = (struct ccchacha20poly1305_ctx *)vctx;
@@ -146,17 +148,15 @@ static int crypt_common(void *vctx, size_t nbytes, const void *in, void *out, in
     }
 #endif
 
-    /* Whole blocks go straight through in 1 KiB runs: the ChaCha20 stream and
-     * the Poly1305 MAC are independent per run, so the out-of-order engine
-     * overlaps the MAC of one run with the keystream of the next. One 64 KiB
-     * run cannot overlap (the MAC waits for the whole stream, and the next
-     * stream waits for the MAC), which measures as the plain sum of the two
-     * costs. */
+    /* Whole blocks go straight through in 16 KiB runs: short enough that the
+     * MAC reads the ciphertext from the first-level cache, long enough that
+     * the powers of r the vector MAC derives on each call are a small part of
+     * the run. */
     while (left >= CCPOLY1305_BLOCK_SIZE && ctx->text_used == 0) {
         size_t take = left & ~(size_t)(CCPOLY1305_BLOCK_SIZE - 1);
 
-        if (take > 1024) {
-            take = 1024;
+        if (take > CHACHAPOLY_RUN) {
+            take = CHACHAPOLY_RUN;
         }
         if (!encrypt) {
             ccpoly1305_update(&ctx->poly, take, src);
