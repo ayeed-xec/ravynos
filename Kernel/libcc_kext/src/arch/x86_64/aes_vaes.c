@@ -118,6 +118,11 @@ CC_WIDE static __m128i fold512(__m512i v)
     return _mm_xor_si128(_mm256_castsi256_si128(t), _mm256_extracti128_si256(t, 1));
 }
 
+CC_WIDE static __m512i xor3(__m512i a, __m512i b, __m512i c)
+{
+    return _mm512_ternarylogic_epi64(a, b, c, 0x96);
+}
+
 CC_WIDE static __m512i pack_powers(__m128i a, __m128i b, __m128i c, __m128i d)
 {
     __m512i v = _mm512_zextsi128_si512(a);
@@ -571,14 +576,12 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
     load_keys(key, rk);
 
     if (nblocks >= 8 * CC_WIDE_LANES) {
-        const __m512i swap = _mm512_broadcast_i32x4(
-            _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
-        const __m512i four = _mm512_setr_epi32(0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4);
-        __m512i next = _mm512_add_epi32(
-            base, _mm512_setr_epi32(0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4));
+        const __m512i poly =
+            _mm512_broadcast_i32x4(_mm_set_epi64x(0, (long long)0xc200000000000000ULL));
+        const __m512i sixteen = _mm512_set4_epi32(16 << 24, 0, 0, 0);
         __m512i tail = _mm512_setzero_si512();
+        __m512i be[4], hp[4];
         __m128i hn[16];
-        __m512i hp[4], hk[4];
 
         hn[0] = hx;
         hn[1] = h2;
@@ -593,15 +596,14 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
         }
         for (unsigned k = 0; k < 4; k++) {
             hp[k] = pack_powers(hn[15 - 4 * k], hn[14 - 4 * k], hn[13 - 4 * k], hn[12 - 4 * k]);
-            hk[k] = _mm512_xor_si512(hp[k], _mm512_bsrli_epi128(hp[k], 8));
+            be[k] = counters(base, (uint32_t)(i + 1 + 4 * k));
         }
         for (; i + 4 * CC_WIDE_LANES <= nblocks; i += 4 * CC_WIDE_LANES) {
             __m512i ks[4], b[4];
             __m512i lo, mid, hi;
 
             for (unsigned k = 0; k < 4; k++) {
-                ks[k] = _mm512_xor_si512(_mm512_shuffle_epi8(next, swap), rk[0]);
-                next = _mm512_add_epi32(next, four);
+                ks[k] = _mm512_xor_si512(be[k], rk[0]);
             }
             for (unsigned r = 1; r < rounds; r++) {
                 for (unsigned k = 0; k < 4; k++) {
@@ -618,27 +620,42 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
                 b[k] = swap512(decrypt ? data : ct);
             }
             b[0] = _mm512_xor_si512(b[0], _mm512_zextsi128_si512(yv));
-            lo = _mm512_clmulepi64_epi128(b[0], hp[0], 0x00);
-            hi = _mm512_clmulepi64_epi128(b[0], hp[0], 0x11);
-            mid = _mm512_clmulepi64_epi128(_mm512_xor_si512(b[0], _mm512_bsrli_epi128(b[0], 8)),
-                                           hk[0], 0x00);
-            for (unsigned k = 1; k < 4; k++) {
-                lo = _mm512_xor_si512(lo, _mm512_clmulepi64_epi128(b[k], hp[k], 0x00));
-                hi = _mm512_xor_si512(hi, _mm512_clmulepi64_epi128(b[k], hp[k], 0x11));
-                mid = _mm512_xor_si512(
-                    mid, _mm512_clmulepi64_epi128(
-                             _mm512_xor_si512(b[k], _mm512_bsrli_epi128(b[k], 8)), hk[k], 0x00));
-            }
-            mid = _mm512_xor_si512(mid, _mm512_xor_si512(lo, hi));
-            lo = _mm512_xor_si512(lo, _mm512_bslli_epi128(mid, 8));
-            hi = _mm512_xor_si512(hi, _mm512_bsrli_epi128(mid, 8));
-            yv = reduce128(fold512(lo), fold512(hi));
+            lo = _mm512_xor_si512(xor3(_mm512_clmulepi64_epi128(b[0], hp[0], 0x00),
+                                       _mm512_clmulepi64_epi128(b[1], hp[1], 0x00),
+                                       _mm512_clmulepi64_epi128(b[2], hp[2], 0x00)),
+                                  _mm512_clmulepi64_epi128(b[3], hp[3], 0x00));
+            hi = _mm512_xor_si512(xor3(_mm512_clmulepi64_epi128(b[0], hp[0], 0x11),
+                                       _mm512_clmulepi64_epi128(b[1], hp[1], 0x11),
+                                       _mm512_clmulepi64_epi128(b[2], hp[2], 0x11)),
+                                  _mm512_clmulepi64_epi128(b[3], hp[3], 0x11));
+            mid = xor3(_mm512_clmulepi64_epi128(b[0], hp[0], 0x01),
+                       _mm512_clmulepi64_epi128(b[0], hp[0], 0x10),
+                       _mm512_clmulepi64_epi128(b[1], hp[1], 0x01));
+            mid = xor3(mid, _mm512_clmulepi64_epi128(b[1], hp[1], 0x10),
+                       _mm512_clmulepi64_epi128(b[2], hp[2], 0x01));
+            mid = xor3(mid, _mm512_clmulepi64_epi128(b[2], hp[2], 0x10),
+                       _mm512_clmulepi64_epi128(b[3], hp[3], 0x01));
+            mid = _mm512_xor_si512(mid, _mm512_clmulepi64_epi128(b[3], hp[3], 0x10));
+            mid =
+                xor3(mid, _mm512_shuffle_epi32(lo, 0x4e), _mm512_clmulepi64_epi128(lo, poly, 0x00));
+            hi = xor3(hi, _mm512_shuffle_epi32(mid, 0x4e),
+                      _mm512_clmulepi64_epi128(mid, poly, 0x00));
+            yv = fold512(hi);
             tail = ks[3];
+            if (((c + (uint32_t)i) & 0xffu) <= 223u) {
+                for (unsigned k = 0; k < 4; k++) {
+                    be[k] = _mm512_add_epi32(be[k], sixteen);
+                }
+            }
+            else {
+                for (unsigned k = 0; k < 4; k++) {
+                    be[k] = counters(base, (uint32_t)(i + 4 * CC_WIDE_LANES + 1 + 4 * k));
+                }
+            }
         }
         last = _mm512_extracti32x4_epi32(tail, 3);
         cc_clear(sizeof(hn), hn);
         cc_clear(sizeof(hp), hp);
-        cc_clear(sizeof(hk), hk);
     }
 
     /* Eight blocks per turn: two four-block groups whose lane products are
