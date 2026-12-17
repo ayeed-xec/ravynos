@@ -8,6 +8,8 @@
 
 #include "poly1305_64_priv.h"
 
+#include <arm_neon.h>
+
 #define CC_POLY64_WIDE_BYTES (4 * CCPOLY1305_BLOCK_SIZE)
 #define CC_POLY64_WIDE_MIN (16 * CCPOLY1305_BLOCK_SIZE)
 #define CC_POLY64_WIDER_MIN (128 * CCPOLY1305_BLOCK_SIZE)
@@ -111,31 +113,33 @@ static void cc_poly64_pad_sum(uint64_t sum[3], const struct cc_poly64_power *k, 
 
 static inline __attribute__((always_inline)) void
 cc_poly64_step(uint64_t h[3], const unsigned char *m, const struct cc_poly64_power *k,
-               const uint64_t pad[3], unsigned blocks)
+               const uint32x4_t *tops, const uint64_t pad[3], unsigned blocks)
 {
     struct cc_poly64_col c[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
-    uint64_t q0 = 0, q1 = 0, q2 = 0, q3 = 0;
+    uint64x2_t qlo = vdupq_n_u64(0), qhi = vdupq_n_u64(0);
+    uint64_t q0, q2;
     uint64_t c4 = 0;
     cc_poly64_wide t;
 
     for (unsigned i = 1; i + 1 < blocks; i++) {
-        const uint64_t b0 = cc_poly64_load(m + CCPOLY1305_BLOCK_SIZE * i);
-        const uint64_t b1 = cc_poly64_load(m + CCPOLY1305_BLOCK_SIZE * i + 8);
-        const uint32_t top = (uint32_t)k[blocks - 1 - i].k2;
+        const unsigned char *b = m + CCPOLY1305_BLOCK_SIZE * i;
+        const uint32x4_t v = vreinterpretq_u32_u8(vld1q_u8(b));
+        const uint32x4_t top = tops[blocks - 1 - i];
 
-        cc_poly64_term(c, &c4, b0, b1, 0, k[blocks - 1 - i].k0, k[blocks - 1 - i].k1, 0);
-        q0 += (uint64_t)(uint32_t)b0 * top;
-        q1 += (uint64_t)(uint32_t)(b0 >> 32) * top;
-        q2 += (uint64_t)(uint32_t)b1 * top;
-        q3 += (uint64_t)(uint32_t)(b1 >> 32) * top;
+        cc_poly64_term(c, &c4, cc_poly64_load(b), cc_poly64_load(b + 8), 0, k[blocks - 1 - i].k0,
+                       k[blocks - 1 - i].k1, 0);
+        qlo = vmlal_u32(qlo, vget_low_u32(v), vget_low_u32(top));
+        qhi = vmlal_high_u32(qhi, v, top);
     }
     cc_poly64_term(c, &c4, cc_poly64_load(m + CCPOLY1305_BLOCK_SIZE * (blocks - 1)),
                    cc_poly64_load(m + CCPOLY1305_BLOCK_SIZE * (blocks - 1) + 8), 0, k[0].k0,
                    k[0].k1, 0);
 
-    t = (cc_poly64_wide)q0 + ((cc_poly64_wide)q1 << 32) + pad[0];
+    t = (cc_poly64_wide)vgetq_lane_u64(qlo, 0) + ((cc_poly64_wide)vgetq_lane_u64(qlo, 1) << 32) +
+        pad[0];
     q0 = (uint64_t)t;
-    t = (t >> 64) + q2 + ((cc_poly64_wide)q3 << 32) + pad[1];
+    t = (t >> 64) + vgetq_lane_u64(qhi, 0) + ((cc_poly64_wide)vgetq_lane_u64(qhi, 1) << 32) +
+        pad[1];
     q2 = (uint64_t)t;
     c4 += (uint64_t)(t >> 64) + pad[2];
     cc_poly64_put(&c[2], q0, 1);
@@ -154,6 +158,7 @@ static size_t cc_poly64_wide_run(struct cc_poly64 *acc, const unsigned char *m, 
 {
     struct cc_poly64_power k[8];
     uint64_t h[3] = {acc->h0, acc->h1, acc->h2};
+    uint32x4_t tops[8];
     uint64_t pad[3];
     size_t done = 0;
 
@@ -169,13 +174,19 @@ static size_t cc_poly64_wide_run(struct cc_poly64 *acc, const unsigned char *m, 
         cc_poly64_power_mul(&k[6], &k[3], &k[2]);
         cc_poly64_power_mul(&k[7], &k[3], &k[3]);
         cc_poly64_pad_sum(pad, k, 7);
+        for (unsigned i = 0; i < 8; i++) {
+            tops[i] = vdupq_n_u32((uint32_t)k[i].k2);
+        }
         for (; nbytes - done >= 2 * CC_POLY64_WIDE_BYTES; done += 2 * CC_POLY64_WIDE_BYTES) {
-            cc_poly64_step(h, m + done, k, pad, 8);
+            cc_poly64_step(h, m + done, k, tops, pad, 8);
         }
     }
     cc_poly64_pad_sum(pad, k, 3);
+    for (unsigned i = 0; i < 4; i++) {
+        tops[i] = vdupq_n_u32((uint32_t)k[i].k2);
+    }
     for (; nbytes - done >= CC_POLY64_WIDE_BYTES; done += CC_POLY64_WIDE_BYTES) {
-        cc_poly64_step(h, m + done, k, pad, 4);
+        cc_poly64_step(h, m + done, k, tops, pad, 4);
     }
     acc->h0 = h[0];
     acc->h1 = h[1];
@@ -183,6 +194,7 @@ static size_t cc_poly64_wide_run(struct cc_poly64 *acc, const unsigned char *m, 
     cc_clear(sizeof(k), k);
     cc_clear(sizeof(h), h);
     cc_clear(sizeof(pad), pad);
+    cc_clear(sizeof(tops), tops);
     return done;
 }
 
