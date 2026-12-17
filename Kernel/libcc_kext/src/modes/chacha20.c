@@ -147,17 +147,22 @@ static void chacha20_blocks4(const uint32_t state[CCCHACHA20_STATE_WORDS], const
     cc_clear(sizeof(t), t);
 }
 
+static const unsigned char chacha_rot[64] __attribute__((aligned(32))) = {
+    2,  3,  0,  1,  6, 7, 4,  5,  10, 11, 8, 9, 14, 15, 12, 13, 2,  3,  0,  1, 6, 7,
+    4,  5,  10, 11, 8, 9, 14, 15, 12, 13, 3, 0, 1,  2,  7,  4,  5,  6,  11, 8, 9, 10,
+    15, 12, 13, 14, 3, 0, 1,  2,  7,  4,  5, 6, 11, 8,  9,  10, 15, 12, 13, 14};
+
 #define VROTL256(v, n)                                                                             \
     (_mm256_or_si256(_mm256_slli_epi32((v), (n)), _mm256_srli_epi32((v), 32 - (n))))
 
 #define VQR256(a, b, c, d)                                                                         \
     do {                                                                                           \
         (a) = _mm256_add_epi32((a), (b));                                                          \
-        (d) = _mm256_shuffle_epi8(_mm256_xor_si256((d), (a)), rot16);                              \
+        (d) = _mm256_shuffle_epi8(_mm256_xor_si256((d), (a)), rot[0]);                             \
         (c) = _mm256_add_epi32((c), (d));                                                          \
         (b) = VROTL256(_mm256_xor_si256((b), (c)), 12);                                            \
         (a) = _mm256_add_epi32((a), (b));                                                          \
-        (d) = _mm256_shuffle_epi8(_mm256_xor_si256((d), (a)), rot8);                               \
+        (d) = _mm256_shuffle_epi8(_mm256_xor_si256((d), (a)), rot[1]);                             \
         (c) = _mm256_add_epi32((c), (d));                                                          \
         (b) = VROTL256(_mm256_xor_si256((b), (c)), 7);                                             \
     } while (0)
@@ -179,10 +184,7 @@ chacha20_blocks8(const uint32_t state[CCCHACHA20_STATE_WORDS], const unsigned ch
      * any write to them costs them their address and the whole 40% comes back.
      * Nothing is lost by it -- both buffers hold keystream words, and the
      * keystream they hold is exactly what this call writes to `out`. */
-    const __m256i rot16 = _mm256_setr_epi8(2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13, 2,
-                                           3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13);
-    const __m256i rot8 = _mm256_setr_epi8(3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14, 3,
-                                          0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14);
+    const volatile __m256i *rot = (const volatile __m256i *)(const void *)chacha_rot;
     __m256i x0 = _mm256_set1_epi32((int)state[0]);
     __m256i x1 = _mm256_set1_epi32((int)state[1]);
     __m256i x2 = _mm256_set1_epi32((int)state[2]);
