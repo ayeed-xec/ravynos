@@ -28,6 +28,7 @@
 #include <tmmintrin.h>
 #include <wmmintrin.h>
 
+#include "../cpu/cc_cpu.h"
 #include "aes_priv.h"
 
 #define CC_AES_TARGET __attribute__((target("aes,ssse3")))
@@ -212,11 +213,27 @@ CC_AES_TARGET static void ni_cbc_encrypt(const struct ccaes_key *key, unsigned c
     _mm_storeu_si128((__m128i *)(void *)iv, chain);
 }
 
+int ccaes_vaes256_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2], uint64_t y[2],
+                             unsigned char *counter, size_t nblocks, const void *in, void *out,
+                             int decrypt, unsigned char *keystream) __attribute__((weak));
+
+static int ni_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2], uint64_t y[2],
+                         unsigned char *counter, size_t nblocks, const void *in, void *out,
+                         int decrypt, unsigned char *keystream)
+{
+    if (nblocks < 8 || ccaes_vaes256_gcm_blocks == 0 || !cc_cpu_has(CC_CPU_VAES256) ||
+        !cc_cpu_has(CC_CPU_VPCLMUL) || !cc_cpu_has(CC_CPU_AVX2)) {
+        return -1;
+    }
+    return ccaes_vaes256_gcm_blocks(key, h, y, counter, nblocks, in, out, decrypt, keystream);
+}
+
 static const struct ccaes_impl ni = {
     .name = "aes-ni",
     .encrypt_blocks = ni_encrypt_blocks,
     .decrypt_blocks = ni_decrypt_blocks,
     .cbc_encrypt = ni_cbc_encrypt,
+    .gcm_blocks = ni_gcm_blocks,
 };
 
 CC_AES_TARGET uint32_t ccaes_ni_sub_word(uint32_t w)

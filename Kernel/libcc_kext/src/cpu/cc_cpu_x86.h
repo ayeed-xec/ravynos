@@ -99,6 +99,9 @@ static inline uint32_t cc_cpu_x86_features(void)
     if (ymm_ok && (ecx7 & (1u << 10)) != 0) {
         have |= CC_CPU_VPCLMUL;
     }
+    if (ymm_ok && (ecx7 & (1u << 9)) != 0 && (ebx7 & (1u << 5)) != 0) {
+        have |= CC_CPU_VAES256;
+    }
     return have;
 }
 

@@ -27,6 +27,8 @@
 #define CC_WIDE __attribute__((target("avx2,aes,pclmul,avx512f,avx512bw,avx512vl,vaes,vpclmulqdq")))
 
 /* Blocks in a 512-bit register, each in its own 128-bit lane. */
+#define CC_HALF __attribute__((target("avx2,aes,pclmul,vaes,vpclmulqdq")))
+
 #define CC_WIDE_LANES 4
 
 #define CC_WIDE_ROUND_KEYS 15
@@ -47,7 +49,7 @@ CC_WIDE static __m512i swap512(__m512i v)
     return _mm512_shuffle_epi8(v, idx);
 }
 
-CC_WIDE static __m128i swap128(__m128i v)
+CC_HALF static __m128i swap128(__m128i v)
 {
     const __m128i idx = _mm_setr_epi8(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
 
@@ -56,18 +58,18 @@ CC_WIDE static __m128i swap128(__m128i v)
 
 /* The mode keeps H and the accumulator as two big-endian 64-bit words, which
  * are the two halves of the byte-reversed block as they stand. */
-CC_WIDE static __m128i words_to_poly(const uint64_t w[2])
+CC_HALF static __m128i words_to_poly(const uint64_t w[2])
 {
     return _mm_set_epi64x((long long)w[0], (long long)w[1]);
 }
 
-CC_WIDE static void poly_to_words(__m128i v, uint64_t w[2])
+CC_HALF static void poly_to_words(__m128i v, uint64_t w[2])
 {
     w[0] = (uint64_t)_mm_extract_epi64(v, 1);
     w[1] = (uint64_t)_mm_cvtsi128_si64(v);
 }
 
-CC_WIDE static __m128i twist(__m128i h)
+CC_HALF static __m128i twist(__m128i h)
 {
     const __m128i poly = _mm_set_epi64x((long long)0xc200000000000000ULL, 1);
     const __m128i carry = _mm_srai_epi32(_mm_shuffle_epi32(h, 0xff), 31);
@@ -76,7 +78,7 @@ CC_WIDE static __m128i twist(__m128i h)
     return _mm_xor_si128(up, _mm_and_si128(carry, poly));
 }
 
-CC_WIDE static __m128i reduce128(__m128i lo, __m128i hi)
+CC_HALF static __m128i reduce128(__m128i lo, __m128i hi)
 {
     const __m128i c = _mm_set_epi64x(0, (long long)0xc200000000000000ULL);
     __m128i x = _mm_clmulepi64_si128(lo, c, 0x00);
@@ -104,7 +106,7 @@ CC_WIDE static __m512i mul512(__m512i a, __m512i b)
     return _mm512_xor_si512(_mm512_xor_si512(hi, v), f);
 }
 
-CC_WIDE static __m128i mul128(__m128i a, __m128i b)
+CC_HALF static __m128i mul128(__m128i a, __m128i b)
 {
     __m128i t0 = _mm_clmulepi64_si128(a, b, 0x00);
     __m128i t1 = _mm_clmulepi64_si128(a, b, 0x11);
@@ -138,7 +140,7 @@ CC_WIDE static __m512i pack_powers(__m128i a, __m128i b, __m128i c, __m128i d)
 /* The portable schedule keeps each round-key word big-endian (b0 in the top
  * byte); the instructions want the sixteen bytes in place order, so each word
  * is swapped on the way in, exactly as `aes_ni.c` does it. */
-CC_WIDE static __m128i load_key(const struct ccaes_key *key, unsigned round)
+CC_HALF static __m128i load_key(const struct ccaes_key *key, unsigned round)
 {
     const __m128i flip = _mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3);
 
@@ -199,7 +201,7 @@ CC_WIDE static __m512i decrypt_vec(__m512i x, const __m512i *dk, unsigned rounds
     return _mm512_aesdeclast_epi128(x, dk[0]);
 }
 
-CC_WIDE static __m128i encrypt_one(__m128i x, const __m128i *rk, unsigned rounds)
+CC_HALF static __m128i encrypt_one(__m128i x, const __m128i *rk, unsigned rounds)
 {
     x = _mm_xor_si128(x, rk[0]);
     for (unsigned r = 1; r < rounds; r++) {
@@ -416,6 +418,137 @@ CC_WIDE static void wide_ctr_blocks(const struct ccaes_key *key, unsigned char *
  * keeps; the fold runs in the reflected domain, four blocks at a time, with
  * H^4, H^3, H^2 and H in the four lanes. The accumulator is added into the
  * first lane, where H^4 belongs to it. */
+CC_HALF static __m256i swap256(__m256i v)
+{
+    const __m256i idx = _mm256_broadcastsi128_si256(
+        _mm_setr_epi8(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0));
+
+    return _mm256_shuffle_epi8(v, idx);
+}
+
+CC_HALF static __m128i fold256(__m256i v)
+{
+    return _mm_xor_si128(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1));
+}
+
+CC_HALF static __m256i pair256(__m128i lo, __m128i hi)
+{
+    return _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1);
+}
+
+/*
+ * The fused GCM kernel for CPUs that have VAES and VPCLMULQDQ on 256-bit
+ * registers but no AVX-512: eight blocks per turn, four vectors of two,
+ * multiplied by H^8..H^1 without reducing and reduced once. The AES-NI
+ * backend calls it; runs shorter than one turn are left to the mode.
+ */
+CC_HALF int ccaes_vaes256_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2],
+                                     uint64_t y[2], unsigned char *counter, size_t nblocks,
+                                     const void *in, void *out, int decrypt,
+                                     unsigned char *keystream)
+{
+    const __m128i swap = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+    const __m256i swap2 = _mm256_broadcastsi128_si256(swap);
+    const __m256i two = _mm256_setr_epi32(0, 0, 0, 2, 0, 0, 0, 2);
+    const unsigned char *src = in;
+    unsigned char *dst = out;
+    const unsigned rounds = key->rounds;
+    const uint32_t c = counter_low(counter);
+    __m256i rk[CC_WIDE_ROUND_KEYS];
+    __m128i s[CC_WIDE_ROUND_KEYS];
+    __m128i hn[8];
+    __m256i hp[4], hk[4];
+    __m256i next, tail = _mm256_zextsi128_si256(_mm_setzero_si128());
+    __m128i hx, yv, first, last;
+    size_t i = 0;
+
+    if (nblocks < 8 || (uint64_t)c + (uint64_t)nblocks > 0xffffffffULL) {
+        return -1;
+    }
+    for (unsigned r = 0; r <= rounds; r++) {
+        s[r] = load_key(key, r);
+        rk[r] = _mm256_broadcastsi128_si256(s[r]);
+    }
+    hx = twist(words_to_poly(h));
+    yv = words_to_poly(y);
+    hn[0] = hx;
+    for (unsigned k = 1; k < 8; k++) {
+        hn[k] = mul128(hn[k - 1], hx);
+    }
+    for (unsigned k = 0; k < 4; k++) {
+        hp[k] = pair256(hn[7 - 2 * k], hn[6 - 2 * k]);
+        hk[k] = _mm256_xor_si256(hp[k], _mm256_bsrli_epi128(hp[k], 8));
+    }
+    memcpy(&first, counter, sizeof first);
+    next = _mm256_add_epi32(_mm256_broadcastsi128_si256(_mm_shuffle_epi8(first, swap)),
+                            _mm256_setr_epi32(0, 0, 0, 1, 0, 0, 0, 2));
+
+    for (; i + 8 <= nblocks; i += 8) {
+        __m256i ks[4], b[4];
+        __m256i lo, mid, hi;
+
+        for (unsigned k = 0; k < 4; k++) {
+            ks[k] = _mm256_xor_si256(_mm256_shuffle_epi8(next, swap2), rk[0]);
+            next = _mm256_add_epi32(next, two);
+        }
+        for (unsigned r = 1; r < rounds; r++) {
+            for (unsigned k = 0; k < 4; k++) {
+                ks[k] = _mm256_aesenc_epi128(ks[k], rk[r]);
+            }
+        }
+        for (unsigned k = 0; k < 4; k++) {
+            const __m256i data =
+                _mm256_loadu_si256((const __m256i *)(const void *)(src + 16 * i + 32 * k));
+            __m256i ct;
+
+            ks[k] = _mm256_aesenclast_epi128(ks[k], rk[rounds]);
+            ct = _mm256_xor_si256(data, ks[k]);
+            _mm256_storeu_si256((__m256i *)(void *)(dst + 16 * i + 32 * k), ct);
+            b[k] = swap256(decrypt ? data : ct);
+        }
+        b[0] = _mm256_xor_si256(b[0], _mm256_zextsi128_si256(yv));
+        lo = _mm256_clmulepi64_epi128(b[0], hp[0], 0x00);
+        hi = _mm256_clmulepi64_epi128(b[0], hp[0], 0x11);
+        mid = _mm256_clmulepi64_epi128(_mm256_xor_si256(b[0], _mm256_bsrli_epi128(b[0], 8)), hk[0],
+                                       0x00);
+        for (unsigned k = 1; k < 4; k++) {
+            lo = _mm256_xor_si256(lo, _mm256_clmulepi64_epi128(b[k], hp[k], 0x00));
+            hi = _mm256_xor_si256(hi, _mm256_clmulepi64_epi128(b[k], hp[k], 0x11));
+            mid = _mm256_xor_si256(
+                mid, _mm256_clmulepi64_epi128(_mm256_xor_si256(b[k], _mm256_bsrli_epi128(b[k], 8)),
+                                              hk[k], 0x00));
+        }
+        mid = _mm256_xor_si256(mid, _mm256_xor_si256(lo, hi));
+        lo = _mm256_xor_si256(lo, _mm256_bslli_epi128(mid, 8));
+        hi = _mm256_xor_si256(hi, _mm256_bsrli_epi128(mid, 8));
+        yv = reduce128(fold256(lo), fold256(hi));
+        tail = ks[3];
+    }
+    last = _mm256_extracti128_si256(tail, 1);
+    for (; i < nblocks; i++) {
+        unsigned char block[16];
+        __m128i data, ct;
+
+        memcpy(block, counter, sizeof block);
+        set_counter(block, c + 1 + (uint32_t)i);
+        memcpy(&last, block, sizeof last);
+        last = encrypt_one(last, s, rounds);
+        data = _mm_loadu_si128((const __m128i *)(const void *)(src + 16 * i));
+        ct = _mm_xor_si128(data, last);
+        _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), ct);
+        yv = mul128(_mm_xor_si128(yv, swap128(decrypt ? data : ct)), hx);
+    }
+    memcpy(keystream, &last, sizeof last);
+    poly_to_words(yv, y);
+    set_counter(counter, c + (uint32_t)nblocks);
+    cc_clear(sizeof(rk), rk);
+    cc_clear(sizeof(s), s);
+    cc_clear(sizeof(hn), hn);
+    cc_clear(sizeof(hp), hp);
+    cc_clear(sizeof(hk), hk);
+    return 0;
+}
+
 CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2], uint64_t y[2],
                                    unsigned char *counter, size_t nblocks, const void *in,
                                    void *out, int decrypt, unsigned char *keystream)
