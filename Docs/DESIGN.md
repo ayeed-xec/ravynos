@@ -94,6 +94,7 @@ copy and `Tools/ci/check-layout.sh` fails when the two disagree.
 ravynos/
 ├── Docs/                         DESIGN.md, STATUS.md, DECISIONS.md
 │   ├── design/archive/           superseded design and roadmap documents
+│   ├── design/w2d/               wave-2d boot lane notes, designs and critiques
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
