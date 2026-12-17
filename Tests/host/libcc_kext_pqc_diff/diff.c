@@ -42,15 +42,46 @@ static int mlkem_cases(void)
             bad = 1;
         }
         fwrite(back, 1, 32, stdout);
+
+        ct[round % ccmlkem_ct_nbytes(set)] ^= (uint8_t)(1u << (round % 8));
+        ct[ccmlkem_ct_nbytes(set) - 1] ^= 0x01;
+        if (ccmlkem_decaps(set, sk, ct, back) != 0 || memcmp(ss, back, 32) == 0) {
+            fprintf(stderr, "ml-kem: round %u accepts a changed last ciphertext byte\n", round);
+            bad = 1;
+        }
+        fwrite(back, 1, 32, stdout);
     }
     return bad;
+}
+
+static int swap_two_hints(uint8_t *sig, size_t sig_len, unsigned k, unsigned omega)
+{
+    uint8_t *hints = sig + sig_len - omega - k;
+    unsigned start = 0;
+
+    for (unsigned i = 0; i < k; i++) {
+        const unsigned end = hints[omega + i];
+
+        if (end >= start + 2) {
+            const uint8_t first = hints[start];
+
+            hints[start] = hints[start + 1];
+            hints[start + 1] = first;
+            return 1;
+        }
+        start = end;
+    }
+    return 0;
 }
 
 static int mldsa_cases(void)
 {
     static const enum ccmldsa_param sets[3] = {CCMLDSA_44, CCMLDSA_65, CCMLDSA_87};
     static uint8_t pk[2592], sk[4896], sig[4627], msg[256];
+    static const unsigned rows[3] = {4, 6, 8};
+    static const unsigned omega[3] = {80, 55, 75};
     uint8_t xi[32], rnd[32];
+    unsigned swapped = 0;
     int bad = 0;
 
     for (unsigned round = 0; round < 30; round++) {
@@ -75,11 +106,23 @@ static int mldsa_cases(void)
         fwrite(sk, 1, ccmldsa_sk_nbytes(set), stdout);
         fwrite(sig, 1, sig_len, stdout);
 
+        if (swap_two_hints(sig, sig_len, rows[round % 3], omega[round % 3])) {
+            swapped++;
+            if (ccmldsa_verify(set, pk, msg, len, sig) == 0) {
+                fprintf(stderr, "ml-dsa: round %u accepts hints out of order\n", round);
+                bad = 1;
+            }
+            swap_two_hints(sig, sig_len, rows[round % 3], omega[round % 3]);
+        }
         sig[(round * 131u) % sig_len] ^= (uint8_t)(1u << (round % 8));
         if (ccmldsa_verify(set, pk, msg, len, sig) == 0) {
             fprintf(stderr, "ml-dsa: round %u accepts a changed signature\n", round);
             bad = 1;
         }
+    }
+    if (swapped < 20) {
+        fprintf(stderr, "ml-dsa: only %u signatures had two hints in one row\n", swapped);
+        bad = 1;
     }
     return bad;
 }

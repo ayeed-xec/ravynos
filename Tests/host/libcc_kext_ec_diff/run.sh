@@ -16,4 +16,4 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	"${units[@]}" "$root/Tests/host/libcc_kext_ec_diff/diff.c"
 
 "$dir/diff" >"$dir/out.bin"
-echo "libcc_kext_ec_diff: the curve fields and scalar multiplications agree ($(wc -c <"$dir/out.bin" | tr -d ' ') bytes)"
+echo "libcc_kext_ec_diff: the curve fields and scalar multiplications agree ($(wc -c <"$dir/out.bin" | tr -d ' ') bytes, checksum $(cksum <"$dir/out.bin" | cut -d' ' -f1))"

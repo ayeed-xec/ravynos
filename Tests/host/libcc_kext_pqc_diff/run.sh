@@ -16,4 +16,4 @@ clang -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	"${units[@]}" "$root/Tests/host/libcc_kext_pqc_diff/diff.c"
 
 "$dir/diff" >"$dir/out.bin"
-echo "libcc_kext_pqc_diff: the lattice arithmetic, key exchanges and signatures agree ($(wc -c <"$dir/out.bin" | tr -d ' ') bytes)"
+echo "libcc_kext_pqc_diff: the lattice arithmetic, key exchanges and signatures agree ($(wc -c <"$dir/out.bin" | tr -d ' ') bytes, checksum $(cksum <"$dir/out.bin" | cut -d' ' -f1))"
