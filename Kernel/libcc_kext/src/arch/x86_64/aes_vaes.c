@@ -33,14 +33,6 @@
 
 #define CC_WIDE_ROUND_KEYS 15
 
-/*
- * GHASH here works on blocks with their sixteen bytes reversed, one shuffle
- * per vector. In that form bit 127 of a lane is the coefficient of x^0, a
- * carry-less product of two such values is the product shifted down by one
- * bit, and the key powers therefore carry a factor of x^-1 (`twist`) so that
- * the shift cancels. `reduce128` folds the low half of a 256-bit product
- * into the high half with two multiplications by the reflected polynomial.
- */
 CC_WIDE static __m512i swap512(__m512i v)
 {
     const __m512i idx =
@@ -56,8 +48,6 @@ CC_HALF static __m128i swap128(__m128i v)
     return _mm_shuffle_epi8(v, idx);
 }
 
-/* The mode keeps H and the accumulator as two big-endian 64-bit words, which
- * are the two halves of the byte-reversed block as they stand. */
 CC_HALF static __m128i words_to_poly(const uint64_t w[2])
 {
     return _mm_set_epi64x((long long)w[0], (long long)w[1]);
@@ -436,12 +426,6 @@ CC_HALF static __m256i pair256(__m128i lo, __m128i hi)
     return _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1);
 }
 
-/*
- * The fused GCM kernel for CPUs that have VAES and VPCLMULQDQ on 256-bit
- * registers but no AVX-512: eight blocks per turn, four vectors of two,
- * multiplied by H^8..H^1 without reducing and reduced once. The AES-NI
- * backend calls it; runs shorter than one turn are left to the mode.
- */
 CC_HALF int ccaes_vaes256_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2],
                                      uint64_t y[2], unsigned char *counter, size_t nblocks,
                                      const void *in, void *out, int decrypt,

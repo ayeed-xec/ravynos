@@ -71,7 +71,6 @@
 
 #define CC_CPU_BMI2 (1u << 19)
 
-/* x86_64: VAES on 256-bit registers, which needs AVX2 but not AVX-512. */
 #define CC_CPU_VAES256 (1u << 20)
 
 struct cc_cpu {
