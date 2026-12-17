@@ -308,6 +308,43 @@ __attribute__((target("avx2"))) static void transpose8x8_32(__m256i r[8])
         (b) = _mm512_rol_epi32(_mm512_xor_si512((b), (c)), 7);                                     \
     } while (0)
 
+#define CHACHA_ROWS512(a, b, c, d)                                                                 \
+    do {                                                                                           \
+        const __m512i ab0 = _mm512_unpacklo_epi32((a), (b));                                       \
+        const __m512i ab1 = _mm512_unpackhi_epi32((a), (b));                                       \
+        const __m512i cd0 = _mm512_unpacklo_epi32((c), (d));                                       \
+        const __m512i cd1 = _mm512_unpackhi_epi32((c), (d));                                       \
+                                                                                                   \
+        (a) = _mm512_unpacklo_epi64(ab0, cd0);                                                     \
+        (b) = _mm512_unpackhi_epi64(ab0, cd0);                                                     \
+        (c) = _mm512_unpacklo_epi64(ab1, cd1);                                                     \
+        (d) = _mm512_unpackhi_epi64(ab1, cd1);                                                     \
+    } while (0)
+
+#define CHACHA_STORE512(v, block)                                                                  \
+    do {                                                                                           \
+        __m512i w = (v);                                                                           \
+                                                                                                   \
+        if (in != NULL) {                                                                          \
+            w = _mm512_xor_si512(                                                                  \
+                w, _mm512_loadu_si512((const void *)(in + (block) * CCCHACHA20_BLOCK_SIZE)));      \
+        }                                                                                          \
+        _mm512_storeu_si512((void *)(out + (block) * CCCHACHA20_BLOCK_SIZE), w);                   \
+    } while (0)
+
+#define CHACHA_EMIT512(a, b, c, d, first)                                                          \
+    do {                                                                                           \
+        const __m512i ab0 = _mm512_shuffle_i32x4((a), (b), 0x44);                                  \
+        const __m512i ab1 = _mm512_shuffle_i32x4((a), (b), 0xee);                                  \
+        const __m512i cd0 = _mm512_shuffle_i32x4((c), (d), 0x44);                                  \
+        const __m512i cd1 = _mm512_shuffle_i32x4((c), (d), 0xee);                                  \
+                                                                                                   \
+        CHACHA_STORE512(_mm512_shuffle_i32x4(ab0, cd0, 0x88), (first));                            \
+        CHACHA_STORE512(_mm512_shuffle_i32x4(ab0, cd0, 0xdd), (first) + 4);                        \
+        CHACHA_STORE512(_mm512_shuffle_i32x4(ab1, cd1, 0x88), (first) + 8);                        \
+        CHACHA_STORE512(_mm512_shuffle_i32x4(ab1, cd1, 0xdd), (first) + 12);                       \
+    } while (0)
+
 /* Sixteen blocks, the whole vector register per state word: AVX-512F has a
  * rotate, so the shift-or pairs of the narrower paths are one instruction. */
 __attribute__((target("avx512f"))) static void
@@ -371,66 +408,14 @@ chacha20_blocks16(const uint32_t state[CCCHACHA20_STATE_WORDS], const unsigned c
                               (int)(state[12] + 6), (int)(state[12] + 5), (int)(state[12] + 4),
                               (int)(state[12] + 3), (int)(state[12] + 2), (int)(state[12] + 1),
                               (int)state[12]));
-    {
-        /* The 16x16 word/block transpose is four 8x8 transposes: the low and
-         * high halves of words 0..7 and of words 8..15. No array of the state
-         * and no scrub, for the reason given in `chacha20_blocks8`. */
-        __m256i lo[8], hi[8], lo2[8], hi2[8];
-
-        lo[0] = _mm512_castsi512_si256(x0);
-        hi[0] = _mm512_extracti64x4_epi64(x0, 1);
-        lo[1] = _mm512_castsi512_si256(x1);
-        hi[1] = _mm512_extracti64x4_epi64(x1, 1);
-        lo[2] = _mm512_castsi512_si256(x2);
-        hi[2] = _mm512_extracti64x4_epi64(x2, 1);
-        lo[3] = _mm512_castsi512_si256(x3);
-        hi[3] = _mm512_extracti64x4_epi64(x3, 1);
-        lo[4] = _mm512_castsi512_si256(x4);
-        hi[4] = _mm512_extracti64x4_epi64(x4, 1);
-        lo[5] = _mm512_castsi512_si256(x5);
-        hi[5] = _mm512_extracti64x4_epi64(x5, 1);
-        lo[6] = _mm512_castsi512_si256(x6);
-        hi[6] = _mm512_extracti64x4_epi64(x6, 1);
-        lo[7] = _mm512_castsi512_si256(x7);
-        hi[7] = _mm512_extracti64x4_epi64(x7, 1);
-        lo2[0] = _mm512_castsi512_si256(x8);
-        hi2[0] = _mm512_extracti64x4_epi64(x8, 1);
-        lo2[1] = _mm512_castsi512_si256(x9);
-        hi2[1] = _mm512_extracti64x4_epi64(x9, 1);
-        lo2[2] = _mm512_castsi512_si256(x10);
-        hi2[2] = _mm512_extracti64x4_epi64(x10, 1);
-        lo2[3] = _mm512_castsi512_si256(x11);
-        hi2[3] = _mm512_extracti64x4_epi64(x11, 1);
-        lo2[4] = _mm512_castsi512_si256(x12);
-        hi2[4] = _mm512_extracti64x4_epi64(x12, 1);
-        lo2[5] = _mm512_castsi512_si256(x13);
-        hi2[5] = _mm512_extracti64x4_epi64(x13, 1);
-        lo2[6] = _mm512_castsi512_si256(x14);
-        hi2[6] = _mm512_extracti64x4_epi64(x14, 1);
-        lo2[7] = _mm512_castsi512_si256(x15);
-        hi2[7] = _mm512_extracti64x4_epi64(x15, 1);
-        transpose8x8_32(lo);
-        transpose8x8_32(hi);
-        transpose8x8_32(lo2);
-        transpose8x8_32(hi2);
-        for (unsigned b = 0; b < 8; b++) {
-            __m256i a = lo[b], c = lo2[b], d = hi[b], e = hi2[b];
-
-            if (in != NULL) {
-                const __m256i *k0 = (const __m256i *)(const void *)in;
-                const __m256i *k1 = (const __m256i *)(const void *)(in + 8 * CCCHACHA20_BLOCK_SIZE);
-
-                a = _mm256_xor_si256(a, _mm256_loadu_si256(k0 + 2 * b));
-                c = _mm256_xor_si256(c, _mm256_loadu_si256(k0 + 2 * b + 1));
-                d = _mm256_xor_si256(d, _mm256_loadu_si256(k1 + 2 * b));
-                e = _mm256_xor_si256(e, _mm256_loadu_si256(k1 + 2 * b + 1));
-            }
-            _mm256_storeu_si256((__m256i *)(void *)(out + b * CCCHACHA20_BLOCK_SIZE), a);
-            _mm256_storeu_si256((__m256i *)(void *)(out + b * CCCHACHA20_BLOCK_SIZE + 32), c);
-            _mm256_storeu_si256((__m256i *)(void *)(out + (b + 8) * CCCHACHA20_BLOCK_SIZE), d);
-            _mm256_storeu_si256((__m256i *)(void *)(out + (b + 8) * CCCHACHA20_BLOCK_SIZE + 32), e);
-        }
-    }
+    CHACHA_ROWS512(x0, x1, x2, x3);
+    CHACHA_ROWS512(x4, x5, x6, x7);
+    CHACHA_ROWS512(x8, x9, x10, x11);
+    CHACHA_ROWS512(x12, x13, x14, x15);
+    CHACHA_EMIT512(x0, x4, x8, x12, 0);
+    CHACHA_EMIT512(x1, x5, x9, x13, 1);
+    CHACHA_EMIT512(x2, x6, x10, x14, 2);
+    CHACHA_EMIT512(x3, x7, x11, x15, 3);
 }
 
 /* Blocks per pass: the widest the CPU can run, so the scalar tail never
