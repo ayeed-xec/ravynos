@@ -134,6 +134,13 @@ int main(void)
 
     expect(ccmldsa_keygen((enum ccmldsa_param)7, xi, pk, sk) == -1, "bad parameter set");
     expect(ccmldsa_sign(CCMLDSA_44, NULL, rnd, msg, sizeof(msg), sig) == -1, "NULL secret key");
+    expect(ccmldsa_sign((enum ccmldsa_param)7, sk, rnd, msg, sizeof(msg), sig) == -1,
+           "sign refuses a bad parameter set");
+    expect(ccmldsa_keygen(CCMLDSA_44, xi, pk, sk) == 0 &&
+               ccmldsa_sign(CCMLDSA_44, sk, rnd, msg, sizeof(msg), sig) == 0 &&
+               ccmldsa_sign(CCMLDSA_44, sk, NULL, msg, sizeof(msg), sig2) == 0 &&
+               memcmp(sig, sig2, ccmldsa_sig_nbytes(CCMLDSA_44)) == 0,
+           "no rnd is the deterministic variant");
     expect(ccmldsa_verify(CCMLDSA_44, NULL, msg, sizeof(msg), sig) == -1, "NULL public key");
 
     printf("libcc_kext_mldsa: %u passed, %u failed\n", passed, failed);
