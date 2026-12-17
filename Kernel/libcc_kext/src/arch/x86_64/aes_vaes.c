@@ -471,6 +471,12 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
     load_keys(key, rk);
 
     if (nblocks >= 8 * CC_WIDE_LANES) {
+        const __m512i swap = _mm512_broadcast_i32x4(
+            _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
+        const __m512i four = _mm512_setr_epi32(0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 4);
+        __m512i next = _mm512_add_epi32(
+            base, _mm512_setr_epi32(0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4));
+        __m512i tail = _mm512_setzero_si512();
         __m128i hn[16];
         __m512i hp[4], hk[4];
 
@@ -494,7 +500,8 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
             __m512i lo, mid, hi;
 
             for (unsigned k = 0; k < 4; k++) {
-                ks[k] = _mm512_xor_si512(counters(base, (uint32_t)(i + 1 + 4 * k)), rk[0]);
+                ks[k] = _mm512_xor_si512(_mm512_shuffle_epi8(next, swap), rk[0]);
+                next = _mm512_add_epi32(next, four);
             }
             for (unsigned r = 1; r < rounds; r++) {
                 for (unsigned k = 0; k < 4; k++) {
@@ -503,12 +510,10 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
             }
             for (unsigned k = 0; k < 4; k++) {
                 const __m512i data = _mm512_loadu_si512((const void *)(src + 16 * i + 64 * k));
-                const __m512i ct =
-                    _mm512_xor_si512(data, _mm512_aesenclast_epi128(ks[k], rk[rounds]));
+                __m512i ct;
 
-                if (k == 3) {
-                    last = _mm512_extracti32x4_epi32(_mm512_xor_si512(data, ct), 3);
-                }
+                ks[k] = _mm512_aesenclast_epi128(ks[k], rk[rounds]);
+                ct = _mm512_xor_si512(data, ks[k]);
                 _mm512_storeu_si512((void *)(dst + 16 * i + 64 * k), ct);
                 b[k] = rev512(decrypt ? data : ct);
             }
@@ -528,7 +533,9 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
             lo = _mm512_xor_si512(lo, _mm512_bslli_epi128(mid, 8));
             hi = _mm512_xor_si512(hi, _mm512_bsrli_epi128(mid, 8));
             yv = reduce128(fold512(lo), fold512(hi));
+            tail = ks[3];
         }
+        last = _mm512_extracti32x4_epi32(tail, 3);
         cc_clear(sizeof(hn), hn);
         cc_clear(sizeof(hp), hp);
         cc_clear(sizeof(hk), hk);
