@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The `bin` directory of the newest `rv bootstrap buildtools` run under
-/// `tree`, if one is there. Both the patch series and the hook tools resolve
-/// against it, so a bootstrapped tree builds without a PATH edit.
+/// `tree`, if one is there. The patch series resolves rvpatch against it, so
+/// a bootstrapped tree builds without a PATH edit.
 pub fn buildtools_bin(tree: &Path) -> Option<PathBuf> {
     let tools = tree.join("build").join("toolchain");
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;

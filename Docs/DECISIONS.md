@@ -1477,3 +1477,34 @@ manifest from `Manifests/`.
 tree with the pin taken over a filtered copy, which would make the pin check something
 other than `git rev-parse`; and our CoreFoundation and objc4 sources in a second folder next
 to the project, which would give one project two folders in its group.
+
+### ADR-72 — rv's build hook contract is removed
+
+**Accepted (2026-12-17, owner decision).** ADR-50 freezes `Tools/rv` except for
+removals; this is one. ADR-62 retired the only hook, `Tools/xnuhook`, and kept the S01
+hook contract because a test fixture held it. Nothing builds through a hook: xnu is
+built by its own Makefiles (ADR-60, ADR-69), and every other component from its
+`sources`, a `cargo` crate or a `recipe`. The contract is removed: `hook.rs` (the
+request and plan types, the run-twice determinism check, the plan's ninja edges and the
+generator edge; 851 lines, 386 of them its tests) and its wiring in `main.rs`,
+`manifest.rs` and `ninja.rs` (`run_hooks`, the `hook` manifest key and its schema
+rules, hook installs in `emit`, the `ccs` rule), a net 228 lines. With one line of
+`license.rs`, `Tools/rv/src` goes from 12,455 lines to 11,375, and its unit tests from
+199 to 187. Under `Tests/rv`, a net 48 lines go: the `hook-nondeterministic` negative
+case is removed (18 cases remain of 19), and the `gen` fixture of `positive-schema`
+loses its `hook` key and stays as that tree's only `data` component. The tree's
+host-tool fixture `hooktool` is renamed `hosttool` and still covers `cargo` and
+`deps.system`.
+
+What changes for a user: a manifest that sets `hook` is refused with `E-UNKNOWN-KEY`,
+like any key rv does not know; `rv build --config`, which only filled the hook
+request and which no script passed, is a usage error; and the codes `E-HOOK`,
+`E-HOOK-PLAN` and `E-HOOK-DETERMINISM` no longer exist. Kept because something uses
+them: `rv build --ninja-only` (`Kernel/make.sh` makes the patched copy of xnu with it),
+`xcrun.rs`, `hostinfo.rs`, and the vendors and patch code. Where ADR-36 and S01 list
+`hook` among a manifest's keys, this entry supersedes them.
+
+*Rejected:* keeping the contract for a generated component that may come later (a
+build path with no user is untested in the product, and ADR-60 records what a second
+build system inside rv cost); and keeping `hook` as an accepted key that does nothing,
+which would let a manifest claim a build step rv never runs.

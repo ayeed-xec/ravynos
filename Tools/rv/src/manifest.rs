@@ -85,8 +85,6 @@ pub struct Manifest {
     #[serde(default)]
     pub umbrella: String,
     #[serde(default)]
-    pub hook: String,
-    #[serde(default)]
     pub cargo: String,
     /// A stage-1 tool that rv does not compile itself: the script, relative to
     /// the tree, that builds it (S02, ADR-36).
@@ -261,12 +259,6 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
             m.name, m.kind
         ));
     }
-    if !m.hook.is_empty() && !m.sources.is_empty() {
-        return Err(format!(
-            "E-SCHEMA: component '{}' sets hook '{}' but also lists sources; a hooked component declares none",
-            m.name, m.hook
-        ));
-    }
     if !m.recipe.is_empty() {
         if m.kind != "host-tool" {
             return Err(format!(
@@ -274,9 +266,9 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                 m.name, m.kind
             ));
         }
-        if !m.sources.is_empty() || !m.cargo.is_empty() || !m.hook.is_empty() {
+        if !m.sources.is_empty() || !m.cargo.is_empty() {
             return Err(format!(
-                "E-SCHEMA: component '{}' sets recipe '{}'; the recipe builds it, so it lists no sources, cargo or hook",
+                "E-SCHEMA: component '{}' sets recipe '{}'; the recipe builds it, so it lists no sources or cargo",
                 m.name, m.recipe
             ));
         }
@@ -467,7 +459,6 @@ compatibility_version = "1.0.0"
 reexports = []
 umbrella = "System"
 targets = ["x86_64-ravynos", "arm64-ravynos"]
-hook = ""
 cargo = ""
 
 [exports]
@@ -635,8 +626,8 @@ sources = []
         parse(&ok).expect("host-tool may use deps.system");
     }
 
-    /// S01: host tools build for target `host` before any hook runs; a Darwin
-    /// target in their list would be silently ignored, so it is refused.
+    /// S01: host tools build for target `host`; a Darwin target in their
+    /// list would be silently ignored, so it is refused.
     #[test]
     fn a_host_tool_builds_for_host_only() {
         let text = GOOD.replace("kind = \"dylib\"", "kind = \"host-tool\"");
@@ -648,7 +639,7 @@ sources = []
     }
 
     /// ADR-36: a recipe builds a stage-1 host tool on its own, so the
-    /// component cannot also hand rv sources, a crate or a hook.
+    /// component cannot also hand rv sources or a crate.
     #[test]
     fn a_recipe_builds_a_host_tool_alone() {
         let tool = |extra: &str| {
@@ -661,19 +652,8 @@ sources = []
         let m = parse(&tool("")).expect("a recipe host-tool parses");
         assert_eq!(m.recipe, "Tools/toolchain/stage1.sh");
         assert!(m.supports("host") && !m.supports("x86_64-ravynos"));
-        for (extra, want) in [
-            (
-                "cargo = \"Cargo.toml\"\n",
-                "lists no sources, cargo or hook",
-            ),
-            (
-                "hook = \"Tools/xnuhook\"\n",
-                "lists no sources, cargo or hook",
-            ),
-        ] {
-            let err = parse(&tool(extra)).unwrap_err();
-            assert!(err.contains(want), "{extra}: {err}");
-        }
+        let err = parse(&tool("cargo = \"Cargo.toml\"\n")).unwrap_err();
+        assert!(err.contains("lists no sources or cargo"), "{err}");
         let err = parse(&tool("").replace("sources = []", "sources = [\"a.c\"]")).unwrap_err();
         assert!(err.contains("lists no sources"), "{err}");
         let err = parse(&tool("").replace("host-tool", "executable")).unwrap_err();
@@ -684,11 +664,16 @@ sources = []
         }
     }
 
+    /// ADR-72: the build hook contract is gone, so `hook` is a key rv does
+    /// not know, with or without a value, like any other.
     #[test]
-    fn hook_forbids_sources() {
-        let text = GOOD.replace("hook = \"\"", "hook = \"Tools/gen-syscall-tables\"");
-        let err = parse(&text).unwrap_err();
-        assert!(err.contains("hook"), "got: {err}");
+    fn a_hook_key_is_refused_as_unknown() {
+        for hook in ["hook = \"\"", "hook = \"Tools/gen-syscall-tables\""] {
+            let text = GOOD.replace("cargo = \"\"", hook);
+            let err = parse(&text).unwrap_err();
+            assert!(err.starts_with("E-UNKNOWN-KEY"), "{hook}: {err}");
+            assert!(err.contains("`hook`"), "{hook}: {err}");
+        }
     }
 
     #[test]

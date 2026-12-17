@@ -96,9 +96,9 @@ all open.
 What exists, and whether it is a real implementation:
 
 - `Tools/rv/` — real Rust with unit tests run by `cargo test` in CI, built as a static
-  musl binary for the gates; implements the S01 commands, the S01 flag table, hooks
-  under contract v1 and the S02 Mach-O assertion (`Tools/rv/src/macho.rs`); what S01
-  still lacks is in GAP-65 and GAP-66.
+  musl binary for the gates; implements the S01 commands, the S01 flag table and the
+  S02 Mach-O assertion (`Tools/rv/src/macho.rs`); the build hook contract was removed
+  on 2026-12-17 (ADR-72); what S01 still lacks is in GAP-65 and GAP-66.
 - `Tools/toolchain/` — the two stage-1 components, LLVM (with libclang and
   `llvm-readtapi`) and the build tools, each with its own cache key and a
   rebuild-and-compare `--verify` (GAP-55, GAP-61); `llvm`, `byacc` and `unifdef` have
@@ -560,6 +560,9 @@ has since changed, the entry says so and points at the evidence.
   The 14 negative cases pass in the tree at `ad335f6fc7` (`rv negative tests: 14
   passed, 0 failed`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714,
   gates job).
+  Since 2026-12-17 (ADR-72) the hook contract this entry describes is removed: `hook`
+  is an unknown manifest key (`E-UNKNOWN-KEY`), `E-HOOK-DETERMINISM` no longer exists,
+  and `Tests/rv/negative/run.sh` is 18 cases without `hook-nondeterministic`.
   History: partly closed since the independent area review at `aba318d45b`. A clear
   violation now stops `rv graph` with its own code: `E-HOST-HEADER` for an include that
   only exists on the build host, `E-UNDECLARED-DEP` for a local header no declared
