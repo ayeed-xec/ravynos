@@ -38,13 +38,31 @@
 #include <time.h>
 
 #if defined(BENCH_OPENSSL)
+#include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
+#include <cpuid.h>
 #include <x86intrin.h>
 #define BENCH_HAVE_TSC 1
+static void print_cpu(void)
+{
+    unsigned regs[12] = {0};
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    char brand[49] = {0};
+
+    if (__get_cpuid_max(0x80000000u, NULL) >= 0x80000004u) {
+        for (unsigned leaf = 0; leaf < 3; leaf++) {
+            __get_cpuid(0x80000002u + leaf, &regs[4 * leaf], &regs[4 * leaf + 1],
+                        &regs[4 * leaf + 2], &regs[4 * leaf + 3]);
+        }
+        memcpy(brand, regs, 48);
+    }
+    __get_cpuid_count(7, 0, &a, &b, &c, &d);
+    printf("CPU: %s (cpuid 7: ebx %08x ecx %08x)\n", brand, b, c);
+}
 static uint64_t read_cycles(void)
 {
     return __rdtsc();
@@ -711,7 +729,12 @@ int main(void)
     printf("libcc_kext bench: 64 KiB per operation (AES block rows: 1 MiB), best of %d runs "
            "after one warm-up\n",
            BENCH_REPS);
-    printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n\n", gigahertz);
+    printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n", gigahertz);
+    print_cpu();
+#if defined(BENCH_OPENSSL)
+    printf("reference: %s\n", OpenSSL_version(OPENSSL_VERSION));
+#endif
+    printf("\n");
 #else
     printf("libcc_kext bench: 64 KiB per operation (AES block rows: 1 MiB), best of %d runs "
            "after one warm-up\n",
