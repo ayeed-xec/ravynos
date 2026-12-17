@@ -28,6 +28,10 @@ extern uint32_t (*ccaes_sub_word)(uint32_t w);
 
 void ccaes_cbcmac(const struct ccaes_key *key, unsigned char x[16], size_t nblocks, const void *in);
 
+#if defined(__x86_64__) || defined(__i386__)
+uint32_t ccaes_ni_sub_word(uint32_t w);
+#endif
+
 #if defined(__aarch64__)
 uint32_t ccaes_armv8_sub_word(uint32_t w);
 void ccaes_armv8_cbcmac(const struct ccaes_key *key, unsigned char *x, size_t nblocks,

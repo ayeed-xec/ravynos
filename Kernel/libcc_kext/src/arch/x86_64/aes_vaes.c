@@ -155,17 +155,12 @@ CC_WIDE static __m512i pack_powers(__m128i a, __m128i b, __m128i c, __m128i d)
 /* The portable schedule keeps each round-key word big-endian (b0 in the top
  * byte); the instructions want the sixteen bytes in place order, so each word
  * is swapped on the way in, exactly as `aes_ni.c` does it. */
-CC_WIDE static uint32_t swap_word(uint32_t w)
-{
-    return (w >> 24) | ((w >> 8) & 0x0000ff00u) | ((w << 8) & 0x00ff0000u) | (w << 24);
-}
-
 CC_WIDE static __m128i load_key(const struct ccaes_key *key, unsigned round)
 {
-    const uint32_t *w = key->rk + 4 * round;
+    const __m128i flip = _mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3);
 
-    return _mm_setr_epi32((int)swap_word(w[0]), (int)swap_word(w[1]), (int)swap_word(w[2]),
-                          (int)swap_word(w[3]));
+    return _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(key->rk + 4 * round)),
+                            flip);
 }
 
 CC_WIDE static void load_keys128(const struct ccaes_key *key, __m128i rk[CC_WIDE_ROUND_KEYS])
@@ -249,6 +244,15 @@ CC_WIDE static void wide_encrypt_blocks(const struct ccaes_key *key, size_t nblo
     __m128i s[CC_WIDE_ROUND_KEYS];
     size_t i = 0;
 
+    if (nblocks == 1) {
+        __m128i x = _mm_xor_si128(_mm_loadu_si128((const void *)src), load_key(key, 0));
+
+        for (unsigned round = 1; round < rounds; round++) {
+            x = _mm_aesenc_si128(x, load_key(key, round));
+        }
+        _mm_storeu_si128((void *)dst, _mm_aesenclast_si128(x, load_key(key, rounds)));
+        return;
+    }
     load_keys(key, rk);
     for (; i + 4 * CC_WIDE_LANES <= nblocks; i += 4 * CC_WIDE_LANES) {
         __m512i x0 = encrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i)), rk, rounds);
@@ -290,6 +294,15 @@ CC_WIDE static void wide_decrypt_blocks(const struct ccaes_key *key, size_t nblo
     __m128i s[CC_WIDE_ROUND_KEYS];
     size_t i = 0;
 
+    if (nblocks == 1) {
+        __m128i x = _mm_xor_si128(_mm_loadu_si128((const void *)src), load_key(key, rounds));
+
+        for (unsigned round = rounds; round-- > 1;) {
+            x = _mm_aesdec_si128(x, _mm_aesimc_si128(load_key(key, round)));
+        }
+        _mm_storeu_si128((void *)dst, _mm_aesdeclast_si128(x, load_key(key, 0)));
+        return;
+    }
     load_decrypt_keys(key, dk);
     for (; i + 4 * CC_WIDE_LANES <= nblocks; i += 4 * CC_WIDE_LANES) {
         __m512i x0 = decrypt_vec(_mm512_loadu_si512((const void *)(src + 16 * i)), dk, rounds);

@@ -97,8 +97,11 @@ const struct ccaes_impl *ccaes_impl(void)
         if (vaes != 0 && cc_cpu_has(CC_CPU_VAES) && cc_cpu_has(CC_CPU_VPCLMUL)) {
             impl = vaes();
         }
-        else if (cc_cpu_has(CC_CPU_AES)) {
+        else if (cc_cpu_has(CC_CPU_AES) && cc_cpu_has(CC_CPU_SSSE3)) {
             impl = ccaes_ni_impl();
+        }
+        if (cc_cpu_has(CC_CPU_AES) && cc_cpu_has(CC_CPU_SSSE3)) {
+            ccaes_sub_word = ccaes_ni_sub_word;
         }
 #endif
 
