@@ -2346,7 +2346,7 @@ void cced25519_sc_muladd(unsigned char out[32], const unsigned char a[32],
         p[j] = (uint32_t)t;
         carry = t >> 32;
     }
-    for (j = 8; j < 16 && carry != 0; j++) {
+    for (j = 8; j < 16; j++) {
         uint64_t t = (uint64_t)p[j] + carry;
 
         p[j] = (uint32_t)t;
@@ -2357,6 +2357,11 @@ void cced25519_sc_muladd(unsigned char out[32], const unsigned char a[32],
         w[j] = p[j];
     }
     sc_reduce_limbs(out, w);
+    cc_clear(sizeof(al), al);
+    cc_clear(sizeof(bl), bl);
+    cc_clear(sizeof(cl), cl);
+    cc_clear(sizeof(p), p);
+    cc_clear(sizeof(w), w);
 }
 
 int cced25519_sc_is_canonical(const unsigned char s[32])

@@ -5,11 +5,12 @@
  * NIST P-521 (secp521r1): ECDH and ECDSA with an RFC 6979 nonce, against
  * the contract in <corecrypto/ccp384.h>.
  *
- * Arithmetic is nine 64-bit limbs, little-endian, held in Montgomery form
- * for both the field modulus p and the group order n. A product and its
- * Montgomery reduction are fixed carry chains, so a field or scalar multiply
- * runs the same instructions whatever its operands hold. The scalar multiply
- * is a fixed 4-bit window with a masked table lookup, and the group law resolves its exceptional
+ * Field elements are nine 58-bit limbs, little-endian, reduced with
+ * 2^521 = 1; scalars are nine 64-bit limbs in Montgomery form for the group
+ * order n. Products and reductions are fixed carry chains, so a field or
+ * scalar multiply runs the same instructions whatever its operands hold. The
+ * scalar multiply walks signed 5-bit windows (a stored table for the base
+ * point) with a masked table lookup, and the group law resolves its exceptional
  * cases (P = Q, P = -Q and the point at infinity) by selecting between a general addition and a
  * doubling instead of branching on the operands.
  *
@@ -1363,6 +1364,13 @@ static void fe_inv(fe *r, const fe *a)
     fe_mul(&run, &t, &e7);
     fp_sqr_n(&t, &run, 2);
     fe_mul(r, &t, &e1);
+    cc_clear(sizeof(e1), &e1);
+    cc_clear(sizeof(e2), &e2);
+    cc_clear(sizeof(e3), &e3);
+    cc_clear(sizeof(e4), &e4);
+    cc_clear(sizeof(e7), &e7);
+    cc_clear(sizeof(run), &run);
+    cc_clear(sizeof(t), &t);
 }
 
 int ccp521_fp_matches(const uint64_t a[9], const uint64_t b[9])
@@ -1864,6 +1872,8 @@ static void pj_affine(fe *x, fe *y, const pj *a)
     fe_mul(x, &a->x, &zi2);
     fe_mul(y, &a->y, &zi3);
     cc_clear(sizeof(zi), &zi);
+    cc_clear(sizeof(zi2), &zi2);
+    cc_clear(sizeof(zi3), &zi3);
 }
 
 /* Decodes X || Y into a point, rejecting a coordinate >= p or an off-curve pair. */
@@ -2058,6 +2068,7 @@ int ccp521_ecdh(unsigned char out[CCP521_COORD_BYTES], const unsigned char pub[C
 {
     fe d, x, y;
     pj q, r;
+    int rc = -1;
 
     if (out == NULL || pub == NULL || priv == NULL) {
         return -1;
@@ -2065,25 +2076,28 @@ int ccp521_ecdh(unsigned char out[CCP521_COORD_BYTES], const unsigned char pub[C
 
     bytes_to_fe(&d, priv, CCP521_SCALAR_BYTES);
     if (fe_is_zero(&d) != 0 || limbs_ge(&d, &n_mod) != 0) {
-        return -1;
+        goto out;
     }
     if (pub_decode(&q, pub) != 0) {
-        return -1;
+        goto out;
     }
 
     p521_mul(&r, &d, &q);
     if (pj_is_infinity(&r) != 0) {
-        return -1;
+        goto out;
     }
 
     pj_affine(&x, &y, &r);
     fe_from_mont(&x, &x);
     fe_to_bytes(out, CCP521_COORD_BYTES, &x);
+    rc = 0;
 
+out:
     cc_clear(sizeof(d), &d);
     cc_clear(sizeof(x), &x);
     cc_clear(sizeof(y), &y);
-    return 0;
+    cc_clear(sizeof(r), &r);
+    return rc;
 }
 
 int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP521_SCALAR_BYTES],
@@ -2092,6 +2106,7 @@ int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP5
 {
     fe d, h, k, rp, sp, t, kinv, dm, hm, rm, tm, x, y;
     pj R;
+    int rc = -1;
 
     if (r == NULL || s == NULL || msg_hash == NULL || priv == NULL) {
         return -1;
@@ -2099,21 +2114,21 @@ int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP5
 
     bytes_to_fe(&d, priv, CCP521_SCALAR_BYTES);
     if (fe_is_zero(&d) != 0 || limbs_ge(&d, &n_mod) != 0) {
-        return -1;
+        goto out;
     }
     hash_to_scalar(&h, msg_hash);
     rfc6979_nonce(&k, &d, &h);
 
     p521_mul_base(&R, &k);
     if (pj_is_infinity(&R) != 0) {
-        return -1;
+        goto out;
     }
 
     pj_affine(&x, &y, &R);
     fe_from_mont(&x, &x);
     mod_sub(&rp, &x, &n_mod, &n_mod);
     if (fe_is_zero(&rp) != 0) {
-        return -1;
+        goto out;
     }
 
     /* s = k^-1 (h + r d) mod n, all of it in the Montgomery domain. */
@@ -2128,12 +2143,14 @@ int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP5
     sc_mul(&sp, &kinv, &t);
     sc_from_mont(&sp, &sp);
     if (fe_is_zero(&sp) != 0) {
-        return -1;
+        goto out;
     }
 
     fe_to_bytes(r, CCP521_SCALAR_BYTES, &rp);
     fe_to_bytes(s, CCP521_SCALAR_BYTES, &sp);
+    rc = 0;
 
+out:
     cc_clear(sizeof(d), &d);
     cc_clear(sizeof(k), &k);
     cc_clear(sizeof(kinv), &kinv);
@@ -2141,7 +2158,11 @@ int ccp521_ecdsa_sign(unsigned char r[CCP521_SCALAR_BYTES], unsigned char s[CCP5
     cc_clear(sizeof(hm), &hm);
     cc_clear(sizeof(rm), &rm);
     cc_clear(sizeof(tm), &tm);
-    return 0;
+    cc_clear(sizeof(t), &t);
+    cc_clear(sizeof(x), &x);
+    cc_clear(sizeof(y), &y);
+    cc_clear(sizeof(R), &R);
+    return rc;
 }
 
 int ccp521_ecdsa_verify(const unsigned char r[CCP521_SCALAR_BYTES],
