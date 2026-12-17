@@ -2117,7 +2117,7 @@ the date given, and each claim below the table quotes the command and its exit s
 | 1 | `rv syscalls`: `sys/syscall.h` and the system call stubs | written; output compared with Apple's two scripts |
 | 2 | `AvailabilityVersions`, `TargetConditionals`: the SDK's own headers | build for both targets (ADR-73) |
 | 2 | the headers of libpthread, libplatform, libmalloc, libclosure, Libc, dyld, objc4 | staged for both targets; a C file that includes 34 of them compiles |
-| 2 | the headers of libsyscall (`mach/mach.h`, `gethostuuid.h`, `spawn.h`, …) | not staged; `<unistd.h>` and `<mach/mach.h>` wait for them |
+| 2 | `libsyscall-headers`: `mach/mach.h`, the mig interfaces, `spawn.h`, `libproc.h`, … | builds for both targets; `<unistd.h>`, `<mach/mach.h>` and `<malloc/malloc.h>` now compile |
 | 2 | `libsyscall` → `libsystem_kernel.dylib` | not built: the stubs generate, nothing compiles them yet |
 | 2 | libplatform, libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built: headers only |
 | 2 | `libSystem.B.dylib` umbrella | not built |
@@ -2164,7 +2164,7 @@ the pull request is that run.
 
 ### What the header layer proved
 
-Ten components now stage headers and nothing else, so that the binaries of the libSystem
+Eleven components now stage headers and nothing else, so that the binaries of the libSystem
 family can be compiled against one another (ADR-72, ADR-73). Files staged per target:
 
 | component | from | files |
@@ -2178,6 +2178,7 @@ family can be compiled against one another (ADR-72, ADR-73). Files staged per ta
 | `Libc-headers` | `Libraries/Libc`, with the `//Begin-Libc` blocks stripped and `unifdef` run | 185 |
 | `dyld-headers` | `Libraries/dyld` | 16 |
 | `objc4-headers` | `Libraries/objc4` | 27 |
+| `libsyscall-headers` | `Kernel/xnu/libsyscall`: 30 copied, 18 written by `mig` | 48 |
 
 Commands, run on 2026-12-17 with LLVM 21.1.6 and the stage-1 build tools on `PATH`,
 each into a new directory under `.scratch/`:
@@ -2222,6 +2223,38 @@ each into a new directory under `.scratch/`:
   an `ld` that is lld, and six `libcc_kext_*` tests a cross gcc and qemu-user. None of
   the eight reads a file this change touches.
 
+`libsyscall-headers` came after the ten above; its commands, same day and same tools:
+
+- `mig` for the seventeen interfaces `xcodescripts/mach_install_mig.sh` lists for macOS
+  and for `servers/netname.defs`, with the script's arguments: exit 0 each. The
+  headers are the same bytes for `-arch i386`, `armv7`, `x86_64` and `arm64` (`diff
+  -rq` empty), so one generate step per header serves both targets.
+- `rv syscalls mig-attributes` against Apple's `xcodescripts/filter_mig.awk` on those
+  eighteen headers: `cmp`, 0 differ. awk ran on the development machine for this
+  comparison only; nothing in the tree runs it. The seventeen staged mig headers equal
+  that reference for both targets (`cmp`, 0 differ).
+- `RV_BUILD_DIR=<dir> rv build -t x86_64-ravynos <the eleven components>` and the same
+  for `arm64-ravynos`: exit 0 both; 48 files staged by `libsyscall-headers` each.
+- `RV_BUILD_DIR=<dir> rv test sdk-headers xnu-headers`: `ok   sdk-headers`, `ok
+  xnu-headers`, `test: 2 passed, 0 failed, 0 skipped`, exit 0. `sdk-headers` now makes
+  eight checks per target (`sdk-headers: 16 passed, 0 failed`): the two added are
+  `mach.c`, which includes `<mach/mach.h>`, `<mach/mach_vm.h>`, `<unistd.h>`,
+  `<spawn.h>`, `<malloc/malloc.h>`, `<libproc.h>` and `<servers/netname.h>` and calls
+  through two of the mig prototypes, and that no two components stage the same path.
+- Each of the 37 headers it stages under `usr/include` compiled alone for both
+  targets, with one exception:
+  `<mach/mach_eventlink.h>` includes `mach/mach_eventlink_types.h`, which xnu installs
+  only under `System.framework/PrivateHeaders`. That is Apple's layout, not a missing
+  file.
+- `cargo test --locked` in `Tools/rv`: `223 passed; 0 failed`, exit 0. `cargo clippy
+  --locked --all-targets -- -D warnings`: exit 0. `cargo fmt --check`: exit 0.
+- `rv build -t x86_64-ravynos` and `-t arm64-ravynos` (whole tree): exit 0 both, five
+  `mach-o ok` lines each. `rv test header-edit same-layer-acyclic unselected-target
+  rv-negative`: `test: 4 passed, 0 failed`, exit 0.
+- `Tools/ci/check-layout.sh`, `check-spdx.sh`, `check-host-tools.sh`, `check-quality.sh`,
+  `check-format.sh` and `check-vendored-licenses.sh`: exit 0 each. `rv audit license`:
+  `license audit OK: 57 manifests`, exit 0. `rv vendors check`: exit 0.
+
 Not verified:
 
 - That `rv availability` writes byte for byte what Apple's Python script writes. The
@@ -2238,11 +2271,12 @@ Not verified:
   `MAC_OS_VERSION_26_0` and dyld's `dyld_fall_2025_os_versions` are not defined. A
   source that names one will not compile until a patch series in
   `Manifests/AvailabilityVersions/` extends the table.
-- Seven headers of the staged set do not compile yet, each for a header another
-  project installs: `<unistd.h>` (`gethostuuid.h`), `<spawn.h>`, `<mach/mach.h>`,
-  `<mach/mach_types.h>` and `<malloc/malloc.h>` (`mach/vm_page_size.h`) wait for
-  libsyscall's headers, which are in `Kernel/xnu/libsyscall`; `<mach-o/dyld.h>` waits for
-  `<mach-o/loader.h>`, which cctools installs; `<math.h>` waits for Libm.
+- Two headers of the staged set do not compile yet, each for a header another
+  project installs: `<mach-o/dyld.h>` waits for `<mach-o/loader.h>`, which cctools
+  installs; `<math.h>` waits for Libm.
+- A generate step has no dependency file, so ninja does not know that a `.defs` file
+  includes others. A build directory reused across an xnu re-pin could keep a stale mig
+  header; a fresh directory per run (AGENTS.md) does not.
 - libplatform publishes no Xcode project. Its install list is read from its xcconfig
   files and directory layout, so it is inferred, not transcribed.
 - clang 21 does not know the `bridgeos` availability platform and warns on it

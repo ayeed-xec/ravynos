@@ -40,6 +40,7 @@ new   Images
 dir   Kernel
 comp  Kernel/xnu
 comp  Kernel/xnu-headers
+comp  Kernel/libsyscall-headers
 comp  Kernel/libcc_kext
 dir   Kernel/Extensions
 

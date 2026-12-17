@@ -1572,3 +1572,29 @@ every manifest instead of the header (sources include it by name).
 published the rows for macOS 15 and 26. Sources that name a newer version macro will
 not compile until the table is extended by a patch series in
 `Manifests/AvailabilityVersions/`; STATUS.md carries this as a gap.
+
+### ADR-74 — libsyscall's headers: mig in generate steps, chained steps, `rv syscalls mig-attributes`
+
+**Accepted (2026-12-17).** libsyscall, the user side of the kernel interface, is
+published inside xnu (`Kernel/xnu/libsyscall`). Its installed headers are the component
+`libsyscall-headers`, built from that folder without editing it. Eighteen of them are
+not in the tree: Apple's `xcodescripts/mach_install_mig.sh` has mig write each from a
+`.defs` file and then runs `filter_mig.awk` over seventeen of them.
+
+- **mig runs as a generate step** (ADR-72) with the script's own arguments. rv's
+  built-in `mig` rule is not used: it writes the user and server sources as well and
+  has no place for `-DLIBSYSCALL_INTERFACE`, and a header-only component wants the
+  header alone.
+- **A generate step may read another step's output**, written `gen:<path>` among its
+  `inputs`, as an install list already names one. mig's header goes to
+  `gen/mig/<name>.h` and the filtered one to `gen/mach/<name>.h`. A `gen:` input that
+  no other step writes is a schema error.
+- **`rv syscalls mig-attributes <template> <header> <out>`** is a port of
+  `filter_mig.awk` (the build runs no awk, ADR-17), some forty lines beside the two
+  other libsyscall generators in `Tools/rv/src/syscalls.rs`, which is already
+  `APSL-2.0` for that reason (ADR-39).
+
+*Rejected:* teaching rv's `mig` rule the header-only form and its flags (a second
+shape of one rule, for one component, where a generate step already says it); skipping
+the filter because its attributes expand to nothing on macOS (the staged header would
+then differ from what Apple installs, for no saving worth the difference).

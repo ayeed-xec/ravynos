@@ -97,7 +97,8 @@ ravynos/
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
-│   │                             (xnu-headers, its user headers, is built from it)
+│   │                             (xnu-headers, its user headers, and
+│   │                             libsyscall-headers are built from it)
 │   ├── libcc_kext/               our corecrypto replacement
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include

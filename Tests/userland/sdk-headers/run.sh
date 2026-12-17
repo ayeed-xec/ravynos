@@ -15,13 +15,16 @@
 #   5. no staged Libc header keeps a //Begin-Libc line, and ctype.h, whose
 #      block includes headers only Libc's own build has, is one that had one;
 #   6. libc.c: the C library, pthread, malloc, Blocks, dlfcn and Objective-C
-#      runtime headers compile together, with -Werror.
+#      runtime headers compile together, with -Werror;
+#   7. mach.c: mach.h and the interfaces mig writes, unistd.h, spawn.h,
+#      malloc.h and libproc.h, which all reach libsyscall's headers;
+#   8. no two components stage the same path.
 #
 # Headers that do not compile yet, each waiting for the component named:
-# <unistd.h>, <spawn.h>, <mach/mach.h>, <mach/mach_types.h> and
-# <malloc/malloc.h> for libsyscall's headers (gethostuuid.h,
-# mach/vm_page_size.h); <mach-o/dyld.h> for mach-o/loader.h, which is
-# cctools'; <math.h> for Libm.
+# <mach-o/dyld.h> for mach-o/loader.h, which is cctools'; <math.h> for Libm.
+# <mach/mach_eventlink.h> includes mach/mach_eventlink_types.h, which xnu
+# installs only among System.framework's PrivateHeaders, so it is not in a
+# probe that sees usr/include alone.
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR (default: the generated build/) and
@@ -37,7 +40,7 @@ out=$(mktemp -d "$tests/sdk-headers.XXXXXX")
 
 components=(xnu-headers AvailabilityVersions TargetConditionals Libc-headers
     libpthread-headers libplatform-headers libmalloc-headers libclosure-headers
-    dyld-headers objc4-headers)
+    dyld-headers objc4-headers libsyscall-headers)
 
 passed=0
 failed=0
@@ -89,6 +92,17 @@ libc_is_stripped() {
         [ -f "$1/usr/include/_ctype.h" ]
 }
 
+# staged_once <sysroot>: no two components stage the same path.
+staged_once() {
+    local twice
+    twice=$(cd "$1" && for part in *; do (cd "$part" && find . -type f); done | sort | uniq -d)
+    if [ -n "$twice" ]; then
+        echo "staged by two components:"
+        echo "$twice"
+        return 1
+    fi
+}
+
 for arch in x86_64 arm64; do
     if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" "${components[@]}" >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
@@ -104,6 +118,8 @@ for arch in x86_64 arm64; do
     check "$arch: Libc's headers are staged without their Libc-only blocks" \
         libc_is_stripped "$sysroot/Libc-headers"
     check "$arch: libc.c compiles" compiles "$arch" -fsyntax-only "$here/libc.c"
+    check "$arch: mach.c compiles" compiles "$arch" -fsyntax-only "$here/mach.c"
+    check "$arch: no header is staged by two components" staged_once "$sysroot"
 done
 
 echo "sdk-headers: $passed passed, $failed failed"

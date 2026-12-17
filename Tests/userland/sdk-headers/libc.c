@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 
-// The headers of ten components in one translation unit: each of these
+// The headers of ten of the components in one translation unit: each of these
 // reaches into at least two of them (stdio.h is Libc's, its types are the
 // kernel's and libpthread's, its availability marks AvailabilityVersions').
-// run.sh names the headers that are not here yet and what each waits for.
+// mach.c has the ones that reach libsyscall's; run.sh names the headers that
+// are in neither and what each waits for.
 
 #include <Block.h>
 #include <assert.h>
