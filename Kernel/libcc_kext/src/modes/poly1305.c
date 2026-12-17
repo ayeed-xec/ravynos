@@ -510,30 +510,67 @@ static void poly1305_from44(uint32_t h[5], uint64_t l0, uint64_t l1, uint64_t l2
     h[4] = (uint32_t)(g2 >> 16);
 }
 
-#define POLY1305_IFMA_MUL(R, S)                                                                    \
+#define POLY1305_IFMA_MUL(H0, H1, H2, R, S)                                                        \
     do {                                                                                           \
-        l0 = _mm512_madd52lo_epu64(zero, h0, (R)[0]);                                              \
-        u0 = _mm512_madd52hi_epu64(zero, h0, (R)[0]);                                              \
-        l1 = _mm512_madd52lo_epu64(zero, h0, (R)[1]);                                              \
-        u1 = _mm512_madd52hi_epu64(zero, h0, (R)[1]);                                              \
-        l2 = _mm512_madd52lo_epu64(zero, h0, (R)[2]);                                              \
-        u2 = _mm512_madd52hi_epu64(zero, h0, (R)[2]);                                              \
-        l0 = _mm512_madd52lo_epu64(l0, h1, (S)[2]);                                                \
-        u0 = _mm512_madd52hi_epu64(u0, h1, (S)[2]);                                                \
-        l1 = _mm512_madd52lo_epu64(l1, h1, (R)[0]);                                                \
-        u1 = _mm512_madd52hi_epu64(u1, h1, (R)[0]);                                                \
-        l2 = _mm512_madd52lo_epu64(l2, h1, (R)[1]);                                                \
-        u2 = _mm512_madd52hi_epu64(u2, h1, (R)[1]);                                                \
-        l0 = _mm512_madd52lo_epu64(l0, h2, (S)[1]);                                                \
-        u0 = _mm512_madd52hi_epu64(u0, h2, (S)[1]);                                                \
-        l1 = _mm512_madd52lo_epu64(l1, h2, (S)[2]);                                                \
-        u1 = _mm512_madd52hi_epu64(u1, h2, (S)[2]);                                                \
-        l2 = _mm512_madd52lo_epu64(l2, h2, (R)[0]);                                                \
-        u2 = _mm512_madd52hi_epu64(u2, h2, (R)[0]);                                                \
+        l0 = _mm512_madd52lo_epu64(zero, (H0), (R)[0]);                                            \
+        u0 = _mm512_madd52hi_epu64(zero, (H0), (R)[0]);                                            \
+        l1 = _mm512_madd52lo_epu64(zero, (H0), (R)[1]);                                            \
+        u1 = _mm512_madd52hi_epu64(zero, (H0), (R)[1]);                                            \
+        l2 = _mm512_madd52lo_epu64(zero, (H0), (R)[2]);                                            \
+        u2 = _mm512_madd52hi_epu64(zero, (H0), (R)[2]);                                            \
+        l0 = _mm512_madd52lo_epu64(l0, (H1), (S)[2]);                                              \
+        u0 = _mm512_madd52hi_epu64(u0, (H1), (S)[2]);                                              \
+        l1 = _mm512_madd52lo_epu64(l1, (H1), (R)[0]);                                              \
+        u1 = _mm512_madd52hi_epu64(u1, (H1), (R)[0]);                                              \
+        l2 = _mm512_madd52lo_epu64(l2, (H1), (R)[1]);                                              \
+        u2 = _mm512_madd52hi_epu64(u2, (H1), (R)[1]);                                              \
+        l0 = _mm512_madd52lo_epu64(l0, (H2), (S)[1]);                                              \
+        u0 = _mm512_madd52hi_epu64(u0, (H2), (S)[1]);                                              \
+        l1 = _mm512_madd52lo_epu64(l1, (H2), (S)[2]);                                              \
+        u1 = _mm512_madd52hi_epu64(u1, (H2), (S)[2]);                                              \
+        l2 = _mm512_madd52lo_epu64(l2, (H2), (R)[0]);                                              \
+        u2 = _mm512_madd52hi_epu64(u2, (H2), (R)[0]);                                              \
     } while (0)
 
+#define POLY1305_IFMA_CARRY(H0, H1, H2)                                                            \
+    do {                                                                                           \
+        l1 = _mm512_add_epi64(l1, _mm512_slli_epi64(u0, 8));                                       \
+        l2 = _mm512_add_epi64(l2, _mm512_slli_epi64(u1, 8));                                       \
+        c = _mm512_srli_epi64(l0, 44);                                                             \
+        (H0) = _mm512_and_si512(l0, m44);                                                          \
+        l1 = _mm512_add_epi64(l1, c);                                                              \
+        c = _mm512_srli_epi64(l1, 44);                                                             \
+        (H1) = _mm512_and_si512(l1, m44);                                                          \
+        l2 = _mm512_add_epi64(l2, c);                                                              \
+        c = _mm512_add_epi64(_mm512_srli_epi64(l2, 42), _mm512_slli_epi64(u2, 10));                \
+        (H2) = _mm512_and_si512(l2, m42);                                                          \
+        (H0) = _mm512_add_epi64((H0), _mm512_add_epi64(c, _mm512_slli_epi64(c, 2)));               \
+        c = _mm512_srli_epi64((H0), 44);                                                           \
+        (H0) = _mm512_and_si512((H0), m44);                                                        \
+        (H1) = _mm512_add_epi64((H1), c);                                                          \
+    } while (0)
+
+#define POLY1305_IFMA_LOAD(H0, H1, H2, P)                                                          \
+    do {                                                                                           \
+        const __m512i y0 = _mm512_loadu_si512((const void *)(P));                                  \
+        const __m512i y1 = _mm512_loadu_si512((const void *)((P) + 64));                           \
+        const __m512i lo = _mm512_permutex2var_epi64(y0, even, y1);                                \
+        const __m512i hi = _mm512_permutex2var_epi64(y0, odd, y1);                                 \
+                                                                                                   \
+        (H0) = _mm512_add_epi64((H0), _mm512_and_si512(lo, m44));                                  \
+        (H1) = _mm512_add_epi64((H1), _mm512_and_si512(_mm512_or_si512(_mm512_srli_epi64(lo, 44),  \
+                                                                       _mm512_slli_epi64(hi, 20)), \
+                                                       m44));                                      \
+        (H2) = _mm512_add_epi64((H2), _mm512_or_si512(_mm512_srli_epi64(hi, 24), hibit));          \
+    } while (0)
+
+POLY1305_IFMA static __m512i poly1305_times20(__m512i v)
+{
+    return _mm512_add_epi64(_mm512_slli_epi64(v, 4), _mm512_slli_epi64(v, 2));
+}
+
 POLY1305_IFMA static void poly1305_blocks_ifma(struct ccpoly1305_ctx *ctx, const unsigned char *p,
-                                               size_t groups)
+                                               size_t pairs)
 {
     const __m512i m44 = _mm512_set1_epi64((long long)POLY1305_M44);
     const __m512i m42 = _mm512_set1_epi64((long long)POLY1305_M42);
@@ -543,8 +580,8 @@ POLY1305_IFMA static void poly1305_blocks_ifma(struct ccpoly1305_ctx *ctx, const
     const __m512i zero = _mm512_setzero_si512();
     uint32_t pw[8][5];
     uint64_t q[8][3], g[3];
-    __m512i r[3], s[3], r8[3], s8[3];
-    __m512i h0, h1, h2, l0, l1, l2, u0, u1, u2, c;
+    __m512i near[3], near20[3], far[3], far20[3], step[3], step20[3];
+    __m512i a0, a1, a2, b0, b1, b2, l0, l1, l2, u0, u1, u2, t0, t1, t2, t3, t4, t5, c;
     unsigned k;
 
     memcpy(pw[0], ctx->r, sizeof pw[0]);
@@ -559,63 +596,64 @@ POLY1305_IFMA static void poly1305_blocks_ifma(struct ccpoly1305_ctx *ctx, const
         poly1305_to44(q[k], pw[k]);
     }
     for (k = 0; k < 3; k++) {
-        r[k] = _mm512_set_epi64((long long)q[0][k], (long long)q[1][k], (long long)q[2][k],
-                                (long long)q[3][k], (long long)q[4][k], (long long)q[5][k],
-                                (long long)q[6][k], (long long)q[7][k]);
-        s[k] = _mm512_add_epi64(_mm512_slli_epi64(r[k], 4), _mm512_slli_epi64(r[k], 2));
-        r8[k] = _mm512_set1_epi64((long long)q[7][k]);
-        s8[k] = _mm512_add_epi64(_mm512_slli_epi64(r8[k], 4), _mm512_slli_epi64(r8[k], 2));
+        near[k] = _mm512_set_epi64((long long)q[0][k], (long long)q[1][k], (long long)q[2][k],
+                                   (long long)q[3][k], (long long)q[4][k], (long long)q[5][k],
+                                   (long long)q[6][k], (long long)q[7][k]);
+        near20[k] = poly1305_times20(near[k]);
+        step[k] = _mm512_set1_epi64((long long)q[7][k]);
+        step20[k] = poly1305_times20(step[k]);
+    }
+    POLY1305_IFMA_MUL(near[0], near[1], near[2], step, step20);
+    POLY1305_IFMA_CARRY(far[0], far[1], far[2]);
+    for (k = 0; k < 3; k++) {
+        far20[k] = poly1305_times20(far[k]);
+        step[k] = _mm512_broadcastq_epi64(_mm512_castsi512_si128(far[k]));
+        step20[k] = poly1305_times20(step[k]);
     }
     poly1305_to44(g, ctx->h);
-    h0 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[0]);
-    h1 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[1]);
-    h2 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[2]);
+    a0 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[0]);
+    a1 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[1]);
+    a2 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)g[2]);
+    b0 = zero;
+    b1 = zero;
+    b2 = zero;
 
     for (;;) {
-        const __m512i y0 = _mm512_loadu_si512((const void *)p);
-        const __m512i y1 = _mm512_loadu_si512((const void *)(p + 64));
-        const __m512i lo = _mm512_permutex2var_epi64(y0, even, y1);
-        const __m512i hi = _mm512_permutex2var_epi64(y0, odd, y1);
-
-        h0 = _mm512_add_epi64(h0, _mm512_and_si512(lo, m44));
-        h1 = _mm512_add_epi64(
-            h1, _mm512_and_si512(
-                    _mm512_or_si512(_mm512_srli_epi64(lo, 44), _mm512_slli_epi64(hi, 20)), m44));
-        h2 = _mm512_add_epi64(h2, _mm512_or_si512(_mm512_srli_epi64(hi, 24), hibit));
-        p += 8 * CCPOLY1305_BLOCK_SIZE;
-        if (--groups == 0) {
+        POLY1305_IFMA_LOAD(a0, a1, a2, p);
+        POLY1305_IFMA_LOAD(b0, b1, b2, p + 8 * CCPOLY1305_BLOCK_SIZE);
+        p += 16 * CCPOLY1305_BLOCK_SIZE;
+        if (--pairs == 0) {
             break;
         }
-
-        POLY1305_IFMA_MUL(r8, s8);
-        l1 = _mm512_add_epi64(l1, _mm512_slli_epi64(u0, 8));
-        l2 = _mm512_add_epi64(l2, _mm512_slli_epi64(u1, 8));
-        c = _mm512_srli_epi64(l0, 44);
-        h0 = _mm512_and_si512(l0, m44);
-        l1 = _mm512_add_epi64(l1, c);
-        c = _mm512_srli_epi64(l1, 44);
-        h1 = _mm512_and_si512(l1, m44);
-        l2 = _mm512_add_epi64(l2, c);
-        c = _mm512_add_epi64(_mm512_srli_epi64(l2, 42), _mm512_slli_epi64(u2, 10));
-        h2 = _mm512_and_si512(l2, m42);
-        h0 = _mm512_add_epi64(h0, _mm512_add_epi64(c, _mm512_slli_epi64(c, 2)));
-        c = _mm512_srli_epi64(h0, 44);
-        h0 = _mm512_and_si512(h0, m44);
-        h1 = _mm512_add_epi64(h1, c);
+        POLY1305_IFMA_MUL(a0, a1, a2, step, step20);
+        POLY1305_IFMA_CARRY(a0, a1, a2);
+        POLY1305_IFMA_MUL(b0, b1, b2, step, step20);
+        POLY1305_IFMA_CARRY(b0, b1, b2);
     }
 
-    POLY1305_IFMA_MUL(r, s);
-    poly1305_from44(ctx->h, (uint64_t)_mm512_reduce_add_epi64(l0),
-                    (uint64_t)_mm512_reduce_add_epi64(l1), (uint64_t)_mm512_reduce_add_epi64(l2),
-                    (uint64_t)_mm512_reduce_add_epi64(u0), (uint64_t)_mm512_reduce_add_epi64(u1),
-                    (uint64_t)_mm512_reduce_add_epi64(u2));
+    POLY1305_IFMA_MUL(a0, a1, a2, far, far20);
+    t0 = l0;
+    t1 = l1;
+    t2 = l2;
+    t3 = u0;
+    t4 = u1;
+    t5 = u2;
+    POLY1305_IFMA_MUL(b0, b1, b2, near, near20);
+    poly1305_from44(ctx->h, (uint64_t)_mm512_reduce_add_epi64(_mm512_add_epi64(l0, t0)),
+                    (uint64_t)_mm512_reduce_add_epi64(_mm512_add_epi64(l1, t1)),
+                    (uint64_t)_mm512_reduce_add_epi64(_mm512_add_epi64(l2, t2)),
+                    (uint64_t)_mm512_reduce_add_epi64(_mm512_add_epi64(u0, t3)),
+                    (uint64_t)_mm512_reduce_add_epi64(_mm512_add_epi64(u1, t4)),
+                    (uint64_t)_mm512_reduce_add_epi64(_mm512_add_epi64(u2, t5)));
     cc_clear(sizeof pw, pw);
     cc_clear(sizeof q, q);
     cc_clear(sizeof g, g);
-    cc_clear(sizeof r, r);
-    cc_clear(sizeof s, s);
-    cc_clear(sizeof r8, r8);
-    cc_clear(sizeof s8, s8);
+    cc_clear(sizeof near, near);
+    cc_clear(sizeof near20, near20);
+    cc_clear(sizeof far, far);
+    cc_clear(sizeof far20, far20);
+    cc_clear(sizeof step, step);
+    cc_clear(sizeof step20, step20);
 }
 
 #endif
@@ -643,16 +681,16 @@ static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, cons
     }
 
     groups = nbytes / (8 * CCPOLY1305_BLOCK_SIZE);
-    if (groups != 0 && cc_cpu_has(CC_CPU_AVX512F)) {
 #if defined(__x86_64__)
-        if (cc_cpu_has(CC_CPU_AVX512IFMA)) {
-            poly1305_blocks_ifma(ctx, p, groups);
-        }
-        else
+    if (groups >= 4 && cc_cpu_has(CC_CPU_AVX512F) && cc_cpu_has(CC_CPU_AVX512IFMA)) {
+        poly1305_blocks_ifma(ctx, p, groups / 2);
+        p += (groups / 2) * 16 * CCPOLY1305_BLOCK_SIZE;
+        nbytes -= (groups / 2) * 16 * CCPOLY1305_BLOCK_SIZE;
+        groups = nbytes / (8 * CCPOLY1305_BLOCK_SIZE);
+    }
 #endif
-        {
-            poly1305_blocks_avx512(ctx, p, groups);
-        }
+    if (groups != 0 && cc_cpu_has(CC_CPU_AVX512F)) {
+        poly1305_blocks_avx512(ctx, p, groups);
         p += groups * 8 * CCPOLY1305_BLOCK_SIZE;
         nbytes -= groups * 8 * CCPOLY1305_BLOCK_SIZE;
     }
