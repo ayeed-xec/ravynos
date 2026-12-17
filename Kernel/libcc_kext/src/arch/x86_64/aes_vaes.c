@@ -29,6 +29,8 @@
 /* Blocks in a 512-bit register, each in its own 128-bit lane. */
 #define CC_WIDE_LANES 4
 
+#define CC_WIDE_ROUND_KEYS 15
+
 /* The byte-reversal GHASH works in, as in `ghash.c`. */
 CC_WIDE static __m512i rev512(__m512i v)
 {
@@ -130,6 +132,26 @@ CC_WIDE static __m128i fold512(__m512i v)
     return _mm_xor_si128(_mm256_castsi256_si128(t), _mm256_extracti128_si256(t, 1));
 }
 
+CC_WIDE static __m128i reduce128(__m128i lo, __m128i hi)
+{
+    const __m128i r = _mm_set1_epi64x(0x87);
+    __m128i u0 = _mm_clmulepi64_si128(hi, r, 0x00);
+    __m128i u1 = _mm_clmulepi64_si128(_mm_srli_si128(hi, 8), r, 0x00);
+    __m128i c = _mm_xor_si128(u0, _mm_slli_si128(u1, 8));
+    __m128i red = _mm_clmulepi64_si128(_mm_srli_si128(u1, 8), r, 0x00);
+
+    return _mm_xor_si128(_mm_xor_si128(lo, c), red);
+}
+
+CC_WIDE static __m512i pack_powers(__m128i a, __m128i b, __m128i c, __m128i d)
+{
+    __m512i v = _mm512_zextsi128_si512(a);
+
+    v = _mm512_inserti32x4(v, b, 1);
+    v = _mm512_inserti32x4(v, c, 2);
+    return _mm512_inserti32x4(v, d, 3);
+}
+
 /* The portable schedule keeps each round-key word big-endian (b0 in the top
  * byte); the instructions want the sixteen bytes in place order, so each word
  * is swapped on the way in, exactly as `aes_ni.c` does it. */
@@ -146,7 +168,7 @@ CC_WIDE static __m128i load_key(const struct ccaes_key *key, unsigned round)
                           (int)swap_word(w[3]));
 }
 
-CC_WIDE static void load_keys128(const struct ccaes_key *key, __m128i rk[CCAES_MAX_ROUND_KEYS + 1])
+CC_WIDE static void load_keys128(const struct ccaes_key *key, __m128i rk[CC_WIDE_ROUND_KEYS])
 {
     for (unsigned r = 0; r <= key->rounds; r++) {
         rk[r] = load_key(key, r);
@@ -156,7 +178,7 @@ CC_WIDE static void load_keys128(const struct ccaes_key *key, __m128i rk[CCAES_M
 /* The same order as the schedule, with the InvMixColumns the decrypt round
  * expects folded into the middle rounds. */
 CC_WIDE static void load_decrypt_keys128(const struct ccaes_key *key,
-                                         __m128i dk[CCAES_MAX_ROUND_KEYS + 1])
+                                         __m128i dk[CC_WIDE_ROUND_KEYS])
 {
     load_keys128(key, dk);
     for (unsigned r = 1; r < key->rounds; r++) {
@@ -164,17 +186,16 @@ CC_WIDE static void load_decrypt_keys128(const struct ccaes_key *key,
     }
 }
 
-CC_WIDE static void load_keys(const struct ccaes_key *key, __m512i rk[CCAES_MAX_ROUND_KEYS + 1])
+CC_WIDE static void load_keys(const struct ccaes_key *key, __m512i rk[CC_WIDE_ROUND_KEYS])
 {
     for (unsigned r = 0; r <= key->rounds; r++) {
         rk[r] = _mm512_broadcast_i32x4(load_key(key, r));
     }
 }
 
-CC_WIDE static void load_decrypt_keys(const struct ccaes_key *key,
-                                      __m512i dk[CCAES_MAX_ROUND_KEYS + 1])
+CC_WIDE static void load_decrypt_keys(const struct ccaes_key *key, __m512i dk[CC_WIDE_ROUND_KEYS])
 {
-    __m128i k[CCAES_MAX_ROUND_KEYS + 1];
+    __m128i k[CC_WIDE_ROUND_KEYS];
 
     load_decrypt_keys128(key, k);
     for (unsigned r = 0; r <= key->rounds; r++) {
@@ -224,8 +245,8 @@ CC_WIDE static void wide_encrypt_blocks(const struct ccaes_key *key, size_t nblo
     const unsigned char *src = in;
     unsigned char *dst = out;
     const unsigned rounds = key->rounds;
-    __m512i rk[CCAES_MAX_ROUND_KEYS + 1];
-    __m128i s[CCAES_MAX_ROUND_KEYS + 1];
+    __m512i rk[CC_WIDE_ROUND_KEYS];
+    __m128i s[CC_WIDE_ROUND_KEYS];
     size_t i = 0;
 
     load_keys(key, rk);
@@ -265,8 +286,8 @@ CC_WIDE static void wide_decrypt_blocks(const struct ccaes_key *key, size_t nblo
     const unsigned char *src = in;
     unsigned char *dst = out;
     const unsigned rounds = key->rounds;
-    __m512i dk[CCAES_MAX_ROUND_KEYS + 1];
-    __m128i s[CCAES_MAX_ROUND_KEYS + 1];
+    __m512i dk[CC_WIDE_ROUND_KEYS];
+    __m128i s[CC_WIDE_ROUND_KEYS];
     size_t i = 0;
 
     load_decrypt_keys(key, dk);
@@ -345,7 +366,7 @@ CC_WIDE static void wide_ctr_blocks(const struct ccaes_key *key, unsigned char *
     unsigned char *dst = out;
     const unsigned rounds = key->rounds;
     const uint32_t c = counter_low(counter);
-    __m512i rk[CCAES_MAX_ROUND_KEYS + 1];
+    __m512i rk[CC_WIDE_ROUND_KEYS];
     __m512i base = counter_base(counter);
     size_t i = 0;
 
@@ -376,7 +397,7 @@ CC_WIDE static void wide_ctr_blocks(const struct ccaes_key *key, unsigned char *
                             _mm512_xor_si512(_mm512_loadu_si512((const void *)(src + 16 * i)), ks));
     }
     if (i < nblocks) {
-        __m128i s[CCAES_MAX_ROUND_KEYS + 1];
+        __m128i s[CC_WIDE_ROUND_KEYS];
 
         load_keys128(key, s);
         for (; i < nblocks; i++) {
@@ -407,7 +428,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
     unsigned char *dst = out;
     const unsigned rounds = key->rounds;
     const uint32_t c = counter_low(counter);
-    __m512i rk[CCAES_MAX_ROUND_KEYS + 1];
+    __m512i rk[CC_WIDE_ROUND_KEYS];
     __m512i base = counter_base(counter);
     __m512i hp_lo, hp_hi;
     __m128i hx, yv, h2, h3, h4, h5, h6, h7, h8;
@@ -435,6 +456,70 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
     hp_hi = _mm512_inserti32x4(hp_hi, h6, 2);
     hp_hi = _mm512_inserti32x4(hp_hi, h5, 3);
     load_keys(key, rk);
+
+    if (nblocks >= 8 * CC_WIDE_LANES) {
+        __m128i hn[16];
+        __m512i hp[4], hk[4];
+
+        hn[0] = hx;
+        hn[1] = h2;
+        hn[2] = h3;
+        hn[3] = h4;
+        hn[4] = h5;
+        hn[5] = h6;
+        hn[6] = h7;
+        hn[7] = h8;
+        for (unsigned k = 8; k < 16; k++) {
+            hn[k] = mul128(hn[k - 1], hx);
+        }
+        for (unsigned k = 0; k < 4; k++) {
+            hp[k] = pack_powers(hn[15 - 4 * k], hn[14 - 4 * k], hn[13 - 4 * k], hn[12 - 4 * k]);
+            hk[k] = _mm512_xor_si512(hp[k], _mm512_bsrli_epi128(hp[k], 8));
+        }
+        for (; i + 4 * CC_WIDE_LANES <= nblocks; i += 4 * CC_WIDE_LANES) {
+            __m512i ks[4], b[4];
+            __m512i lo, mid, hi;
+
+            for (unsigned k = 0; k < 4; k++) {
+                ks[k] = _mm512_xor_si512(counters(base, (uint32_t)(i + 1 + 4 * k)), rk[0]);
+            }
+            for (unsigned r = 1; r < rounds; r++) {
+                for (unsigned k = 0; k < 4; k++) {
+                    ks[k] = _mm512_aesenc_epi128(ks[k], rk[r]);
+                }
+            }
+            for (unsigned k = 0; k < 4; k++) {
+                const __m512i data = _mm512_loadu_si512((const void *)(src + 16 * i + 64 * k));
+                const __m512i ct =
+                    _mm512_xor_si512(data, _mm512_aesenclast_epi128(ks[k], rk[rounds]));
+
+                if (k == 3) {
+                    last = _mm512_extracti32x4_epi32(_mm512_xor_si512(data, ct), 3);
+                }
+                _mm512_storeu_si512((void *)(dst + 16 * i + 64 * k), ct);
+                b[k] = rev512(decrypt ? data : ct);
+            }
+            b[0] = _mm512_xor_si512(b[0], _mm512_zextsi128_si512(yv));
+            lo = _mm512_clmulepi64_epi128(b[0], hp[0], 0x00);
+            hi = _mm512_clmulepi64_epi128(b[0], hp[0], 0x11);
+            mid = _mm512_clmulepi64_epi128(_mm512_xor_si512(b[0], _mm512_bsrli_epi128(b[0], 8)),
+                                           hk[0], 0x00);
+            for (unsigned k = 1; k < 4; k++) {
+                lo = _mm512_xor_si512(lo, _mm512_clmulepi64_epi128(b[k], hp[k], 0x00));
+                hi = _mm512_xor_si512(hi, _mm512_clmulepi64_epi128(b[k], hp[k], 0x11));
+                mid = _mm512_xor_si512(
+                    mid, _mm512_clmulepi64_epi128(
+                             _mm512_xor_si512(b[k], _mm512_bsrli_epi128(b[k], 8)), hk[k], 0x00));
+            }
+            mid = _mm512_xor_si512(mid, _mm512_xor_si512(lo, hi));
+            lo = _mm512_xor_si512(lo, _mm512_bslli_epi128(mid, 8));
+            hi = _mm512_xor_si512(hi, _mm512_bsrli_epi128(mid, 8));
+            yv = reduce128(fold512(lo), fold512(hi));
+        }
+        cc_clear(sizeof(hn), hn);
+        cc_clear(sizeof(hp), hp);
+        cc_clear(sizeof(hk), hk);
+    }
 
     /* Eight blocks per turn: two four-block groups whose lane products are
      * independent, so the only thing on the dependency chain is one reduction
@@ -472,7 +557,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
         yv = fold512(mul512(b0, hp_lo));
     }
     if (i < nblocks) {
-        __m128i s[CCAES_MAX_ROUND_KEYS + 1];
+        __m128i s[CC_WIDE_ROUND_KEYS];
 
         load_keys128(key, s);
         for (; i < nblocks; i++) {
@@ -493,6 +578,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
     memcpy(keystream, &last, sizeof last);
     poly_to_words(yv, y);
     set_counter(counter, c + (uint32_t)nblocks);
+    cc_clear(sizeof(rk), rk);
     return 0;
 }
 
@@ -501,7 +587,7 @@ CC_WIDE static void wide_cbc_encrypt(const struct ccaes_key *key, unsigned char 
 {
     const unsigned char *src = in;
     unsigned char *dst = out;
-    __m128i s[CCAES_MAX_ROUND_KEYS + 1];
+    __m128i s[CC_WIDE_ROUND_KEYS];
     __m128i chain;
 
     load_keys128(key, s);
