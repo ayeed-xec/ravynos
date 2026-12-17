@@ -97,7 +97,7 @@ struct IOMemoryMap__CopyState_Rpl {
     kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t _CopyState_Impl(_IOMemoryMapPrivateState *state);                                \
     kern_return_t _CopyState_Invoke(const IORPC rpc);                                              \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

@@ -15,21 +15,23 @@ forward class OSSet
 forward class OSOrderedSet
 forward class OSMetaClass
 forward class IODispatchQueue
+kernel-typedef typedef OSObject OSContainer;
+kernel-typedef typedef char IODispatchQueueName [ 256 ];
 impl-block
   #include <DriverKit/IODispatchQueue.h>
   
 class OSMetaClassBase base= kernel=0 native=0 owned=1
-  method getMetaClass ret=const OSMetaClass * static=0 virtual=1 args=0 localonly
-  method retain ret=void static=0 virtual=1 args=0 localonly
-  method release ret=void static=0 virtual=1 args=0 localonly
-  method isEqualTo ret=bool static=0 virtual=1 args=1 localonly
+  method getMetaClass ret=const OSMetaClass * static=0 virtual=1 const=1 override=0 args=0 localonly
+  method retain ret=void static=0 virtual=1 const=1 override=0 args=0 localonly
+  method release ret=void static=0 virtual=1 const=1 override=0 args=0 localonly
+  method isEqualTo ret=bool static=0 virtual=1 const=1 override=0 args=1 localonly
     arg const OSMetaClassBase * anObject
 class OSObject base=OSMetaClassBase kernel=0 native=0 owned=1
-  method init ret=bool static=0 virtual=1 args=0 localonly
-  method free ret=void static=0 virtual=1 args=0 localonly
-  method SetDispatchQueue ret=kern_return_t static=0 virtual=1 args=2 kernel
+  method init ret=bool static=0 virtual=1 const=0 override=0 args=0 localonly
+  method free ret=void static=0 virtual=1 const=0 override=0 args=0 localonly
+  method SetDispatchQueue ret=kern_return_t static=0 virtual=1 const=0 override=0 args=2 kernel
     arg const IODispatchQueueName name
     arg IODispatchQueue * queue
-  method CopyDispatchQueue ret=kern_return_t static=0 virtual=1 args=2 kernel
+  method CopyDispatchQueue ret=kern_return_t static=0 virtual=1 const=0 override=0 args=2 kernel
     arg const IODispatchQueueName name
     arg IODispatchQueue ** queue

@@ -196,13 +196,13 @@ struct IOServiceStateNotificationDispatchSource_StateNotificationReady_Rpl {
 #if KERNEL
 
 #define IOServiceStateNotificationDispatchSource_Methods                                           \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     static kern_return_t Create(IOService *service, OSArray *items, IODispatchQueue *queue,        \
                                 IOServiceStateNotificationDispatchSource **source);                \
-    virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
-                                                  IODispatchSourceCancelHandler handler);          \
-    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
+    virtual kern_return_t SetEnableWithCompletion(                                                 \
+        bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
+    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;       \
     virtual kern_return_t SetHandler(OSAction *action);                                            \
     virtual kern_return_t StateNotificationBegin();                                                \
     virtual void StateNotificationReady(OSAction *action);
@@ -245,7 +245,10 @@ class IOServiceStateNotificationDispatchSource : public IODispatchSource {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOServiceStateNotificationDispatchSource_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

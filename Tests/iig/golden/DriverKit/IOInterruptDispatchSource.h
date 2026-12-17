@@ -290,14 +290,14 @@ struct IOInterruptDispatchSource_InterruptOccurred_Rpl {
                                 IOInterruptDispatchSource **source);                               \
     static kern_return_t GetInterruptType(IOService *provider, uint32_t index,                     \
                                           uint64_t *interruptType);                                \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual kern_return_t SetHandler(OSAction *action);                                            \
-    virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
-                                                  IODispatchSourceCancelHandler handler);          \
-    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
+    virtual kern_return_t SetEnableWithCompletion(                                                 \
+        bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
+    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;       \
     virtual kern_return_t GetLastInterrupt(uint64_t *count, uint64_t *time);                       \
-    virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous);                         \
+    virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous) APPLE_KEXT_OVERRIDE;     \
     virtual kern_return_t InterruptOccurred(const IORPC rpc, OSAction *action, uint64_t count,     \
                                             uint64_t time);
 
@@ -344,7 +344,10 @@ class IOInterruptDispatchSource : public IODispatchSource {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOInterruptDispatchSource_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

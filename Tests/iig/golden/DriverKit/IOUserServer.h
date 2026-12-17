@@ -169,7 +169,7 @@ struct IOUserServer_LoadModule_Rpl {
     virtual kern_return_t Panic(const char reason[1024]);                                          \
     virtual kern_return_t Exit(const char reason[1024]);                                           \
     virtual kern_return_t LoadModule(const char path[1024]);                                       \
-    virtual kern_return_t RegisterService();                                                       \
+    virtual kern_return_t RegisterService() APPLE_KEXT_OVERRIDE;                                   \
                                                                                                    \
   protected:
 
@@ -190,7 +190,7 @@ struct IOUserServer_LoadModule_Rpl {
     kern_return_t LoadModule_Invoke(const IORPC rpc);                                              \
     kern_return_t RegisterService_Impl();                                                          \
     kern_return_t RegisterService_Invoke(const IORPC rpc);                                         \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

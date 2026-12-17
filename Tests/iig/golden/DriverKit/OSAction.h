@@ -114,7 +114,7 @@ struct OSAction_CreateWithTypeName_Rpl {
     static kern_return_t CreateWithTypeName(OSObject *target, uint64_t targetmsgid,                \
                                             uint64_t msgid, size_t referenceSize,                  \
                                             OSString *typeName, OSAction **action);                \
-    virtual void free();                                                                           \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void *GetReference();                                                                  \
     virtual kern_return_t Cancel(OSActionCancelHandler handler);                                   \
     virtual kern_return_t SetAbortedHandler(OSActionAbortedHandler handler);                       \
@@ -154,7 +154,10 @@ class OSAction : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     OSAction_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

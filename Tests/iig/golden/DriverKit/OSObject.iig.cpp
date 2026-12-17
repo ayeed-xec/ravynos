@@ -11,11 +11,6 @@
 
 #include <DriverKit/IODispatchQueue.h>
 
-kern_return_t OSMetaClassBase::Dispatch(const IORPC rpc)
-{
-    return OSMetaClassBase::Dispatch(rpc);
-}
-
 kern_return_t OSObject::Dispatch(const IORPC rpc)
 {
     IORPCMessage *msg = rpc.kernelContent;

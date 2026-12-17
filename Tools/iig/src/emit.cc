@@ -131,6 +131,16 @@ std::string declArgs(const Method &m) {
 	return list.empty() ? "const IORPC rpc" : "const IORPC rpc, " + list;
 }
 
+// A class the input gives no base is the root of the hierarchy,
+// OSMetaClassBase (OSObject.iig:259, visible to the generator only). The
+// kernel declares its Dispatch itself (OSMetaClass.h:929) and defines it
+// (IOUserServer.cpp:2431), so the generator declares and defines none: a
+// second definition would be a duplicate, and one that passes the message up
+// would have nowhere to pass it but itself.
+bool isRoot(const Class &c) {
+	return c.base.empty();
+}
+
 // init and free are declared by every kernel header that declares the class
 // (OSObject.h init/free, IOService.h:758/:768), so pasting them again into
 // that class body is a redeclaration.
@@ -322,16 +332,22 @@ void emitMethodsMacro(std::string &out, const Class &c, const char *name, bool k
 				out += " \\\n\tstatic " + rpcRet + " " + m.name + "(" + declArgs(m) + ")" +
 				    constSuffix(m) + ";";
 			} else {
+				// An override says so: the class bodies this is pasted into
+				// mark their other overrides (OSMetaClass.h:1851 getMetaClass,
+				// IOService.h:758 init), and a class that marks some but not
+				// all is -Winconsistent-missing-override, which the kernel
+				// build makes an error.
 				out += " \\\n\tvirtual " + rpcRet + " " + m.name + "(" + declArgs(m) + ")" +
-				    constSuffix(m) + ";";
+				    constSuffix(m) + (m.isOverride ? " APPLE_KEXT_OVERRIDE" : "") + ";";
 			}
 		}
 		any = true;
 	}
-	if (kernelHalf && c.owned) {
+	if (kernelHalf && c.owned && !isRoot(c)) {
 		// The kernel class is declared by its own header, which pastes this
-		// macro into the class body; Dispatch is defined by the .iig.cpp.
-		out += " \\\n\tvirtual kern_return_t Dispatch(const IORPC rpc);";
+		// macro into the class body; Dispatch is defined by the .iig.cpp and
+		// overrides the base's (OSMetaClass.h:929 for OSObject).
+		out += " \\\n\tvirtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;";
 		any = true;
 	}
 	if (!kernelHalf && c.owned) {
@@ -371,9 +387,16 @@ void emitKernelClassBody(std::string &out, const Class &c) {
 	out += c.name + "_Methods\n\n";
 	out += c.name + "_KernelMethods\n\n";
 	out += "\tvirtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;\n\n";
-	// The kernel's .cpp owns the struct's layout (IOUserServer.cpp:195).
+	// The kernel's .cpp owns the struct's layout (IOUserServer.cpp:195). Each
+	// class has its own `ivars`, and the kernel means the class's own struct
+	// by that name at every level (IOUserServer.cpp:1434 IODispatchSource,
+	// :1559 IOInterruptDispatchSource), so a derived class hides its base's
+	// member on purpose and says so to -Wshadow-field.
 	out += "public:\n";
+	out += "#pragma clang diagnostic push\n";
+	out += "#pragma clang diagnostic ignored \"-Wshadow-field\"\n";
 	out += "\t" + c.name + "_IVars * ivars;\n";
+	out += "#pragma clang diagnostic pop\n";
 	out += "};\n\n";
 }
 
@@ -470,6 +493,46 @@ std::string typedefName(const std::string &d) {
 	}
 	std::size_t sep = s.find_last_of(" \t*");
 	return sep == std::string::npos ? s : s.substr(sep + 1);
+}
+
+// Dispatch: match the exact ID, pass anything else up (IOUserServer.cpp:3159).
+void emitDispatch(std::string &out, const Class &c) {
+	out += "kern_return_t\n";
+	out += c.name + "::Dispatch(\n";
+	out += "\tconst IORPC rpc)\n";
+	out += "{\n";
+	if (c.methods.empty()) {
+		out += "\treturn " + c.base + "::Dispatch(rpc);\n";
+	} else {
+		size_t remote = 0;
+		for (const Method &m : c.methods) {
+			if (!localOnly(m)) {
+				remote++;
+			}
+		}
+		if (remote == 0) {
+			out += "\treturn " + c.base + "::Dispatch(rpc);\n";
+		} else {
+			// The kernel hands the request over already converted
+			// (IOUserServer.cpp:3152-3157); IORPCMessageFromMach is the
+			// !KERNEL spelling of the same step.
+			out += "\tIORPCMessage * msg = rpc.kernelContent;\n";
+			out += "\tif (!msg) {\n";
+			out += "\t\treturn kIOReturnIPCError;\n";
+			out += "\t}\n\n";
+			out += "\tswitch (msg->msgid) {\n";
+			for (const Method &m : c.methods) {
+				if (localOnly(m)) {
+					continue;
+				}
+				out += "\tcase " + c.name + "_" + m.name + "_ID:\n";
+				out += "\t\treturn " + m.name + "_Invoke(rpc);\n";
+			}
+			out += "\t}\n\n";
+			out += "\treturn " + c.base + "::Dispatch(rpc);\n";
+		}
+	}
+	out += "}\n\n";
 }
 
 }  // namespace
@@ -699,46 +762,9 @@ std::string emitImpl(const Unit &unit) {
 			out += "OSDefineMetaClassAndStructors(" + c.name + ", " + c.base + ")\n\n";
 		}
 
-		// Dispatch: match the exact ID, pass anything else up (IOUserServer.cpp:3159).
-		out += "kern_return_t\n";
-		out += c.name + "::Dispatch(\n";
-		out += "\tconst IORPC rpc)\n";
-		out += "{\n";
-		if (c.methods.empty()) {
-			out += "\treturn " + std::string(c.base.empty() ? "OSMetaClassBase" : c.base) +
-				    "::Dispatch(rpc);\n";
-		} else {
-			size_t remote = 0;
-			for (const Method &m : c.methods) {
-				if (!localOnly(m)) {
-					remote++;
-				}
-			}
-			if (remote == 0) {
-				out += "\treturn " + std::string(c.base.empty() ? "OSMetaClassBase" : c.base) +
-				    "::Dispatch(rpc);\n";
-			} else {
-				// The kernel hands the request over already converted
-				// (IOUserServer.cpp:3152-3157); IORPCMessageFromMach is the
-				// !KERNEL spelling of the same step.
-				out += "\tIORPCMessage * msg = rpc.kernelContent;\n";
-				out += "\tif (!msg) {\n";
-				out += "\t\treturn kIOReturnIPCError;\n";
-				out += "\t}\n\n";
-				out += "\tswitch (msg->msgid) {\n";
-				for (const Method &m : c.methods) {
-					if (localOnly(m)) {
-						continue;
-					}
-					out += "\tcase " + c.name + "_" + m.name + "_ID:\n";
-					out += "\t\treturn " + m.name + "_Invoke(rpc);\n";
-				}
-				out += "\t}\n\n";
-				out += "\treturn " + std::string(c.base.empty() ? "OSMetaClassBase" : c.base) +
-				    "::Dispatch(rpc);\n";
-			}
+		if (!isRoot(c)) {
+			emitDispatch(out, c);
 		}
-		out += "}\n\n";
 
 		for (const Method &m : c.methods) {
 			if (localOnly(m)) {

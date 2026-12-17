@@ -328,7 +328,7 @@ struct IOUserClient_KernelCompletion_Rpl {
                                const IOUserClientAsyncArgumentsArray asyncData,                    \
                                uint32_t asyncDataCount);                                           \
     kern_return_t KernelCompletion_Invoke(const IORPC rpc);                                        \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 

@@ -121,8 +121,8 @@ struct IODispatchQueue_SetPort_Rpl {
 #define IODispatchQueue_Methods                                                                    \
     static kern_return_t Create(const IODispatchQueueName name, uint64_t options,                  \
                                 uint64_t priority, IODispatchQueue **queue);                       \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual bool OnQueue();                                                                        \
     virtual const char *GetName();                                                                 \
     virtual kern_return_t Cancel(IODispatchQueueCancelHandler handler);                            \
@@ -170,7 +170,10 @@ class IODispatchQueue : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IODispatchQueue_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else

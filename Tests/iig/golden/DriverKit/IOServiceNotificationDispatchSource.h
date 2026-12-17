@@ -256,14 +256,14 @@ struct IOServiceNotificationDispatchSource_CopyNextNotification_Rpl {
 #define IOServiceNotificationDispatchSource_Methods                                                \
     static kern_return_t Create(OSDictionary *matching, uint64_t options, IODispatchQueue *queue,  \
                                 IOServiceNotificationDispatchSource **notification);               \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
-    virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
-                                                  IODispatchSourceCancelHandler handler);          \
-    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual kern_return_t SetEnableWithCompletion(                                                 \
+        bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
+    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;       \
     virtual kern_return_t SetHandler(OSAction *action);                                            \
     virtual kern_return_t DeliverNotifications(IOServiceNotificationBlock block);                  \
-    virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous);                         \
+    virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous) APPLE_KEXT_OVERRIDE;     \
     virtual void ServiceNotificationReady(OSAction *action);                                       \
     virtual kern_return_t CopyNextNotification(uint64_t *type, IOService **service,                \
                                                uint64_t *options);
@@ -309,7 +309,10 @@ class IOServiceNotificationDispatchSource : public IODispatchSource {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOServiceNotificationDispatchSource_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else
