@@ -54,8 +54,6 @@ inline constexpr uint64_t message_id(const char *signature)
 #endif /* _IIG_MESSAGE_ID_H */
 
 inline constexpr uint64_t IODispatchQueue_Create_ID = iig::message_id("IODispatchQueue::Create");
-inline constexpr uint64_t IODispatchQueue_init_ID = iig::message_id("IODispatchQueue::init");
-inline constexpr uint64_t IODispatchQueue_free_ID = iig::message_id("IODispatchQueue::free");
 inline constexpr uint64_t IODispatchQueue_SetPort_ID = iig::message_id("IODispatchQueue::SetPort");
 
 class IODispatchQueue;
@@ -86,10 +84,6 @@ struct IODispatchQueue_Create_Rpl {
     IORPCMessageMach mach;
     IODispatchQueue_Create_Rpl_Content content;
 };
-
-#define IODispatchQueue_init_Args
-
-#define IODispatchQueue_free_Args
 
 #define IODispatchQueue_SetPort_Args mach_port_t port
 
@@ -142,14 +136,10 @@ struct IODispatchQueue_SetPort_Rpl {
     virtual kern_return_t SetPort(mach_port_t port);
 
 #define IODispatchQueue_KernelMethods                                                              \
-    kern_return_t Create_Impl(const IODispatchQueueName name, uint64_t options, uint64_t priority, \
-                              IODispatchQueue **queue);                                            \
+    virtual kern_return_t Create_Impl(const IODispatchQueueName name, uint64_t options,            \
+                                      uint64_t priority, IODispatchQueue **queue);                 \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
-    kern_return_t SetPort_Impl(mach_port_t port);                                                  \
+    virtual kern_return_t SetPort_Impl(mach_port_t port);                                          \
     kern_return_t SetPort_Invoke(const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
@@ -237,8 +227,8 @@ inline OSClassDescription_IODispatchQueue_t OSClassDescription_IODispatchQueue =
         .methodOptionsSize = 2 * sizeof(uint64_t) * 20,
     },
     0x1ULL, // Create
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x2ULL, // OnQueue
     0x2ULL, // GetName
     0x2ULL, // Cancel

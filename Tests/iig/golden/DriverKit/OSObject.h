@@ -138,9 +138,7 @@ struct OSObject_CopyDispatchQueue_Rpl {
 #define OSObject_KernelMethods                                                                     \
   public:                                                                                          \
     kern_return_t SetDispatchQueue_Impl(const IODispatchQueueName name, IODispatchQueue *queue);   \
-    kern_return_t SetDispatchQueue_Invoke(const IORPC rpc);                                        \
     kern_return_t CopyDispatchQueue_Impl(const IODispatchQueueName name, IODispatchQueue **queue); \
-    kern_return_t CopyDispatchQueue_Invoke(const IORPC rpc);                                       \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:

@@ -37,6 +37,7 @@ struct Method {
 	// declaration into a class body that marks its other overrides, so an
 	// unmarked one is -Winconsistent-missing-override there.
 	bool isOverride = false;
+	bool isPure = false;  // `M() = 0`: the base declares no _Impl of its own
 	bool deprecated = false;
 	std::vector<Arg> args;
 	std::vector<std::string> opts;  // KERNEL, LOCAL, TYPE, QUEUENAME, ...

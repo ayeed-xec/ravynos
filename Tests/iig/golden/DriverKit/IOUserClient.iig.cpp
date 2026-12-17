@@ -19,14 +19,6 @@ kern_return_t IOUserClient::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case IOUserClient_init_ID:
-        return init_Invoke(rpc);
-    case IOUserClient_free_ID:
-        return free_Invoke(rpc);
-    case IOUserClient_AsyncCompletion_ID:
-        return AsyncCompletion_Invoke(rpc);
-    case IOUserClient_CopyClientMemoryForType_ID:
-        return CopyClientMemoryForType_Invoke(rpc);
     case IOUserClient_CreateMemoryDescriptorFromClient_ID:
         return CreateMemoryDescriptorFromClient_Invoke(rpc);
     case IOUserClient_CopyClientEntitlements_ID:
@@ -40,42 +32,9 @@ kern_return_t IOUserClient::Dispatch(const IORPC rpc)
     return IOService::Dispatch(rpc);
 }
 
-kern_return_t IOUserClient::init_Invoke(const IORPC rpc)
+kern_return_t IOUserClient::MetaClass::Dispatch(const IORPC rpc)
 {
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOUserClient::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOUserClient::AsyncCompletion_Invoke(const IORPC rpc)
-{
-    IOUserClient_AsyncCompletion_Msg *request = (typeof(request))rpc.message;
-    IOUserClient_AsyncCompletion_Rpl *reply = (typeof(reply))rpc.reply;
-
-    AsyncCompletion_Impl((OSAction *)request->content.__args[0],
-                         (IOReturn)request->content.__args[1],
-                         (const unsigned long long *)request->content.__args[2],
-                         (uint32_t)request->content.__args[3]);
-
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOUserClient::CopyClientMemoryForType_Invoke(const IORPC rpc)
-{
-    IOUserClient_CopyClientMemoryForType_Msg *request = (typeof(request))rpc.message;
-    IOUserClient_CopyClientMemoryForType_Rpl *reply = (typeof(reply))rpc.reply;
-
-    kern_return_t result = CopyClientMemoryForType_Impl(
-        (uint64_t)request->content.__args[0], (uint64_t *)request->content.__args[1],
-        (IOMemoryDescriptor **)request->content.__args[2]);
-
-    reply->content.__result = result;
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOUserClient::CreateMemoryDescriptorFromClient_Invoke(const IORPC rpc)
@@ -132,6 +91,66 @@ kern_return_t IOUserClient::KernelCompletion_Invoke(const IORPC rpc)
                           (uint32_t)request->content.__args[3]);
 
     return kIOReturnSuccess;
+}
+
+void IOUserClient::AsyncCompletion(OSAction *action, IOReturn status,
+                                   const IOUserClientAsyncArgumentsArray asyncData,
+                                   uint32_t asyncDataCount)
+{
+}
+
+kern_return_t IOUserClient::CopyClientMemoryForType(uint64_t type, uint64_t *options,
+                                                    IOMemoryDescriptor **memory)
+{
+    return kIOReturnUnsupported;
+}
+
+kern_return_t IOUserClient::CreateMemoryDescriptorFromClient(uint64_t memoryDescriptorCreateOptions,
+                                                             uint32_t segmentsCount,
+                                                             const IOAddressSegment segments[32],
+                                                             IOMemoryDescriptor **memory)
+{
+    return CreateMemoryDescriptorFromClient_Impl(memoryDescriptorCreateOptions, segmentsCount,
+                                                 segments, memory);
+}
+
+kern_return_t IOUserClient::CopyClientEntitlements(OSDictionary **entitlements)
+{
+    return CopyClientEntitlements_Impl(entitlements);
+}
+
+kern_return_t
+IOUserClient::_ExternalMethod(uint64_t selector, const IOUserClientScalarArray scalarInput,
+                              uint32_t scalarInputCount, OSData *structureInput,
+                              IOMemoryDescriptor *structureInputDescriptor,
+                              IOUserClientScalarArray scalarOutput, uint32_t *scalarOutputCount,
+                              uint64_t structureOutputMaximumSize, OSData **structureOutput,
+                              IOMemoryDescriptor *structureOutputDescriptor, OSAction *completion)
+{
+    return _ExternalMethod_Impl(selector, scalarInput, scalarInputCount, structureInput,
+                                structureInputDescriptor, scalarOutput, scalarOutputCount,
+                                structureOutputMaximumSize, structureOutput,
+                                structureOutputDescriptor, completion);
+}
+
+void IOUserClient::KernelCompletion(OSAction *action, IOReturn status,
+                                    const IOUserClientAsyncArgumentsArray asyncData,
+                                    uint32_t asyncDataCount)
+{
+    KernelCompletion_Impl(action, status, asyncData, asyncDataCount);
+}
+
+kern_return_t IOUserClient::CreateActionKernelCompletion(size_t referenceSize, OSAction **action)
+{
+    return OSAction::Create(this, IOUserClient_KernelCompletion_ID,
+                            IOUserClient_KernelCompletion_ID, referenceSize, action);
+}
+
+__attribute__((weak)) kern_return_t IOUserClient::ExternalMethod(
+    uint64_t selector, IOUserClientMethodArguments *arguments,
+    const IOUserClientMethodDispatch *dispatch, OSObject *target, void *reference)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

@@ -43,8 +43,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 inline constexpr uint64_t IOUserServer_Create_ID = iig::message_id("IOUserServer::Create");
 inline constexpr uint64_t IOUserServer_Panic_ID = iig::message_id("IOUserServer::Panic");
-inline constexpr uint64_t IOUserServer_init_ID = iig::message_id("IOUserServer::init");
-inline constexpr uint64_t IOUserServer_free_ID = iig::message_id("IOUserServer::free");
 inline constexpr uint64_t IOUserServer_Exit_ID = iig::message_id("IOUserServer::Exit");
 inline constexpr uint64_t IOUserServer_LoadModule_ID = iig::message_id("IOUserServer::LoadModule");
 inline constexpr uint64_t IOUserServer_RegisterService_ID =
@@ -103,10 +101,6 @@ struct IOUserServer_Panic_Rpl {
     IORPCMessageMach mach;
     IOUserServer_Panic_Rpl_Content content;
 };
-
-#define IOUserServer_init_Args
-
-#define IOUserServer_free_Args
 
 #define IOUserServer_Exit_Args const char reason[1024]
 
@@ -180,10 +174,6 @@ struct IOUserServer_LoadModule_Rpl {
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
     kern_return_t Panic_Impl(const char reason[1024]);                                             \
     kern_return_t Panic_Invoke(const IORPC rpc);                                                   \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t Exit_Impl(const char reason[1024]);                                              \
     kern_return_t Exit_Invoke(const IORPC rpc);                                                    \
     kern_return_t LoadModule_Impl(const char path[1024]);                                          \
@@ -233,8 +223,8 @@ inline OSClassDescription_IOUserServer_t OSClassDescription_IOUserServer = {
     },
     0x0ULL, // Create
     0x0ULL, // Panic
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x1ULL, // Exit
     0x1ULL, // LoadModule
     0x0ULL, // RegisterService

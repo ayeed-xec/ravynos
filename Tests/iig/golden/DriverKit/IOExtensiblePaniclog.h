@@ -41,10 +41,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOExtensiblePaniclog_init_ID =
-    iig::message_id("IOExtensiblePaniclog::init");
-inline constexpr uint64_t IOExtensiblePaniclog_free_ID =
-    iig::message_id("IOExtensiblePaniclog::free");
 inline constexpr uint64_t IOExtensiblePaniclog_Create_ID =
     iig::message_id("IOExtensiblePaniclog::Create");
 inline constexpr uint64_t IOExtensiblePaniclog_SetActive_ID =
@@ -62,10 +58,6 @@ inline constexpr uint64_t IOExtensiblePaniclog_SetUsedLen_ID =
 
 class IOExtensiblePaniclog;
 class OSObject;
-
-#define IOExtensiblePaniclog_init_Args
-
-#define IOExtensiblePaniclog_free_Args
 
 #define IOExtensiblePaniclog_Create_Args                                                           \
     OSData *uuid, OSString *data_id, uint32_t max_len, uint32_t options, IOExtensiblePaniclog **out
@@ -216,10 +208,6 @@ struct IOExtensiblePaniclog_SetUsedLen_Rpl {
 
 #define IOExtensiblePaniclog_KernelMethods                                                         \
   public:                                                                                          \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t Create_Impl(OSData *uuid, OSString *data_id, uint32_t max_len, uint32_t options, \
                               IOExtensiblePaniclog **out);                                         \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
@@ -284,8 +272,8 @@ inline OSClassDescription_IOExtensiblePaniclog_t OSClassDescription_IOExtensible
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 11,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x0ULL, // Create
     0x0ULL, // SetActive
     0x0ULL, // SetInactive

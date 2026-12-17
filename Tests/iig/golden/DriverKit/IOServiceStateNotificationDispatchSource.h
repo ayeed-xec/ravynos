@@ -39,10 +39,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOServiceStateNotificationDispatchSource_init_ID =
-    iig::message_id("IOServiceStateNotificationDispatchSource::init");
-inline constexpr uint64_t IOServiceStateNotificationDispatchSource_free_ID =
-    iig::message_id("IOServiceStateNotificationDispatchSource::free");
 inline constexpr uint64_t IOServiceStateNotificationDispatchSource_Create_ID =
     iig::message_id("IOServiceStateNotificationDispatchSource::Create");
 inline constexpr uint64_t IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_ID =
@@ -58,10 +54,6 @@ inline constexpr uint64_t IOServiceStateNotificationDispatchSource_StateNotifica
 
 class IOServiceStateNotificationDispatchSource;
 class IODispatchSource;
-
-#define IOServiceStateNotificationDispatchSource_init_Args
-
-#define IOServiceStateNotificationDispatchSource_free_Args
 
 #define IOServiceStateNotificationDispatchSource_Create_Args                                       \
     IOService *service, OSArray *items, IODispatchQueue *queue,                                    \
@@ -208,23 +200,19 @@ struct IOServiceStateNotificationDispatchSource_StateNotificationReady_Rpl {
     virtual void StateNotificationReady(OSAction *action);
 
 #define IOServiceStateNotificationDispatchSource_KernelMethods                                     \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
-    kern_return_t Create_Impl(IOService *service, OSArray *items, IODispatchQueue *queue,          \
-                              IOServiceStateNotificationDispatchSource **source);                  \
+    virtual kern_return_t Create_Impl(IOService *service, OSArray *items, IODispatchQueue *queue,  \
+                                      IOServiceStateNotificationDispatchSource **source);          \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    kern_return_t SetEnableWithCompletion_Impl(bool enable,                                        \
-                                               IODispatchSourceCancelHandler handler);             \
+    virtual kern_return_t SetEnableWithCompletion_Impl(                                            \
+        bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
     kern_return_t SetEnableWithCompletion_Invoke(const IORPC rpc);                                 \
-    kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler);                              \
+    virtual kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;  \
     kern_return_t Cancel_Invoke(const IORPC rpc);                                                  \
-    kern_return_t SetHandler_Impl(OSAction *action);                                               \
+    virtual kern_return_t SetHandler_Impl(OSAction *action);                                       \
     kern_return_t SetHandler_Invoke(const IORPC rpc);                                              \
-    kern_return_t StateNotificationBegin_Impl();                                                   \
+    virtual kern_return_t StateNotificationBegin_Impl();                                           \
     kern_return_t StateNotificationBegin_Invoke(const IORPC rpc);                                  \
-    void StateNotificationReady_Impl(OSAction *action);                                            \
+    virtual void StateNotificationReady_Impl(OSAction *action);                                    \
     kern_return_t StateNotificationReady_Invoke(const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
@@ -290,8 +278,8 @@ inline OSClassDescription_IOServiceStateNotificationDispatchSource_t
             .superName = "IODispatchSource",
             .methodOptionsSize = 2 * sizeof(uint64_t) * 8,
         },
-        0x0ULL, // init
-        0x0ULL, // free
+        0x2ULL, // init
+        0x2ULL, // free
         0x1ULL, // Create
         0x1ULL, // SetEnableWithCompletion
         0x1ULL, // Cancel

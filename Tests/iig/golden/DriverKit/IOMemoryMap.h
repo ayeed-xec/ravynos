@@ -42,16 +42,10 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOMemoryMap_init_ID = iig::message_id("IOMemoryMap::init");
-inline constexpr uint64_t IOMemoryMap_free_ID = iig::message_id("IOMemoryMap::free");
 inline constexpr uint64_t IOMemoryMap__CopyState_ID = iig::message_id("IOMemoryMap::_CopyState");
 
 class IOMemoryMap;
 class OSObject;
-
-#define IOMemoryMap_init_Args
-
-#define IOMemoryMap_free_Args
 
 #define IOMemoryMap__CopyState_Args _IOMemoryMapPrivateState *state
 
@@ -91,10 +85,6 @@ struct IOMemoryMap__CopyState_Rpl {
 
 #define IOMemoryMap_KernelMethods                                                                  \
   public:                                                                                          \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t _CopyState_Impl(_IOMemoryMapPrivateState *state);                                \
     kern_return_t _CopyState_Invoke(const IORPC rpc);                                              \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
@@ -135,8 +125,8 @@ inline OSClassDescription_IOMemoryMap_t OSClassDescription_IOMemoryMap = {
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 6,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x2ULL, // GetAddress
     0x2ULL, // GetLength
     0x2ULL, // GetOffset

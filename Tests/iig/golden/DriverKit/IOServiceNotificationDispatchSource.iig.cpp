@@ -21,10 +21,6 @@ OSDefineMetaClassAndStructors(IOServiceNotificationDispatchSource, IODispatchSou
     switch (msg->msgid) {
     case IOServiceNotificationDispatchSource_Create_ID:
         return Create_Invoke(rpc);
-    case IOServiceNotificationDispatchSource_init_ID:
-        return init_Invoke(rpc);
-    case IOServiceNotificationDispatchSource_free_ID:
-        return free_Invoke(rpc);
     case IOServiceNotificationDispatchSource_SetEnableWithCompletion_ID:
         return SetEnableWithCompletion_Invoke(rpc);
     case IOServiceNotificationDispatchSource_Cancel_ID:
@@ -53,18 +49,6 @@ kern_return_t IOServiceNotificationDispatchSource::Create_Invoke(const IORPC rpc
         (IOServiceNotificationDispatchSource **)request->content.__args[3]);
 
     reply->content.__result = result;
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOServiceNotificationDispatchSource::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOServiceNotificationDispatchSource::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
     return kIOReturnSuccess;
 }
 
@@ -142,14 +126,16 @@ kern_return_t IOServiceNotificationDispatchSource::CopyNextNotification_Invoke(c
     return kIOReturnSuccess;
 }
 
-bool IOServiceNotificationDispatchSource::init()
+kern_return_t
+IOServiceNotificationDispatchSource::SetEnableWithCompletion(bool enable,
+                                                             IODispatchSourceCancelHandler handler)
 {
-    return init_Impl();
+    return SetEnableWithCompletion_Impl(enable, handler);
 }
 
-void IOServiceNotificationDispatchSource::free()
+kern_return_t IOServiceNotificationDispatchSource::Cancel(IODispatchSourceCancelHandler handler)
 {
-    free_Impl();
+    return Cancel_Impl(handler);
 }
 
 kern_return_t IOServiceNotificationDispatchSource::SetHandler(OSAction *action)
@@ -157,11 +143,36 @@ kern_return_t IOServiceNotificationDispatchSource::SetHandler(OSAction *action)
     return SetHandler_Impl(action);
 }
 
+kern_return_t IOServiceNotificationDispatchSource::CheckForWork(const IORPC rpc, bool synchronous)
+{
+    return CheckForWork_Impl(rpc, synchronous);
+}
+
+void IOServiceNotificationDispatchSource::ServiceNotificationReady(OSAction *action)
+{
+    ServiceNotificationReady_Impl(action);
+}
+
 kern_return_t IOServiceNotificationDispatchSource::CopyNextNotification(uint64_t *type,
                                                                         IOService **service,
                                                                         uint64_t *options)
 {
     return CopyNextNotification_Impl(type, service, options);
+}
+
+void IOServiceNotificationDispatchSource::ServiceNotificationReady_Impl(OSAction *action) {}
+
+__attribute__((weak)) bool IOServiceNotificationDispatchSource::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IOServiceNotificationDispatchSource::free() {}
+
+__attribute__((weak)) kern_return_t
+IOServiceNotificationDispatchSource::DeliverNotifications(IOServiceNotificationBlock block)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

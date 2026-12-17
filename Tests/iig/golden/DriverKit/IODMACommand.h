@@ -60,8 +60,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IODMACommand_init_ID = iig::message_id("IODMACommand::init");
-inline constexpr uint64_t IODMACommand_free_ID = iig::message_id("IODMACommand::free");
 inline constexpr uint64_t IODMACommand_Create_ID = iig::message_id("IODMACommand::Create");
 inline constexpr uint64_t IODMACommand_PrepareForDMA_ID =
     iig::message_id("IODMACommand::PrepareForDMA");
@@ -74,10 +72,6 @@ inline constexpr uint64_t IODMACommand_PerformOperation_ID =
 
 class IODMACommand;
 class OSObject;
-
-#define IODMACommand_init_Args
-
-#define IODMACommand_free_Args
 
 #define IODMACommand_Create_Args                                                                   \
     IOService *device, uint64_t options, const IODMACommandSpecification *specification,           \
@@ -231,10 +225,6 @@ struct IODMACommand_PerformOperation_Rpl {
 
 #define IODMACommand_KernelMethods                                                                 \
   public:                                                                                          \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t Create_Impl(IOService *device, uint64_t options,                                 \
                               const IODMACommandSpecification *specification,                      \
                               IODMACommand **command);                                             \
@@ -297,8 +287,8 @@ inline OSClassDescription_IODMACommand_t OSClassDescription_IODMACommand = {
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 7,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x0ULL, // Create
     0x0ULL, // PrepareForDMA
     0x0ULL, // CompleteDMA

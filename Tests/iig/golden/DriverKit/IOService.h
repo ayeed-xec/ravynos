@@ -63,8 +63,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOService_init_ID = iig::message_id("IOService::init");
-inline constexpr uint64_t IOService_free_ID = iig::message_id("IOService::free");
 inline constexpr uint64_t IOService_Start_ID = iig::message_id("IOService::Start");
 inline constexpr uint64_t IOService_Stop_ID = iig::message_id("IOService::Stop");
 inline constexpr uint64_t IOService_ClientCrashed_ID = iig::message_id("IOService::ClientCrashed");
@@ -135,10 +133,6 @@ class OSAction;
 class IOServiceStateNotificationDispatchSource;
 class IOService;
 class OSObject;
-
-#define IOService_init_Args
-
-#define IOService_free_Args
 
 #define IOService_Start_Args IOService *provider
 
@@ -1152,10 +1146,6 @@ struct IOService__NewUserClient_Rpl {
 
 #define IOService_KernelMethods                                                                    \
   public:                                                                                          \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t Start_Impl(IOService *provider);                                                 \
     kern_return_t Start_Invoke(const IORPC rpc);                                                   \
     kern_return_t Stop_Impl(IOService *provider);                                                  \
@@ -1383,8 +1373,8 @@ inline OSClassDescription_IOService_t OSClassDescription_IOService = {
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 50,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x1ULL, // Start
     0x1ULL, // Stop
     0x0ULL, // ClientCrashed

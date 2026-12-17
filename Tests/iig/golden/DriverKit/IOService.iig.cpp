@@ -21,10 +21,6 @@ kern_return_t IOService::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case IOService_init_ID:
-        return init_Invoke(rpc);
-    case IOService_free_ID:
-        return free_Invoke(rpc);
     case IOService_Start_ID:
         return Start_Invoke(rpc);
     case IOService_Stop_ID:
@@ -108,16 +104,9 @@ kern_return_t IOService::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
-kern_return_t IOService::init_Invoke(const IORPC rpc)
+kern_return_t IOService::MetaClass::Dispatch(const IORPC rpc)
 {
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOService::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOService::Start_Invoke(const IORPC rpc)
@@ -565,6 +554,213 @@ kern_return_t IOService::_NewUserClient_Invoke(const IORPC rpc)
 
     reply->content.__result = result;
     return kIOReturnSuccess;
+}
+
+kern_return_t IOService::Start(IOService *provider)
+{
+    return Start_Impl(provider);
+}
+
+kern_return_t IOService::Stop(IOService *provider)
+{
+    return Stop_Impl(provider);
+}
+
+kern_return_t IOService::ClientCrashed(IOService *client, uint64_t options)
+{
+    return ClientCrashed_Impl(client, options);
+}
+
+kern_return_t IOService::GetRegistryEntryID(uint64_t *registryEntryID)
+{
+    return GetRegistryEntryID_Impl(registryEntryID);
+}
+
+kern_return_t IOService::SetName(const IOServiceName name)
+{
+    return SetName_Impl(name);
+}
+
+kern_return_t IOService::RegisterService()
+{
+    return RegisterService_Impl();
+}
+
+kern_return_t IOService::SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue)
+{
+    return SetDispatchQueue_Impl(name, queue);
+}
+
+kern_return_t IOService::CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue)
+{
+    return CopyDispatchQueue_Impl(name, queue);
+}
+
+kern_return_t IOService::CreateDefaultDispatchQueue(IODispatchQueue **queue)
+{
+    return CreateDefaultDispatchQueue_Impl(queue);
+}
+
+kern_return_t IOService::CopyProperties(OSDictionary **properties)
+{
+    return CopyProperties_Impl(properties);
+}
+
+kern_return_t IOService::SearchProperty(const IOPropertyName name, const IORegistryPlaneName plane,
+                                        uint64_t options, OSContainer **property)
+{
+    return SearchProperty_Impl(name, plane, options, property);
+}
+
+kern_return_t IOService::SetProperties(OSDictionary *properties)
+{
+    return SetProperties_Impl(properties);
+}
+
+kern_return_t IOService::JoinPMTree()
+{
+    return JoinPMTree_Impl();
+}
+
+kern_return_t IOService::SetPowerState(uint32_t powerFlags)
+{
+    return SetPowerState_Impl(powerFlags);
+}
+
+kern_return_t IOService::ChangePowerState(uint32_t powerFlags)
+{
+    return ChangePowerState_Impl(powerFlags);
+}
+
+kern_return_t IOService::SetPowerOverride(bool enable)
+{
+    return SetPowerOverride_Impl(enable);
+}
+
+kern_return_t IOService::NewUserClient(uint32_t type, IOUserClient **userClient)
+{
+    return NewUserClient_Impl(type, userClient);
+}
+
+kern_return_t IOService::Create(IOService *provider, const IOPropertyName propertiesKey,
+                                IOService **result)
+{
+    return Create_Impl(provider, propertiesKey, result);
+}
+
+kern_return_t IOService::Terminate(uint64_t options)
+{
+    return Terminate_Impl(options);
+}
+
+kern_return_t IOService::CopyProviderProperties(OSArray *propertyKeys, OSArray **properties)
+{
+    return CopyProviderProperties_Impl(propertyKeys, properties);
+}
+
+kern_return_t IOService::RequireMaxBusStall(uint64_t maxBusStall)
+{
+    return RequireMaxBusStall_Impl(maxBusStall);
+}
+
+kern_return_t IOService::AdjustBusy(int32_t delta)
+{
+    return AdjustBusy_Impl(delta);
+}
+
+kern_return_t IOService::GetBusyState(uint32_t *busyState)
+{
+    return GetBusyState_Impl(busyState);
+}
+
+kern_return_t IOService::CoreAnalyticsSendEvent(uint64_t options, OSString *eventName,
+                                                OSDictionary *eventPayload)
+{
+    return CoreAnalyticsSendEvent_Impl(options, eventName, eventPayload);
+}
+
+IOReturn IOService::UpdateReport(OSData *channels, uint32_t action, uint32_t *outElementCount,
+                                 uint64_t offset, uint64_t capacity, IOMemoryDescriptor *buffer)
+{
+    return UpdateReport_Impl(channels, action, outElementCount, offset, capacity, buffer);
+}
+
+IOReturn IOService::ConfigureReport(OSData *channels, uint32_t action, uint32_t *outCount)
+{
+    return ConfigureReport_Impl(channels, action, outCount);
+}
+
+IOReturn IOService::SetLegend(OSArray *legend, bool is_public)
+{
+    return SetLegend_Impl(legend, is_public);
+}
+
+kern_return_t IOService::CopyName(OSString **name)
+{
+    return CopyName_Impl(name);
+}
+
+kern_return_t IOService::StringFromReturn(IOReturn retval, OSString **str)
+{
+    return StringFromReturn_Impl(retval, str);
+}
+
+kern_return_t IOService::_ClaimSystemWakeEvent(IOService *device, uint64_t flags,
+                                               const IOPropertyName reason, OSContainer *details)
+{
+    return _ClaimSystemWakeEvent_Impl(device, flags, reason, details);
+}
+
+kern_return_t IOService::RemoveProperty(OSString *propertyName)
+{
+    return RemoveProperty_Impl(propertyName);
+}
+
+kern_return_t IOService::CopySystemStateNotificationService(IOService **service)
+{
+    return CopySystemStateNotificationService_Impl(service);
+}
+
+kern_return_t IOService::StateNotificationItemCreate(OSString *itemName, OSDictionary *value)
+{
+    return StateNotificationItemCreate_Impl(itemName, value);
+}
+
+kern_return_t IOService::StateNotificationItemSet(OSString *itemName, OSDictionary *value)
+{
+    return StateNotificationItemSet_Impl(itemName, value);
+}
+
+kern_return_t IOService::StateNotificationItemCopy(OSString *itemName, OSDictionary **value)
+{
+    return StateNotificationItemCopy_Impl(itemName, value);
+}
+
+kern_return_t IOService::CreatePMAssertion(uint32_t assertionBits, uint64_t *assertionID,
+                                           bool synced)
+{
+    return CreatePMAssertion_Impl(assertionBits, assertionID, synced);
+}
+
+kern_return_t IOService::ReleasePMAssertion(uint64_t assertionID)
+{
+    return ReleasePMAssertion_Impl(assertionID);
+}
+
+void IOService::Stop_async(IOService *provider)
+{
+    Stop_async_Impl(provider);
+}
+
+kern_return_t IOService::_NewUserClient(uint32_t type, OSDictionary *entitlements,
+                                        IOUserClient **userClient)
+{
+    return _NewUserClient_Impl(type, entitlements, userClient);
+}
+
+__attribute__((weak)) IOService *IOService::GetProvider() const
+{
+    return {};
 }
 
 #endif /* KERNEL */

@@ -81,12 +81,6 @@ bool localOnly(const Method &m) {
 	return hasOption(m, "localonly");
 }
 
-// LOCAL: the kernel implements M_Impl and calls it from the dispatch path; the
-// public name is called from kernel C++ and has no message. A public wrapper
-// cannot invent an IORPC, so these get a declaration and no forward.
-bool localCall(const Method &m) {
-	return hasOption(m, "local");
-}
 
 // INVOKEREPLY is what puts the IORPC in front of the kernel's M_Impl: the base
 // declaration carries it (IODispatchSource.iig:63 CheckForWork) and the kernel
@@ -129,6 +123,47 @@ std::string declArgs(const Method &m) {
 		return list;
 	}
 	return list.empty() ? "const IORPC rpc" : "const IORPC rpc, " + list;
+}
+
+// The parameter name without an array suffix: parse.cc keeps `[32]` in the
+// name so declarations read `IOAddressSegment segments[32]`; a call site must
+// pass `segments`, not `segments[32]`.
+std::string argName(const Arg &a) {
+	std::string n = a.name;
+	std::size_t lb = n.find('[');
+	if (lb != std::string::npos) {
+		n = n.substr(0, lb);
+	}
+	while (!n.empty() && n.back() == ' ') {
+		n.pop_back();
+	}
+	return n;
+}
+
+// The arguments a public wrapper or dispatch passes to M_Impl: the rpc first
+// when _Impl takes it, then the interface's parameters under their names.
+std::string forwardArgs(const Method &m) {
+	std::string out;
+	if (takesRpc(m)) {
+		out += "rpc";
+	}
+	for (std::size_t i = 0; i < m.args.size(); i++) {
+		if (i || takesRpc(m)) {
+			out += ", ";
+		}
+		std::string n = argName(m.args[i]);
+		out += n.empty() ? ("arg" + std::to_string(i)) : n;
+	}
+	return out;
+}
+
+// A safe default for a generated body: the unsupported IOReturn for a
+// kern_return_t, the zero value of the type otherwise.
+std::string defaultResult(const std::string &ret) {
+	if (ret == "kern_return_t" || ret == "IOReturn") {
+		return "kIOReturnUnsupported";
+	}
+	return "{}";
 }
 
 // A class the input gives no base is the root of the hierarchy,
@@ -309,8 +344,23 @@ void emitMethodsMacro(std::string &out, const Class &c, const char *name, bool k
 			// argument list would be a different signature. Non-virtual on
 			// purpose: it is not a dext override point. A LOCAL method takes the
 			// kernel's rpc first (IODataQueueDispatchSourceShared.h:63).
-			out += " \\\n\t" + m.ret + " " + m.name + "_Impl(" + implArgs(m) + ");";
-			out += " \\\n\tkern_return_t " + m.name + "_Invoke(const IORPC rpc);";
+			if (c.owned) {
+				// The kernel class is concrete for its own subclasses even when
+				// the .iig spells a base method `= 0` (OSObject.iig:299
+				// SetDispatchQueue KERNEL = 0): declaring its _Impl pure would
+				// make OSArray, OSSymbol and every other kernel class abstract.
+				out += " \\\n\t" + m.ret + " " + m.name + "_Impl(" + implArgs(m) + ");";
+			} else {
+				// Kept concrete: the generated class body's
+				// OSDefineMetaClassAndStructors allocates the class, so a pure
+				// _Impl would make it abstract. The .iig.cpp gives it a
+				// default body; a dext subclass still overrides it virtually.
+				out += " \\\n\tvirtual " + m.ret + " " + m.name + "_Impl(" + implArgs(m) + ")" +
+				    (m.isOverride ? " APPLE_KEXT_OVERRIDE;" : ";");
+			}
+			if (!(c.owned && m.isPure)) {
+				out += " \\\n\tkern_return_t " + m.name + "_Invoke(const IORPC rpc);";
+			}
 		} else {
 			if (c.owned && isCtorOrFree(m)) {
 				// The kernel's own header declares init and free in the class
@@ -506,7 +556,7 @@ void emitDispatch(std::string &out, const Class &c) {
 	} else {
 		size_t remote = 0;
 		for (const Method &m : c.methods) {
-			if (!localOnly(m)) {
+			if (!localOnly(m) && !(c.owned && m.isPure)) {
 				remote++;
 			}
 		}
@@ -522,7 +572,7 @@ void emitDispatch(std::string &out, const Class &c) {
 			out += "\t}\n\n";
 			out += "\tswitch (msg->msgid) {\n";
 			for (const Method &m : c.methods) {
-				if (localOnly(m)) {
+				if (localOnly(m) || (c.owned && m.isPure)) {
 					continue;
 				}
 				out += "\tcase " + c.name + "_" + m.name + "_ID:\n";
@@ -766,8 +816,20 @@ std::string emitImpl(const Unit &unit) {
 			emitDispatch(out, c);
 		}
 
+		// An owned class's header declares MetaClass::Dispatch through
+		// OSDeclareDefaultStructorsWithDispatch (OSMetaClass.h:1830); the
+		// metaclass's vtable needs the override defined.
+		if (c.owned && !isRoot(c)) {
+			out += "kern_return_t\n";
+			out += c.name + "::MetaClass::Dispatch(\n";
+			out += "\tconst IORPC rpc)\n";
+			out += "{\n";
+			out += "\treturn OSMetaClassBase::Dispatch(rpc);\n";
+			out += "}\n\n";
+		}
+
 		for (const Method &m : c.methods) {
-			if (localOnly(m)) {
+			if (localOnly(m) || (c.owned && m.isPure)) {
 				continue;
 			}
 			out += "kern_return_t\n";
@@ -810,36 +872,106 @@ std::string emitImpl(const Unit &unit) {
 		// The public name is what the kernel's own code calls
 		// (IOUserServer.cpp:343 UpdateReport, :181 Start) and what a kext
 		// overrides, so it needs a kernel-side definition: forward to the
-		// _Impl the kernel .cpp provides. Kernel-to-dext marshalling is a
-		// later stage (Docs/spec/iig.md, Impl layout).
+		// _Impl the kernel .cpp provides (Docs/spec/iig.md, rule 15). A LOCAL
+		// or REPLY method's _Impl takes no rpc of its own, so the wrapper
+		// drops the one the declaration carries.
 		for (const Method &m : c.methods) {
-			if (c.owned || localOnly(m) || localCall(m) || declTakesRpc(m) || m.isStatic) {
-				// The kernel's own .cpp defines a public method of a class it
-				// owns; only a class we generate the body of needs one here. A
-				// LOCAL method cannot be forwarded: its _Impl wants the IORPC
-				// that only the dispatch path has.
+			if (localOnly(m) || m.isStatic) {
 				continue;
 			}
-			out += "\n" + m.ret + "\n";
+			std::string rpcRet = declTakesRpc(m) ? "kern_return_t" : m.ret;
+			out += "\n" + rpcRet + "\n";
 			out += c.name + "::" + m.name + "(\n";
-			out += "\t" + argsList(m) + ")" + constSuffix(m) + "\n";
+			out += "\t" + declArgs(m) + ")" + constSuffix(m) + "\n";
 			out += "{\n";
-			if (m.ret != "void") {
-				out += "\treturn ";
-			} else {
-				out += "\t";
+			if (c.owned && m.isPure) {
+				// A base method a kernel class declares without an _Impl of
+				// its own (OSObject.iig:299 SetDispatchQueue): the concrete
+				// subclasses override it, and the base definition only keeps
+				// the kernel class's vtable complete.
+				if (rpcRet != "void") {
+					out += "\treturn " + defaultResult(rpcRet) + ";\n";
+				}
+				out += "}\n\n";
+				continue;
 			}
 			// A const method forwards through the non-const _Impl the kernel
 			// defines; the cast is the kernel's own convention for that.
-			out += (m.isConst ? "const_cast<" + c.name + " *>(this)->" : std::string()) + m.name +
-			    "_Impl(";
-			for (size_t i = 0; i < m.args.size(); i++) {
-				if (i) {
-					out += ", ";
-				}
-				out += m.args[i].name.empty() ? ("a" + std::to_string(i)) : m.args[i].name;
+			std::string call = (m.isConst ? "const_cast<" + c.name + " *>(this)->" : std::string()) +
+			    m.name + "_Impl(" + forwardArgs(m) + ");";
+			if (rpcRet == "void") {
+				out += "\t" + call + "\n";
+			} else if (m.ret == "void") {
+				// A REPLY keeps kern_return_t on the public name for its send
+				// status while the _Impl returns void.
+				out += "\t" + call + "\n";
+				out += "\treturn kIOReturnSuccess;\n";
+			} else {
+				out += "\treturn " + call + "\n";
 			}
-			out += ");\n}\n\n";
+			out += "}\n\n";
+		}
+
+		// A dext-side pure _Impl (IODispatchSource.iig Cancel) still has to
+		// exist for the generated _Invoke and public wrapper: the default
+		// returns unsupported and a dext subclass overrides it virtually.
+		if (!c.owned) {
+			for (const Method &m : c.methods) {
+				if (!m.isPure || localOnly(m) || m.isStatic) {
+					continue;
+				}
+				out += m.ret + "\n";
+				out += c.name + "::" + m.name + "_Impl(\n";
+				out += "\t" + implArgs(m) + ")\n";
+				out += "{\n";
+				if (m.ret != "void") {
+					out += "\treturn " + defaultResult(m.ret) + ";\n";
+				}
+				out += "}\n\n";
+			}
+		}
+
+		// A TYPE method on an owned class gets the CreateAction<M> factory
+		// the header declares (OSAction.h:55-66): it allocates the action
+		// bound to this object and the method's own message id, which is
+		// what IOUserServer.cpp:6592 CreateActionKernelCompletion calls.
+		if (c.owned) {
+			for (const Method &m : c.methods) {
+				if (m.typeTarget.empty() || !hasOption(m, "kernel")) {
+					continue;
+				}
+				out += "kern_return_t\n";
+				out += c.name + "::CreateAction" + m.name + "(\n";
+				out += "\tsize_t referenceSize, OSAction ** action)\n";
+				out += "{\n";
+				out += "\treturn OSAction::Create(this, " + c.name + "_" + m.name + "_ID, " +
+				    c.name + "_" + m.name + "_ID, referenceSize, action);\n";
+				out += "}\n\n";
+			}
+		}
+
+		// LOCALONLY methods have no _Impl and no message: the kernel .cpp
+		// implements them under their own name. Some kernel classes (dext-only
+		// ones such as IOEventLink) leave theirs to a dext; a weak default
+		// keeps the vtable complete without clashing with a kernel definition.
+		for (const Method &m : c.methods) {
+			if (!localOnly(m) || m.isStatic) {
+				continue;
+			}
+			if (c.owned && isCtorOrFree(m)) {
+				// An owned class's header declares init/free itself; the
+				// generated Methods macro leaves them out.
+				continue;
+			}
+			std::string ret = declTakesRpc(m) ? "kern_return_t" : m.ret;
+			out += "__attribute__((weak)) " + ret + "\n";
+			out += c.name + "::" + m.name + "(\n";
+			out += "\t" + declArgs(m) + ")" + constSuffix(m) + "\n";
+			out += "{\n";
+			if (ret != "void") {
+				out += "\treturn " + defaultResult(ret) + ";\n";
+			}
+			out += "}\n\n";
 		}
 	}
 

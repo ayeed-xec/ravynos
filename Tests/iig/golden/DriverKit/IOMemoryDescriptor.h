@@ -66,8 +66,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOMemoryDescriptor_init_ID = iig::message_id("IOMemoryDescriptor::init");
-inline constexpr uint64_t IOMemoryDescriptor_free_ID = iig::message_id("IOMemoryDescriptor::free");
 inline constexpr uint64_t IOMemoryDescriptor_CreateMapping_ID =
     iig::message_id("IOMemoryDescriptor::CreateMapping");
 inline constexpr uint64_t IOMemoryDescriptor_CreateSubMemoryDescriptor_ID =
@@ -81,10 +79,6 @@ class IOService;
 class IOMemoryMap;
 class IOMemoryDescriptor;
 class OSObject;
-
-#define IOMemoryDescriptor_init_Args
-
-#define IOMemoryDescriptor_free_Args
 
 #define IOMemoryDescriptor_CreateMapping_Args                                                      \
     uint64_t options, uint64_t address, uint64_t offset, uint64_t length, uint64_t alignment,      \
@@ -214,10 +208,6 @@ struct IOMemoryDescriptor__CopyState_Rpl {
 
 #define IOMemoryDescriptor_KernelMethods                                                           \
   public:                                                                                          \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t CreateMapping_Impl(uint64_t options, uint64_t address, uint64_t offset,          \
                                      uint64_t length, uint64_t alignment, IOMemoryMap **map);      \
     kern_return_t CreateMapping_Invoke(const IORPC rpc);                                           \
@@ -281,8 +271,8 @@ inline OSClassDescription_IOMemoryDescriptor_t OSClassDescription_IOMemoryDescri
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 8,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x2ULL, // GetLength
     0x0ULL, // CreateMapping
     0x0ULL, // CreateSubMemoryDescriptor

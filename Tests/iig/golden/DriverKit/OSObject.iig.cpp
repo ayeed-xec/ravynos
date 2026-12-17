@@ -11,45 +11,38 @@
 
 #include <DriverKit/IODispatchQueue.h>
 
+__attribute__((weak)) const OSMetaClass *OSMetaClassBase::getMetaClass() const
+{
+    return {};
+}
+
+__attribute__((weak)) void OSMetaClassBase::retain() const {}
+
+__attribute__((weak)) void OSMetaClassBase::release() const {}
+
+__attribute__((weak)) bool OSMetaClassBase::isEqualTo(const OSMetaClassBase *anObject) const
+{
+    return {};
+}
+
 kern_return_t OSObject::Dispatch(const IORPC rpc)
 {
-    IORPCMessage *msg = rpc.kernelContent;
-    if (!msg) {
-        return kIOReturnIPCError;
-    }
-
-    switch (msg->msgid) {
-    case OSObject_SetDispatchQueue_ID:
-        return SetDispatchQueue_Invoke(rpc);
-    case OSObject_CopyDispatchQueue_ID:
-        return CopyDispatchQueue_Invoke(rpc);
-    }
-
     return OSMetaClassBase::Dispatch(rpc);
 }
 
-kern_return_t OSObject::SetDispatchQueue_Invoke(const IORPC rpc)
+kern_return_t OSObject::MetaClass::Dispatch(const IORPC rpc)
 {
-    OSObject_SetDispatchQueue_Msg *request = (typeof(request))rpc.message;
-    OSObject_SetDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
-
-    kern_return_t result = SetDispatchQueue_Impl((const char *)request->content.__args[0],
-                                                 (IODispatchQueue *)request->content.__args[1]);
-
-    reply->content.__result = result;
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
-kern_return_t OSObject::CopyDispatchQueue_Invoke(const IORPC rpc)
+kern_return_t OSObject::SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue)
 {
-    OSObject_CopyDispatchQueue_Msg *request = (typeof(request))rpc.message;
-    OSObject_CopyDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
+    return kIOReturnUnsupported;
+}
 
-    kern_return_t result = CopyDispatchQueue_Impl((const char *)request->content.__args[0],
-                                                  (IODispatchQueue **)request->content.__args[1]);
-
-    reply->content.__result = result;
-    return kIOReturnSuccess;
+kern_return_t OSObject::CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */
