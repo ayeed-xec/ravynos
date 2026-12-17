@@ -1,0 +1,62 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
+# libSystem headers: os/log.h
+
+`<os/log.h>` is the interface of the unified logging system: a log object, five
+message types, and macros that record a message whose format string stays constant
+in the binary. On macOS it belongs to libsystem_trace, whose source Apple does not
+publish. This spec covers the header `Libraries/libsystem_trace` installs as
+`usr/include/os/log.h`; the library that implements it is a later component. The
+first user is libsyscall (`os/os_log_coprocessor.c` through xnu's
+`sys/os_log_coprocessor.h`, which needs `os_log_type_t`).
+
+## Sources
+
+| Id | Source |
+|---|---|
+| O1 | xnu-12377.121.6, `libkern/os/log.h` (APSL-2.0, published): the same interface for kernel code. The type values, the log objects, the macro set and the entry point `_os_log_internal` |
+| O2 | The trees pinned in `VENDORS`: which names their code uses, counted with `grep -rhoE '\b(os_log[a-z_]*\|OS_LOG_[A-Z_]+\|_os_log[a-z_]*)\b'` over `Libraries`, `Frameworks` and xnu's `libsyscall` on 2026-12-17 |
+| O3 | libdispatch's `os/object.h` (published): `OS_OBJECT_DECL` and `OS_OBJECT_GLOBAL_OBJECT`, which give an os object its type in C and in Objective-C |
+
+## Behavior
+
+1. `os_log_type_t` is an 8-bit enumeration with `OS_LOG_TYPE_DEFAULT` 0x00,
+   `OS_LOG_TYPE_INFO` 0x01, `OS_LOG_TYPE_DEBUG` 0x02, `OS_LOG_TYPE_ERROR` 0x10 and
+   `OS_LOG_TYPE_FAULT` 0x11. (O1)
+2. `os_log_t` is an os object: declared with `OS_OBJECT_DECL(os_log)` when
+   `<os/object.h>` is available, so it is an Objective-C object type where os objects
+   are, and otherwise a pointer to the incomplete `struct os_log_s`. (O1, O3)
+3. `OS_LOG_DISABLED` is a null log object; `OS_LOG_DEFAULT` is the address of the
+   global `_os_log_default`, cast to `os_log_t`. (O1)
+4. `os_log_create(subsystem, category)` returns a log object;
+   `os_log_type_enabled(log, type)`, `os_log_info_enabled(log)` and
+   `os_log_debug_enabled(log)` say whether a message of that type would be kept. (O1)
+5. `os_log_with_type(log, type, format, ...)` requires a constant format string,
+   places it in the section `__TEXT,__os_log`, checks the arguments against it as
+   printf does, and calls `_os_log_internal(&__dso_handle, log, type, format, ...)`.
+   It must not be a tail call, so the caller's frame identifies where the message
+   came from. `os_log`, `os_log_info`, `os_log_debug`, `os_log_error` and
+   `os_log_fault` are `os_log_with_type` with the matching type. (O1)
+6. Of these names the pinned trees use `os_log_error` (488 times), `os_log_debug`
+   (269), `OS_LOG_DEFAULT` (156), `os_log` (136), `os_log_t` (72), `os_log_create`
+   (42), `os_log_info` (30), `os_log_fault` (20), `os_log_type_t` (5),
+   `os_log_with_type` (2) and `OS_LOG_DISABLED` (3). The `os_log_simple` family and
+   `os_log_pack` are private interfaces of other headers and are not part of this one.
+   (O2)
+7. The header is C and Objective-C, compiles with `-Wall -Wextra -Werror`, and
+   declares its functions inside `__BEGIN_DECLS`/`__END_DECLS` so C++ can include it.
+
+## Tests
+
+`Tests/userland/sdk-headers` compiles a probe that uses every macro and function of
+behaviour 4 and 5 with `-Werror`, checks the type values of behaviour 1 with
+`_Static_assert`, and that the format string lands in `__TEXT,__os_log`.
+
+## Open points
+
+- Apple's own user-space header may call a different entry point from its macros (a
+  buffer-encoding one); a program built against Apple's SDK imports whatever that is,
+  and libsystem_trace will have to export it too. Not verified: settling it needs the
+  macOS 26 SDK's `libsystem_trace.tbd` (GAP-71).
+- `os_activity`, `os_signpost` and `os_trace` are separate headers, not covered here.

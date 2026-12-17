@@ -1656,3 +1656,34 @@ part that is ours stays separate from the parts that are Apple's or public:
 pinned tree cannot be edited to avoid the names); redefining the macros per source
 with compiler flags (a second table, scattered over manifests); leaving the sets out
 (dyld needs them for `dyld_program_sdk_at_least`).
+
+### ADR-77 — mig takes the client side by default; dependencies are system headers; `os/log.h` is ours
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** Building
+libsyscall's sources through rv needed four changes, each of which is how Xcode builds
+an Apple project:
+
+- `mig_flags` and `mig_server` in a manifest. Xcode's MIG rule writes the client side
+  of a `.defs` file unless the project asks for the server; libsyscall asks for it on
+  `mach/exc.defs` only and passes `-novouchers -DKOBJECT_SERVER` to every mig run. rv's
+  rule now writes `User.c` alone by default and sends the server side to `/dev/null`;
+  `mig_server` names the `.defs` sources whose `Server.c` is compiled too, and a pattern
+  that matches no compiled `.defs` source is an error. mig is given the search path as
+  `-I`, which is all it reads.
+- A dependency's staged headers are searched with `-isystem`, and its staged frameworks
+  with `-iframework`, as Xcode searches the SDK. Warnings in Apple's headers that
+  clang 21 does not share (the `bridgeos` platform, nullability) stay out of a
+  component's `-Werror`, while the component's own directories stay `-I`.
+- The include scan resolves a header that a dependency stages through its install list,
+  not only one under its exported directories, but only for a component that declares
+  that dependency, so an undeclared one is still `E-UNDECLARED-DEP`.
+- `Libraries/libsystem_trace` holds `os/log.h`, written from `Docs/spec/os-log.md` under
+  BSD-2-Clause. Apple publishes no libsystem_trace source; the header gives the types,
+  constants and macros the pinned trees use (`os_log_t`, `os_log_type_t`, `os_log*`,
+  the `__TEXT,__os_log` format section). The library itself comes later.
+
+*Rejected:* compiling both mig sides always (libsyscall would carry servers it does not
+link, and the `.defs` options for the two sides differ); `-Wno-error` flags in
+manifests for Apple's header warnings (a second list of what the SDK is); a copy of
+xnu's `libkern/os/log.h` (the kernel's interface, not the user one, and the tree may
+not be edited).

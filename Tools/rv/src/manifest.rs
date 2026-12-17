@@ -139,6 +139,15 @@ pub struct Manifest {
     /// COMPILER_FLAGS), added after the target's `cflags`.
     #[serde(default)]
     pub file_flags: Vec<FileFlags>,
+    /// Flags for every mig run of the component's `.defs` sources (Xcode's
+    /// OTHER_MIGFLAGS), before its include path.
+    #[serde(default)]
+    pub mig_flags: Vec<String>,
+    /// The `.defs` sources whose server side is compiled too (Xcode's
+    /// per-file ATTRIBUTES = (Client, Server)); every other one is compiled
+    /// for its client side only, as Xcode's MIG rule does by default.
+    #[serde(default)]
+    pub mig_server: Vec<String>,
     #[serde(skip)]
     pub dir: PathBuf,
 }
@@ -395,6 +404,17 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                 "E-SCHEMA: file_flags word {word:?} is empty or holds a control character"
             ));
         }
+    }
+    if let Some(word) = m
+        .mig_flags
+        .iter()
+        .chain(&m.mig_server)
+        .find(|w| w.is_empty() || w.chars().any(char::is_control))
+    {
+        return Err(format!(
+            "E-SCHEMA: component '{}' has a mig_flags or mig_server word {word:?} that is empty or holds a control character",
+            m.name
+        ));
     }
     for g in &m.generate {
         if g.outputs.is_empty() {

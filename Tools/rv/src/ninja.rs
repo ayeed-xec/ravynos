@@ -85,7 +85,7 @@ pub fn emit(
         String::new()
     };
     out.push_str(&format!(
-        "rule mig\n  command = mig {arch}$includes -header $header -user $user -server $server $in\n\
+        "rule mig\n  command = mig {arch}$migflags $includes -header $header -user $user -server $server $in\n\
          rule byacc\n  command = byacc -d -o $out $in\n\
          rule plist\n  command = cp $in $out\n\
          rule symlink\n  command = ln -sfn $link $out\n\
@@ -298,6 +298,17 @@ fn compile_edges(
             ));
         }
     }
+    // A `mig_server` pattern that names no compiled `.defs` would leave a
+    // server side out without a word.
+    if let Some(pattern) = m.mig_server.iter().find(|p| {
+        !srcs
+            .iter()
+            .any(|s| s.ends_with(".defs") && glob(p, s.as_str()))
+    }) {
+        return Err(format!(
+            "error: E-SCHEMA: {comp}: mig_server {pattern} matches no .defs source that is compiled"
+        ));
+    }
     let gen = format!("{comp}/gen");
     // (object, rule, input, the source's name for `file_flags`)
     let mut compiles: Vec<(String, &'static str, String, &str)> = Vec::new();
@@ -329,12 +340,12 @@ fn compile_edges(
                 ));
             }
             Lang::Mig => {
-                // mig writes both sides; a component compiles both until a
-                // manifest key chooses one.
-                let sides = vec![
-                    format!("{gen}/{stem}User.c"),
-                    format!("{gen}/{stem}Server.c"),
-                ];
+                // The client side, and the server side too where `mig_server`
+                // names the file.
+                let mut sides = vec![format!("{gen}/{stem}User.c")];
+                if m.mig_server.iter().any(|p| glob(p, src)) {
+                    sides.push(format!("{gen}/{stem}Server.c"));
+                }
                 for c in &sides {
                     compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
                 }
@@ -370,7 +381,7 @@ fn compile_edges(
             })
         });
         if stages_one {
-            includes.push_str(&format!(" -F{frameworks}"));
+            includes.push_str(&format!(" -iframework {frameworks}"));
         }
     }
     if !generators.is_empty() || !generated.is_empty() {
@@ -389,11 +400,16 @@ fn compile_edges(
             esc(input)?
         ));
         if *rule == "mig" {
+            let server = match outputs.get(1) {
+                Some(server) => value(server)?,
+                None => String::from("/dev/null"),
+            };
             edges.push_str(&format!(
-                "  header = {}\n  user = {}\n  server = {}\n  includes = {includes}\n",
+                "  header = {}\n  user = {}\n  server = {server}\n  migflags = {}\n  includes = {}\n",
                 value(header)?,
                 value(&outputs[0])?,
-                value(&outputs[1])?
+                shell_words(&m.mig_flags)?,
+                mig_includes(&includes)
             ));
         }
     }
@@ -871,13 +887,34 @@ fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: 
             flags.extend(
                 staging
                     .iter()
-                    .map(|dep| format!("-I{}", sysroot_path(dep, rel))),
+                    .map(|dep| format!("-isystem {}", sysroot_path(dep, rel))),
             );
         }
     }
+    // A dependency's staged headers are the SDK's, so they are system
+    // headers, as Xcode passes an SDK's: searched after the component's own,
+    // and their warnings are not the component's.
     let (include_dirs, _) = dep_dirs(m, manifests);
-    flags.extend(include_dirs.iter().map(|d| format!("-I{d}")));
+    flags.extend(include_dirs.iter().map(|d| format!("-isystem {d}")));
     flags.join(" ")
+}
+
+/// The compile's search path as mig takes it: mig knows `-I` alone, so a
+/// system directory is an `-I` one, in the same order, and a framework
+/// directory is left out (no `.defs` file imports from a framework).
+fn mig_includes(includes: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut words = includes.split(' ').filter(|w| !w.is_empty());
+    while let Some(word) = words.next() {
+        match word {
+            "-isystem" => out.extend(words.next().map(|dir| format!("-I{dir}"))),
+            "-iframework" => {
+                words.next();
+            }
+            other => out.push(other.to_string()),
+        }
+    }
+    out.join(" ")
 }
 
 /// Where a component stages the headers the system keeps to itself.
@@ -1317,10 +1354,10 @@ mod tests {
         );
         assert!(
             ninja.contains("build app/src_main.c.o: cc ")
-                && ninja.contains("  includes = -Isysroot/liba/usr/include\n"),
+                && ninja.contains("  includes = -isystem sysroot/liba/usr/include\n"),
             "{ninja}"
         );
-        assert!(!ninja.contains("-Isysroot/usr/include"), "{ninja}");
+        assert!(!ninja.contains("sysroot/usr/include"), "{ninja}");
         let object = query(&ninja, "app/src_main.c.o");
         assert!(
             object.contains("    || sysroot/liba/usr/include/sub/liba.h\n"),
@@ -1457,7 +1494,7 @@ mod tests {
             "x86_64-ravynos",
         );
         assert!(
-            ninja.contains("  includes = -Isysroot/dep/usr/include\n"),
+            ninja.contains("  includes = -isystem sysroot/dep/usr/include\n"),
             "{ninja}"
         );
         assert!(
@@ -1774,7 +1811,7 @@ mod tests {
         assert!(
             ninja.contains(
                 "build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || sysroot/hdrs/usr/include/b.h\n  \
-                 includes = -Isysroot/hdrs/usr/include\n"
+                 includes = -isystem sysroot/hdrs/usr/include\n"
             ),
             "{ninja}"
         );
@@ -1823,9 +1860,9 @@ mod tests {
         let waits = "sysroot/hdrs/usr/include/b.h \
                      sysroot/hdrs/System/Library/Frameworks/K.framework/Headers/c.h";
         let includes = "includes = -I../../Libraries/libuser/src/inc \
-                        -Isysroot/hdrs/System/Library/Frameworks/System.framework/PrivateHeaders \
-                        -Isysroot/hdrs/usr/local/include -Isysroot/hdrs/usr/include \
-                        -Fsysroot/hdrs/System/Library/Frameworks\n";
+                        -isystem sysroot/hdrs/System/Library/Frameworks/System.framework/PrivateHeaders \
+                        -isystem sysroot/hdrs/usr/local/include -isystem sysroot/hdrs/usr/include \
+                        -iframework sysroot/hdrs/System/Library/Frameworks\n";
         for line in [
             format!("build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || {waits}\n  {includes}  cflags = -Os -fno-builtin\n"),
             format!("build libuser/src_v.c.o: cc ../../Libraries/libuser/src/v.c || {waits}\n  {includes}  cflags = -Os\n"),
@@ -1878,6 +1915,18 @@ mod tests {
 
     /// `.defs` go through mig and `.y` through byacc; their output is compiled
     /// and every compile of the component waits for the generated headers.
+    /// mig takes `-I` only: system directories become `-I` ones in order,
+    /// and framework directories are dropped.
+    #[test]
+    fn mig_gets_its_search_path_as_i_flags() {
+        assert_eq!(
+            mig_includes(
+                "-Isrc/a -isystem sysroot/x/usr/include -iframework sysroot/x/F -isystem s/y"
+            ),
+            "-Isrc/a -Isysroot/x/usr/include -Is/y"
+        );
+    }
+
     #[test]
     fn mig_and_byacc_outputs_are_compiled() {
         let dir = std::env::temp_dir().join(format!("rv-ninja-gen-{}", std::process::id()));
@@ -1888,10 +1937,22 @@ mod tests {
         let mut m = manifest(DYLIB);
         m.dir = dir.clone();
         m.sources = vec![String::from("src/*")];
-        let ninja = build_ninja(&[m], "arm64-ravynos");
+        // By default only the client side, as Xcode's MIG rule.
+        let client = build_ninja(&[m.clone()], "arm64-ravynos");
+        for line in [
+            "build libhello/gen/notifyUser.c | libhello/gen/notify.h: mig ",
+            "  server = /dev/null\n  migflags = \n",
+        ] {
+            assert!(client.contains(line), "missing {line:?} in {client}");
+        }
+        assert!(!client.contains("notifyServer"), "{client}");
+        m.mig_server = vec![String::from("src/notify.defs")];
+        m.mig_flags = vec![String::from("-novouchers")];
+        let ninja = build_ninja(&[m.clone()], "arm64-ravynos");
         for line in [
             "build libhello/gen/notifyUser.c libhello/gen/notifyServer.c | libhello/gen/notify.h: mig ",
-            "command = mig -arch arm64 $includes -header $header",
+            "command = mig -arch arm64 $migflags $includes -header $header",
+            "  migflags = -novouchers\n",
             "build libhello/gen/notifyServer.c.o: cc libhello/gen/notifyServer.c || libhello/gen/notify.h libhello/gen/parse.h",
             "build libhello/gen/parse.c | libhello/gen/parse.h: byacc ",
             "build libhello/src_main.c.o: cc ",
@@ -1899,6 +1960,23 @@ mod tests {
         ] {
             assert!(ninja.contains(line), "missing {line:?} in {ninja}");
         }
+        m.mig_server = vec![String::from("src/other.defs")];
+        let manifests = BTreeMap::from([(m.name.clone(), m.clone())]);
+        let err = emit(
+            Path::new("/"),
+            &manifests,
+            &[m.name.clone()],
+            flags::target("arm64-ravynos").expect("a table target"),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .err()
+        .expect("an unmatched mig_server is an error");
+        assert!(
+            err.contains("mig_server src/other.defs matches no .defs source"),
+            "{err}"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 

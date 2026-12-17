@@ -65,6 +65,7 @@ comp  Libraries/libplatform
 comp  Libraries/libpthread
 comp  Libraries/AvailabilityVersions
 comp  Libraries/TargetConditionals
+comp  Libraries/libsystem_trace
 comp  Libraries/Libc-headers
 comp  Libraries/dyld-headers
 comp  Libraries/libclosure-headers

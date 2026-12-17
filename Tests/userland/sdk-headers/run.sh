@@ -22,7 +22,9 @@
 #   9. mach/exclaves.h, a private header of xnu that marks its declarations
 #      with xros(26.4), compiles with the private availability macros;
 #  10. the version sets dyld is built with increase, and fall 2024 and fall
-#      2025 hold the releases xnu's sources name for them.
+#      2025 hold the releases xnu's sources name for them;
+#  11. oslog.c: our <os/log.h> compiles with -Wall -Wextra -Werror, and its
+#      format strings go to __TEXT,__os_log.
 #
 # Headers that do not compile yet, each waiting for the component named:
 # <mach-o/dyld.h> for mach-o/loader.h, which is cctools'; <math.h> for Libm.
@@ -44,7 +46,7 @@ out=$(mktemp -d "$tests/sdk-headers.XXXXXX")
 
 components=(xnu-headers AvailabilityVersions TargetConditionals Libc-headers
     libpthread-headers libplatform-headers libmalloc-headers libclosure-headers
-    dyld-headers objc4-headers libsyscall-headers)
+    dyld-headers objc4-headers libsyscall-headers libsystem_trace)
 
 passed=0
 failed=0
@@ -116,6 +118,13 @@ version_sets() {
         grep -q '^// dyld_fall_2025_os_versions => .* macos 26\.0 / .*visionos 26\.0' "$inc"
 }
 
+# oslog <arch>: oslog.c compiles, and the assembly puts the format strings
+# in the section the spec names.
+oslog() {
+    compiles "$1" -Wall -Wextra -S -o "$out/oslog.$1.s" "$here/oslog.c" &&
+        grep -q '^[[:space:]]*\.section[[:space:]]*__TEXT,__os_log' "$out/oslog.$1.s"
+}
+
 # staged_once <sysroot>: no two components stage the same path.
 staged_once() {
     local twice
@@ -149,6 +158,7 @@ for arch in x86_64 arm64; do
         -isystem "$sysroot/AvailabilityVersions/usr/local/include" \
         -include mach/exclaves.h -x c /dev/null
     check "$arch: the version sets increase and match xnu's" version_sets "$sysroot/AvailabilityVersions"
+    check "$arch: oslog.c compiles and its formats go to __TEXT,__os_log" oslog "$arch"
 done
 
 echo "sdk-headers: $passed passed, $failed failed"

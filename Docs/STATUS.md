@@ -2311,8 +2311,8 @@ Not verified:
     kernel extension). `<IOKit/IOReturn.h>` was the third; it is now staged (below).
   - `<ptrcheck.h>`: a header of Apple's clang that LLVM 21.1.6 does not ship; xnu
     carries a copy in `EXTERNAL_HEADERS`.
-  - `<os/log.h>`: libsystem_trace's header, which Apple does not publish. One
-    typedef of it is used here. It needs a spec and a header of ours.
+  - `<os/log.h>`: libsystem_trace's header, which Apple does not publish: done. It is
+    ours now (ADR-77, `Docs/spec/os-log.md`, `Libraries/libsystem_trace`).
   - `SPI_AVAILABLE(…, xros(26.4))` in `mach/exclaves.h`: done. The extended table
     (ADR-76) names `xros`, and the `sdk-headers` test now compiles `mach/exclaves.h`.
   rv can now say the rest of that build (ADR-75): the project's header directories,
@@ -2331,7 +2331,24 @@ Not verified:
   clippy and `fmt --check` exit 0; whole-tree `rv build` both targets exit 0, five
   `mach-o ok` lines each; layout, SPDX, host-tool, quality and format gates and
   `shellcheck` exit 0.
-- rv's `mig` rule compiles both the user and the server side of a `.defs` file;
-  `libsystem_kernel` takes the user side only, with per-file options.
+- rv's `mig` rule writes the client side of a `.defs` file only, and the server side
+  where a manifest's `mig_server` names it (ADR-77). Dependencies' headers are searched
+  with `-isystem`, their frameworks with `-iframework`, and the include scan resolves
+  headers a declared dependency stages through its install list. `os/log.h` is ours
+  (`Libraries/libsystem_trace`, BSD-2-Clause, from `Docs/spec/os-log.md`); the
+  `sdk-headers` test compiles it and checks that `os_log` puts its format in
+  `__TEXT,__os_log`. Commands, 2026-12-17: `cargo test --locked` in `Tools/rv`: `226
+  passed; 0 failed`, exit 0, three runs; clippy `-D warnings` and `fmt --check`: exit
+  0; `RV_BUILD_DIR=<new dir> rv test sdk-headers`: `test: 1 passed, 0 failed`, exit 0
+  (`sdk-headers: 22 passed, 0 failed`); whole-tree `rv build` for both targets: exit 0,
+  five `mach-o ok` lines each; layout, SPDX, quality, format, host-tool and
+  vendored-licence gates, `rv vendors check`, `rv audit license` and `shellcheck`:
+  exit 0.
+- libsyscall through rv, as a trial with a manifest that is not committed: every
+  source compiles for both targets except `mach/error_codes.c`. Its `err_iokit.sub`
+  includes `<IOKit/usb/USB.h>` and `<IOKit/firewire/IOFireWireLib.h>`, which xnu does
+  not install (IOUSBFamily and IOFireWireFamily do), for 26 error constants. Linking
+  the other objects by hand with `ld64.lld -dylib` leaves one undefined symbol,
+  `__mach_errors`, on each architecture. How to supply those constants is open.
 - compiler-rt builtins and the libc++ headers dyld and objc4 compile against are not in
   the tree (stage 1 builds clang and lld only).
