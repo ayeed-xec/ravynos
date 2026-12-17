@@ -243,10 +243,10 @@ static uint32_t probe_arm64(void)
     if (((isar0 >> 8) & 0xfu) != 0) {
         have |= CC_CPU_ARM_SHA1;
     }
-    if (((isar0 >> 16) & 0xfu) != 0) {
+    if (((isar0 >> 32) & 0xfu) != 0) {
         have |= CC_CPU_ARM_SHA3;
     }
-    if (((isar0 >> 52) & 0xfu) != 0) {
+    if (((isar0 >> 12) & 0xfu) >= 2) {
         have |= CC_CPU_ARM_SHA512;
     }
     if (((pfr0 >> 20) & 0xfu) != 0xfu) {
