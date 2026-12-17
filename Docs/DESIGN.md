@@ -104,6 +104,12 @@ ravynos/
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
 │   ├── dyld/  Libc/  libclosure/  libmalloc/  libplatform/  libpthread/
+│   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
+│   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
+│   │                             (a project's installed headers are a component built
+│   │                             from its tree: Libc-headers, dyld-headers,
+│   │                             libclosure-headers, libmalloc-headers,
+│   │                             libplatform-headers, libpthread-headers, objc4-headers)
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C

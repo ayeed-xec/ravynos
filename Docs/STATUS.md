@@ -2074,6 +2074,7 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/libpthread | foundation | libpthread-539.100.4 | 208 | no | 1 |
 | Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
 | Libraries/libclosure | foundation | libclosure-96 | 139 | no | 1 |
+| Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged | 1 (imported 2026-12-17, ADR-73) |
 | Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
 | Libraries/objc4 | foundation | objc4-951.7 | 417 | no | 0 (re-pinned, wave 1) |
 | Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
@@ -2097,7 +2098,7 @@ release publishes:
 | libsyscall | inside `Kernel/xnu/libsyscall` — xnu publishes it, no separate project |
 | xnu's libkern | inside `Kernel/xnu/libkern` — same |
 | CF | `Frameworks/CoreFoundation`, adopted earlier from the `darwin` ref; the 26.5 manifest names no CF tag, so ADR-57's comparator reports it outside the release |
-| libdispatch | `Tools/toolchain/libdispatch` at `swift-6.4.3-RELEASE` (Apache-2.0, swift-corelibs-libdispatch, wave 0) — the 26.5 manifest names no `libdispatch` tag |
+| libdispatch | not imported. `Tools/toolchain/libdispatch` at `swift-6.4.3-RELEASE` (Apache-2.0, swift-corelibs-libdispatch, wave 0) is the host build for ld64. Corrected 2026-12-17: this row said the 26.5 manifest names no `libdispatch` tag; it names `libdispatch-1542.100.32`, which libSystem will need |
 | Libm | not published for 26.5: the manifest at `macos-265` names no `Libm` project (171 projects; `libm` matches only `libmalloc` and `libmd`), although `apple-oss-distributions/Libm` still publishes `Libm-2026`. ADR-57 makes that manifest the pin of record, so there is no 26.5 tag to pin, no `Libraries/libm` was created and no row above names one; the math symbols libSystem must supply stay on the fallback SYSTEM-DESIGN S13 already records (FreeBSD `msun`, BSD-2-Clause, clean-room) |
 | launchd | not published: `apple-oss-distributions/launchd` is stale at `launchd-842.92.1` (10.8-era) and the 26.5 manifest names none, so nothing was imported; `Services/` stays as DESIGN 3.2 lists it |
 | SystemConfiguration | no repository exists under that name in `apple-oss-distributions`; the 26.5 manifest publishes `configd`, which is imported as `Services/configd`, and `system_config`, which the task list does not name and which is not imported |
@@ -2114,8 +2115,11 @@ the date given, and each claim below the table quotes the command and its exit s
 |---|---|---|
 | 1 | `xnu-headers`: the kernel's user headers | builds for both targets; the staged trees equal xnu's own `make installhdrs` |
 | 1 | `rv syscalls`: `sys/syscall.h` and the system call stubs | written; output compared with Apple's two scripts |
+| 2 | `AvailabilityVersions`, `TargetConditionals`: the SDK's own headers | build for both targets (ADR-73) |
+| 2 | the headers of libpthread, libplatform, libmalloc, libclosure, Libc, dyld, objc4 | staged for both targets; a C file that includes 34 of them compiles |
+| 2 | the headers of libsyscall (`mach/mach.h`, `gethostuuid.h`, `spawn.h`, …) | not staged; `<unistd.h>` and `<mach/mach.h>` wait for them |
 | 2 | `libsyscall` → `libsystem_kernel.dylib` | not built: the stubs generate, nothing compiles them yet |
-| 2 | libplatform, libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built |
+| 2 | libplatform, libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built: headers only |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
@@ -2158,7 +2162,86 @@ stage-1 build tools on `PATH`, each into a new directory under `.scratch/`:
 Not verified: `Tools/ci/gates.sh` as a whole, which needs the pinned gate image; CI on
 the pull request is that run.
 
+### What the header layer proved
+
+Ten components now stage headers and nothing else, so that the binaries of the libSystem
+family can be compiled against one another (ADR-72, ADR-73). Files staged per target:
+
+| component | from | files |
+|---|---|---|
+| `AvailabilityVersions` | `Libraries/AvailabilityVersions` (new import, 157.2), 11 templates filled by `rv availability` | 11 |
+| `TargetConditionals` | ours, from `Docs/spec/TargetConditionals.md` | 1 |
+| `libpthread-headers` | `Libraries/libpthread` | 39 |
+| `libplatform-headers` | `Libraries/libplatform` | 26 |
+| `libmalloc-headers` | `Libraries/libmalloc` | 10 |
+| `libclosure-headers` | `Libraries/libclosure` | 2 |
+| `Libc-headers` | `Libraries/Libc`, with the `//Begin-Libc` blocks stripped and `unifdef` run | 185 |
+| `dyld-headers` | `Libraries/dyld` | 16 |
+| `objc4-headers` | `Libraries/objc4` | 27 |
+
+Commands, run on 2026-12-17 with LLVM 21.1.6 and the stage-1 build tools on `PATH`,
+each into a new directory under `.scratch/`:
+
+- `RV_BUILD_DIR=<dir> rv build -t x86_64-ravynos xnu-headers AvailabilityVersions
+  TargetConditionals libpthread-headers libplatform-headers libmalloc-headers
+  libclosure-headers Libc-headers dyld-headers objc4-headers` and the same for
+  `arm64-ravynos`: exit 0 both.
+- `RV_BUILD_DIR=<dir> rv test sdk-headers`: `ok   sdk-headers`, `test: 1 passed, 0
+  failed, 0 skipped`, exit 0. The test builds the ten components for both targets and
+  makes six checks per target with `-nostdlibinc -Werror -Wundef`: `TargetConditionals.h`
+  agrees with the compiler's own macros and stands without them
+  (`-fno-define-target-os-macros`); a file using `API_AVAILABLE`,
+  `__OSX_AVAILABLE_STARTING` and the version macros compiles; no `@@` directive is left in a generated header; no
+  `//Begin-Libc` line is left in a staged one; and a C file that includes 34 Libc,
+  pthread, malloc, Block and `os/` headers compiles.
+- Libc's staged headers against Apple's own `xcodescripts/headers.sh`, run once on the
+  development machine into a scratch directory as a reference: of its 163 files for
+  user space, 0 differ and 0 are missing, for x86_64 and for arm64 (`cmp` per file).
+  The other 22 staged files come from the Xcode project's header phases, which the
+  script does not cover. Its one `Kernel.framework` header is left out.
+- `cargo test --locked` in `Tools/rv`: `222 passed; 0 failed`, exit 0. `cargo clippy
+  --locked --all-targets -- -D warnings`: exit 0. `cargo fmt --check`: exit 0.
+- `rv build -t x86_64-ravynos` and `rv build -t arm64-ravynos` (whole tree): exit 0
+  both, five `mach-o ok` lines each.
+- `Tools/ci/check-layout.sh`, `check-spdx.sh`, `check-host-tools.sh`, `check-quality.sh`,
+  `check-format.sh` (clang-format 18) and `check-vendored-licenses.sh`: exit 0 each.
+  `rv audit license`: `license audit OK: 56 manifests`, exit 0. `shellcheck` on the new
+  scripts: exit 0.
+- `RV_BUILD_DIR=<dir> rv test` (every test): `test: 94 passed, 12 failed`, exit 1, on
+  the development machine. Four of the twelve (`header-edit`, `same-layer-acyclic`,
+  `unselected-target`, `rv-negative`) build fixture trees that rv only recognises below
+  a `build/` directory; run as CI runs them, `rv test header-edit same-layer-acyclic
+  unselected-target rv-negative` without `RV_BUILD_DIR`: `test: 4 passed, 0 failed`,
+  exit 0. The other eight need what that machine lacks: `boot-smoke` qemu, `boot-t0`
+  an `ld` that is lld, and six `libcc_kext_*` tests a cross gcc and qemu-user. None of
+  the eight reads a file this change touches.
+
+Not verified:
+
+- That `rv availability` writes byte for byte what Apple's Python script writes. The
+  script was read, not run. What was checked: the unit tests, the compile probes above,
+  the SDK version hash the port computes (93585900) and one value of the dyld table
+  (`dyld_fall_2023_os_versions`).
+- The header set against a macOS SDK (GAP-71).
+- `Tools/ci/gates.sh` as a whole; CI on the pull request is that run.
+
 ### What is known to be missing for the milestone
+
+- The published `availability.dsl` ends at the set `2023_SU_D` (macOS 14.3). The rows
+  for macOS 15 and 26 are not in `AvailabilityVersions-157.2`, so `__MAC_26_0`,
+  `MAC_OS_VERSION_26_0` and dyld's `dyld_fall_2025_os_versions` are not defined. A
+  source that names one will not compile until a patch series in
+  `Manifests/AvailabilityVersions/` extends the table.
+- Seven headers of the staged set do not compile yet, each for a header another
+  project installs: `<unistd.h>` (`gethostuuid.h`), `<spawn.h>`, `<mach/mach.h>`,
+  `<mach/mach_types.h>` and `<malloc/malloc.h>` (`mach/vm_page_size.h`) wait for
+  libsyscall's headers, which are in `Kernel/xnu/libsyscall`; `<mach-o/dyld.h>` waits for
+  `<mach-o/loader.h>`, which cctools installs; `<math.h>` waits for Libm.
+- libplatform publishes no Xcode project. Its install list is read from its xcconfig
+  files and directory layout, so it is inferred, not transcribed.
+- clang 21 does not know the `bridgeos` availability platform and warns on it
+  (`-Wavailability`); Apple's headers name it. The test leaves it out of its own
+  probe; a build that turns the warning into an error will need the flag off.
 
 - GAP-71. The milestone asks for each library's exported symbols to be compared with
   the macOS 26 SDK's `.tbd` files. ADR-13 keeps Apple's SDK out of the repository and
@@ -2166,10 +2249,6 @@ the pull request is that run.
   be a tool that takes an SDK path as an argument and is run on a Mac, with only its
   result (symbol names missing and extra) recorded here; nothing from the SDK would be
   copied. Not started, and the owner has to agree that this reading fits ADR-13.
-- `sys/types.h` and the mach headers do not compile from `xnu-headers` alone: they
-  include libpthread's `sys/_pthread/_pthread_types.h` and `Availability.h`. That is the
-  header cycle ADR-72 answers with header-only components; `libpthread-headers` and
-  `Libc-headers` are the next two.
 - rv compiles a `.s` file without the C preprocessor; libsyscall's `.s` files need it.
   The generated stubs are `.S` for that reason, and the seven hand-written `.s` files
   under `libsyscall/mach` and `libsyscall/wrappers` need a per-file flag in the manifest.

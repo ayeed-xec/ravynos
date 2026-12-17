@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The headers dyld installs on macOS, as `rv` stages them (Tools/rv/src/install.rs
+# has the format). Read by hand from Libraries/dyld/dyld.xcodeproj/project.pbxproj
+# and Libraries/dyld/configs; the line numbers below are of that pin. The project
+# keeps its headers in file-system-synchronized groups, so a header's visibility
+# is in the `publicHeaders` / `privateHeaders` lists of the group's exception
+# set for a target, and Xcode copies each one flat into the target's
+# PUBLIC_HEADERS_FOLDER_PATH or PRIVATE_HEADERS_FOLDER_PATH. SYSTEM_PREFIX and
+# COPY_FILES_BASE_DIR are empty for macOS. No row is edited on the way: the
+# project sets no COPY_HEADERS_RUN_UNIFDEF and no script phase touches a header.
+
+# Target libdyld.dylib, `publicHeaders` of the `include` group (project.pbxproj
+# 3053-3058), into PUBLIC_HEADERS_FOLDER_PATH = /usr/include/mach-o
+# (configs/libdyld.xcconfig 11).
+* - usr/include/mach-o/dyld.h include/mach-o/dyld.h
+* - usr/include/mach-o/dyld_images.h include/mach-o/dyld_images.h
+* - usr/include/mach-o/fixup-chains.h include/mach-o/fixup-chains.h
+* - usr/include/mach-o/utils.h include/mach-o/utils.h
+
+# Target libdyld.dylib, copy-files phase "Install Public Headers (usr/include)"
+# (project.pbxproj 1517-1526, its one file at 3511-3517), dstPath
+# SECOND_PUBLIC_HEADERS_FOLDER_PATH = /usr/include (configs/libdyld.xcconfig 17).
+* - usr/include/dlfcn.h include/dlfcn.h
+
+# Target libdyld.dylib, `privateHeaders` of the `include` group (project.pbxproj
+# 3044-3052), into PRIVATE_HEADERS_FOLDER_PATH = /usr/local/include/mach-o
+# (configs/libdyld.xcconfig 13).
+* - usr/local/include/mach-o/dyld-interposing.h include/mach-o/dyld-interposing.h
+* - usr/local/include/mach-o/dyld_cache_format.h include/mach-o/dyld_cache_format.h
+* - usr/local/include/mach-o/dyld_introspection.h include/mach-o/dyld_introspection.h
+* - usr/local/include/mach-o/dyld_priv.h include/mach-o/dyld_priv.h
+* - usr/local/include/mach-o/dyld_process_info.h include/mach-o/dyld_process_info.h
+* - usr/local/include/mach-o/function-variant-macros.h include/mach-o/function-variant-macros.h
+* - usr/local/include/mach-o/utils_priv.h include/mach-o/utils_priv.h
+
+# Target libdyld.dylib, copy-files phase "Install Private Headers
+# (usr/local/include)" (project.pbxproj 1527-1536, its files at 3518-3543,
+# both filtered to the platforms that include macos), dstPath
+# SECOND_PRIVATE_HEADERS_FOLDER_PATH = /usr/local/include
+# (configs/libdyld.xcconfig 19).
+* - usr/local/include/dlfcn_private.h include/dlfcn_private.h
+* - usr/local/include/objc-shared-cache.h include/objc-shared-cache.h
+
+# Target libdsc, which the `libdyld` aggregate builds for macos:
+# `privateHeaders` of the `other-tools` group (project.pbxproj 2771-2774), into
+# PRIVATE_HEADERS_FOLDER_PATH = /usr/local/include/mach-o
+# (configs/libdsc.xcconfig 5).
+* - usr/local/include/mach-o/dsc_extractor.h other-tools/dsc_extractor.h
+* - usr/local/include/mach-o/dsc_iterator.h other-tools/dsc_iterator.h

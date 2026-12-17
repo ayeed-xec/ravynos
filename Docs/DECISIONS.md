@@ -1522,3 +1522,53 @@ on. Such a component has no folder: it is built from its project's folder, the c
 description of every build, for work that is copying, `unifdef` and one generator);
 running Apple's scripts with the awk of `Tools/toolchain/chimerautils` and a Perl we do
 not have; writing `sys/syscall.h` by hand, which drifts at the first xnu re-pin.
+
+### ADR-73 — The SDK's own headers: AvailabilityVersions, `rv availability`, `strip`, our `TargetConditionals.h`
+
+**Accepted (2026-12-17).** No libSystem header compiles without `<Availability.h>` and
+`<TargetConditionals.h>`, and neither comes from a tree ADR-71 imported. Four decisions
+follow, each the smallest that makes the headers of ADR-72's `<project>-headers`
+components usable.
+
+- **AvailabilityVersions is imported** at `AvailabilityVersions-157.2`, the tag the
+  macOS 26.5 release names, into `Libraries/AvailabilityVersions` (`VENDORS`,
+  `Manifests/AvailabilityVersions/PROVENANCE`). It is the source of `Availability.h`,
+  `AvailabilityMacros.h`, `AvailabilityVersions.h`, `AvailabilityInternal*.h`,
+  `os/availability.h` and dyld's version tables.
+- **`rv availability preprocess <dsl> <template> <out>`** fills one of its templates.
+  Apple does this with a Python script, `availability --preprocess`, and Python is a
+  host tool of the LLVM and Swift components only (`Tools/ci/check-host-tools.sh`
+  fails on it anywhere else). `Tools/rv/src/availability.rs` is a port of that one mode and
+  of the nine directives the templates use, so it is `APSL-2.0` (ADR-39). The other
+  modes of the script (querying a version, the Swift and JSON outputs) are not ported;
+  nothing in the tree uses them.
+- **An install list may carry `strip <begin> <end>`.** Libc's `headers.sh` deletes the
+  `//Begin-Libc` … `//End-Libc` blocks of 22 headers with `ed` before `unifdef`; without
+  that `<_ctype.h>` does not compile outside Libc. The directive removes each such block
+  from every row after it, and an unterminated block is an error. It is one line of
+  list format and one rule in the graph (`rv strip`), against a patch per header that
+  would have to be redone at every Libc re-pin.
+- **`TargetConditionals.h` is ours.** Apple publishes it in the SDK and in the
+  CarbonHeaders project, and neither is in the 26.5 source release; CoreFoundation's
+  copy says it is for Linux only. `Libraries/TargetConditionals` is a clean-room header
+  under BSD-2-Clause, written from `Docs/spec/TargetConditionals.md`: the names come
+  from what the pinned trees test and from what clang 21 predefines for a Darwin
+  triple, not from Apple's file. It leaves the `TARGET_OS_*` names to the compiler when
+  the compiler defines them and defines them itself otherwise.
+
+The header-only twins of ADR-72 now exist for libpthread, libplatform, libmalloc,
+libclosure, Libc, dyld and objc4. Each row of their lists comes from the project's own
+install description (the Xcode project's header phases, `headers.sh` for Libc);
+libplatform publishes no Xcode project, so its list is read from its xcconfig and its
+directory layout and is the one list that is inferred.
+
+*Rejected:* running Apple's Python script (the host-tools gate); checking in the
+eleven generated headers (they drift at the first re-pin and hide the table they come
+from); taking `TargetConditionals.h` from a macOS SDK (ADR-13) or from CoreFoundation's
+Linux copy (it describes a Linux target: `TARGET_OS_MAC` is 0 there); `-D` flags in
+every manifest instead of the header (sources include it by name).
+
+*Known limit.* The published `availability.dsl` ends at macOS 14.3: Apple has not
+published the rows for macOS 15 and 26. Sources that name a newer version macro will
+not compile until the table is extended by a patch series in
+`Manifests/AvailabilityVersions/`; STATUS.md carries this as a gap.

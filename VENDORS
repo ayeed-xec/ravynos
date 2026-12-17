@@ -383,3 +383,13 @@ commit     = "cc6766b9d585a43609a24e0b9e56cf9665e63198"
 tree       = "9ee0d351c81f5894df1048c3b6e3bbd9fb93a2b3"
 license    = "APSL-2.0"
 provenance = "Manifests/diskdev_cmds/PROVENANCE"
+
+[[vendor]]
+name       = "availabilityversions"
+path       = "Libraries/AvailabilityVersions"
+upstream   = "https://github.com/apple-oss-distributions/AvailabilityVersions"
+tag        = "AvailabilityVersions-157.2"
+commit     = "149b1777f3e8c2133042d8e188f72e3adf6a7110"
+tree       = "5ef0d7adc721993d24b1c190f51b170ef35118fe"
+license    = "APSL-2.0"
+provenance = "Manifests/AvailabilityVersions/PROVENANCE"

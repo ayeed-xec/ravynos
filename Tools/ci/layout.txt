@@ -62,6 +62,15 @@ comp  Libraries/libclosure
 comp  Libraries/libmalloc
 comp  Libraries/libplatform
 comp  Libraries/libpthread
+comp  Libraries/AvailabilityVersions
+comp  Libraries/TargetConditionals
+comp  Libraries/Libc-headers
+comp  Libraries/dyld-headers
+comp  Libraries/libclosure-headers
+comp  Libraries/libmalloc-headers
+comp  Libraries/libplatform-headers
+comp  Libraries/libpthread-headers
+comp  Libraries/objc4-headers
 
 group Frameworks
 comp  Frameworks/AppKit
