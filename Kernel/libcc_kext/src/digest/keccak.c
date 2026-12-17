@@ -199,6 +199,7 @@ void cckeccak_absorb(struct ccsha3_ctx *ctx, size_t len, const void *data)
 void cckeccak_pad(struct ccsha3_ctx *ctx)
 {
     cckeccak_xor_in(ctx->state, ctx->buf, ctx->index);
+    cc_clear(ctx->index, ctx->buf);
     xor_byte(ctx->state, ctx->index, ctx->domain);
     xor_byte(ctx->state, ctx->rate - 1, 0x80);
     cckeccak_permute(ctx->state);

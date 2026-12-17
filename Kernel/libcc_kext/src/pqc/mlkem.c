@@ -284,6 +284,7 @@ static void mlk_prf(uint8_t *out, size_t outlen, const uint8_t s[32], uint8_t b)
     ccshake_update(&ctx, 1, &b);
     ccshake_final(&ctx);
     ccshake_squeeze(&ctx, outlen, out);
+    cc_clear(sizeof(ctx), &ctx);
 }
 
 static void mlk_cbd_ref(int16_t f[MLK_N], const uint8_t *b, unsigned eta)
@@ -610,6 +611,19 @@ int ccmlkem_keygen(enum ccmlkem_param param, const uint8_t d[CCMLKEM_SEED_NBYTES
     return 0;
 }
 
+static int mlk_key_in_range(const uint8_t *pk, unsigned k)
+{
+    for (size_t i = 0; i < (size_t)k * 384; i += 3) {
+        const unsigned lo = (unsigned)pk[i] | (((unsigned)pk[i + 1] & 0x0fu) << 8);
+        const unsigned hi = ((unsigned)pk[i + 1] >> 4) | ((unsigned)pk[i + 2] << 4);
+
+        if (lo >= MLK_Q || hi >= MLK_Q) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int ccmlkem_encaps(enum ccmlkem_param param, const uint8_t *pk, const uint8_t m[CCMLKEM_MSG_NBYTES],
                    uint8_t *ct, uint8_t ss[CCMLKEM_SS_NBYTES])
 {
@@ -618,6 +632,9 @@ int ccmlkem_encaps(enum ccmlkem_param param, const uint8_t *pk, const uint8_t m[
     uint8_t kr[64];
 
     if (p == 0 || pk == 0 || m == 0 || ct == 0 || ss == 0) {
+        return -1;
+    }
+    if (!mlk_key_in_range(pk, p->k)) {
         return -1;
     }
     memcpy(buf, m, 32);
@@ -669,6 +686,7 @@ int ccmlkem_decaps(enum ccmlkem_param param, const uint8_t *sk, const uint8_t *c
         ccshake_update(&ctx, ctlen, ct);
         ccshake_final(&ctx);
         ccshake_squeeze(&ctx, 32, kbar);
+        cc_clear(sizeof(ctx), &ctx);
     }
 
     /* K = K' when c == c', K_bar otherwise, selected without a branch. */
