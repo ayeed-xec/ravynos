@@ -132,6 +132,34 @@ static int same(const char *what, unsigned round, const unsigned char *x, const 
     return 0;
 }
 
+static void below_order(unsigned char *out, const unsigned char *order, size_t len, unsigned d)
+{
+    unsigned borrow = d;
+
+    for (size_t i = len; i-- > 0;) {
+        const unsigned v = (unsigned)order[i] + 0x10000u - borrow;
+
+        out[i] = (unsigned char)v;
+        borrow = ((v >> 8) & 0xffu) == 0 ? 0u : 0x100u - ((v >> 8) & 0xffu);
+    }
+}
+
+#define NEAR_ORDER 96
+
+static const unsigned char p256_order[32] = {
+    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51};
+static const unsigned char p384_n_bytes[48] = {
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xc7, 0x63, 0x4d, 0x81, 0xf4, 0x37, 0x2d, 0xdf,
+    0x58, 0x1a, 0x0d, 0xb2, 0x48, 0xb0, 0xa7, 0x7a, 0xec, 0xec, 0x19, 0x6a, 0xcc, 0xc5, 0x29, 0x73};
+static const unsigned char p521_n_bytes[66] = {
+    0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xfa, 0x51, 0x86, 0x87, 0x83, 0xbf, 0x2f, 0x96, 0x6b,
+    0x7f, 0xcc, 0x01, 0x48, 0xf7, 0x09, 0xa5, 0xd0, 0x3b, 0xb5, 0xc9, 0xb8, 0x89, 0x9c,
+    0x47, 0xae, 0xbb, 0x6f, 0xb7, 0x1e, 0x91, 0x38, 0x64, 0x09};
+
 static int point_cases(void)
 {
     static const unsigned char one[32] = {[31] = 1};
@@ -145,6 +173,19 @@ static int point_cases(void)
         return 1;
     }
     bad |= same("doubling", 0, left, g2);
+
+    for (unsigned d = 1; d <= NEAR_ORDER; d++) {
+        memset(b, 0, sizeof(b));
+        b[31] = (unsigned char)d;
+        below_order(a, p256_order, sizeof(a), d);
+        if (ccp256_point_mul_base(left, a) != 0 || ccp256_point_mul(right, a, g) != 0 ||
+            ccp256_point_mul(pa, b, g) != 0 || ccp256_point_neg(pb, pa) != 0) {
+            fprintf(stderr, "p256: order - %u refused\n", d);
+            return 1;
+        }
+        bad |= same("order minus", d, left, right);
+        bad |= same("order minus, negated", d, right, pb);
+    }
 
     for (unsigned window = 0; window < 64; window++) {
         for (unsigned digit = 1; digit < 16; digit++) {
@@ -282,6 +323,14 @@ static int p384_point_cases(void)
         compared++;
         if (ccp384_base_matches(sa) != 1) {
             fprintf(stderr, "p384 base: round %u differs\n", round);
+            bad = 1;
+        }
+    }
+    for (unsigned d = 1; d <= NEAR_ORDER; d++) {
+        below_order(sa, p384_n_bytes, sizeof(p384_n_bytes), d);
+        compared++;
+        if (ccp384_base_matches(sa) != 1) {
+            fprintf(stderr, "p384 base: order - %u differs\n", d);
             bad = 1;
         }
     }
@@ -427,6 +476,14 @@ static int p521_point_cases(void)
         compared++;
         if (ccp521_base_matches(sa) != 1) {
             fprintf(stderr, "p521 base: round %u differs\n", round);
+            bad = 1;
+        }
+    }
+    for (unsigned d = 1; d <= NEAR_ORDER; d++) {
+        below_order(sa, p521_n_bytes, sizeof(p521_n_bytes), d);
+        compared++;
+        if (ccp521_base_matches(sa) != 1) {
+            fprintf(stderr, "p521 base: order - %u differs\n", d);
             bad = 1;
         }
     }

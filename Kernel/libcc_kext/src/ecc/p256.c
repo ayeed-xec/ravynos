@@ -925,7 +925,12 @@ static void p256_mul(pj *r, const fe *scalar, const pj *p)
         }
         fe_sub(&neg, &zero, &pick.y);
         fe_select(&pick.y, &neg, &pick.y, sign);
-        pj_add_distinct(&acc, &acc, &pick);
+        if (i == 0) {
+            pj_add(&acc, &acc, &pick);
+        }
+        else {
+            pj_add_distinct(&acc, &acc, &pick);
+        }
     }
 
     *r = acc;
