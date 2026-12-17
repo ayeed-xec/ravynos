@@ -2207,6 +2207,12 @@ each into a new directory under `.scratch/`:
   `check-format.sh` (clang-format 18) and `check-vendored-licenses.sh`: exit 0 each.
   `rv audit license`: `license audit OK: 56 manifests`, exit 0. `shellcheck` on the new
   scripts: exit 0.
+- `rv vendors check`: `vendors gate OK: 27 vendored trees match their pins; 34
+  provenance files match VENDORS`, exit 0. `Tools/fetch/distribution-tags.sh`: `34
+  pinned, 25 match the release, 9 outside it, 0 mismatched`, exit 0; the new row is
+  `availabilityversions AvailabilityVersions-157.2 … ok`.
+  `Tools/ci/check-crate-licenses.sh`: exit 0. `Tools/ci/check-commit-subjects.sh
+  origin/darwin-clean..HEAD`: exit 0.
 - `RV_BUILD_DIR=<dir> rv test` (every test): `test: 94 passed, 12 failed`, exit 1, on
   the development machine. Four of the twelve (`header-edit`, `same-layer-acyclic`,
   `unselected-target`, `rv-negative`) build fixture trees that rv only recognises below
