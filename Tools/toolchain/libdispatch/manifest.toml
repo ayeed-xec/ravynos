@@ -5,19 +5,23 @@
 # ld64's C++ sources and src/ld/libcodedirectory.c include
 # <dispatch/dispatch.h>, and Ubuntu's archive has no libdispatch package. Built
 # from the swift-corelibs-libdispatch tree VENDORS pins, by build.sh, with no
-# cmake or make (both denied host tools).
+# cmake or make (both denied host tools), as libdispatch.a and
+# libBlocksRuntime.a. It has no cache entry of its own: the ld64 recipe builds
+# it and links it into ld64 statically, and ld64/key.sh keys this directory's
+# scripts and pin with the linker's.
 #
 #   Tools/toolchain/libdispatch/fetch.sh          the pinned tree
 #   Tools/toolchain/libdispatch/build.sh <src> <prefix> <obj> [<jobs>]
-#   Tools/toolchain/libdispatch/key.sh            the cache key
+#   Tools/toolchain/libdispatch/key.sh            a key for a build of the
+#                                                 library alone (the ld64
+#                                                 recipe does not use it)
 #
-# state = "incomplete": the library builds and runs (24 objects, a dispatch
-# semaphore test prints and exits 0), but it is not wired into a cache entry
-# and ld64's own driver still needs the C sources and blocks runtime added
-# before the pair is a finished stage-1 component.
+# This is not the kernel's firehose library: Manifests/libfirehose_kernel
+# builds that from Apple's own libdispatch.
 name    = "libdispatch"
 layer   = "build-toolchain"
 license = "Apache-2.0 WITH LLVM-exception"
-state   = "incomplete"
+state   = "working"
 kind    = "host-tool"
 sources = []
+recipe  = "Tools/toolchain/ld64.sh"
