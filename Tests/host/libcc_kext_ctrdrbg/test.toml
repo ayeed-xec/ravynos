@@ -9,4 +9,4 @@
 name   = "libcc_kext_ctrdrbg"
 kind   = "script"
 run    = "bash run.sh"
-expect = "libcc_kext_ctrdrbg: 103 passed, 0 failed"
+expect = "libcc_kext_ctrdrbg: 107 passed, 0 failed"
