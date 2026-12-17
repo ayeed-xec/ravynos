@@ -1598,3 +1598,31 @@ not in the tree: Apple's `xcodescripts/mach_install_mig.sh` has mig write each f
 shape of one rule, for one component, where a generate step already says it); skipping
 the filter because its attributes expand to nothing on macOS (the staged header would
 then differ from what Apple installs, for no saving worth the difference).
+
+### ADR-75 — What a system library's manifest says: `include_dirs`, `private_headers`, `file_flags`; `.s` is preprocessed
+
+**Accepted (2026-12-17).** A trial compile of libsyscall's 150 C and assembly sources
+against the staged headers showed what the manifest could not yet say. Each of the
+four is what Apple's Xcode projects say for every library of the libSystem family, so
+they are manifest keys and not a hook.
+
+- `include_dirs = ["mach", "os", …]`: directories of the component's own sources on
+  the include path, in order. It is the project's `HEADER_SEARCH_PATHS`.
+- `private_headers = true`: the component is part of the system, so ahead of each
+  dependency's `usr/include` it also searches that dependency's System.framework
+  `PrivateHeaders` and then its `usr/local/include`. That is the order Apple's internal
+  SDK gives a system project, and it matters: xnu installs `mach/message.h` twice, and
+  the copy that declares `mach_msg_aux_header_t` is the private one. A component
+  without the key sees public headers only, as an application does.
+- `[[file_flags]]` with `files` and `cflags`: flags for some sources only, after the
+  target's own. It is Xcode's per-file `COMPILER_FLAGS`. A group that matches no
+  compiled source is an error, so a mistyped pattern does not drop a flag silently.
+- A `.s` source is compiled with `-x assembler-with-cpp`, as Xcode compiles one; clang
+  on its own preprocesses only `.S`. The rule is a new one (`ascpp`) for manifest
+  sources, so the kernel build, which plans its own compiles through its hook, is
+  unchanged.
+
+*Rejected:* writing the search path into `cflags` (a `-I` there comes after the
+dependencies' and cannot go ahead of them, and it would write rv's build layout into
+manifests); `-fno-builtin` for a whole component in place of per-file flags (Libc's
+project sets flags on hundreds of single files, so the key is needed anyway).

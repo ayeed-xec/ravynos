@@ -2289,9 +2289,27 @@ Not verified:
   be a tool that takes an SDK path as an argument and is run on a Mac, with only its
   result (symbol names missing and extra) recorded here; nothing from the SDK would be
   copied. Not started, and the owner has to agree that this reading fits ADR-13.
-- rv compiles a `.s` file without the C preprocessor; libsyscall's `.s` files need it.
-  The generated stubs are `.S` for that reason, and the seven hand-written `.s` files
-  under `libsyscall/mach` and `libsyscall/wrappers` need a per-file flag in the manifest.
+- libsyscall is not built yet, but its sources were compiled by hand as a trial on
+  2026-12-17: the 150 C and assembly files of its two targets (the list is read from
+  `Libsyscall.xcodeproj`), with the flags of `Libsyscall.xcconfig` and the staged
+  headers, private ones first. 139 compiled for x86_64 and 138 for arm64 (`clang`
+  exit 0 each); the commands are not in the tree. What the others need:
+  - `-Wno-int-conversion` (the project sets `CLANG_WARN_INT_CONVERSION = NO`; clang 21
+    makes the conversion an error): six files.
+  - `<IOKit/IOReturn.h>`, `<architecture/i386/asm_help.h>` and
+    `<arm64/machine_machdep.h>`: xnu installs all three, into IOKit.framework and
+    Kernel.framework, which `xnu-headers` does not stage yet.
+  - `<ptrcheck.h>`: a header of Apple's clang that LLVM 21.1.6 does not ship; xnu
+    carries a copy in `EXTERNAL_HEADERS`.
+  - `<os/log.h>`: libsystem_trace's header, which Apple does not publish. One
+    typedef of it is used here. It needs a spec and a header of ours.
+  - `SPI_AVAILABLE(…, xros(26.4))` in `mach/exclaves.h`: the published availability
+    table has no `xros` name and no 26.x versions (the gap above).
+  rv can now say the rest of that build (ADR-75): the project's header directories,
+  the private headers ahead of the public ones, per-file flags, and `.s` files through
+  the preprocessor. `cargo test --locked` in `Tools/rv`: `224 passed; 0 failed`, exit
+  0; `cargo clippy --locked --all-targets -- -D warnings`: exit 0; whole-tree `rv
+  build` for both targets: exit 0, five `mach-o ok` lines each.
 - rv's `mig` rule compiles both the user and the server side of a `.defs` file;
   `libsystem_kernel` takes the user side only, with per-file options.
 - compiler-rt builtins and the libc++ headers dyld and objc4 compile against are not in

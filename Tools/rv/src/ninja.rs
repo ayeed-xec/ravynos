@@ -61,6 +61,9 @@ pub fn emit(
         ("objc", "-x objective-c "),
         ("objcxx", "-x objective-c++ "),
         ("as", ""),
+        // A `.s` file is preprocessed too, as Xcode builds one; clang alone
+        // runs the preprocessor only for `.S`.
+        ("ascpp", "-x assembler-with-cpp "),
     ] {
         out.push_str(&format!(
             "rule {rule}\n  command = clang {base}{dialect}-MD -MF $out.d $includes $cflags -c $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
@@ -243,7 +246,8 @@ fn language(src: &str) -> Option<Lang> {
         "m" => Lang::Compile("objc"),
         "mm" => Lang::Compile("objcxx"),
         "cc" | "cpp" | "cxx" => Lang::Compile("cxx"),
-        "S" | "s" => Lang::Compile("as"),
+        "S" => Lang::Compile("as"),
+        "s" => Lang::Compile("ascpp"),
         "defs" => Lang::Mig,
         "y" => Lang::Byacc,
         "iig" => Lang::NotBuilt("S10", "iig, the DriverKit interface generator"),
@@ -295,7 +299,8 @@ fn compile_edges(
         }
     }
     let gen = format!("{comp}/gen");
-    let mut compiles: Vec<(String, &'static str, String)> = Vec::new();
+    // (object, rule, input, the source's name for `file_flags`)
+    let mut compiles: Vec<(String, &'static str, String, &str)> = Vec::new();
     // (rule, outputs, implicit header output, input)
     let mut generators: Vec<(&'static str, Vec<String>, String, String)> = Vec::new();
     for src in srcs {
@@ -316,7 +321,12 @@ fn compile_edges(
             .unwrap_or_default();
         match lang {
             Lang::Compile(rule) => {
-                compiles.push((format!("{comp}/{}.o", src.replace('/', "_")), rule, input));
+                compiles.push((
+                    format!("{comp}/{}.o", src.replace('/', "_")),
+                    rule,
+                    input,
+                    src.as_str(),
+                ));
             }
             Lang::Mig => {
                 // mig writes both sides; a component compiles both until a
@@ -326,13 +336,13 @@ fn compile_edges(
                     format!("{gen}/{stem}Server.c"),
                 ];
                 for c in &sides {
-                    compiles.push((format!("{c}.o"), "cc", c.clone()));
+                    compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
                 }
                 generators.push(("mig", sides, format!("{gen}/{stem}.h"), input));
             }
             Lang::Byacc => {
                 let c = format!("{gen}/{stem}.c");
-                compiles.push((format!("{c}.o"), "cc", c.clone()));
+                compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
                 generators.push(("byacc", vec![c], format!("{gen}/{stem}.h"), input));
             }
             Lang::NotBuilt(stage, what) => {
@@ -345,7 +355,7 @@ fn compile_edges(
     // A `generate` step's source output is compiled like a mig or byacc one.
     for path in generated {
         if let Some(Lang::Compile(rule)) = language(path) {
-            compiles.push((format!("{path}.o"), rule, path.clone()));
+            compiles.push((format!("{path}.o"), rule, path.clone(), ""));
         }
     }
     let mut includes = include_flags(manifests, m, src_dir);
@@ -398,16 +408,34 @@ fn compile_edges(
         .transpose()?
         .unwrap_or_default();
     let mut objs = Vec::new();
-    for (obj, rule, input) in compiles {
+    let mut used = vec![false; m.file_flags.len()];
+    for (obj, rule, input, name) in compiles {
         edges.push_str(&format!(
             "build {}: {rule} {}{order_only}\n  includes = {includes}\n",
             esc(&obj)?,
             esc(&input)?
         ));
-        if !cflags.is_empty() {
-            edges.push_str(&format!("  cflags = {cflags}\n"));
+        let mut flags = cflags.clone();
+        for (group, used) in m.file_flags.iter().zip(&mut used) {
+            if !name.is_empty() && group.files.iter().any(|p| glob(p, name)) {
+                *used = true;
+                if !flags.is_empty() {
+                    flags.push(' ');
+                }
+                flags.push_str(&shell_words(&group.cflags)?);
+            }
+        }
+        if !flags.is_empty() {
+            edges.push_str(&format!("  cflags = {flags}\n"));
         }
         objs.push(obj);
+    }
+    // A pattern that matches nothing would drop its flags without a word.
+    if let Some(group) = m.file_flags.iter().zip(&used).find(|(_, u)| !**u) {
+        return Err(format!(
+            "error: E-SCHEMA: {comp}: file_flags for {} matches no source that is compiled",
+            group.0.files.join(" ")
+        ));
     }
     Ok(objs)
 }
@@ -809,10 +837,37 @@ fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: 
             flags.push(flag);
         }
     }
+    for dir in &m.include_dirs {
+        let flag = format!("-I{}", from_build(&src_dir.join(dir)));
+        if !flags.contains(&flag) {
+            flags.push(flag);
+        }
+    }
+    if m.private_headers {
+        // Apple's order for a system project: System.framework's private
+        // headers, then usr/local/include, then usr/include. Only an install
+        // list stages the first two.
+        let staging: Vec<&String> = m
+            .deps
+            .internal
+            .iter()
+            .filter(|dep| !manifests[*dep].install_list.is_empty())
+            .collect();
+        for rel in [PRIVATE_HEADERS, "usr/local/include"] {
+            flags.extend(
+                staging
+                    .iter()
+                    .map(|dep| format!("-I{}", sysroot_path(dep, rel))),
+            );
+        }
+    }
     let (include_dirs, _) = dep_dirs(m, manifests);
     flags.extend(include_dirs.iter().map(|d| format!("-I{d}")));
     flags.join(" ")
 }
+
+/// Where a component stages the headers the system keeps to itself.
+const PRIVATE_HEADERS: &str = "System/Library/Frameworks/System.framework/PrivateHeaders";
 
 /// The sysroot directories, relative to `build/<target>/`, in which `m`
 /// finds its declared deps (S01): `usr/include` of each dep that exports
@@ -1661,7 +1716,7 @@ mod tests {
              argv = $rv stubs ../../Libraries/libg/master libg/gen\n",
             "build libg/gen/nums2.h: generate ../../Libraries/libg/master libg/gen/nums.h\n  \
              argv = filter ../../Libraries/libg/master libg/gen/nums.h libg/gen/nums2.h\n",
-            "build libg/gen/stubs.s.o: as libg/gen/stubs.s || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
+            "build libg/gen/stubs.s.o: ascpp libg/gen/stubs.s || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
             "build libg/src_x.c.o: cc ../../Libraries/libg/src/x.c || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
             " -Ilibg/gen\n",
         ] {
@@ -1708,6 +1763,60 @@ mod tests {
                  includes = -Isysroot/hdrs/usr/include\n"
             ),
             "{ninja}"
+        );
+    }
+
+    /// A system library's manifest: its own header directories, what its
+    /// dependencies stage for the system ahead of their public headers, a
+    /// flag for some files only, and a `.s` file through the preprocessor.
+    #[test]
+    fn a_system_library_gets_its_search_path_and_per_file_flags() {
+        let system = |tag: &str, flagged: &str| {
+            let (tree, mut manifests) =
+                install_fixture(tag, "* - usr/include/b.h include/b.h\n", "");
+            fs::create_dir_all(tree.join("Libraries/libuser/src/inc")).unwrap();
+            fs::write(tree.join("Libraries/libuser/src/u.c"), "int u;\n").unwrap();
+            fs::write(tree.join("Libraries/libuser/src/v.c"), "int v;\n").unwrap();
+            fs::write(tree.join("Libraries/libuser/src/a.s"), "\n").unwrap();
+            let mut user = crate::manifest::parse(&format!(
+                "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\", \"src/*.s\"]\n\
+                 source_root = \"Libraries/libuser\"\ninclude_dirs = [\"src/inc\"]\n\
+                 private_headers = true\ndeps.internal = [\"hdrs\"]\n\
+                 [flags.x86_64-ravynos]\ncflags = [\"-Os\"]\n\
+                 [[file_flags]]\nfiles = [\"{flagged}\"]\ncflags = [\"-fno-builtin\"]\n"
+            ))
+            .unwrap();
+            user.dir = PathBuf::from("Manifests/libuser");
+            manifests.insert(user.name.clone(), user);
+            let emitted = emit(
+                &tree,
+                &manifests,
+                &[String::from("hdrs"), String::from("libuser")],
+                flags::target("x86_64-ravynos").unwrap(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            );
+            fs::remove_dir_all(&tree).ok();
+            emitted.map(|e| e.text)
+        };
+        let ninja = system("system", "src/u.c").unwrap();
+        let includes = "includes = -I../../Libraries/libuser/src/inc \
+                        -Isysroot/hdrs/System/Library/Frameworks/System.framework/PrivateHeaders \
+                        -Isysroot/hdrs/usr/local/include -Isysroot/hdrs/usr/include\n";
+        for line in [
+            format!("build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || sysroot/hdrs/usr/include/b.h\n  {includes}  cflags = -Os -fno-builtin\n"),
+            format!("build libuser/src_v.c.o: cc ../../Libraries/libuser/src/v.c || sysroot/hdrs/usr/include/b.h\n  {includes}  cflags = -Os\n"),
+            format!("build libuser/src_a.s.o: ascpp ../../Libraries/libuser/src/a.s || sysroot/hdrs/usr/include/b.h\n  {includes}  cflags = -Os\n"),
+            String::from("-x assembler-with-cpp -MD -MF $out.d $includes $cflags -c $in -o $out\n"),
+        ] {
+            assert!(ninja.contains(&line), "missing {line:?} in {ninja}");
+        }
+        let err = system("system-unused", "src/none.c").unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("file_flags for src/none.c matches no source"),
+            "{err}"
         );
     }
 
