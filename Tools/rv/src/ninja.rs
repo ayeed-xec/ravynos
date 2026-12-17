@@ -158,7 +158,7 @@ pub fn emit(
         // is a carried tree (SYSTEM-DESIGN.md 3.2 lists it before anything in
         // it is built), so it makes no claim to link; the error stays for a
         // component that lists sources which produce no object.
-        let declared_but_unbuilt = m.state == "incomplete" && m.sources.is_empty();
+        let declared_but_unbuilt = m.state == "incomplete" && m.all_sources().next().is_none();
         let linking = m.kind == "static-lib" || crate::macho::filetype(&m.kind).is_some();
         if objs.is_empty() && linking && m.hook.is_empty() && !declared_but_unbuilt {
             return Err(format!(
@@ -283,7 +283,8 @@ fn compile_edges(
     } = *from;
     let comp = &m.name;
     let mut srcs: Vec<&String> = Vec::new();
-    for pattern in &m.sources {
+    let per_target = m.flags.get(target.name).map(|f| f.sources.as_slice());
+    for pattern in m.sources.iter().chain(per_target.unwrap_or_default()) {
         let mut matched = false;
         for file in files.iter().filter(|f| glob(pattern, f)) {
             matched = true;
@@ -1624,6 +1625,7 @@ mod tests {
             crate::manifest::Flags {
                 cflags: vec![String::from("-DX=1"), String::from("-DMSG=a b")],
                 ldflags: vec![String::from("-dead_strip")],
+                sources: Vec::new(),
             },
         );
         let x86 = build_ninja(std::slice::from_ref(&m), "x86_64-ravynos");
@@ -2019,6 +2021,53 @@ mod tests {
             "{ninja}"
         );
         assert!(ninja.contains("-I../../Kernel/upstream/include"), "{ninja}");
+        fs::remove_dir_all(&tree).ok();
+    }
+
+    /// A target's own `sources` are compiled for that target alone, after
+    /// the component's.
+    #[test]
+    fn per_target_sources_are_compiled_for_their_target_only() {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-perarch-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Kernel/upstream/src/x86_64")).unwrap();
+        fs::create_dir_all(tree.join("Kernel/upstream/src/arm64")).unwrap();
+        fs::write(tree.join("Kernel/upstream/src/c.c"), "int c;\n").unwrap();
+        fs::write(tree.join("Kernel/upstream/src/x86_64/a.s"), "\n").unwrap();
+        fs::write(tree.join("Kernel/upstream/src/arm64/a.s"), "\n").unwrap();
+        let mut m = crate::manifest::parse(&DYLIB.replace(
+            "[exports]",
+            "source_root = \"Kernel/upstream\"\n\
+             [flags.x86_64-ravynos]\nsources = [\"src/x86_64/*.s\"]\n\
+             [flags.arm64-ravynos]\nsources = [\"src/arm64/*.s\"]\n[exports]",
+        ))
+        .unwrap();
+        m.dir = PathBuf::from("Kernel/libx");
+        m.sources = vec![String::from("src/*.c")];
+        assert_eq!(m.all_sources().count(), 3);
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        for (target, own, other) in [
+            ("x86_64-ravynos", "x86_64", "arm64"),
+            ("arm64-ravynos", "arm64", "x86_64"),
+        ] {
+            let ninja = emit(
+                &tree,
+                &manifests,
+                &[String::from("libhello")],
+                flags::target(target).unwrap(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            )
+            .unwrap()
+            .text;
+            assert!(ninja.contains("src_c.c.o: cc"), "{ninja}");
+            assert!(
+                ninja.contains(&format!("src_{own}_a.s.o: ascpp")),
+                "{ninja}"
+            );
+            assert!(!ninja.contains(&format!("src_{other}_a.s.o")), "{ninja}");
+        }
         fs::remove_dir_all(&tree).ok();
     }
 

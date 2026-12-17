@@ -1735,3 +1735,21 @@ kernel session's files); one shared sysroot for every component (a component wou
 see headers of dependencies it does not declare); IOUSBFamily-630.4.5 (its headers
 are empty).
 
+### ADR-79 — Sources per target; `AppleFeatures.h` is ours
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** Apple builds a
+project's per-architecture folders (libplatform's `setjmp/x86_64`, `atomics/arm64` and
+the rest) for their architecture alone, and most of those files do not guard
+themselves. A manifest's `[flags.<target>]` table now takes `sources` too: patterns
+compiled for that target only, after the component's own `sources`. The include scan
+and the licence audit look at every target's.
+
+`<AppleFeatures/AppleFeatures.h>` is a header of Apple's internal SDK that libplatform
+includes unconditionally and dyld includes when present. It is ours,
+`Libraries/AppleFeatures`, written from `Docs/spec/AppleFeatures.md`: the one flag a
+published tree defines, `APPLE_FEATURE_MTE`, and nothing else until a tree tests more.
+
+*Rejected:* one component per architecture folder (eight more manifests for what Xcode
+does with one setting); guarding the files with a patch series (a change to the pinned
+tree for a build-system fact).
+

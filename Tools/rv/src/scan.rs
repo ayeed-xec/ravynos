@@ -243,7 +243,7 @@ fn source_files(tree: &Path, manifest: &Manifest) -> Vec<PathBuf> {
     let base = tree.join(manifest.source_dir());
     walk(&base)
         .into_iter()
-        .filter(|path| manifest.sources.iter().any(|pattern| glob(pattern, path)))
+        .filter(|path| manifest.all_sources().any(|pattern| glob(pattern, path)))
         .map(|path| base.join(path))
         .collect()
 }

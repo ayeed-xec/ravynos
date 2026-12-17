@@ -118,6 +118,7 @@ ravynos/
 │   │                             libclosure-headers, libmalloc-headers,
 │   │                             libplatform-headers, libpthread-headers, objc4-headers)
 │   ├── libsystem_trace/          os/log.h, ours (Docs/spec); the library comes later
+│   ├── AppleFeatures/            AppleFeatures/AppleFeatures.h, ours (Docs/spec)
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C

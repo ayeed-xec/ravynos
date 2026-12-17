@@ -2291,6 +2291,16 @@ Not verified:
 - A generate step has no dependency file, so ninja does not know that a `.defs` file
   includes others. A build directory reused across an xnu re-pin could keep a stale mig
   header; a fresh directory per run (AGENTS.md) does not.
+- libsystem_platform is not built yet. rv can now give sources per target (ADR-79),
+  and `<AppleFeatures/AppleFeatures.h>` is ours (`Libraries/AppleFeatures`,
+  `Docs/spec/AppleFeatures.md`). A trial manifest read from libplatform's xcconfig
+  files (not committed) compiles most sources for both targets; still missing:
+  `os/alloc_once_private.h` (in no pinned tree), `architecture/arm/asm_help.h` (the
+  published xnu has only its Makefile), `mach-o/loader.h` (cctools'; xnu carries a
+  kernel copy), and two files that clang 21 rejects for int conversions
+  (`ucontext/generic/makecontext.c`, `atomics/init.c` on arm64; `os/lock.c` on both).
+  Commands, 2026-12-17: `cargo test --locked` in `Tools/rv`: `228 passed; 0 failed`,
+  exit 0; clippy `-D warnings` and `fmt --check`: exit 0.
 - libplatform publishes no Xcode project. Its install list is read from its xcconfig
   files and directory layout, so it is inferred, not transcribed.
 - clang 21 does not know the `bridgeos` availability platform and warns on it

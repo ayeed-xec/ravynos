@@ -152,6 +152,16 @@ pub struct Manifest {
     pub dir: PathBuf,
 }
 
+impl Manifest {
+    /// Every source pattern of the component, whatever the target: its own
+    /// `sources`, then each target's. For checks that look at all of them.
+    pub fn all_sources(&self) -> impl Iterator<Item = &String> {
+        self.sources
+            .iter()
+            .chain(self.flags.values().flat_map(|f| f.sources.iter()))
+    }
+}
+
 /// `cflags` for the sources that one of the `files` patterns matches.
 #[derive(Debug, Deserialize, Default, Clone)]
 #[serde(deny_unknown_fields)]
@@ -208,6 +218,11 @@ pub struct Flags {
     pub cflags: Vec<String>,
     #[serde(default)]
     pub ldflags: Vec<String>,
+    /// Sources compiled for this target only, after the component's own
+    /// `sources`: Apple builds a project's per-architecture folders (setjmp,
+    /// atomics, string routines) for their architecture alone.
+    #[serde(default)]
+    pub sources: Vec<String>,
 }
 
 #[allow(dead_code)]
