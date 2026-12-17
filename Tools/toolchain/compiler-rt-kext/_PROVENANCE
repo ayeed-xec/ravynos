@@ -2,8 +2,9 @@
 # Copyright (c) 2026 The ravynOS Authors
 * Fetched from GitHub: llvm/llvm-project.git (fetch = true, never committed)
 * Pin: the llvm-project entry of VENDORS (tag and commit), read by fetch.sh
-* Paths fetched: compiler-rt/lib/builtins, compiler-rt/LICENSE.TXT, and the
-  .gitignore files above them
+* Paths fetched: compiler-rt/lib/builtins, compiler-rt/lib/profile,
+  compiler-rt/include/profile, compiler-rt/LICENSE.TXT, and the .gitignore
+  files above them
 * Upstream URL: https://github.com/llvm/llvm-project
 * License: Apache-2.0 WITH LLVM-exception
 * Local patches: none

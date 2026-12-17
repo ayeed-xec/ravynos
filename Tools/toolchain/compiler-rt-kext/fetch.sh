@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
-# Fetch compiler-rt's builtins at the llvm-project pin of VENDORS into
-# build/vendor/compiler-rt-builtins: a blobless clone of that one commit with
-# a sparse checkout of compiler-rt/lib/builtins and the licence, so the
+# Fetch compiler-rt's builtins and the profile runtime at the llvm-project pin
+# of VENDORS into build/vendor/compiler-rt-builtins: a blobless clone of that
+# one commit with a sparse checkout of compiler-rt/lib/builtins,
+# compiler-rt/lib/profile, compiler-rt/include/profile and the licence, so the
 # rest of llvm-project is never downloaded.
 #
 # usage: fetch.sh [--refetch]
@@ -21,7 +22,7 @@ dest="$root/build/vendor/compiler-rt-builtins"
 # The .gitignore files above the builtins are checked out too: git status
 # reads them, and would otherwise ask the (disabled) remote for each one on
 # every check.
-paths=(/compiler-rt/lib/builtins/ /compiler-rt/LICENSE.TXT /.gitignore /compiler-rt/.gitignore)
+paths=(/compiler-rt/lib/builtins/ /compiler-rt/lib/profile/ /compiler-rt/include/profile/ /compiler-rt/LICENSE.TXT /.gitignore /compiler-rt/.gitignore)
 
 if [ "${1:-}" != "" ] && [ "$1" != "--refetch" ]; then
     echo "usage: $0 [--refetch]" >&2
@@ -50,7 +51,7 @@ check_tree() {
         return 1
     fi
     if [ "$(git -C "$dir" sparse-checkout list)" != "$(printf '%s\n' "${paths[@]}")" ]; then
-        echo "error: ${dir#"$root"/}: the sparse checkout is not the builtins and the licence" >&2
+        echo "error: ${dir#"$root"/}: the sparse checkout is not the builtins, profile and the licence" >&2
         status=1
     fi
     if [ -n "$(git -C "$dir" status --porcelain --ignored)" ]; then
@@ -59,7 +60,8 @@ check_tree() {
         status=1
     fi
     for f in compiler-rt/lib/builtins/udivti3.c compiler-rt/lib/builtins/int_lib.h \
-        compiler-rt/LICENSE.TXT; do
+        compiler-rt/lib/profile/InstrProfilingBuffer.c \
+        compiler-rt/include/profile/InstrProfData.inc compiler-rt/LICENSE.TXT; do
         [ -f "$dir/$f" ] || {
             echo "error: ${dir#"$root"/}/$f is missing" >&2
             status=1

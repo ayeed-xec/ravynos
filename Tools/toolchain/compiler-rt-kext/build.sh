@@ -14,9 +14,11 @@
 # new or empty: nothing here deletes files (AGENTS.md).
 #
 # What is built. Upstream's cmake builds "cc_kext" from the builtins of each
-# architecture with -mkernel and -DKERNEL_USE. This script takes the same
-# sources by a rule instead of by reading cmake: every C file directly in
-# lib/builtins, which are the portable implementations, except
+# architecture with -mkernel and -DKERNEL_USE, plus the profile runtime's
+# Darwin sources (InstrProfiling*, without the library-facing writer). This
+# script takes the same sources by a rule instead of by reading cmake: every
+# C file directly in lib/builtins, which are the portable implementations,
+# except
 #   - the 128-bit and x87 long double routines (*tf*, *tc3, *xf*, *xc3) and
 #     the __bf16 ones (*bf*): no Darwin target has a 128-bit long double, and
 #     kernel code has no x87;
@@ -45,7 +47,10 @@ for dir in "$2" "$3"; do
     fi
 done
 mkdir -p "$2" "$3"
-SRC="$(cd "$1" && pwd -P)/compiler-rt/lib/builtins"
+ROOT="$(cd "$1" && pwd -P)/compiler-rt"
+SRC="$ROOT/lib/builtins"
+PROFILE="$ROOT/lib/profile"
+INC="$ROOT/include"
 OUT="$(cd "$2" && pwd -P)"
 OBJ="$(cd "$3" && pwd -P)"
 JOBS=${4:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
@@ -60,8 +65,78 @@ done
     echo "error: $SRC holds no builtins; fetch the tree first (fetch.sh)" >&2
     exit 1
 }
+PROFILE_SOURCES=(
+    InstrProfiling
+    InstrProfilingBuffer
+    InstrProfilingPlatformDarwin
+    InstrProfilingWriter
+    InstrProfilingInternal
+    InstrProfilingVersionVar
+)
+for name in "${PROFILE_SOURCES[@]}"; do
+    [ -f "$PROFILE/$name.c" ] || {
+        echo "error: $PROFILE/$name.c is missing; fetch the tree again (fetch.sh --refetch)" >&2
+        exit 1
+    }
+done
+[ -f "$INC/profile/InstrProfData.inc" ] || {
+    echo "error: $INC/profile/InstrProfData.inc is missing; fetch the tree again" >&2
+    exit 1
+}
 ARCHIVER=$(command -v llvm-ar)
 LIPO=$(command -v llvm-lipo)
+
+# Freestanding stand-ins for the hosted headers the upstream profile sources
+# include for declarations only (they call none of these functions; the ones
+# they do call, memcpy/memset, are builtins in the same archive).
+SHIM=$OBJ/profile-shim
+mkdir -p "$SHIM"
+cat >"$SHIM/stdio.h" <<'EOF'
+#ifndef RAVYNOS_PROFILE_STDIO_H
+#define RAVYNOS_PROFILE_STDIO_H
+typedef struct __ravynos_profile_file FILE;
+extern FILE *stderr;
+int fprintf(FILE *, const char *, ...);
+#endif
+EOF
+cat >"$SHIM/stdlib.h" <<'EOF'
+#ifndef RAVYNOS_PROFILE_STDLIB_H
+#define RAVYNOS_PROFILE_STDLIB_H
+#include <stddef.h>
+void *malloc(size_t);
+void free(void *);
+char *getenv(const char *);
+#endif
+EOF
+cat >"$SHIM/string.h" <<'EOF'
+#ifndef RAVYNOS_PROFILE_STRING_H
+#define RAVYNOS_PROFILE_STRING_H
+#include <stddef.h>
+void *memcpy(void *, const void *, size_t);
+void *memmove(void *, const void *, size_t);
+void *memset(void *, int, size_t);
+int memcmp(const void *, const void *, size_t);
+size_t strlen(const char *);
+#endif
+EOF
+cat >"$SHIM/malloc.h" <<'EOF'
+#ifndef RAVYNOS_PROFILE_MALLOC_H
+#define RAVYNOS_PROFILE_MALLOC_H
+#include <stddef.h>
+#endif
+EOF
+cat >"$SHIM/inttypes.h" <<'EOF'
+#ifndef RAVYNOS_PROFILE_INTTYPES_H
+#define RAVYNOS_PROFILE_INTTYPES_H
+#include <stdint.h>
+#endif
+EOF
+cat >"$SHIM/unistd.h" <<'EOF'
+#ifndef RAVYNOS_PROFILE_UNISTD_H
+#define RAVYNOS_PROFILE_UNISTD_H
+int getpagesize(void);
+#endif
+EOF
 
 # Hosted or foreign: Apple's dynamic-linker versioning, the lock-based
 # atomics (they take pthread or os locks), instruction-cache and
@@ -98,7 +173,7 @@ SLICES=(
 # -g0 and the prefix map keep the checkout path out of the objects, and the
 # archiver's D flag the time, so a rebuild elsewhere gives the same bytes.
 {
-    echo "cflags = -Os -g0 -std=c11 -ffreestanding -nostdlibinc -fno-builtin -fvisibility=hidden -DVISIBILITY_HIDDEN -DKERNEL_USE -ffile-prefix-map=$SRC=/builtins -Wall -Wno-unused-command-line-argument"
+    echo "cflags = -Os -g0 -std=c11 -ffreestanding -nostdlibinc -fno-builtin -fno-stack-protector -fvisibility=hidden -DVISIBILITY_HIDDEN -DKERNEL_USE -I$INC -isystem $SHIM -ffile-prefix-map=$ROOT=/compiler-rt -Wall -Wno-unused-command-line-argument"
     echo "rule compile"
     echo "  command = clang \$arch \$cflags -MD -MF \$out.d -c \$in -o \$out"
     echo "  depfile = \$out.d"
@@ -118,6 +193,11 @@ SLICES=(
             echo "  arch = ${slice#* }"
             objects+=" $OBJ/$arch/$name.o"
         done
+        for name in "${PROFILE_SOURCES[@]}"; do
+            echo "build $OBJ/$arch/profile-$name.o: compile $PROFILE/$name.c"
+            echo "  arch = ${slice#* }"
+            objects+=" $OBJ/$arch/profile-$name.o"
+        done
         echo "build $OBJ/$arch.a: archive$objects"
         slices+=" $OBJ/$arch.a"
     done
@@ -131,6 +211,6 @@ if ! ninja -C "$OBJ" -j "$JOBS" >"$OBJ/build.log" 2>&1; then
     echo "error: the kernel builtins failed to build; the whole log is $OBJ/build.log" >&2
     exit 1
 fi
-cp "$SRC/../../LICENSE.TXT" "$OUT/LICENSE.TXT"
+cp "$ROOT/LICENSE.TXT" "$OUT/LICENSE.TXT"
 
-echo "compiler-rt-kext: ${#sources[@]} builtins x ${#SLICES[@]} slices -> $OUT/lib/darwin/libclang_rt.cc_kext.a"
+echo "compiler-rt-kext: ${#sources[@]} builtins and ${#PROFILE_SOURCES[@]} profile sources x ${#SLICES[@]} slices -> $OUT/lib/darwin/libclang_rt.cc_kext.a"

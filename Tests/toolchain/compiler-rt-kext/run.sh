@@ -85,7 +85,9 @@ for slice in x86_64 arm64 arm64e; do
     llvm-nm --arch="$slice" -u -j "$archive" 2>/dev/null |
         grep '^_' | LC_ALL=C sort -u >"$work/$slice.undefined"
     outside=$(LC_ALL=C comm -13 "$work/$slice.defined" "$work/$slice.undefined" | tr '\n' ' ')
-    check "$slice: only _panic comes from outside (got: $outside)" test "$outside" = "_panic "
+    # The profile runtime sources call memcpy and memset, which the kernel
+    # provides beside panic (xnu's libkern/string.c exports both).
+    check "$slice: only _memcpy, _memset and _panic come from outside (got: $outside)" test "$outside" = "_memcpy _memset _panic "
     for symbol in ___udivti3 ___umodti3 ___divti3 ___modti3 ___udivmodti4 ___multi3 \
         ___popcountdi2 ___adddf3 ___muldf3 ___floatundidf ___fixunsdfdi; do
         check "$slice: defines $symbol" grep -q -x -e "$symbol" "$work/$slice.defined"
