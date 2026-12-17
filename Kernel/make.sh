@@ -117,6 +117,18 @@ RV_BUILD_DIR=$run "$RV" build xnu -t "$target" --ninja-only
 "$RV" sdk -t "$target" >/dev/null
 
 src=$run/$target/xnu/src
+# xnu's config generator is a csh script with #!/bin/csh; hosts without
+# /bin/csh (Linux build servers) run the copy in this build through the csh
+# that the check above found on PATH. The pristine tree is not touched.
+if [ ! -x /bin/csh ]; then
+    csh_bin=$(type -P csh)
+    doconf=$src/SETUP/config/doconf
+    if [ "$(head -n 1 "$doconf")" = '#!/bin/csh -f' ]; then
+        { printf '#!%s -f\n' "$csh_bin"; tail -n +2 "$doconf"; } >"$doconf.new"
+        chmod 0755 "$doconf.new"
+        mv "$doconf.new" "$doconf"
+    fi
+fi
 obj=$run/$target/xnu/obj
 setup=$obj/SETUP
 mkdir -p "$obj/hostcompat"
