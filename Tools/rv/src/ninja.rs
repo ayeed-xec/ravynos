@@ -372,15 +372,55 @@ fn compile_edges(
     let mut includes = include_flags(manifests, m, src_dir);
     // A dependency that stages a framework's headers is searched as a
     // framework directory, so `<IOKit/IOReturn.h>` finds IOKit.framework.
+    let mut framework_deps = Vec::new();
     for dep in &m.deps.internal {
         let frameworks = sysroot_path(dep, "System/Library/Frameworks");
-        let stages_one = staged.get(dep.as_str()).is_some_and(|s| {
-            s.headers.iter().any(|h| {
-                h.strip_prefix(&frameworks)
-                    .is_some_and(|rest| rest.contains(".framework/Headers/"))
+        let headers: Vec<(&String, &str)> = staged
+            .get(dep.as_str())
+            .map(|s| {
+                s.headers
+                    .iter()
+                    .filter_map(|h| {
+                        let rest = h.strip_prefix(&frameworks)?.strip_prefix('/')?;
+                        rest.contains(".framework/").then_some((h, rest))
+                    })
+                    .collect()
             })
-        });
-        if stages_one {
+            .unwrap_or_default();
+        if !headers.is_empty() {
+            framework_deps.push((frameworks, headers));
+        }
+    }
+    // clang takes a framework from the first directory that has it and does
+    // not look in the next one for a header that one lacks. When dependencies
+    // stage parts of the same framework (xnu's IOKit headers, IOKitUser's,
+    // IOUSBFamily's), the component gets one directory with all of them, as
+    // Apple's SDK holds a framework in one place.
+    // A component that compiles nothing searches nothing.
+    let mut merged_frameworks: Vec<String> = Vec::new();
+    if compiles.is_empty() {
+        framework_deps.clear();
+    }
+    if framework_deps.len() > 1 {
+        let root = format!("{comp}/frameworks");
+        let mut from: BTreeMap<String, &String> = BTreeMap::new();
+        for (_, headers) in &framework_deps {
+            for (h, rest) in headers {
+                let to = format!("{root}/{rest}");
+                if let Some(other) = from.insert(to.clone(), h) {
+                    return Err(format!(
+                        "error: E-FRAMEWORK-CLASH: {comp}: {other} and {h} both stage {rest}"
+                    ));
+                }
+            }
+        }
+        for (to, h) in &from {
+            edges.push_str(&format!("build {}: stage {}\n", esc(to)?, esc(h)?));
+            merged_frameworks.push(to.clone());
+        }
+        includes.push_str(&format!(" -iframework {root}"));
+    } else {
+        for (frameworks, _) in &framework_deps {
             includes.push_str(&format!(" -iframework {frameworks}"));
         }
     }
@@ -417,6 +457,7 @@ fn compile_edges(
     // a staged header nobody includes rebuilds nothing.
     let mut waits: Vec<&String> = generators.iter().map(|g| &g.2).collect();
     waits.extend(generated);
+    waits.extend(&merged_frameworks);
     for dep in &m.deps.internal {
         if let Some(s) = staged.get(dep.as_str()) {
             waits.extend(&s.headers);
@@ -1815,6 +1856,74 @@ mod tests {
             ),
             "{ninja}"
         );
+    }
+
+    /// Two dependencies that stage parts of one framework are searched as one
+    /// framework directory, since clang does not look past the first copy of
+    /// a framework; the same header from both is an error.
+    #[test]
+    fn parts_of_one_framework_from_two_dependencies_are_merged() {
+        let merged = |tag: &str, second: &str| {
+            let (tree, mut manifests) = install_fixture(
+                tag,
+                "* - System/Library/Frameworks/K.framework/Headers/b.h include/b.h\n",
+                "",
+            );
+            let mut other = manifests["hdrs"].clone();
+            other.name = String::from("more");
+            other.dir = PathBuf::from("Manifests/more");
+            other.install_list = String::from("Manifests/more/list.txt");
+            fs::create_dir_all(tree.join("Manifests/more")).unwrap();
+            fs::write(tree.join("Manifests/more/list.txt"), second).unwrap();
+            manifests.insert(other.name.clone(), other);
+            fs::create_dir_all(tree.join("Libraries/libuser")).unwrap();
+            fs::write(tree.join("Libraries/libuser/u.c"), "int u;\n").unwrap();
+            let mut user = crate::manifest::parse(
+                "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = [\"u.c\"]\n\
+                 source_root = \"Libraries/libuser\"\ndeps.internal = [\"hdrs\", \"more\"]\n",
+            )
+            .unwrap();
+            user.dir = PathBuf::from("Manifests/libuser");
+            manifests.insert(user.name.clone(), user);
+            let emitted = emit(
+                &tree,
+                &manifests,
+                &[
+                    String::from("hdrs"),
+                    String::from("more"),
+                    String::from("libuser"),
+                ],
+                flags::target("x86_64-ravynos").unwrap(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            );
+            fs::remove_dir_all(&tree).ok();
+            emitted.map(|e| e.text)
+        };
+        let ninja = merged(
+            "merged",
+            "* - System/Library/Frameworks/K.framework/Headers/sub/c.h include/os/c.h\n",
+        )
+        .unwrap();
+        for line in [
+            "build libuser/frameworks/K.framework/Headers/b.h: stage \
+             sysroot/hdrs/System/Library/Frameworks/K.framework/Headers/b.h\n",
+            "build libuser/frameworks/K.framework/Headers/sub/c.h: stage \
+             sysroot/more/System/Library/Frameworks/K.framework/Headers/sub/c.h\n",
+            " -iframework libuser/frameworks\n",
+        ] {
+            assert!(ninja.contains(line), "missing {line:?} in {ninja}");
+        }
+        assert!(!ninja.contains("-iframework sysroot/"), "{ninja}");
+        let clash = merged(
+            "clash",
+            "* - System/Library/Frameworks/K.framework/Headers/b.h include/b.h\n",
+        )
+        .map(|_| ())
+        .expect_err("the same header from two dependencies");
+        assert!(clash.contains("E-FRAMEWORK-CLASH"), "{clash}");
     }
 
     /// A system library's manifest: its own header directories, what its
