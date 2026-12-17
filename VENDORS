@@ -394,3 +394,43 @@ tree       = "5ef0d7adc721993d24b1c190f51b170ef35118fe"
 license    = "APSL-2.0"
 provenance = "Manifests/AvailabilityVersions/PROVENANCE"
 patches    = "Manifests/AvailabilityVersions/patches"
+
+[[vendor]]
+name       = "iousbfamily"
+path       = "Kernel/Extensions/IOUSBFamily"
+upstream   = "https://github.com/apple-oss-distributions/IOUSBFamily"
+tag        = "IOUSBFamily-560.4.2"
+commit     = "aa1bde6708ab287ab8d5098287a957f5d34df372"
+tree       = "1d35dae6c5267a77be6eea40693ebb6d51867777"
+license    = "APSL-2.0"
+provenance = "Manifests/IOUSBFamily/PROVENANCE"
+
+[[vendor]]
+name       = "iofirewirefamily"
+path       = "Kernel/Extensions/IOFireWireFamily"
+upstream   = "https://github.com/apple-oss-distributions/IOFireWireFamily"
+tag        = "IOFireWireFamily-492"
+commit     = "ad9f879946570c786a80c731c8e9baaa490994ed"
+tree       = "c20c997d608e3a728db11d97d922b37e16fa5c2d"
+license    = "APSL-1.1"
+provenance = "Manifests/IOFireWireFamily/PROVENANCE"
+
+[[vendor]]
+name       = "carbonheaders"
+path       = "Libraries/CarbonHeaders"
+upstream   = "https://github.com/apple-oss-distributions/CarbonHeaders"
+tag        = "CarbonHeaders-18.1"
+commit     = "214a9ae7ab3c0c78ddb50328ca226e6313c4c782"
+tree       = "168494265e8fc0b682fe0dbd4654acd29c866244"
+license    = "APSL-2.0"
+provenance = "Manifests/CarbonHeaders/PROVENANCE"
+
+[[vendor]]
+name       = "libdispatch-darwin"
+path       = "Libraries/libdispatch"
+upstream   = "https://github.com/apple-oss-distributions/libdispatch"
+tag        = "libdispatch-1542.100.32"
+commit     = "701f4d1a24ae9c6863901bbbb22624b7d1b87321"
+tree       = "75c9833f8d74ea68c3542a17efa0a8f35d53b111"
+license    = "Apache-2.0"
+provenance = "Manifests/libdispatch/PROVENANCE"

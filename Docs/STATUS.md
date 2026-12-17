@@ -2075,6 +2075,10 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
 | Libraries/libclosure | foundation | libclosure-96 | 139 | no | 1 |
 | Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged; table extended to macOS 26.5 by 3 patches (ADR-76) | 1 (imported 2026-12-17, ADR-73) |
+| Libraries/CarbonHeaders | foundation | CarbonHeaders-18.1 | 12 | MacTypes.h and 3 more staged (ADR-78) | 1 (imported 2026-12-17) |
+| Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged; library not built (ADR-78) | 1 (imported 2026-12-17) |
+| Kernel/Extensions/IOUSBFamily | kernel | IOUSBFamily-560.4.2 | 331 | IOKit.framework usb headers staged; kext not built (ADR-78) | 1 (imported 2026-12-17) |
+| Kernel/Extensions/IOFireWireFamily | kernel | IOFireWireFamily-492 | 189 | IOKit.framework firewire headers staged; kext not built (ADR-78) | 1 (imported 2026-12-17) |
 | Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
 | Libraries/objc4 | foundation | objc4-951.7 | 417 | no | 0 (re-pinned, wave 1) |
 | Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
@@ -2299,7 +2303,8 @@ Not verified:
   be a tool that takes an SDK path as an argument and is run on a Mac, with only its
   result (symbol names missing and extra) recorded here; nothing from the SDK would be
   copied. Not started, and the owner has to agree that this reading fits ADR-13.
-- libsyscall is not built yet, but its sources were compiled by hand as a trial on
+- (Superseded: libsyscall now builds through rv, see the libsystem_kernel entry.)
+  libsyscall was not built yet, but its sources were compiled by hand as a trial on
   2026-12-17: the 150 C and assembly files of its two targets (the list is read from
   `Libsyscall.xcodeproj`), with the flags of `Libsyscall.xcconfig` and the staged
   headers, private ones first. 139 compiled for x86_64 and 138 for arm64 (`clang`
@@ -2344,11 +2349,22 @@ Not verified:
   five `mach-o ok` lines each; layout, SPDX, quality, format, host-tool and
   vendored-licence gates, `rv vendors check`, `rv audit license` and `shellcheck`:
   exit 0.
-- libsyscall through rv, as a trial with a manifest that is not committed: every
-  source compiles for both targets except `mach/error_codes.c`. Its `err_iokit.sub`
-  includes `<IOKit/usb/USB.h>` and `<IOKit/firewire/IOFireWireLib.h>`, which xnu does
-  not install (IOUSBFamily and IOFireWireFamily do), for 26 error constants. Linking
-  the other objects by hand with `ld64.lld -dylib` leaves one undefined symbol,
-  `__mach_errors`, on each architecture. How to supply those constants is open.
+- `libsystem_kernel.dylib` builds from xnu's libsyscall for both targets
+  (`Manifests/libsyscall`, ADR-78): install name `/usr/lib/system/libsystem_kernel.dylib`,
+  current version 12377.121.6, compatibility version 1.0.0, umbrella System, no
+  library loaded and no undefined symbol; 1,564 exported symbols on x86_64 and 1,566 on
+  arm64. `mach/err_iokit.sub` takes its USB and FireWire error codes from Apple's
+  IOUSBFamily-560.4.2 and IOFireWireFamily-492, now pinned in `Kernel/Extensions`,
+  which pull in CoreFoundation's, IOKitUser's, CarbonHeaders' and libdispatch's
+  headers; each is a header component read from its project's build files.
+  CarbonHeaders-18.1 and libdispatch-1542.100.32 are new imports. Commands,
+  2026-12-17: `RV_BUILD_DIR=<new dir> rv build -t x86_64-ravynos libsyscall` and the
+  same for `arm64-ravynos`: exit 0, `mach-o ok: libsyscall/libsystem_kernel.dylib
+  (MH_DYLIB, X86_64)` and `(MH_DYLIB, ARM64)`; `RV_BUILD_DIR=<new dir> rv test
+  libsystem_kernel`: `test: 1 passed, 0 failed`, exit 0 (`libsystem_kernel: 10
+  passed, 0 failed`: identity, no library loaded, nothing undefined, the system call
+  and Mach exports, and `_mach_errors`, per architecture). `cargo test --locked` in
+  `Tools/rv`: `227 passed; 0 failed`, exit 0; clippy `-D warnings` and `fmt --check`:
+  exit 0. The export set has not been compared with the macOS 26 SDK (GAP-71).
 - compiler-rt builtins and the libc++ headers dyld and objc4 compile against are not in
   the tree (stage 1 builds clang and lld only).

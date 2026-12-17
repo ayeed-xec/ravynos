@@ -98,14 +98,20 @@ ravynos/
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
 │   │                             (xnu-headers, its user headers, and
-│   │                             libsyscall-headers are built from it)
+│   │                             libsyscall-headers and libsyscall, its user
+│   │                             side, are built from it)
 │   ├── libcc_kext/               our corecrypto replacement
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
+│       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
+│       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
+│                                 (their IOKit.framework headers only, so far)
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
 │   ├── dyld/  Libc/  libclosure/  libmalloc/  libplatform/  libpthread/
 │   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
+│   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
+│   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
 │   │                             (a project's installed headers are a component built
 │   │                             from its tree: Libc-headers, dyld-headers,
@@ -116,6 +122,8 @@ ravynos/
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C
 │   └── IOKitUser/                builds IOKit.framework
+│                                 (CoreFoundation-headers and IOKitUser-headers
+│                                 stage their framework headers)
 ├── PrivateFrameworks/            → /System/Library/PrivateFrameworks (SkyLight)
 ├── Services/                     launchd, WindowServer, cfprefsd, notifyd, configd
 │   └── configd/  Libnotify/  mDNSResponder/   the ones the 26.5 release publishes

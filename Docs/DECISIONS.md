@@ -1687,3 +1687,51 @@ link, and the `.defs` options for the two sides differ); `-Wno-error` flags in
 manifests for Apple's header warnings (a second list of what the SDK is); a copy of
 xnu's `libkern/os/log.h` (the kernel's interface, not the user one, and the tree may
 not be edited).
+
+### ADR-78 — A header a library includes comes from the project that installs it, merged into one framework
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** libsyscall's
+`mach/err_iokit.sub` includes `<IOKit/usb/USB.h>` and
+`<IOKit/firewire/IOFireWireLib.h>` for the error codes `mach_error_string()` names.
+On macOS those headers are in the SDK because IOUSBFamily and IOFireWireFamily install
+them; `IOFireWireLib.h` then reaches CoreFoundation, IOKitUser, CarbonHeaders'
+`MacTypes.h` and libdispatch. Each header now comes from the Apple project that
+installs it, pinned and pristine, through a header component whose install list is
+read from that project's own build files:
+
+- `Kernel/Extensions/IOUSBFamily` at IOUSBFamily-560.4.2 and
+  `Kernel/Extensions/IOFireWireFamily` at IOFireWireFamily-492, the I/O Kit families
+  DESIGN.md puts under `Kernel/Extensions`, with `IOUSBFamily-headers` and
+  `IOFireWireFamily-headers`. IOUSBFamily's newest tag, 630.4.5, publishes `USB.h` and
+  seven other headers as empty files, so the pin is the newest tag whose headers have
+  their content.
+- `Libraries/CarbonHeaders` at CarbonHeaders-18.1, with `CarbonHeaders-headers`:
+  `MacTypes.h` and the three headers its Makefile installs with it. Its
+  `Availability*.h` and `TargetConditionals.h` are older than AvailabilityVersions'
+  and ours and are not installed.
+- `Libraries/libdispatch` at libdispatch-1542.100.32, the tag of the macOS 26.5
+  release, with `libdispatch-headers`. Its header folder settings are in an
+  Apple-internal xcconfig the release leaves out; the folders are where the macOS SDK
+  has these headers. The library comes later.
+- `CoreFoundation-headers` and `IOKitUser-headers` stage the headers of the trees
+  already pinned, from CoreFoundation's Darwin `Makefile` and the macOS `IOKit` target
+  of `IOKitUser.xcodeproj`.
+
+A header component's layer is that of the lowest component compiling against it
+(foundation here), because every header of Apple's SDK exists before anything links;
+the library or kext of the same project keeps its own layer.
+
+rv gains one rule for this: clang takes a framework from the first directory that has
+it and does not look in the next for a header that copy lacks, so when two or more of
+a component's dependencies stage parts of one framework (xnu, IOKitUser and the two
+families all stage into IOKit.framework), rv copies them into one directory for that
+component and searches it alone, as the SDK holds the framework in one place. The same
+header from two dependencies is `E-FRAMEWORK-CLASH`.
+
+*Rejected:* writing the 26 error codes into a header of ours (a second copy of
+Apple's values that nothing checks, and the next component that includes
+`<IOKit/usb/USB.h>` would find nothing); a patch to libsyscall in xnu's series (the
+kernel session's files); one shared sysroot for every component (a component would
+see headers of dependencies it does not declare); IOUSBFamily-630.4.5 (its headers
+are empty).
+
