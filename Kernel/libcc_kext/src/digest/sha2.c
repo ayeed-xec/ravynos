@@ -228,21 +228,15 @@ void ccsha512_compress_portable(ccdigest_state_t state, size_t nblocks, const vo
 
 #define SHA512_AVX2 __attribute__((target("avx2,bmi2")))
 
-#define SHA512_WK(a, b, c, d, e, f, g, h, i)                                                       \
+#define SHA512_WK(a, b, c, d, e, f, g, h, slot)                                                    \
     do {                                                                                           \
-        uint64_t t1_ = (h) + wk[i] + CC_CH(e, f, g) + SHA512_E1(e);                                \
-        uint64_t t2_ = SHA512_E0(a) + CC_MAJ(a, b, c);                                             \
+        const uint64_t ab_ = (a) ^ (b);                                                            \
+        const uint64_t t1_ = (h) + wk[slot] + CC_CH(e, f, g) + SHA512_E1(e);                       \
+                                                                                                   \
         (d) += t1_;                                                                                \
-        (h) = t1_ + t2_;                                                                           \
+        (h) = t1_ + ((b) ^ (ab_ & bc)) + SHA512_E0(a);                                             \
+        bc = ab_;                                                                                  \
     } while (0)
-
-SHA512_AVX2 static inline __m128i sha512_s1x(__m128i x)
-{
-    const __m128i r = _mm_xor_si128(_mm_xor_si128(_mm_srli_epi64(x, 19), _mm_slli_epi64(x, 45)),
-                                    _mm_xor_si128(_mm_srli_epi64(x, 61), _mm_slli_epi64(x, 3)));
-
-    return _mm_xor_si128(r, _mm_srli_epi64(x, 6));
-}
 
 SHA512_AVX2 static inline __m256i sha512_s0x(__m256i x)
 {
@@ -253,16 +247,31 @@ SHA512_AVX2 static inline __m256i sha512_s0x(__m256i x)
     return _mm256_xor_si256(r, _mm256_srli_epi64(x, 7));
 }
 
-SHA512_AVX2 static inline __m256i sha512_next(__m256i x0, __m256i x1, __m256i x2, __m256i x3)
+SHA512_AVX2 static inline __m256i sha512_s1x(__m256i x)
 {
-    const __m256i w15 = _mm256_permute4x64_epi64(_mm256_blend_epi32(x0, x1, 0x03), 0x39);
-    const __m256i w7 = _mm256_permute4x64_epi64(_mm256_blend_epi32(x2, x3, 0x03), 0x39);
-    const __m256i t = _mm256_add_epi64(_mm256_add_epi64(x0, w7), sha512_s0x(w15));
-    const __m128i lo =
-        _mm_add_epi64(_mm256_castsi256_si128(t), sha512_s1x(_mm256_extracti128_si256(x3, 1)));
-    const __m128i hi = _mm_add_epi64(_mm256_extracti128_si256(t, 1), sha512_s1x(lo));
+    const __m256i r =
+        _mm256_xor_si256(_mm256_xor_si256(_mm256_srli_epi64(x, 19), _mm256_slli_epi64(x, 45)),
+                         _mm256_xor_si256(_mm256_srli_epi64(x, 61), _mm256_slli_epi64(x, 3)));
 
-    return _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1);
+    return _mm256_xor_si256(r, _mm256_srli_epi64(x, 6));
+}
+
+SHA512_AVX2 static inline __m256i sha512_next(__m256i x0, __m256i x1, __m256i x4, __m256i x5,
+                                              __m256i x7)
+{
+    const __m256i w15 = _mm256_alignr_epi8(x1, x0, 8);
+    const __m256i w7 = _mm256_alignr_epi8(x5, x4, 8);
+
+    return _mm256_add_epi64(_mm256_add_epi64(x0, w7),
+                            _mm256_add_epi64(sha512_s0x(w15), sha512_s1x(x7)));
+}
+
+SHA512_AVX2 static inline void sha512_wk(uint64_t *wk, __m256i x, int word)
+{
+    const __m256i k =
+        _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *)(const void *)(k512 + word)));
+
+    _mm256_storeu_si256((__m256i *)(void *)(wk + 2 * word), _mm256_add_epi64(x, k));
 }
 
 SHA512_AVX2 static void sha512_compress_avx2(ccdigest_state_t state, size_t nblocks,
@@ -270,21 +279,24 @@ SHA512_AVX2 static void sha512_compress_avx2(ccdigest_state_t state, size_t nblo
 {
     const __m256i swap = _mm256_setr_epi8(7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8, 7,
                                           6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8);
-    uint64_t h[8], wk[80];
+    uint64_t h[8], wk[160];
     const unsigned char *p = (const unsigned char *)data;
 
     memcpy(h, state, sizeof(h));
-    for (size_t block = 0; block < nblocks; block++, p += 128) {
-        uint64_t a, b, c, d, e, f, g, hh;
-        __m256i x[4];
+    while (nblocks != 0) {
+        const size_t pair = nblocks >= 2 ? 2 : 1;
+        const unsigned char *q = p + (pair - 1) * 128;
+        uint64_t a, b, c, d, e, f, g, hh, bc;
+        __m256i x[8];
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 8; i++) {
             x[i] = _mm256_shuffle_epi8(
-                _mm256_loadu_si256((const __m256i *)(const void *)(p + 32 * i)), swap);
-            _mm256_storeu_si256(
-                (__m256i *)(void *)(wk + 4 * i),
-                _mm256_add_epi64(
-                    x[i], _mm256_loadu_si256((const __m256i *)(const void *)(k512 + 4 * i))));
+                _mm256_inserti128_si256(
+                    _mm256_castsi128_si256(
+                        _mm_loadu_si128((const __m128i *)(const void *)(p + 16 * i))),
+                    _mm_loadu_si128((const __m128i *)(const void *)(q + 16 * i)), 1),
+                swap);
+            sha512_wk(wk, x[i], 2 * i);
         }
         a = h[0];
         b = h[1];
@@ -294,45 +306,70 @@ SHA512_AVX2 static void sha512_compress_avx2(ccdigest_state_t state, size_t nblo
         f = h[5];
         g = h[6];
         hh = h[7];
+        bc = b ^ c;
         for (int i = 0; i < 80; i += 8) {
             if (i < 64) {
-                x[0] = sha512_next(x[0], x[1], x[2], x[3]);
-                _mm256_storeu_si256(
-                    (__m256i *)(void *)(wk + i + 16),
-                    _mm256_add_epi64(
-                        x[0], _mm256_loadu_si256((const __m256i *)(const void *)(k512 + i + 16))));
-                x[1] = sha512_next(x[1], x[2], x[3], x[0]);
-                _mm256_storeu_si256(
-                    (__m256i *)(void *)(wk + i + 20),
-                    _mm256_add_epi64(
-                        x[1], _mm256_loadu_si256((const __m256i *)(const void *)(k512 + i + 20))));
+                x[0] = sha512_next(x[0], x[1], x[4], x[5], x[7]);
+                sha512_wk(wk, x[0], i + 16);
+                x[1] = sha512_next(x[1], x[2], x[5], x[6], x[0]);
+                sha512_wk(wk, x[1], i + 18);
+                x[2] = sha512_next(x[2], x[3], x[6], x[7], x[1]);
+                sha512_wk(wk, x[2], i + 20);
+                x[3] = sha512_next(x[3], x[4], x[7], x[0], x[2]);
+                sha512_wk(wk, x[3], i + 22);
                 {
-                    const __m256i t0 = x[0];
-                    const __m256i t1 = x[1];
+                    const __m256i t0 = x[0], t1 = x[1], t2 = x[2], t3 = x[3];
 
-                    x[0] = x[2];
-                    x[1] = x[3];
-                    x[2] = t0;
-                    x[3] = t1;
+                    x[0] = x[4];
+                    x[1] = x[5];
+                    x[2] = x[6];
+                    x[3] = x[7];
+                    x[4] = t0;
+                    x[5] = t1;
+                    x[6] = t2;
+                    x[7] = t3;
                 }
             }
-            SHA512_WK(a, b, c, d, e, f, g, hh, i + 0);
-            SHA512_WK(hh, a, b, c, d, e, f, g, i + 1);
-            SHA512_WK(g, hh, a, b, c, d, e, f, i + 2);
-            SHA512_WK(f, g, hh, a, b, c, d, e, i + 3);
-            SHA512_WK(e, f, g, hh, a, b, c, d, i + 4);
-            SHA512_WK(d, e, f, g, hh, a, b, c, i + 5);
-            SHA512_WK(c, d, e, f, g, hh, a, b, i + 6);
-            SHA512_WK(b, c, d, e, f, g, hh, a, i + 7);
+            SHA512_WK(a, b, c, d, e, f, g, hh, 2 * i + 0);
+            SHA512_WK(hh, a, b, c, d, e, f, g, 2 * i + 1);
+            SHA512_WK(g, hh, a, b, c, d, e, f, 2 * i + 4);
+            SHA512_WK(f, g, hh, a, b, c, d, e, 2 * i + 5);
+            SHA512_WK(e, f, g, hh, a, b, c, d, 2 * i + 8);
+            SHA512_WK(d, e, f, g, hh, a, b, c, 2 * i + 9);
+            SHA512_WK(c, d, e, f, g, hh, a, b, 2 * i + 12);
+            SHA512_WK(b, c, d, e, f, g, hh, a, 2 * i + 13);
         }
-        h[0] += a;
-        h[1] += b;
-        h[2] += c;
-        h[3] += d;
-        h[4] += e;
-        h[5] += f;
-        h[6] += g;
-        h[7] += hh;
+        a = (h[0] += a);
+        b = (h[1] += b);
+        c = (h[2] += c);
+        d = (h[3] += d);
+        e = (h[4] += e);
+        f = (h[5] += f);
+        g = (h[6] += g);
+        hh = (h[7] += hh);
+        if (pair == 2) {
+            bc = b ^ c;
+            for (int i = 0; i < 80; i += 8) {
+                SHA512_WK(a, b, c, d, e, f, g, hh, 2 * i + 2);
+                SHA512_WK(hh, a, b, c, d, e, f, g, 2 * i + 3);
+                SHA512_WK(g, hh, a, b, c, d, e, f, 2 * i + 6);
+                SHA512_WK(f, g, hh, a, b, c, d, e, 2 * i + 7);
+                SHA512_WK(e, f, g, hh, a, b, c, d, 2 * i + 10);
+                SHA512_WK(d, e, f, g, hh, a, b, c, 2 * i + 11);
+                SHA512_WK(c, d, e, f, g, hh, a, b, 2 * i + 14);
+                SHA512_WK(b, c, d, e, f, g, hh, a, 2 * i + 15);
+            }
+            h[0] += a;
+            h[1] += b;
+            h[2] += c;
+            h[3] += d;
+            h[4] += e;
+            h[5] += f;
+            h[6] += g;
+            h[7] += hh;
+        }
+        p += pair * 128;
+        nblocks -= pair;
     }
     memcpy(state, h, sizeof(h));
     cc_clear(sizeof(wk), wk);
