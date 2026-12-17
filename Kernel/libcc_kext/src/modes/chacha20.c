@@ -535,44 +535,24 @@ int ccchacha20_crypt(struct ccchacha20_ctx *ctx, size_t nbytes, const void *in, 
     }
 
 #ifdef CCCHACHA_SIMD
-    /* Several blocks at a time while the stream is block-aligned; a counter
-     * that would wrap inside the pass is left to the scalar loop below, which
-     * refuses it exactly where the wrap happens. */
     {
-        /* `in` and `out` may be the same buffer (cchacha.h promises it), and the
-         * keystream must not be written over the input it is about to be XORed
-         * with: an aliased call collects the keystream in its own buffer, four
-         * blocks at a time, the way the NEON path does. */
-        const int aliased = src == dst;
-        const size_t vec = cc_cpu_has(CC_CPU_SSSE3) ? (aliased ? 4 : chacha20_vector_blocks()) : 0;
+        const size_t vec = cc_cpu_has(CC_CPU_SSSE3) ? chacha20_vector_blocks() : 0;
         const size_t pass = vec * CCCHACHA20_BLOCK_SIZE;
-        /* Only the aliased call needs a keystream buffer; an unaliased one has
-         * the XOR applied as the words are stored. */
-        unsigned char stream[4 * CCCHACHA20_BLOCK_SIZE];
 
         while (vec != 0 && left >= pass && ctx->used == CCCHACHA20_BLOCK_SIZE) {
-            /* Each pass XORs the source at its own offset: a feed pointer kept
-             * from before the loop re-reads the first pass's input and leaks
-             * the first pass's plaintext into every later block. */
-            const unsigned char *feed = aliased ? NULL : src;
             uint32_t start = ctx->state[12] - (uint32_t)ctx->blocks;
 
             if ((uint64_t)start + (uint64_t)ctx->blocks + (uint64_t)vec > 0x100000000ULL) {
                 break;
             }
             if (vec == 16) {
-                chacha20_blocks16(ctx->state, feed, dst);
+                chacha20_blocks16(ctx->state, src, dst);
             }
             else if (vec == 8) {
-                chacha20_blocks8(ctx->state, feed, dst);
+                chacha20_blocks8(ctx->state, src, dst);
             }
             else {
-                chacha20_blocks4(ctx->state, feed, aliased ? stream : dst);
-            }
-            if (aliased) {
-                for (size_t i = 0; i < pass; i++) {
-                    dst[i] = (unsigned char)(src[i] ^ stream[i]);
-                }
+                chacha20_blocks4(ctx->state, src, dst);
             }
             ctx->state[12] = ctx->state[12] + (uint32_t)vec;
             ctx->blocks += (uint64_t)vec;
