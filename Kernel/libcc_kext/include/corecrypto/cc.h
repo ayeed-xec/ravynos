@@ -65,9 +65,13 @@
  * caller's setting at the next token. Constant-size callers use cc_ctx_decl,
  * where -Wvla stays in force. */
 #ifndef cc_ctx_decl_vla
+#if defined(__clang__)
 #define cc_ctx_decl_vla(_type_, _size_, _name_)                                                    \
     _Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Wvla\"")                 \
         cc_ctx_decl(_type_, _size_, _name_) _Pragma("clang diagnostic pop")
+#else
+#define cc_ctx_decl_vla(_type_, _size_, _name_) cc_ctx_decl(_type_, _size_, _name_)
+#endif
 #endif
 
 #ifndef cc_aligned_struct
