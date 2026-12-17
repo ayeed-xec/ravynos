@@ -1626,3 +1626,33 @@ they are manifest keys and not a hook.
 dependencies' and cannot go ahead of them, and it would write rv's build layout into
 manifests); `-fno-builtin` for a whole component in place of per-file flags (Libc's
 project sets flags on hundreds of single files, so the key is needed anyway).
+
+### ADR-76 — The availability table past macOS 14.3 is a patch series, and its set numbers are ours
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** Apple's newest
+published AvailabilityVersions (157.2) ends at macOS 14.3, while the trees pinned at
+macOS 26.5 name later releases: Libc's `_regex.h` compares against `__MAC_26_4`,
+libSystem's `init.c` asks dyld for `dyld_fall_2025_os_versions`, and xnu's
+`mach/exclaves.h` marks declarations `xros(26.4)`. The table is extended by three
+patches in `Manifests/AvailabilityVersions/patches`, each one a kind of claim, so the
+part that is ours stays separate from the parts that are Apple's or public:
+
+1. `xros-name`: visionOS gets `availability_aliases=xros`, the table's own option.
+2. `releases-after-macos-14-3`: every release from macOS 14.4 to 26.5 with the iOS,
+   tvOS, watchOS, visionOS and DriverKit releases that shipped with it, from Apple's
+   public release history. bridgeOS stays at 8.3.
+3. `version-sets-after-2023`: one set per release, named as Apple names them, with
+   numbers that continue Apple's last pattern (`<year>.9.1` for a fall release, then
+   `<year>.12.1` upwards). Apple's numbers are not published; dyld only compares them
+   (`mapFromVersionSet`), and dyld, libSystem and `VersionMap.h` are all built from
+   this table, so they agree with each other.
+
+`Docs/spec/AvailabilityVersions-table.md` gives the sources of each part. The
+`sdk-headers` test checks the new release numbers, the `xros` name, that
+`mach/exclaves.h` compiles, that the set numbers increase, and that fall 2024 and fall
+2025 hold the releases xnu's sources give them.
+
+*Rejected:* keeping the 157.2 table (dyld and libSystem would not compile, and a
+pinned tree cannot be edited to avoid the names); redefining the macros per source
+with compiler flags (a second table, scattered over manifests); leaving the sets out
+(dyld needs them for `dyld_program_sdk_at_least`).

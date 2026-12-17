@@ -11,4 +11,4 @@ name    = "sdk-headers"
 kind    = "script"
 run     = "bash run.sh"
 timeout = 900
-expect  = "sdk-headers: 16 passed, 0 failed"
+expect  = "sdk-headers: 20 passed, 0 failed"

@@ -23,6 +23,7 @@
 #include <objc/runtime.h>
 #include <os/lock.h>
 #include <pthread.h>
+#include <regex.h>
 #include <sched.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -48,6 +49,8 @@ _Static_assert(sizeof(off_t) == 8 && sizeof(pid_t) == 4 && sizeof(size_t) == 8,
 _Static_assert(sizeof(struct stat) == 144, "stat is the 64-bit inode one");
 _Static_assert(sizeof(os_unfair_lock) == 4, "libplatform's lock");
 _Static_assert(sizeof(fpos_t) == 8 && EOF == -1 && BUFSIZ == 1024, "Libc's stdio");
+// _regex.h defines REG_USEBYTES for a deployment target of macOS 26.4 or later.
+_Static_assert(REG_USEBYTES == REG_DUMP, "Libc's regex.h with the 26.4 release");
 _Static_assert(RTLD_LAZY == 1 && RTLD_DEFAULT == (void *)-2, "dyld's dlfcn.h");
 _Static_assert(sizeof(id) == 8 && sizeof(SEL) == 8 && sizeof(BOOL) == 1, "objc4's types");
 

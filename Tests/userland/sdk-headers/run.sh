@@ -18,7 +18,11 @@
 #      runtime headers compile together, with -Werror;
 #   7. mach.c: mach.h and the interfaces mig writes, unistd.h, spawn.h,
 #      malloc.h and libproc.h, which all reach libsyscall's headers;
-#   8. no two components stage the same path.
+#   8. no two components stage the same path;
+#   9. mach/exclaves.h, a private header of xnu that marks its declarations
+#      with xros(26.4), compiles with the private availability macros;
+#  10. the version sets dyld is built with increase, and fall 2024 and fall
+#      2025 hold the releases xnu's sources name for them.
 #
 # Headers that do not compile yet, each waiting for the component named:
 # <mach-o/dyld.h> for mach-o/loader.h, which is cctools'; <math.h> for Libm.
@@ -94,6 +98,24 @@ libc_is_stripped() {
         [ -f "$1/usr/include/_ctype.h" ]
 }
 
+# version_sets <AvailabilityVersions' sysroot part>: the set numbers of
+# VersionMap.h increase, and for_dyld_priv.inc gives fall 2024 and fall 2025
+# the releases xnu's machine_task.c and kern_sysctl.c name for them.
+version_sets() {
+    local inc=$1/usr/local/include/dyld/for_dyld_priv.inc set last=-1 count=0
+    while read -r _ _ set; do
+        if ((set <= last)); then
+            echo "set $set does not increase"
+            return 1
+        fi
+        last=$((set))
+        count=$((count + 1))
+    done < <(grep -o '\.set = 0x[0-9a-f]*' "$1/usr/local/include/dyld/VersionMap.h")
+    ((count > 1)) &&
+        grep -q '^// dyld_fall_2024_os_versions => .* ios 18\.0 / macos 15\.0 / tvos 18\.0 / visionos 2\.0 / watchos 11\.0$' "$inc" &&
+        grep -q '^// dyld_fall_2025_os_versions => .* macos 26\.0 / .*visionos 26\.0' "$inc"
+}
+
 # staged_once <sysroot>: no two components stage the same path.
 staged_once() {
     local twice
@@ -122,6 +144,11 @@ for arch in x86_64 arm64; do
     check "$arch: libc.c compiles" compiles "$arch" -fsyntax-only "$here/libc.c"
     check "$arch: mach.c compiles" compiles "$arch" -fsyntax-only "$here/mach.c"
     check "$arch: no header is staged by two components" staged_once "$sysroot"
+    check "$arch: mach/exclaves.h compiles" compiles "$arch" -fsyntax-only \
+        -isystem "$sysroot/xnu-headers/System/Library/Frameworks/System.framework/PrivateHeaders" \
+        -isystem "$sysroot/AvailabilityVersions/usr/local/include" \
+        -include mach/exclaves.h -x c /dev/null
+    check "$arch: the version sets increase and match xnu's" version_sets "$sysroot/AvailabilityVersions"
 done
 
 echo "sdk-headers: $passed passed, $failed failed"

@@ -6,7 +6,9 @@
 * Upstream URL: https://github.com/apple-oss-distributions/AvailabilityVersions
 * Files vendored: the complete tree at the tag, into Libraries/AvailabilityVersions
 * License: APSL-2.0 (the header templates name the Apple Public Source License 2.0)
-* Local patches: none
+* Local patches: Manifests/AvailabilityVersions/patches (the series is applied
+  by rvpatch to the build copy in build/<target>/AvailabilityVersions/src; it
+  extends availability.dsl past macOS 14.3, Docs/spec/AvailabilityVersions-table.md)
 * Licence file: the tree carries none at its root at this tag; the grant is
   per file, and the licence above is what the templates state (ADR-49). The
   generator `availability` and its table `availability.dsl` carry no notice of

@@ -18,8 +18,16 @@
 #if MAC_OS_X_VERSION_10_9 != 1090 || MAC_OS_VERSION_13_0 != 130000
 #error "the older names of the macOS releases"
 #endif
-// The newest release Apple's published table has.
-#if __MAC_OS_X_VERSION_MAX_ALLOWED != __MAC_14_3
+// Releases after Apple's published table ends at 14.3, which the patches in
+// Manifests/AvailabilityVersions/patches add (Docs/spec/AvailabilityVersions-table.md).
+#if __MAC_26_4 != 260400 || __IPHONE_26_4 != 260400 || __WATCHOS_26_5 != 260500
+#error "the releases after macOS 14.3"
+#endif
+#if __VISIONOS_26_5 != 260500 || __DRIVERKIT_25_5 != 250500 || __MAC_15_7 != 150700
+#error "the releases of the other platforms after macOS 14.3"
+#endif
+// The newest release of the extended table.
+#if __MAC_OS_X_VERSION_MAX_ALLOWED != __MAC_26_5
 #error "the newest macOS release of the table"
 #endif
 // The deployment target the tree builds for is newer than any of them.
@@ -37,9 +45,11 @@ extern int f(void) __API_AVAILABLE(macos(11.0)) __API_UNAVAILABLE(ios);
 API_AVAILABLE_BEGIN(macos(12.0))
 extern int g(void);
 API_AVAILABLE_END
+// xros is visionOS's second name, the one xnu's mach/exclaves.h uses.
+extern int h(void) API_AVAILABLE(macos(26.4), ios(26.4), xros(26.4));
 
 int use(void);
 int use(void)
 {
-    return a() + b() + e() + f() + g();
+    return a() + b() + e() + f() + g() + h();
 }

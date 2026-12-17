@@ -2074,7 +2074,7 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/libpthread | foundation | libpthread-539.100.4 | 208 | no | 1 |
 | Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
 | Libraries/libclosure | foundation | libclosure-96 | 139 | no | 1 |
-| Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged | 1 (imported 2026-12-17, ADR-73) |
+| Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged; table extended to macOS 26.5 by 3 patches (ADR-76) | 1 (imported 2026-12-17, ADR-73) |
 | Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
 | Libraries/objc4 | foundation | objc4-951.7 | 417 | no | 0 (re-pinned, wave 1) |
 | Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
@@ -2266,11 +2266,21 @@ Not verified:
 
 ### What is known to be missing for the milestone
 
-- The published `availability.dsl` ends at the set `2023_SU_D` (macOS 14.3). The rows
-  for macOS 15 and 26 are not in `AvailabilityVersions-157.2`, so `__MAC_26_0`,
-  `MAC_OS_VERSION_26_0` and dyld's `dyld_fall_2025_os_versions` are not defined. A
-  source that names one will not compile until a patch series in
-  `Manifests/AvailabilityVersions/` extends the table.
+- The availability table past macOS 14.3 is ours, not Apple's (ADR-76). Commands,
+  2026-12-17: `RV_BUILD_DIR=<new dir> rv test sdk-headers`: `test: 1 passed, 0 failed`,
+  exit 0; its run is now ten checks per target (`sdk-headers: 20 passed, 0 failed`):
+  `mach/exclaves.h` compiles, and the set numbers of `VersionMap.h` increase with fall
+  2024 and fall 2025 holding the releases xnu's `machine_task.c` and `kern_sysctl.c`
+  give them; `availability.c` and `libc.c` now also check `__MAC_26_4`, the `xros`
+  name and `REG_USEBYTES`. Run by hand on the unpatched build, the set check exits 1.
+  `rv vendors check` and `rv audit license`: exit 0; whole-tree `rv build` for both
+  targets: exit 0, five `mach-o ok` lines each. The table: three patches
+  in `Manifests/AvailabilityVersions/patches` add the `xros` name, the releases from
+  macOS 14.4 to 26.5 and one version set per release. The release numbers come from
+  Apple's public release history; the set numbers continue Apple's pattern and are not
+  checked against Apple's own table, which is not published. bridgeOS stays at 8.3.
+  Not verified: the visionOS, watchOS and DriverKit point releases against an SDK
+  (GAP-71).
 - Two headers of the staged set do not compile yet, each for a header another
   project installs: `<mach-o/dyld.h>` waits for `<mach-o/loader.h>`, which cctools
   installs; `<math.h>` waits for Libm.
@@ -2303,8 +2313,8 @@ Not verified:
     carries a copy in `EXTERNAL_HEADERS`.
   - `<os/log.h>`: libsystem_trace's header, which Apple does not publish. One
     typedef of it is used here. It needs a spec and a header of ours.
-  - `SPI_AVAILABLE(…, xros(26.4))` in `mach/exclaves.h`: the published availability
-    table has no `xros` name and no 26.x versions (the gap above).
+  - `SPI_AVAILABLE(…, xros(26.4))` in `mach/exclaves.h`: done. The extended table
+    (ADR-76) names `xros`, and the `sdk-headers` test now compiles `mach/exclaves.h`.
   rv can now say the rest of that build (ADR-75): the project's header directories,
   the private headers ahead of the public ones, per-file flags, and `.s` files through
   the preprocessor. `cargo test --locked` in `Tools/rv`: `224 passed; 0 failed`, exit
