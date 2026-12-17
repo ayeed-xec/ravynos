@@ -180,7 +180,7 @@ int function(void) { return data + constant + zeroed; }
 UNIT
 clang --target=x86_64-ravynos-macosx -g -c "$work/unit.c" -o "$work/x86.o" || exit 1
 clang --target=arm64-ravynos-macosx -c "$work/unit.c" -o "$work/arm.o" || exit 1
-clang --target=i386-apple-macosx10.13 -c "$work/unit.c" -o "$work/i386.o" || exit 1
+clang --target=i386-ravynos-macosx -c "$work/unit.c" -o "$work/i386.o" || exit 1
 
 accept "setsegname -n" "$bin/setsegname" -n __HIB -o "$work/hib.o" "$work/x86.o"
 segments "$work/hib.o" >"$work/hib.segs"
