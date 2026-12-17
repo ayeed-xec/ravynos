@@ -63,4 +63,28 @@ size_t ccpad_cts3_encrypt_compat(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_ke
 size_t ccpad_cts3_decrypt_compat(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_key, cccbc_iv *iv,
                                  size_t nbytes, const void *in, void *out);
 
+/*
+ * The same two entry points under the name the kernel's NFS GSS code calls
+ * (`bsd/nfs/gss/gss_krb5_mech.c:797`). The kernel defines both itself, in
+ * `bsd/nfs/gss/ccrypto.c:80-98`, as calls through `g_crypto_funcs`'
+ * `ccpad_cts3_encrypt_fn`/`ccpad_cts3_decrypt_fn` -- which the table fills with
+ * the `_compat` pair above -- and takes the prototypes from this header: without
+ * them `ccrypto.c` has definitions with no previous prototype and
+ * `gss_krb5_mech.c` an undeclared identifier. This library defines neither
+ * name, so the kernel's definitions are the only ones in its link.
+ */
+size_t ccpad_cts3_encrypt(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_key, cccbc_iv *iv,
+                          size_t nbytes, const void *in, void *out);
+size_t ccpad_cts3_decrypt(const struct ccmode_cbc *cbc, cccbc_ctx *cbc_key, cccbc_iv *iv,
+                          size_t nbytes, const void *in, void *out);
+
+/*
+ * `cccbc_ctx_decl()`, `cccbc_iv_decl()` and `cccbc_ctx_clear()` come with the
+ * padding header for the kernel: `bsd/nfs/gss/gss_krb5_mech.h` includes
+ * `ccaes.h`, `ccdes.h` and `ccpad.h` and then declares its contexts with them
+ * (`gss_krb5_mech.c:945-946`, `:1069`). They are defined in `ccmode.h`, which
+ * needs the two typedefs above, so it is included after them.
+ */
+#include <corecrypto/ccmode.h>
+
 #endif /* _CORECRYPTO_CCPAD_COMPAT_H_ */

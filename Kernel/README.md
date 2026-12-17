@@ -30,19 +30,32 @@ RV=<rv> Kernel/make.sh <x86_64|arm64> <run-dir> [make arguments...]
 The runner:
 
 - builds `iig` into `<run-dir>/bin` (`Tools/iig/build.sh`);
+- makes sure the link tools are there: Apple's `ld64` with cctools' archiver and
+  strip (`Tools/toolchain/ld64.sh`), the kernel's compiler builtins
+  (`Tools/toolchain/compiler-rt-kext.sh`) and the libdispatch source of
+  `libfirehose_kernel` (`Manifests/libfirehose_kernel/fetch.sh`), each a cache entry;
+  builds our Mach-O setup programs into `<run-dir>/<arch>-ravynos/xnu-setup/bin`
+  (`Tools/xnu-setup/build.sh`: `setsegname`, `kextsymboltool`, `installfile`,
+  `newvers`, `plutil`) and seeds the first three where xnu's `SETUP` expects them;
+- builds `libcc_kext` into the run (`rv build -t <arch>-ravynos libcc_kext`);
+- refuses to go on if a link tool resolves outside the stage-1 LLVM, `build/toolchain`
+  or the run, if one is GNU binutils, or if `clang++` would run anything but that
+  `ld64` as the linker (the kernel's `LD` passes it with `--ld-path`);
 - runs `rv build xnu -t <arch>-ravynos --ninja-only` with `RV_BUILD_DIR=<run-dir>`,
   which copies `Kernel/xnu` to `<run-dir>/<arch>-ravynos/xnu/src` and applies the
   patch series there, and runs `rv sdk -t <arch>-ravynos`;
-- runs GNU make in that copy with `KERNEL_CONFIGS=RELEASE`, objects under
-  `<run-dir>/<arch>-ravynos/xnu/obj` and the log in
-  `<run-dir>/<arch>-ravynos/make.log`. arm64 is configured for `VMAPPLE`.
-
-The tools are the stage-1 ones: clang as `clang --target=<arch>-ravynos-macosx`,
-`byacc`, `unifdef`, `mig`, `config`, and FreeBSD `sed` and the one true `awk` from
-the build tools' `libexec/bsdutils`, which the runner puts first on `PATH` and
-checks. `csh` comes from the host. `XCRUN` is `rv sdk -t <target>`, so the
-makefiles' SDK and tool questions are answered from this tree. GNU make is a host
-program for this build alone (ADR-60).
+- installs libdispatch's `os/firehose_buffer_private.h` into a kernel SDK root of the
+  run, `<run-dir>/<arch>-ravynos/kernel-sdk`;
+- runs GNU make in that copy with `KERNEL_CONFIGS=RELEASE` and `BUILD_LTO=0`, objects
+  under `<run-dir>/<arch>-ravynos/xnu/obj` and the log in
+  `<run-dir>/<arch>-ravynos/make.log`, in two passes: `exporthdrs`, then
+  `libfirehose_kernel.a` is compiled against the exported headers
+  (`Manifests/libfirehose_kernel/build.sh archive`), then the goal (default `all`).
+  arm64 is configured for `VMAPPLE`. The kernel links with `libcc_kext.a` and
+  `libclang_rt.cc_kext.a` by path and `-lfirehose_kernel` from the kernel SDK root;
+- writes `<run-dir>/<arch>-ravynos/link-facts.txt`: the kernel image, if one was
+  linked, with its file type, `LC_UNIXTHREAD`, UUID, size, segment addresses and the
+  count of undefined symbols (listed in `undefined.txt` beside it).
 
 The last line the runner prints is the result:
 
@@ -54,6 +67,14 @@ xnu make <arch>: <n> units compiled, <n> failed, make exit <status>, log <path>
 
 Incomplete. The gates run the runner for both arches and require the number of
 units compiled to be at least the floor in `Tools/ci/xnu-compile-floor.txt`
-(ADR-69); the floor only rises. The kernel does not link and has not booted
-(GAP-15 in `Docs/STATUS.md`, which lists what each arch still fails on). The three
-`SETUP` tools that run only at link time are seeded as `false` by the runner.
+(ADR-69); the floor only rises. Every unit compiles on both arches, and the link
+runs under Apple `ld64`, but no kernel image exists yet and none has booted
+(GAP-15 in `Docs/STATUS.md`):
+
+- x86_64 stops at the kernel link on undefined symbols: the kernel-side
+  DriverKit methods our `iig` does not generate yet, two profile-runtime functions
+  the compiler builtins archive does not carry, and the kernel PRNG `libcc_kext`
+  does not provide yet (`cckeckext_kprng_funcs`).
+- arm64 stops at the kernel link on Apple's closed board archive
+  (`/System/Library/KernelSupport/libVMAPPLE.os.RELEASE.a`, `MakeInc.def`), which is
+  never used; our board library is a separate design (ADR-11).

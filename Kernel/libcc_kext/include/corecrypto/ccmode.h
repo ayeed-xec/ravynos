@@ -30,35 +30,56 @@
  * users name the rest. Apple's `ccmode.h` carried them; ours did not, so every
  * one of those declarations expanded to an undeclared identifier.
  *
- * The type is a pointer typedef, as in the contract: `cc_ctx_n()` divides by its
- * size, so an array of pointers gives the requested bytes rounded up to 8, and
- * `cc_ctx_decl()` yields one member declaration valid at block scope and inside
- * a struct. The pointed-to types stay incomplete — the macros only need their
- * size, and this library's accessors do not allocate them.
+ * Each macro declares an array of the context type itself, because the callers
+ * use the declared name as a pointer to that type:
+ * `ccecb_ctx *ctx = enc ? ks->enc : ks->dec;` (`libkern/crypto/corecrypto_des.c:61`),
+ * and `gss_krb5_mech.c:797` hands its `cccbc_ctx_decl()` and `cccbc_iv_decl()`
+ * names to a `(cccbc_ctx *, cccbc_iv *)` function. An array of pointers to the
+ * type decays to a pointer to a pointer and does not compile there.
+ *
+ * The sizes come from the mode structure at run time (`cbc->block_size`,
+ * `ctx->enc_mode->size`), so these declare variable-length arrays and go
+ * through `cc_ctx_decl_vla()`, which keeps -Wvla quiet for the declaration
+ * alone (`libkern/crypto/corecrypto_aes.c` and `bsd/nfs/gss/gss_krb5_mech.c`
+ * are compiled with -Werror). A constant size folds to an ordinary array.
+ *
+ * `cc_ctx_n()` rounds the requested bytes up to whole elements, and one element
+ * holds the largest key schedule this library's ECB and CBC modes write (AES or
+ * DES/3DES, the same union as `struct cccbc_ctx` in `ccpad_compat.h`). So a
+ * declaration is never smaller than what `init` fills, whatever size the caller
+ * computed: the kernel sizes `des_ecb_key_schedule` with a constant from
+ * Apple's implementation (`DES_ECB_CTX_MAX_SIZE`, `libkern/libkern/crypto/des.h:48`),
+ * which is half of `struct ccdes_key`.
  */
-typedef struct ccecb_ctx *ccecb_ctx_t;
+struct ccecb_ctx {
+    union {
+        struct ccaes_key aes;
+        struct ccdes_key des;
+    } key;
+};
 typedef struct ccecb_ctx ccecb_ctx;
+typedef struct ccecb_ctx *ccecb_ctx_t;
 typedef struct cccbc_ctx *cccbc_ctx_t;
-typedef struct cccbc_iv *cccbc_iv_t;
+typedef cccbc_iv *cccbc_iv_t;
 
-#define ccecb_ctx_n(_size_) cc_ctx_n(struct ccecb_ctx *, (_size_))
-#define ccecb_ctx_decl(_size_, _name_) cc_ctx_decl(struct ccecb_ctx *, (_size_), _name_)
-#define cccbc_ctx_n(_size_) cc_ctx_n(struct cccbc_ctx *, (_size_))
-#define cccbc_ctx_decl(_size_, _name_) cc_ctx_decl(struct cccbc_ctx *, (_size_), _name_)
+#define ccecb_ctx_n(_size_) cc_ctx_n(ccecb_ctx, (_size_))
+#define ccecb_ctx_decl(_size_, _name_) cc_ctx_decl_vla(ccecb_ctx, (_size_), _name_)
+#define cccbc_ctx_n(_size_) cc_ctx_n(cccbc_ctx, (_size_))
+#define cccbc_ctx_decl(_size_, _name_) cc_ctx_decl_vla(cccbc_ctx, (_size_), _name_)
 /* CTR's context carries the key schedule plus one keystream block and the
  * position inside it, so it is its own structure rather than the CBC one. */
-#define ccctr_ctx_decl(_size_, _name_) cc_ctx_decl(struct ccaes_ctr_ctx *, (_size_), _name_)
+#define ccctr_ctx_decl(_size_, _name_) cc_ctx_decl_vla(struct ccaes_ctr_ctx *, (_size_), _name_)
 #define cccbc_ctx_clear(_size_, _name_) cc_clear((_size_), (_name_))
 /* Apple's contract: `cccbc_iv_n` is the IV length in bytes, read from the mode
  * the caller already holds, and `cccbc_iv_decl` takes that length. */
 #define cccbc_iv_n(_mode_) ((_mode_)->block_size)
-#define cccbc_iv_decl(_size_, _name_) cc_ctx_decl(struct cccbc_iv *, (_size_), _name_)
+#define cccbc_iv_decl(_size_, _name_) cc_ctx_decl_vla(cccbc_iv, (_size_), _name_)
 /* CTR sizes its context and its counter block through the mode, as ECB and CBC
  * do; Apple's callers name these three the same way. */
 #define ccctr_context_size(_mode_) ((_mode_)->size)
 #define ccctr_block_size(_mode_) ((_mode_)->block_size)
 #define ccctr_iv_n(_mode_) ((_mode_)->block_size)
-#define ccctr_iv_decl(_size_, _name_) cc_ctx_decl(struct cccbc_iv *, (_size_), _name_)
+#define ccctr_iv_decl(_size_, _name_) cc_ctx_decl_vla(cccbc_iv, (_size_), _name_)
 
 /*
  * The size accessors callers put their allocations and the IV length through.

@@ -7,10 +7,17 @@
 
 entitlements-v2-headers
 trustcache-api
+trustcache-runtime
 xcrun-from-environment
 kalloc-type-host-clang
 ipc-space-lock-types
 san-denylists-without-corecrypto
 osfmk-conf-without-corecrypto
+corecrypto-linked-registration
 availability-table-from-environment
 arm64-without-implicit-sme
+libkern-grammars-zalloc-flag
+libkern-grammars-byacc-stack
+codesignature-entitlements
+ptrauth-intrinsics-feature-test
+ptrauth-qualifier-without-options

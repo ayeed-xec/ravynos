@@ -28,6 +28,17 @@ const struct ccmode_cbc *cctdes_cbc_encrypt_mode(void);
 const struct ccmode_cbc *cctdes_cbc_decrypt_mode(void);
 
 /*
+ * The Triple-DES CBC modes under the name the kernel's NFS GSS code asks for
+ * (`bsd/nfs/gss/gss_krb5_mech.c:1118-1120`). The kernel defines both itself,
+ * as lookups of `g_crypto_funcs->cctdes_cbc_encrypt`/`_decrypt`
+ * (`bsd/nfs/gss/ccrypto.c:62-78`), and takes the prototypes from the
+ * corecrypto headers. This library's own accessors are the `cctdes_cbc_*`
+ * pair above and it defines neither of these names.
+ */
+const struct ccmode_cbc *ccdes3_cbc_encrypt_mode(void);
+const struct ccmode_cbc *ccdes3_cbc_decrypt_mode(void);
+
+/*
  * GCM helpers shaped like Apple's: init_with_iv sets the key and a 96-bit IV
  * in one call, inc_iv advances the rightmost 32 bits of the counter block and
  * copies the new block to `iv`. Contexts are caller-owned and fixed size.

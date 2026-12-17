@@ -45,6 +45,74 @@ mkdir -p "$run/bin"
 Tools/iig/build.sh --out "$run/bin/iig"
 PATH=$run/bin:$PATH
 
+jobs=${JOBS:-$(nproc)}
+
+# The link tools (Docs/STATUS.md WP1.4a; the integration recipe of the link
+# tools): Apple's ld64 with cctools' archiver and strip, the kernel's compiler
+# builtins, Apple's libfirehose_kernel source, and our Mach-O setup programs.
+# The first three are cache entries (a no-op when present); the setup programs
+# are built per run until the build-tools entry carries them.
+bash Tools/toolchain/ld64.sh -j "$jobs"
+bash Tools/toolchain/compiler-rt-kext.sh -j "$jobs"
+bash Manifests/libfirehose_kernel/fetch.sh
+ld64_bin=$(bash Tools/toolchain/ld64.sh --print-bin)
+cc_kext=$(bash Tools/toolchain/compiler-rt-kext.sh --print-archive)
+xs=$run/$target/xnu-setup/bin
+bash Tools/xnu-setup/build.sh "$xs"
+
+# Our corecrypto (ADR-12, ADR-63): the archive is built by rv into this run and
+# linked by path. The name -lcc_kext belongs to the compiler builtins above.
+RV_BUILD_DIR=$run "$RV" build -t "$target" libcc_kext >"$run/libcc_kext.log" 2>&1 || {
+    echo "error: building libcc_kext failed; see $run/libcc_kext.log" >&2
+    exit 1
+}
+corecrypto=$run/$target/libcc_kext/libcc_kext.a
+
+# Every program the link runs is named by path and must come from a toolchain
+# cache: the stage-1 LLVM that compiles the kernel, or build/toolchain. A bare
+# name would fall through to the host's GNU binutils (ADR-17), and for a Darwin
+# target clang's driver looks the linker up by name unless --ld-path names it.
+llvm=$(cd "$(dirname "$(readlink -f "$(type -P clang)")")/.." && pwd -P)
+nm_tool=$llvm/bin/llvm-nm
+lipo_tool=$llvm/bin/llvm-lipo
+dsym_tool=$llvm/bin/dsymutil
+for tool in "$ld64_bin/ld64" "$ld64_bin/cctools-libtool" "$ld64_bin/cctools-strip" "$nm_tool" \
+    "$lipo_tool" "$dsym_tool" "$cc_kext" "$corecrypto" "$xs/setsegname" "$xs/kextsymboltool" \
+    "$xs/installfile" "$xs/newvers" "$xs/plutil"; do
+    resolved=$(readlink -f "$tool" || true)
+    case $resolved in
+        "$root"/build/toolchain/* | "$llvm"/* | "$run"/*) ;;
+        *)
+            echo "error: link input $tool resolves to '$resolved', outside the toolchain caches and this run" >&2
+            exit 1
+            ;;
+    esac
+    [ -f "$resolved" ] || {
+        echo "error: link input $tool is missing" >&2
+        exit 1
+    }
+done
+"$ld64_bin/ld64" -v 2>&1 | grep -q 'PROJECT:ld64-' || {
+    echo "error: $ld64_bin/ld64 does not report itself as Apple ld64" >&2
+    exit 1
+}
+linker=("clang++" "--target=$target-macosx" -nostdlib "--ld-path=$ld64_bin/ld64" "-Wl,-Z")
+driven=$("${linker[@]}" -### -x c /dev/null -o "$run/link-probe" 2>&1 | tail -n 1)
+driven=${driven#"${driven%%[![:space:]]*}"}
+case $driven in
+    \""$ld64_bin/ld64"\"*) ;;
+    *)
+        echo "error: clang++ would run this as the kernel linker, not $ld64_bin/ld64: $driven" >&2
+        exit 1
+        ;;
+esac
+for tool in "$ld64_bin"/* "$nm_tool" "$lipo_tool" "$dsym_tool"; do
+    if "$tool" --version </dev/null 2>&1 | grep -q 'GNU Binutils'; then
+        echo "error: $tool is a GNU binary utility" >&2
+        exit 1
+    fi
+done
+
 RV_BUILD_DIR=$run "$RV" build xnu -t "$target" --ninja-only
 "$RV" sdk -t "$target" >/dev/null
 
@@ -54,6 +122,54 @@ setup=$obj/SETUP
 mkdir -p "$obj/hostcompat"
 printf '#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n#include <fcntl.h>\n' >"$obj/hostcompat/libc.h"
 printf '#define _GNU_SOURCE 1\n#include <errno.h>\n#define getprogname() program_invocation_short_name\n' >"$obj/hostcompat/host.h"
+
+# The two libkern parsers ship upstream as Bison output, which VENDORS prunes
+# (ADR-17), and xnu's Makefiles have no rule for them: Apple checks the output
+# in. They are regenerated here with byacc, by the steps each grammar records
+# in its own header comment: the grammar's first 50 lines (its licence), then
+# the parser with the skeleton's <stdio.h> edited as the comment says. byacc's
+# skeleton also includes <stdlib.h>, for realloc and free; the kernel has no
+# such header on libkern's include path, and the grammars' kernel prologue is
+# what supplies both (YYSTACK_REALLOC and the free macro), so that line goes
+# the way of <stdio.h>.
+# yacc_parser <grammar> <prefix> <stdio.h edit: from> <to> <output>...
+yacc_parser() {
+    local y=$src/libkern/c++/$1.y tab=$obj/parsers/$1.tab.c from=$3 to=$4 out line n=0 hook=0
+    mkdir -p "$obj/parsers"
+    for out in "${@:5}"; do
+        if [ -e "$src/$out" ]; then
+            echo "error: $out is in the patched tree; VENDORS prunes it and the build regenerates it" >&2
+            exit 1
+        fi
+    done
+    byacc -p "$2" -o "$tab" "$y"
+    {
+        while [ "$n" -lt 50 ] && IFS= read -r line; do
+            printf '%s\n' "$line"
+            n=$((n + 1))
+        done <"$y"
+        while IFS= read -r line; do
+            case $line in
+                '#include <stdlib.h>'*) continue ;;
+                *'YYSTACK_REALLOC(data->s_base,'*) hook=1 ;;
+            esac
+            printf '%s\n' "${line/"$from"/"$to"}"
+        done <"$tab"
+        [ "$hook" -eq 1 ] || {
+            echo "error: $(command -v byacc) writes parsers without YYSTACK_REALLOC (byacc series entry 02);" \
+                "rebuild the build tools (rv bootstrap buildtools, or Tools/toolchain/buildtools/build.sh)" \
+                "and put build/toolchain/buildtools-$(bash "$root/Tools/toolchain/buildtools/key.sh")/bin first on PATH" >&2
+            exit 1
+        }
+    } >"$obj/parsers/$1.out"
+    for out in "${@:5}"; do
+        cp "$obj/parsers/$1.out" "$src/$out"
+    done
+}
+yacc_parser OSUnserialize OSUnserialize stdio.h stddef.h libkern/c++/OSUnserialize.cpp
+yacc_parser OSUnserializeXML OSUnserializeXML '#include <stdio.h>' '' \
+    libkern/libkern/c++/OSUnserializeXMLSharedImplementation.h \
+    iokit/System/OSUnserializeXMLSharedImplementation.h
 
 stamp=$(($(date +%s) + 2))
 seed() {
@@ -69,38 +185,100 @@ seed() {
 seed config "$(command -v config)" parser.c parser.h lexer.yy.c lexer.yy.h \
     externs.o main.o mkheaders.o mkioconf.o mkmakefile.o openp.o searchp.o lexer.yy.o parser.o
 for t in kextsymboltool setsegname installfile; do
-    seed "$t" "$(type -P false)" "$t.o"
+    seed "$t" "$xs/$t" "$t.o"
 done
+
+# libdispatch's kernel buffer header, which xnu's units include, goes into a
+# kernel SDK root of this run, ahead of the kernel's compile; the archive
+# follows xnu's exporthdrs pass, which it compiles against.
+ksdk=$run/$target/kernel-sdk
+bash Manifests/libfirehose_kernel/build.sh header build/vendor/apple-libdispatch "$ksdk"
 
 demoted=(missing-include-dirs poison-system-directories reserved-identifier pointer-to-int-cast
     void-pointer-to-int-cast void-pointer-to-enum-cast implicit-int-conversion unused-but-set-variable
-    unsafe-buffer-usage)
-extra=(-I"$root/Kernel/libcc_kext/include")
+    unsafe-buffer-usage vla gnu-folding-constant implicit-int-float-conversion)
+extra=(-I"$root/Kernel/libcc_kext/include" -I"$ksdk/usr/local/include/kernel")
 for w in "${demoted[@]}"; do
     extra+=("-Wno-error=$w")
 done
 
+# BUILD_LTO=0: ld64 is built without libLTO, and the units would be bitcode
+# it leaves out of the link (the LTO decision of the link tools). For a kext or
+# kernel link with LTO, clang's driver hands the linker
+# -disable-atexit-based-global-dtor-lowering; without LTO the code generator
+# runs at compile time, so C++ units get it there (OTHER_CXXFLAGS), or every
+# static destructor would be registered through __cxa_atexit, which the kernel
+# does not have.
+vars=(SRCROOT="$src" OBJROOT="$obj" DSTROOT="$run/$target/xnu/dst"
+    "${configs[@]}" KERNEL_CONFIGS=RELEASE PLATFORM=MacOSX
+    RC_DARWIN_KERNEL_VERSION=12377.121.6
+    MIGCC="$(type -P clang)" CC="clang --target=$target-macosx" CXX="clang++ --target=$target-macosx"
+    OTHER_IIG_FLAGS="--target=$target-macosx"
+    XCRUN="$RV sdk -t $target" HOST_SDKROOT_RESOLVED=/ HOST_OS_VERSION=26.0
+    HOST_CC="clang -fuse-ld=lld -idirafter $obj/hostcompat -include $obj/hostcompat/host.h" HOST_CODESIGN=true
+    SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 MEMORY_SIZE=17179869184
+    INSTALL=install INSTALL_FLAGS="-m 0444" DATA_INSTALL_FLAGS="-m 0644"
+    DATA_INSTALL_FLAGS_RO="-m 0444" EXEC_INSTALL_FLAGS="-m 0755"
+    CFLAGS_EXTRA="${extra[*]}"
+    BUILD_LTO=0 OTHER_CXXFLAGS="-mllvm -disable-atexit-based-global-dtor-lowering"
+    LD="${linker[*]}"
+    LIBTOOL="$ld64_bin/cctools-libtool" STRIP="$ld64_bin/cctools-strip"
+    NM="$nm_tool" LIPO="$lipo_tool" DSYMUTIL="$dsym_tool"
+    NEWVERS="$xs/newvers" PLUTIL="$xs/plutil"
+    LD_KERNEL_LIBS="$corecrypto $cc_kext"
+    LDFLAGS_KERNEL_SDK="-L$ksdk/usr/local/lib/kernel")
+
+# Two passes: libfirehose_kernel.a is compiled against the headers the first
+# pass exports, and the second pass links it. --output-sync=target keeps each
+# unit's diagnostics together in the log, so the counts below read whole lines.
 code=0
+hdrs=0
 (
     cd "$src"
-    AVAILABILITY_PL=$root/Tools/toolchain/availability.pl RV_SDK_VERSION=26.0 make -k -j"${JOBS:-$(nproc)}" \
-        SRCROOT="$src" OBJROOT="$obj" DSTROOT="$run/$target/xnu/dst" \
-        "${configs[@]}" KERNEL_CONFIGS=RELEASE PLATFORM=MacOSX \
-        RC_DARWIN_KERNEL_VERSION=12377.121.6 \
-        MIGCC="$(type -P clang)" CC="clang --target=$target-macosx" CXX="clang++ --target=$target-macosx" \
-        OTHER_IIG_FLAGS="--target=$target-macosx" \
-        XCRUN="$RV sdk -t $target" HOST_SDKROOT_RESOLVED=/ HOST_OS_VERSION=26.0 \
-        HOST_CC="clang -idirafter $obj/hostcompat -include $obj/hostcompat/host.h" HOST_CODESIGN=true \
-        SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 MEMORY_SIZE=17179869184 \
-        INSTALL=install INSTALL_FLAGS="-m 0444" DATA_INSTALL_FLAGS="-m 0644" \
-        DATA_INSTALL_FLAGS_RO="-m 0444" EXEC_INSTALL_FLAGS="-m 0755" \
-        CFLAGS_EXTRA="${extra[*]}" \
-        "$@"
+    export AVAILABILITY_PL=$root/Tools/toolchain/availability.pl RV_SDK_VERSION=26.0
+    make -k -j"$jobs" --output-sync=target "${vars[@]}" exporthdrs || exit 3
+    bash "$root/Manifests/libfirehose_kernel/build.sh" archive "$arch" "$root/build/vendor/apple-libdispatch" \
+        "$src" "$obj" "$ksdk" || exit 4
+    make -k -j"$jobs" --output-sync=target "${vars[@]}" "$@"
 ) >"$run/$target/make.log" 2>&1 || code=$?
+case $code in
+    3 | 4) hdrs=$code ;;
+esac
 
-units=$(find "$obj" -path "$setup" -prune -o \( -name '*.o' -o -name '*.cpo' \) -print | wc -l)
-failed=$(grep -cE '^make\[[0-9]+\]: \*\*\* .*\.(o|cpo)\] Error' "$run/$target/make.log" || true)
+# xnu's own units: not the SETUP programs, not libfirehose_kernel's object. A
+# failure is counted wherever make's message lands on a line, because parallel
+# jobs interleave their output.
+units=$(find "$obj" \( -path "$setup" -o -path "$obj/libfirehose_kernel" \) -prune -o \( -name '*.o' -o -name '*.cpo' \) -print | wc -l)
+failed=$({ grep -aoE 'make\[[0-9]+\]: \*\*\* [^]]*\.(o|cpo)\] Error' "$run/$target/make.log" || true; } | wc -l)
 for w in "${demoted[@]}"; do
     printf 'demoted -W%s raised %s times\n' "$w" "$(grep -c -- "\[-W$w\]" "$run/$target/make.log" || true)"
 done
+
+# Link facts, for people and for scripts: the kernel image, its header, its
+# load commands and segment addresses, and what it leaves undefined.
+facts=$run/$target/link-facts.txt
+kernel=$(find "$obj" -maxdepth 2 -name 'kernel*.unstripped' ! -name '*.noctf' -print | head -n 1)
+{
+    printf 'arch %s\n' "$arch"
+    printf 'headers-pass %s\n' "$([ "$hdrs" -eq 0 ] && echo ok || echo "failed ($hdrs)")"
+    if [ -n "$kernel" ] && [ -f "$kernel" ]; then
+        headers=$("$llvm/bin/llvm-objdump" --macho --private-headers "$kernel")
+        printf 'kernel %s\n' "$kernel"
+        printf 'size %s\n' "$(wc -c <"$kernel")"
+        printf 'filetype %s\n' "$(grep -A1 'magic' <<<"$headers" | tail -n 1)"
+        printf 'unixthread %s\n' "$(grep -c 'cmd LC_UNIXTHREAD' <<<"$headers")"
+        printf 'uuid %s\n' "$(grep -m1 ' uuid ' <<<"$headers" | tr -s ' ' | cut -d' ' -f3)"
+        grep -A3 'cmd LC_SEGMENT_64' <<<"$headers" | while read -r key value; do
+            case $key in
+                segname) seg=$value ;;
+                vmaddr) printf 'segment %s %s\n' "$seg" "$value" ;;
+            esac
+        done
+        "$nm_tool" -u "$kernel" >"$run/$target/undefined.txt"
+        printf 'undefined %s\n' "$(wc -l <"$run/$target/undefined.txt")"
+    else
+        printf 'kernel none\n'
+    fi
+} >"$facts"
+echo "link facts: $facts"
 echo "xnu make $arch: $units units compiled, $failed failed, make exit $code, log $run/$target/make.log"
