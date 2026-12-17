@@ -182,8 +182,9 @@ POLY1305_AVX2 static void poly1305_blocks_avx2(struct ccpoly1305_ctx *ctx, const
     const __m256i m26 = _mm256_set1_epi64x((long long)POLY1305_M26);
     const __m256i hibit = _mm256_set1_epi64x((long long)(1u << 24));
     uint32_t pw[4][5];
-    __m256i r[5], s[5], r4[5], s4[5], h[5], d[5];
-    uint64_t e[5], c, t;
+    __m256i r[5], s[5], r4[5], s4[5];
+    __m256i h0, h1, h2, h3, h4, d0, d1, d2, d3, d4, carry;
+    uint64_t e0, e1, e2, e3, e4, c, t;
     unsigned k;
 
     memcpy(pw[0], ctx->r, sizeof pw[0]);
@@ -196,133 +197,125 @@ POLY1305_AVX2 static void poly1305_blocks_avx2(struct ccpoly1305_ctx *ctx, const
         s[k] = _mm256_add_epi64(r[k], _mm256_slli_epi64(r[k], 2));
         r4[k] = _mm256_set1_epi64x((long long)pw[3][k]);
         s4[k] = _mm256_add_epi64(r4[k], _mm256_slli_epi64(r4[k], 2));
-        h[k] = _mm256_set_epi64x(0, 0, 0, (long long)ctx->h[k]);
     }
+    h0 = _mm256_set_epi64x(0, 0, 0, (long long)ctx->h[0]);
+    h1 = _mm256_set_epi64x(0, 0, 0, (long long)ctx->h[1]);
+    h2 = _mm256_set_epi64x(0, 0, 0, (long long)ctx->h[2]);
+    h3 = _mm256_set_epi64x(0, 0, 0, (long long)ctx->h[3]);
+    h4 = _mm256_set_epi64x(0, 0, 0, (long long)ctx->h[4]);
 
     for (;;) {
         const __m256i y0 = _mm256_loadu_si256((const __m256i *)(const void *)p);
         const __m256i y1 = _mm256_loadu_si256((const __m256i *)(const void *)(p + 32));
         const __m256i lo = _mm256_unpacklo_epi64(y0, y1);
         const __m256i hi = _mm256_unpackhi_epi64(y0, y1);
-        __m256i carry;
 
-        h[0] = _mm256_add_epi64(h[0], _mm256_and_si256(lo, m26));
-        h[1] = _mm256_add_epi64(h[1], _mm256_and_si256(_mm256_srli_epi64(lo, 26), m26));
-        h[2] = _mm256_add_epi64(
-            h[2], _mm256_and_si256(
-                      _mm256_or_si256(_mm256_srli_epi64(lo, 52), _mm256_slli_epi64(hi, 12)), m26));
-        h[3] = _mm256_add_epi64(h[3], _mm256_and_si256(_mm256_srli_epi64(hi, 14), m26));
-        h[4] = _mm256_add_epi64(h[4], _mm256_or_si256(_mm256_srli_epi64(hi, 40), hibit));
+        h0 = _mm256_add_epi64(h0, _mm256_and_si256(lo, m26));
+        h1 = _mm256_add_epi64(h1, _mm256_and_si256(_mm256_srli_epi64(lo, 26), m26));
+        h2 = _mm256_add_epi64(
+            h2, _mm256_and_si256(
+                    _mm256_or_si256(_mm256_srli_epi64(lo, 52), _mm256_slli_epi64(hi, 12)), m26));
+        h3 = _mm256_add_epi64(h3, _mm256_and_si256(_mm256_srli_epi64(hi, 14), m26));
+        h4 = _mm256_add_epi64(h4, _mm256_or_si256(_mm256_srli_epi64(hi, 40), hibit));
         p += 4 * CCPOLY1305_BLOCK_SIZE;
         if (--groups == 0) {
             break;
         }
 
-        d[0] = _mm256_mul_epu32(h[0], r4[0]);
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[1], s4[4]));
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[2], s4[3]));
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[3], s4[2]));
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[4], s4[1]));
-        d[1] = _mm256_mul_epu32(h[0], r4[1]);
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[1], r4[0]));
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[2], s4[4]));
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[3], s4[3]));
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[4], s4[2]));
-        d[2] = _mm256_mul_epu32(h[0], r4[2]);
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[1], r4[1]));
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[2], r4[0]));
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[3], s4[4]));
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[4], s4[3]));
-        d[3] = _mm256_mul_epu32(h[0], r4[3]);
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[1], r4[2]));
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[2], r4[1]));
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[3], r4[0]));
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[4], s4[4]));
-        d[4] = _mm256_mul_epu32(h[0], r4[4]);
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[1], r4[3]));
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[2], r4[2]));
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[3], r4[1]));
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[4], r4[0]));
+        d0 = _mm256_add_epi64(
+            _mm256_add_epi64(
+                _mm256_add_epi64(_mm256_mul_epu32(h0, r4[0]), _mm256_mul_epu32(h1, s4[4])),
+                _mm256_add_epi64(_mm256_mul_epu32(h2, s4[3]), _mm256_mul_epu32(h3, s4[2]))),
+            _mm256_mul_epu32(h4, s4[1]));
+        d1 = _mm256_add_epi64(
+            _mm256_add_epi64(
+                _mm256_add_epi64(_mm256_mul_epu32(h0, r4[1]), _mm256_mul_epu32(h1, r4[0])),
+                _mm256_add_epi64(_mm256_mul_epu32(h2, s4[4]), _mm256_mul_epu32(h3, s4[3]))),
+            _mm256_mul_epu32(h4, s4[2]));
+        d2 = _mm256_add_epi64(
+            _mm256_add_epi64(
+                _mm256_add_epi64(_mm256_mul_epu32(h0, r4[2]), _mm256_mul_epu32(h1, r4[1])),
+                _mm256_add_epi64(_mm256_mul_epu32(h2, r4[0]), _mm256_mul_epu32(h3, s4[4]))),
+            _mm256_mul_epu32(h4, s4[3]));
+        d3 = _mm256_add_epi64(
+            _mm256_add_epi64(
+                _mm256_add_epi64(_mm256_mul_epu32(h0, r4[3]), _mm256_mul_epu32(h1, r4[2])),
+                _mm256_add_epi64(_mm256_mul_epu32(h2, r4[1]), _mm256_mul_epu32(h3, r4[0]))),
+            _mm256_mul_epu32(h4, s4[4]));
+        d4 = _mm256_add_epi64(
+            _mm256_add_epi64(
+                _mm256_add_epi64(_mm256_mul_epu32(h0, r4[4]), _mm256_mul_epu32(h1, r4[3])),
+                _mm256_add_epi64(_mm256_mul_epu32(h2, r4[2]), _mm256_mul_epu32(h3, r4[1]))),
+            _mm256_mul_epu32(h4, r4[0]));
 
-        carry = _mm256_srli_epi64(d[0], 26);
-        d[0] = _mm256_and_si256(d[0], m26);
-        d[1] = _mm256_add_epi64(d[1], carry);
-        carry = _mm256_srli_epi64(d[3], 26);
-        d[3] = _mm256_and_si256(d[3], m26);
-        d[4] = _mm256_add_epi64(d[4], carry);
-        carry = _mm256_srli_epi64(d[1], 26);
-        d[1] = _mm256_and_si256(d[1], m26);
-        d[2] = _mm256_add_epi64(d[2], carry);
-        carry = _mm256_srli_epi64(d[4], 26);
-        d[4] = _mm256_and_si256(d[4], m26);
-        d[0] = _mm256_add_epi64(d[0], _mm256_add_epi64(carry, _mm256_slli_epi64(carry, 2)));
-        carry = _mm256_srli_epi64(d[2], 26);
-        d[2] = _mm256_and_si256(d[2], m26);
-        d[3] = _mm256_add_epi64(d[3], carry);
-        carry = _mm256_srli_epi64(d[0], 26);
-        d[0] = _mm256_and_si256(d[0], m26);
-        d[1] = _mm256_add_epi64(d[1], carry);
-        carry = _mm256_srli_epi64(d[3], 26);
-        d[3] = _mm256_and_si256(d[3], m26);
-        d[4] = _mm256_add_epi64(d[4], carry);
-        for (k = 0; k < 5; k++) {
-            h[k] = d[k];
-        }
+        carry = _mm256_srli_epi64(d0, 26);
+        d0 = _mm256_and_si256(d0, m26);
+        d1 = _mm256_add_epi64(d1, carry);
+        carry = _mm256_srli_epi64(d3, 26);
+        d3 = _mm256_and_si256(d3, m26);
+        d4 = _mm256_add_epi64(d4, carry);
+        carry = _mm256_srli_epi64(d1, 26);
+        d1 = _mm256_and_si256(d1, m26);
+        d2 = _mm256_add_epi64(d2, carry);
+        carry = _mm256_srli_epi64(d4, 26);
+        d4 = _mm256_and_si256(d4, m26);
+        d0 = _mm256_add_epi64(d0, _mm256_add_epi64(carry, _mm256_slli_epi64(carry, 2)));
+        carry = _mm256_srli_epi64(d2, 26);
+        h2 = _mm256_and_si256(d2, m26);
+        d3 = _mm256_add_epi64(d3, carry);
+        carry = _mm256_srli_epi64(d0, 26);
+        h0 = _mm256_and_si256(d0, m26);
+        h1 = _mm256_add_epi64(d1, carry);
+        carry = _mm256_srli_epi64(d3, 26);
+        h3 = _mm256_and_si256(d3, m26);
+        h4 = _mm256_add_epi64(d4, carry);
     }
 
-    {
-        d[0] = _mm256_mul_epu32(h[0], r[0]);
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[1], s[4]));
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[2], s[3]));
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[3], s[2]));
-        d[0] = _mm256_add_epi64(d[0], _mm256_mul_epu32(h[4], s[1]));
-        d[1] = _mm256_mul_epu32(h[0], r[1]);
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[1], r[0]));
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[2], s[4]));
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[3], s[3]));
-        d[1] = _mm256_add_epi64(d[1], _mm256_mul_epu32(h[4], s[2]));
-        d[2] = _mm256_mul_epu32(h[0], r[2]);
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[1], r[1]));
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[2], r[0]));
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[3], s[4]));
-        d[2] = _mm256_add_epi64(d[2], _mm256_mul_epu32(h[4], s[3]));
-        d[3] = _mm256_mul_epu32(h[0], r[3]);
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[1], r[2]));
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[2], r[1]));
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[3], r[0]));
-        d[3] = _mm256_add_epi64(d[3], _mm256_mul_epu32(h[4], s[4]));
-        d[4] = _mm256_mul_epu32(h[0], r[4]);
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[1], r[3]));
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[2], r[2]));
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[3], r[1]));
-        d[4] = _mm256_add_epi64(d[4], _mm256_mul_epu32(h[4], r[0]));
-    }
-    for (k = 0; k < 5; k++) {
-        e[k] = poly1305_hsum(d[k]);
-    }
-    c = e[0] >> 26;
-    e[1] += c;
-    c = e[1] >> 26;
-    e[2] += c;
-    c = e[2] >> 26;
-    e[3] += c;
-    c = e[3] >> 26;
-    e[4] += c;
-    c = e[4] >> 26;
-    t = (e[0] & POLY1305_M26) + c * 5u;
+    d0 = _mm256_add_epi64(
+        _mm256_add_epi64(_mm256_add_epi64(_mm256_mul_epu32(h0, r[0]), _mm256_mul_epu32(h1, s[4])),
+                         _mm256_add_epi64(_mm256_mul_epu32(h2, s[3]), _mm256_mul_epu32(h3, s[2]))),
+        _mm256_mul_epu32(h4, s[1]));
+    d1 = _mm256_add_epi64(
+        _mm256_add_epi64(_mm256_add_epi64(_mm256_mul_epu32(h0, r[1]), _mm256_mul_epu32(h1, r[0])),
+                         _mm256_add_epi64(_mm256_mul_epu32(h2, s[4]), _mm256_mul_epu32(h3, s[3]))),
+        _mm256_mul_epu32(h4, s[2]));
+    d2 = _mm256_add_epi64(
+        _mm256_add_epi64(_mm256_add_epi64(_mm256_mul_epu32(h0, r[2]), _mm256_mul_epu32(h1, r[1])),
+                         _mm256_add_epi64(_mm256_mul_epu32(h2, r[0]), _mm256_mul_epu32(h3, s[4]))),
+        _mm256_mul_epu32(h4, s[3]));
+    d3 = _mm256_add_epi64(
+        _mm256_add_epi64(_mm256_add_epi64(_mm256_mul_epu32(h0, r[3]), _mm256_mul_epu32(h1, r[2])),
+                         _mm256_add_epi64(_mm256_mul_epu32(h2, r[1]), _mm256_mul_epu32(h3, r[0]))),
+        _mm256_mul_epu32(h4, s[4]));
+    d4 = _mm256_add_epi64(
+        _mm256_add_epi64(_mm256_add_epi64(_mm256_mul_epu32(h0, r[4]), _mm256_mul_epu32(h1, r[3])),
+                         _mm256_add_epi64(_mm256_mul_epu32(h2, r[2]), _mm256_mul_epu32(h3, r[1]))),
+        _mm256_mul_epu32(h4, r[0]));
+    e0 = poly1305_hsum(d0);
+    e1 = poly1305_hsum(d1);
+    e2 = poly1305_hsum(d2);
+    e3 = poly1305_hsum(d3);
+    e4 = poly1305_hsum(d4);
+    c = e0 >> 26;
+    e1 += c;
+    c = e1 >> 26;
+    e2 += c;
+    c = e2 >> 26;
+    e3 += c;
+    c = e3 >> 26;
+    e4 += c;
+    c = e4 >> 26;
+    t = (e0 & POLY1305_M26) + c * 5u;
     ctx->h[0] = (uint32_t)t & POLY1305_M26;
-    ctx->h[1] = ((uint32_t)e[1] & POLY1305_M26) + (uint32_t)(t >> 26);
-    ctx->h[2] = (uint32_t)e[2] & POLY1305_M26;
-    ctx->h[3] = (uint32_t)e[3] & POLY1305_M26;
-    ctx->h[4] = (uint32_t)e[4] & POLY1305_M26;
+    ctx->h[1] = ((uint32_t)e1 & POLY1305_M26) + (uint32_t)(t >> 26);
+    ctx->h[2] = (uint32_t)e2 & POLY1305_M26;
+    ctx->h[3] = (uint32_t)e3 & POLY1305_M26;
+    ctx->h[4] = (uint32_t)e4 & POLY1305_M26;
     cc_clear(sizeof pw, pw);
     cc_clear(sizeof r, r);
     cc_clear(sizeof s, s);
     cc_clear(sizeof r4, r4);
     cc_clear(sizeof s4, s4);
-    cc_clear(sizeof h, h);
-    cc_clear(sizeof d, d);
-    cc_clear(sizeof e, e);
 }
 
 #define POLY1305_AVX512 __attribute__((target("avx512f")))
@@ -335,8 +328,9 @@ POLY1305_AVX512 static void poly1305_blocks_avx512(struct ccpoly1305_ctx *ctx,
     const __m512i even = _mm512_set_epi64(14, 12, 10, 8, 6, 4, 2, 0);
     const __m512i odd = _mm512_set_epi64(15, 13, 11, 9, 7, 5, 3, 1);
     uint32_t pw[8][5];
-    __m512i r[5], s[5], r8[5], s8[5], h[5], d[5];
-    uint64_t e[5], c, t;
+    __m512i r[5], s[5], r8[5], s8[5];
+    __m512i h0, h1, h2, h3, h4, d0, d1, d2, d3, d4, carry;
+    uint64_t e0, e1, e2, e3, e4, c, t;
     unsigned k;
 
     memcpy(pw[0], ctx->r, sizeof pw[0]);
@@ -354,133 +348,125 @@ POLY1305_AVX512 static void poly1305_blocks_avx512(struct ccpoly1305_ctx *ctx,
         s[k] = _mm512_add_epi64(r[k], _mm512_slli_epi64(r[k], 2));
         r8[k] = _mm512_set1_epi64((long long)pw[7][k]);
         s8[k] = _mm512_add_epi64(r8[k], _mm512_slli_epi64(r8[k], 2));
-        h[k] = _mm512_maskz_set1_epi64((__mmask8)1, (long long)ctx->h[k]);
     }
+    h0 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)ctx->h[0]);
+    h1 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)ctx->h[1]);
+    h2 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)ctx->h[2]);
+    h3 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)ctx->h[3]);
+    h4 = _mm512_maskz_set1_epi64((__mmask8)1, (long long)ctx->h[4]);
 
     for (;;) {
         const __m512i y0 = _mm512_loadu_si512((const void *)p);
         const __m512i y1 = _mm512_loadu_si512((const void *)(p + 64));
         const __m512i lo = _mm512_permutex2var_epi64(y0, even, y1);
         const __m512i hi = _mm512_permutex2var_epi64(y0, odd, y1);
-        __m512i carry;
 
-        h[0] = _mm512_add_epi64(h[0], _mm512_and_si512(lo, m26));
-        h[1] = _mm512_add_epi64(h[1], _mm512_and_si512(_mm512_srli_epi64(lo, 26), m26));
-        h[2] = _mm512_add_epi64(
-            h[2], _mm512_and_si512(
-                      _mm512_or_si512(_mm512_srli_epi64(lo, 52), _mm512_slli_epi64(hi, 12)), m26));
-        h[3] = _mm512_add_epi64(h[3], _mm512_and_si512(_mm512_srli_epi64(hi, 14), m26));
-        h[4] = _mm512_add_epi64(h[4], _mm512_or_si512(_mm512_srli_epi64(hi, 40), hibit));
+        h0 = _mm512_add_epi64(h0, _mm512_and_si512(lo, m26));
+        h1 = _mm512_add_epi64(h1, _mm512_and_si512(_mm512_srli_epi64(lo, 26), m26));
+        h2 = _mm512_add_epi64(
+            h2, _mm512_and_si512(
+                    _mm512_or_si512(_mm512_srli_epi64(lo, 52), _mm512_slli_epi64(hi, 12)), m26));
+        h3 = _mm512_add_epi64(h3, _mm512_and_si512(_mm512_srli_epi64(hi, 14), m26));
+        h4 = _mm512_add_epi64(h4, _mm512_or_si512(_mm512_srli_epi64(hi, 40), hibit));
         p += 8 * CCPOLY1305_BLOCK_SIZE;
         if (--groups == 0) {
             break;
         }
 
-        d[0] = _mm512_mul_epu32(h[0], r8[0]);
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[1], s8[4]));
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[2], s8[3]));
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[3], s8[2]));
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[4], s8[1]));
-        d[1] = _mm512_mul_epu32(h[0], r8[1]);
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[1], r8[0]));
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[2], s8[4]));
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[3], s8[3]));
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[4], s8[2]));
-        d[2] = _mm512_mul_epu32(h[0], r8[2]);
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[1], r8[1]));
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[2], r8[0]));
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[3], s8[4]));
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[4], s8[3]));
-        d[3] = _mm512_mul_epu32(h[0], r8[3]);
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[1], r8[2]));
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[2], r8[1]));
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[3], r8[0]));
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[4], s8[4]));
-        d[4] = _mm512_mul_epu32(h[0], r8[4]);
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[1], r8[3]));
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[2], r8[2]));
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[3], r8[1]));
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[4], r8[0]));
+        d0 = _mm512_add_epi64(
+            _mm512_add_epi64(
+                _mm512_add_epi64(_mm512_mul_epu32(h0, r8[0]), _mm512_mul_epu32(h1, s8[4])),
+                _mm512_add_epi64(_mm512_mul_epu32(h2, s8[3]), _mm512_mul_epu32(h3, s8[2]))),
+            _mm512_mul_epu32(h4, s8[1]));
+        d1 = _mm512_add_epi64(
+            _mm512_add_epi64(
+                _mm512_add_epi64(_mm512_mul_epu32(h0, r8[1]), _mm512_mul_epu32(h1, r8[0])),
+                _mm512_add_epi64(_mm512_mul_epu32(h2, s8[4]), _mm512_mul_epu32(h3, s8[3]))),
+            _mm512_mul_epu32(h4, s8[2]));
+        d2 = _mm512_add_epi64(
+            _mm512_add_epi64(
+                _mm512_add_epi64(_mm512_mul_epu32(h0, r8[2]), _mm512_mul_epu32(h1, r8[1])),
+                _mm512_add_epi64(_mm512_mul_epu32(h2, r8[0]), _mm512_mul_epu32(h3, s8[4]))),
+            _mm512_mul_epu32(h4, s8[3]));
+        d3 = _mm512_add_epi64(
+            _mm512_add_epi64(
+                _mm512_add_epi64(_mm512_mul_epu32(h0, r8[3]), _mm512_mul_epu32(h1, r8[2])),
+                _mm512_add_epi64(_mm512_mul_epu32(h2, r8[1]), _mm512_mul_epu32(h3, r8[0]))),
+            _mm512_mul_epu32(h4, s8[4]));
+        d4 = _mm512_add_epi64(
+            _mm512_add_epi64(
+                _mm512_add_epi64(_mm512_mul_epu32(h0, r8[4]), _mm512_mul_epu32(h1, r8[3])),
+                _mm512_add_epi64(_mm512_mul_epu32(h2, r8[2]), _mm512_mul_epu32(h3, r8[1]))),
+            _mm512_mul_epu32(h4, r8[0]));
 
-        carry = _mm512_srli_epi64(d[0], 26);
-        d[0] = _mm512_and_si512(d[0], m26);
-        d[1] = _mm512_add_epi64(d[1], carry);
-        carry = _mm512_srli_epi64(d[3], 26);
-        d[3] = _mm512_and_si512(d[3], m26);
-        d[4] = _mm512_add_epi64(d[4], carry);
-        carry = _mm512_srli_epi64(d[1], 26);
-        d[1] = _mm512_and_si512(d[1], m26);
-        d[2] = _mm512_add_epi64(d[2], carry);
-        carry = _mm512_srli_epi64(d[4], 26);
-        d[4] = _mm512_and_si512(d[4], m26);
-        d[0] = _mm512_add_epi64(d[0], _mm512_add_epi64(carry, _mm512_slli_epi64(carry, 2)));
-        carry = _mm512_srli_epi64(d[2], 26);
-        d[2] = _mm512_and_si512(d[2], m26);
-        d[3] = _mm512_add_epi64(d[3], carry);
-        carry = _mm512_srli_epi64(d[0], 26);
-        d[0] = _mm512_and_si512(d[0], m26);
-        d[1] = _mm512_add_epi64(d[1], carry);
-        carry = _mm512_srli_epi64(d[3], 26);
-        d[3] = _mm512_and_si512(d[3], m26);
-        d[4] = _mm512_add_epi64(d[4], carry);
-        for (k = 0; k < 5; k++) {
-            h[k] = d[k];
-        }
+        carry = _mm512_srli_epi64(d0, 26);
+        d0 = _mm512_and_si512(d0, m26);
+        d1 = _mm512_add_epi64(d1, carry);
+        carry = _mm512_srli_epi64(d3, 26);
+        d3 = _mm512_and_si512(d3, m26);
+        d4 = _mm512_add_epi64(d4, carry);
+        carry = _mm512_srli_epi64(d1, 26);
+        d1 = _mm512_and_si512(d1, m26);
+        d2 = _mm512_add_epi64(d2, carry);
+        carry = _mm512_srli_epi64(d4, 26);
+        d4 = _mm512_and_si512(d4, m26);
+        d0 = _mm512_add_epi64(d0, _mm512_add_epi64(carry, _mm512_slli_epi64(carry, 2)));
+        carry = _mm512_srli_epi64(d2, 26);
+        h2 = _mm512_and_si512(d2, m26);
+        d3 = _mm512_add_epi64(d3, carry);
+        carry = _mm512_srli_epi64(d0, 26);
+        h0 = _mm512_and_si512(d0, m26);
+        h1 = _mm512_add_epi64(d1, carry);
+        carry = _mm512_srli_epi64(d3, 26);
+        h3 = _mm512_and_si512(d3, m26);
+        h4 = _mm512_add_epi64(d4, carry);
     }
 
-    {
-        d[0] = _mm512_mul_epu32(h[0], r[0]);
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[1], s[4]));
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[2], s[3]));
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[3], s[2]));
-        d[0] = _mm512_add_epi64(d[0], _mm512_mul_epu32(h[4], s[1]));
-        d[1] = _mm512_mul_epu32(h[0], r[1]);
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[1], r[0]));
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[2], s[4]));
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[3], s[3]));
-        d[1] = _mm512_add_epi64(d[1], _mm512_mul_epu32(h[4], s[2]));
-        d[2] = _mm512_mul_epu32(h[0], r[2]);
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[1], r[1]));
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[2], r[0]));
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[3], s[4]));
-        d[2] = _mm512_add_epi64(d[2], _mm512_mul_epu32(h[4], s[3]));
-        d[3] = _mm512_mul_epu32(h[0], r[3]);
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[1], r[2]));
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[2], r[1]));
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[3], r[0]));
-        d[3] = _mm512_add_epi64(d[3], _mm512_mul_epu32(h[4], s[4]));
-        d[4] = _mm512_mul_epu32(h[0], r[4]);
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[1], r[3]));
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[2], r[2]));
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[3], r[1]));
-        d[4] = _mm512_add_epi64(d[4], _mm512_mul_epu32(h[4], r[0]));
-    }
-    for (k = 0; k < 5; k++) {
-        e[k] = (uint64_t)_mm512_reduce_add_epi64(d[k]);
-    }
-    c = e[0] >> 26;
-    e[1] += c;
-    c = e[1] >> 26;
-    e[2] += c;
-    c = e[2] >> 26;
-    e[3] += c;
-    c = e[3] >> 26;
-    e[4] += c;
-    c = e[4] >> 26;
-    t = (e[0] & POLY1305_M26) + c * 5u;
+    d0 = _mm512_add_epi64(
+        _mm512_add_epi64(_mm512_add_epi64(_mm512_mul_epu32(h0, r[0]), _mm512_mul_epu32(h1, s[4])),
+                         _mm512_add_epi64(_mm512_mul_epu32(h2, s[3]), _mm512_mul_epu32(h3, s[2]))),
+        _mm512_mul_epu32(h4, s[1]));
+    d1 = _mm512_add_epi64(
+        _mm512_add_epi64(_mm512_add_epi64(_mm512_mul_epu32(h0, r[1]), _mm512_mul_epu32(h1, r[0])),
+                         _mm512_add_epi64(_mm512_mul_epu32(h2, s[4]), _mm512_mul_epu32(h3, s[3]))),
+        _mm512_mul_epu32(h4, s[2]));
+    d2 = _mm512_add_epi64(
+        _mm512_add_epi64(_mm512_add_epi64(_mm512_mul_epu32(h0, r[2]), _mm512_mul_epu32(h1, r[1])),
+                         _mm512_add_epi64(_mm512_mul_epu32(h2, r[0]), _mm512_mul_epu32(h3, s[4]))),
+        _mm512_mul_epu32(h4, s[3]));
+    d3 = _mm512_add_epi64(
+        _mm512_add_epi64(_mm512_add_epi64(_mm512_mul_epu32(h0, r[3]), _mm512_mul_epu32(h1, r[2])),
+                         _mm512_add_epi64(_mm512_mul_epu32(h2, r[1]), _mm512_mul_epu32(h3, r[0]))),
+        _mm512_mul_epu32(h4, s[4]));
+    d4 = _mm512_add_epi64(
+        _mm512_add_epi64(_mm512_add_epi64(_mm512_mul_epu32(h0, r[4]), _mm512_mul_epu32(h1, r[3])),
+                         _mm512_add_epi64(_mm512_mul_epu32(h2, r[2]), _mm512_mul_epu32(h3, r[1]))),
+        _mm512_mul_epu32(h4, r[0]));
+    e0 = (uint64_t)_mm512_reduce_add_epi64(d0);
+    e1 = (uint64_t)_mm512_reduce_add_epi64(d1);
+    e2 = (uint64_t)_mm512_reduce_add_epi64(d2);
+    e3 = (uint64_t)_mm512_reduce_add_epi64(d3);
+    e4 = (uint64_t)_mm512_reduce_add_epi64(d4);
+    c = e0 >> 26;
+    e1 += c;
+    c = e1 >> 26;
+    e2 += c;
+    c = e2 >> 26;
+    e3 += c;
+    c = e3 >> 26;
+    e4 += c;
+    c = e4 >> 26;
+    t = (e0 & POLY1305_M26) + c * 5u;
     ctx->h[0] = (uint32_t)t & POLY1305_M26;
-    ctx->h[1] = ((uint32_t)e[1] & POLY1305_M26) + (uint32_t)(t >> 26);
-    ctx->h[2] = (uint32_t)e[2] & POLY1305_M26;
-    ctx->h[3] = (uint32_t)e[3] & POLY1305_M26;
-    ctx->h[4] = (uint32_t)e[4] & POLY1305_M26;
+    ctx->h[1] = ((uint32_t)e1 & POLY1305_M26) + (uint32_t)(t >> 26);
+    ctx->h[2] = (uint32_t)e2 & POLY1305_M26;
+    ctx->h[3] = (uint32_t)e3 & POLY1305_M26;
+    ctx->h[4] = (uint32_t)e4 & POLY1305_M26;
     cc_clear(sizeof pw, pw);
     cc_clear(sizeof r, r);
     cc_clear(sizeof s, s);
     cc_clear(sizeof r8, r8);
     cc_clear(sizeof s8, s8);
-    cc_clear(sizeof h, h);
-    cc_clear(sizeof d, d);
-    cc_clear(sizeof e, e);
 }
 
 static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data)
