@@ -31,6 +31,8 @@
 #include <corecrypto/ccmode.h>
 #include <corecrypto/ccsha.h>
 
+#include "cc_cpu.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -731,6 +733,7 @@ int main(void)
            BENCH_REPS);
     printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n", gigahertz);
     print_cpu();
+    printf("library features: %08x\n", (unsigned)cc_cpu_features()->have);
 #if defined(BENCH_OPENSSL)
     printf("reference: %s\n", OpenSSL_version(OPENSSL_VERSION));
 #endif

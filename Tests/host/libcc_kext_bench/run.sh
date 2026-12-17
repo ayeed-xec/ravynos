@@ -22,7 +22,7 @@ while IFS= read -r line; do units+=("$line"); done < <(find "$root/Kernel/libcc_
 
 build() {
 	clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
-		-I"$library/include" -O2 \
+		-I"$library/include" -I"$library/src/cpu" -O2 \
 		-o "$dir/bench" \
 		"$@" "${units[@]}" "$root/Tests/host/libcc_kext_bench/bench.c"
 }
