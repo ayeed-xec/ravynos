@@ -71,6 +71,7 @@ comp  Libraries/libplatform
 comp  Libraries/libpthread
 comp  Libraries/AvailabilityVersions
 comp  Libraries/AppleFeatures
+comp  Libraries/architecture
 comp  Libraries/CarbonHeaders
 comp  Libraries/CarbonHeaders-headers
 comp  Libraries/TargetConditionals
