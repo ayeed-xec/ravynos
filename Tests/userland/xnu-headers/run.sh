@@ -9,7 +9,7 @@
 #   2. sys/syscall.h is in both the public and the private set, and the two
 #      copies are the same file;
 #   3. probe.c compiles against usr/include with the target's own flags;
-#   4. only when XNU_INSTALLHDRS names a run directory: the three staged trees
+#   4. only when XNU_INSTALLHDRS names a run directory: the five staged trees
 #      are the ones xnu's Makefiles install, byte for byte. Make the run with
 #
 #        RV=<rv> Kernel/make.sh x86_64 <run> installhdrs VERBOSE=YES
@@ -61,9 +61,12 @@ private=System/Library/Frameworks/System.framework/PrivateHeaders
 # same_as_xnu <arch> <sysroot part>
 same_as_xnu() {
     local dst=$XNU_INSTALLHDRS/$1-ravynos/xnu/dst
+    local iokit=System/Library/Frameworks/IOKit.framework
     diff -r "$2/usr/include" "$dst/usr/include" &&
         diff -r "$2/usr/local/include" "$dst/usr/local/include" &&
-        diff -r "$2/$private" "$dst/${private/System.framework/System.framework/Versions/B}"
+        diff -r "$2/$private" "$dst/${private/System.framework/System.framework/Versions/B}" &&
+        diff -r "$2/$iokit/Headers" "$dst/$iokit/Versions/A/Headers" &&
+        diff -r "$2/$iokit/PrivateHeaders" "$dst/$iokit/Versions/A/PrivateHeaders"
 }
 
 for arch in x86_64 arm64; do

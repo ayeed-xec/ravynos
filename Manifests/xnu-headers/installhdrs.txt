@@ -14,6 +14,46 @@ set private-iokit -DXNU_PLATFORM_MacOSX -UXNU_PLATFORM_DriverKit -UXNU_PLATFORM_
 set public -DXNU_PLATFORM_MacOSX -UXNU_PLATFORM_DriverKit -UXNU_PLATFORM_ExclaveKit -UXNU_PLATFORM_ExclaveCore -UXNU_PLATFORM_iPhoneSimulator -UXNU_PLATFORM_iPhoneNanoSimulator -UXNU_PLATFORM_tvSimulator -UXNU_PLATFORM_AppleTVSimulator -UXNU_PLATFORM_WatchSimulator -UXNU_PLATFORM_XRSimulator -UXNU_PLATFORM_iPhoneOS -UXNU_PLATFORM_iPhoneOSNano -UXNU_PLATFORM_tvOS -UXNU_PLATFORM_AppleTVOS -UXNU_PLATFORM_WatchOS -UXNU_PLATFORM_XROS -UXNU_PLATFORM_BridgeOS -UMACH_KERNEL_PRIVATE -UBSD_KERNEL_PRIVATE -UIOKIT_KERNEL_PRIVATE -ULIBKERN_KERNEL_PRIVATE -ULIBSA_KERNEL_PRIVATE -UPEXPERT_KERNEL_PRIVATE -UXNU_KERNEL_PRIVATE -DMODULES_SUPPORTED -UKERNEL_PRIVATE -UKERNEL -UPRIVATE -UDRIVERKIT -UEXCLAVEKIT -UEXCLAVECORE -D_OPEN_SOURCE_ -D__OPEN_SOURCE__ -USCHED_TEST_HARNESS
 set public-iokit -DXNU_PLATFORM_MacOSX -UXNU_PLATFORM_DriverKit -UXNU_PLATFORM_ExclaveKit -UXNU_PLATFORM_ExclaveCore -UXNU_PLATFORM_iPhoneSimulator -UXNU_PLATFORM_iPhoneNanoSimulator -UXNU_PLATFORM_tvSimulator -UXNU_PLATFORM_AppleTVSimulator -UXNU_PLATFORM_WatchSimulator -UXNU_PLATFORM_XRSimulator -UXNU_PLATFORM_iPhoneOS -UXNU_PLATFORM_iPhoneOSNano -UXNU_PLATFORM_tvOS -UXNU_PLATFORM_AppleTVOS -UXNU_PLATFORM_WatchOS -UXNU_PLATFORM_XROS -UXNU_PLATFORM_BridgeOS -UMACH_KERNEL_PRIVATE -UBSD_KERNEL_PRIVATE -UIOKIT_KERNEL_PRIVATE -ULIBKERN_KERNEL_PRIVATE -ULIBSA_KERNEL_PRIVATE -UPEXPERT_KERNEL_PRIVATE -UXNU_KERNEL_PRIVATE -DMODULES_SUPPORTED -UKERNEL_PRIVATE -UKERNEL -UPRIVATE -UDRIVERKIT -UEXCLAVEKIT -UEXCLAVECORE -D_OPEN_SOURCE_ -D__OPEN_SOURCE__ -DIOKIT -USCHED_TEST_HARNESS
 
+* public System/Library/Frameworks/IOKit.framework/Headers/IOBSD.h iokit/IOKit/IOBSD.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IODataQueueShared.h iokit/IOKit/IODataQueueShared.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOKitKeys.h iokit/IOKit/IOKitKeys.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOKitServer.h iokit/IOKit/IOKitServer.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOMapTypes.h iokit/IOKit/IOMapTypes.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOMessage.h iokit/IOKit/IOMessage.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IORPC.h iokit/IOKit/IORPC.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOReturn.h iokit/IOKit/IOReturn.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOSharedLock.h iokit/IOKit/IOSharedLock.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOTypes.h iokit/IOKit/IOTypes.h
+* public System/Library/Frameworks/IOKit.framework/Headers/IOUserServer.h iokit/IOKit/IOUserServer.h
+* public System/Library/Frameworks/IOKit.framework/Headers/OSMessageNotification.h iokit/IOKit/OSMessageNotification.h
+* public System/Library/Frameworks/IOKit.framework/Headers/pwr_mgt/IOPM.h iokit/IOKit/pwr_mgt/IOPM.h
+* public System/Library/Frameworks/IOKit.framework/Headers/pwr_mgt/IOPMLibDefs.h iokit/IOKit/pwr_mgt/IOPMLibDefs.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/AppleKeyStoreInterface.h iokit/IOKit/AppleKeyStoreInterface.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOBSD.h iokit/IOKit/IOBSD.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOCircularDataQueue.h iokit/IOKit/IOCircularDataQueue.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOCircularDataQueueImplementation.h iokit/IOKit/IOCircularDataQueueImplementation.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IODataQueueShared.h iokit/IOKit/IODataQueueShared.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOHibernatePrivate.h iokit/IOKit/IOHibernatePrivate.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOInterruptAccounting.h iokit/IOKit/IOInterruptAccounting.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOKernelReportStructs.h iokit/IOKit/IOKernelReportStructs.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOKitKeys.h iokit/IOKit/IOKitKeys.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOKitKeysPrivate.h iokit/IOKit/IOKitKeysPrivate.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOKitServer.h iokit/IOKit/IOKitServer.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOLocksPrivate.h iokit/IOKit/IOLocksPrivate.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOMapTypes.h iokit/IOKit/IOMapTypes.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOMessage.h iokit/IOKit/IOMessage.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IORPC.h iokit/IOKit/IORPC.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOReportMacros.h iokit/IOKit/IOReportMacros.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOReportTypes.h iokit/IOKit/IOReportTypes.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOReturn.h iokit/IOKit/IOReturn.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOSharedLock.h iokit/IOKit/IOSharedLock.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOStatistics.h iokit/IOKit/IOStatistics.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOTypes.h iokit/IOKit/IOTypes.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/IOUserServer.h iokit/IOKit/IOUserServer.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/OSMessageNotification.h iokit/IOKit/OSMessageNotification.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/pwr_mgt/IOPM.h iokit/IOKit/pwr_mgt/IOPM.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/pwr_mgt/IOPMLibDefs.h iokit/IOKit/pwr_mgt/IOPMLibDefs.h
+* local System/Library/Frameworks/IOKit.framework/PrivateHeaders/pwr_mgt/IOPMPrivate.h iokit/IOKit/pwr_mgt/IOPMPrivate.h
 * private System/Library/Frameworks/System.framework/PrivateHeaders/IODataQueueDispatchSourceShared.h iokit/System/IODataQueueDispatchSourceShared.h
 * private System/Library/Frameworks/System.framework/PrivateHeaders/UserNotification/UNDReply.defs osfmk/UserNotification/UNDReply.defs
 * private System/Library/Frameworks/System.framework/PrivateHeaders/UserNotification/UNDRequest.defs osfmk/UserNotification/UNDRequest.defs

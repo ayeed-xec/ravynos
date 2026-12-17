@@ -2,8 +2,8 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # The headers the kernel gives user space: what xnu's own `make installhdrs`
-# puts under usr/include, usr/local/include and System.framework's
-# PrivateHeaders. Every libSystem project compiles against them, and none of
+# puts under usr/include, usr/local/include, System.framework's
+# PrivateHeaders and IOKit.framework. Every libSystem project compiles against them, and none of
 # them needs a kernel that links or boots, so they are a component of their
 # own and not a step of the `xnu` build.
 #

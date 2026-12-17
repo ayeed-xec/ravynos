@@ -359,6 +359,20 @@ fn compile_edges(
         }
     }
     let mut includes = include_flags(manifests, m, src_dir);
+    // A dependency that stages a framework's headers is searched as a
+    // framework directory, so `<IOKit/IOReturn.h>` finds IOKit.framework.
+    for dep in &m.deps.internal {
+        let frameworks = sysroot_path(dep, "System/Library/Frameworks");
+        let stages_one = staged.get(dep.as_str()).is_some_and(|s| {
+            s.headers.iter().any(|h| {
+                h.strip_prefix(&frameworks)
+                    .is_some_and(|rest| rest.contains(".framework/Headers/"))
+            })
+        });
+        if stages_one {
+            includes.push_str(&format!(" -F{frameworks}"));
+        }
+    }
     if !generators.is_empty() || !generated.is_empty() {
         includes.push_str(&format!(" -I{gen}"));
     }
@@ -1772,8 +1786,12 @@ mod tests {
     #[test]
     fn a_system_library_gets_its_search_path_and_per_file_flags() {
         let system = |tag: &str, flagged: &str| {
-            let (tree, mut manifests) =
-                install_fixture(tag, "* - usr/include/b.h include/b.h\n", "");
+            let (tree, mut manifests) = install_fixture(
+                tag,
+                "* - usr/include/b.h include/b.h\n\
+                     * - System/Library/Frameworks/K.framework/Headers/c.h include/os/c.h\n",
+                "",
+            );
             fs::create_dir_all(tree.join("Libraries/libuser/src/inc")).unwrap();
             fs::write(tree.join("Libraries/libuser/src/u.c"), "int u;\n").unwrap();
             fs::write(tree.join("Libraries/libuser/src/v.c"), "int v;\n").unwrap();
@@ -1802,13 +1820,16 @@ mod tests {
             emitted.map(|e| e.text)
         };
         let ninja = system("system", "src/u.c").unwrap();
+        let waits = "sysroot/hdrs/usr/include/b.h \
+                     sysroot/hdrs/System/Library/Frameworks/K.framework/Headers/c.h";
         let includes = "includes = -I../../Libraries/libuser/src/inc \
                         -Isysroot/hdrs/System/Library/Frameworks/System.framework/PrivateHeaders \
-                        -Isysroot/hdrs/usr/local/include -Isysroot/hdrs/usr/include\n";
+                        -Isysroot/hdrs/usr/local/include -Isysroot/hdrs/usr/include \
+                        -Fsysroot/hdrs/System/Library/Frameworks\n";
         for line in [
-            format!("build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || sysroot/hdrs/usr/include/b.h\n  {includes}  cflags = -Os -fno-builtin\n"),
-            format!("build libuser/src_v.c.o: cc ../../Libraries/libuser/src/v.c || sysroot/hdrs/usr/include/b.h\n  {includes}  cflags = -Os\n"),
-            format!("build libuser/src_a.s.o: ascpp ../../Libraries/libuser/src/a.s || sysroot/hdrs/usr/include/b.h\n  {includes}  cflags = -Os\n"),
+            format!("build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || {waits}\n  {includes}  cflags = -Os -fno-builtin\n"),
+            format!("build libuser/src_v.c.o: cc ../../Libraries/libuser/src/v.c || {waits}\n  {includes}  cflags = -Os\n"),
+            format!("build libuser/src_a.s.o: ascpp ../../Libraries/libuser/src/a.s || {waits}\n  {includes}  cflags = -Os\n"),
             String::from("-x assembler-with-cpp -MD -MF $out.d $includes $cflags -c $in -o $out\n"),
         ] {
             assert!(ninja.contains(&line), "missing {line:?} in {ninja}");

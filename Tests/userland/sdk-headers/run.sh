@@ -56,7 +56,8 @@ check() {
     fi
 }
 
-# compiles <arch> <clang argument>...: with every component's usr/include.
+# compiles <arch> <clang argument>...: with every component's usr/include and
+# the frameworks the kernel's headers stage.
 compiles() {
     local arch=$1 name
     local -a include=()
@@ -64,6 +65,7 @@ compiles() {
     for name in "${components[@]}"; do
         include+=(-isystem "$out/$arch-ravynos/sysroot/$name/usr/include")
     done
+    include+=(-iframework "$out/$arch-ravynos/sysroot/xnu-headers/System/Library/Frameworks")
     clang "--target=$arch-ravynos-macosx27.2" -nostdlibinc -Werror -Wundef "${include[@]}" "$@"
 }
 

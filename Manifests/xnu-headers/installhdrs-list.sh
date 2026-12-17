@@ -16,9 +16,12 @@
 # decommented file), so a row is kept only when the file is in DSTROOT.
 #
 # The rows kept are the ones a user-space build reads: usr/include,
-# usr/local/include and System.framework's PrivateHeaders. The last is staged
-# at System.framework/PrivateHeaders, without the Versions/B level and the
-# links that lead to it, which only an installed framework needs.
+# usr/local/include, System.framework's PrivateHeaders and the headers xnu
+# gives IOKit.framework. A framework's are staged at <name>.framework/Headers
+# and PrivateHeaders, without the Versions level and the links that lead to
+# it, which only an installed framework needs. Kernel.framework and
+# DriverKit.framework, which a kernel extension or a driver builds against,
+# are left out.
 
 set -euo pipefail
 
@@ -78,14 +81,21 @@ for arch in x86_64 arm64; do
         to=${to#"$dst"}
         while [[ $to == /* ]]; do to=${to#/}; done
         to=${to//\/\//\/}
+        to=${to//\/.\//\/}
+        # A framework's versioned folder is staged without the version, the
+        # path its Headers symlink gives it on an installed system.
+        installed=$to
         case $to in
             usr/include/* | usr/local/include/*) ;;
             System/Library/Frameworks/System.framework/Versions/B/PrivateHeaders/*)
                 to=System/Library/Frameworks/System.framework/PrivateHeaders/${to#*/PrivateHeaders/}
                 ;;
+            System/Library/Frameworks/IOKit.framework/Versions/A/*)
+                to=System/Library/Frameworks/IOKit.framework/${to#*/Versions/A/}
+                ;;
             *) continue ;;
         esac
-        [ -f "$dst$to" ] || [ -f "$dst${to/System.framework/System.framework/Versions/B}" ] || continue
+        [ -f "$dst$installed" ] || continue
         case $from in
             "$src"*)
                 from=${from#"$src"}

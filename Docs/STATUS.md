@@ -2129,7 +2129,7 @@ the date given, and each claim below the table quotes the command and its exit s
 `xnu-headers` (`Manifests/xnu-headers/`, ADR-72) stages what xnu's Makefiles install
 for user space: `usr/include` (477 files), `usr/local/include` (106) and
 `System.framework/PrivateHeaders` (702 for x86_64, 713 for arm64). The list is
-`installhdrs.txt`, 1,368 rows written by `installhdrs-list.sh` from a verbose run of
+`installhdrs.txt`, 1,368 rows (1,408 since IOKit.framework was added, below) written by `installhdrs-list.sh` from a verbose run of
 xnu's own `make installhdrs`, so no row is hand-made; each row carries one of the seven
 `unifdef` flag sets xnu uses. Three headers are generated: two by xnu's shell scripts
 and `sys/syscall.h` by `rv syscalls header`.
@@ -2296,9 +2296,9 @@ Not verified:
   exit 0 each); the commands are not in the tree. What the others need:
   - `-Wno-int-conversion` (the project sets `CLANG_WARN_INT_CONVERSION = NO`; clang 21
     makes the conversion an error): six files.
-  - `<IOKit/IOReturn.h>`, `<architecture/i386/asm_help.h>` and
-    `<arm64/machine_machdep.h>`: xnu installs all three, into IOKit.framework and
-    Kernel.framework, which `xnu-headers` does not stage yet.
+  - `<architecture/i386/asm_help.h>` and `<arm64/machine_machdep.h>`: xnu installs
+    both into Kernel.framework, which `xnu-headers` leaves out (it is the SDK of a
+    kernel extension). `<IOKit/IOReturn.h>` was the third; it is now staged (below).
   - `<ptrcheck.h>`: a header of Apple's clang that LLVM 21.1.6 does not ship; xnu
     carries a copy in `EXTERNAL_HEADERS`.
   - `<os/log.h>`: libsystem_trace's header, which Apple does not publish. One
@@ -2310,6 +2310,17 @@ Not verified:
   the preprocessor. `cargo test --locked` in `Tools/rv`: `224 passed; 0 failed`, exit
   0; `cargo clippy --locked --all-targets -- -D warnings`: exit 0; whole-tree `rv
   build` for both targets: exit 0, five `mach-o ok` lines each.
+- `xnu-headers` now also stages the 40 headers xnu installs into IOKit.framework
+  (14 public, 26 private), at `IOKit.framework/Headers` and `PrivateHeaders`, and rv
+  searches a dependency's staged frameworks with `-F`, so `<IOKit/IOReturn.h>`
+  resolves. The list was rewritten by `installhdrs-list.sh` from the same make run:
+  40 rows added, none changed or removed (`diff`). Commands, 2026-12-17:
+  `XNU_INSTALLHDRS=<run> RV_BUILD_DIR=<dir> rv test sdk-headers xnu-headers`: `test:
+  2 passed, 0 failed`, exit 0, with the five staged trees per architecture equal to
+  xnu's own (`diff -r`). `cargo test --locked`: `224 passed; 0 failed`, exit 0;
+  clippy and `fmt --check` exit 0; whole-tree `rv build` both targets exit 0, five
+  `mach-o ok` lines each; layout, SPDX, host-tool, quality and format gates and
+  `shellcheck` exit 0.
 - rv's `mig` rule compiles both the user and the server side of a `.defs` file;
   `libsystem_kernel` takes the user side only, with per-file options.
 - compiler-rt builtins and the libc++ headers dyld and objc4 compile against are not in
