@@ -177,14 +177,6 @@ struct poly1305_powers {
     __m256i s[5];
 };
 
-/* Set once per context, not once per call: the three scalar multiplies and
- * the shuffles below are per-context constants, and `ccpoly1305_init` runs
- * the AVX2 path only through `ccpoly1305_update`, so the cache is filled on
- * the first block batch and read from then on. */
-static struct poly1305_powers pw_cache;
-static uint32_t pw_cache_r[5];
-static int pw_cache_ready;
-
 POLY1305_AVX2 static void poly1305_powers_init(struct poly1305_powers *pw, const uint32_t r[5])
 {
     uint32_t r2[5];
@@ -202,6 +194,9 @@ POLY1305_AVX2 static void poly1305_powers_init(struct poly1305_powers *pw, const
     for (k = 0; k < 5; k++) {
         pw->s[k] = _mm256_add_epi64(pw->r[k], _mm256_slli_epi64(pw->r[k], 2));
     }
+    cc_clear(sizeof r2, r2);
+    cc_clear(sizeof r3, r3);
+    cc_clear(sizeof r4, r4);
 }
 
 POLY1305_AVX2 static uint64_t poly1305_hsum(__m256i v)
@@ -233,12 +228,7 @@ POLY1305_AVX2 static void poly1305_blocks_avx2(struct ccpoly1305_ctx *ctx, const
     uint32_t h3 = ctx->h[3];
     uint32_t h4 = ctx->h[4];
 
-    if (pw_cache_ready == 0 || memcmp(pw_cache_r, ctx->r, sizeof pw_cache_r) != 0) {
-        poly1305_powers_init(&pw_cache, ctx->r);
-        memcpy(pw_cache_r, ctx->r, sizeof pw_cache_r);
-        pw_cache_ready = 1;
-    }
-    pw = pw_cache;
+    poly1305_powers_init(&pw, ctx->r);
 
     while (groups-- > 0) {
         const __m256i z = _mm256_setzero_si256();
@@ -330,6 +320,7 @@ POLY1305_AVX2 static void poly1305_blocks_avx2(struct ccpoly1305_ctx *ctx, const
     ctx->h[2] = h2;
     ctx->h[3] = h3;
     ctx->h[4] = h4;
+    cc_clear(sizeof pw, &pw);
 }
 
 #define POLY1305_AVX512 __attribute__((target("avx512f")))
@@ -481,6 +472,13 @@ POLY1305_AVX512 static void poly1305_blocks_avx512(struct ccpoly1305_ctx *ctx,
     ctx->h[3] = (uint32_t)e[3] & POLY1305_M26;
     ctx->h[4] = (uint32_t)e[4] & POLY1305_M26;
     cc_clear(sizeof pw, pw);
+    cc_clear(sizeof r, r);
+    cc_clear(sizeof s, s);
+    cc_clear(sizeof r8, r8);
+    cc_clear(sizeof s8, s8);
+    cc_clear(sizeof h, h);
+    cc_clear(sizeof d, d);
+    cc_clear(sizeof e, e);
 }
 
 static void poly1305_update_avx2(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data)

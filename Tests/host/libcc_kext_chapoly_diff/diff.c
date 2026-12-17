@@ -2,7 +2,9 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 
 #include <corecrypto/ccchacha20poly1305.h>
+#include <corecrypto/ccpoly1305.h>
 
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -96,6 +98,71 @@ static int one_length(size_t len)
     return bad;
 }
 
+#define SHARED_ROUNDS 200000
+
+struct shared_job {
+    unsigned char key[32];
+    unsigned char msg[256];
+    unsigned char want[16];
+    unsigned long wrong;
+};
+
+static void shared_tag(const struct shared_job *job, unsigned char tag[16])
+{
+    struct ccpoly1305_ctx ctx;
+
+    ccpoly1305_init(&ctx, job->key);
+    ccpoly1305_update(&ctx, sizeof(job->msg), job->msg);
+    ccpoly1305_finalize(&ctx, tag);
+}
+
+static void *shared_worker(void *arg)
+{
+    struct shared_job *job = arg;
+
+    for (unsigned round = 0; round < SHARED_ROUNDS; round++) {
+        unsigned char tag[16];
+
+        shared_tag(job, tag);
+        if (memcmp(tag, job->want, sizeof(tag)) != 0) {
+            job->wrong++;
+        }
+    }
+    return NULL;
+}
+
+static int two_keys_at_once(void)
+{
+    static struct shared_job jobs[2];
+    pthread_t threads[2];
+
+    for (unsigned j = 0; j < 2; j++) {
+        for (size_t i = 0; i < sizeof(jobs[j].key); i++) {
+            jobs[j].key[i] = (unsigned char)(17 * i + 101 * j + 3);
+        }
+        for (size_t i = 0; i < sizeof(jobs[j].msg); i++) {
+            jobs[j].msg[i] = (unsigned char)(29 * i + 7 * j);
+        }
+        jobs[j].wrong = 0;
+        shared_tag(&jobs[j], jobs[j].want);
+    }
+    for (unsigned j = 0; j < 2; j++) {
+        if (pthread_create(&threads[j], NULL, shared_worker, &jobs[j]) != 0) {
+            fprintf(stderr, "libcc_kext_chapoly_diff: no thread\n");
+            return 1;
+        }
+    }
+    for (unsigned j = 0; j < 2; j++) {
+        pthread_join(threads[j], NULL);
+    }
+    if (jobs[0].wrong != 0 || jobs[1].wrong != 0) {
+        fprintf(stderr, "libcc_kext_chapoly_diff: %lu and %lu wrong tags with two keys at once\n",
+                jobs[0].wrong, jobs[1].wrong);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void)
 {
     static const size_t extra[] = {1025, 1087, 1088, 1089, 1151, 1536,  2047,  2048,  2049,
@@ -108,5 +175,6 @@ int main(void)
     for (size_t i = 0; i < sizeof(extra) / sizeof(extra[0]); i++) {
         bad |= one_length(extra[i]);
     }
+    bad |= two_keys_at_once();
     return bad;
 }

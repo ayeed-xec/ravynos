@@ -10,7 +10,7 @@ mkdir -p "$dir"
 library="$root/Kernel/libcc_kext"
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
-clang -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
+clang -std=gnu11 -O2 -pthread -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/diff" \
 	"${units[@]}" "$root/Tests/host/libcc_kext_chapoly_diff/diff.c"
