@@ -31,63 +31,64 @@
 
 #define CC_WIDE_ROUND_KEYS 15
 
-/* The byte-reversal GHASH works in, as in `ghash.c`. */
-CC_WIDE static __m512i rev512(__m512i v)
+/*
+ * GHASH here works on blocks with their sixteen bytes reversed, one shuffle
+ * per vector. In that form bit 127 of a lane is the coefficient of x^0, a
+ * carry-less product of two such values is the product shifted down by one
+ * bit, and the key powers therefore carry a factor of x^-1 (`twist`) so that
+ * the shift cancels. `reduce128` folds the low half of a 256-bit product
+ * into the high half with two multiplications by the reflected polynomial.
+ */
+CC_WIDE static __m512i swap512(__m512i v)
 {
-    const __m512i tbl = _mm512_broadcast_i32x4(_mm_setr_epi8(
-        0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0xe, 0x1, 0x9, 0x5, 0xd, 0x3, 0xb, 0x7, 0xf));
-    const __m512i low = _mm512_set1_epi8(0x0f);
-    const __m512i high = _mm512_set1_epi8((char)0xf0);
-    __m512i lo = _mm512_shuffle_epi8(tbl, _mm512_and_si512(v, low));
-    __m512i hi = _mm512_shuffle_epi8(tbl, _mm512_and_si512(_mm512_srli_epi16(v, 4), low));
+    const __m512i idx =
+        _mm512_broadcast_i32x4(_mm_setr_epi8(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0));
 
-    return _mm512_or_si512(_mm512_and_si512(_mm512_slli_epi16(lo, 4), high), hi);
+    return _mm512_shuffle_epi8(v, idx);
 }
 
-CC_WIDE static __m128i rev128(__m128i v)
+CC_WIDE static __m128i swap128(__m128i v)
 {
-    const __m128i tbl = _mm_setr_epi8(0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0xe, 0x1, 0x9, 0x5, 0xd,
-                                      0x3, 0xb, 0x7, 0xf);
-    const __m128i low = _mm_set1_epi8(0x0f);
-    const __m128i high = _mm_set1_epi8((char)0xf0);
-    __m128i lo = _mm_shuffle_epi8(tbl, _mm_and_si128(v, low));
-    __m128i hi = _mm_shuffle_epi8(tbl, _mm_and_si128(_mm_srli_epi16(v, 4), low));
+    const __m128i idx = _mm_setr_epi8(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0);
 
-    return _mm_or_si128(_mm_and_si128(_mm_slli_epi16(lo, 4), high), hi);
+    return _mm_shuffle_epi8(v, idx);
 }
 
-/* The mode keeps H and the accumulator as two big-endian 64-bit words; the
- * poly domain is those sixteen bytes with each byte's bits reversed, exactly
- * as `to_poly`/`from_poly` in `ghash.c` build it. */
+/* The mode keeps H and the accumulator as two big-endian 64-bit words, which
+ * are the two halves of the byte-reversed block as they stand. */
 CC_WIDE static __m128i words_to_poly(const uint64_t w[2])
 {
-    unsigned char be[16];
-
-    for (unsigned i = 0; i < 8; i++) {
-        be[i] = (unsigned char)(w[0] >> (56 - 8 * i));
-        be[8 + i] = (unsigned char)(w[1] >> (56 - 8 * i));
-    }
-    return rev128(_mm_loadu_si128((const __m128i *)(const void *)be));
+    return _mm_set_epi64x((long long)w[0], (long long)w[1]);
 }
 
 CC_WIDE static void poly_to_words(__m128i v, uint64_t w[2])
 {
-    unsigned char be[16];
-
-    _mm_storeu_si128((__m128i *)(void *)be, rev128(v));
-    w[0] = 0;
-    w[1] = 0;
-    for (unsigned i = 0; i < 8; i++) {
-        w[0] = (w[0] << 8) | be[i];
-        w[1] = (w[1] << 8) | be[8 + i];
-    }
+    w[0] = (uint64_t)_mm_extract_epi64(v, 1);
+    w[1] = (uint64_t)_mm_cvtsi128_si64(v);
 }
 
-/* GF(2^128) multiplication, lane-wise, in the reflected domain: the vector
- * image of `gfmul_pclmul` in `ghash.c`, reduction constant included. */
+CC_WIDE static __m128i twist(__m128i h)
+{
+    const __m128i poly = _mm_set_epi64x((long long)0xc200000000000000ULL, 1);
+    const __m128i carry = _mm_srai_epi32(_mm_shuffle_epi32(h, 0xff), 31);
+    const __m128i up = _mm_or_si128(_mm_slli_epi64(h, 1), _mm_slli_si128(_mm_srli_epi64(h, 63), 8));
+
+    return _mm_xor_si128(up, _mm_and_si128(carry, poly));
+}
+
+CC_WIDE static __m128i reduce128(__m128i lo, __m128i hi)
+{
+    const __m128i c = _mm_set_epi64x(0, (long long)0xc200000000000000ULL);
+    __m128i x = _mm_clmulepi64_si128(lo, c, 0x00);
+    __m128i v = _mm_xor_si128(_mm_shuffle_epi32(x, 0x4e), lo);
+    __m128i f = _mm_clmulepi64_si128(v, c, 0x01);
+
+    return _mm_xor_si128(_mm_xor_si128(hi, v), f);
+}
+
 CC_WIDE static __m512i mul512(__m512i a, __m512i b)
 {
-    const __m512i r = _mm512_set1_epi64(0x87);
+    const __m512i c = _mm512_broadcast_i32x4(_mm_set_epi64x(0, (long long)0xc200000000000000ULL));
     __m512i t0 = _mm512_clmulepi64_epi128(a, b, 0x00);
     __m512i t1 = _mm512_clmulepi64_epi128(a, b, 0x11);
     __m512i ax = _mm512_xor_si512(a, _mm512_bsrli_epi128(a, 8));
@@ -96,31 +97,24 @@ CC_WIDE static __m512i mul512(__m512i a, __m512i b)
     __m512i mid = _mm512_xor_si512(_mm512_xor_si512(t2, t0), t1);
     __m512i lo = _mm512_xor_si512(t0, _mm512_bslli_epi128(mid, 8));
     __m512i hi = _mm512_xor_si512(t1, _mm512_bsrli_epi128(mid, 8));
-    __m512i u0 = _mm512_clmulepi64_epi128(hi, r, 0x00);
-    __m512i u1 = _mm512_clmulepi64_epi128(_mm512_bsrli_epi128(hi, 8), r, 0x00);
-    __m512i c = _mm512_xor_si512(u0, _mm512_bslli_epi128(u1, 8));
-    __m512i red = _mm512_clmulepi64_epi128(_mm512_bsrli_epi128(u1, 8), r, 0x00);
+    __m512i x = _mm512_clmulepi64_epi128(lo, c, 0x00);
+    __m512i v = _mm512_xor_si512(_mm512_shuffle_epi32(x, 0x4e), lo);
+    __m512i f = _mm512_clmulepi64_epi128(v, c, 0x01);
 
-    return _mm512_xor_si512(_mm512_xor_si512(lo, c), red);
+    return _mm512_xor_si512(_mm512_xor_si512(hi, v), f);
 }
 
 CC_WIDE static __m128i mul128(__m128i a, __m128i b)
 {
-    const __m128i r = _mm_set1_epi64x(0x87);
     __m128i t0 = _mm_clmulepi64_si128(a, b, 0x00);
     __m128i t1 = _mm_clmulepi64_si128(a, b, 0x11);
     __m128i ax = _mm_xor_si128(a, _mm_srli_si128(a, 8));
     __m128i bx = _mm_xor_si128(b, _mm_srli_si128(b, 8));
     __m128i t2 = _mm_clmulepi64_si128(ax, bx, 0x00);
     __m128i mid = _mm_xor_si128(_mm_xor_si128(t2, t0), t1);
-    __m128i lo = _mm_xor_si128(t0, _mm_slli_si128(mid, 8));
-    __m128i hi = _mm_xor_si128(t1, _mm_srli_si128(mid, 8));
-    __m128i u0 = _mm_clmulepi64_si128(hi, r, 0x00);
-    __m128i u1 = _mm_clmulepi64_si128(_mm_srli_si128(hi, 8), r, 0x00);
-    __m128i c = _mm_xor_si128(u0, _mm_slli_si128(u1, 8));
-    __m128i red = _mm_clmulepi64_si128(_mm_srli_si128(u1, 8), r, 0x00);
 
-    return _mm_xor_si128(_mm_xor_si128(lo, c), red);
+    return reduce128(_mm_xor_si128(t0, _mm_slli_si128(mid, 8)),
+                     _mm_xor_si128(t1, _mm_srli_si128(mid, 8)));
 }
 
 /* The four lanes of `v` xor-ed together: a sum of unreduced lane products
@@ -130,17 +124,6 @@ CC_WIDE static __m128i fold512(__m512i v)
     __m256i t = _mm256_xor_si256(_mm512_castsi512_si256(v), _mm512_extracti64x4_epi64(v, 1));
 
     return _mm_xor_si128(_mm256_castsi256_si128(t), _mm256_extracti128_si256(t, 1));
-}
-
-CC_WIDE static __m128i reduce128(__m128i lo, __m128i hi)
-{
-    const __m128i r = _mm_set1_epi64x(0x87);
-    __m128i u0 = _mm_clmulepi64_si128(hi, r, 0x00);
-    __m128i u1 = _mm_clmulepi64_si128(_mm_srli_si128(hi, 8), r, 0x00);
-    __m128i c = _mm_xor_si128(u0, _mm_slli_si128(u1, 8));
-    __m128i red = _mm_clmulepi64_si128(_mm_srli_si128(u1, 8), r, 0x00);
-
-    return _mm_xor_si128(_mm_xor_si128(lo, c), red);
 }
 
 CC_WIDE static __m512i pack_powers(__m128i a, __m128i b, __m128i c, __m128i d)
@@ -451,7 +434,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
     if (nblocks == 0 || (uint64_t)c + (uint64_t)nblocks > 0xffffffffULL) {
         return -1;
     }
-    hx = words_to_poly(h);
+    hx = twist(words_to_poly(h));
     yv = words_to_poly(y);
     h2 = mul128(hx, hx);
     h3 = mul128(h2, hx);
@@ -515,7 +498,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
                 ks[k] = _mm512_aesenclast_epi128(ks[k], rk[rounds]);
                 ct = _mm512_xor_si512(data, ks[k]);
                 _mm512_storeu_si512((void *)(dst + 16 * i + 64 * k), ct);
-                b[k] = rev512(decrypt ? data : ct);
+                b[k] = swap512(decrypt ? data : ct);
             }
             b[0] = _mm512_xor_si512(b[0], _mm512_zextsi128_si512(yv));
             lo = _mm512_clmulepi64_epi128(b[0], hp[0], 0x00);
@@ -552,8 +535,8 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
         __m512i data1 = _mm512_loadu_si512((const void *)(src + 16 * i + 64));
         __m512i ct0 = _mm512_xor_si512(data0, ks0);
         __m512i ct1 = _mm512_xor_si512(data1, ks1);
-        __m512i b0 = rev512(decrypt ? data0 : ct0);
-        __m512i b1 = rev512(decrypt ? data1 : ct1);
+        __m512i b0 = swap512(decrypt ? data0 : ct0);
+        __m512i b1 = swap512(decrypt ? data1 : ct1);
         __m512i prod;
 
         last = _mm512_extracti32x4_epi32(ks1, 3);
@@ -572,7 +555,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
 
         last = _mm512_extracti32x4_epi32(ks, 3);
         _mm512_storeu_si512((void *)(dst + 16 * i), ct);
-        b0 = rev512(blocks);
+        b0 = swap512(blocks);
         b0 = _mm512_inserti32x4(b0, _mm_xor_si128(_mm512_extracti32x4_epi32(b0, 0), yv), 0);
         yv = fold512(mul512(b0, hp_lo));
     }
@@ -592,7 +575,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
             ct = _mm_xor_si128(data, ks);
             last = ks;
             _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), ct);
-            yv = mul128(_mm_xor_si128(yv, rev128(decrypt ? data : ct)), hx);
+            yv = mul128(_mm_xor_si128(yv, swap128(decrypt ? data : ct)), hx);
         }
     }
     memcpy(keystream, &last, sizeof last);
