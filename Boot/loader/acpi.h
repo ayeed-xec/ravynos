@@ -19,4 +19,24 @@ struct rv_pci_window {
 // Returns 1 and fills *out when an allocation is found, 0 otherwise.
 int rv_acpi_pci_window(const struct efi_system_table *st, struct rv_pci_window *out);
 
+// A free-running counter the firmware describes, for calibrating the TSC.
+enum rv_acpi_timer_kind {
+    RV_ACPI_TIMER_NONE = 0,
+    RV_ACPI_TIMER_PM_IO = 1,     // ACPI PM timer behind an I/O port
+    RV_ACPI_TIMER_PM_MEMORY = 2, // ACPI PM timer behind a memory address
+    RV_ACPI_TIMER_HPET = 3       // HPET register block (memory)
+};
+
+struct rv_acpi_timer {
+    enum rv_acpi_timer_kind kind;
+    uint64_t address; // I/O port or physical address
+    uint32_t bits;    // counter width the timer guarantees: 24 or 32
+};
+
+// The ACPI PM timer (3.579545 MHz, ACPI 6.5 4.8.3.3) from the FADT; the HPET
+// from its own table. Each returns 1 and fills *out, or 0 when the firmware
+// describes none.
+int rv_acpi_pm_timer(const struct efi_system_table *st, struct rv_acpi_timer *out);
+int rv_acpi_hpet(const struct efi_system_table *st, struct rv_acpi_timer *out);
+
 #endif

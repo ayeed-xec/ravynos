@@ -13,6 +13,17 @@ LOG="$BUILD/serial.log"
 TIMEOUT=90
 OVMF_DIR=/usr/share/OVMF
 MEM=512
+# --entry names how the kernel in the image is entered. "elf" is the ELF test
+# kernel, entered in long mode on the firmware's page tables. "xnu" is a Mach-O
+# kernel entered the way XNU is (Docs/BootArgs.md): it runs at the physical
+# address it was linked for, so the platform must not keep firmware memory
+# there for good, which OVMF does at 8 MB while ACPI S3 is offered
+# (Docs/spec/QEMU-MINIMAL-PLATFORM.md); S3 is therefore off for it unless
+# --s3 says otherwise.
+ENTRY=elf
+S3=""
+# --no-probe: run the machine and leave the serial log to the caller.
+PROBE=1
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -36,6 +47,18 @@ while [[ $# -gt 0 ]]; do
 		MEM="$2"
 		shift 2
 		;;
+	--entry)
+		ENTRY="$2"
+		shift 2
+		;;
+	--s3)
+		S3="$2"
+		shift 2
+		;;
+	--no-probe)
+		PROBE=0
+		shift
+		;;
 	*)
 		echo "run.sh: unknown option $1" >&2
 		exit 2
@@ -44,6 +67,26 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -f "$IMAGE" ]]
+case "$ENTRY" in
+elf | xnu) ;;
+*)
+	echo "run.sh: --entry is elf or xnu, not $ENTRY" >&2
+	exit 2
+	;;
+esac
+if [[ -z "$S3" ]]; then
+	S3=on
+	[[ "$ENTRY" == xnu ]] && S3=off
+fi
+PLATFORM=()
+case "$S3" in
+on) ;;
+off) PLATFORM+=(-global ICH9-LPC.disable_s3=1) ;;
+*)
+	echo "run.sh: --s3 is on or off, not $S3" >&2
+	exit 2
+	;;
+esac
 
 OVMF_CODE=""
 OVMF_VARS=""
@@ -83,7 +126,8 @@ timeout --foreground "$TIMEOUT" qemu-system-x86_64 \
 	-no-shutdown \
 	-drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" \
 	-drive "if=pflash,format=raw,file=$VARS" \
-	-drive "format=raw,file=$IMAGE,if=ide"
+	-drive "format=raw,file=$IMAGE,if=ide" \
+	"${PLATFORM[@]}"
 STATUS=$?
 set -e
 
@@ -94,5 +138,10 @@ if [[ $STATUS -ne 0 && $STATUS -ne 124 ]]; then
 	exit "$STATUS"
 fi
 
+if [[ "$PROBE" == 0 ]]; then
+	echo "run.sh: qemu status $STATUS, serial log $LOG"
+	exit 0
+fi
+
 bash "$ROOT/expect-probe.sh" "$LOG" "run.sh (qemu status $STATUS)" \
-	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci
+	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci "x86_64-$ENTRY"

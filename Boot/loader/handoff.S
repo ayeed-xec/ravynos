@@ -16,20 +16,31 @@ rv_elf_handoff:
 	movq	%rdx, %rdi
 	jmp	*%rax
 
-// rv_handoff32(entry, boot_args, base) enters the kernel the way XNU expects
-// (S04, osfmk/x86_64/start.s): 32-bit protected mode, paging off, flat
+// rv_handoff32(entry, boot_args, base, moves) enters the kernel the way XNU
+// expects (S04, osfmk/x86_64/start.s): 32-bit protected mode, paging off, flat
 // segments, %eax = boot_args. The loader copies [rv_handoff32,
 // rv_handoff32_end) to a page below 4 GB and calls the copy with that page's
 // address as base. Every address here is base plus an assemble-time offset,
 // so the code holds no absolute relocation and the loader image itself may sit
 // above 4 GB (BUG-13).
+//
+// moves is a list of 16-byte records {dst, src, length, zero}, ended by a
+// record of length 0, all addresses below 4 GB: the kernel image and the
+// loader's hand-off data are put in place here, once paging is off, because
+// the firmware may keep boot-services memory at the kernel's address until
+// ExitBootServices, and its page tables, stack and descriptor tables may be
+// part of that memory. From the first move on, nothing the firmware set up is
+// used: no stack, no page table, and only this page's own descriptor table.
+// The loader guarantees that no source, this page and the list itself lie
+// outside every destination, so a move never overwrites one still to be read.
 	.globl	rv_handoff32
 	.globl	rv_handoff32_end
 	.p2align 4
 rv_handoff32:
 	cli
-	movl	%ecx, %edi
+	movl	%ecx, %ebp
 	movl	%edx, %ebx
+	movl	%r9d, %edx
 
 	subq	$16, %rsp
 	leaq	(.Lrv_gdt - rv_handoff32)(%r8), %rax
@@ -57,10 +68,13 @@ rv_handoff32:
 	movl	%eax, %cr0
 	jmp	1f
 1:
+	// %ecx and %edx are rdmsr/wrmsr operands; the move list waits in %esi.
+	movl	%edx, %esi
 	movl	$RV_MSR_EFER, %ecx
 	rdmsr
 	andl	$~RV_EFER_LME, %eax
 	wrmsr
+	movl	%esi, %edx
 	movl	%cr4, %eax
 	andl	$~(RV_CR4_PAE | RV_CR4_LA57), %eax
 	movl	%eax, %cr4
@@ -72,8 +86,27 @@ rv_handoff32:
 	movl	%eax, %gs
 	movl	%eax, %ss
 
+	cld
+.Lrv_move:
+	movl	8(%edx), %ecx
+	testl	%ecx, %ecx
+	jz	.Lrv_enter
+	movl	(%edx), %edi
+	cmpl	$0, 12(%edx)
+	jne	.Lrv_zero
+	movl	4(%edx), %esi
+	rep movsb
+	addl	$16, %edx
+	jmp	.Lrv_move
+.Lrv_zero:
+	xorl	%eax, %eax
+	rep stosb
+	addl	$16, %edx
+	jmp	.Lrv_move
+
+.Lrv_enter:
 	movl	%ebx, %eax
-	jmp	*%edi
+	jmp	*%ebp
 
 	.p2align 3
 .Lrv_gdt:
