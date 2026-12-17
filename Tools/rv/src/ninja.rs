@@ -75,6 +75,7 @@ pub fn emit(
     // then spares the dependents: a touched header or a relink that wrote the
     // same dylib rebuilds nothing downstream. `$rv` is set by `rv build`.
     out.push_str("rule stage\n  command = $rv stage $in $out\n  restat = 1\n");
+    out.push_str("rule strip\n  command = $rv strip $marks $in $out\n");
     let arch = if target.format == Format::MachO {
         format!("-arch {} ", target.arch)
     } else {
@@ -523,21 +524,30 @@ fn install_edges(
                 src_dir.display()
             ));
         }
-        for (to, from) in pairs {
+        for (to, mut from) in pairs {
             let staged = sysroot_path(name, &to);
-            let edge = match &row.unifdef {
-                None => format!("build {}: stage {}\n", esc(&staged)?, esc(&from)?),
-                Some(flags) => {
-                    let mid = format!("{name}/unifdef/{to}");
-                    format!(
-                        "build {mid}: unifdef {}\n  flags = {}\nbuild {}: stage {mid}\n",
-                        esc(&from)?,
-                        shell_words(flags)?,
-                        esc(&staged)?,
-                        mid = esc(&mid)?
-                    )
-                }
-            };
+            let mut edge = String::new();
+            if let Some((begin, end)) = &row.strip {
+                let mid = format!("{name}/strip/{to}");
+                edge.push_str(&format!(
+                    "build {}: strip {} | $rv\n  marks = {}\n",
+                    esc(&mid)?,
+                    esc(&from)?,
+                    shell_words(&[begin.clone(), end.clone()])?
+                ));
+                from = mid;
+            }
+            if let Some(flags) = &row.unifdef {
+                let mid = format!("{name}/unifdef/{to}");
+                edge.push_str(&format!(
+                    "build {}: unifdef {}\n  flags = {}\n",
+                    esc(&mid)?,
+                    esc(&from)?,
+                    shell_words(flags)?
+                ));
+                from = mid;
+            }
+            edge.push_str(&format!("build {}: stage {}\n", esc(&staged)?, esc(&from)?));
             out.push((staged, edge));
         }
     }
@@ -1535,7 +1545,9 @@ mod tests {
              * user usr/include/sys/a.h bsd/sys/a.h\n\
              * - usr/local/include include/**.h\n\
              arm64 - usr/include/arm/b.h include/b.h\n\
-             * - usr/include/sys/g.h gen:sys/g.h\n",
+             * - usr/include/sys/g.h gen:sys/g.h\n\
+             strip //B //E\n\
+             * user usr/include/sys/s.h bsd/sys/a.h\n",
             GENERATE,
         );
         let x86 = emit_fixture(&tree, &manifests, "x86_64-ravynos")
@@ -1555,6 +1567,12 @@ mod tests {
             "build sysroot/hdrs/usr/local/include/b.h: stage ../../Libraries/hdrs/include/b.h\n",
             "build sysroot/hdrs/usr/local/include/os/c.h: stage ../../Libraries/hdrs/include/os/c.h\n",
             "build sysroot/hdrs/usr/include/sys/g.h: stage hdrs/gen/sys/g.h\n",
+            // After a strip line a file is stripped first, then unifdef'd.
+            "build hdrs/strip/usr/include/sys/s.h: strip ../../Libraries/hdrs/bsd/sys/a.h | $rv\n  \
+             marks = //B //E\n\
+             build hdrs/unifdef/usr/include/sys/s.h: unifdef hdrs/strip/usr/include/sys/s.h\n  \
+             flags = -UKERNEL -DA=1\n\
+             build sysroot/hdrs/usr/include/sys/s.h: stage hdrs/unifdef/usr/include/sys/s.h\n",
         ] {
             assert!(x86.contains(line), "missing {line:?} in {x86}");
         }

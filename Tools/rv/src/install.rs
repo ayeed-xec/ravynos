@@ -11,9 +11,14 @@
 //! ```text
 //! # comment
 //! set <name> <unifdef flag>...
+//! strip <begin> <end>
 //! <arch> <set> <to> <from>
 //! ```
 //!
+//! `strip` is for Libc, whose headers keep library-only passages between a
+//! `//Begin-Libc` and an `//End-Libc` line that its install deletes: in every
+//! row after it, each block from a line that is exactly `begin` to the next
+//! that is exactly `end` is left out, before any unifdef.
 //! `arch` is an architecture of the target table, or `*` for all of them.
 //! `set` names the unifdef flags to run the file through, or is `-` for a
 //! plain copy. `to` is relative to `sysroot/<component>/`. `from` is relative
@@ -30,6 +35,8 @@ pub struct Row {
     pub arch: String,
     /// The unifdef flags, or None for a copy.
     pub unifdef: Option<Vec<String>>,
+    /// The begin and end lines of the blocks to leave out, if any.
+    pub strip: Option<(String, String)>,
     pub to: String,
     pub from: String,
     pub generated: bool,
@@ -39,6 +46,7 @@ pub struct Row {
 pub fn parse(text: &str, what: &str) -> Result<Vec<Row>, String> {
     let bad = |line: usize, why: &str| format!("error: E-SCHEMA: {what}:{line}: {why}");
     let mut sets: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut strip: Option<(String, String)> = None;
     let mut rows = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let n = index + 1;
@@ -57,6 +65,12 @@ pub fn parse(text: &str, what: &str) -> Result<Vec<Row>, String> {
                 if sets.insert(name, flags).is_some() {
                     return Err(bad(n, &format!("set '{name}' is defined twice")));
                 }
+            }
+            ["strip", begin, end] => {
+                if strip.is_some() {
+                    return Err(bad(n, "a list has one strip line"));
+                }
+                strip = Some((begin.to_string(), end.to_string()));
             }
             [arch, set, to, from] => {
                 let unifdef = match *set {
@@ -89,6 +103,7 @@ pub fn parse(text: &str, what: &str) -> Result<Vec<Row>, String> {
                         arch.to_string()
                     },
                     unifdef,
+                    strip: strip.clone(),
                     to: to.to_string(),
                     from: from.to_string(),
                     generated,
@@ -97,12 +112,36 @@ pub fn parse(text: &str, what: &str) -> Result<Vec<Row>, String> {
             _ => {
                 return Err(bad(
                     n,
-                    "expected 'set <name> <flag>...' or '<arch> <set> <to> <from>'",
+                    "expected 'set <name> <flag>...', 'strip <begin> <end>' or '<arch> <set> <to> <from>'",
                 ))
             }
         }
     }
     Ok(rows)
+}
+
+/// `bytes` without its blocks: every line that is exactly `begin`, the lines
+/// after it, and the first of them that is exactly `end`. This is what Libc's
+/// `strip-header.ed` does to an installed header. A block that never ends is
+/// an error, as it is for ed.
+pub fn strip(bytes: &[u8], begin: &str, end: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut open: Option<usize> = None;
+    for (index, line) in bytes.split_inclusive(|b| *b == b'\n').enumerate() {
+        let text = line.strip_suffix(b"\n").unwrap_or(line);
+        match open {
+            None if text == begin.as_bytes() => open = Some(index + 1),
+            None => out.extend_from_slice(line),
+            Some(_) if text == end.as_bytes() => open = None,
+            Some(_) => {}
+        }
+    }
+    match open {
+        Some(line) => Err(format!(
+            "the '{begin}' on line {line} has no '{end}' line after it"
+        )),
+        None => Ok(out),
+    }
 }
 
 /// No `.`, `..` or empty component and no leading `/`: the path stays under
@@ -162,6 +201,33 @@ mod tests {
                 "{err}"
             );
         }
+    }
+
+    #[test]
+    fn strip_applies_to_the_rows_after_it_and_leaves_out_whole_blocks() {
+        let rows = parse(
+            "* - a.h a.h\nstrip //Begin-Libc //End-Libc\n* - b.h b.h\n",
+            "list",
+        )
+        .unwrap();
+        assert_eq!(rows[0].strip, None);
+        assert_eq!(
+            rows[1].strip,
+            Some((String::from("//Begin-Libc"), String::from("//End-Libc")))
+        );
+        let err = parse("strip a b\nstrip a b\n", "list").unwrap_err();
+        assert!(err.contains("list:2: a list has one strip line"), "{err}");
+
+        let cut = |text: &str| strip(text.as_bytes(), "//Begin-Libc", "//End-Libc");
+        assert_eq!(
+            cut("a\n//Begin-Libc\nb\n//Begin-Libc\n//End-Libc\nc\n //End-Libc\n//End-Libc x\nd")
+                .unwrap(),
+            b"a\nc\n //End-Libc\n//End-Libc x\nd"
+        );
+        assert_eq!(cut("a\n//End-Libc\n").unwrap(), b"a\n//End-Libc\n");
+        assert_eq!(cut("x\n//Begin-Libc\ny\n//End-Libc").unwrap(), b"x\n");
+        let err = cut("a\n//Begin-Libc\nb\n").unwrap_err();
+        assert!(err.contains("line 2 has no '//End-Libc'"), "{err}");
     }
 
     #[test]
