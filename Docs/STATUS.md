@@ -437,9 +437,11 @@ What exists, and whether it is a real implementation:
   `PointerToIfNot`; `Tests/fixtures/mig/keywords.defs` leaves it out until it is fixed.
   Found while writing that fixture.
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
-  (no CPUID 15H); needs the x86-cpu-vendor rvpatch to read `/efi/platform` TSCFrequency,
-  or the VMM-leaf route (not verified). `Boot/run-xnu.sh` defaults to Skylake-Client for
-  that reason; `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
+  (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
+  and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
+  cleanly (1062 units, 0 failed); boot is not verified yet because the link still waits
+  on GAP-kprng. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
+  `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
 ## Gaps by subsystem
 
@@ -965,23 +967,26 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   tool outside the toolchain caches or from GNU binutils), our setup programs
   (Tools/xnu-setup), compiler-rt kext builtins, libfirehose_kernel from
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
-  1062, arm64 1023). x86_64: the link runs and fails on 185 undefined symbols: 182
-  kernel-side DriverKit methods Tools/iig does not generate, 2 compiler-rt profile
-  functions (`__llvm_profile_get_size_for_buffer_internal`,
-  `__llvm_profile_write_buffer_internal`) missing from libclang_rt.cc_kext.a, and the
-  kernel PRNG `cckeckext_kprng_funcs` libcc_kext does not provide yet. arm64: the link
-  stops on Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
+  1062, arm64 1023). x86_64: every unit compiles (0 failed) and the link runs and fails
+  on 1 undefined symbol, the kernel PRNG `cckeckext_kprng_funcs` (GAP-kprng); the 182
+  kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved, and
+  the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
+  Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
   291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
-  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No kernel image yet.
-- GAP-iig-kernel: Tools/iig does not generate the kernel half DriverKit classes need
-  to link: init/free overrides treated as messages (33 `_Impl`), public methods of
-  kernel-owned classes not defined (129), dext-side `_Impl` called from generated
-  `_Invoke` (11), `MetaClass::Dispatch` (9).
+  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No kernel image yet
+  (x86_64 waits on GAP-kprng).
+- GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
+  to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
+  concrete non-owned `_Impl` declarations, `MetaClass::Dispatch` for owned non-root
+  classes, weak LOCALONLY default definitions and the `CreateAction<M>` factory. The 38
+  golden files are regenerated and `Tests/iig/driverkit-headers.sh` compiles all 18
+  headers and their `.iig.cpp` in kernel mode (x86_64).
 - GAP-kprng: libcc_kext provides no kernel PRNG (`cckeckext_kprng_funcs`, the
   `struct cckprng_funcs` of <corecrypto/cckprng.h>); xnu registers it from
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
-- GAP-cc-kext-profile: libclang_rt.cc_kext.a lacks the compiler-rt profile sources
-  OSKext.cpp's PGO path calls.
+  This is the only undefined symbol left in the x86_64 kernel link.
+- GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
+  libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
 - GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
   ignores the archive.
 - GAP-trustcache: no trust cache load/query provider (AMFI interface); xnu's

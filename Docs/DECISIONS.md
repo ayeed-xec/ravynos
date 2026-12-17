@@ -1640,3 +1640,16 @@ loader refuses to boot. The XNU platform adds virtio-rng-pci so OVMF offers the 
 would be fake); one source only (a broken RDRAND would be trusted alone).
 
 *Reason:* PE_get_random_seed panics without the property; the seed feeds early_random.
+
+### ADR-82 — x86 CPU vendor and time base are taken from the loader
+
+**Accepted (2026-12-17).** The `x86-cpu-vendor` rvpatch (in
+`Manifests/xnu/patches/series`) makes `tsc_init()` read `TSCFrequency` and
+`FSBFrequency` from `/efi/platform` before the VMM leaf branch, and lets `cpuid.c`
+accept an AMD vendor, mapping an unknown AMD family to `CPUFAMILY_INTEL_SKYLAKE`.
+
+*Alternatives rejected:* the VMM-leaf route (depends on the firmware's CPUID leaf
+layout); running only `--cpu Penryn` (time base at the wrong rate, BUG-35).
+
+*Reason:* the loader already measures and publishes both frequencies (ADR-80); XNU's
+stock checks panic on TCG and on non-Intel vendors.
