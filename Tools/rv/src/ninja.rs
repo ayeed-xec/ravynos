@@ -84,7 +84,9 @@ pub fn emit(
         "rule mig\n  command = mig {arch}$includes -header $header -user $user -server $server $in\n\
          rule byacc\n  command = byacc -d -o $out $in\n\
          rule plist\n  command = cp $in $out\n\
-         rule symlink\n  command = ln -sfn $link $out\n"
+         rule symlink\n  command = ln -sfn $link $out\n\
+         rule generate\n  command = $argv\n\
+         rule unifdef\n  command = unifdef -x 2 $flags -o $out $in\n"
     ));
     let mut rules = BTreeSet::new();
     let mut edges = String::new();
@@ -130,7 +132,22 @@ pub fn emit(
             ));
             headers.push(to);
         }
-        let objs = compile_edges(manifests, m, &src_dir, &files, &staged, target, &mut edges)?;
+        let generated = generate_edges(m, &src_dir, &mut edges)?;
+        for (to, edge) in install_edges(tree, m, &src_dir, &files, &generated, target)? {
+            if headers.contains(&to) {
+                return Err(format!(
+                    "error: E-SCHEMA: {name}: two installs land on {to}"
+                ));
+            }
+            edges.push_str(&edge);
+            headers.push(to);
+        }
+        let from = Sources {
+            dir: &src_dir,
+            files: &files,
+            generated: &generated,
+        };
+        let objs = compile_edges(manifests, m, &from, &staged, target, &mut edges)?;
         // A hook plans its own compiles and links; anything else that links
         // with nothing to link would leave its output unwritten and the build
         // green. A component declared `incomplete` that names no source at all
@@ -234,6 +251,14 @@ fn language(src: &str) -> Option<Lang> {
     })
 }
 
+/// What a component compiles from: its source directory, the files in it, and
+/// what its `generate` steps write.
+struct Sources<'a> {
+    dir: &'a Path,
+    files: &'a [String],
+    generated: &'a [String],
+}
+
 /// Writes one component's compile edges (and the mig and byacc edges whose
 /// output they compile) and returns its objects. Every compile of the
 /// component waits for the headers those generators write, since any of its
@@ -241,12 +266,16 @@ fn language(src: &str) -> Option<Lang> {
 fn compile_edges(
     manifests: &BTreeMap<String, Manifest>,
     m: &Manifest,
-    src_dir: &Path,
-    files: &[String],
+    from: &Sources,
     staged: &BTreeMap<&str, Staged>,
     target: &Target,
     edges: &mut String,
 ) -> Result<Vec<String>, String> {
+    let Sources {
+        dir: src_dir,
+        files,
+        generated,
+    } = *from;
     let comp = &m.name;
     let mut srcs: Vec<&String> = Vec::new();
     for pattern in &m.sources {
@@ -312,8 +341,14 @@ fn compile_edges(
             }
         }
     }
+    // A `generate` step's source output is compiled like a mig or byacc one.
+    for path in generated {
+        if let Some(Lang::Compile(rule)) = language(path) {
+            compiles.push((format!("{path}.o"), rule, path.clone()));
+        }
+    }
     let mut includes = include_flags(manifests, m, src_dir);
-    if !generators.is_empty() {
+    if !generators.is_empty() || !generated.is_empty() {
         includes.push_str(&format!(" -I{gen}"));
     }
     let includes = value(includes.trim_start())?;
@@ -340,6 +375,7 @@ fn compile_edges(
     // Order-only: the depfile names the headers a source really includes, so
     // a staged header nobody includes rebuilds nothing.
     let mut waits: Vec<&String> = generators.iter().map(|g| &g.2).collect();
+    waits.extend(generated);
     for dep in &m.deps.internal {
         if let Some(s) = staged.get(dep.as_str()) {
             waits.extend(&s.headers);
@@ -373,6 +409,139 @@ fn compile_edges(
         objs.push(obj);
     }
     Ok(objs)
+}
+
+/// Writes a component's `generate` edges and returns every file they write,
+/// relative to `build/<target>/`. Each output lies under `<name>/gen/`.
+fn generate_edges(m: &Manifest, src_dir: &Path, edges: &mut String) -> Result<Vec<String>, String> {
+    let gen = format!("{}/gen", m.name);
+    let src = from_build(src_dir);
+    let tree = match prefix().trim_end_matches('/') {
+        "" => ".".to_string(),
+        up => up.to_string(),
+    };
+    let mut written: Vec<String> = Vec::new();
+    for g in &m.generate {
+        let outs: Vec<String> = g.outputs.iter().map(|o| format!("{gen}/{o}")).collect();
+        if let Some(twice) = outs.iter().find(|o| written.contains(o)) {
+            return Err(format!(
+                "error: E-SCHEMA: {}: two generate steps write {twice}",
+                m.name
+            ));
+        }
+        let ins: Vec<String> = g.inputs.iter().map(|i| format!("{src}/{i}")).collect();
+        let mut argv: Vec<String> = Vec::new();
+        // `tool = "rv"` is rv itself, the binary ninja already runs for
+        // `stage`; the manifest check allows no other tool.
+        let own = g.tool == "rv";
+        let implicit = if own { " | $rv" } else { "" };
+        for word in &g.argv {
+            match word.as_str() {
+                "$in" => argv.extend(ins.iter().cloned()),
+                "$out" => argv.extend(outs.iter().cloned()),
+                other => argv.push(
+                    other
+                        .replace("$src", &src)
+                        .replace("$gen", &gen)
+                        .replace("$tree", &tree),
+                ),
+            }
+        }
+        let esc_all = |paths: &[String]| -> Result<String, String> {
+            Ok(paths
+                .iter()
+                .map(|p| esc(p))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" "))
+        };
+        edges.push_str(&format!(
+            "build {}: generate {}{implicit}\n  argv = {}{}\n",
+            esc_all(&outs)?,
+            esc_all(&ins)?,
+            if own { "$rv " } else { "" },
+            shell_words(&argv)?
+        ));
+        written.extend(outs);
+    }
+    Ok(written)
+}
+
+/// The edges of a component's install list for `target`: (sysroot path, the
+/// ninja text that puts the file there). A copy is one `stage` edge; a file
+/// with a unifdef set goes through `<name>/unifdef/` first, so the staged
+/// copy keeps its bytes, and its dependents their objects, when a rerun of
+/// unifdef writes the same file.
+fn install_edges(
+    tree: &Path,
+    m: &Manifest,
+    src_dir: &Path,
+    files: &[String],
+    generated: &[String],
+    target: &Target,
+) -> Result<Vec<(String, String)>, String> {
+    if m.install_list.is_empty() {
+        return Ok(Vec::new());
+    }
+    let name = &m.name;
+    let text = std::fs::read_to_string(tree.join(&m.install_list)).map_err(|e| {
+        format!(
+            "error: E-SCHEMA: {name}: cannot read install_list {}: {e}",
+            m.install_list
+        )
+    })?;
+    let mut out = Vec::new();
+    for row in crate::install::parse(&text, &m.install_list)? {
+        if !row.arch.is_empty() && row.arch != target.arch {
+            continue;
+        }
+        // (where it lands under the sysroot part, the file it comes from)
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        if row.generated {
+            let from = format!("{name}/gen/{}", row.from);
+            if !generated.contains(&from) {
+                return Err(format!(
+                    "error: E-SCHEMA: {name}: {} installs gen:{}, which no generate step writes",
+                    m.install_list, row.from
+                ));
+            }
+            pairs.push((row.to.clone(), from));
+        } else if row.from.contains(['*', '?']) {
+            for file in files.iter().filter(|f| glob(&row.from, f)) {
+                pairs.push((
+                    crate::install::landing(&row.to, &row.from, file),
+                    from_build(&src_dir.join(file)),
+                ));
+            }
+        } else if files.contains(&row.from) {
+            pairs.push((row.to.clone(), from_build(&src_dir.join(&row.from))));
+        }
+        if pairs.is_empty() {
+            return Err(format!(
+                "error: E-SCHEMA: {name}: {} installs {}, which names no file under {}",
+                m.install_list,
+                row.from,
+                src_dir.display()
+            ));
+        }
+        for (to, from) in pairs {
+            let staged = sysroot_path(name, &to);
+            let edge = match &row.unifdef {
+                None => format!("build {}: stage {}\n", esc(&staged)?, esc(&from)?),
+                Some(flags) => {
+                    let mid = format!("{name}/unifdef/{to}");
+                    format!(
+                        "build {mid}: unifdef {}\n  flags = {}\nbuild {}: stage {mid}\n",
+                        esc(&from)?,
+                        shell_words(flags)?,
+                        esc(&staged)?,
+                        mid = esc(&mid)?
+                    )
+                }
+            };
+            out.push((staged, edge));
+        }
+    }
+    Ok(out)
 }
 
 /// One component's link: which rule runs, where the output lands and what else
@@ -639,7 +808,10 @@ pub(crate) fn dep_dirs(
     let mut lib = Vec::new();
     for dep in &m.deps.internal {
         let dep_m = &manifests[dep];
-        if !dep_m.exports.headers.is_empty() || !dep_m.hook.is_empty() {
+        if !dep_m.exports.headers.is_empty()
+            || !dep_m.hook.is_empty()
+            || !dep_m.install_list.is_empty()
+        {
             include.push(sysroot_path(dep, "usr/include"));
         }
         if stages_lib(dep_m) {
@@ -1303,6 +1475,212 @@ mod tests {
 
     /// `sources` are globs under `source_root` when it is set, and the
     /// component's exported headers are found there too.
+    /// A data component with an install list and a generate step, in a tree
+    /// of its own: the list, a header, a script and a source to generate from.
+    fn install_fixture(
+        tag: &str,
+        list: &str,
+        extra: &str,
+    ) -> (PathBuf, BTreeMap<String, Manifest>) {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-{tag}-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Libraries/hdrs/bsd/sys")).unwrap();
+        fs::create_dir_all(tree.join("Libraries/hdrs/include/os")).unwrap();
+        fs::create_dir_all(tree.join("Manifests/hdrs")).unwrap();
+        fs::write(
+            tree.join("Libraries/hdrs/bsd/sys/a.h"),
+            "#ifdef KERNEL\n#endif\n",
+        )
+        .unwrap();
+        fs::write(tree.join("Libraries/hdrs/include/b.h"), "\n").unwrap();
+        fs::write(tree.join("Libraries/hdrs/include/os/c.h"), "\n").unwrap();
+        fs::write(tree.join("Libraries/hdrs/make.sh"), "\n").unwrap();
+        fs::write(tree.join("Manifests/hdrs/list.txt"), list).unwrap();
+        let mut m = crate::manifest::parse(&format!(
+            "name = \"hdrs\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"data\"\nsources = []\n\
+             source_root = \"Libraries/hdrs\"\n\
+             install_list = \"Manifests/hdrs/list.txt\"\n{extra}"
+        ))
+        .unwrap();
+        m.dir = PathBuf::from("Manifests/hdrs");
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        (tree, manifests)
+    }
+
+    fn emit_fixture(
+        tree: &Path,
+        manifests: &BTreeMap<String, Manifest>,
+        target: &str,
+    ) -> Result<Emitted, String> {
+        emit(
+            tree,
+            manifests,
+            &[String::from("hdrs")],
+            flags::target(target).unwrap(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+    }
+
+    const GENERATE: &str = "[[generate]]\noutputs = [\"sys/g.h\"]\ninputs = [\"make.sh\"]\n\
+                            argv = [\"sh\", \"$in\", \"$src/bsd\", \"$out\"]\n";
+
+    #[test]
+    fn an_install_list_stages_copies_unifdef_output_and_generated_files() {
+        let (tree, manifests) = install_fixture(
+            "install",
+            "set user -UKERNEL -DA=1\n\
+             * user usr/include/sys/a.h bsd/sys/a.h\n\
+             * - usr/local/include include/**.h\n\
+             arm64 - usr/include/arm/b.h include/b.h\n\
+             * - usr/include/sys/g.h gen:sys/g.h\n",
+            GENERATE,
+        );
+        let x86 = emit_fixture(&tree, &manifests, "x86_64-ravynos")
+            .unwrap()
+            .text;
+        let arm = emit_fixture(&tree, &manifests, "arm64-ravynos")
+            .unwrap()
+            .text;
+        fs::remove_dir_all(&tree).ok();
+        for line in [
+            "rule unifdef\n  command = unifdef -x 2 $flags -o $out $in\n",
+            "build hdrs/gen/sys/g.h: generate ../../Libraries/hdrs/make.sh\n  \
+             argv = sh ../../Libraries/hdrs/make.sh ../../Libraries/hdrs/bsd hdrs/gen/sys/g.h\n",
+            "build hdrs/unifdef/usr/include/sys/a.h: unifdef ../../Libraries/hdrs/bsd/sys/a.h\n  \
+             flags = -UKERNEL -DA=1\n\
+             build sysroot/hdrs/usr/include/sys/a.h: stage hdrs/unifdef/usr/include/sys/a.h\n",
+            "build sysroot/hdrs/usr/local/include/b.h: stage ../../Libraries/hdrs/include/b.h\n",
+            "build sysroot/hdrs/usr/local/include/os/c.h: stage ../../Libraries/hdrs/include/os/c.h\n",
+            "build sysroot/hdrs/usr/include/sys/g.h: stage hdrs/gen/sys/g.h\n",
+        ] {
+            assert!(x86.contains(line), "missing {line:?} in {x86}");
+        }
+        // A row for another architecture stages nothing here.
+        assert!(!x86.contains("usr/include/arm/b.h"), "{x86}");
+        assert!(
+            arm.contains(
+                "build sysroot/hdrs/usr/include/arm/b.h: stage ../../Libraries/hdrs/include/b.h\n"
+            ),
+            "{arm}"
+        );
+    }
+
+    #[test]
+    fn an_install_list_that_names_nothing_or_lands_twice_is_refused() {
+        for (list, extra, why) in [
+            (
+                "* - usr/include/x.h bsd/sys/missing.h\n",
+                "",
+                "names no file",
+            ),
+            ("* - usr/include include/*.c\n", "", "names no file"),
+            (
+                "* - usr/include/g.h gen:sys/g.h\n",
+                "",
+                "no generate step writes",
+            ),
+            (
+                "* - usr/include/b.h include/b.h\n* - usr/include include/*.h\n",
+                "",
+                "two installs land on sysroot/hdrs/usr/include/b.h",
+            ),
+            ("* user usr/include/b.h include/b.h\n", "", "is not defined"),
+        ] {
+            let (tree, manifests) = install_fixture("refuse", list, extra);
+            let err = emit_fixture(&tree, &manifests, "x86_64-ravynos")
+                .err()
+                .expect("refused");
+            fs::remove_dir_all(&tree).ok();
+            assert!(err.contains("E-SCHEMA") && err.contains(why), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_generated_source_is_compiled_and_every_compile_waits_for_the_generator() {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-gensrc-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Libraries/libg/src")).unwrap();
+        fs::write(tree.join("Libraries/libg/src/x.c"), "int x;\n").unwrap();
+        fs::write(tree.join("Libraries/libg/master"), "\n").unwrap();
+        let mut m = crate::manifest::parse(
+            "name = \"libg\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
+             source_root = \"Libraries/libg\"\n\
+             [[generate]]\noutputs = [\"stubs.s\", \"nums.h\"]\ninputs = [\"master\"]\n\
+             tool = \"rv\"\nargv = [\"stubs\", \"$in\", \"$gen\"]\n",
+        )
+        .unwrap();
+        m.dir = PathBuf::from("Manifests/libg");
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        let target = flags::target("x86_64-ravynos").unwrap();
+        let ninja = emit(
+            &tree,
+            &manifests,
+            &[String::from("libg")],
+            target,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .unwrap()
+        .text;
+        fs::remove_dir_all(&tree).ok();
+        for line in [
+            "build libg/gen/stubs.s libg/gen/nums.h: generate ../../Libraries/libg/master | $rv\n  \
+             argv = $rv stubs ../../Libraries/libg/master libg/gen\n",
+            "build libg/gen/stubs.s.o: as libg/gen/stubs.s || libg/gen/stubs.s libg/gen/nums.h\n",
+            "build libg/src_x.c.o: cc ../../Libraries/libg/src/x.c || libg/gen/stubs.s libg/gen/nums.h\n",
+            " -Ilibg/gen\n",
+        ] {
+            assert!(ninja.contains(line), "missing {line:?} in {ninja}");
+        }
+        assert!(
+            ninja.contains("libg/src_x.c.o libg/gen/stubs.s.o")
+                || ninja.contains("libg/gen/stubs.s.o libg/src_x.c.o"),
+            "the generated object is linked: {ninja}"
+        );
+    }
+
+    /// A dependent finds an install-list component's `usr/include` like an
+    /// exporter's, and waits for what it stages.
+    #[test]
+    fn a_dependent_sees_and_waits_for_an_install_list() {
+        let (tree, mut manifests) =
+            install_fixture("dependent", "* - usr/include/b.h include/b.h\n", "");
+        fs::create_dir_all(tree.join("Libraries/libuser/src")).unwrap();
+        fs::write(tree.join("Libraries/libuser/src/u.c"), "int u;\n").unwrap();
+        let mut user = crate::manifest::parse(
+            "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
+             source_root = \"Libraries/libuser\"\ndeps.internal = [\"hdrs\"]\n",
+        )
+        .unwrap();
+        user.dir = PathBuf::from("Manifests/libuser");
+        manifests.insert(user.name.clone(), user);
+        let ninja = emit(
+            &tree,
+            &manifests,
+            &[String::from("hdrs"), String::from("libuser")],
+            flags::target("x86_64-ravynos").unwrap(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .unwrap()
+        .text;
+        fs::remove_dir_all(&tree).ok();
+        assert!(
+            ninja.contains(
+                "build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || sysroot/hdrs/usr/include/b.h\n  \
+                 includes = -Isysroot/hdrs/usr/include\n"
+            ),
+            "{ninja}"
+        );
+    }
+
     #[test]
     fn sources_are_read_under_source_root() {
         let tree = std::env::temp_dir().join(format!("rv-ninja-root-{}", std::process::id()));

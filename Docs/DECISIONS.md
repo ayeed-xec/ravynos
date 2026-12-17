@@ -1477,3 +1477,48 @@ manifest from `Manifests/`.
 tree with the pin taken over a filtered copy, which would make the pin check something
 other than `git rev-parse`; and our CoreFoundation and objc4 sources in a second folder next
 to the project, which would give one project two folders in its group.
+
+
+### ADR-72 — rv stages installed headers and runs generators from the manifest; `rv syscalls`
+
+**Accepted (2026-12-17).** ADR-50's freeze ends for what the userland core needs. The
+libSystem family cannot be described with the manifest as it stood: xnu alone installs
+1,285 user headers for x86_64, each through `unifdef` with one of seven flag sets and
+some under a different name, and three of them are generated. `[exports] headers` only
+copies. The choice was between a hook (a Rust crate per project that plans the build) and
+three small additions to the manifest; the additions are less code, keep one description
+format, and every Apple project of this family needs the same three things.
+
+- `install_list = "<file>"` names a list of installs: `set <name> <unifdef flag>...`
+  defines a flag set, and a row is `<arch|*> <set|-> <to> <from>`. `-` copies; a set runs
+  `unifdef -x 2` with its flags; `gen:<path>` installs the output of a generate step;
+  a wildcard in `from` installs every match into the directory `to`. The format and its
+  errors are in `Tools/rv/src/install.rs`. A dependent gets `-I` for the staged
+  `usr/include` and waits for the staging, as for an exported header.
+- `[[generate]]` runs a program before the component compiles: `outputs` under the
+  component's `gen/` directory, `inputs` under its sources, `argv`, and optionally
+  `tool`, a host-tool component or `rv` itself. A generated source is compiled; a
+  generated header is found through `-I<name>/gen`; every compile of the component
+  waits for the generators.
+- `rv syscalls header|stubs` is the user side of xnu's `syscalls.master`:
+  `sys/syscall.h`, and the system call stubs of `libsystem_kernel`. Apple writes them
+  with `bsd/kern/makesyscalls.sh` (awk) and `libsyscall/xcodescripts/create-syscalls.pl`
+  (Perl), neither of which the build may run (ADR-17, ADR-60). `Tools/rv/src/syscalls.rs`
+  is a port of the part of each that user space needs, so it is `APSL-2.0` (ADR-39). It
+  lives in rv and not in a crate of its own because a second crate would need its own
+  build, licence and test wiring for some 400 lines with no dependency.
+
+The stub generator departs from Apple's in one way: the stubs Apple writes one file
+each are one file, `stubs.S`, because a build graph names its outputs before the
+generator runs. The hand-written stubs under `custom/` keep a file each.
+
+Header-only components are the other consequence. Every libSystem project includes the
+headers of the others, and rv's graph is acyclic, so a project's headers are a component
+of their own (`<project>-headers`, kind `data`) that the binaries of all of them depend
+on. Such a component has no folder: it is built from its project's folder, the case
+`Tools/ci/layout.txt` already has for `libcorecrypto`.
+
+*Rejected:* a hook crate per project (some 1,000 to 1,500 lines of planner and a second
+description of every build, for work that is copying, `unifdef` and one generator);
+running Apple's scripts with the awk of `Tools/toolchain/chimerautils` and a Perl we do
+not have; writing `sys/syscall.h` by hand, which drifts at the first xnu re-pin.

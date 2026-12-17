@@ -116,8 +116,34 @@ pub struct Manifest {
     pub embed: Vec<String>,
     #[serde(default)]
     pub framework_version: String,
+    /// A list file, relative to the tree, of what this component stages into
+    /// its part of the sysroot beyond `exports.headers`: one file per line,
+    /// each copied or run through unifdef first (`install.rs` has the format).
+    #[serde(default)]
+    pub install_list: String,
+    /// Files a command writes before anything is compiled: a generated header
+    /// or source that no built-in rule (mig, byacc) produces.
+    #[serde(default)]
+    pub generate: Vec<Generate>,
     #[serde(skip)]
     pub dir: PathBuf,
+}
+
+/// One generator step. `outputs` are written under the component's `gen/`
+/// directory and `inputs` are read under its sources. In `argv`, the words
+/// `$in` and `$out` stand for those files, and `$src`, `$gen` and `$tree`
+/// inside a word for the two directories and the tree root. `tool = "rv"` runs
+/// rv itself with `argv` as its arguments (`rv syscalls`); without it
+/// `argv[0]` is the program.
+#[derive(Debug, Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Generate {
+    pub outputs: Vec<String>,
+    #[serde(default)]
+    pub inputs: Vec<String>,
+    pub argv: Vec<String>,
+    #[serde(default)]
+    pub tool: String,
 }
 
 #[derive(Debug, Deserialize, Default, Clone)]
@@ -319,6 +345,54 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
         ));
     }
     check_rel(&m.source_root, "source_root")?;
+    check_rel(&m.install_list, "install_list")?;
+    for g in &m.generate {
+        if g.outputs.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a generate step that writes nothing",
+                m.name
+            ));
+        }
+        if g.argv.is_empty() && g.tool.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a generate step with no command",
+                m.name
+            ));
+        }
+        if !g.tool.is_empty() && g.tool != "rv" {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a generate step with tool '{}'; the one tool is rv",
+                m.name, g.tool
+            ));
+        }
+        for path in g.outputs.iter().chain(&g.inputs) {
+            if path.is_empty() {
+                return Err(format!(
+                    "E-SCHEMA: component '{}' has a generate step with an empty path",
+                    m.name
+                ));
+            }
+            check_rel(path, "a generate path")?;
+        }
+        // The words are written into build.ninja, like the flags below.
+        if let Some(word) = g
+            .argv
+            .iter()
+            .chain(&g.outputs)
+            .chain(&g.inputs)
+            .find(|w| w.chars().any(char::is_control))
+        {
+            return Err(format!(
+                "E-SCHEMA: generate word {word:?} holds a control character"
+            ));
+        }
+    }
+    if !m.hook.is_empty() && (!m.install_list.is_empty() || !m.generate.is_empty()) {
+        return Err(format!(
+            "E-SCHEMA: component '{}' sets a hook, which plans its own installs and generators; install_list and generate are for a component without one",
+            m.name
+        ));
+    }
     check_rel(&m.vendored.patches, "vendored.patches")?;
     check_rel(&m.cargo, "cargo")?;
     check_rel(&m.recipe, "recipe")?;
@@ -489,6 +563,47 @@ tag = "libdispatch-1.0"
 license = "Apache-2.0"
 patches = "Foundation/libdispatch/patches"
 "#;
+
+    #[test]
+    fn install_list_and_generate_parse_and_are_checked() {
+        let base = GOOD.replace("hook = \"\"\n", "install_list = \"Manifests/x/list.txt\"\n");
+        let step = "\n[[generate]]\noutputs = [\"sys/g.h\"]\ninputs = [\"make.sh\"]\nargv = [\"sh\", \"$in\", \"$out\"]\n";
+        let m = parse(&format!("{base}{step}")).expect("parses");
+        assert_eq!(m.install_list, "Manifests/x/list.txt");
+        assert_eq!(m.generate[0].outputs, vec!["sys/g.h"]);
+        assert_eq!(m.generate[0].argv, vec!["sh", "$in", "$out"]);
+        for (bad, why) in [
+            (step.replace("[\"sys/g.h\"]", "[]"), "writes nothing"),
+            (
+                step.replace("[\"sh\", \"$in\", \"$out\"]", "[]"),
+                "no command",
+            ),
+            (step.replace("sys/g.h", "../g.h"), "must not contain '..'"),
+            (step.replace("make.sh", "/bin/make.sh"), "relative path"),
+            (
+                step.replace("argv =", "tool = \"gentool\"\nargv ="),
+                "the one tool is rv",
+            ),
+        ] {
+            let err = parse(&format!("{base}{bad}")).unwrap_err();
+            assert!(err.contains("E-SCHEMA") && err.contains(why), "{err}");
+        }
+        let err =
+            parse(&GOOD.replace("hook = \"\"\n", "install_list = \"../list.txt\"\n")).unwrap_err();
+        assert!(err.contains("install_list must not contain '..'"), "{err}");
+        // A hook plans its own installs and generators.
+        let hooked = GOOD
+            .replace("sources = [\"src/**.c\", \"src/**.s\"]", "sources = []")
+            .replace(
+                "hook = \"\"\n",
+                "hook = \"Tools/h\"\ninstall_list = \"l.txt\"\n",
+            );
+        let err = parse(&hooked).unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("sets a hook"),
+            "{err}"
+        );
+    }
 
     #[test]
     fn full_contract_manifest_parses() {

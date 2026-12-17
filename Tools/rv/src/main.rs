@@ -9,6 +9,7 @@ mod hook;
 mod host;
 mod hostinfo;
 mod image;
+mod install;
 mod kernelcache;
 mod license;
 mod macho;
@@ -18,6 +19,7 @@ mod parity;
 mod patch;
 mod scan;
 mod sdkfw;
+mod syscalls;
 mod testrun;
 mod vendors;
 mod xcrun;
@@ -218,6 +220,13 @@ fn main() {
             [from, to] => report(stage(std::path::Path::new(from), std::path::Path::new(to))),
             _ => usage(),
         }
+        return;
+    }
+
+    // A `generate` step with `tool = "rv"` runs this: the user side of xnu's
+    // syscalls.master (Tools/rv/src/syscalls.rs).
+    if cmd_arg == "syscalls" {
+        report(syscalls::run(&args));
         return;
     }
 
