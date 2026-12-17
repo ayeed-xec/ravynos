@@ -408,6 +408,7 @@ static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t
         xor_bytes(dst + i, src + i, blocks, 16 * batch);
         i += 16 * batch;
         state->used = CCAES_BLOCK_SIZE;
+        cc_clear(16 * batch, blocks);
     }
     while (i < nbytes) {
         if (state->used == CCAES_BLOCK_SIZE) {

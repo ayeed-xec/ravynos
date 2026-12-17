@@ -425,6 +425,7 @@ static int gcm_crypt(const struct ccmode_gcm *mode, void *vctx, size_t nbytes, c
         }
         ctx->text_bits += (uint64_t)batch * (CCGHASH_BLOCK_SIZE * 8);
         i += batch * CCGHASH_BLOCK_SIZE;
+        cc_clear(batch * CCGHASH_BLOCK_SIZE, ctr);
     }
 
     /* Tail, and the keystream block a later call may continue from. */
