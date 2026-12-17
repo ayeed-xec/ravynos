@@ -70,6 +70,7 @@ comp  Libraries/libmalloc
 comp  Libraries/libplatform
 comp  Libraries/libpthread
 comp  Libraries/AvailabilityVersions
+comp  Libraries/AppleFeatures
 comp  Libraries/CarbonHeaders
 comp  Libraries/CarbonHeaders-headers
 comp  Libraries/TargetConditionals

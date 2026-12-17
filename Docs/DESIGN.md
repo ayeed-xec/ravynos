@@ -110,6 +110,7 @@ ravynos/
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
 │   ├── dyld/  Libc/  libclosure/  libmalloc/  libplatform/  libpthread/
 │   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
+│   ├── AppleFeatures/            AppleFeatures.h, ours (Docs/spec/AppleFeatures.md)
 │   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
 │   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
