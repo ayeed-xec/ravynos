@@ -88,6 +88,9 @@ static inline uint32_t cc_cpu_x86_features(void)
     if (zmm_ok && (ebx7 & (1u << 16)) != 0) {
         have |= CC_CPU_AVX512F;
     }
+    if ((ebx7 & (1u << 8)) != 0) {
+        have |= CC_CPU_BMI2;
+    }
     /* The 512-bit VAES form also needs AVX-512BW (bit 30) and VL (bit 31). */
     if (zmm_ok && (ecx7 & (1u << 9)) != 0 && (ebx7 & (1u << 16)) != 0 && (ebx7 & (1u << 30)) != 0 &&
         (ebx7 & (1u << 31)) != 0) {
