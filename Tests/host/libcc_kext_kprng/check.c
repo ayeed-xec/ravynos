@@ -37,6 +37,7 @@ static const uint64_t nonce = 0x0123456789abcdefULL;
 static int32_t source_samples;
 static unsigned char source_byte;
 static int source_calls;
+static size_t source_nbytes = 64;
 
 static int32_t source(size_t *nbytes, void *out, void *arg)
 {
@@ -46,7 +47,7 @@ static int32_t source(size_t *nbytes, void *out, void *arg)
         abort();
     }
     memset(out, source_byte, 64);
-    *nbytes = 64;
+    *nbytes = source_nbytes;
     return source_samples;
 }
 
@@ -405,6 +406,26 @@ static void test_health(void)
     check(traps(unhealthy), "four failed health tests in a row stop");
 }
 
+static void test_bad_lengths(void)
+{
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state master, gen;
+    unsigned char want[16], got[16];
+
+    boot(8, 0);
+    source_samples = 200;
+    source_nbytes = 31;
+    funcs->refresh(ctx);
+    source_nbytes = 65;
+    funcs->refresh(ctx);
+    source_nbytes = 64;
+    funcs->generate(ctx, 0, sizeof(got), got);
+    model_boot(&info, &master);
+    model_gen(&info, &master, &gen, 0);
+    ccctrdrbg_generate(&info, &gen, sizeof(want), want, 0, NULL);
+    check(memcmp(want, got, sizeof(got)) == 0, "short or oversized entropy is ignored");
+}
+
 static void test_master_renew(void)
 {
     const uint64_t near = CCCTRDRBG_MAX_RESEED_INTERVAL - 4096u;
@@ -508,6 +529,7 @@ int main(void)
     test_threads();
     test_health();
     test_master_renew();
+    test_bad_lengths();
 
     printf("libcc_kext_kprng: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
