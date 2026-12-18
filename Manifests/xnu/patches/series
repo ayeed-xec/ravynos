@@ -22,3 +22,4 @@ codesignature-entitlements
 ptrauth-intrinsics-feature-test
 ptrauth-qualifier-without-options
 x86-cpu-vendor
+mockfs-in-filesys-base

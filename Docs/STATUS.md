@@ -439,7 +439,7 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1062 units, 0 failed); boot is not verified yet because the link still waits
+  cleanly (1065 units, 0 failed); boot is not verified yet because the link still waits
   on GAP-kprng. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
@@ -967,7 +967,9 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   tool outside the toolchain caches or from GNU binutils), our setup programs
   (Tools/xnu-setup), compiler-rt kext builtins, libfirehose_kernel from
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
-  1062, arm64 1023). x86_64: every unit compiles (0 failed) and the link runs and fails
+  1065, arm64 1023; the 3 extra units are mockfs, selected through `FILESYS_BASE` and
+  fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
+  unit compiles (0 failed) and the link runs and fails
   on 1 undefined symbol, the kernel PRNG `cckeckext_kprng_funcs` (GAP-kprng); the 182
   kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved, and
   the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
