@@ -11,10 +11,8 @@
 #ifndef RV_PTHREAD_INTERNAL_PREFIX_H
 #define RV_PTHREAD_INTERNAL_PREFIX_H
 
-#include <stdbool.h>
-
 /* True when the process is chrooted, the flag pthread_mutex.c tests. */
-extern bool _os_xbs_chrooted;
+extern _Bool _os_xbs_chrooted;
 
 int os_thread_self_restrict_rwx_is_supported(void);
 void os_thread_self_restrict_rwx_to_rx(void);

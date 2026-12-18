@@ -2293,14 +2293,12 @@ Not verified:
 #
 ### libpthread and the libplatform extension (2026-12-18)
 
-`Manifests/libpthread/manifest.toml` now names every source of the pinned
-libpthread tree (src, resolver, the cancelable variant); every object compiles for
-x86_64. The link stops on four symbols no pinned tree defines:
-`_os_thread_self_restrict_rwx_{is_supported,to_rx,to_rw}` (header is an empty stub
-in xnu/libsyscall) and `__simple_asl_log` (libplatform's src/simple/asl.c, which
-needs the rest of src/simple). `Manifests/libSystem-headers` stages
-`<os/alloc_once_private.h>`. libplatform adds lock.c, semaphore.c and alloc_once.c
-and builds both arches. See ADR-83.
+libpthread builds for both targets and `rv test libpthread` passes (6 checks); see
+ADR-83 and ADR-84. libplatform adds its init, simple/log, security-config,
+script-config and lock/semaphore/once sources and builds both arches.
+`Manifests/libSystem-headers` stages `<os/alloc_once_private.h>`. arm64 links
+libpthread with `-undefined dynamic_lookup` until dyld is built (it imports
+getsectiondata and `__dyld_register_for_bulk_image_loads`).
 
 ## What is known to be missing for the milestone
 

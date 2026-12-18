@@ -1842,3 +1842,26 @@ cycle), and needs `-Wno-deprecated-declarations` (OSSpinLock) and
 weakening any existing warning elsewhere. Both arches build. libpthread compiles
 every object for x86_64 and fails at link on the four symbols above; src/simple/asl.c
 and its dependencies are the next step.
+
+### ADR-84 — libpthread builds; clean-room restrict functions and the arm64 dyld edge
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libplatform now
+builds its init, log/simple, security-config, script-config and lock/semaphore/once
+sources plus the strchr, memchr and memccpy string files, for both targets. It needs
+`-D_FORTIFY_SOURCE=0`, `-Wno-macro-redefined`, `-Wno-deprecated-declarations` and
+`-Wno-void-pointer-to-int-cast`, and depends on libdispatch-headers, libSystem-headers
+and dyld-headers. Together they define `__simple_asl_log`, so libpthread links.
+
+No pinned tree implements `os_thread_self_restrict_rwx_{is_supported,to_rx,to_rw}`.
+`Manifests/libpthread/include/pthread_self_restrict_impl.h` defines them clean-room
+as "unsupported" (returns 0, no-ops) and is force-included for src/pthread.c only, so
+they are defined once; the prefix header stays free of system headers so the
+`__DARWIN_NON_CANCELABLE` setting of the cancelable variant is not frozen early by
+sys/cdefs.h. `mach-o/getsect.h` is restated clean-room for arm64's getsectiondata,
+which cctools would install.
+
+arm64 libpthread also imports `__dyld_register_for_bulk_image_loads` (and
+getsectiondata) from libdyld, which has no component yet; arm64 links with
+`-undefined dynamic_lookup` until dyld is built, x86_64 resolves all symbols.
+`Tests/userland/libpthread` checks identity, the kernel/platform links and the
+exports for both targets (6 checks).
