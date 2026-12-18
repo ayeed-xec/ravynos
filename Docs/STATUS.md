@@ -1662,7 +1662,14 @@ each is W1 work and stays open in its own entry until then.
   RSDP and MCFG checksums, RSDT fallback); the x86 smoke prints
   `RVLOADER pci 0x00000000e0000000 0x00000000 0x000000ff` (q35's ECAM window) and the test
   kernel panics `bootargs-pci-window-missing` when the window is zero (that arm was not run
-  with the fill disabled); the arm64 layout has no such field. The loader loads
+  with the fill disabled); the arm64 layout has no such field. The platform-kext R1
+  experiment (`RVCHK madt-cpus`) showed XNU's early `PHYSMAP_PTOV(efiSystemTable)` read
+  saw an empty window page; the loader now copies the post-SVAM EFI system table and
+  configuration table array into the window's physical pages and stages the whole arena
+  through `arena.end`. The x86_64 tree carries `compatible = ACPI,ravynos,vm` and an
+  `/options` node without `/cpus`; the test kernel reports `RVDT compatible=...
+  options=1` and `RVCHK madt-cpus=...` (1 under `-smp 1`, 4 under `-smp 4`) and
+  `Tests/boot/smoke-xnu-handoff.sh` checks both. The loader loads
   `\ravynos\ramdisk.dmg` (else `\ramdisk.dmg`) straight into a page-aligned arena slot
   above the memory map (`struct rv_arena.ramdisk`), reports it as `RAMDisk` in
   `/chosen/memory-map` as two UInt32s (x86_64), and `Boot/image.sh --ramdisk` and

@@ -145,6 +145,11 @@ static const struct rv_rsdp *rv_find_rsdp(const struct efi_system_table *st)
     return v1;
 }
 
+int rv_acpi_present(const struct efi_system_table *st)
+{
+    return rv_find_rsdp(st) != 0;
+}
+
 // Read one MCFG allocation, preferring segment group 0: XNU addresses segment 0
 // through this window alone.
 static int rv_mcfg_window(const struct rv_sdt *mcfg, struct rv_pci_window *out)
