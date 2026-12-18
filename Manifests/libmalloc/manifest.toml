@@ -113,3 +113,8 @@ cflags = [
 outputs = ["ptrcheck.h"]
 tool    = "rv"
 argv    = ["stage", "$tree/Manifests/libmalloc/include/ptrcheck.h", "$out"]
+
+[[generate]]
+outputs = ["os/feature_private.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libmalloc/include/os/feature_private.h", "$out"]

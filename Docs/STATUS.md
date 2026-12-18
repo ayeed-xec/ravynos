@@ -2300,11 +2300,11 @@ script-config and lock/semaphore/once sources and builds both arches.
 libpthread with `-undefined dynamic_lookup` until dyld is built (it imports
 getsectiondata and `__dyld_register_for_bulk_image_loads`).
 
-`Manifests/libmalloc/manifest.toml` now lists the 32 sources of the
-libsystem_malloc target and builds src/has_section.c first; the compile stops at
-`src/internal.h:165: <os/feature_private.h>`, which no pinned tree carries (it
-provides `os_feature_enabled_simple`). A stand-in `ptrcheck.h` is staged for
-the host clang, which does not ship the bounds-safety header.
+`Manifests/libmalloc/manifest.toml` lists the 32 sources of the
+libsystem_malloc target; stands-ins for `ptrcheck.h` and `os/feature_private.h`
+are staged. The compile now stops at `src/internal.h:240:
+<corecrypto/ccsha2.h>` (xzone_malloc.c calls ccsha256_di); Apple's corecrypto
+tree is pruned from xnu and not vendored, so no pinned header provides it.
 
 ## What is known to be missing for the milestone
 
