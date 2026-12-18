@@ -61,7 +61,7 @@ imports_only_siblings() {
             echo "unresolved: $symbol"
             rc=1
         fi
-    done < <(llvm-nm -u "$dylib" | awk '{print $NF}')
+    done < <(llvm-nm -u "$dylib")
     return $rc
 }
 
