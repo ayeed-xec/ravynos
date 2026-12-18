@@ -159,6 +159,7 @@ esac
 # up without a change here. Tests/tools (host-tools) runs the host-tool tests
 # and Tests/gates/planted.sh. testspec.sh reads TOML as rv does and stops on
 # a spec it cannot read, so `kind = 'script'` is not dropped.
+# shellcheck disable=SC1091
 . Tools/ci/testspec.sh
 mapfile -t manifests < <(git ls-files -- ':(glob)Tests/**/test.toml')
 names=$(testspec_names qemu "${manifests[@]}")
