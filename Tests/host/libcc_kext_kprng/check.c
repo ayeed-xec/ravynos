@@ -222,6 +222,21 @@ static void test_model(void)
     }
 }
 
+static void test_no_source(void)
+{
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state master, gen;
+    unsigned char want[64], got[64];
+
+    funcs->init_with_getentropy(ctx, 8, sizeof(seed), seed, sizeof(nonce), &nonce, NULL, NULL);
+    funcs->refresh(ctx);
+    funcs->generate(ctx, 0, sizeof(got), got);
+    model_boot(&info, &master);
+    model_gen(&info, &master, &gen, 0);
+    ccctrdrbg_generate(&info, &gen, sizeof(want), want, 0, NULL);
+    check(memcmp(want, got, sizeof(got)) == 0, "no entropy source: refresh does nothing");
+}
+
 static void test_wrap(void)
 {
     unsigned char a[64], b[64];
@@ -424,6 +439,7 @@ int main(void)
 
     test_refusals();
     test_model();
+    test_no_source();
     test_wrap();
     test_large();
     test_threads();

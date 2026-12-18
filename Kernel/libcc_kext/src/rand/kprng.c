@@ -229,14 +229,12 @@ static void kprng_generate(struct cckprng_ctx *ctx, unsigned gen_idx, size_t out
         size_t n =
             out_nbytes < CCCTRDRBG_MAX_REQUEST_BYTES ? out_nbytes : CCCTRDRBG_MAX_REQUEST_BYTES;
 
-        if (gen->ready == 0 || gen->epoch != __atomic_load_n(&ctx->epoch, __ATOMIC_ACQUIRE)) {
+        if (gen->ready == 0 || gen->epoch != __atomic_load_n(&ctx->epoch, __ATOMIC_ACQUIRE) ||
+            gen->drbg.reseed_counter >= CCCTRDRBG_MAX_RESEED_INTERVAL) {
             kprng_gen_seed(ctx, gen);
         }
         if (ccctrdrbg_generate(&ctx->info, &gen->drbg, n, p, 0, NULL) != 0) {
-            kprng_gen_seed(ctx, gen);
-            if (ccctrdrbg_generate(&ctx->info, &gen->drbg, n, p, 0, NULL) != 0) {
-                kprng_fail();
-            }
+            kprng_fail();
         }
         p += n;
         out_nbytes -= n;
