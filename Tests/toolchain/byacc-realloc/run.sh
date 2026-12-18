@@ -50,6 +50,16 @@ grep -q '(realloc)(' "$work/patched.c" || {
 clang -O2 -std=gnu11 -Wall -Wextra -Werror -fuse-ld=lld -o "$work/parse-patched" "$work/patched.c"
 "$work/parse-patched"
 
+# Patch 02: the same parser over an allocator that needs the old size. The
+# skeleton passes it to YYSTACK_REALLOC, and the grammar's allocator exits 1 on
+# a size that is not the one it handed out.
+grep -q 'YYSTACK_REALLOC(data->s_base,' "$work/patched.c" || {
+	echo "byacc-realloc: the patched parser does not grow its stack through YYSTACK_REALLOC" >&2
+	exit 1
+}
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -DRV_SIZED -fuse-ld=lld -o "$work/parse-sized" "$work/patched.c"
+"$work/parse-sized"
+
 code=0
 clang -O2 -std=gnu11 -fuse-ld=lld -o "$work/parse-unpatched" "$work/pristine.c" 2>"$work/pristine.err" || code=$?
 if [ "$code" -eq 0 ]; then

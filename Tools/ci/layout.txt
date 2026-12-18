@@ -33,6 +33,7 @@
 dir   Docs
 dir   Docs/design
 part  Docs/design/archive
+part  Docs/design/w2d
 part  Docs/spec
 
 new   Images
@@ -43,6 +44,7 @@ comp  Kernel/xnu-headers
 comp  Kernel/libsyscall-headers
 comp  Kernel/libsyscall
 comp  Kernel/libcc_kext
+comp  Kernel/libfirehose_kernel
 dir   Kernel/Extensions
 comp  Kernel/Extensions/IOUSBFamily
 comp  Kernel/Extensions/IOUSBFamily-headers
@@ -121,12 +123,14 @@ part  Tools/ci
 part  Tools/fetch
 comp  Tools/iig
 comp  Tools/mig
+comp  Tools/xnu-setup
 part  Tools/rv
 group Tools/toolchain
 part  Tools/toolchain/buildtools
 tool  Tools/toolchain/byacc
 tool  Tools/toolchain/bmake
 tool  Tools/toolchain/chimerautils
+tool  Tools/toolchain/compiler-rt-kext
 tool  Tools/toolchain/config
 tool  Tools/toolchain/ld64
 tool  Tools/toolchain/libdispatch

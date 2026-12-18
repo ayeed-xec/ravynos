@@ -48,6 +48,7 @@ bash "$BOOT/image.sh" \
 # With RAM above 4 GB, OVMF loads the loader at its preferred base,
 # 0x140000000, so the 64-to-32-bit hand-off is proven from above 4 GB (BUG-13).
 bash "$BOOT/run.sh" \
+	--entry xnu \
 	--image "$BUILD/esp-macho.img" \
 	--log "$BUILD/serial-macho.log" \
 	--mem 6G

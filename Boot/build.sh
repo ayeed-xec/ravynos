@@ -18,7 +18,7 @@ else
 	BUILD=$(mktemp -d "$ROOT/../build/boot.XXXXXX")
 fi
 
-HOST_CFLAGS=(-O2 -Wall -Wextra)
+HOST_CFLAGS=(-O2 -Wall -Wextra -Werror)
 if [[ ! -x "$BUILD/mkfat" || "$ROOT/mkfat/mkfat.c" -nt "$BUILD/mkfat" ]]; then
 	clang "${HOST_CFLAGS[@]}" -o "$BUILD/mkfat" "$ROOT/mkfat/mkfat.c"
 fi
@@ -43,11 +43,12 @@ UEFI_CFLAGS=(
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 )
 
-for src in main elf macho memmap util dtree acpi cmdline video; do
+for src in main elf macho memmap util dtree acpi cmdline video placement runtime rng tsc; do
 	clang "${UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/loader-$src.obj"
 done
 clang --target="$UEFI_TARGET" -c "$ROOT/loader/handoff.S" -o "$BUILD/loader-handoff.obj"
@@ -86,6 +87,7 @@ K_CFLAGS=(--target="$KTARGET"
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 )
@@ -120,6 +122,7 @@ M64_CFLAGS=(--target="$MACHO_TARGET"
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 	-DRV_KERNEL_VBASE="${TK_KERNEL_BASE}ull"
@@ -155,7 +158,7 @@ fi
 # WP1.10: a kext to sit beside the kernel in a boot collection. It is a real
 # MH_BUNDLE, so the writer's member rule is checked against the filetype a kext
 # build produces rather than a hand-built header.
-clang --target="$MACHO_TARGET" -ffreestanding -fno-builtin -O2 -Wall -Wextra \
+clang --target="$MACHO_TARGET" -ffreestanding -fno-builtin -O2 -Wall -Wextra -Werror \
 	-c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext.o"
 kext_needs_link=0
 [[ ! -f "$BUILD/testkext-macho" ]] && kext_needs_link=1
@@ -181,6 +184,7 @@ A64_M64_CFLAGS=(--target=aarch64-ravynos-macosx"$MACHO_VERSION"
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 	-DRV_KERNEL_VBASE=0xfffffe0000000000ull
@@ -216,7 +220,7 @@ fi
 
 # The arm64 kext member: the same source, linked for the arch it sits beside.
 clang --target=aarch64-ravynos-macosx"$MACHO_VERSION" -ffreestanding -fno-builtin \
-	-O2 -Wall -Wextra -c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext-a64.o"
+	-O2 -Wall -Wextra -Werror -c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext-a64.o"
 a64kext_needs_link=0
 [[ ! -f "$BUILD/testkext-macho-a64" ]] && a64kext_needs_link=1
 [[ "$BUILD/tk-kext-a64.o" -nt "$BUILD/testkext-macho-a64" ]] && a64kext_needs_link=1
@@ -237,11 +241,12 @@ A64_UEFI_CFLAGS=(
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 )
 
-for src in main elf macho memmap util-arm64 dtree acpi cmdline video; do
+for src in main elf macho memmap util-arm64 dtree acpi cmdline video placement; do
 	clang "${A64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/a64-loader-$src.o"
 done
 clang --target="$A64_UEFI_TARGET" -c "$ROOT/loader/handoff-arm64.S" -o "$BUILD/a64-loader-handoff.o"
@@ -270,6 +275,7 @@ A64_K_CFLAGS=(--target="$A64_KTARGET"
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 )
@@ -303,11 +309,12 @@ R64_UEFI_CFLAGS=(
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 )
 
-for src in main elf memmap util-riscv64 dtree acpi cmdline video; do
+for src in main elf memmap util-riscv64 dtree acpi cmdline video placement; do
 	clang "${R64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/$src.c" -o "$BUILD/r64-loader-$src.o"
 done
 clang "${R64_UEFI_CFLAGS[@]}" -c "$ROOT/loader/macho.c" -o "$BUILD/r64-loader-macho.o"
@@ -338,6 +345,7 @@ R64_K_CFLAGS=(--target="$R64_KTARGET"
 	-O2
 	-Wall
 	-Wextra
+	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
 )

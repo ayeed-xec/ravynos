@@ -17,10 +17,6 @@ kern_return_t IODMACommand::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case IODMACommand_init_ID:
-        return init_Invoke(rpc);
-    case IODMACommand_free_ID:
-        return free_Invoke(rpc);
     case IODMACommand_Create_ID:
         return Create_Invoke(rpc);
     case IODMACommand_PrepareForDMA_ID:
@@ -36,16 +32,9 @@ kern_return_t IODMACommand::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
-kern_return_t IODMACommand::init_Invoke(const IORPC rpc)
+kern_return_t IODMACommand::MetaClass::Dispatch(const IORPC rpc)
 {
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IODMACommand::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IODMACommand::Create_Invoke(const IORPC rpc)
@@ -113,6 +102,30 @@ kern_return_t IODMACommand::PerformOperation_Invoke(const IORPC rpc)
 
     reply->content.__result = result;
     return kIOReturnSuccess;
+}
+
+kern_return_t IODMACommand::PrepareForDMA(uint64_t options, IOMemoryDescriptor *memory,
+                                          uint64_t offset, uint64_t length, uint64_t *flags,
+                                          uint32_t *segmentsCount, IOAddressSegment segments[32])
+{
+    return PrepareForDMA_Impl(options, memory, offset, length, flags, segmentsCount, segments);
+}
+
+kern_return_t IODMACommand::CompleteDMA(uint64_t options)
+{
+    return CompleteDMA_Impl(options);
+}
+
+kern_return_t IODMACommand::GetPreparation(uint64_t *offset, uint64_t *length,
+                                           IOMemoryDescriptor **memory)
+{
+    return GetPreparation_Impl(offset, length, memory);
+}
+
+kern_return_t IODMACommand::PerformOperation(uint64_t options, uint64_t dmaOffset, uint64_t length,
+                                             uint64_t dataOffset, IOMemoryDescriptor *data)
+{
+    return PerformOperation_Impl(options, dmaOffset, length, dataOffset, data);
 }
 
 #endif /* KERNEL */

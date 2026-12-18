@@ -19,10 +19,6 @@ kern_return_t IOMemoryDescriptor::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case IOMemoryDescriptor_init_ID:
-        return init_Invoke(rpc);
-    case IOMemoryDescriptor_free_ID:
-        return free_Invoke(rpc);
     case IOMemoryDescriptor_CreateMapping_ID:
         return CreateMapping_Invoke(rpc);
     case IOMemoryDescriptor_CreateSubMemoryDescriptor_ID:
@@ -36,16 +32,9 @@ kern_return_t IOMemoryDescriptor::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
-kern_return_t IOMemoryDescriptor::init_Invoke(const IORPC rpc)
+kern_return_t IOMemoryDescriptor::MetaClass::Dispatch(const IORPC rpc)
 {
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOMemoryDescriptor::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOMemoryDescriptor::CreateMapping_Invoke(const IORPC rpc)
@@ -99,6 +88,31 @@ kern_return_t IOMemoryDescriptor::_CopyState_Invoke(const IORPC rpc)
 
     reply->content.__result = result;
     return kIOReturnSuccess;
+}
+
+kern_return_t IOMemoryDescriptor::CreateMapping(uint64_t options, uint64_t address, uint64_t offset,
+                                                uint64_t length, uint64_t alignment,
+                                                IOMemoryMap **map)
+{
+    return CreateMapping_Impl(options, address, offset, length, alignment, map);
+}
+
+kern_return_t IOMemoryDescriptor::_CopyState(_IOMDPrivateState *state)
+{
+    return _CopyState_Impl(state);
+}
+
+__attribute__((weak)) kern_return_t IOMemoryDescriptor::GetLength(uint64_t *returnLength)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOMemoryDescriptor::Map(uint64_t options, uint64_t address,
+                                                            uint64_t length, uint64_t alignment,
+                                                            uint64_t *returnAddress,
+                                                            uint64_t *returnLength)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

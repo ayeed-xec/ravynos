@@ -23,10 +23,6 @@ kern_return_t IOUserServer::Dispatch(const IORPC rpc)
         return Create_Invoke(rpc);
     case IOUserServer_Panic_ID:
         return Panic_Invoke(rpc);
-    case IOUserServer_init_ID:
-        return init_Invoke(rpc);
-    case IOUserServer_free_ID:
-        return free_Invoke(rpc);
     case IOUserServer_Exit_ID:
         return Exit_Invoke(rpc);
     case IOUserServer_LoadModule_ID:
@@ -36,6 +32,11 @@ kern_return_t IOUserServer::Dispatch(const IORPC rpc)
     }
 
     return IOService::Dispatch(rpc);
+}
+
+kern_return_t IOUserServer::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOUserServer::Create_Invoke(const IORPC rpc)
@@ -60,18 +61,6 @@ kern_return_t IOUserServer::Panic_Invoke(const IORPC rpc)
     kern_return_t result = Panic_Impl((const char *)request->content.__args[0]);
 
     reply->content.__result = result;
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOUserServer::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOUserServer::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
     return kIOReturnSuccess;
 }
 
@@ -101,6 +90,26 @@ kern_return_t IOUserServer::RegisterService_Invoke(const IORPC rpc)
 {
     return RegisterService_Impl();
     return kIOReturnSuccess;
+}
+
+kern_return_t IOUserServer::Panic(const char reason[1024])
+{
+    return Panic_Impl(reason);
+}
+
+kern_return_t IOUserServer::Exit(const char reason[1024])
+{
+    return Exit_Impl(reason);
+}
+
+kern_return_t IOUserServer::LoadModule(const char path[1024])
+{
+    return LoadModule_Impl(path);
+}
+
+kern_return_t IOUserServer::RegisterService()
+{
+    return RegisterService_Impl();
 }
 
 #endif /* KERNEL */

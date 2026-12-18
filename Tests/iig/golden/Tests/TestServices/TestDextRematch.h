@@ -35,7 +35,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t TestDextRematch_free_ID = iig::message_id("TestDextRematch::free");
 inline constexpr uint64_t TestDextRematch_Start_ID = iig::message_id("TestDextRematch::Start");
 inline constexpr uint64_t TestDextRematch_Stop_ID = iig::message_id("TestDextRematch::Stop");
 inline constexpr uint64_t TestDextRematch_ShouldStartFail_ID =
@@ -43,8 +42,6 @@ inline constexpr uint64_t TestDextRematch_ShouldStartFail_ID =
 
 class TestDextRematch;
 class IOService;
-
-#define TestDextRematch_free_Args
 
 #define TestDextRematch_Start_Args IOService *provider
 
@@ -102,23 +99,21 @@ struct TestDextRematch_Stop_Rpl {
 
 #define TestDextRematch_Methods                                                                    \
   public:                                                                                          \
-    virtual kern_return_t Start(IOService *provider);                                              \
-    virtual kern_return_t Stop(IOService *provider);                                               \
+    virtual kern_return_t Start(IOService *provider) APPLE_KEXT_OVERRIDE;                          \
+    virtual kern_return_t Stop(IOService *provider) APPLE_KEXT_OVERRIDE;                           \
     virtual bool ShouldStartFail();                                                                \
                                                                                                    \
   protected:
 
 #define TestDextRematch_KernelMethods                                                              \
   public:                                                                                          \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t Start_Impl(IOService *provider);                                                 \
     kern_return_t Start_Invoke(const IORPC rpc);                                                   \
     kern_return_t Stop_Impl(IOService *provider);                                                  \
     kern_return_t Stop_Invoke(const IORPC rpc);                                                    \
     bool ShouldStartFail_Impl();                                                                   \
     kern_return_t ShouldStartFail_Invoke(const IORPC rpc);                                         \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 
@@ -152,7 +147,7 @@ inline OSClassDescription_TestDextRematch_t OSClassDescription_TestDextRematch =
         .superName = "IOService",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 4,
     },
-    0x0ULL, // free
+    0x2ULL, // free
     0x1ULL, // Start
     0x1ULL, // Stop
     0x0ULL, // ShouldStartFail

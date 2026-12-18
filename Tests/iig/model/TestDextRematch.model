@@ -10,9 +10,9 @@ impl-block
    #endif
   
 class TestDextRematch base=IOService kernel=1 native=0 owned=1
-  method free ret=void static=0 virtual=1 args=0
-  method Start ret=kern_return_t static=0 virtual=1 args=1 local
+  method free ret=void static=0 virtual=1 const=0 override=1 args=0
+  method Start ret=kern_return_t static=0 virtual=1 const=0 override=1 args=1 local
     arg IOService * provider
-  method Stop ret=kern_return_t static=0 virtual=1 args=1 local
+  method Stop ret=kern_return_t static=0 virtual=1 const=0 override=1 args=1 local
     arg IOService * provider
-  method ShouldStartFail ret=bool static=0 virtual=1 args=0
+  method ShouldStartFail ret=bool static=0 virtual=1 const=0 override=0 args=0

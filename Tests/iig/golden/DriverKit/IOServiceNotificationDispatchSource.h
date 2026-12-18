@@ -48,10 +48,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 inline constexpr uint64_t IOServiceNotificationDispatchSource_Create_ID =
     iig::message_id("IOServiceNotificationDispatchSource::Create");
-inline constexpr uint64_t IOServiceNotificationDispatchSource_init_ID =
-    iig::message_id("IOServiceNotificationDispatchSource::init");
-inline constexpr uint64_t IOServiceNotificationDispatchSource_free_ID =
-    iig::message_id("IOServiceNotificationDispatchSource::free");
 inline constexpr uint64_t IOServiceNotificationDispatchSource_SetEnableWithCompletion_ID =
     iig::message_id("IOServiceNotificationDispatchSource::SetEnableWithCompletion");
 inline constexpr uint64_t IOServiceNotificationDispatchSource_Cancel_ID =
@@ -94,10 +90,6 @@ struct IOServiceNotificationDispatchSource_Create_Rpl {
     IORPCMessageMach mach;
     IOServiceNotificationDispatchSource_Create_Rpl_Content content;
 };
-
-#define IOServiceNotificationDispatchSource_init_Args
-
-#define IOServiceNotificationDispatchSource_free_Args
 
 #define IOServiceNotificationDispatchSource_SetEnableWithCompletion_Args                           \
     bool enable, IODispatchSourceCancelHandler handler
@@ -256,39 +248,37 @@ struct IOServiceNotificationDispatchSource_CopyNextNotification_Rpl {
 #define IOServiceNotificationDispatchSource_Methods                                                \
     static kern_return_t Create(OSDictionary *matching, uint64_t options, IODispatchQueue *queue,  \
                                 IOServiceNotificationDispatchSource **notification);               \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
-    virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
-                                                  IODispatchSourceCancelHandler handler);          \
-    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual kern_return_t SetEnableWithCompletion(                                                 \
+        bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
+    virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;       \
     virtual kern_return_t SetHandler(OSAction *action);                                            \
     virtual kern_return_t DeliverNotifications(IOServiceNotificationBlock block);                  \
-    virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous);                         \
+    virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous) APPLE_KEXT_OVERRIDE;     \
     virtual void ServiceNotificationReady(OSAction *action);                                       \
     virtual kern_return_t CopyNextNotification(uint64_t *type, IOService **service,                \
                                                uint64_t *options);
 
 #define IOServiceNotificationDispatchSource_KernelMethods                                          \
-    kern_return_t Create_Impl(OSDictionary *matching, uint64_t options, IODispatchQueue *queue,    \
-                              IOServiceNotificationDispatchSource **notification);                 \
+    virtual kern_return_t Create_Impl(OSDictionary *matching, uint64_t options,                    \
+                                      IODispatchQueue *queue,                                      \
+                                      IOServiceNotificationDispatchSource **notification);         \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
-    kern_return_t SetEnableWithCompletion_Impl(bool enable,                                        \
-                                               IODispatchSourceCancelHandler handler);             \
+    virtual kern_return_t SetEnableWithCompletion_Impl(                                            \
+        bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
     kern_return_t SetEnableWithCompletion_Invoke(const IORPC rpc);                                 \
-    kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler);                              \
+    virtual kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;  \
     kern_return_t Cancel_Invoke(const IORPC rpc);                                                  \
-    kern_return_t SetHandler_Impl(OSAction *action);                                               \
+    virtual kern_return_t SetHandler_Impl(OSAction *action);                                       \
     kern_return_t SetHandler_Invoke(const IORPC rpc);                                              \
-    kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous);                            \
+    virtual kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous)                     \
+        APPLE_KEXT_OVERRIDE;                                                                       \
     kern_return_t CheckForWork_Invoke(const IORPC rpc);                                            \
-    void ServiceNotificationReady_Impl(OSAction *action);                                          \
+    virtual void ServiceNotificationReady_Impl(OSAction *action);                                  \
     kern_return_t ServiceNotificationReady_Invoke(const IORPC rpc);                                \
-    kern_return_t CopyNextNotification_Impl(uint64_t *type, IOService **service,                   \
-                                            uint64_t *options);                                    \
+    virtual kern_return_t CopyNextNotification_Impl(uint64_t *type, IOService **service,           \
+                                                    uint64_t *options);                            \
     kern_return_t CopyNextNotification_Invoke(const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
@@ -309,7 +299,10 @@ class IOServiceNotificationDispatchSource : public IODispatchSource {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOServiceNotificationDispatchSource_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else
@@ -356,8 +349,8 @@ inline OSClassDescription_IOServiceNotificationDispatchSource_t
             .methodOptionsSize = 2 * sizeof(uint64_t) * 10,
         },
         0x1ULL, // Create
-        0x0ULL, // init
-        0x0ULL, // free
+        0x2ULL, // init
+        0x2ULL, // free
         0x1ULL, // SetEnableWithCompletion
         0x1ULL, // Cancel
         0x0ULL, // SetHandler

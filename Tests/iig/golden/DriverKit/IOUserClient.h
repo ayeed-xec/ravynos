@@ -85,8 +85,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOUserClient_init_ID = iig::message_id("IOUserClient::init");
-inline constexpr uint64_t IOUserClient_free_ID = iig::message_id("IOUserClient::free");
 inline constexpr uint64_t IOUserClient_AsyncCompletion_ID =
     iig::message_id("IOUserClient::AsyncCompletion");
 inline constexpr uint64_t IOUserClient_CopyClientMemoryForType_ID =
@@ -102,10 +100,6 @@ inline constexpr uint64_t IOUserClient_KernelCompletion_ID =
 
 class IOUserClient;
 class IOService;
-
-#define IOUserClient_init_Args
-
-#define IOUserClient_free_Args
 
 #define IOUserClient_AsyncCompletion_Args                                                          \
     OSAction *action, IOReturn status, const IOUserClientAsyncArgumentsArray asyncData,            \
@@ -300,17 +294,11 @@ struct IOUserClient_KernelCompletion_Rpl {
 
 #define IOUserClient_KernelMethods                                                                 \
   public:                                                                                          \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     void AsyncCompletion_Impl(OSAction *action, IOReturn status,                                   \
                               const IOUserClientAsyncArgumentsArray asyncData,                     \
                               uint32_t asyncDataCount);                                            \
-    kern_return_t AsyncCompletion_Invoke(const IORPC rpc);                                         \
     kern_return_t CopyClientMemoryForType_Impl(uint64_t type, uint64_t *options,                   \
                                                IOMemoryDescriptor **memory);                       \
-    kern_return_t CopyClientMemoryForType_Invoke(const IORPC rpc);                                 \
     kern_return_t CreateMemoryDescriptorFromClient_Impl(                                           \
         uint64_t memoryDescriptorCreateOptions, uint32_t segmentsCount,                            \
         const IOAddressSegment segments[32], IOMemoryDescriptor **memory);                         \
@@ -328,7 +316,7 @@ struct IOUserClient_KernelCompletion_Rpl {
                                const IOUserClientAsyncArgumentsArray asyncData,                    \
                                uint32_t asyncDataCount);                                           \
     kern_return_t KernelCompletion_Invoke(const IORPC rpc);                                        \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 
@@ -388,8 +376,8 @@ inline OSClassDescription_IOUserClient_t OSClassDescription_IOUserClient = {
         .superName = "IOService",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 9,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x2ULL, // ExternalMethod
     0x0ULL, // AsyncCompletion
     0x0ULL, // CopyClientMemoryForType

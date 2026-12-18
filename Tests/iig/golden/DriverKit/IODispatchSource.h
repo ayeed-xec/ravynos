@@ -37,8 +37,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IODispatchSource_init_ID = iig::message_id("IODispatchSource::init");
-inline constexpr uint64_t IODispatchSource_free_ID = iig::message_id("IODispatchSource::free");
 inline constexpr uint64_t IODispatchSource_Cancel_ID = iig::message_id("IODispatchSource::Cancel");
 inline constexpr uint64_t IODispatchSource_SetEnableWithCompletion_ID =
     iig::message_id("IODispatchSource::SetEnableWithCompletion");
@@ -49,10 +47,6 @@ inline constexpr uint64_t IODispatchSource_SetEnable_ID =
 
 class IODispatchSource;
 class OSObject;
-
-#define IODispatchSource_init_Args
-
-#define IODispatchSource_free_Args
 
 #define IODispatchSource_Cancel_Args IODispatchSourceCancelHandler handler
 
@@ -158,8 +152,8 @@ struct IODispatchSource_SetEnable_Rpl {
 #if KERNEL
 
 #define IODispatchSource_Methods                                                                   \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
     virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
                                                   IODispatchSourceCancelHandler handler);          \
@@ -167,18 +161,14 @@ struct IODispatchSource_SetEnable_Rpl {
     virtual kern_return_t SetEnable(bool enable);
 
 #define IODispatchSource_KernelMethods                                                             \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
-    kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler);                              \
+    virtual kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler);                      \
     kern_return_t Cancel_Invoke(const IORPC rpc);                                                  \
-    kern_return_t SetEnableWithCompletion_Impl(bool enable,                                        \
-                                               IODispatchSourceCancelHandler handler);             \
+    virtual kern_return_t SetEnableWithCompletion_Impl(bool enable,                                \
+                                                       IODispatchSourceCancelHandler handler);     \
     kern_return_t SetEnableWithCompletion_Invoke(const IORPC rpc);                                 \
-    kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous);                            \
+    virtual kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous);                    \
     kern_return_t CheckForWork_Invoke(const IORPC rpc);                                            \
-    kern_return_t SetEnable_Impl(bool enable);                                                     \
+    virtual kern_return_t SetEnable_Impl(bool enable);                                             \
     kern_return_t SetEnable_Invoke(const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
@@ -199,7 +189,10 @@ class IODispatchSource : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IODispatchSource_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else
@@ -234,8 +227,8 @@ inline OSClassDescription_IODispatchSource_t OSClassDescription_IODispatchSource
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 6,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x0ULL, // Cancel
     0x0ULL, // SetEnableWithCompletion
     0x0ULL, // CheckForWork

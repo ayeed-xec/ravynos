@@ -5,7 +5,7 @@
 # kernel interface and is published inside xnu (Kernel/xnu/libsyscall); its
 # product is libsystem_kernel. `<unistd.h>`, `<mach/mach.h>` and
 # `<malloc/malloc.h>` include these headers, so they are a component of their
-# own that every libSystem project can compile against (ADR-72).
+# own that every libSystem project can compile against (ADR-83).
 #
 # installhdrs.txt is the list. Seventeen of the mach headers and
 # servers/netname.h are not in the tree: mig writes each from its .defs file,

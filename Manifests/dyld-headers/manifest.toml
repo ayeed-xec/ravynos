@@ -6,7 +6,7 @@
 # and the private one the rest of libSystem is written against
 # (mach-o/dyld_priv.h, dlfcn_private.h, objc-shared-cache.h). None of them
 # needs dyld or libdyld to build, and the libSystem projects include each
-# other's headers, so they are a component of their own (ADR-72).
+# other's headers, so they are a component of their own (ADR-83).
 #
 # installhdrs.txt is the list, read from dyld.xcodeproj and configs/*.xcconfig;
 # it names the lines each group of rows comes from. Every row is a plain copy:

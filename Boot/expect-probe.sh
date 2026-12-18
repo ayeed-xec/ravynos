@@ -9,15 +9,42 @@
 # own lines are exactly, in this order: it booted, it validated the boot_args
 # hand-off, and it panicked once, on purpose, with reason "probe-reached".
 #
-# usage: expect-probe.sh <serial-log> <caller-name> [<fields-line>]
+# usage: expect-probe.sh <serial-log> <caller-name> [<fields-line> [<hand-off>]]
 set -euo pipefail
 
-if [[ $# -lt 2 || $# -gt 3 ]]; then
-	echo "usage: expect-probe.sh <serial-log> <caller-name> [<fields-line>]" >&2
+if [[ $# -lt 2 || $# -gt 4 ]]; then
+	echo "usage: expect-probe.sh <serial-log> <caller-name> [<fields-line> [<hand-off>]]" >&2
 	exit 2
 fi
 LOG=$1
 WHO=$2
+
+# The optional fourth argument names what the kernel had to validate beyond
+# boot_args, because the hand-offs differ (Docs/BootArgs.md):
+#   tree        the three-node device tree of the arm64 and riscv64 loaders
+#               and of the host tests (the default);
+#   x86_64-elf  the x86_64 tree and the measured /efi/platform frequencies;
+#   x86_64-xnu  the same for a kernel entered the way XNU is, which must also
+#               have called the firmware's runtime services through the
+#               addresses the loader gave them.
+case "${4:-tree}" in
+tree)
+	handoff="RVTEST dt-ok nodes=0x00000004 props=0x00000009"
+	;;
+x86_64-elf)
+	handoff="RVTEST dt-ok x86_64
+RVTEST platform-ok"
+	;;
+x86_64-xnu)
+	handoff="RVTEST dt-ok x86_64
+RVTEST platform-ok
+RVTEST runtime-ok"
+	;;
+*)
+	echo "expect-probe.sh: unknown hand-off ${4}" >&2
+	exit 2
+	;;
+esac
 
 [[ -f "$LOG" ]] || {
 	echo "$WHO: serial log $LOG does not exist" >&2
@@ -58,7 +85,7 @@ fields=${3:+RVTEST fields=$3
 
 expected="RVTEST boot
 RVTEST cmdline
-${fields}RVTEST dt-ok nodes=0x00000004 props=0x00000009
+${fields}${handoff}
 RVTEST handoff-ok
 RVPANIC BEGIN
 RVPSTR probe-reached

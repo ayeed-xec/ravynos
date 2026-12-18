@@ -8,7 +8,7 @@
 #       a vendored TrustCache provides it.
 --- /dev/null
 +++ b/EXTERNAL_HEADERS/TrustCache/API.h
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,155 @@
 +/* SPDX-License-Identifier: BSD-2-Clause */
 +/* Copyright (c) 2026 The ravynOS Authors */
 +
@@ -20,9 +20,9 @@
 + * signatures below are the ones those four read.
 + *
 + * This is not Apple's upstream header. It declares the surface the vendored
-+ * kernel uses and nothing more: TCQueryType_t names one value because no
-+ * caller in the tree passes another, and the runtime structs carry only the
-+ * members kern_trustcache.c touches. Widen them when a caller needs more.
++ * kernel uses and nothing more: TCQueryType_t names the three scopes the
++ * tree's callers pass, and the runtime structs carry only the members
++ * kern_trustcache.c touches. Widen them when a caller needs more.
 + */
 +
 +#ifndef _TRUSTCACHE_API_H_
@@ -62,9 +62,18 @@
 +    kTCTypeTotal,
 +} TCType_t;
 +
-+/* What a query matches on. */
++/*
++ * Which caches a query searches: every loaded cache (bsd/vm/vm_unix.c, the
++ * arm64 shared region check), only the static ones the boot loader handed
++ * over, or only the ones loaded afterwards (osfmk/arm/pmap/pmap.c,
++ * pmap_lookup_in_static_trust_cache and pmap_lookup_in_loaded_trust_caches).
++ * The kernel rejects anything at or above kTCQueryTypeTotal before it calls
++ * the implementation.
++ */
 +typedef enum {
-+    kTCQueryTypeValidation = 0,
++    kTCQueryTypeAll = 0,
++    kTCQueryTypeStatic,
++    kTCQueryTypeLoadable,
 +    kTCQueryTypeTotal,
 +} TCQueryType_t;
 +
@@ -97,9 +106,14 @@
 +} TrustCache_t;
 +
 +/* The set of caches loaded so far. The runtime is fixed at
-+ * trustCacheInitializeRuntime; the mutable half is what later loads change. */
++ * trustCacheInitializeRuntime, which records the boot's policy in it: the
++ * kernel reads allowSecondStaticTC and allowEngineeringTC back when it walks
++ * the caches the boot loader handed over (kern_trustcache.c,
++ * load_static_trust_cache). The mutable half is what later loads change. */
 +typedef struct TrustCacheRuntime {
 +    uint32_t numCaches;
++    bool allowSecondStaticTC;
++    bool allowEngineeringTC;
 +} TrustCacheRuntime_t;
 +
 +typedef struct TrustCacheMutableRuntime {
@@ -113,14 +127,37 @@
 +} TrustCacheQueryToken_t;
 +
 +/*
++ * What loading a cache of each type asks of the caller, indexed by TCType_t.
++ * entitlementValue is the value the caller's
++ * com.apple.private.pmap.load-trust-cache entitlement must hold to load that
++ * type from user space, or NULL when the type needs none
++ * (kern_trustcache.c, load_trust_cache_with_type). The trust cache
++ * implementation defines the table.
++ */
++typedef struct TCTypeConfig {
++    const char *entitlementValue;
++} TCTypeConfig_t;
++
++extern const TCTypeConfig_t TCTypeConfig[kTCTypeTotal];
++
++/*
++ * The Image4 runtime a cache's manifest is evaluated in. The kernel passes
++ * IMG4_RUNTIME_DEFAULT or IMG4_RUNTIME_PMAP_CS, both `const img4_runtime_t *`
++ * (EXTERNAL_HEADERS/img4/firmware.h: typedef struct _img4_runtime
++ * img4_runtime_t); the struct is named here so that this header needs no
++ * Image4 header.
++ */
++struct _img4_runtime;
++
++/*
 + * Sets up both halves of the runtime and records the policy this boot allows:
-+ * a second static cache, engineering caches and legacy caches. image4RuntimeKind
-+ * is the IMG4_RUNTIME_* value the caller booted with.
++ * a second static cache, engineering caches and legacy caches. image4RT is the
++ * IMG4_RUNTIME_* the caller booted with.
 + */
 +void trustCacheInitializeRuntime(TrustCacheRuntime_t *runtime,
 +                                 TrustCacheMutableRuntime_t *mutableRuntime,
 +                                 bool allowSecondStaticCache, bool allowEngineeringCaches,
-+                                 bool allowLegacyCaches, uint32_t image4RuntimeKind);
++                                 bool allowLegacyCaches, const struct _img4_runtime *image4RT);
 +
 +#ifdef __cplusplus
 +}

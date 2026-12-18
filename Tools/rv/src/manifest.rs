@@ -85,8 +85,6 @@ pub struct Manifest {
     #[serde(default)]
     pub umbrella: String,
     #[serde(default)]
-    pub hook: String,
-    #[serde(default)]
     pub cargo: String,
     /// A stage-1 tool that rv does not compile itself: the script, relative to
     /// the tree, that builds it (S02, ADR-36).
@@ -334,12 +332,6 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
             m.name, m.kind
         ));
     }
-    if !m.hook.is_empty() && !m.sources.is_empty() {
-        return Err(format!(
-            "E-SCHEMA: component '{}' sets hook '{}' but also lists sources; a hooked component declares none",
-            m.name, m.hook
-        ));
-    }
     if !m.recipe.is_empty() {
         if m.kind != "host-tool" {
             return Err(format!(
@@ -347,9 +339,9 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                 m.name, m.kind
             ));
         }
-        if !m.sources.is_empty() || !m.cargo.is_empty() || !m.hook.is_empty() {
+        if !m.sources.is_empty() || !m.cargo.is_empty() {
             return Err(format!(
-                "E-SCHEMA: component '{}' sets recipe '{}'; the recipe builds it, so it lists no sources, cargo or hook",
+                "E-SCHEMA: component '{}' sets recipe '{}'; the recipe builds it, so it lists no sources or cargo",
                 m.name, m.recipe
             ));
         }
@@ -484,12 +476,6 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
                 "E-SCHEMA: generate word {word:?} holds a control character"
             ));
         }
-    }
-    if !m.hook.is_empty() && (!m.install_list.is_empty() || !m.generate.is_empty()) {
-        return Err(format!(
-            "E-SCHEMA: component '{}' sets a hook, which plans its own installs and generators; install_list and generate are for a component without one",
-            m.name
-        ));
     }
     check_rel(&m.vendored.patches, "vendored.patches")?;
     check_rel(&m.cargo, "cargo")?;
@@ -639,7 +625,6 @@ compatibility_version = "1.0.0"
 reexports = []
 umbrella = "System"
 targets = ["x86_64-ravynos", "arm64-ravynos"]
-hook = ""
 cargo = ""
 
 [exports]
@@ -664,7 +649,10 @@ patches = "Foundation/libdispatch/patches"
 
     #[test]
     fn install_list_and_generate_parse_and_are_checked() {
-        let base = GOOD.replace("hook = \"\"\n", "install_list = \"Manifests/x/list.txt\"\n");
+        let base = GOOD.replace(
+            "cargo = \"\"\n",
+            "install_list = \"Manifests/x/list.txt\"\n",
+        );
         let step = "\n[[generate]]\noutputs = [\"sys/g.h\"]\ninputs = [\"make.sh\"]\nargv = [\"sh\", \"$in\", \"$out\"]\n";
         let m = parse(&format!("{base}{step}")).expect("parses");
         assert_eq!(m.install_list, "Manifests/x/list.txt");
@@ -687,14 +675,14 @@ patches = "Foundation/libdispatch/patches"
             assert!(err.contains("E-SCHEMA") && err.contains(why), "{err}");
         }
         let err =
-            parse(&GOOD.replace("hook = \"\"\n", "install_list = \"../list.txt\"\n")).unwrap_err();
+            parse(&GOOD.replace("cargo = \"\"\n", "install_list = \"../list.txt\"\n")).unwrap_err();
         assert!(err.contains("install_list must not contain '..'"), "{err}");
         // The keys of a system library: checked like every other path and flag.
         let system = "include_dirs = [\"mach\"]\nprivate_headers = true\n";
         let flagged = "\n[[file_flags]]\nfiles = [\"src/a.c\"]\ncflags = [\"-fno-builtin\"]\n";
         let m = parse(&format!(
             "{}{flagged}",
-            GOOD.replace("hook = \"\"\n", system)
+            GOOD.replace("cargo = \"\"\n", system)
         ))
         .expect("parses");
         assert_eq!(m.include_dirs, vec!["mach"]);
@@ -727,7 +715,7 @@ patches = "Foundation/libdispatch/patches"
                 .map(|(k, t)| (k.to_string() + "\n", format!("\n[[{t}")))
                 .unwrap();
             let err =
-                parse(&format!("{}{table}", GOOD.replace("hook = \"\"\n", &keys))).unwrap_err();
+                parse(&format!("{}{table}", GOOD.replace("cargo = \"\"\n", &keys))).unwrap_err();
             assert!(
                 err.contains("E-SCHEMA") && err.contains(why),
                 "{why}: {err}"
@@ -744,18 +732,6 @@ patches = "Foundation/libdispatch/patches"
             let err = parse(&format!("{base}{step}{bad}")).unwrap_err();
             assert!(err.contains("which no other step writes"), "{err}");
         }
-        // A hook plans its own installs and generators.
-        let hooked = GOOD
-            .replace("sources = [\"src/**.c\", \"src/**.s\"]", "sources = []")
-            .replace(
-                "hook = \"\"\n",
-                "hook = \"Tools/h\"\ninstall_list = \"l.txt\"\n",
-            );
-        let err = parse(&hooked).unwrap_err();
-        assert!(
-            err.contains("E-SCHEMA") && err.contains("sets a hook"),
-            "{err}"
-        );
     }
 
     #[test]
@@ -903,8 +879,8 @@ sources = []
         parse(&ok).expect("host-tool may use deps.system");
     }
 
-    /// S01: host tools build for target `host` before any hook runs; a Darwin
-    /// target in their list would be silently ignored, so it is refused.
+    /// S01: host tools build for target `host`; a Darwin target in their
+    /// list would be silently ignored, so it is refused.
     #[test]
     fn a_host_tool_builds_for_host_only() {
         let text = GOOD.replace("kind = \"dylib\"", "kind = \"host-tool\"");
@@ -916,7 +892,7 @@ sources = []
     }
 
     /// ADR-36: a recipe builds a stage-1 host tool on its own, so the
-    /// component cannot also hand rv sources, a crate or a hook.
+    /// component cannot also hand rv sources or a crate.
     #[test]
     fn a_recipe_builds_a_host_tool_alone() {
         let tool = |extra: &str| {
@@ -929,19 +905,8 @@ sources = []
         let m = parse(&tool("")).expect("a recipe host-tool parses");
         assert_eq!(m.recipe, "Tools/toolchain/stage1.sh");
         assert!(m.supports("host") && !m.supports("x86_64-ravynos"));
-        for (extra, want) in [
-            (
-                "cargo = \"Cargo.toml\"\n",
-                "lists no sources, cargo or hook",
-            ),
-            (
-                "hook = \"Tools/xnuhook\"\n",
-                "lists no sources, cargo or hook",
-            ),
-        ] {
-            let err = parse(&tool(extra)).unwrap_err();
-            assert!(err.contains(want), "{extra}: {err}");
-        }
+        let err = parse(&tool("cargo = \"Cargo.toml\"\n")).unwrap_err();
+        assert!(err.contains("lists no sources or cargo"), "{err}");
         let err = parse(&tool("").replace("sources = []", "sources = [\"a.c\"]")).unwrap_err();
         assert!(err.contains("lists no sources"), "{err}");
         let err = parse(&tool("").replace("host-tool", "executable")).unwrap_err();
@@ -952,11 +917,16 @@ sources = []
         }
     }
 
+    /// ADR-72: the build hook contract is gone, so `hook` is a key rv does
+    /// not know, with or without a value, like any other.
     #[test]
-    fn hook_forbids_sources() {
-        let text = GOOD.replace("hook = \"\"", "hook = \"Tools/gen-syscall-tables\"");
-        let err = parse(&text).unwrap_err();
-        assert!(err.contains("hook"), "got: {err}");
+    fn a_hook_key_is_refused_as_unknown() {
+        for hook in ["hook = \"\"", "hook = \"Tools/gen-syscall-tables\""] {
+            let text = GOOD.replace("cargo = \"\"", hook);
+            let err = parse(&text).unwrap_err();
+            assert!(err.starts_with("E-UNKNOWN-KEY"), "{hook}: {err}");
+            assert!(err.contains("`hook`"), "{hook}: {err}");
+        }
     }
 
     #[test]

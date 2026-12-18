@@ -28,6 +28,11 @@
 #define CCCHACHA20POLY1305_NONCE_SIZE 12
 #define CCCHACHA20POLY1305_TAG_SIZE 16
 
+/* The two names the kernel holds its own ESP sizes against, in an `#if` that
+ * reads an undefined name as 0 (`bsd/netinet6/esp_chachapoly.c:60-63`). */
+#define CCCHACHA20_KEY_NBYTES CCCHACHA20_KEY_SIZE
+#define CCCHACHA20POLY1305_NONCE_NBYTES CCCHACHA20POLY1305_NONCE_SIZE
+
 /* Internal state flags; callers never name them. */
 #define CCCHACHA20POLY1305_KEY_SET 0x1u
 #define CCCHACHA20POLY1305_IV_SET 0x2u

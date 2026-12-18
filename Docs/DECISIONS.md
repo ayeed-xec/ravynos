@@ -1478,8 +1478,184 @@ tree with the pin taken over a filtered copy, which would make the pin check som
 other than `git rev-parse`; and our CoreFoundation and objc4 sources in a second folder next
 to the project, which would give one project two folders in its group.
 
+### ADR-72 — rv's build hook contract is removed
 
-### ADR-72 — rv stages installed headers and runs generators from the manifest; `rv syscalls`
+**Accepted (2026-12-17, owner decision).** ADR-50 freezes `Tools/rv` except for
+removals; this is one. ADR-62 retired the only hook, `Tools/xnuhook`, and kept the S01
+hook contract because a test fixture held it. Nothing builds through a hook: xnu is
+built by its own Makefiles (ADR-60, ADR-69), and every other component from its
+`sources`, a `cargo` crate or a `recipe`. The contract is removed: `hook.rs` (the
+request and plan types, the run-twice determinism check, the plan's ninja edges and the
+generator edge; 851 lines, 386 of them its tests) and its wiring in `main.rs`,
+`manifest.rs` and `ninja.rs` (`run_hooks`, the `hook` manifest key and its schema
+rules, hook installs in `emit`, the `ccs` rule), a net 228 lines. With one line of
+`license.rs`, `Tools/rv/src` goes from 12,455 lines to 11,375, and its unit tests from
+199 to 187. Under `Tests/rv`, a net 48 lines go: the `hook-nondeterministic` negative
+case is removed (18 cases remain of 19), and the `gen` fixture of `positive-schema`
+loses its `hook` key and stays as that tree's only `data` component. The tree's
+host-tool fixture `hooktool` is renamed `hosttool` and still covers `cargo` and
+`deps.system`.
+
+What changes for a user: a manifest that sets `hook` is refused with `E-UNKNOWN-KEY`,
+like any key rv does not know; `rv build --config`, which only filled the hook
+request and which no script passed, is a usage error; and the codes `E-HOOK`,
+`E-HOOK-PLAN` and `E-HOOK-DETERMINISM` no longer exist. Kept because something uses
+them: `rv build --ninja-only` (`Kernel/make.sh` makes the patched copy of xnu with it),
+`xcrun.rs`, `hostinfo.rs`, and the vendors and patch code. Where ADR-36 and S01 list
+`hook` among a manifest's keys, this entry supersedes them.
+
+*Rejected:* keeping the contract for a generated component that may come later (a
+build path with no user is untested in the product, and ADR-60 records what a second
+build system inside rv cost); and keeping `hook` as an accepted key that does nothing,
+which would let a manifest claim a build step rv never runs.
+
+### ADR-73 — The kernel is compiled and linked without LTO, C++ static destructors lowered without atexit
+
+**Accepted (2026-12-17).** `Kernel/make.sh` passes `BUILD_LTO=0` and
+`OTHER_CXXFLAGS=-mllvm -disable-atexit-based-global-dtor-lowering`.
+
+*Alternatives rejected:* LTO with libLTO (needs a new LLVM cache key and ld64
+LTO_SUPPORT; see ADR-74); `-fno-register-global-dtors-with-atexit` (does not stop the
+lowering; probed); providing `__cxa_atexit` in the kernel (the kernel has no exit and
+Apple's link never needs it).
+
+*Reason:* ld64 without libLTO drops bitcode; without LTO the backend runs per unit, so
+the flag clang's driver gives the kext link has to be given to the compile instead.
+
+### ADR-74 — The kernel linker is selected by absolute path and guarded
+
+**Accepted (2026-12-17).** `LD` is `clang++ --target=<t>-macosx -nostdlib
+--ld-path=<ld64 cache>/ld64 -Wl,-Z`; `make.sh` refuses to run when a link tool resolves
+outside the stage-1 LLVM, `build/toolchain` or the run, when any prints "GNU Binutils",
+or when `clang++ -###` would exec another linker.
+
+*Alternatives rejected:* ld64 on PATH under the denied name (falls through to
+`/usr/bin/ld` when missing); `-fuse-ld=<path>` (deprecated form); ld64.lld (cannot do
+`-kernel`).
+
+*Reason:* ADR-17; the failure has to be loud and before make.
+
+### ADR-75 — Linked-in corecrypto registers where its kext would have started
+
+**Accepted (2026-12-17).** An xnu patch calls `register_crypto_functions()` and
+`register_and_init_prng()` at the top of `KLDBootstrap::loadKernelExternalComponents()`,
+with the table and PRNG libcc_kext exports through `<corecrypto/cckext.h>`.
+
+*Alternatives rejected:* a constructor in libcc_kext (runs before kalloc/locks are
+guaranteed, and would make the library call xnu functions); a `STARTUP()` hook (a new
+ordering Apple's kernel never had); loading libcc_kext as a kext (no kext loader path at
+first boot).
+
+*Reason:* the same point in boot as Apple's com.apple.kec.corecrypto, on the boot CPU,
+before CPU drivers and personalities; the library stays free of xnu symbols.
+
+### ADR-76 — The trust cache runtime setup and load policy are ours; loading waits for AMFI
+
+**Accepted (2026-12-17).** Patch `trustcache-runtime` defines
+`trustCacheInitializeRuntime()` and `TCTypeConfig[]` (a distinct entitlement value per
+user-loadable type, NULL for the rest).
+
+*Alternatives rejected:* a full TrustCache library now (the kernel calls load/query
+through AMFI on x86_64, so it would have no caller); NULL entitlement values (would let
+any process ask to load); a stub returning success.
+
+*Reason:* the link needs the two names and nothing else; the policy is the part with
+security meaning.
+
+### ADR-77 — Pointer authentication of null values is dropped under the stage-1 clang
+
+**Accepted (2026-12-17).** `libkern/os/base.h` passes `authenticates-null-values` only
+to Apple's clang (patch `ptrauth-qualifier-without-options`).
+
+*Alternatives rejected:* a clang patch in the stage-1 toolchain (new LLVM key, carried
+forever); moving the LLVM pin (no published clang parses it).
+
+*Reason:* seven fields lose the "zeroed memory is not a valid null" hardening; behaviour
+is otherwise unchanged.
+
+### ADR-78 — x86_64 kernel placement is a staged copy after ExitBootServices, refused when blocked
+
+**Accepted (2026-12-17).** An x86_64 XNU is placed at its linked physical address with
+kslide 0. The loader prints the firmware memory map, classifies every page of
+[kaddr, kaddr+ksize) plus XNU's bootstrap page-table pages as free (conventional),
+reclaimable (boot-services/loader code or data) or blocked (anything else, or a hole).
+Blocked is refused, before and again after ExitBootServices, with the page and its type
+on serial. Otherwise the free pages are allocated so the firmware cannot reuse them, the
+image and arena are built in a stage below 4 GB, and the 32-bit hand-off copies the stage
+into place with paging off, after ExitBootServices.
+
+*Alternatives rejected:* (a) `AllocatePages(AllocateAddress)` for the kernel range: fails
+under OVMF for any kernel above ~7 MB because the DXE core's boot-services pool sits at
+8-23.5 MB (measured, section 2.1). (b) Sliding the kernel: XNU supports kslide only for
+an image the booter rebases from its relocations; no rebaser exists and a slid kernel
+changes every address the later lanes debug against. (c) Copying over whatever is there:
+ACPI NVS at 0x800000 (S3 offered) is the firmware's for good, overwriting it corrupts S3
+resume and possibly runtime state. (d) Asking OVMF for a build without S3: we use distro
+OVMF; the platform switch `ICH9-LPC.disable_s3=1` does the same and is documented.
+
+*Reason:* evidence from OVMF's map under QEMU (sections 2.1-2.2) and XNU's own
+requirement that the kernel and everything it reads early live in [kaddr, kaddr+ksize)
+(`i386_init.c` physfree, `i386_vm_init.c`).
+
+### ADR-79 — EFI runtime virtual addresses come from a window inside ksize
+
+**Accepted (2026-12-17).** The loader reserves one page of the arena per runtime page
+(+64 slack), gives each EFI_MEMORY_RUNTIME descriptor the next pages of that window as
+VirtualStart (= KERNEL_BASE + window physical), zero elsewhere, calls
+SetVirtualAddressMap(MapSize, DescriptorSize, DescriptorVersion, Map) once after
+ExitBootServices with the accepted map, and sets
+efiRuntimeServicesPageStart/Count/VirtualPageStart to the window and efiSystemTable to
+the low 32 bits of the table's new virtual address.
+
+*Alternatives rejected:* `VirtualStart = PhysicalStart | KERNEL_BASE` (archived S04):
+panics in pmap_map_bd for every OVMF region, which all lie above kaddr+ksize; leaving the
+firmware in physical mode: XNU calls the runtime services through VirtualStart and
+efi_init maps only those; typing the regions' copies into the window: the firmware's
+regions cannot move.
+
+*Reason:* efi_init runs after the bootstrap page tables are released; only the static map
+of [0, kaddr+ksize) still has page tables (section 1).
+
+### ADR-80 — TSC and APIC bus frequencies are measured by the loader
+
+**Accepted (2026-12-17).** After ExitBootServices the loader measures the TSC and the
+local APIC timer clock against the ACPI PM timer (HPET if the FADT names none) over
+1/20 s, states the measurement bound on serial (TCG: 15 ppm TSC, 22 ppm bus), and writes
+`/efi/platform` TSCFrequency, FSBFrequency and `boot_args.FSBFrequency`; CPUID 15H/16H
+are used only when they report a crystal. The test kernel re-measures against the 8254.
+
+*Alternatives rejected:* constants (wrong on every host), CPUID 15H only (absent under
+TCG), PIT inside the loader (the PM timer is the firmware-described reference and the PIT
+is kept as the independent cross-check).
+
+*Reason:* XNU's tsc_init needs both and the TCG CPU models give neither.
+
+### ADR-81 — The random seed is mixed from every source and never invented
+
+**Accepted (2026-12-17).** `/chosen/random-seed` is 64 bytes, XOR of
+EFI_RNG_PROTOCOL, RDSEED and RDRAND output (each source all-or-nothing); with none the
+loader refuses to boot. The XNU platform adds virtio-rng-pci so OVMF offers the protocol.
+
+*Alternatives rejected:* a constant or TSC-derived seed (predictable; XNU's early entropy
+would be fake); one source only (a broken RDRAND would be trusted alone).
+
+*Reason:* PE_get_random_seed panics without the property; the seed feeds early_random.
+
+### ADR-82 — x86 CPU vendor and time base are taken from the loader
+
+**Accepted (2026-12-17).** The `x86-cpu-vendor` rvpatch (in
+`Manifests/xnu/patches/series`) makes `tsc_init()` read `TSCFrequency` and
+`FSBFrequency` from `/efi/platform` before the VMM leaf branch, and lets `cpuid.c`
+accept an AMD vendor, mapping an unknown AMD family to `CPUFAMILY_INTEL_SKYLAKE`.
+
+*Alternatives rejected:* the VMM-leaf route (depends on the firmware's CPUID leaf
+layout); running only `--cpu Penryn` (time base at the wrong rate, BUG-35).
+
+*Reason:* the loader already measures and publishes both frequencies (ADR-80); XNU's
+stock checks panic on TCG and on non-Intel vendors.
+
+
+### ADR-83 — rv stages installed headers and runs generators from the manifest; `rv syscalls`
 
 **Accepted (2026-12-17).** ADR-50's freeze ends for what the userland core needs. The
 libSystem family cannot be described with the manifest as it stood: xnu alone installs
@@ -1523,11 +1699,11 @@ description of every build, for work that is copying, `unifdef` and one generato
 running Apple's scripts with the awk of `Tools/toolchain/chimerautils` and a Perl we do
 not have; writing `sys/syscall.h` by hand, which drifts at the first xnu re-pin.
 
-### ADR-73 — The SDK's own headers: AvailabilityVersions, `rv availability`, `strip`, our `TargetConditionals.h`
+### ADR-84 — The SDK's own headers: AvailabilityVersions, `rv availability`, `strip`, our `TargetConditionals.h`
 
 **Accepted (2026-12-17).** No libSystem header compiles without `<Availability.h>` and
 `<TargetConditionals.h>`, and neither comes from a tree ADR-71 imported. Four decisions
-follow, each the smallest that makes the headers of ADR-72's `<project>-headers`
+follow, each the smallest that makes the headers of ADR-83's `<project>-headers`
 components usable.
 
 - **AvailabilityVersions is imported** at `AvailabilityVersions-157.2`, the tag the
@@ -1556,7 +1732,7 @@ components usable.
   triple, not from Apple's file. It leaves the `TARGET_OS_*` names to the compiler when
   the compiler defines them and defines them itself otherwise.
 
-The header-only twins of ADR-72 now exist for libpthread, libplatform, libmalloc,
+The header-only twins of ADR-83 now exist for libpthread, libplatform, libmalloc,
 libclosure, Libc, dyld and objc4. Each row of their lists comes from the project's own
 install description (the Xcode project's header phases, `headers.sh` for Libc);
 libplatform publishes no Xcode project, so its list is read from its xcconfig and its
@@ -1573,7 +1749,7 @@ published the rows for macOS 15 and 26. Sources that name a newer version macro 
 not compile until the table is extended by a patch series in
 `Manifests/AvailabilityVersions/`; STATUS.md carries this as a gap.
 
-### ADR-74 — libsyscall's headers: mig in generate steps, chained steps, `rv syscalls mig-attributes`
+### ADR-85 — libsyscall's headers: mig in generate steps, chained steps, `rv syscalls mig-attributes`
 
 **Accepted (2026-12-17).** libsyscall, the user side of the kernel interface, is
 published inside xnu (`Kernel/xnu/libsyscall`). Its installed headers are the component
@@ -1581,7 +1757,7 @@ published inside xnu (`Kernel/xnu/libsyscall`). Its installed headers are the co
 not in the tree: Apple's `xcodescripts/mach_install_mig.sh` has mig write each from a
 `.defs` file and then runs `filter_mig.awk` over seventeen of them.
 
-- **mig runs as a generate step** (ADR-72) with the script's own arguments. rv's
+- **mig runs as a generate step** (ADR-83) with the script's own arguments. rv's
   built-in `mig` rule is not used: it writes the user and server sources as well and
   has no place for `-DLIBSYSCALL_INTERFACE`, and a header-only component wants the
   header alone.
@@ -1599,7 +1775,7 @@ shape of one rule, for one component, where a generate step already says it); sk
 the filter because its attributes expand to nothing on macOS (the staged header would
 then differ from what Apple installs, for no saving worth the difference).
 
-### ADR-75 — What a system library's manifest says: `include_dirs`, `private_headers`, `file_flags`; `.s` is preprocessed
+### ADR-86 — What a system library's manifest says: `include_dirs`, `private_headers`, `file_flags`; `.s` is preprocessed
 
 **Accepted (2026-12-17).** A trial compile of libsyscall's 150 C and assembly sources
 against the staged headers showed what the manifest could not yet say. Each of the
@@ -1627,7 +1803,7 @@ dependencies' and cannot go ahead of them, and it would write rv's build layout 
 manifests); `-fno-builtin` for a whole component in place of per-file flags (Libc's
 project sets flags on hundreds of single files, so the key is needed anyway).
 
-### ADR-76 — The availability table past macOS 14.3 is a patch series, and its set numbers are ours
+### ADR-87 — The availability table past macOS 14.3 is a patch series, and its set numbers are ours
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** Apple's newest
 published AvailabilityVersions (157.2) ends at macOS 14.3, while the trees pinned at
@@ -1657,7 +1833,7 @@ pinned tree cannot be edited to avoid the names); redefining the macros per sour
 with compiler flags (a second table, scattered over manifests); leaving the sets out
 (dyld needs them for `dyld_program_sdk_at_least`).
 
-### ADR-77 — mig takes the client side by default; dependencies are system headers; `os/log.h` is ours
+### ADR-88 — mig takes the client side by default; dependencies are system headers; `os/log.h` is ours
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** Building
 libsyscall's sources through rv needed four changes, each of which is how Xcode builds
@@ -1688,7 +1864,7 @@ manifests for Apple's header warnings (a second list of what the SDK is); a copy
 xnu's `libkern/os/log.h` (the kernel's interface, not the user one, and the tree may
 not be edited).
 
-### ADR-78 — A header a library includes comes from the project that installs it, merged into one framework
+### ADR-89 — A header a library includes comes from the project that installs it, merged into one framework
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** libsyscall's
 `mach/err_iokit.sub` includes `<IOKit/usb/USB.h>` and
@@ -1735,7 +1911,7 @@ kernel session's files); one shared sysroot for every component (a component wou
 see headers of dependencies it does not declare); IOUSBFamily-630.4.5 (its headers
 are empty).
 
-### ADR-79 — Sources per target; `AppleFeatures.h` is ours
+### ADR-90 — Sources per target; `AppleFeatures.h` is ours
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** Apple builds a
 project's per-architecture folders (libplatform's `setjmp/x86_64`, `atomics/arm64` and
@@ -1752,4 +1928,3 @@ published tree defines, `APPLE_FEATURE_MTE`, and nothing else until a tree tests
 *Rejected:* one component per architecture folder (eight more manifests for what Xcode
 does with one setting); guarding the files with a patch series (a change to the pinned
 tree for a build-system fact).
-

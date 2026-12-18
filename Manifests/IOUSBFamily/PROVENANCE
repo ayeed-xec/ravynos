@@ -9,7 +9,7 @@
   215 files with a notice state it, and two state APSL-1.1, which ADR-22 accepts)
 * Local patches: none
 * Built from it: only the headers it installs into IOKit.framework, by
-  IOUSBFamily-headers (ADR-78); the kext itself is not built yet. This is the newest
+  IOUSBFamily-headers (ADR-89); the kext itself is not built yet. This is the newest
   tag Apple publishes of the project whose headers have content: the newer
   IOUSBFamily-630.4.5 ships USB.h, IOUSBLog.h, IOUSBController.h and others
   as empty files, so the error codes libsyscall needs are not in it.
