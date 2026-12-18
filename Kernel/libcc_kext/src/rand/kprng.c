@@ -75,9 +75,7 @@ static uint32_t kprng_swap_acquire(uint32_t *word, uint32_t value)
 static void kprng_lock(uint32_t *lock)
 {
     while (kprng_swap_acquire(lock, 1u) != 0) {
-        while (__atomic_load_n(lock, __ATOMIC_RELAXED) != 0) {
-            kprng_pause();
-        }
+        kprng_pause();
     }
 }
 
