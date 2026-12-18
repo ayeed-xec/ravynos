@@ -62,6 +62,8 @@ struct rv_arena {
     uint64_t device_tree_pages;
     uint64_t memory_map;
     uint64_t memory_map_pages;
+    uint64_t ramdisk;
+    uint64_t ramdisk_pages;
     uint64_t runtime;
     uint64_t runtime_pages;
     uint64_t end;
@@ -72,6 +74,6 @@ struct rv_arena {
 // Lays the arena out from the sizes of its contents. Returns 0, or -1 when it
 // would not end at or below 4 GB, where boot_args' 32-bit fields stop.
 int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t memory_map_bytes,
-                    uint64_t runtime_pages, struct rv_arena *out);
+                    uint64_t ramdisk_bytes, uint64_t runtime_pages, struct rv_arena *out);
 
 #endif

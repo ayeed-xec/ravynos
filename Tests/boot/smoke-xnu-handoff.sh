@@ -135,6 +135,12 @@ while IFS= read -r line; do
 done <"$STAGED"
 [[ $inside == 1 ]] || fail "the map shows no boot-services data inside the kernel's range"
 grep -a -q '^RVLOADER svam-ok ' "$STAGED" || fail "SetVirtualAddressMap was not reported ($STAGED)"
+grep -a -q '^RVDT compatible=ACPI,ravynos,vm options=1' "$STAGED" ||
+	fail "the root compatible list or /options is missing ($STAGED)"
+# R1: XNU's early read of the EFI system table through the static map finds the
+# MADT and counts the one enabled processor.
+grep -a -q '^RVCHK madt-cpus=0x0000000000000001' "$STAGED" ||
+	fail "the MADT processor count read the way XNU does is not 1 ($STAGED)"
 grep -a -q '^RVCHK get-time status=0x0000000000000000 ' "$STAGED" ||
 	fail "GetTime was not called through the runtime window ($STAGED)"
 # EFI_NOT_FOUND for a variable nobody set: the variable store answered.
@@ -162,6 +168,20 @@ grep -a -q '^RVLOADER random-seed sources=0x00000007' "$PLATFORM" ||
 grep -a -A1 '^RVTEST cmdline' "$PLATFORM" | grep -a -q '^debug=0x4e serial=3 -v keepsyms=1' ||
 	fail "the kernel did not receive run-xnu.sh's default boot arguments ($PLATFORM)"
 seed_platform=$(grep -a '^RVDT random-seed fold=' "$PLATFORM") || fail "no random seed line ($PLATFORM)"
+
+# ---- 3b. -smp 4: XNU's early MADT read counts all four processors ------------
+bash "$BOOT/run-xnu.sh" \
+	--kernel "$KDIR/testkernel-macho" \
+	--loader "$KDIR/BOOTX64.EFI" \
+	--out "$BUILD/xnu-smp4" \
+	--smp 4 \
+	--timeout 90 \
+	--until "RVPANIC END"
+SMP4="$BUILD/xnu-smp4/serial.log"
+bash "$BOOT/expect-probe.sh" "$SMP4" smoke-xnu-handoff \
+	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci x86_64-xnu
+grep -a -q '^RVCHK madt-cpus=0x0000000000000004' "$SMP4" ||
+	fail "the MADT processor count under -smp 4 is not 4 ($SMP4)"
 
 # ---- 4. a processor without a generator: the firmware's is the only source --
 bash "$BOOT/run-xnu.sh" \

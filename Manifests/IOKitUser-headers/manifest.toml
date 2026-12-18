@@ -4,7 +4,7 @@
 # The headers IOKitUser installs into IOKit.framework and
 # usr/local/include: IOKitLib.h, IOCFPlugIn.h and the subprojects'.
 #
-# Headers only (ADR-89): the layer is that of the lowest component that
+# Headers only (ADR-96): the layer is that of the lowest component that
 # compiles against them, as every header of Apple's SDK is there before
 # anything links; installhdrs.txt says where each row comes from.
 name    = "IOKitUser-headers"

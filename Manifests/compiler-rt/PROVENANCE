@@ -7,6 +7,6 @@
 * Files vendored: compiler-rt/lib/builtins into Libraries/compiler-rt/builtins and
   compiler-rt/LICENSE.TXT into Libraries/compiler-rt/LICENSE.TXT, from the same
   commit the toolchain's LLVM 21.1.6 is built from; the rest of the tree is not
-  imported (ADR-98)
+  imported (ADR-105)
 * License: Apache-2.0 WITH LLVM-exception (LLVM Release License in LICENSE.TXT)
 * Local patches: none

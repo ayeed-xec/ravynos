@@ -10,7 +10,7 @@
 #      naming its umbrella, System;
 #   2. links libsystem_platform;
 #   3. exports the Blocks runtime, the byref helpers, and the six NSBlock class
-#      names the compiler emits as a block's isa (Blocks.alias, ADR-97).
+#      names the compiler emits as a block's isa (Blocks.alias, ADR-104).
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).

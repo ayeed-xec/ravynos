@@ -8,16 +8,16 @@
 #
 # Built: src/init.c, src/simple/{asl,log_simple,string_io}.c, src/os/{lock,
 # semaphore,alloc_once,security_config,script_config}.c, src/atomics/init.c,
-# and the three string/generic files strchr, memchr and memccpy (ADR-95).
+# and the three string/generic files strchr, memchr and memccpy (ADR-102).
 # lock.c reads <os/clock.h> from libdispatch-headers and needs the deprecation
 # and pointer-cast warnings off; string_io.c needs -D_FORTIFY_SOURCE=0.
 #
 # Not built yet:
 # - src/os/resolver, vectorized string, cachecontrol and atomics .s: they wait
-#   on the arm64 assembly choices (ADR-90) and the commpage;
+#   on the arm64 assembly choices (ADR-97) and the commpage;
 # - src/atomics/arm64/OSAtomic.c: waits on ptrauth for arm64e.
 #
-# The subset is the dep-subset helper's first user (ADR-93): sources that need
+# The subset is the dep-subset helper's first user (ADR-100): sources that need
 # only headers already staged (xnu-headers' mach and machine trees,
 # libsyscall-headers' _libkernel_init.h, Libc-headers, libpthread-headers,
 # libmalloc-headers, the component's own headers and AppleFeatures.h).
@@ -87,7 +87,7 @@ private_headers = true
 targets = ["x86_64-ravynos", "arm64-ravynos"]
 
 # The timingsafe routines are architecture-specific; each target lists its
-# file so the other's is not compiled (ADR-90).
+# file so the other's is not compiled (ADR-97).
 [exports]
 libs = ["libsystem_platform.dylib"]
 
@@ -141,7 +141,7 @@ cflags = [
 # VARIANT_STATIC adds the public C names (memchr, memmove, strncmp, ...) as
 # wrappers over the _platform_* primitives, as Apple's static variant does.
 # libsystem_c imports those public names, and ld64.lld cannot alias undefined
-# symbols to libsystem_platform's exports (ADR-99).
+# symbols to libsystem_platform's exports (ADR-106).
 [[file_flags]]
 files  = ["src/string/generic/*"]
 cflags = ["-DVARIANT_STATIC=1"]

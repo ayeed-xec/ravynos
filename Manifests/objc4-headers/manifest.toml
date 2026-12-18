@@ -7,7 +7,7 @@
 # objc/objc-abi.h), and the module maps and API notes that describe them.
 # They come from Apple's tree, Libraries/objc4, not from the substrates in
 # Manifests/objc4, and none of them needs the runtime to build, so they are a
-# component of their own (ADR-83).
+# component of their own (ADR-90).
 #
 # installhdrs.txt is the list, read from objc.xcodeproj and objc.xcconfig; it
 # names the lines each group of rows comes from. Every row goes through

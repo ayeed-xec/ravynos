@@ -6,7 +6,7 @@
 # and the private one the rest of libSystem is written against
 # (mach-o/dyld_priv.h, dlfcn_private.h, objc-shared-cache.h). None of them
 # needs dyld or libdyld to build, and the libSystem projects include each
-# other's headers, so they are a component of their own (ADR-83).
+# other's headers, so they are a component of their own (ADR-90).
 #
 # installhdrs.txt is the list, read from dyld.xcodeproj and configs/*.xcconfig;
 # it names the lines each group of rows comes from. Every row is a plain copy:
@@ -25,7 +25,7 @@ targets = ["x86_64-ravynos", "arm64-ravynos"]
 # mach-o/utils.h include: Apple's cctools is not imported because it bundles
 # GNU as (GPL-2). xnu carries the same headers in EXTERNAL_HEADERS, so they
 # are taken from the pinned tree and staged with the rest of the SDK's
-# mach-o and architecture headers (ADR-91).
+# mach-o and architecture headers (ADR-98).
 [[generate]]
 outputs = ["mach-o/loader.h"]
 tool    = "rv"

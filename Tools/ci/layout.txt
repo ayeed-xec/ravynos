@@ -46,6 +46,7 @@ comp  Kernel/libsyscall
 comp  Kernel/libcc_kext
 comp  Kernel/libfirehose_kernel
 dir   Kernel/Extensions
+comp  Kernel/Extensions/ACPIPlatform
 comp  Kernel/Extensions/IOUSBFamily
 comp  Kernel/Extensions/IOUSBFamily-headers
 comp  Kernel/Extensions/IOFireWireFamily

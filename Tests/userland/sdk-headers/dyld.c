@@ -2,10 +2,10 @@
 // Copyright (c) 2026 The ravynOS Authors
 
 // dyld's headers and the cctools SDK headers they reach (staged from xnu's
-// EXTERNAL_HEADERS, ADR-91): <mach-o/dyld.h> needs <mach-o/loader.h>, and
+// EXTERNAL_HEADERS, ADR-98): <mach-o/dyld.h> needs <mach-o/loader.h>, and
 // utils.h the same; nlist.h and fat.h are the other mach-o headers the SDK
 // installs; byte_order.h is the <architecture/> header they sit next to.
-// dyld.h is the patched tree's (ADR-92): its DYLD_EXCLAVEKIT_UNAVAILABLE
+// dyld.h is the patched tree's (ADR-99): its DYLD_EXCLAVEKIT_UNAVAILABLE
 // declarations compile. The sizes and magics are Mach-O's, from Mach-O file
 // format, not from this build.
 

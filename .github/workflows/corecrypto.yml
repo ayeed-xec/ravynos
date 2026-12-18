@@ -203,29 +203,34 @@ jobs:
               RV_BUILD_DIR="$PWD/.scratch/bench/$3" \
               bash "$1/Tests/host/libcc_kext_bench/run.sh"
           }
-          run_bench .scratch/bench/parent-src parent parent-build
-          run_bench . head head-build
+          # The two sides use names of equal length: the benchmark binary
+          # inherits BENCH_JSON and RV_BUILD_DIR, and a length difference moves
+          # the initial stack by a 16-byte boundary, changing the timing of a
+          # latency-bound primitive by a noticeable fraction for reasons
+          # unrelated to the code under test.
+          run_bench .scratch/bench/parent-src old1 old1-build
+          run_bench . new1 new1-build
           # One flagged primitive is a strike, not a verdict: the comparison
           # exits 2 and the benchmarks are rerun once in the opposite order
           # (head first), because drift that follows the run order -- a warm
           # cache, a throttled core -- is not a regression. 1 is a defect
           # (a lost primitive, a row without an OpenSSL ratio) and fails here.
           rc=0
-          bash Tools/ci/bench-compare.sh .scratch/bench/parent.json .scratch/bench/head.json || rc=$?
+          bash Tools/ci/bench-compare.sh .scratch/bench/old1.json .scratch/bench/new1.json || rc=$?
           if [ "$rc" -ne 2 ]; then
             exit "$rc"
           fi
-          run_bench . head2 head2-build
-          run_bench .scratch/bench/parent-src parent2 parent2-build
-          bash Tools/ci/bench-compare.sh .scratch/bench/parent.json .scratch/bench/head.json \
-            .scratch/bench/parent2.json .scratch/bench/head2.json
+          run_bench . new2 new2-build
+          run_bench .scratch/bench/parent-src old2 old2-build
+          bash Tools/ci/bench-compare.sh .scratch/bench/old1.json .scratch/bench/new1.json \
+            .scratch/bench/old2.json .scratch/bench/new2.json
 
       - name: Store the benchmark result
         if: matrix.bench == '1'
         uses: actions/upload-artifact@v4
         with:
           name: libcc_kext-bench-${{ github.sha }}
-          path: .scratch/bench/head.json
+          path: .scratch/bench/new1.json
           if-no-files-found: error
 
   freestanding-gcc:

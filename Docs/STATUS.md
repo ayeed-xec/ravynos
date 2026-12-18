@@ -439,7 +439,7 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1062 units, 0 failed); boot is not verified yet because the link still waits
+  cleanly (1065 units, 0 failed); boot is not verified yet because the link still waits
   on GAP-kprng. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
@@ -967,7 +967,9 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   tool outside the toolchain caches or from GNU binutils), our setup programs
   (Tools/xnu-setup), compiler-rt kext builtins, libfirehose_kernel from
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
-  1062, arm64 1023). x86_64: every unit compiles (0 failed) and the link runs and fails
+  1065, arm64 1023; the 3 extra units are mockfs, selected through `FILESYS_BASE` and
+  fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
+  unit compiles (0 failed) and the link runs and fails
   on 1 undefined symbol, the kernel PRNG `cckeckext_kprng_funcs` (GAP-kprng); the 182
   kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved, and
   the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
@@ -985,6 +987,13 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `struct cckprng_funcs` of <corecrypto/cckprng.h>); xnu registers it from
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
   This is the only undefined symbol left in the x86_64 kernel link.
+  Owner request (open): `Kernel/libcc_kext` is the owner's from-scratch corecrypto,
+  so this provider is not written here. It asks for a CSPRNG (NIST SP 800-90A
+  CTR_DRBG or equivalent) behind `cckeckext_kprng_funcs` (`struct cckprng_funcs`
+  of <corecrypto/cckprng.h>: init_with_getentropy, initgen, reseed, refresh,
+  generate up to 1 MiB per call) with a host suite `Tests/host/libcc_kext_kprng`.
+  With it, x86_64 xnu links and `Boot/run-xnu.sh` can boot the bare kernel; no
+  workaround or stand-in is put in the tree meanwhile.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
 - GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
@@ -1018,7 +1027,10 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
 (BUG-15).
 
-**S09 kernelcache** — GAP-21: `rv kernelcache -o <out> <kernel> [kext...]` writes an
+**S09 kernelcache** — ADR-84 to ADR-89 adopt the prelinked `MH_FILESET` collection
+built by a new `Tools/kernelcache` crate per `Docs/design/w2d/design-kernel-collection.md`
+(step 1 of its plan; the crate, the removal of `rv kernelcache` and the builder are next).
+GAP-21 as it stands: `rv kernelcache -o <out> <kernel> [kext...]` writes an
 `MH_FILESET` collection with `com.apple.kernel` as the first member's entry id and one
 `fileset_entry_command` per member, appending members on 16 KiB boundaries and
 rewriting each member's segment and section file offsets to where the member lands, so
@@ -1657,9 +1669,23 @@ each is W1 work and stays open in its own entry until then.
   RSDP and MCFG checksums, RSDT fallback); the x86 smoke prints
   `RVLOADER pci 0x00000000e0000000 0x00000000 0x000000ff` (q35's ECAM window) and the test
   kernel panics `bootargs-pci-window-missing` when the window is zero (that arm was not run
-  with the fill disabled); the arm64 layout has no such field; `\ravynos\kernelcache`
-  and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
-  still loaded, so an NMI there would fault (BUG-03).
+  with the fill disabled); the arm64 layout has no such field. The platform-kext R1
+  experiment (`RVCHK madt-cpus`) showed XNU's early `PHYSMAP_PTOV(efiSystemTable)` read
+  saw an empty window page; the loader now copies the post-SVAM EFI system table and
+  configuration table array into the window's physical pages and stages the whole arena
+  through `arena.end`. The x86_64 tree carries `compatible = ACPI,ravynos,vm` and an
+  `/options` node without `/cpus`; the test kernel reports `RVDT compatible=...
+  options=1` and `RVCHK madt-cpus=...` (1 under `-smp 1`, 4 under `-smp 4`) and
+  `Tests/boot/smoke-xnu-handoff.sh` checks both. The loader loads
+  `\ravynos\ramdisk.dmg` (else `\ramdisk.dmg`) straight into a page-aligned arena slot
+  above the memory map (`struct rv_arena.ramdisk`), reports it as `RAMDisk` in
+  `/chosen/memory-map` as two UInt32s (x86_64), and `Boot/image.sh --ramdisk` and
+  `Boot/run-xnu.sh --ramdisk` put it on the ESP (`RAVYNOS/RAMDISK.DMG`) and add
+  `rd=md0`; `Tests/boot/handoff-units.sh` and the x86_64 test-kernel smoke cover it.
+  Still open: `\ravynos\kernelcache` on the ESP, arm64 `RAMDisk` (no arm64 memory-map
+  producer until the FDT conversion) and the window from `cli` to the kernel's own IDT
+  in which the firmware's 64-bit IDT is still loaded, so an NMI there would fault
+  (BUG-03).
 - rv's compile rule for the kernel: `Tools/rv/src/flags.rs` now passes
   `-nostdlibinc` for every Mach-O target and keeps `-nostdinc` only for the ELF
   test kernel, so clang's own headers stay reachable the way XNU's
@@ -1993,12 +2019,12 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/libpthread | foundation | libpthread-539.100.4 | 208 | no | 1 |
 | Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
 | Libraries/libclosure | foundation | libclosure-96 | 139 | no | 1 |
-| Libraries/compiler-rt | foundation | llvmorg-21.1.6 (compiler-rt/lib/builtins) | 435 | builds for both targets as `libcompiler_rt.dylib` (ADR-98), `rv test compiler-rt` | 1 (imported 2026-12-17) |
-| Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged; table extended to macOS 26.5 by 3 patches (ADR-87) | 1 (imported 2026-12-17, ADR-84) |
-| Libraries/CarbonHeaders | foundation | CarbonHeaders-18.1 | 12 | MacTypes.h and 3 more staged (ADR-89) | 1 (imported 2026-12-17) |
-| Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged; library not built (ADR-89) | 1 (imported 2026-12-17) |
-| Kernel/Extensions/IOUSBFamily | kernel | IOUSBFamily-560.4.2 | 331 | IOKit.framework usb headers staged; kext not built (ADR-89) | 1 (imported 2026-12-17) |
-| Kernel/Extensions/IOFireWireFamily | kernel | IOFireWireFamily-492 | 189 | IOKit.framework firewire headers staged; kext not built (ADR-89) | 1 (imported 2026-12-17) |
+| Libraries/compiler-rt | foundation | llvmorg-21.1.6 (compiler-rt/lib/builtins) | 435 | builds for both targets as `libcompiler_rt.dylib` (ADR-105), `rv test compiler-rt` | 1 (imported 2026-12-17) |
+| Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged; table extended to macOS 26.5 by 3 patches (ADR-94) | 1 (imported 2026-12-17, ADR-91) |
+| Libraries/CarbonHeaders | foundation | CarbonHeaders-18.1 | 12 | MacTypes.h and 3 more staged (ADR-96) | 1 (imported 2026-12-17) |
+| Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged; library not built (ADR-96) | 1 (imported 2026-12-17) |
+| Kernel/Extensions/IOUSBFamily | kernel | IOUSBFamily-560.4.2 | 331 | IOKit.framework usb headers staged; kext not built (ADR-96) | 1 (imported 2026-12-17) |
+| Kernel/Extensions/IOFireWireFamily | kernel | IOFireWireFamily-492 | 189 | IOKit.framework firewire headers staged; kext not built (ADR-96) | 1 (imported 2026-12-17) |
 | Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
 | Libraries/objc4 | foundation | objc4-951.7 | 417 | no | 0 (re-pinned, wave 1) |
 | Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
@@ -2039,23 +2065,23 @@ the date given, and each claim below the table quotes the command and its exit s
 |---|---|---|
 | 1 | `xnu-headers`: the kernel's user headers | builds for both targets; the staged trees equal xnu's own `make installhdrs` |
 | 1 | `rv syscalls`: `sys/syscall.h` and the system call stubs | written; output compared with Apple's two scripts |
-| 2 | `AvailabilityVersions`, `TargetConditionals`: the SDK's own headers | build for both targets (ADR-84) |
+| 2 | `AvailabilityVersions`, `TargetConditionals`: the SDK's own headers | build for both targets (ADR-91) |
 | 2 | the headers of libpthread, libplatform, libmalloc, libclosure, Libc, dyld, objc4 | staged for both targets; a C file that includes 34 of them compiles |
 | 2 | `libsyscall-headers`: `mach/mach.h`, the mig interfaces, `spawn.h`, `libproc.h`, … | builds for both targets; `<unistd.h>`, `<mach/mach.h>` and `<malloc/malloc.h>` now compile |
 | 2 | `libsyscall` → `libsystem_kernel.dylib` | not built: the stubs generate, nothing compiles them yet |
-| 2 | `libplatform` → `libsystem_platform.dylib` | builds for both targets: the string subset with `VARIANT_STATIC` public wrappers (ADR-99), atomics, timingsafe and getenv, no undefined symbol (ADR-93), `rv test libplatform` 8 checks; lock, semaphore, init and the mach-facing files wait on libpthread/libSystem |
-| 2 | `libpthread` → `libsystem_pthread.dylib` | builds for both targets (ADR-94, ADR-95), `rv test libpthread` 6 checks |
-| 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 32 sources, linked to libcorecrypto's SHA-256 (ADR-96), `rv test libmalloc` 6 checks |
-| 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches, `rv test libclosure` 6 checks (ADR-97) |
-| 2 | `compiler-rt` → `libcompiler_rt.dylib` | builds for both targets from the pinned LLVM 21.1.6 builtins (ADR-98), `rv test compiler-rt` 6 checks |
-| 2 | Libc → `libsystem_c.dylib` | builds for both targets from the string subset (22 exports), `libc-features.h` generated by `rv libc-features` (no Perl), imports only sibling libsystem_* exports, `rv test libsystem_c` 6 checks (ADR-99); stdio, stdlib and locale wait on libsystem_kernel and dyld |
+| 2 | `libplatform` → `libsystem_platform.dylib` | builds for both targets: the string subset with `VARIANT_STATIC` public wrappers (ADR-106), atomics, timingsafe and getenv, no undefined symbol (ADR-100), `rv test libplatform` 8 checks; lock, semaphore, init and the mach-facing files wait on libpthread/libSystem |
+| 2 | `libpthread` → `libsystem_pthread.dylib` | builds for both targets (ADR-101, ADR-102), `rv test libpthread` 6 checks |
+| 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 32 sources, linked to libcorecrypto's SHA-256 (ADR-103), `rv test libmalloc` 6 checks |
+| 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches, `rv test libclosure` 6 checks (ADR-104) |
+| 2 | `compiler-rt` → `libcompiler_rt.dylib` | builds for both targets from the pinned LLVM 21.1.6 builtins (ADR-105), `rv test compiler-rt` 6 checks |
+| 2 | Libc → `libsystem_c.dylib` | builds for both targets from the string subset (22 exports), `libc-features.h` generated by `rv libc-features` (no Perl), imports only sibling libsystem_* exports, `rv test libsystem_c` 6 checks (ADR-106); stdio, stdlib and locale wait on libsystem_kernel and dyld |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
 
 ### What the first step proved
 
-`xnu-headers` (`Manifests/xnu-headers/`, ADR-83) stages what xnu's Makefiles install
+`xnu-headers` (`Manifests/xnu-headers/`, ADR-90) stages what xnu's Makefiles install
 for user space: `usr/include` (477 files), `usr/local/include` (106) and
 `System.framework/PrivateHeaders` (702 for x86_64, 713 for arm64). The list is
 `installhdrs.txt`, 1,368 rows (1,408 since IOKit.framework was added, below) written by `installhdrs-list.sh` from a verbose run of
@@ -2094,7 +2120,7 @@ the pull request is that run.
 ### What the header layer proved
 
 Eleven components now stage headers and nothing else, so that the binaries of the libSystem
-family can be compiled against one another (ADR-83, ADR-84). Files staged per target:
+family can be compiled against one another (ADR-90, ADR-91). Files staged per target:
 
 | component | from | files |
 |---|---|---|
@@ -2196,7 +2222,7 @@ Not verified:
 ### What the libplatform subset proved
 
 - `libplatform` builds through rv as `libsystem_platform.dylib` for x86_64 and arm64
-  (`Manifests/libplatform`, ADR-93): the Phase 0 source subset links with no undefined
+  (`Manifests/libplatform`, ADR-100): the Phase 0 source subset links with no undefined
   symbol and exports the `_platform_*` string primitives, `OSAtomic*` (arm64),
   `_simple_getenv` and the timingsafe enable/restore pair (current version 375.120.2,
   the vendor pin's). Committed; `RV_BUILD_DIR=<new dir> rv test libplatform`:
@@ -2210,8 +2236,8 @@ Not verified:
 - Flags follow existing tree precedents: `-Wno-availability` (bridgeOS macro in
   `platform/string.h`/`os/security_config.h`, as libsyscall's gethostuuid.c),
   `-fno-stack-protector` (as libsyscall), `-fno-builtin`, `-Wno-int-conversion`.
-- libclosure now builds for both targets (ADR-97), so `runtime.cpp` no longer
-  blocks on libc++ headers; compiler-rt builtins now build (ADR-98); Libc and msun are next.
+- libclosure now builds for both targets (ADR-104), so `runtime.cpp` no longer
+  blocks on libc++ headers; compiler-rt builtins now build (ADR-105); Libc and msun are next.
 - libpthread and libmalloc compile against libc headers and link with
   `-undefined dynamic_lookup` until dyld and Libc are built, which is Phase 2.
 
@@ -2219,7 +2245,7 @@ Not verified:
 ### libpthread and the libplatform extension (2026-12-18)
 
 libpthread builds for both targets and `rv test libpthread` passes (6 checks); see
-ADR-94 and ADR-95. libplatform adds its init, simple/log, security-config,
+ADR-101 and ADR-102. libplatform adds its init, simple/log, security-config,
 script-config and lock/semaphore/once sources and builds both arches.
 `Manifests/libSystem-headers` stages `<os/alloc_once_private.h>`. arm64 links
 libpthread with `-undefined dynamic_lookup` until dyld is built (it imports
@@ -2228,7 +2254,7 @@ getsectiondata and `__dyld_register_for_bulk_image_loads`).
 ### libmalloc (2026-12-18)
 
 libmalloc builds for both targets and `rv test libmalloc` passes (6 checks); see
-ADR-96. It depends on `libcorecrypto` (the clean-room SHA-2 of `Kernel/libcc_kext`
+ADR-103. It depends on `libcorecrypto` (the clean-room SHA-2 of `Kernel/libcc_kext`
 is the only `ccsha256_di`), stages stand-ins for the DTrace provider header,
 `ptrcheck.h` and `os/feature_private.h`, and takes one nano patch for arm64.
 Both arches link with `-undefined dynamic_lookup` until dyld and Libc exist.
@@ -2238,7 +2264,7 @@ libpthread and libmalloc.
 ### compiler-rt (2026-12-18)
 
 compiler-rt builds for both targets and `rv test compiler-rt` passes (6 checks);
-see ADR-98. The builtins come from a sparse import of LLVM 21.1.6
+see ADR-105. The builtins come from a sparse import of LLVM 21.1.6
 (`compiler-rt/lib/builtins`), link against libsystem_platform with
 `-undefined dynamic_lookup` until dyld and Libc exist, and omit the Darwin
 exclusions, BF16/SME/atomic sources and `aarch64/emupac.cpp`. Libc and msun are
@@ -2246,7 +2272,7 @@ next.
 
 ## What is known to be missing for the milestone
 
-- The availability table past macOS 14.3 is ours, not Apple's (ADR-87). Commands,
+- The availability table past macOS 14.3 is ours, not Apple's (ADR-94). Commands,
   2026-12-17: `RV_BUILD_DIR=<new dir> rv test sdk-headers`: `test: 1 passed, 0 failed`,
   exit 0; its run is now ten checks per target (`sdk-headers: 20 passed, 0 failed`):
   `mach/exclaves.h` compiles, and the set numbers of `VersionMap.h` increase with fall
@@ -2267,7 +2293,7 @@ next.
 - A generate step has no dependency file, so ninja does not know that a `.defs` file
   includes others. A build directory reused across an xnu re-pin could keep a stale mig
   header; a fresh directory per run (AGENTS.md) does not.
-- libsystem_platform is not built yet. rv can now give sources per target (ADR-90),
+- libsystem_platform is not built yet. rv can now give sources per target (ADR-97),
   and `<AppleFeatures/AppleFeatures.h>` is ours (`Libraries/AppleFeatures`,
   `Docs/spec/AppleFeatures.md`). A trial manifest read from libplatform's xcconfig
   files (not committed) compiles most sources for both targets; still missing:
@@ -2303,10 +2329,10 @@ next.
   - `<ptrcheck.h>`: a header of Apple's clang that LLVM 21.1.6 does not ship; xnu
     carries a copy in `EXTERNAL_HEADERS`.
   - `<os/log.h>`: libsystem_trace's header, which Apple does not publish: done. It is
-    ours now (ADR-88, `Docs/spec/os-log.md`, `Libraries/libsystem_trace`).
+    ours now (ADR-95, `Docs/spec/os-log.md`, `Libraries/libsystem_trace`).
   - `SPI_AVAILABLE(…, xros(26.4))` in `mach/exclaves.h`: done. The extended table
-    (ADR-87) names `xros`, and the `sdk-headers` test now compiles `mach/exclaves.h`.
-  rv can now say the rest of that build (ADR-86): the project's header directories,
+    (ADR-94) names `xros`, and the `sdk-headers` test now compiles `mach/exclaves.h`.
+  rv can now say the rest of that build (ADR-93): the project's header directories,
   the private headers ahead of the public ones, per-file flags, and `.s` files through
   the preprocessor. `cargo test --locked` in `Tools/rv`: `224 passed; 0 failed`, exit
   0; `cargo clippy --locked --all-targets -- -D warnings`: exit 0; whole-tree `rv
@@ -2323,7 +2349,7 @@ next.
   `mach-o ok` lines each; layout, SPDX, host-tool, quality and format gates and
   `shellcheck` exit 0.
 - rv's `mig` rule writes the client side of a `.defs` file only, and the server side
-  where a manifest's `mig_server` names it (ADR-88). Dependencies' headers are searched
+  where a manifest's `mig_server` names it (ADR-95). Dependencies' headers are searched
   with `-isystem`, their frameworks with `-iframework`, and the include scan resolves
   headers a declared dependency stages through its install list. `os/log.h` is ours
   (`Libraries/libsystem_trace`, BSD-2-Clause, from `Docs/spec/os-log.md`); the
@@ -2336,7 +2362,7 @@ next.
   vendored-licence gates, `rv vendors check`, `rv audit license` and `shellcheck`:
   exit 0.
 - `libsystem_kernel.dylib` builds from xnu's libsyscall for both targets
-  (`Manifests/libsyscall`, ADR-89): install name `/usr/lib/system/libsystem_kernel.dylib`,
+  (`Manifests/libsyscall`, ADR-96): install name `/usr/lib/system/libsystem_kernel.dylib`,
   current version 12377.121.6, compatibility version 1.0.0, umbrella System, no
   library loaded and no undefined symbol; 1,564 exported symbols on x86_64 and 1,566 on
   arm64. `mach/err_iokit.sub` takes its USB and FireWire error codes from Apple's

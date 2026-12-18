@@ -3,7 +3,7 @@
 # why: include/mach-o/dyld.h marks about 36 declarations with
 # DYLD_EXCLAVEKIT_UNAVAILABLE but never defines it; the macOS SDK's copy is
 # post-processed by a step Apple does not publish. ExclaveKit is not a
-# ravynOS platform, so the macro expands to nothing (ADR-92).
+# ravynOS platform, so the macro expands to nothing (ADR-99).
 diff --git a/include/mach-o/dyld.h b/include/mach-o/dyld.h
 --- a/include/mach-o/dyld.h
 +++ b/include/mach-o/dyld.h

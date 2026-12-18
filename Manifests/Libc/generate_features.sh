@@ -4,7 +4,7 @@
 #
 # Writes Libc's libc-features.h for the target the build directory belongs to
 # through `rv libc-features`, the port of xcodescripts/generate_features.pl
-# (ADR-99). The manifest runs the rv command directly; this script is kept for
+# (ADR-106). The manifest runs the rv command directly; this script is kept for
 # calling it by hand from the target's build directory.
 set -eu
 

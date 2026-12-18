@@ -5,7 +5,7 @@
 # CoreFoundation.framework as its Darwin makefile does. A few of them carry
 # the MIT grant ADR-39 accepts (CFBridging.h, CFURLEnumerator.h, CFXPCBridge.h).
 #
-# Headers only (ADR-89): the layer is that of the lowest component that
+# Headers only (ADR-96): the layer is that of the lowest component that
 # compiles against them, as every header of Apple's SDK is there before
 # anything links; installhdrs.txt says where each row comes from.
 name    = "CoreFoundation-headers"

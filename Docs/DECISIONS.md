@@ -1654,8 +1654,127 @@ layout); running only `--cpu Penryn` (time base at the wrong rate, BUG-35).
 *Reason:* the loader already measures and publishes both frequencies (ADR-80); XNU's
 stock checks panic on TCG and on non-Intel vendors.
 
+### ADR-83 — The loader places the RAM disk in the arena and describes it as RAMDisk
 
-### ADR-83 — rv stages installed headers and runs generators from the manifest; `rv syscalls`
+**Accepted (2026-12-18).** `\ravynos\ramdisk.dmg` (or `\ramdisk.dmg`) is opened before
+the arena is sized, read straight into a page-aligned slot between the memory map and
+the runtime window, and recorded in `/chosen/memory-map` as `RAMDisk` with two UInt32s
+(address, length) on x86_64. Reading into the slot rather than through a pool buffer
+keeps a firmware allocation out of the range the arena takes. `Boot/image.sh --ramdisk`
+writes `RAVYNOS/RAMDISK.DMG`, and `Boot/run-xnu.sh --ramdisk` also adds `rd=md0` when
+no `rd=` is present.
+
+*Alternatives rejected:* a pool buffer held until boot services exit (can sit inside
+the arena range and block the fixed-address allocation); a separate allocation outside
+`ksize` (XNU maps only `[kaddr, kaddr+ksize)`).
+
+*Reason:* XNU's mockfs reads the ramdisk from this property at `bsd_init`; putting it
+inside `ksize` makes it reachable after ExitBootServices under the static map (ADR-79).
+
+### ADR-84 — Kexts reach the kernel in a prelinked boot collection built by `Tools/kernelcache`
+
+**Accepted (2026-12-18).** xnu-12377 has no runtime kext linker in any configuration
+(`CONFIG_KXLD` only in `config/MASTER:541`), so every kext is prelinked into an
+`MH_FILESET` boot collection. The builder is ours, in Rust, a new host crate
+`Tools/kernelcache/` (`part` in `layout.txt`, one line in DESIGN.md 3.2). ADR-50's
+freeze of `Tools/rv` is still in force (restated by ADR-72 on 2026-12-17), so the
+builder is not an rv subcommand; the existing `rv kernelcache` container writer is
+removed, which the freeze allows. Apple's open-source kernel collection builder
+(`Libraries/dyld/kernel-collection-builder`, APSL-2.0) and xnu's kxld are its reference
+specification under the clean-room rule of `Docs/design/w2d/design-kernel-collection.md`
+section 9; their code is not copied or translated.
+
+*Rejected:* (1) grow `rv kernelcache`: needs the owner to lift ADR-50 for one
+subcommand while the freeze is restated as current. (2) build Apple's
+`dyld_app_cache_util` as a stage-1 host tool: needs CoreFoundation, CommonCrypto,
+libdispatch and about 80,000 lines of dyld's Darwin-only code ported to Linux; its first
+host compile stops at the Darwin SDK. (3) enable `CONFIG_KXLD` and pass `Driver-*`
+kexts: a path this release does not ship, still needs symbol sets, moves linking into
+the kernel. (4) the old non-fileset prelinked kernel via kext_tools/IOKitUser/kxld:
+CoreFoundation on the host, and xnu marks it for removal (`OSKext.cpp:10956-10958`).
+(5) PureDarwin `kc-tools`: no per-file licence header; reference only.
+
+*Reason:* the boot collection is the one path xnu-12377 boots kexts through; the
+design doc gives the layout, relocation and checking rules.
+
+### ADR-85 — Slide 0 and final pointers first; chained fixups later
+
+**Accepted (2026-12-18).** The first collections carry no `LC_DYLD_CHAINED_FIXUPS`;
+every pointer is written final for slide 0 and the kernel's fixup walk returns at once
+(`dyld_kernel_fixups.h:273-275`). The builder keeps a fixup ledger so that emitting
+`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE` / `DYLD_CHAINED_PTR_64_KERNEL_CACHE` chains (one
+start per page, `:312-314`) is a writer change, made together with KASLR in the loader.
+
+*Rejected:* chains from the start: exercised only with a non-zero slide, which needs
+loader KASLR, the x86 question of how the booter-slid kernel and the collection walk
+interact, and multi-start pages the kernel does not implement; none of it is needed to
+boot T0.
+
+*Reason:* slide 0 is what the loader hands the kernel today; chains add a second
+relocation representation to debug before a first boot.
+
+### ADR-86 — x86_64: the kernel member is not moved; kexts move whole
+
+**Accepted (2026-12-18).** On x86_64 the kernel keeps its link addresses and bytes
+(only its header changes); the collection header, prelink info, kexts and kext linkedit
+follow it. x86_64 kexts from `ld64 -kext` have no split-segment info, so each kext moves
+by one delta and stays contiguous; direct `call rel32` to the kernel are patched in
+place.
+
+*Rejected:* regrouping as Apple's builder does on x86_64: needs split-seg relocation of
+the kernel, gives `__BRANCH_STUBS`/`__BRANCH_GOTS`, and nothing in the x86_64 kernel
+asserts the grouping. Placing the collection header below `__HIB`: physical memory below
+1 MiB.
+
+*Reason:* keeping the kernel bytes fixed removes split-segment relocation from the first
+x86_64 milestone.
+
+### ADR-87 — arm64: kernel and kexts are regrouped by split-segment relocation
+
+**Accepted (2026-12-18).** On arm64 the builder places the collection header at
+`VM_KERNEL_LINK_ADDRESS` and regroups the kernel's and kexts' segments into top-level
+`__TEXT_EXEC`, `__DATA_CONST`, `__DATA` as `arm_vm_init` asserts, applying
+`LC_SEGMENT_SPLIT_INFO` v2. The RVVIRT kernel link carries `-add_split_seg_info -kernel`
+(rvpatch, link-tool work).
+
+*Rejected:* reserving fixed holes in the RVVIRT link with `-segaddr` (caps kext size at
+link time, diverges from Apple's layout, still leaves the header-at-link-address rule);
+a static (non-fileset) arm64 kernelcache (same moves needed, not how macOS boots arm64).
+
+*Reason:* `arm_vm_init` asserts the regrouped segment layout; split-seg relocation is
+the supported way to produce it.
+
+### ADR-88 — Kext input is Apple ld64 `-kext` output with classic relocations
+
+**Accepted (2026-12-18).** The builder accepts `MH_KEXT_BUNDLE` linked at 0 by Apple
+ld64 957.1 with `-kext`, single architecture, `LC_DYSYMTAB` relocations only, and a
+`_kmod_info` of version 1. Kexts depend on `com.apple.kpi.*` and other kexts in the same
+collection, never on `com.apple.kernel`.
+
+*Rejected:* `MH_BUNDLE` from `ld64.lld` (dyld info or chained fixups instead of
+relocations, not a kext file type; ADR-04 reserves kext links to Apple ld64); accepting
+chained-fixup kexts now (no producer in our toolchain needs it).
+
+*Reason:* Apple ld64 `-kext` is the toolchain ADR-04 chose for kexts; classic
+relocations are what the builder's relocation engine already reads.
+
+### ADR-89 — The builder performs kxld's vtable patching
+
+**Accepted (2026-12-18).** Even though kexts are built against the same headers as the
+kernel, the builder applies kxld's six vtable rules (`kxld_vtable.c:483-675`) and fails
+on rules 4 and 5 instead of trusting the compiler. This is the binary-compatibility
+contract of IOKit's pad slots and the one check that catches a kext built against other
+headers.
+
+*Rejected:* resolve by name only (silently wrong for a pad-slot mismatch); verify-only
+without rebinding (refuses kexts kxld would have accepted).
+
+*Reason:* vtable rebinding is the compatibility check between separately linked kext
+and kernel objects; skipping it would hide header skew until a call lands on the wrong
+method.
+
+
+### ADR-90 — rv stages installed headers and runs generators from the manifest; `rv syscalls`
 
 **Accepted (2026-12-17).** ADR-50's freeze ends for what the userland core needs. The
 libSystem family cannot be described with the manifest as it stood: xnu alone installs
@@ -1699,11 +1818,11 @@ description of every build, for work that is copying, `unifdef` and one generato
 running Apple's scripts with the awk of `Tools/toolchain/chimerautils` and a Perl we do
 not have; writing `sys/syscall.h` by hand, which drifts at the first xnu re-pin.
 
-### ADR-84 — The SDK's own headers: AvailabilityVersions, `rv availability`, `strip`, our `TargetConditionals.h`
+### ADR-91 — The SDK's own headers: AvailabilityVersions, `rv availability`, `strip`, our `TargetConditionals.h`
 
 **Accepted (2026-12-17).** No libSystem header compiles without `<Availability.h>` and
 `<TargetConditionals.h>`, and neither comes from a tree ADR-71 imported. Four decisions
-follow, each the smallest that makes the headers of ADR-83's `<project>-headers`
+follow, each the smallest that makes the headers of ADR-90's `<project>-headers`
 components usable.
 
 - **AvailabilityVersions is imported** at `AvailabilityVersions-157.2`, the tag the
@@ -1732,7 +1851,7 @@ components usable.
   triple, not from Apple's file. It leaves the `TARGET_OS_*` names to the compiler when
   the compiler defines them and defines them itself otherwise.
 
-The header-only twins of ADR-83 now exist for libpthread, libplatform, libmalloc,
+The header-only twins of ADR-90 now exist for libpthread, libplatform, libmalloc,
 libclosure, Libc, dyld and objc4. Each row of their lists comes from the project's own
 install description (the Xcode project's header phases, `headers.sh` for Libc);
 libplatform publishes no Xcode project, so its list is read from its xcconfig and its
@@ -1749,7 +1868,7 @@ published the rows for macOS 15 and 26. Sources that name a newer version macro 
 not compile until the table is extended by a patch series in
 `Manifests/AvailabilityVersions/`; STATUS.md carries this as a gap.
 
-### ADR-85 — libsyscall's headers: mig in generate steps, chained steps, `rv syscalls mig-attributes`
+### ADR-92 — libsyscall's headers: mig in generate steps, chained steps, `rv syscalls mig-attributes`
 
 **Accepted (2026-12-17).** libsyscall, the user side of the kernel interface, is
 published inside xnu (`Kernel/xnu/libsyscall`). Its installed headers are the component
@@ -1757,7 +1876,7 @@ published inside xnu (`Kernel/xnu/libsyscall`). Its installed headers are the co
 not in the tree: Apple's `xcodescripts/mach_install_mig.sh` has mig write each from a
 `.defs` file and then runs `filter_mig.awk` over seventeen of them.
 
-- **mig runs as a generate step** (ADR-83) with the script's own arguments. rv's
+- **mig runs as a generate step** (ADR-90) with the script's own arguments. rv's
   built-in `mig` rule is not used: it writes the user and server sources as well and
   has no place for `-DLIBSYSCALL_INTERFACE`, and a header-only component wants the
   header alone.
@@ -1775,7 +1894,7 @@ shape of one rule, for one component, where a generate step already says it); sk
 the filter because its attributes expand to nothing on macOS (the staged header would
 then differ from what Apple installs, for no saving worth the difference).
 
-### ADR-86 — What a system library's manifest says: `include_dirs`, `private_headers`, `file_flags`; `.s` is preprocessed
+### ADR-93 — What a system library's manifest says: `include_dirs`, `private_headers`, `file_flags`; `.s` is preprocessed
 
 **Accepted (2026-12-17).** A trial compile of libsyscall's 150 C and assembly sources
 against the staged headers showed what the manifest could not yet say. Each of the
@@ -1803,7 +1922,7 @@ dependencies' and cannot go ahead of them, and it would write rv's build layout 
 manifests); `-fno-builtin` for a whole component in place of per-file flags (Libc's
 project sets flags on hundreds of single files, so the key is needed anyway).
 
-### ADR-87 — The availability table past macOS 14.3 is a patch series, and its set numbers are ours
+### ADR-94 — The availability table past macOS 14.3 is a patch series, and its set numbers are ours
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** Apple's newest
 published AvailabilityVersions (157.2) ends at macOS 14.3, while the trees pinned at
@@ -1833,7 +1952,7 @@ pinned tree cannot be edited to avoid the names); redefining the macros per sour
 with compiler flags (a second table, scattered over manifests); leaving the sets out
 (dyld needs them for `dyld_program_sdk_at_least`).
 
-### ADR-88 — mig takes the client side by default; dependencies are system headers; `os/log.h` is ours
+### ADR-95 — mig takes the client side by default; dependencies are system headers; `os/log.h` is ours
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** Building
 libsyscall's sources through rv needed four changes, each of which is how Xcode builds
@@ -1864,7 +1983,7 @@ manifests for Apple's header warnings (a second list of what the SDK is); a copy
 xnu's `libkern/os/log.h` (the kernel's interface, not the user one, and the tree may
 not be edited).
 
-### ADR-89 — A header a library includes comes from the project that installs it, merged into one framework
+### ADR-96 — A header a library includes comes from the project that installs it, merged into one framework
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** libsyscall's
 `mach/err_iokit.sub` includes `<IOKit/usb/USB.h>` and
@@ -1911,7 +2030,7 @@ kernel session's files); one shared sysroot for every component (a component wou
 see headers of dependencies it does not declare); IOUSBFamily-630.4.5 (its headers
 are empty).
 
-### ADR-90 — Sources per target; `AppleFeatures.h` is ours
+### ADR-97 — Sources per target; `AppleFeatures.h` is ours
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** Apple builds a
 project's per-architecture folders (libplatform's `setjmp/x86_64`, `atomics/arm64` and
@@ -1929,13 +2048,13 @@ published tree defines, `APPLE_FEATURE_MTE`, and nothing else until a tree tests
 does with one setting); guarding the files with a patch series (a change to the pinned
 tree for a build-system fact).
 
-### ADR-91 — The cctools headers `mach-o/dyld.h` includes come from xnu's EXTERNAL_HEADERS
+### ADR-98 — The cctools headers `mach-o/dyld.h` includes come from xnu's EXTERNAL_HEADERS
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** dyld's installed
 headers reach into the cctools SDK: `<mach-o/dyld.h>` includes `<mach-o/loader.h>`, and
 `<mach-o/utils.h>` includes `<mach-o/loader.h>` and `<architecture/byte_order.h>`. Apple's
 cctools is not imported — it bundles GNU as (GPL-2) — and the rule for a header a library
-includes is that it comes from the project that installs it (ADR-89). xnu carries the same
+includes is that it comes from the project that installs it (ADR-96). xnu carries the same
 four headers in EXTERNAL_HEADERS (`mach-o/loader.h`, `mach-o/nlist.h`, `mach-o/fat.h`,
 `architecture/byte_order.h`), already pinned for the kernel, so the dyld-headers component
 stages them with `rv stage` generate steps from the pinned xnu tree.
@@ -1945,7 +2064,7 @@ subtree has no build of its own); copying the headers into `Libraries/dyld` (a s
 of files the pinned xnu tree already carries); leaving `<mach-o/dyld.h>` uncompilable in
 the SDK (user space's loader interface is the point of the component).
 
-### ADR-92 — dyld's pinned tree takes a one-hunk patch for `DYLD_EXCLAVEKIT_UNAVAILABLE`
+### ADR-99 — dyld's pinned tree takes a one-hunk patch for `DYLD_EXCLAVEKIT_UNAVAILABLE`
 
 **Accepted (2026-12-17, by the owner in the session that wrote it).** dyld at tag
 dyld-1378 uses `DYLD_EXCLAVEKIT_UNAVAILABLE` on about 36 declarations of
@@ -1959,10 +2078,10 @@ ExclaveKit.
 
 *Rejected:* passing the definition from every consumer's flags (every compile of user
 space would carry a dyld detail); stripping the declarations with unifdef at install time
-(the manifest installs rows as plain copies, ADR-83); patching to delete the ExclaveKit
+(the manifest installs rows as plain copies, ADR-90); patching to delete the ExclaveKit
 declarations (the public interface loses what Apple publishes).
 
-### ADR-93 — libplatform builds its self-contained subset first, with `libsystem_platform.dylib`'s identity
+### ADR-100 — libplatform builds its self-contained subset first, with `libsystem_platform.dylib`'s identity
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** libplatform is
 the bottom of libSystem's lower half and its tree's files differ widely in what they
@@ -1987,7 +2106,7 @@ all (the string primitives are what later components link against); stubbing mis
 headers inside the manifest; enabling every libplatform source with `dynamic_lookup`
 (a dylib with unresolved imports fails the suite's no-undefined check).
 
-### ADR-94 — libpthread compiles against clean-room declarations, and upward links become ordinary ones for now
+### ADR-101 — libpthread compiles against clean-room declarations, and upward links become ordinary ones for now
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** ld64.lld drops
 an `-upward_library` (GAP-66), so rv refuses the upward edge as not built (S02).
@@ -2018,7 +2137,7 @@ weakening any existing warning elsewhere. Both arches build. libpthread compiles
 every object for x86_64 and fails at link on the four symbols above; src/simple/asl.c
 and its dependencies are the next step.
 
-### ADR-95 — libpthread builds; clean-room restrict functions and the arm64 dyld edge
+### ADR-102 — libpthread builds; clean-room restrict functions and the arm64 dyld edge
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** libplatform now
 builds its init, log/simple, security-config, script-config and lock/semaphore/once
@@ -2040,7 +2159,7 @@ getsectiondata) from libdyld, which has no component yet; arm64 links with
 `-undefined dynamic_lookup` until dyld is built, x86_64 resolves all symbols.
 `Tests/userland/libpthread` checks identity, the kernel/platform links and the
 exports for both targets (6 checks).
-### ADR-96 — libmalloc builds from the pinned tree with corecrypto, `-DOS_VARIANT_*` together, and one nano patch
+### ADR-103 — libmalloc builds from the pinned tree with corecrypto, `-DOS_VARIANT_*` together, and one nano patch
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** libmalloc
 (libsystem_malloc.dylib, 812.100.31) now builds for x86_64 and arm64 from the
@@ -2060,7 +2179,7 @@ libsystem_pthread and libcorecrypto.
   `__UINTPTR_TYPE__`), `__unsafe_null_terminated_from_indexable` and an empty
   `__bidi_indexable`, since Apple's clang forges are not in upstream clang 21.
 - **`mach-o/getsect.h` moved to `Manifests/libSystem-headers/include/`** and is
-  staged by both libpthread and libmalloc (one clean-room copy, ADR-95).
+  staged by both libpthread and libmalloc (one clean-room copy, ADR-102).
 - **Resolved and unresolved variants in one dylib.** macOS builds neither
   `OS_VARIANT_*` macro because Apple ships no `malloc_alt`/`malloc_mp` dylibs;
   without them `nanov2_malloc.c` compiles no zone at all. ravynOS has no variant
@@ -2071,12 +2190,12 @@ libsystem_pthread and libcorecrypto.
   64-bit target and arm64 fails with `#error Unknown Architecture`; the legacy
   v1 layout is never chosen (`_nano_common_init_pick_mode` only picks NANO_V2 or
   NANO_NONE), so `Manifests/libmalloc/patches/0001-` accepts `__arm64__` with the
-  x86_64 widths (`VENDORS` gets the series path, ADR-92 mechanism).
+  x86_64 widths (`VENDORS` gets the series path, ADR-99 mechanism).
 - **dyld and Libc not built yet**, so like libpthread's arm64 target both arches
   link with `-undefined dynamic_lookup` until those components exist.
 `Tests/userland/libmalloc` checks identity, the four links and allocator
 exports for both targets (6 checks).
-### ADR-97 — libclosure builds from the pinned tree with two patches and ld64.lld `-alias`
+### ADR-104 — libclosure builds from the pinned tree with two patches and ld64.lld `-alias`
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** libclosure
 (libsystem_blocks.dylib, 96.0.0, tagged libclosure-96) now builds for x86_64 and
@@ -2104,7 +2223,7 @@ exports the Blocks runtime and the six NSBlock class names.
 `Tests/userland/libclosure` checks identity, the platform link and the exports
 for both targets (6 checks).
 
-### ADR-98 — compiler-rt builtins imported from LLVM 21.1.6 and built as libcompiler_rt.dylib
+### ADR-105 — compiler-rt builtins imported from LLVM 21.1.6 and built as libcompiler_rt.dylib
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** The
 compiler builtins (`libcompiler_rt.dylib`, 21.1.6) now build for x86_64 and
@@ -2140,7 +2259,7 @@ local patches.
 `Tests/userland/compiler-rt` checks identity, the platform link and the
 builtins exports for both targets (6 checks).
 
-### ADR-99 — Libc's string subset builds as libsystem_c.dylib; `rv libc-features` replaces Perl; libsystem_platform exports the public string names
+### ADR-106 — Libc's string subset builds as libsystem_c.dylib; `rv libc-features` replaces Perl; libsystem_platform exports the public string names
 
 **Accepted (2026-12-18, by the owner in the session that wrote it).** Libc
 (`Manifests/Libc/`, `libsystem_c.dylib`, 1752.120.2) now builds for x86_64 and

@@ -12,7 +12,7 @@
 #      (libsystem_kernel, libsystem_platform, libsystem_pthread,
 #      libsystem_malloc, libsystem_blocks);
 #   3. exports the fixed list of string and wide-string functions the
-#      manifest's source subset defines (ADR-99).
+#      manifest's source subset defines (ADR-106).
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR (default: the generated build/) and

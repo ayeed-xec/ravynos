@@ -3,7 +3,7 @@
 # why: runtime.cpp includes <tuple> and <utility> for std::pair, std::make_pair
 # and std::tie; libc++ is not vendored and the generic helper decoder needs
 # only one (opcode, count) result. A local two-field struct replaces the
-# templates with the same values (ADR-97).
+# templates with the same values (ADR-104).
 diff --git a/runtime.cpp b/runtime.cpp
 --- a/runtime.cpp
 +++ b/runtime.cpp
@@ -16,7 +16,7 @@ diff --git a/runtime.cpp b/runtime.cpp
 +
 +/// The (opcode, count) pair the generic helper layout decoders return.
 +/// libc++ headers are not part of this tree, so this is a plain struct
-+/// instead of a standard pair (ADR-97).
++/// instead of a standard pair (ADR-104).
 +struct BlockOpcodeAndCount {
 +    unsigned opcode, count;
 +};

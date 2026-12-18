@@ -107,6 +107,44 @@ static int rv_read_all(void *file, uint8_t **data_out, uint64_t *size_out)
     return 0;
 }
 
+#if defined(__x86_64__)
+// Size of a file open for reading, leaving it at offset 0.
+static int rv_file_size(void *file, uint64_t *size_out)
+{
+    struct efi_file_protocol *f = file;
+    uint64_t end = 0;
+    if (f->set_position(f, UINT64_MAX) != EFI_SUCCESS)
+        return -1;
+    if (f->get_position(f, &end) != EFI_SUCCESS)
+        return -1;
+    if (f->set_position(f, 0) != EFI_SUCCESS)
+        return -1;
+    if (end == 0)
+        return -1;
+    *size_out = end;
+    return 0;
+}
+#endif
+
+// Reads a whole file into memory the caller already owns: no pool block the
+// firmware could place inside the range the arena is about to take.
+static int rv_read_into(void *file, void *dst, uint64_t size)
+{
+    struct efi_file_protocol *f = file;
+    efi_uintn remaining = (efi_uintn)size;
+    uint8_t *cursor = dst;
+    while (remaining) {
+        efi_uintn chunk = remaining;
+        if (f->read(f, &chunk, cursor) != EFI_SUCCESS)
+            return -1;
+        if (chunk == 0)
+            return -1;
+        cursor += chunk;
+        remaining -= chunk;
+    }
+    return 0;
+}
+
 static const char rv_default_command_line[] = "rvynos w1-harness debug=0x14e";
 
 // The command line the kernel boots with: the firmware's LoadOptions when it
@@ -206,7 +244,7 @@ struct rv_plan {
     uint64_t image_end;
     struct rv_arena arena;
     int staged;
-    uint64_t stage; // staged: where [image_start, arena.runtime) is built
+    uint64_t stage; // staged: where [image_start, arena.end) is built
 };
 
 // The address to write to for something the kernel will read at `final`.
@@ -321,6 +359,7 @@ static uint64_t rv_dt_storage[RV_DT_STORAGE_WORDS];
 struct rv_tree {
     struct rv_dt dt;
     int root;
+    int options;
     int chosen;
     int memory_map;
     int runtime_services;
@@ -331,20 +370,35 @@ static int rv_tree_begin(struct rv_tree *tree)
 {
     rv_dt_init(&tree->dt, rv_dt_storage, sizeof(rv_dt_storage), RV_DT_MAX_NODES);
     tree->root = rv_dt_root(&tree->dt, "/");
+    tree->options = rv_dt_node(&tree->dt, tree->root, "options");
     tree->chosen = rv_dt_node(&tree->dt, tree->root, "chosen");
     tree->memory_map = -1;
     tree->runtime_services = -1;
     tree->platform = -1;
-    if (tree->root < 0 || tree->chosen < 0)
+    if (tree->root < 0 || tree->options < 0 || tree->chosen < 0)
         return -1;
-    if (rv_dt_string(&tree->dt, tree->root, "compatible", "ravynos,vm") != 0 ||
-        rv_dt_string(&tree->dt, tree->chosen, "boot-args", rv_command_line) != 0)
+#if defined(__x86_64__)
+    static const char compatible_acpi[] = "ACPI\0ravynos,vm";
+    static const char compatible_plain[] = "ravynos,vm";
+    int acpi = rv_acpi_present(gST);
+    if (rv_dt_prop(&tree->dt, tree->root, "compatible", acpi ? compatible_acpi : compatible_plain,
+                   acpi ? sizeof(compatible_acpi) : sizeof(compatible_plain)) != 0)
+#else
+    if (rv_dt_string(&tree->dt, tree->root, "compatible", "ravynos,vm") != 0)
+#endif
+        return -1;
+    if (rv_dt_string(&tree->dt, tree->chosen, "boot-args", rv_command_line) != 0)
         return -1;
     return 0;
 }
 
 static int rv_tree_cpus(struct rv_tree *tree)
 {
+#if defined(__x86_64__)
+    // XNU takes the processors from the MADT and has no use for a firmware DT.
+    (void)tree;
+    return 0;
+#else
     int cpus = rv_dt_node(&tree->dt, tree->root, "cpus");
     int cpu = rv_dt_node(&tree->dt, cpus, "cpu@0");
     if (cpus < 0 || cpu < 0)
@@ -353,6 +407,7 @@ static int rv_tree_cpus(struct rv_tree *tree)
         rv_dt_string(&tree->dt, cpu, "device_type", "cpu") != 0)
         return -1;
     return 0;
+#endif
 }
 
 #if defined(__x86_64__)
@@ -624,7 +679,7 @@ static efi_status rv_stage(struct rv_plan *plan, const struct rv_memory_map *sna
     if (status != EFI_SUCCESS)
         return status;
 
-    uint64_t bytes = plan->arena.runtime - plan->image_start;
+    uint64_t bytes = plan->arena.end - plan->image_start;
     uint64_t stage = RV_BELOW_4G;
     status = gBS->allocate_pages(EFI_ALLOCATE_MAX_ADDRESS, EfiLoaderData, EFI_SIZE_TO_PAGES(bytes),
                                  &stage);
@@ -667,6 +722,8 @@ static int rv_runtime_handoff(const struct rv_plan *plan, struct rv_memory_map *
     // The firmware rewrites the system table's pointers during the call, so
     // the addresses the kernel needs are worked out first.
     struct efi_runtime_services *rt = gST->runtime_services;
+    uint64_t cfg_physical = (uint64_t)(uintptr_t)gST->configuration_table;
+    uint64_t cfg_count = gST->number_of_table_entries;
     uint64_t system_table = rv_runtime_virtual(map, (uint64_t)(uintptr_t)gST);
     uint64_t runtime_table = rv_runtime_virtual(map, (uint64_t)(uintptr_t)rt);
     if (system_table == 0 || runtime_table == 0) {
@@ -679,6 +736,29 @@ static int rv_runtime_handoff(const struct rv_plan *plan, struct rv_memory_map *
     if (status != EFI_SUCCESS) {
         rv_fail("set-virtual-address-map", status);
         return -1;
+    }
+    // R1 (Docs/design/w2d/design-platform-kexts.md 9): XNU counts the MADT
+    // processors before efi_init maps the runtime regions, reading the system
+    // table and configuration table through the static map at the low 32 bits
+    // of their new addresses. Put the post-SVAM tables at the physical pages
+    // those addresses name so that read finds them.
+    uint64_t window_bytes = (uint64_t)window.pages * EFI_PAGE_SIZE;
+    uint64_t est_pa = (uint32_t)system_table;
+    uint64_t est_size = sizeof(*gST);
+    if (est_pa < window.phys || est_pa + est_size > window.phys + window_bytes) {
+        rv_fail("runtime-table-window", EFI_BAD_BUFFER_SIZE);
+        return -1;
+    }
+    rv_memcpy(rv_at(plan, est_pa), gST, est_size);
+    uint64_t cfg = (uint64_t)(uintptr_t)gST->configuration_table;
+    if (cfg >= RV_KERNEL_BASE_X86_64) {
+        uint64_t cfg_pa = cfg & (0x40000000ull - 1);
+        uint64_t cfg_size = cfg_count * sizeof(struct efi_configuration_table);
+        if (cfg_pa < window.phys || cfg_pa + cfg_size > window.phys + window_bytes) {
+            rv_fail("runtime-cfg-window", EFI_BAD_BUFFER_SIZE);
+            return -1;
+        }
+        rv_memcpy(rv_at(plan, cfg_pa), (const void *)(uintptr_t)cfg_physical, cfg_size);
     }
     for (efi_uintn i = 0; i < rv_memory_map_count(map); i++) {
         const struct efi_memory_descriptor *d = rv_memory_map_at(map, i);
@@ -849,6 +929,32 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return EFI_LOAD_ERROR;
     }
 
+    // An optional RAM disk for the kernel to mount as root: read directly into
+    // its place in the arena once that exists, so no pool block can sit there.
+    void *ramdisk_file = 0;
+    uint64_t ramdisk_size = 0;
+#if defined(__x86_64__)
+    static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg";
+    const char *ramdisk_opened = 0;
+    for (const char *p = ramdisk_paths; *p != 0; p += rv_strlen(p) + 1) {
+        if (rv_open_file(sfs, p, &ramdisk_file) == 0) {
+            ramdisk_opened = p;
+            break;
+        }
+    }
+    if (ramdisk_file) {
+        if (rv_file_size(ramdisk_file, &ramdisk_size) != 0 || ramdisk_size > 0xffffffffull) {
+            ((struct efi_file_protocol *)ramdisk_file)->close(ramdisk_file);
+            rv_fail("ramdisk-size", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
+        rv_serial_puts("RVLOADER ramdisk ");
+        rv_serial_puts(ramdisk_opened);
+        rv_put(" size=", ramdisk_size);
+        rv_serial_puts("\n");
+    }
+#endif
+
     static struct rv_plan plan;
     rv_memset(&plan, 0, sizeof(plan));
     if (rv_parse_any(data, size, &plan.image) != 0) {
@@ -894,6 +1000,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     }
     rv_tsc_plan(gST, &fw.tsc);
     tree_ok = tree_ok && rv_tree_x86_64(&tree, &fw) == 0;
+    static const uint32_t ramdisk_zero[2] = {0, 0};
+    if (tree_ok && ramdisk_size != 0 &&
+        rv_dt_prop(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_zero, sizeof(ramdisk_zero)) != 0)
+        tree_ok = 0;
 #else
     tree_ok = tree_ok && rv_dt_string(&tree.dt, tree.chosen, "firmware-vendor", "ravynOS") == 0;
 #endif
@@ -920,7 +1030,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         runtime_pages = rv_runtime_pages(&snap) + RV_RUNTIME_SLACK_PAGES;
 #endif
     uint64_t map_bytes = snap.size + RV_MAP_SLACK_DESCRIPTORS * snap.descriptor_size;
-    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, runtime_pages, &plan.arena) != 0) {
+    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, ramdisk_size, runtime_pages,
+                        &plan.arena) != 0) {
         gBS->free_pool(snap.buf);
         rv_fail("arena", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;
@@ -928,6 +1039,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_put("RVLOADER arena base=", plan.arena.base);
     rv_put(" device-tree=", plan.arena.device_tree);
     rv_put(" memory-map=", plan.arena.memory_map);
+    rv_put(" ramdisk=", plan.arena.ramdisk);
+    rv_put(" ramdisk-pages=", plan.arena.ramdisk_pages);
     rv_put(" runtime=", plan.arena.runtime);
     rv_put(" end=", plan.arena.end);
     rv_serial_puts("\n");
@@ -945,9 +1058,18 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         rv_put("RVLOADER image=", (uint64_t)(uintptr_t)loaded->image_base);
         rv_put(" handoff32=", handoff32);
         rv_serial_puts("\n");
-        rv_memset((void *)(uintptr_t)plan.stage, 0, plan.arena.runtime - plan.image_start);
+        rv_memset((void *)(uintptr_t)plan.stage, 0, plan.arena.end - plan.image_start);
         rv_copy_segments(&plan, data);
         gBS->free_pool(data);
+        if (ramdisk_file) {
+            struct efi_file_protocol *rf = ramdisk_file;
+            int rd_status = rv_read_into(rf, rv_at(&plan, plan.arena.ramdisk), ramdisk_size);
+            rf->close(ramdisk_file);
+            if (rd_status != 0) {
+                rv_fail("ramdisk-read", EFI_LOAD_ERROR);
+                return EFI_LOAD_ERROR;
+            }
+        }
     }
 #endif
     if (!plan.staged) {
@@ -975,7 +1097,16 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
             rv_fail("boot-args", status);
             return status;
         }
-        rv_memset((void *)(uintptr_t)plan.arena.base, 0, plan.arena.runtime - plan.arena.base);
+        rv_memset((void *)(uintptr_t)plan.arena.base, 0, plan.arena.end - plan.arena.base);
+        if (ramdisk_file) {
+            struct efi_file_protocol *rf = ramdisk_file;
+            int rd_status = rv_read_into(rf, (void *)(uintptr_t)plan.arena.ramdisk, ramdisk_size);
+            rf->close(ramdisk_file);
+            if (rd_status != 0) {
+                rv_fail("ramdisk-read", EFI_LOAD_ERROR);
+                return EFI_LOAD_ERROR;
+            }
+        }
     }
 
     struct rv_boot_args *ba = rv_at(&plan, plan.arena.boot_args);
@@ -992,6 +1123,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     if (rv_dt_set(&tree.dt, tree.memory_map, "DeviceTree", tree_range, sizeof(tree_range)) != 0) {
         rv_fail("device-tree-range", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;
+    }
+    if (ramdisk_size != 0) {
+        const uint32_t ramdisk_range[2] = {(uint32_t)plan.arena.ramdisk, (uint32_t)ramdisk_size};
+        if (rv_dt_set(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_range, sizeof(ramdisk_range)) !=
+            0) {
+            rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
     }
 #endif
 
@@ -1076,7 +1215,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         struct rv_move *moves = (struct rv_move *)(uintptr_t)(handoff32 + RV_HANDOFF_MOVES_OFFSET);
         moves[0].dst = (uint32_t)plan.image_start;
         moves[0].src = (uint32_t)plan.stage;
-        moves[0].length = (uint32_t)(plan.arena.runtime - plan.image_start);
+        moves[0].length = (uint32_t)(plan.arena.end - plan.image_start);
         moves[0].zero = 0;
         moves[1].length = 0;
         ((rv_handoff32_fn)handoff32)(plan.image.entry_paddr, bootargs, handoff32,

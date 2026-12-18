@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # Libc -> libsystem_c.dylib, the C library of libSystem. This is the first
-# subset (ADR-99): the string and wide-string functions that libplatform does
+# subset (ADR-106): the string and wide-string functions that libplatform does
 # not export — strsep, strtok, strnstr, strspn, strcspn, strpbrk, rindex,
 # timingsafe_bcmp, strdup, strndup, memmem, swab, stpcpy, stpncpy, strcat,
 # strncat, wcslen, wcscmp, wmemcpy and wmemmove.
@@ -92,7 +92,7 @@ cflags = [
 # libsystem_platform's __platform_* exports. ld64.lld cannot alias undefined
 # symbols (the data cites the shared cache, not libsystem_c's import), so
 # libsystem_platform exports the public names itself via VARIANT_STATIC and
-# libsystem_c leaves them to dynamic lookup (ADR-99).
+# libsystem_c leaves them to dynamic lookup (ADR-106).
 ldflags = ["-undefined", "dynamic_lookup"]
 
 [flags.arm64-ravynos]

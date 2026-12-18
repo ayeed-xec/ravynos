@@ -10,6 +10,6 @@
 * Licence file: the tree carries none at its root at this tag; the grant is
   per file, and the licence above is what those files state (ADR-49).
 * Built from it: MacTypes.h and the three headers it travels with, by
-  CarbonHeaders-headers (ADR-89). The tree's Availability*.h and
+  CarbonHeaders-headers (ADR-96). The tree's Availability*.h and
   TargetConditionals.h are older than AvailabilityVersions' and ours and are
   not installed. This is the newest tag Apple publishes of the project.

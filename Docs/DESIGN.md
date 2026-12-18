@@ -104,6 +104,7 @@ ravynos/
 │   ├── libcc_kext/               our corecrypto replacement
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
+│       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
 │       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
 │       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
 │                                 (their IOKit.framework headers only, so far)

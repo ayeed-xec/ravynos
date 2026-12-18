@@ -7,7 +7,7 @@
 # own sys/types.h and sys/_types.h include the sys/_pthread headers from here,
 # and Libc and the rest of libSystem compile against pthread.h before
 # libsystem_pthread itself builds, so the headers are a component of their own
-# (ADR-83).
+# (ADR-90).
 #
 # installhdrs.txt is the list: one row per installed header, written by hand
 # from libpthread.xcodeproj and xcodescripts/. The licence is what the staged

@@ -189,6 +189,21 @@ static inline uint64_t rv_rdtsc(void)
     return ((uint64_t)hi << 32) | lo;
 }
 
+static int rv_cmdline_has(const char *line, const char *word)
+{
+    for (const char *p = line; *p != 0; p++) {
+        const char *a = p;
+        const char *b = word;
+        while (*a != 0 && *b != 0 && *a == *b) {
+            a++;
+            b++;
+        }
+        if (*b == 0)
+            return 1;
+    }
+    return 0;
+}
+
 // The tree as x86_64 XNU and IOKit read it. Returns /efi/platform.
 static const uint8_t *rv_x86_64_tree(struct rv_boot_args *ba, const uint8_t *tree)
 {
@@ -220,6 +235,25 @@ static const uint8_t *rv_x86_64_tree(struct rv_boot_args *ba, const uint8_t *tre
         rv_panic("dt-memory-map-devicetree-bad", ba);
     if ((ba->deviceTreeP & 0xfff) != 0)
         rv_panic("dt-not-page-aligned", ba);
+
+    // mockfs mounts the RAMDisk entry as root; with rd=md0 on the line the
+    // loader must have placed it inside [kaddr, kaddr + ksize).
+    const uint8_t *ramdisk = map != 0 ? rv_dt_prop(map, "RAMDisk", &len) : 0;
+    if (ramdisk != 0) {
+        uint64_t rd_addr = rv_dt_word(ramdisk);
+        uint64_t rd_len = rv_dt_word(ramdisk + 4);
+        if (len != 8 || rd_len == 0 || (rd_addr & 0xfff) != 0 || rd_addr < ba->kaddr ||
+            rd_addr + rd_len > (uint64_t)ba->kaddr + ba->ksize)
+            rv_panic("dt-memory-map-ramdisk-bad", ba);
+        rv_serial_puts("RVTEST ramdisk-ok addr=");
+        rv_serial_hex64(rd_addr);
+        rv_serial_puts(" len=");
+        rv_serial_hex64(rd_len);
+        rv_serial_puts("\n");
+    }
+    else if (rv_cmdline_has(ba->CommandLine, "rd=md0")) {
+        rv_panic("dt-memory-map-ramdisk-missing", ba);
+    }
 
     const uint8_t *efi = rv_dt_child(tree, "efi");
     if (efi == 0)
@@ -655,6 +689,137 @@ static void rv_x86_64_runtime(struct rv_boot_args *ba, const uint8_t *tree)
     if (status != EFI_NOT_FOUND)
         rv_panic("runtime-get-variable-absent-not-reported", ba);
 }
+
+static int rv_bytes_equal(const uint8_t *a, const uint8_t *b, uint32_t len)
+{
+    for (uint32_t i = 0; i < len; i++)
+        if (a[i] != b[i])
+            return 0;
+    return 1;
+}
+
+static uint32_t rv_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static uint64_t rv_le64(const uint8_t *p)
+{
+    return (uint64_t)rv_le32(p) | ((uint64_t)rv_le32(p + 4) << 32);
+}
+
+static int rv_sum_zero(const uint8_t *p, uint32_t len)
+{
+    uint8_t sum = 0;
+    for (uint32_t i = 0; i < len; i++)
+        sum = (uint8_t)(sum + p[i]);
+    return sum == 0;
+}
+
+// XNU translates efiboot's virtual addresses by clearing the high bits
+// (osfmk/i386/AT386/model_dep.c, efi_efiboot_virtual_to_physical).
+static uint64_t rv_efi_phys(uint64_t addr)
+{
+    if (addr >= RV_KERNEL_VBASE)
+        return addr & (0x40000000ull - 1);
+    return addr;
+}
+
+static const uint8_t *rv_acpi_table(uint64_t root_pa, const uint8_t *sig, int wide)
+{
+    const uint8_t *root = (const uint8_t *)(uintptr_t)root_pa;
+    if (root_pa == 0 || !rv_bytes_equal(root, sig, 4))
+        return 0;
+    uint32_t len = rv_le32(root + 4);
+    if (len < 36 || !rv_sum_zero(root, len))
+        return 0;
+    uint32_t step = wide ? 8 : 4;
+    for (uint32_t off = 36; off + step <= len; off += step) {
+        uint64_t pa = wide ? rv_le64(root + off) : rv_le32(root + off);
+        const uint8_t *table = (const uint8_t *)(uintptr_t)pa;
+        if (pa == 0 || !rv_bytes_equal(table, (const uint8_t *)"APIC", 4))
+            continue;
+        uint32_t tlen = rv_le32(table + 4);
+        if (tlen >= 44 && rv_sum_zero(table, tlen))
+            return table;
+    }
+    return 0;
+}
+
+static uint32_t rv_madt_cpus(const uint8_t *madt)
+{
+    uint32_t len = rv_le32(madt + 4);
+    uint32_t count = 0;
+    for (uint32_t off = 44; off + 2 <= len;) {
+        uint8_t type = madt[off];
+        uint8_t elen = madt[off + 1];
+        if (elen < 2 || off + elen > len)
+            return 0;
+        if (type == 0 && elen >= 8 && (rv_le32(madt + off + 4) & 1u) != 0)
+            count++;
+        off += elen;
+    }
+    return count;
+}
+
+// R1 (Docs/design/w2d/design-platform-kexts.md 9): the count
+// acpi_count_enabled_logical_processors reads the way XNU does, through
+// PHYSMAP_PTOV of the low 32 bits of efiSystemTable. The identity map here
+// stands in for the physmap of the low 4 GB.
+static void rv_x86_64_madt(struct rv_boot_args *ba)
+{
+    static const uint8_t rsdp_v2[16] = {0x71, 0xe8, 0x68, 0x88, 0xf1, 0xe4, 0xd3, 0x11,
+                                        0xbc, 0x22, 0x00, 0x80, 0xc7, 0x3c, 0x88, 0x81};
+    static const uint8_t rsdp_v1[16] = {0x30, 0x2d, 0x9d, 0xeb, 0x88, 0x2d, 0xd3, 0x11,
+                                        0x9a, 0x16, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d};
+    uint32_t count = 0;
+    uint64_t est_pa = rv_efi_phys((uint64_t)ba->efiSystemTable);
+    const struct efi_system_table *est = (const void *)(uintptr_t)est_pa;
+    if (est_pa != 0 && est->hdr.signature == EFI_SYSTEM_TABLE_SIGNATURE &&
+        rv_table_crc_ok(&est->hdr)) {
+        uint64_t cfg_pa = rv_efi_phys((uint64_t)(uintptr_t)est->configuration_table);
+        const struct efi_configuration_table *cfg = (const void *)(uintptr_t)cfg_pa;
+        uint64_t rsdp_pa = 0;
+        uint64_t rsdp_v1_pa = 0;
+        if (cfg_pa != 0) {
+            for (uint64_t i = 0; i < est->number_of_table_entries; i++) {
+                uint64_t table = (uint64_t)(uintptr_t)cfg[i].table;
+                if (rv_bytes_equal(cfg[i].guid, rsdp_v2, 16) && table != 0) {
+                    rsdp_pa = rv_efi_phys(table);
+                    break;
+                }
+                if (rv_bytes_equal(cfg[i].guid, rsdp_v1, 16) && rsdp_v1_pa == 0 && table != 0)
+                    rsdp_v1_pa = rv_efi_phys(table);
+            }
+        }
+        if (rsdp_pa == 0)
+            rsdp_pa = rsdp_v1_pa;
+        const uint8_t *rsdp = (const uint8_t *)(uintptr_t)rsdp_pa;
+        if (rsdp_pa != 0 && rv_bytes_equal(rsdp, (const uint8_t *)"RSD PTR ", 8) &&
+            rv_sum_zero(rsdp, 20)) {
+            uint8_t revision = rsdp[15];
+            uint64_t root_pa = 0;
+            int wide = 0;
+            if (revision >= 2) {
+                uint32_t rlen = rv_le32(rsdp + 20);
+                if (rlen >= 36 && rv_sum_zero(rsdp, rlen)) {
+                    root_pa = rv_le64(rsdp + 24);
+                    wide = 1;
+                }
+            }
+            if (root_pa == 0 && revision < 2)
+                root_pa = rv_le32(rsdp + 16);
+            if (root_pa != 0) {
+                const uint8_t *madt = rv_acpi_table(
+                    root_pa, wide ? (const uint8_t *)"XSDT" : (const uint8_t *)"RSDT", wide);
+                if (madt != 0)
+                    count = rv_madt_cpus(madt);
+            }
+        }
+    }
+    rv_put("RVCHK madt-cpus=", count);
+    rv_serial_puts("\n");
+}
 #else
 // The ELF kernel is not entered the way XNU is and runs on the firmware's own
 // page tables, so the loader leaves the firmware's addresses alone: no window,
@@ -677,6 +842,14 @@ static void rv_x86_64_runtime(struct rv_boot_args *ba, const uint8_t *tree)
 #endif
 #endif
 
+static int rv_dt_span_equal(const uint8_t *a, const uint8_t *b, uint32_t len)
+{
+    for (uint32_t i = 0; i < len; i++)
+        if (a[i] != b[i])
+            return 0;
+    return 1;
+}
+
 static void rv_dt_check(struct rv_boot_args *ba)
 {
     if (ba->deviceTreeP == 0 || ba->deviceTreeLength < 12)
@@ -697,10 +870,45 @@ static void rv_dt_check(struct rv_boot_args *ba)
     const uint8_t *name = rv_dt_prop(tree, "name", &len);
     if (name == 0 || len < 2 || ((const char *)name)[0] != '/')
         rv_panic("dt-root-name-bad", ba);
+    const uint8_t *compat = rv_dt_prop(tree, "compatible", &len);
+#if defined(__x86_64__)
+    static const char want_compat[] = "ACPI\0ravynos,vm";
+    if (compat == 0 || len != sizeof(want_compat) ||
+        !rv_dt_span_equal(compat, (const uint8_t *)want_compat, len))
+        rv_panic("dt-compatible-bad", ba);
+#else
+    static const char want_compat[] = "ravynos,vm";
+    if (compat == 0 || len != sizeof(want_compat) ||
+        !rv_dt_span_equal(compat, (const uint8_t *)want_compat, len))
+        rv_panic("dt-compatible-bad", ba);
+#endif
+    if (rv_dt_child(tree, "options") == 0)
+        rv_panic("dt-options-missing", ba);
+#if defined(__x86_64__)
+    rv_serial_puts("RVDT compatible=ACPI,ravynos,vm options=1\n");
+#else
+    rv_serial_puts("RVDT compatible=ravynos,vm options=1\n");
+#endif
     const uint8_t *chosen = rv_dt_child(tree, "chosen");
     const uint8_t *args = chosen != 0 ? rv_dt_prop(chosen, "boot-args", &len) : 0;
     if (args == 0 || !rv_same((const char *)args, ba->CommandLine))
         rv_panic("dt-chosen-boot-args-bad", ba);
+#if defined(__x86_64__)
+    if (rv_dt_child(tree, "cpus") != 0)
+        rv_panic("dt-cpus-unexpected", ba);
+    const uint8_t *platform = rv_x86_64_tree(ba, tree);
+    rv_print("RVTEST dt-ok x86_64");
+    rv_x86_64_fields(ba);
+    rv_x86_64_platform(ba, platform);
+#if defined(RV_KERNEL_VBASE)
+    rv_x86_64_madt(ba);
+#endif
+    rv_print("RVTEST platform-ok");
+    rv_x86_64_runtime(ba, tree);
+#if defined(RV_KERNEL_VBASE)
+    rv_print("RVTEST runtime-ok");
+#endif
+#else
     const uint8_t *cpus = rv_dt_child(tree, "cpus");
     const uint8_t *cpu = cpus != 0 ? rv_dt_child(cpus, "cpu@0") : 0;
     const uint8_t *reg = cpu != 0 ? rv_dt_prop(cpu, "reg", &len) : 0;
@@ -709,17 +917,6 @@ static void rv_dt_check(struct rv_boot_args *ba)
     const uint8_t *type = rv_dt_prop(cpu, "device_type", &len);
     if (type == 0 || !rv_same((const char *)type, "cpu"))
         rv_panic("dt-cpu-device-type-bad", ba);
-#if defined(__x86_64__)
-    const uint8_t *platform = rv_x86_64_tree(ba, tree);
-    rv_print("RVTEST dt-ok x86_64");
-    rv_x86_64_fields(ba);
-    rv_x86_64_platform(ba, platform);
-    rv_print("RVTEST platform-ok");
-    rv_x86_64_runtime(ba, tree);
-#if defined(RV_KERNEL_VBASE)
-    rv_print("RVTEST runtime-ok");
-#endif
-#else
     uint32_t nodes = 0;
     uint32_t props = 0;
     rv_dt_count(tree, &nodes, &props);

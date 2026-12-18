@@ -9,7 +9,7 @@
 #      current version 375.120.2 (the vendor pin's), compatibility version
 #      1.0.0, and LC_SUB_FRAMEWORK naming its umbrella, System;
 #   2. links libsystem_kernel (imports resolve there; the upward edge became
-#      an ordinary dependency, GAP-66, ADR-94);
+#      an ordinary dependency, GAP-66, ADR-101);
 #   3. exports the string primitives, atomics and the lock, semaphore and
 #      alloc-once functions libpthread imports
 #      (_platform_memmove, _platform_bzero, _platform_memcmp, _platform_strlen,

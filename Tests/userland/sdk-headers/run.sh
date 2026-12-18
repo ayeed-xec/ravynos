@@ -26,7 +26,7 @@
 #  11. oslog.c: our <os/log.h> compiles with -Wall -Wextra -Werror, and its
 #      format strings go to __TEXT,__os_log;
 #  12. dyld.c: dyld's mach-o headers compile with the cctools SDK headers
-#      staged from xnu (ADR-91) and the patched dyld.h (ADR-92).
+#      staged from xnu (ADR-98) and the patched dyld.h (ADR-99).
 #
 # Headers that do not compile yet, each waiting for the component named:
 # <math.h> for Libm.

@@ -3,7 +3,7 @@
 # why: src/internal.h includes nano_zone.h on every 64-bit target and arm64
 # fails with "#error Unknown Architecture". _nano_common_init_pick_mode only
 # ever selects NANO_V2 or NANO_NONE (src/nano_malloc_common.c), so the legacy
-# nano v1 layout is dead code on arm64; reuse the x86_64 widths (ADR-96).
+# nano v1 layout is dead code on arm64; reuse the x86_64 widths (ADR-103).
 diff --git a/src/nano_zone.h b/src/nano_zone.h
 --- a/src/nano_zone.h
 +++ b/src/nano_zone.h

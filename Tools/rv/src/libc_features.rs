@@ -25,7 +25,7 @@
 //! from `Platforms/<platform>/Makefile.<arch>.inc` (or `Makefile.inc`).
 //! Apple's generator is `Libraries/Libc/xcodescripts/generate_features.pl`;
 //! this tree's build keeps Perl out (ADR-17), so this file is a port of the
-//! script's three modes and carries Libc's licence (ADR-39, ADR-99):
+//! script's three modes and carries Libc's licence (ADR-39, ADR-106):
 //!
 //! - `rv libc-features [--arch <arch>] <source-root> <platform> <out>` writes
 //!   the header for one architecture. Without `--arch` the target is the
