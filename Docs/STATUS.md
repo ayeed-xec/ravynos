@@ -2123,7 +2123,8 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | the headers of libpthread, libplatform, libmalloc, libclosure, Libc, dyld, objc4 | staged for both targets; a C file that includes 34 of them compiles |
 | 2 | `libsyscall-headers`: `mach/mach.h`, the mig interfaces, `spawn.h`, `libproc.h`, … | builds for both targets; `<unistd.h>`, `<mach/mach.h>` and `<malloc/malloc.h>` now compile |
 | 2 | `libsyscall` → `libsystem_kernel.dylib` | not built: the stubs generate, nothing compiles them yet |
-| 2 | libplatform, libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built: headers only |
+| 2 | `libplatform` → `libsystem_platform.dylib` | builds for both targets: the self-contained Phase 0 subset (string, atomics, timingsafe, getenv), no undefined symbol (ADR-82); lock, semaphore, init and the mach-facing files wait on libpthread/libSystem |
+| 2 | libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built: headers only |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
@@ -2267,6 +2268,27 @@ Not verified:
   (`dyld_fall_2023_os_versions`).
 - The header set against a macOS SDK (GAP-71).
 - `Tools/ci/gates.sh` as a whole; CI on the pull request is that run.
+
+### What the libplatform subset proved
+
+- `libplatform` builds through rv as `libsystem_platform.dylib` for x86_64 and arm64
+  (`Manifests/libplatform`, ADR-82): the Phase 0 source subset links with no undefined
+  symbol and exports the `_platform_*` string primitives, `OSAtomic*` (arm64),
+  `_simple_getenv` and the timingsafe enable/restore pair (current version 375.120.2,
+  the vendor pin's). Committed; `RV_BUILD_DIR=<new dir> rv test libplatform`:
+  `test: 1 passed, 0 failed` (`libplatform: 8 passed, 0 failed`).
+- Omitted, each listed in the manifest with the phase it waits for: `init.c` and
+  `simple/asl.c` (`<os/alloc_once_private.h>` lives in the unbuilt libSystem tree);
+  `os/lock.c`, `os/semaphore.c`, `os/alloc_once.c`, `os/security_config.c`,
+  `os/apt_private.c`, `os/script_config.c`, `simple/log_simple.c`, `simple/string_io.c`,
+  `ucontext/getmcontext.c`, `cachecontrol/generic/cache.c` (libsystem_kernel mach
+  interfaces, commpage, or Libc's signal calls); `atomics/arm64/OSAtomic.c` (ptrauth).
+- Flags follow existing tree precedents: `-Wno-availability` (bridgeOS macro in
+  `platform/string.h`/`os/security_config.h`, as libsyscall's gethostuuid.c),
+  `-fno-stack-protector` (as libsyscall), `-fno-builtin`, `-Wno-int-conversion`.
+- Still open for the next components: libclosure's `runtime.cpp` needs libc++ headers
+  that are not in the repo; libpthread and libmalloc compile against libc headers but
+  link against Libc's compiled objects, which is Phase 2.
 
 ### What is known to be missing for the milestone
 
