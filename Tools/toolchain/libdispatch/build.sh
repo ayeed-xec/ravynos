@@ -127,7 +127,7 @@ HEADER
 
 # <tree>/dispatch is deliberately NOT on the include path: libdispatch ships its
 # own <semaphore.h>-style names there and picking them up breaks the compile.
-INCLUDES=(-I"$OBJ" -I"$SRC" -I"$SRC/src" -I"$SRC/private")
+INCLUDES=(-I"$OBJ" -I"$SRC" -I"$SRC/src" -I"$SRC/src/BlocksRuntime" -I"$SRC/private")
 # The prefix maps keep the source and object paths out of the objects (the
 # library's assertions name their file), so the ld64 that links them has the
 # same bytes wherever it is built (Tools/toolchain/ld64.sh --verify).
