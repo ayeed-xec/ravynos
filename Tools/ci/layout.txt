@@ -43,6 +43,7 @@ comp  Kernel/xnu
 comp  Kernel/libcc_kext
 comp  Kernel/libfirehose_kernel
 dir   Kernel/Extensions
+comp  Kernel/Extensions/ACPIPlatform
 
 dir   Boot
 part  Boot/elf2pe
