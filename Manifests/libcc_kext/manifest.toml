@@ -20,11 +20,12 @@ targets = ["x86_64-ravynos", "arm64-ravynos", "riscv64-ravynos"]
 # The archive runs inside the kernel: without these the sources take their
 # user-space side, which reads /dev/urandom and asks sysctlbyname(3) for the CPU
 # features. Tools/ci/check-freestanding-link.sh compiles with the same two.
+# The arm64 kernel is arm64e, and its link ignores an arm64 archive.
 [flags.x86_64-ravynos]
 cflags = ["-DKERNEL", "-D__KERNEL__"]
 
 [flags.arm64-ravynos]
-cflags = ["-DKERNEL", "-D__KERNEL__"]
+cflags = ["-DKERNEL", "-D__KERNEL__", "-arch", "arm64e"]
 
 [flags.riscv64-ravynos]
 cflags = ["-DKERNEL", "-D__KERNEL__"]
