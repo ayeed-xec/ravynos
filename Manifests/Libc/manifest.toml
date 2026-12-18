@@ -1,9 +1,110 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
+# Libc -> libsystem_c.dylib, the C library of libSystem. This is the first
+# subset (ADR-88): the string and wide-string functions that libplatform does
+# not export — strsep, strtok, strnstr, strspn, strcspn, strpbrk, rindex,
+# timingsafe_bcmp, strdup, strndup, memmem, swab, stpcpy, stpncpy, strcat,
+# strncat, wcslen, wcscmp, wmemcpy and wmemmove.
+#
+# Not built yet: stdio, stdlib, locale, locale-aware case conversion and
+# collation, the secure-computation wrappers, and the syscall wrappers that
+# need libsystem_kernel's stubs. Sources that include internal headers
+# (xlocale_private.h, collate.h, libc_hooks_impl.h) are left out here.
+
 name    = "Libc"
 layer   = "foundation"
 license = "APSL-2.0"
 state   = "incomplete"
 kind    = "dylib"
-sources = []
+
+source_root = "Libraries/Libc"
+
+sources = [
+    "string/FreeBSD/strsep.c",
+    "string/FreeBSD/strtok.c",
+    "string/FreeBSD/strnstr.c",
+    "string/FreeBSD/strspn.c",
+    "string/FreeBSD/strcspn.c",
+    "string/FreeBSD/strpbrk.c",
+    "string/FreeBSD/rindex.c",
+    "string/FreeBSD/timingsafe_bcmp.c",
+    "string/FreeBSD/strdup.c",
+    "string/FreeBSD/strndup.c",
+    "string/FreeBSD/memmem.c",
+    "string/FreeBSD/swab.c",
+    "string/FreeBSD/wcslen.c",
+    "string/FreeBSD/wcscmp.c",
+    "string/FreeBSD/wmemcpy.c",
+    "string/FreeBSD/wmemmove.c",
+    "string/stpcpy.c",
+    "string/stpncpy.c",
+    "string/strcat.c",
+    "string/strncat.c",
+]
+
+install_name          = "/usr/lib/system/libsystem_c.dylib"
+current_version       = "1752.120.2"
+compatibility_version = "1.0.0"
+umbrella              = "System"
+
+include_dirs = [
+    "include",
+    "locale",
+    "locale/FreeBSD",
+    "stdtime/FreeBSD",
+    "darwin",
+    "fbsdcompat",
+]
+
+private_headers = true
+
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+[exports]
+libs = ["libsystem_c.dylib"]
+
+[deps]
+internal = [
+    "xnu-headers",
+    "AvailabilityVersions",
+    "TargetConditionals",
+    "Libc-headers",
+    "libpthread-headers",
+    "libsyscall-headers",
+    "libmalloc-headers",
+    "libSystem-headers",
+    "dyld-headers",
+    "libplatform-headers",
+    "libplatform",
+    "AppleFeatures",
+]
+
+[flags.x86_64-ravynos]
+cflags = [
+    "-Os", "-momit-leaf-frame-pointer",
+    "-fno-builtin", "-fno-common", "-fno-stack-protector",
+    "-Wno-availability", "-Wno-deprecated-declarations",
+    "-D__LIBC__", "-D__POSIX_LIB__", "-D__DARWIN_UNIX03=1",
+    "-D__DARWIN_VERS_1050=1", "-D_FORTIFY_SOURCE=0",
+]
+ldflags = ["-undefined", "dynamic_lookup"]
+
+[flags.arm64-ravynos]
+cflags = [
+    "-Os",
+    "-fno-builtin", "-fno-common", "-fno-stack-protector",
+    "-Wno-availability", "-Wno-deprecated-declarations",
+    "-D__LIBC__", "-D__POSIX_LIB__", "-D__DARWIN_UNIX03=1",
+    "-D__DARWIN_VERS_1050=1", "-D_FORTIFY_SOURCE=0",
+]
+ldflags = ["-undefined", "dynamic_lookup"]
+
+[[file_flags]]
+files  = ["string/FreeBSD/*"]
+cflags = ["-include", "_fbsd_compat_.h", "-D__weak_reference(sym,alias)="]
+
+[[generate]]
+outputs = ["libc-features.h"]
+inputs  = ["xcodescripts/generate_features.pl"]
+argv    = ["sh", "$tree/Manifests/Libc/generate_features.sh", "$src", "$out"]
