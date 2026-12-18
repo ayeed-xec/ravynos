@@ -2124,7 +2124,9 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libsyscall-headers`: `mach/mach.h`, the mig interfaces, `spawn.h`, `libproc.h`, … | builds for both targets; `<unistd.h>`, `<mach/mach.h>` and `<malloc/malloc.h>` now compile |
 | 2 | `libsyscall` → `libsystem_kernel.dylib` | not built: the stubs generate, nothing compiles them yet |
 | 2 | `libplatform` → `libsystem_platform.dylib` | builds for both targets: the self-contained Phase 0 subset (string, atomics, timingsafe, getenv), no undefined symbol (ADR-82); lock, semaphore, init and the mach-facing files wait on libpthread/libSystem |
-| 2 | libpthread, libmalloc, Libc, libclosure, compiler-rt builtins | not built: headers only |
+| 2 | `libpthread` → `libsystem_pthread.dylib` | builds for both targets (ADR-83, ADR-84), `rv test libpthread` 6 checks |
+| 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 32 sources, linked to libcorecrypto's SHA-256 (ADR-85), `rv test libmalloc` 6 checks |
+| 2 | Libc, libclosure, compiler-rt builtins | not built: headers only |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
@@ -2300,11 +2302,15 @@ script-config and lock/semaphore/once sources and builds both arches.
 libpthread with `-undefined dynamic_lookup` until dyld is built (it imports
 getsectiondata and `__dyld_register_for_bulk_image_loads`).
 
-`Manifests/libmalloc/manifest.toml` lists the 32 sources of the
-libsystem_malloc target; stands-ins for `ptrcheck.h` and `os/feature_private.h`
-are staged. The compile now stops at `src/internal.h:240:
-<corecrypto/ccsha2.h>` (xzone_malloc.c calls ccsha256_di); Apple's corecrypto
-tree is pruned from xnu and not vendored, so no pinned header provides it.
+### libmalloc (2026-12-18)
+
+libmalloc builds for both targets and `rv test libmalloc` passes (6 checks); see
+ADR-85. It depends on `libcorecrypto` (the clean-room SHA-2 of `Kernel/libcc_kext`
+is the only `ccsha256_di`), stages stand-ins for the DTrace provider header,
+`ptrcheck.h` and `os/feature_private.h`, and takes one nano patch for arm64.
+Both arches link with `-undefined dynamic_lookup` until dyld and Libc exist.
+`mach-o/getsect.h` now lives in `Manifests/libSystem-headers/include/` for both
+libpthread and libmalloc.
 
 ## What is known to be missing for the milestone
 

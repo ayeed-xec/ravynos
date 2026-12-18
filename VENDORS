@@ -231,6 +231,7 @@ commit     = "c49dafa25f1efe8607701ae6014a663ad2ee437f"
 tree       = "e8c9b2f80c1cb2484e5528b43154b9be74008770"
 license    = "APSL-2.0"
 provenance = "Manifests/libmalloc/PROVENANCE"
+patches    = "Manifests/libmalloc/patches"
 
 [[vendor]]
 name       = "libc"

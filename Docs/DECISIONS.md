@@ -1865,3 +1865,39 @@ getsectiondata) from libdyld, which has no component yet; arm64 links with
 `-undefined dynamic_lookup` until dyld is built, x86_64 resolves all symbols.
 `Tests/userland/libpthread` checks identity, the kernel/platform links and the
 exports for both targets (6 checks).
+### ADR-85 — libmalloc builds from the pinned tree with corecrypto, `-DOS_VARIANT_*` together, and one nano patch
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libmalloc
+(libsystem_malloc.dylib, 812.100.31) now builds for x86_64 and arm64 from the
+pinned tree, 32 sources, and links against libsystem_kernel, libsystem_platform,
+libsystem_pthread and libcorecrypto.
+
+- **corecrypto is ours, not imported.** `xzone_malloc.c` needs `ccsha256_di()`
+  for its bucketing keys; Apple publishes no userland corecrypto and PureDarwin's
+  is MPL-2.0 (banned). `libcorecrypto` already builds the clean-room SHA-2 of
+  `Kernel/libcc_kext` as `/usr/lib/libcorecrypto.dylib`, so libmalloc depends on
+  it and nothing is vendored.
+- **DTrace provider stand-in.** `dtrace -h` is not on the toolchain;
+  `Manifests/libmalloc/include/magmallocProvider.h` defines the same probe names
+  and arities as `src/magmallocProvider.d` as no-ops with `_ENABLED() 0`.
+- **Bounds-safety stand-in.** `Manifests/libmalloc/include/ptrcheck.h` gains
+  `__unsafe_forge_single` and `__unsafe_forge_bidi_indexable` (casts through
+  `__UINTPTR_TYPE__`), `__unsafe_null_terminated_from_indexable` and an empty
+  `__bidi_indexable`, since Apple's clang forges are not in upstream clang 21.
+- **`mach-o/getsect.h` moved to `Manifests/libSystem-headers/include/`** and is
+  staged by both libpthread and libmalloc (one clean-room copy, ADR-84).
+- **Resolved and unresolved variants in one dylib.** macOS builds neither
+  `OS_VARIANT_*` macro because Apple ships no `malloc_alt`/`malloc_mp` dylibs;
+  without them `nanov2_malloc.c` compiles no zone at all. ravynOS has no variant
+  dylibs either, so the component passes both `-DOS_VARIANT_NOTRESOLVED=1`
+  (globals, tables, zone ops) and `-DOS_VARIANT_RESOLVED=1` (nanov2 allocation
+  entry points) and gets a self-contained allocator.
+- **One-hunk nano patch.** `src/internal.h` includes `nano_zone.h` on every
+  64-bit target and arm64 fails with `#error Unknown Architecture`; the legacy
+  v1 layout is never chosen (`_nano_common_init_pick_mode` only picks NANO_V2 or
+  NANO_NONE), so `Manifests/libmalloc/patches/0001-` accepts `__arm64__` with the
+  x86_64 widths (`VENDORS` gets the series path, ADR-81 mechanism).
+- **dyld and Libc not built yet**, so like libpthread's arm64 target both arches
+  link with `-undefined dynamic_lookup` until those components exist.
+`Tests/userland/libmalloc` checks identity, the four links and allocator
+exports for both targets (6 checks).

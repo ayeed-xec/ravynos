@@ -159,4 +159,4 @@ cflags = ["-include", "pthread_self_restrict_impl.h"]
 [[generate]]
 outputs = ["mach-o/getsect.h"]
 tool    = "rv"
-argv    = ["stage", "$tree/Manifests/libpthread/include/mach-o/getsect.h", "$out"]
+argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]

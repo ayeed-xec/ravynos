@@ -3,10 +3,10 @@
 /*
  * Clean-room declaration of the dyld section lookup (ADR-84). mach-o/getsect.h
  * ships with cctools, which is not vendored; arm64 pthread.c includes it for
- * getsectiondata only.
+ * getsectiondata and libmalloc's has_section.c for struct section_64.
  */
-#ifndef RV_PTHREAD_GETSECT_H
-#define RV_PTHREAD_GETSECT_H
+#ifndef RV_GETSECT_H
+#define RV_GETSECT_H
 
 #include <mach-o/loader.h>
 
