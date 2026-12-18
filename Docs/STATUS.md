@@ -987,6 +987,13 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `struct cckprng_funcs` of <corecrypto/cckprng.h>); xnu registers it from
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
   This is the only undefined symbol left in the x86_64 kernel link.
+  Owner request (open): `Kernel/libcc_kext` is the owner's from-scratch corecrypto,
+  so this provider is not written here. It asks for a CSPRNG (NIST SP 800-90A
+  CTR_DRBG or equivalent) behind `cckeckext_kprng_funcs` (`struct cckprng_funcs`
+  of <corecrypto/cckprng.h>: init_with_getentropy, initgen, reseed, refresh,
+  generate up to 1 MiB per call) with a host suite `Tests/host/libcc_kext_kprng`.
+  With it, x86_64 xnu links and `Boot/run-xnu.sh` can boot the bare kernel; no
+  workaround or stand-in is put in the tree meanwhile.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
 - GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64

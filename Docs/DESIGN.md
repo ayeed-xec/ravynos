@@ -101,6 +101,7 @@ ravynos/
 │   ├── libcc_kext/               our corecrypto replacement
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
+│       └── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
