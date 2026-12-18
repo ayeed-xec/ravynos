@@ -1657,9 +1657,16 @@ each is W1 work and stays open in its own entry until then.
   RSDP and MCFG checksums, RSDT fallback); the x86 smoke prints
   `RVLOADER pci 0x00000000e0000000 0x00000000 0x000000ff` (q35's ECAM window) and the test
   kernel panics `bootargs-pci-window-missing` when the window is zero (that arm was not run
-  with the fill disabled); the arm64 layout has no such field; `\ravynos\kernelcache`
-  and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
-  still loaded, so an NMI there would fault (BUG-03).
+  with the fill disabled); the arm64 layout has no such field. The loader loads
+  `\ravynos\ramdisk.dmg` (else `\ramdisk.dmg`) straight into a page-aligned arena slot
+  above the memory map (`struct rv_arena.ramdisk`), reports it as `RAMDisk` in
+  `/chosen/memory-map` as two UInt32s (x86_64), and `Boot/image.sh --ramdisk` and
+  `Boot/run-xnu.sh --ramdisk` put it on the ESP (`RAVYNOS/RAMDISK.DMG`) and add
+  `rd=md0`; `Tests/boot/handoff-units.sh` and the x86_64 test-kernel smoke cover it.
+  Still open: `\ravynos\kernelcache` on the ESP, arm64 `RAMDisk` (no arm64 memory-map
+  producer until the FDT conversion) and the window from `cli` to the kernel's own IDT
+  in which the firmware's 64-bit IDT is still loaded, so an NMI there would fault
+  (BUG-03).
 - rv's compile rule for the kernel: `Tools/rv/src/flags.rs` now passes
   `-nostdlibinc` for every Mach-O target and keeps `-nostdinc` only for the ELF
   test kernel, so clang's own headers stay reachable the way XNU's

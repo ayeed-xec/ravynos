@@ -57,6 +57,7 @@ set -C
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 KERNEL=""
+RAMDISK=""
 OUT=""
 LOADER=""
 BOOT_ARGS="debug=0x4e serial=3 -v keepsyms=1"
@@ -68,9 +69,9 @@ UNTIL=""
 OVMF_DIR=/usr/share/OVMF
 
 usage() {
-	echo "usage: run-xnu.sh --kernel PATH --out NEWDIR [--loader BOOTX64.EFI] [--boot-args LINE]" >&2
-	echo "                  [--cpu MODEL] [--mem SIZE] [--smp N] [--timeout SECONDS] [--until TEXT]" >&2
-	echo "                  [--ovmf-dir DIR]" >&2
+	echo "usage: run-xnu.sh --kernel PATH --out NEWDIR [--ramdisk PATH] [--loader BOOTX64.EFI]" >&2
+	echo "                  [--boot-args LINE] [--cpu MODEL] [--mem SIZE] [--smp N]" >&2
+	echo "                  [--timeout SECONDS] [--until TEXT] [--ovmf-dir DIR]" >&2
 	exit 2
 }
 
@@ -78,6 +79,7 @@ while [[ $# -gt 0 ]]; do
 	[[ $# -ge 2 ]] || usage
 	case "$1" in
 	--kernel) KERNEL="$2" ;;
+	--ramdisk) RAMDISK="$2" ;;
 	--out) OUT="$2" ;;
 	--loader) LOADER="$2" ;;
 	--boot-args) BOOT_ARGS="$2" ;;
@@ -99,6 +101,16 @@ done
 	echo "run-xnu.sh: no kernel at $KERNEL" >&2
 	exit 2
 }
+if [[ -n "$RAMDISK" ]]; then
+	[[ -f "$RAMDISK" ]] || {
+		echo "run-xnu.sh: no ramdisk at $RAMDISK" >&2
+		exit 2
+	}
+	case " $BOOT_ARGS " in
+	*" rd="*) ;;
+	*) BOOT_ARGS="$BOOT_ARGS rd=md0" ;;
+	esac
+fi
 [[ ! -e "$OUT" ]] || {
 	echo "run-xnu.sh: $OUT exists; every run gets a new directory" >&2
 	exit 2
@@ -145,10 +157,17 @@ printf 'boot-args=%s\n' "$BOOT_ARGS" >"$OUT/rvynos.cfg"
 # The volume holds the loader, the kernel and the configuration; sized in MiB
 # from the kernel, with room for the file system's own tables.
 kernel_bytes=$(wc -c <"$KERNEL")
-image_mib=$((kernel_bytes / 1048576 + 34))
+ramdisk_bytes=0
+ramdisk_opt=()
+if [[ -n "$RAMDISK" ]]; then
+	ramdisk_bytes=$(wc -c <"$RAMDISK")
+	ramdisk_opt=(--ramdisk "$RAMDISK")
+fi
+image_mib=$(((kernel_bytes + ramdisk_bytes) / 1048576 + 34))
 bash "$ROOT/image.sh" \
 	--loader "$LOADER" \
 	--kernel "$KERNEL" \
+	"${ramdisk_opt[@]}" \
 	--config "$OUT/rvynos.cfg" \
 	--size "$image_mib" \
 	--ovmf-dir "$OVMF_DIR" \

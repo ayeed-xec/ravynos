@@ -107,6 +107,44 @@ static int rv_read_all(void *file, uint8_t **data_out, uint64_t *size_out)
     return 0;
 }
 
+#if defined(__x86_64__)
+// Size of a file open for reading, leaving it at offset 0.
+static int rv_file_size(void *file, uint64_t *size_out)
+{
+    struct efi_file_protocol *f = file;
+    uint64_t end = 0;
+    if (f->set_position(f, UINT64_MAX) != EFI_SUCCESS)
+        return -1;
+    if (f->get_position(f, &end) != EFI_SUCCESS)
+        return -1;
+    if (f->set_position(f, 0) != EFI_SUCCESS)
+        return -1;
+    if (end == 0)
+        return -1;
+    *size_out = end;
+    return 0;
+}
+#endif
+
+// Reads a whole file into memory the caller already owns: no pool block the
+// firmware could place inside the range the arena is about to take.
+static int rv_read_into(void *file, void *dst, uint64_t size)
+{
+    struct efi_file_protocol *f = file;
+    efi_uintn remaining = (efi_uintn)size;
+    uint8_t *cursor = dst;
+    while (remaining) {
+        efi_uintn chunk = remaining;
+        if (f->read(f, &chunk, cursor) != EFI_SUCCESS)
+            return -1;
+        if (chunk == 0)
+            return -1;
+        cursor += chunk;
+        remaining -= chunk;
+    }
+    return 0;
+}
+
 static const char rv_default_command_line[] = "rvynos w1-harness debug=0x14e";
 
 // The command line the kernel boots with: the firmware's LoadOptions when it
@@ -849,6 +887,32 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return EFI_LOAD_ERROR;
     }
 
+    // An optional RAM disk for the kernel to mount as root: read directly into
+    // its place in the arena once that exists, so no pool block can sit there.
+    void *ramdisk_file = 0;
+    uint64_t ramdisk_size = 0;
+#if defined(__x86_64__)
+    static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg";
+    const char *ramdisk_opened = 0;
+    for (const char *p = ramdisk_paths; *p != 0; p += rv_strlen(p) + 1) {
+        if (rv_open_file(sfs, p, &ramdisk_file) == 0) {
+            ramdisk_opened = p;
+            break;
+        }
+    }
+    if (ramdisk_file) {
+        if (rv_file_size(ramdisk_file, &ramdisk_size) != 0 || ramdisk_size > 0xffffffffull) {
+            ((struct efi_file_protocol *)ramdisk_file)->close(ramdisk_file);
+            rv_fail("ramdisk-size", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
+        rv_serial_puts("RVLOADER ramdisk ");
+        rv_serial_puts(ramdisk_opened);
+        rv_put(" size=", ramdisk_size);
+        rv_serial_puts("\n");
+    }
+#endif
+
     static struct rv_plan plan;
     rv_memset(&plan, 0, sizeof(plan));
     if (rv_parse_any(data, size, &plan.image) != 0) {
@@ -894,6 +958,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     }
     rv_tsc_plan(gST, &fw.tsc);
     tree_ok = tree_ok && rv_tree_x86_64(&tree, &fw) == 0;
+    static const uint32_t ramdisk_zero[2] = {0, 0};
+    if (tree_ok && ramdisk_size != 0 &&
+        rv_dt_prop(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_zero, sizeof(ramdisk_zero)) != 0)
+        tree_ok = 0;
 #else
     tree_ok = tree_ok && rv_dt_string(&tree.dt, tree.chosen, "firmware-vendor", "ravynOS") == 0;
 #endif
@@ -920,7 +988,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         runtime_pages = rv_runtime_pages(&snap) + RV_RUNTIME_SLACK_PAGES;
 #endif
     uint64_t map_bytes = snap.size + RV_MAP_SLACK_DESCRIPTORS * snap.descriptor_size;
-    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, runtime_pages, &plan.arena) != 0) {
+    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, ramdisk_size, runtime_pages,
+                        &plan.arena) != 0) {
         gBS->free_pool(snap.buf);
         rv_fail("arena", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;
@@ -928,6 +997,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_put("RVLOADER arena base=", plan.arena.base);
     rv_put(" device-tree=", plan.arena.device_tree);
     rv_put(" memory-map=", plan.arena.memory_map);
+    rv_put(" ramdisk=", plan.arena.ramdisk);
+    rv_put(" ramdisk-pages=", plan.arena.ramdisk_pages);
     rv_put(" runtime=", plan.arena.runtime);
     rv_put(" end=", plan.arena.end);
     rv_serial_puts("\n");
@@ -948,6 +1019,15 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         rv_memset((void *)(uintptr_t)plan.stage, 0, plan.arena.runtime - plan.image_start);
         rv_copy_segments(&plan, data);
         gBS->free_pool(data);
+        if (ramdisk_file) {
+            struct efi_file_protocol *rf = ramdisk_file;
+            int rd_status = rv_read_into(rf, rv_at(&plan, plan.arena.ramdisk), ramdisk_size);
+            rf->close(ramdisk_file);
+            if (rd_status != 0) {
+                rv_fail("ramdisk-read", EFI_LOAD_ERROR);
+                return EFI_LOAD_ERROR;
+            }
+        }
     }
 #endif
     if (!plan.staged) {
@@ -976,6 +1056,15 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
             return status;
         }
         rv_memset((void *)(uintptr_t)plan.arena.base, 0, plan.arena.runtime - plan.arena.base);
+        if (ramdisk_file) {
+            struct efi_file_protocol *rf = ramdisk_file;
+            int rd_status = rv_read_into(rf, (void *)(uintptr_t)plan.arena.ramdisk, ramdisk_size);
+            rf->close(ramdisk_file);
+            if (rd_status != 0) {
+                rv_fail("ramdisk-read", EFI_LOAD_ERROR);
+                return EFI_LOAD_ERROR;
+            }
+        }
     }
 
     struct rv_boot_args *ba = rv_at(&plan, plan.arena.boot_args);
@@ -992,6 +1081,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     if (rv_dt_set(&tree.dt, tree.memory_map, "DeviceTree", tree_range, sizeof(tree_range)) != 0) {
         rv_fail("device-tree-range", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;
+    }
+    if (ramdisk_size != 0) {
+        const uint32_t ramdisk_range[2] = {(uint32_t)plan.arena.ramdisk, (uint32_t)ramdisk_size};
+        if (rv_dt_set(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_range, sizeof(ramdisk_range)) !=
+            0) {
+            rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
     }
 #endif
 

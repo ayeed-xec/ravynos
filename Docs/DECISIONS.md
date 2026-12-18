@@ -1653,3 +1653,20 @@ layout); running only `--cpu Penryn` (time base at the wrong rate, BUG-35).
 
 *Reason:* the loader already measures and publishes both frequencies (ADR-80); XNU's
 stock checks panic on TCG and on non-Intel vendors.
+
+### ADR-83 — The loader places the RAM disk in the arena and describes it as RAMDisk
+
+**Accepted (2026-12-18).** `\ravynos\ramdisk.dmg` (or `\ramdisk.dmg`) is opened before
+the arena is sized, read straight into a page-aligned slot between the memory map and
+the runtime window, and recorded in `/chosen/memory-map` as `RAMDisk` with two UInt32s
+(address, length) on x86_64. Reading into the slot rather than through a pool buffer
+keeps a firmware allocation out of the range the arena takes. `Boot/image.sh --ramdisk`
+writes `RAVYNOS/RAMDISK.DMG`, and `Boot/run-xnu.sh --ramdisk` also adds `rd=md0` when
+no `rd=` is present.
+
+*Alternatives rejected:* a pool buffer held until boot services exit (can sit inside
+the arena range and block the fixed-address allocation); a separate allocation outside
+`ksize` (XNU maps only `[kaddr, kaddr+ksize)`).
+
+*Reason:* XNU's mockfs reads the ramdisk from this property at `bsd_init`; putting it
+inside `ksize` makes it reachable after ExitBootServices under the static map (ADR-79).
