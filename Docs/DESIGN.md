@@ -133,7 +133,7 @@ ravynos/
 ├── Tests/
 │   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
 │   ├── apps/                     the app corpus with launch scripts
-│   └── gates, host, rv, tools, boot, iig, probes, fixtures, toolchain
+│   └── gates, host, kexts, rv, tools, boot, iig, probes, fixtures, toolchain
 └── Images/                       not created yet: assembled OS images
 ```
 

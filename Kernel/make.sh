@@ -251,6 +251,9 @@ hdrs=0
     make -k -j"$jobs" --output-sync=target "${vars[@]}" exporthdrs || exit 3
     bash "$root/Manifests/libfirehose_kernel/build.sh" archive "$arch" "$root/build/vendor/apple-libdispatch" \
         "$src" "$obj" "$ksdk" || exit 4
+    # The Kernel.framework kexts compile against (ADR-P7): DSTROOT already
+    # carries exporthdrs' Headers; an installhdrs pass adds PrivateHeaders and
+    # stops before the kernel link.
     make -k -j"$jobs" --output-sync=target "${vars[@]}" "$@"
 ) >"$run/$target/make.log" 2>&1 || code=$?
 case $code in

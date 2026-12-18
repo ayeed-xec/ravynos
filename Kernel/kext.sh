@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# Build one kernel extension (ADR-P7, design-platform-kexts 7.1): compile the
+# component's sources against the Kernel.framework that Kernel/make.sh's
+# installhdrs pass installs, add the kmod_info and xnu's C++ start objects from
+# the pristine tree, and link an MH_KEXT_BUNDLE with Apple ld64 -kext.
+
+set -euo pipefail
+
+arch=
+kframework=
+src=
+plist=
+out=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --arch) arch=${2:-}; shift 2 ;;
+        --kernel-framework) kframework=${2:-}; shift 2 ;;
+        --src) src=${2:-}; shift 2 ;;
+        --plist) plist=${2:-}; shift 2 ;;
+        --out) out=${2:-}; shift 2 ;;
+        *) echo "error: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+
+for value in "$arch" "$kframework" "$src" "$plist" "$out"; do
+    [ -n "$value" ] || { echo "usage: $0 --arch <x86_64|arm64> --kernel-framework <dir> --src <dir> --plist <Info.plist> --out <Name>.kext" >&2; exit 2; }
+done
+case $arch in
+    x86_64|arm64) ;;
+    *) echo "error: arch must be x86_64 or arm64, not $arch" >&2; exit 2 ;;
+esac
+[ -d "$kframework/Headers" ] && [ -d "$kframework/PrivateHeaders" ] || {
+    echo "error: $kframework is not an installed Kernel.framework (Headers and PrivateHeaders missing)" >&2
+    exit 1
+}
+[ -f "$plist" ] || { echo "error: plist $plist is missing" >&2; exit 1; }
+[ -d "$src" ] || { echo "error: source directory $src is missing" >&2; exit 1; }
+# The paths are used from here and handed to a linker that resolves relative
+# -o and member names against its own working directory: pin them now.
+kframework=$(cd "$kframework" && pwd -P)
+src=$(cd "$src" && pwd -P)
+plist=$(cd "$(dirname "$plist")" && pwd -P)/$(basename "$plist")
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+cd "$root"
+ld64_bin=$(bash Tools/toolchain/ld64.sh --print-bin)
+ld64_tool=$ld64_bin/ld64
+[ -x "$ld64_tool" ] || { echo "error: ld64 is missing at $ld64_tool" >&2; exit 1; }
+clang_res=$(clang -print-resource-dir)
+name=$(basename "$out")
+name=${name%.kext}
+objdir=$out.obj
+mkdir -p "$objdir" "$out/Contents/MacOS"
+
+# Every source under --src, then the kmod declaration (KMOD_EXPLICIT_DECL,
+# osfmk/mach/kmod.h:155) and the C++ runtime entry objects from the pristine
+# tree (design-kernel-collection 9). EXTERNAL_HEADERS completes the header
+# root (design-platform-kexts 2.10).
+objs=()
+for source in "$src"/*.c "$src"/*.cpp; do
+    [ -e "$source" ] || continue
+    base=$(basename "$source")
+    obj=$objdir/${base%.*}-${base##*.}.o
+    if [[ $base == *.cpp ]]; then
+        compiler=(clang++)
+        lang=(-nostdinc -nostdinc++ -std=gnu++17 -fno-rtti -fno-exceptions)
+    else
+        compiler=(clang)
+        lang=(-nostdinc -std=gnu11)
+    fi
+    "${compiler[@]}" --target=$arch-apple-macos26.5 -mkernel -fapple-kext \
+        "${lang[@]}" -fno-builtin \
+        -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE -D__MACHO__=1 \
+        -Wno-framework-include-private-from-public \
+        -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
+        -I"$root/Kernel/xnu/EXTERNAL_HEADERS" -I"$src/include" \
+        -isystem "$root/Frameworks/CoreFoundation" \
+        -isystem "$clang_res/include" -Wall -Wextra -Werror \
+        -c "$source" -o "$obj"
+    objs+=("$obj")
+done
+[ "${#objs[@]}" -gt 0 ] || { echo "error: no sources under $src" >&2; exit 1; }
+
+kmod_info_c=$objdir/kmod_info.c
+printf '%s\n' \
+    '#include <mach/kmod.h>' \
+    "extern kern_return_t ${name}_start(struct kmod_info *ki, void *data);" \
+    "extern kern_return_t ${name}_stop(struct kmod_info *ki, void *data);" \
+    "KMOD_EXPLICIT_DECL(org.ravynos.driver.$name, \"1.0.0\", ${name}_start, ${name}_stop);" \
+    >"$kmod_info_c"
+clang --target=$arch-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
+    -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \
+    -Wno-framework-include-private-from-public \
+    -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
+    -I"$root/Kernel/xnu/EXTERNAL_HEADERS" \
+    -isystem "$root/Frameworks/CoreFoundation" \
+    -isystem "$clang_res/include" -Wall -Wextra -Werror \
+    -c "$kmod_info_c" -o "$objdir/kmod_info.o"
+objs+=("$objdir/kmod_info.o")
+for start in cplus_start cplus_stop; do
+    obj=$objdir/$start.o
+    clang --target=$arch-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
+        -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \
+        -Wno-framework-include-private-from-public \
+        -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
+        -I"$root/Kernel/xnu/EXTERNAL_HEADERS" \
+        -isystem "$root/Frameworks/CoreFoundation" \
+        -isystem "$clang_res/include" -Wall -Wextra -Werror \
+        -c "Kernel/xnu/libkern/kmod/$start.c" -o "$obj"
+    objs+=("$obj")
+done
+
+"$ld64_tool" -arch "$arch" -kext -platform_version macos 26.5 26.5 \
+    "${objs[@]}" -o "$out/Contents/MacOS/$name"
+cp "$plist" "$out/Contents/Info.plist"
+echo "kext: $out/Contents/MacOS/$name"
