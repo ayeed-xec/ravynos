@@ -333,8 +333,9 @@ const struct cc_cpu *cc_cpu_features(void)
 {
     static const struct cc_cpu *selected;
     static struct cc_cpu features;
+    const struct cc_cpu *current = __atomic_load_n(&selected, __ATOMIC_ACQUIRE);
 
-    if (selected == 0) {
+    if (current == 0) {
         uint32_t have = probe_arch();
 
 #if defined(CC_CPU_HAVE_GETENV)
@@ -357,13 +358,14 @@ const struct cc_cpu *cc_cpu_features(void)
         }
 #endif
 
-        features.have = have & CC_CPU_ALLOWED;
-        selected = &features;
+        __atomic_store_n(&features.have, have & CC_CPU_ALLOWED, __ATOMIC_RELAXED);
+        current = &features;
+        __atomic_store_n(&selected, current, __ATOMIC_RELEASE);
     }
-    return selected;
+    return current;
 }
 
 bool cc_cpu_has(uint32_t feature)
 {
-    return (cc_cpu_features()->have & feature) != 0;
+    return (__atomic_load_n(&cc_cpu_features()->have, __ATOMIC_RELAXED) & feature) != 0;
 }
