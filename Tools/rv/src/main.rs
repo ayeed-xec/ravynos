@@ -682,6 +682,8 @@ fn build(
 /// The first selected component whose link needs Apple ld64 while no `ld64`
 /// is on `path`. ld64.lld has no `-kext` (ADR-04); ld64 is a stage-1 tool
 /// from W1 (S02), so until then such a build is E-NOT-BUILT, not a failure.
+/// A component declared `incomplete` with no sources is carried, not built,
+/// so it neither links nor waits for ld64.
 fn needs_unbuilt_ld64<'a>(
     manifests: &'a BTreeMap<String, manifest::Manifest>,
     order: &[String],
@@ -692,9 +694,10 @@ fn needs_unbuilt_ld64<'a>(
         return None;
     }
     order.iter().map(|name| &manifests[name]).find(|m| {
-        target
-            .link(&m.kind)
-            .is_some_and(|link| link.split_whitespace().next() == Some("ld64"))
+        !(m.state == "incomplete" && m.sources.is_empty())
+            && target
+                .link(&m.kind)
+                .is_some_and(|link| link.split_whitespace().next() == Some("ld64"))
     })
 }
 
@@ -1558,6 +1561,21 @@ mod tests {
         std::fs::write(dir.join("ld64"), "").unwrap();
         assert!(needs_unbuilt_ld64(&m, &order, x86, dir.as_os_str()).is_none());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_incomplete_kext_with_no_sources_is_not_held_for_ld64() {
+        let mut m = tree(&[("lib", "", &[])]);
+        let kext = manifest::parse(
+            "name = \"kx\"\nlayer = \"kernel\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"incomplete\"\nkind = \"kext\"\nsources = []\n",
+        )
+        .expect("kext manifest parses");
+        m.insert(kext.name.clone(), kext);
+        let x86 = flags::target("x86_64-ravynos").unwrap();
+        let order = [String::from("lib"), String::from("kx")];
+        let empty = std::ffi::OsStr::new("");
+        assert!(needs_unbuilt_ld64(&m, &order, x86, empty).is_none());
     }
 
     #[test]
