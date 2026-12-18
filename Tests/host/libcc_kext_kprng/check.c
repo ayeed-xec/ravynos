@@ -369,6 +369,69 @@ static void test_refusals(void)
     check(1, "zero-length generate is fine");
 }
 
+struct kprng_prefix {
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state master;
+};
+
+static uint64_t *master_counter(void)
+{
+    return &((struct kprng_prefix *)(void *)ctx)->master.reseed_counter;
+}
+
+static void unhealthy(void)
+{
+    boot(8, -1);
+    funcs->refresh(ctx);
+    funcs->refresh(ctx);
+    funcs->refresh(ctx);
+}
+
+static void test_health(void)
+{
+    unsigned char b[16];
+
+    boot(8, -1);
+    funcs->refresh(ctx);
+    funcs->refresh(ctx);
+    source_samples = 1;
+    funcs->refresh(ctx);
+    source_samples = -1;
+    funcs->refresh(ctx);
+    funcs->refresh(ctx);
+    funcs->refresh(ctx);
+    funcs->generate(ctx, 0, sizeof(b), b);
+    check(1, "three failed health tests in a row are tolerated");
+    check(traps(unhealthy), "four failed health tests in a row stop");
+}
+
+static void test_master_renew(void)
+{
+    const uint64_t near = CCCTRDRBG_MAX_RESEED_INTERVAL - 4096u;
+    unsigned char b[16];
+    int calls;
+
+    boot(8, 0);
+    *master_counter() = near;
+    calls = source_calls;
+    funcs->generate(ctx, 0, sizeof(b), b);
+    check(source_calls == calls + 1 && *master_counter() == near + 1,
+          "no fresh entropy leaves the master counter running");
+    boot(8, 1);
+    *master_counter() = near - 1;
+    funcs->generate(ctx, 0, sizeof(b), b);
+    check(*master_counter() == near, "master below the mark is not reseeded");
+    funcs->reseed(ctx, 0, NULL);
+    calls = source_calls;
+    funcs->generate(ctx, 0, sizeof(b), b);
+    check(source_calls == calls + 1 && *master_counter() == 2,
+          "master near its reseed limit is reseeded from the source");
+    funcs->init_with_getentropy(ctx, 8, sizeof(seed), seed, sizeof(nonce), &nonce, NULL, NULL);
+    *master_counter() = near;
+    funcs->generate(ctx, 0, sizeof(b), b);
+    check(*master_counter() == near + 1, "no source leaves the master counter running");
+}
+
 #define THREADS 8
 #define ROUNDS 400
 #define CHUNK 48
@@ -443,6 +506,8 @@ int main(void)
     test_wrap();
     test_large();
     test_threads();
+    test_health();
+    test_master_renew();
 
     printf("libcc_kext_kprng: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
