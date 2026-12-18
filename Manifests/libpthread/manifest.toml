@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # libpthread -> libsystem_pthread.dylib, the pthreads of libSystem's lower
-# half, from the pinned tree (ADR-83, ADR-84). Builds for both targets.
+# half, from the pinned tree (ADR-94, ADR-95). Builds for both targets.
 # It links libsystem_kernel (libsyscall) and libplatform as ordinary
 # dependencies for now: Apple links both upward, but ld64.lld drops an
 # -upward_library (GAP-66). On arm64 it imports getsectiondata and

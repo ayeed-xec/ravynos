@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Copyright (c) 2026 The ravynOS Authors */
 /*
- * Clean-room definition of the os/thread_self_restrict.h API (ADR-84). No
+ * Clean-room definition of the os/thread_self_restrict.h API (ADR-95). No
  * pinned tree carries Apple's implementation; ravynOS does not implement
  * per-thread RWX restriction, so support is reported as false and the to_rx
  * and to_rw transitions do nothing. pthread.c is the only caller and is

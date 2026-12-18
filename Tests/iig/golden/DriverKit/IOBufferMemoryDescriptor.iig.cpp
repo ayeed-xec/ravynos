@@ -19,15 +19,16 @@ kern_return_t IOBufferMemoryDescriptor::Dispatch(const IORPC rpc)
     switch (msg->msgid) {
     case IOBufferMemoryDescriptor_Create_ID:
         return Create_Invoke(rpc);
-    case IOBufferMemoryDescriptor_init_ID:
-        return init_Invoke(rpc);
-    case IOBufferMemoryDescriptor_free_ID:
-        return free_Invoke(rpc);
     case IOBufferMemoryDescriptor_SetLength_ID:
         return SetLength_Invoke(rpc);
     }
 
     return IOMemoryDescriptor::Dispatch(rpc);
+}
+
+kern_return_t IOBufferMemoryDescriptor::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOBufferMemoryDescriptor::Create_Invoke(const IORPC rpc)
@@ -44,18 +45,6 @@ kern_return_t IOBufferMemoryDescriptor::Create_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-kern_return_t IOBufferMemoryDescriptor::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOBufferMemoryDescriptor::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
-}
-
 kern_return_t IOBufferMemoryDescriptor::SetLength_Invoke(const IORPC rpc)
 {
     IOBufferMemoryDescriptor_SetLength_Msg *request = (typeof(request))rpc.message;
@@ -65,6 +54,17 @@ kern_return_t IOBufferMemoryDescriptor::SetLength_Invoke(const IORPC rpc)
 
     reply->content.__result = result;
     return kIOReturnSuccess;
+}
+
+kern_return_t IOBufferMemoryDescriptor::SetLength(uint64_t length)
+{
+    return SetLength_Impl(length);
+}
+
+__attribute__((weak)) kern_return_t
+IOBufferMemoryDescriptor::GetAddressRange(IOAddressSegment *range)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

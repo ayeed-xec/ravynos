@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # MacTypes.h and the three headers CarbonHeaders installs with it into
-# usr/include. Headers only (ADR-78).
+# usr/include. Headers only (ADR-89).
 name    = "CarbonHeaders-headers"
 layer   = "foundation"
 license = "APSL-2.0"

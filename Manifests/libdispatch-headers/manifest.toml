@@ -5,7 +5,7 @@
 # usr/include and usr/local/include. CoreFoundation's CFStream.h and
 # CFRunLoop.h include <dispatch/dispatch.h>, and libSystem's members compile
 # against them before libdispatch itself builds, so the headers are a
-# component of their own (ADR-72, ADR-78).
+# component of their own (ADR-83, ADR-89).
 name    = "libdispatch-headers"
 layer   = "foundation"
 license = "Apache-2.0"

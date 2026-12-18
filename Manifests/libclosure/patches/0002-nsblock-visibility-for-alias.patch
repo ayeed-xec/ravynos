@@ -3,7 +3,7 @@
 # why: the six NSBlock classes are marked visibility("hidden") for ld64, whose
 # -alias_list still exports the Blocks.alias names as globals. ld64.lld has
 # only -alias and it copies the target's hidden visibility, so the aliases
-# come out non-external. Default visibility lets the aliases export; ADR-86.
+# come out non-external. Default visibility lets the aliases export; ADR-97.
 diff --git a/data.m b/data.m
 --- a/data.m
 +++ b/data.m

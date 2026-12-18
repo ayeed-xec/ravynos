@@ -10,9 +10,9 @@
 //! emulation.
 //!
 //! The tree's makedefs patch (`Manifests/xnu/patches/xcrun-from-environment`) lets
-//! `XCRUN` come from the environment, so a hook step passes `XCRUN="rv sdk"`,
-//! and the vendored default `/usr/bin/xcrun` still stands for anyone building
-//! the tree as Apple shipped it.
+//! `XCRUN` come from the environment, so `Kernel/make.sh` passes
+//! `XCRUN="rv sdk -t <target>"`, and the vendored default `/usr/bin/xcrun`
+//! still stands for anyone building the tree as Apple shipped it.
 //!
 //! An absent tool is exit 1, which is how makedefs says "this host does not
 //! ship lipo/dsymutil" and drops the feature. An unknown query is exit 2: a
@@ -88,8 +88,8 @@ fn tool_name(tool: &str) -> &str {
     }
 }
 
-/// One tool by name: every PATH entry in order, the way `hook::tools_on` does
-/// it, so the answer agrees with what a build actually runs.
+/// One tool by name: every PATH entry in order, so the answer agrees with
+/// what a build actually runs.
 fn find(path: Option<&OsString>, tool: &str) -> Option<PathBuf> {
     let tool = tool_name(tool);
     std::env::split_paths(path?)

@@ -7,3 +7,4 @@
 # never touched. Every patch starts with the licence of the file it patches and
 # the why:/fate: header of SYSTEM-DESIGN.md section 2.5.
 01-yaccpar-parenthesised-realloc.patch
+02-yaccpar-stack-realloc-hook.patch

@@ -7,7 +7,7 @@
 # compiler-rt build picks for x86_64 and aarch64 from LLVM 21.1.6, minus the
 # seven symbols Darwin's builtins export list (Darwin-excludes/osx.txt) leaves
 # to the system: addtf3, divtf3, multf3, powitf2, subtf3, trampoline_setup and
-# apple_versioning (ADR-87). BF16 and SME sources are not built.
+# apple_versioning (ADR-98). BF16 and SME sources are not built.
 # The system libraries the excluded symbols and _Unwind_* come from are not
 # built yet, so both arches link with -undefined dynamic_lookup.
 

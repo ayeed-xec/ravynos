@@ -10,7 +10,7 @@
 #      naming its umbrella, System;
 #   2. links libsystem_platform;
 #   3. exports the compiler builtins for integer arithmetic, floating point,
-#      complex arithmetic and bit counting (ADR-87).
+#      complex arithmetic and bit counting (ADR-98).
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).

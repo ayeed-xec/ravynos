@@ -8,10 +8,10 @@
 #   1. has Apple's identity: LC_ID_DYLIB /usr/lib/system/libsystem_pthread.dylib,
 #      current version 539.100.4 (the vendor pin's), compatibility version
 #      1.0.0, and LC_SUB_FRAMEWORK naming its umbrella, System;
-#   2. links libsystem_kernel and libsystem_platform (ADR-83: the upward edges
+#   2. links libsystem_kernel and libsystem_platform (ADR-94: the upward edges
 #      became ordinary dependencies, GAP-66);
 #   3. exports the pthread entry points, the mutex/cond/rwlock API and the
-#      clean-room thread-self-restrict pair (ADR-84).
+#      clean-room thread-self-restrict pair (ADR-95).
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).

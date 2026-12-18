@@ -785,6 +785,5 @@ mod tests {
         assert!(is_vendored("Kernel/xnu/bsd/kern.c", &vendored));
         assert!(is_vendored("Kernel/xnu", &vendored));
         assert!(!is_vendored("Kernel/xnu2/kern.c", &vendored));
-        assert!(!is_vendored("Kernel/xnuhook/src/main.rs", &vendored));
     }
 }

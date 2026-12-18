@@ -5,7 +5,7 @@
 # The source list is the Sources phase of the libsystem_malloc target in
 # libmalloc.xcodeproj: 32 files, with xzone_malloc/ under src/ and resolver.c
 # under resolver/. Flags are libmalloc_common.xcconfig plus the BSD macros the
-# other lower-half components use (ADR-83).
+# other lower-half components use (ADR-94).
 
 name    = "libmalloc"
 layer   = "foundation"
@@ -99,7 +99,7 @@ cflags = [
 ]
 
 # dyld and Libc are not built yet, so imports from them are resolved at load
-# time as libpthread's arm64 build does (ADR-84).
+# time as libpthread's arm64 build does (ADR-95).
 ldflags = ["-undefined", "dynamic_lookup"]
 
 [flags.arm64-ravynos]
@@ -115,7 +115,7 @@ cflags = [
 ]
 
 # dyld and Libc are not built yet, so imports from them are resolved at load
-# time as libpthread's arm64 build does (ADR-84).
+# time as libpthread's arm64 build does (ADR-95).
 ldflags = ["-undefined", "dynamic_lookup"]
 
 [[generate]]

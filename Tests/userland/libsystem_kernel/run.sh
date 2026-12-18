@@ -15,7 +15,7 @@
 #      calls, and mach_task_self_;
 #   5. defines _mach_errors, the table mach_error_string() reads, which needs
 #      the USB and FireWire error codes of IOUSBFamily's and
-#      IOFireWireFamily's headers (ADR-78).
+#      IOFireWireFamily's headers (ADR-89).
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR (default: the generated build/) and

@@ -54,6 +54,7 @@ bash "$BOOT/image.sh" \
 	--output "$BUILD/esp-kernelcache.img"
 
 bash "$BOOT/run.sh" \
+	--entry xnu \
 	--image "$BUILD/esp-kernelcache.img" \
 	--log "$BUILD/serial-kernelcache.log" \
 	--mem 6G
@@ -79,6 +80,6 @@ grep -aq 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || 
 }
 
 bash "$BOOT/expect-probe.sh" "$BUILD/serial-kernelcache.log" smoke-kernelcache \
-	"revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci"
+	"revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci" x86_64-xnu
 
 echo "smoke-kernelcache: collection booted ($placement)"

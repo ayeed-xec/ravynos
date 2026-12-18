@@ -17,14 +17,32 @@ family each driver is written against; this spec is the contract between them an
 | Q3 | QEMU `hw/i386/pc_q35.c`, https://github.com/qemu/qemu/blob/master/hw/i386/pc_q35.c (master, read 2026-12-13) |
 | Q4 | QEMU `docs/config/q35-virtio-graphical.cfg`, https://github.com/qemu/qemu/blob/master/docs/config/q35-virtio-graphical.cfg (master, read 2026-12-13) |
 | S | `Docs/design/archive/SYSTEM-DESIGN.md`, S04 (bootloader), S06 (x86_64 platform), S07 (arm64 platform), S10 (native drivers) |
-| B | `Boot/run.sh`, `Boot/run-arm64.sh`, `Boot/loader/util.c`, `Boot/loader/util-arm64.c` on this branch |
+| B | `Boot/run.sh`, `Boot/run-xnu.sh`, `Boot/run-arm64.sh`, `Boot/loader/util.c`, `Boot/loader/util-arm64.c` on this branch |
+| X | `Kernel/xnu` `osfmk/i386/cpuid.c`, `osfmk/i386/tsc.c`, `osfmk/i386/i386_init.c`, `osfmk/i386/AT386/model_dep.c` (xnu-12377.121.6) |
+| M | the firmware memory maps `Boot/loader` prints under QEMU 8.2.2 with OVMF, asserted by `Tests/boot/smoke-xnu-handoff.sh` |
 
 ## Behavior
 
-1. The x86_64 CI boot runs `qemu-system-x86_64 -machine q35 -cpu max` with an OVMF
-   `CODE`/`VARS` pflash pair and the image as `-drive if=ide` (B). S06 specifies an
-   Intel CPU model (`-cpu Skylake-Client`) for TSC calibration, so the script's `max`
-   is a divergence to settle, not a decision.
+1. The loader's own x86_64 smokes run `qemu-system-x86_64 -machine q35 -cpu max` with
+   an OVMF `CODE`/`VARS` pflash pair and the image as `-drive if=ide` (B). `max` is
+   for the test kernels only: under TCG it reports the vendor `AuthenticAMD` (M), and
+   `cpuid_set_info` panics with "Unsupported CPU" unless the vendor is `GenuineIntel`
+   and `cpuid_set_cpufamily` knows the model (X).
+1a. XNU itself boots with `Boot/run-xnu.sh`: `-machine q35 -cpu Skylake-Client
+   -global ICH9-LPC.disable_s3=1 -device virtio-rng-pci`, serial to a file, and the
+   boot arguments `debug=0x4e serial=3 -v keepsyms=1` unless others are given (B).
+   - `Skylake-Client` is S06's model. Under TCG it has no CPUID leaf 15H, and stock
+     `tsc_init` divides by that leaf's denominator for the Skylake family, so this
+     model needs S06's `x86-cpu-vendor` patch, which takes `TSCFrequency` and
+     `FSBFrequency` from `/efi/platform` (X). `--cpu Penryn` selects the one family
+     whose stock `tsc_init` path needs nothing TCG lacks.
+   - With S3 offered, OVMF keeps `0x800000`-`0x8fffff` as ACPI NVS, inside the range
+     XNU and its first page tables must occupy, and the loader refuses the placement;
+     with S3 disabled the range holds only memory the firmware releases at
+     `ExitBootServices` (M).
+   - OVMF publishes `EFI_RNG_PROTOCOL` only when the machine has a `virtio-rng`
+     device; on `Penryn`, which has neither RDRAND nor RDSEED, it is the loader's
+     only source for `/chosen/random-seed` (M).
 2. `q35` is the Q35 host bridge with an ICH9 LPC; the LPC forwards every GSI to the
    I/O APIC, and the machine's default NIC is `e1000e` (Q3).
 3. The arm64 CI boot runs `qemu-system-aarch64 -machine virt -cpu cortex-a57`, with the
@@ -73,13 +91,19 @@ The tier column is the contract: a T0 change may not depend on a T1 row.
 |---|---|
 | `Tests/boot/smoke-macho.sh` | the loader boots a Mach-O test kernel under `q35` and its output reaches the serial log |
 | `Tests/boot/smoke-macho-arm64.sh` | the same under `virt` on arm64 |
-| `Tests/boot/t0` | a static Mach-O built by the stage-1 toolchain prints its argv and environment and exits 42 |
+| `Tests/boot/smoke-xnu-handoff.sh` | with S3 offered the loader prints the memory map and refuses the placement; with S3 off it stages the kernel, calls `SetVirtualAddressMap`, and the test kernel calls runtime services through the virtual map; `Boot/run-xnu.sh` boots the test kernel on `Skylake-Client` and on `Penryn` with a fresh random seed each time |
+| `Tests/boot/handoff-units.sh` | placement classification, arena layout, runtime-region assignment, frequency arithmetic and seed mixing, on the host |
+| `Tests/boot/t0` | T0 links as a static Mach-O (`LC_UNIXTHREAD`, no dyld load command) with the stage-1 `ld64`, opens `/dev/console` itself, and is built to exit 42 |
 
 ## Open points
 
-- `-cpu max` versus S06's `Skylake-Client`: `cpuid_set_info()` and `tsc_init()` see
-  different leaves and MSRs under each. Settle it by booting both and reading the TSC
-  frequency the kernel prints.
+- `Skylake-Client` versus `Penryn` for XNU before the `x86-cpu-vendor` patch exists:
+  on `Penryn` stock `tsc_init` multiplies `FSBFrequency` by the ratio QEMU reports in
+  `IA32_PERF_STS`, which is not the TSC's real ratio, so the kernel would boot with a
+  clock at the wrong rate. Settle it by booting XNU on both and reading the TSC
+  frequency it prints against the loader's `RVLOADER tsc` line.
+- Whether TCG accepts `+invtsc` on `Skylake-Client` (S04 asks for it); the loader's
+  measurement does not depend on it.
 - Whether the CI boots should run with `-nodefaults`, so the guest sees exactly the
   table above; today they inherit every default device (Q3, Q4).
 - The display: `RV_QEMU_DEVICE=ramfb` exists in `Docs/STATUS.md` because AAVMF has no

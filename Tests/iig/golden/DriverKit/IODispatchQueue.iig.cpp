@@ -21,10 +21,6 @@ OSDefineMetaClassAndStructors(IODispatchQueue, OSObject)
     switch (msg->msgid) {
     case IODispatchQueue_Create_ID:
         return Create_Invoke(rpc);
-    case IODispatchQueue_init_ID:
-        return init_Invoke(rpc);
-    case IODispatchQueue_free_ID:
-        return free_Invoke(rpc);
     case IODispatchQueue_SetPort_ID:
         return SetPort_Invoke(rpc);
     }
@@ -45,18 +41,6 @@ kern_return_t IODispatchQueue::Create_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-kern_return_t IODispatchQueue::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IODispatchQueue::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
-}
-
 kern_return_t IODispatchQueue::SetPort_Invoke(const IORPC rpc)
 {
     IODispatchQueue_SetPort_Msg *request = (typeof(request))rpc.message;
@@ -68,19 +52,85 @@ kern_return_t IODispatchQueue::SetPort_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-bool IODispatchQueue::init()
-{
-    return init_Impl();
-}
-
-void IODispatchQueue::free()
-{
-    free_Impl();
-}
-
 kern_return_t IODispatchQueue::SetPort(mach_port_t port)
 {
     return SetPort_Impl(port);
+}
+
+__attribute__((weak)) bool IODispatchQueue::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IODispatchQueue::free() {}
+
+__attribute__((weak)) bool IODispatchQueue::OnQueue()
+{
+    return {};
+}
+
+__attribute__((weak)) const char *IODispatchQueue::GetName()
+{
+    return {};
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::Cancel(IODispatchQueueCancelHandler handler)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) void IODispatchQueue::DispatchAsync(IODispatchBlock block) {}
+
+__attribute__((weak)) void IODispatchQueue::DispatchAsync_f(void *context,
+                                                            IODispatchFunction function)
+{
+}
+
+__attribute__((weak)) void IODispatchQueue::DispatchConcurrent(IODispatchBlock block) {}
+
+__attribute__((weak)) void IODispatchQueue::DispatchConcurrent_f(void *context,
+                                                                 IODispatchFunction function)
+{
+}
+
+__attribute__((weak)) void IODispatchQueue::DispatchSync(IODispatchBlock block) {}
+
+__attribute__((weak)) void IODispatchQueue::DispatchSync_f(void *context,
+                                                           IODispatchFunction function)
+{
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::RunAction(IODispatchAction action)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::SleepWithDeadline(void *event,
+                                                                       uint64_t options,
+                                                                       uint64_t deadline)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::SleepWithTimeout(void *event, uint64_t timeout)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::Sleep(void *event, uint64_t timeout)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::Wakeup(void *event)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODispatchQueue::WakeupWithOptions(void *event,
+                                                                       uint64_t options)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

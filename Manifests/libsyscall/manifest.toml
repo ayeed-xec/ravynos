@@ -21,7 +21,7 @@
 #   whose ATTRIBUTES ask for its server side as well;
 # - generate: the "Generate MIG Headers" phase's internal headers
 #   (mach_install_mig.sh, MIGS_INTERNAL) and the "Generate Syscalls" phase,
-#   whose create-syscalls.pl `rv syscalls stubs` ports (ADR-73's one-file
+#   whose create-syscalls.pl `rv syscalls stubs` ports (ADR-84's one-file
 #   stubs.S);
 # - the link: INSTALL_PATH, -umbrella System, DEAD_CODE_STRIPPING and no
 #   standard libraries (LINK_WITH_STANDARD_LIBRARIES = NO). LLVM_LTO is not
@@ -236,7 +236,7 @@ deps.internal = [
     "libclosure-headers",
     "dyld-headers",
     "libsystem_trace",
-    # mach/err_iokit.sub's USB and FireWire error codes (ADR-78).
+    # mach/err_iokit.sub's USB and FireWire error codes (ADR-89).
     "IOUSBFamily-headers",
     "IOFireWireFamily-headers",
     "IOKitUser-headers",

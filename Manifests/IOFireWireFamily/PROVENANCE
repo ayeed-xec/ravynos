@@ -9,5 +9,5 @@
   the 136 files with a notice state it; ADR-22 accepts APSL-1.x)
 * Local patches: none
 * Built from it: only the headers it installs into IOKit.framework, by
-  IOFireWireFamily-headers (ADR-78); the kext itself is not built yet. This is the newest
+  IOFireWireFamily-headers (ADR-89); the kext itself is not built yet. This is the newest
   tag Apple publishes of the project.

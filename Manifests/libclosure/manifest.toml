@@ -4,7 +4,7 @@
 # libclosure -> libsystem_blocks.dylib, the Blocks runtime, from the pinned
 # tree (libclosure-96). Builds for both targets.
 # runtime.cpp is patched to replace its use of libc++'s std::pair, std::make_pair
-# and std::tie with a local two-field struct; libc++ is not vendored (ADR-86).
+# and std::tie with a local two-field struct; libc++ is not vendored (ADR-97).
 # HAVE_OBJC=1 compiles data.m (the NSBlock classes) against objc4-headers, the
 # way Apple's macOS build does. The six Blocks.alias names are exported with
 # ld64.lld -alias; data.m is patched to default visibility so the aliases

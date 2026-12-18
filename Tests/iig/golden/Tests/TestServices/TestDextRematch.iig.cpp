@@ -21,8 +21,6 @@ kern_return_t TestDextRematch::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case TestDextRematch_free_ID:
-        return free_Invoke(rpc);
     case TestDextRematch_Start_ID:
         return Start_Invoke(rpc);
     case TestDextRematch_Stop_ID:
@@ -34,10 +32,9 @@ kern_return_t TestDextRematch::Dispatch(const IORPC rpc)
     return IOService::Dispatch(rpc);
 }
 
-kern_return_t TestDextRematch::free_Invoke(const IORPC rpc)
+kern_return_t TestDextRematch::MetaClass::Dispatch(const IORPC rpc)
 {
-    free_Impl();
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t TestDextRematch::Start_Invoke(const IORPC rpc)
@@ -66,6 +63,21 @@ kern_return_t TestDextRematch::ShouldStartFail_Invoke(const IORPC rpc)
 {
     return ShouldStartFail_Impl();
     return kIOReturnSuccess;
+}
+
+kern_return_t TestDextRematch::Start(IOService *provider)
+{
+    return Start_Impl(provider);
+}
+
+kern_return_t TestDextRematch::Stop(IOService *provider)
+{
+    return Stop_Impl(provider);
+}
+
+bool TestDextRematch::ShouldStartFail()
+{
+    return ShouldStartFail_Impl();
 }
 
 #endif /* KERNEL */

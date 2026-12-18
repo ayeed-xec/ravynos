@@ -8,7 +8,7 @@
 * License: Apache-2.0 (LICENSE is the Apache License 2.0, and the sources carry
   Apple's APPLE_APACHE_LICENSE notice)
 * Local patches: none
-* Built from it: only its headers, by libdispatch-headers (ADR-78); the
+* Built from it: only its headers, by libdispatch-headers (ADR-89); the
   library, libsystem_dispatch, is not built yet.
 * The tag is the one Apple's macOS 26.5 source release names. The host
   toolchain's libdispatch (swift-corelibs-libdispatch, VENDORS entry

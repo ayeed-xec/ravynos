@@ -95,9 +95,10 @@ name and `M` the method name.
 12. `#if KERNEL`: for each class, `C_Methods` (the public declarations, pasted by
     `C_KernelMethods`' host class body and called by the kernel's own code),
     `C_KernelMethods` (`M_Impl`, `M_Invoke`,
-    `virtual kern_return_t Dispatch(const IORPC)` for a class the kernel owns, whose
-    header pastes this macro into the class body, `struct C_IVars;` and
-    `C_IVars * ivars;`), and, for a class the kernel does not own, the class body
+    `virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE` for a class
+    the kernel owns, whose header pastes this macro into the class body, `struct
+    C_IVars;` and `C_IVars * ivars;`), and, for a class the kernel does not own, the
+    class body
     itself built on `OSDeclareDefaultStructorsWithDispatch(C)`, with `C_Methods` and
     `C_KernelMethods` pasted inside it and `typedef <base> super;` (the kernel's own
     blocks spell the base that way, `IODataQueueDispatchSourceShared.h:37`). The half
@@ -106,6 +107,14 @@ name and `M` the method name.
     implementation` body; a `DriverKit/` include the input names there is left to the
     `.iig.cpp`, because pulling a DriverKit header into this half re-enters
     `libkern/c++/OSObject.h:40` before it has declared `class OSObject`.
+    A method in `C_Methods` that overrides a virtual of a base class (libclang's
+    overridden cursors; `override=1` in the model dump) is declared with
+    `APPLE_KEXT_OVERRIDE`, and so is every `Dispatch`: the kernel compiles these
+    bodies with `-Winconsistent-missing-override` as an error, and the kernel's own
+    declarations in the same class bodies carry the keyword. In the class body this
+    tool writes, `C_IVars * ivars;` sits between `#pragma clang diagnostic`
+    `push`/`ignored "-Wshadow-field"`/`pop`: each class in a chain has its own
+    `ivars` by design (U:1271), which is what that warning reports.
 13. `#else`: the user half — the class with its virtual methods, then `C_M_Args`, the
     `Msg`/`Rpl` structs, the IDs and, `!defined(KERNEL)` only, `OSClassDescription_C`.
 14. The header is a single pass over the model: the same model always gives the same
@@ -132,8 +141,12 @@ name and `M` the method name.
     fixed-size array (`const char reason[1024]`, `IOUserServer.iig:67`) keeps its
     dimension on the name in `C_M_Args` and is cast to its element pointer when the
     slot is read, because C++ allows the dimension only there.
-18. `Dispatch` falls back to `OSMetaClassBase::Dispatch(rpc)` when the input names no
-    base class (`OSObject.iig`), so the generated switch always has a callee.
+18. A class the input gives no base (`OSMetaClassBase`, which `OSObject.iig`
+    declares) gets neither a `Dispatch` declaration in `C_KernelMethods` nor a
+    definition: the kernel defines `OSMetaClassBase::Dispatch` itself
+    (`IOUserServer.cpp:2431`) and its class body already declares it
+    (`OSMetaClass.h`). Every other class's `Dispatch` ends in its base's
+    `Dispatch` (`OSObject::Dispatch` in `OSMetaClassBase::Dispatch(rpc)`).
 
 ## Determinism
 

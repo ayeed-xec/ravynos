@@ -5,8 +5,10 @@ unit IOMemoryMap
 framework DriverKit
 include DriverKit/OSObject.iig
 class IOMemoryMap base=OSObject kernel=1 native=0 owned=1
-  method init ret=bool static=0 virtual=1 args=0
-  method free ret=void static=0 virtual=1 args=0
-  method GetAddress ret=uint64_t static=0 virtual=0 args=0 localonly
-  method GetLength ret=uint64_t static=0 virtual=0 args=0 localonly
-  method GetOffset ret=uint64_t static=0 virtual=0 args=0 localonly
+  method init ret=bool static=0 virtual=1 const=0 override=1 args=0
+  method free ret=void static=0 virtual=1 const=0 override=1 args=0
+  method GetAddress ret=uint64_t static=0 virtual=0 const=0 override=0 args=0 localonly
+  method GetLength ret=uint64_t static=0 virtual=0 const=0 override=0 args=0 localonly
+  method GetOffset ret=uint64_t static=0 virtual=0 const=0 override=0 args=0 localonly
+  method _CopyState ret=kern_return_t static=0 virtual=1 const=0 override=0 args=1
+    arg _IOMemoryMapPrivateState * state

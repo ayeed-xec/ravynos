@@ -79,7 +79,7 @@ name       = "cctools-port"
 path       = "build/vendor/cctools-port"
 upstream   = "https://github.com/tpoechtrager/cctools-port"
 tag        = "1035.1.102-ld64-957.1"
-commit     = "ef969083aecf77dee1814d6961a06b88af23edef"
+commit     = "7c795a0577400813459beed403ac1399197cd9a5"
 license    = "APSL-2.0"
 provenance = "Tools/toolchain/ld64/_PROVENANCE"
 prune      = ["cctools/compile", "cctools/config.guess", "cctools/config.sub", "cctools/configure", "cctools/ltmain.sh", "cctools/missing"]
@@ -93,6 +93,19 @@ tag        = "swift-6.4.3-RELEASE"
 commit     = "2017c8a7ed86a201604cec55cd648b725afadab5"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Tools/toolchain/libdispatch/_PROVENANCE"
+fetch      = true
+
+# Apple's libdispatch at the tag macOS 26.5 ships (distribution-macOS
+# macos-265), for libfirehose_kernel: the swift-corelibs tree above carries an
+# older src/firehose (Manifests/libfirehose_kernel/PROVENANCE).
+[[vendor]]
+name       = "apple-libdispatch"
+path       = "build/vendor/apple-libdispatch"
+upstream   = "https://github.com/apple-oss-distributions/libdispatch"
+tag        = "libdispatch-1542.100.32"
+commit     = "701f4d1a24ae9c6863901bbbb22624b7d1b87321"
+license    = "Apache-2.0"
+provenance = "Manifests/libfirehose_kernel/PROVENANCE"
 fetch      = true
 
 # The mirror publishes no git tags (`api.github.com/repos/arichardson/bmake/tags`

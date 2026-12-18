@@ -20,10 +20,6 @@ OSDefineMetaClassAndStructors(IOServiceStateNotificationDispatchSource, IODispat
     }
 
     switch (msg->msgid) {
-    case IOServiceStateNotificationDispatchSource_init_ID:
-        return init_Invoke(rpc);
-    case IOServiceStateNotificationDispatchSource_free_ID:
-        return free_Invoke(rpc);
     case IOServiceStateNotificationDispatchSource_Create_ID:
         return Create_Invoke(rpc);
     case IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_ID:
@@ -39,18 +35,6 @@ OSDefineMetaClassAndStructors(IOServiceStateNotificationDispatchSource, IODispat
     }
 
     return IODispatchSource::Dispatch(rpc);
-}
-
-kern_return_t IOServiceStateNotificationDispatchSource::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOServiceStateNotificationDispatchSource::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
 }
 
 kern_return_t IOServiceStateNotificationDispatchSource::Create_Invoke(const IORPC rpc)
@@ -125,14 +109,16 @@ IOServiceStateNotificationDispatchSource::StateNotificationReady_Invoke(const IO
     return kIOReturnSuccess;
 }
 
-bool IOServiceStateNotificationDispatchSource::init()
+kern_return_t IOServiceStateNotificationDispatchSource::SetEnableWithCompletion(
+    bool enable, IODispatchSourceCancelHandler handler)
 {
-    return init_Impl();
+    return SetEnableWithCompletion_Impl(enable, handler);
 }
 
-void IOServiceStateNotificationDispatchSource::free()
+kern_return_t
+IOServiceStateNotificationDispatchSource::Cancel(IODispatchSourceCancelHandler handler)
 {
-    free_Impl();
+    return Cancel_Impl(handler);
 }
 
 kern_return_t IOServiceStateNotificationDispatchSource::SetHandler(OSAction *action)
@@ -144,5 +130,19 @@ kern_return_t IOServiceStateNotificationDispatchSource::StateNotificationBegin()
 {
     return StateNotificationBegin_Impl();
 }
+
+void IOServiceStateNotificationDispatchSource::StateNotificationReady(OSAction *action)
+{
+    StateNotificationReady_Impl(action);
+}
+
+void IOServiceStateNotificationDispatchSource::StateNotificationReady_Impl(OSAction *action) {}
+
+__attribute__((weak)) bool IOServiceStateNotificationDispatchSource::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IOServiceStateNotificationDispatchSource::free() {}
 
 #endif /* KERNEL */

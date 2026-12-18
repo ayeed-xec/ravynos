@@ -4,7 +4,7 @@
 # The headers libSystem installs on macOS: the Headers build phase of
 # Libsystem.xcodeproj puts alloc_once_private.h under usr/local/include/os.
 # libpthread compiles against it before libSystem itself builds, so they are a
-# component of their own (ADR-72).
+# component of their own (ADR-83).
 #
 # installhdrs.txt is the list: one row per header, written by hand from
 # Libsystem.xcodeproj. The row is a plain copy, because the project does not

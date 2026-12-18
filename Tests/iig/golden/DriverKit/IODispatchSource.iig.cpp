@@ -19,10 +19,6 @@ OSDefineMetaClassAndStructors(IODispatchSource, OSObject)
     }
 
     switch (msg->msgid) {
-    case IODispatchSource_init_ID:
-        return init_Invoke(rpc);
-    case IODispatchSource_free_ID:
-        return free_Invoke(rpc);
     case IODispatchSource_Cancel_ID:
         return Cancel_Invoke(rpc);
     case IODispatchSource_SetEnableWithCompletion_ID:
@@ -34,18 +30,6 @@ OSDefineMetaClassAndStructors(IODispatchSource, OSObject)
     }
 
     return OSObject::Dispatch(rpc);
-}
-
-kern_return_t IODispatchSource::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IODispatchSource::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
 }
 
 kern_return_t IODispatchSource::Cancel_Invoke(const IORPC rpc)
@@ -94,16 +78,6 @@ kern_return_t IODispatchSource::SetEnable_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-bool IODispatchSource::init()
-{
-    return init_Impl();
-}
-
-void IODispatchSource::free()
-{
-    free_Impl();
-}
-
 kern_return_t IODispatchSource::Cancel(IODispatchSourceCancelHandler handler)
 {
     return Cancel_Impl(handler);
@@ -114,5 +88,38 @@ kern_return_t IODispatchSource::SetEnableWithCompletion(bool enable,
 {
     return SetEnableWithCompletion_Impl(enable, handler);
 }
+
+kern_return_t IODispatchSource::CheckForWork(const IORPC rpc, bool synchronous)
+{
+    return CheckForWork_Impl(rpc, synchronous);
+}
+
+kern_return_t IODispatchSource::SetEnable(bool enable)
+{
+    return SetEnable_Impl(enable);
+}
+
+kern_return_t IODispatchSource::Cancel_Impl(IODispatchSourceCancelHandler handler)
+{
+    return kIOReturnUnsupported;
+}
+
+kern_return_t IODispatchSource::SetEnableWithCompletion_Impl(bool enable,
+                                                             IODispatchSourceCancelHandler handler)
+{
+    return kIOReturnUnsupported;
+}
+
+kern_return_t IODispatchSource::CheckForWork_Impl(const IORPC rpc, bool synchronous)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) bool IODispatchSource::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IODispatchSource::free() {}
 
 #endif /* KERNEL */

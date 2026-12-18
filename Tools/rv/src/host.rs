@@ -11,11 +11,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Builds the tool and returns its binary, which is named after the component.
+/// Builds the tool, whose binary is named after the component.
 /// The cargo target directory is `build/host/<name>/cargo/`, so a build never
 /// writes into the crate's own `target/`. cargo runs from the tree root, so
 /// the tree's `.cargo/config.toml` and `rust-toolchain.toml` apply.
-pub fn cargo_build(tree: &Path, m: &Manifest) -> Result<PathBuf, String> {
+pub fn cargo_build(tree: &Path, m: &Manifest) -> Result<(), String> {
     let manifest_path = tree.join(&m.dir).join(&m.cargo);
     let target_dir = target_dir(tree, m);
     let status = Command::new("cargo")
@@ -41,7 +41,7 @@ pub fn cargo_build(tree: &Path, m: &Manifest) -> Result<PathBuf, String> {
             binary.display()
         ));
     }
-    Ok(binary)
+    Ok(())
 }
 
 fn target_dir(tree: &Path, m: &Manifest) -> PathBuf {

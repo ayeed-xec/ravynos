@@ -5,7 +5,7 @@
 # Headers build phase of its Blocks-dynamic target, which builds
 # libsystem_blocks, puts under usr/include and usr/local/include. Other
 # libSystem projects compile against them before libsystem_blocks itself
-# builds, so they are a component of their own (ADR-72).
+# builds, so they are a component of their own (ADR-83).
 #
 # installhdrs.txt is the list: one row per header, written by hand from
 # Blocks.xcodeproj and Blocks.xcconfig. Both rows are plain copies, because

@@ -5,7 +5,7 @@
 # under usr/include, its private ones under usr/local/include, and the few it
 # adds to System.framework's PrivateHeaders. Every libSystem project compiles
 # against them, so they are a component of their own and not a step of the
-# `Libc` build (ADR-72).
+# `Libc` build (ADR-83).
 #
 # installhdrs.txt is the list: one row per header, with the unifdef flags
 # Libc's xcodescripts/headers.sh gives the ones it filters, written by
