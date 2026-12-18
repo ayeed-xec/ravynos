@@ -66,6 +66,7 @@ comp  Libraries/objc4
 comp  Libraries/dyld
 comp  Libraries/Libc
 comp  Libraries/libclosure
+comp  Libraries/compiler-rt
 comp  Libraries/libdispatch
 comp  Libraries/libmalloc
 comp  Libraries/libplatform

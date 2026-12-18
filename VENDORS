@@ -437,3 +437,13 @@ commit     = "701f4d1a24ae9c6863901bbbb22624b7d1b87321"
 tree       = "75c9833f8d74ea68c3542a17efa0a8f35d53b111"
 license    = "Apache-2.0"
 provenance = "Manifests/libdispatch/PROVENANCE"
+
+[[vendor]]
+name       = "compiler-rt"
+path       = "Libraries/compiler-rt"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+tree       = "69afa9ec726e448b26e0258fcd5471b0eeff767d"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Manifests/compiler-rt/PROVENANCE"

@@ -2074,6 +2074,7 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/libpthread | foundation | libpthread-539.100.4 | 208 | no | 1 |
 | Libraries/libmalloc | foundation | libmalloc-812.100.31 | 220 | no | 1 |
 | Libraries/libclosure | foundation | libclosure-96 | 139 | no | 1 |
+| Libraries/compiler-rt | foundation | llvmorg-21.1.6 (compiler-rt/lib/builtins) | 435 | no | 1 |
 | Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged; table extended to macOS 26.5 by 3 patches (ADR-76) | 1 (imported 2026-12-17, ADR-73) |
 | Libraries/CarbonHeaders | foundation | CarbonHeaders-18.1 | 12 | MacTypes.h and 3 more staged (ADR-78) | 1 (imported 2026-12-17) |
 | Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged; library not built (ADR-78) | 1 (imported 2026-12-17) |
@@ -2127,7 +2128,8 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libpthread` → `libsystem_pthread.dylib` | builds for both targets (ADR-83, ADR-84), `rv test libpthread` 6 checks |
 | 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 32 sources, linked to libcorecrypto's SHA-256 (ADR-85), `rv test libmalloc` 6 checks |
 | 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches, `rv test libclosure` 6 checks (ADR-86) |
-| 2 | Libc, compiler-rt builtins | not built: headers only |
+| 2 | `compiler-rt` → `libcompiler_rt.dylib` | builds for both targets from the pinned LLVM 21.1.6 builtins (ADR-87), `rv test compiler-rt` 6 checks |
+| 2 | Libc | not built: headers only |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
@@ -2290,7 +2292,7 @@ Not verified:
   `platform/string.h`/`os/security_config.h`, as libsyscall's gethostuuid.c),
   `-fno-stack-protector` (as libsyscall), `-fno-builtin`, `-Wno-int-conversion`.
 - libclosure now builds for both targets (ADR-86), so `runtime.cpp` no longer
-  blocks on libc++ headers; compiler-rt builtins, Libc and msun are next.
+  blocks on libc++ headers; compiler-rt builtins now build (ADR-87); Libc and msun are next.
 - libpthread and libmalloc compile against libc headers and link with
   `-undefined dynamic_lookup` until dyld and Libc are built, which is Phase 2.
 
@@ -2313,6 +2315,15 @@ is the only `ccsha256_di`), stages stand-ins for the DTrace provider header,
 Both arches link with `-undefined dynamic_lookup` until dyld and Libc exist.
 `mach-o/getsect.h` now lives in `Manifests/libSystem-headers/include/` for both
 libpthread and libmalloc.
+
+### compiler-rt (2026-12-18)
+
+compiler-rt builds for both targets and `rv test compiler-rt` passes (6 checks);
+see ADR-87. The builtins come from a sparse import of LLVM 21.1.6
+(`compiler-rt/lib/builtins`), link against libsystem_platform with
+`-undefined dynamic_lookup` until dyld and Libc exist, and omit the Darwin
+exclusions, BF16/SME/atomic sources and `aarch64/emupac.cpp`. Libc and msun are
+next.
 
 ## What is known to be missing for the milestone
 

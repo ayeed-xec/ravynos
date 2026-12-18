@@ -1928,3 +1928,38 @@ exports the Blocks runtime and the six NSBlock class names.
   with `-undefined dynamic_lookup`, as libpthread and libmalloc do.
 `Tests/userland/libclosure` checks identity, the platform link and the exports
 for both targets (6 checks).
+### ADR-87 — compiler-rt builtins imported from LLVM 21.1.6 and built as libcompiler_rt.dylib
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** The
+compiler builtins (`libcompiler_rt.dylib`, 21.1.6) now build for x86_64 and
+arm64 from `Libraries/compiler-rt/builtins`, a sparse import of
+`compiler-rt/lib/builtins` from `llvm-project` at tag `llvmorg-21.1.6` (commit
+`a832a5222e489298337fbb5876f8dcaf072c5cca`), the same release as the LLVM
+toolchain. Licence Apache-2.0 WITH LLVM-exception, on the accepted list;
+`Manifests/compiler-rt/PROVENANCE` and `VENDORS` record the pin and tree; no
+local patches.
+
+- **Why compiler-rt and not libgcc.** Clang emits calls to `__adddf3`,
+  `__udivdi3`, `__divti3`, `__popcountdi2` and friends for every target; the
+  builtins are the only implementation a BSD-licensed clang toolchain expects,
+  and this LLVM release is the one rv builds with.
+- **Darwin exclusions.** `addtf3.c`, `divtf3.c`, `multf3.c`, `powitf2.c`,
+  `subtf3.c`, `trampoline_setup.c` and `apple_versioning.c` are left out as
+  Apple's `Darwin-excludes/osx.txt` does; the system's own long-double and
+  version routines own those symbols. BF16 conversion, SME and the atomic
+  builtins are not built: Darwin's clang has no TF mode here (so the `tf`
+  sources compile to nothing), and `atomic.c` is superseded by the compiler's
+  inline atomics.
+- **Per-architecture overrides.** Upstream drops the generic source when an
+  architecture directory has the same stem. x86_64 uses `i386/fp_mode.c` and
+  the `x86_64/` `float*`/`fix*` 80-bit and 64-bit helpers; arm64 uses
+  `aarch64/fp_mode.c` and the generic 64-bit helpers. `aarch64/emupac.cpp` is
+  a testing helper that needs `siphash` outside the builtins tree and is not
+  built.
+- **Compiling against the staged headers.** The manifest depends on the
+  header components and libplatform, passes `-include pthread/pthread_impl.h`
+  for `emutls.c`, and links with `-undefined dynamic_lookup` until Libc and
+  dyld exist. `-fno-builtin` keeps the compiler from turning the builtins into
+  calls to themselves.
+`Tests/userland/compiler-rt` checks identity, the platform link and the
+builtins exports for both targets (6 checks).
