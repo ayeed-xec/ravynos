@@ -189,6 +189,21 @@ static inline uint64_t rv_rdtsc(void)
     return ((uint64_t)hi << 32) | lo;
 }
 
+static int rv_cmdline_has(const char *line, const char *word)
+{
+    for (const char *p = line; *p != 0; p++) {
+        const char *a = p;
+        const char *b = word;
+        while (*a != 0 && *b != 0 && *a == *b) {
+            a++;
+            b++;
+        }
+        if (*b == 0)
+            return 1;
+    }
+    return 0;
+}
+
 // The tree as x86_64 XNU and IOKit read it. Returns /efi/platform.
 static const uint8_t *rv_x86_64_tree(struct rv_boot_args *ba, const uint8_t *tree)
 {
@@ -220,6 +235,25 @@ static const uint8_t *rv_x86_64_tree(struct rv_boot_args *ba, const uint8_t *tre
         rv_panic("dt-memory-map-devicetree-bad", ba);
     if ((ba->deviceTreeP & 0xfff) != 0)
         rv_panic("dt-not-page-aligned", ba);
+
+    // mockfs mounts the RAMDisk entry as root; with rd=md0 on the line the
+    // loader must have placed it inside [kaddr, kaddr + ksize).
+    const uint8_t *ramdisk = map != 0 ? rv_dt_prop(map, "RAMDisk", &len) : 0;
+    if (ramdisk != 0) {
+        uint64_t rd_addr = rv_dt_word(ramdisk);
+        uint64_t rd_len = rv_dt_word(ramdisk + 4);
+        if (len != 8 || rd_len == 0 || (rd_addr & 0xfff) != 0 || rd_addr < ba->kaddr ||
+            rd_addr + rd_len > (uint64_t)ba->kaddr + ba->ksize)
+            rv_panic("dt-memory-map-ramdisk-bad", ba);
+        rv_serial_puts("RVTEST ramdisk-ok addr=");
+        rv_serial_hex64(rd_addr);
+        rv_serial_puts(" len=");
+        rv_serial_hex64(rd_len);
+        rv_serial_puts("\n");
+    }
+    else if (rv_cmdline_has(ba->CommandLine, "rd=md0")) {
+        rv_panic("dt-memory-map-ramdisk-missing", ba);
+    }
 
     const uint8_t *efi = rv_dt_child(tree, "efi");
     if (efi == 0)
