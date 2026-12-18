@@ -150,6 +150,7 @@ jobs:
 
       - name: Run every gate inside it
         run: |
+          set +e
           set -o pipefail
           log=$(mktemp)
           docker run --rm -v "$PWD:/src" -w /src \
@@ -162,7 +163,7 @@ jobs:
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
               printf '::error::gates: %s\n' "$line"
-            done < <(tail -n 12 "$log")
+            done < <(tail -n 8 "$log")
           fi
           exit "$rc"
 
