@@ -62,13 +62,13 @@ echo "==== smoke: end ===="
 # arm64 form of the writer, the loader's fileset walk and the member relocation
 # are checked on the arch they will run on.
 command -v cargo >/dev/null || {
-	echo "smoke: cargo not installed (rv kernelcache is built from Tools/rv)" >&2
+	echo "smoke: cargo not installed (kernelcache is built from Tools/kernelcache)" >&2
 	exit 1
 }
-RV_BIN=$BUILD/rv
-cargo build -q --manifest-path "$ROOT/Tools/rv/Cargo.toml" --target-dir "$BUILD/cargo"
-cp "$BUILD/cargo/debug/rv" "$RV_BIN"
-"$RV_BIN" kernelcache -o "$BUILD/collection-a64" \
+KC_BIN=$BUILD/kernelcache
+cargo build -q --manifest-path "$ROOT/Tools/kernelcache/Cargo.toml" --target-dir "$BUILD/cargo"
+cp "$BUILD/cargo/debug/kernelcache" "$KC_BIN"
+"$KC_BIN" -o "$BUILD/collection-a64" \
 	"$KDIR/testkernel-macho-a64" "$KDIR/testkext-macho-a64"
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTAA64.EFI" \

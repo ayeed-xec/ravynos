@@ -145,6 +145,7 @@ ravynos/
 ├── Tools/                        the build harness
 │   ├── ci/                       the gates
 │   ├── rv/                       the build orchestrator
+│   ├── kernelcache/              the boot collection builder (ADR-84)
 │   ├── mig/  iig/                generators (mig's build is in Manifests/mig)
 │   ├── xnu-setup/                the host tools xnu's build runs: setsegname,
 │   │                             kextsymboltool, installfile, newvers, plutil
@@ -154,7 +155,7 @@ ravynos/
 ├── Tests/
 │   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
 │   ├── apps/                     the app corpus with launch scripts
-│   └── gates, host, rv, tools, boot, iig, probes, fixtures, toolchain, userland
+│   └── gates, host, kexts, rv, tools, boot, iig, probes, fixtures, toolchain, userland
 └── Images/                       not created yet: assembled OS images
 ```
 

@@ -10,7 +10,6 @@ mod host;
 mod hostinfo;
 mod image;
 mod install;
-mod kernelcache;
 mod libc_features;
 mod license;
 mod macho;
@@ -40,7 +39,6 @@ enum Cmd {
     HostInfo,
     Test,
     Image,
-    KernelCache,
     Codesign,
     Symbolicate,
 }
@@ -59,7 +57,6 @@ usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
 usage: rv audit [license|size] [-t <target>]
 usage: rv codesign [--verify] [--identifier <id>] <mach-o>...
-usage: rv kernelcache -o <out> <kernel> [kext...]
 usage: rv symbolicate   (not built yet: exit 3, E-NOT-BUILT)
 usage: rv stage <from> <to>   (internal: run by ninja's stage edges)";
 
@@ -371,7 +368,6 @@ fn main() {
             }
             Cmd::Image
         }
-        "kernelcache" => Cmd::KernelCache,
         "codesign" => Cmd::Codesign,
         "symbolicate" => Cmd::Symbolicate,
         _ => usage(),
@@ -494,9 +490,8 @@ fn run(
                 spec.cmdline.len(),
                 path.display()
             );
-            not_built("S09", "the boot collection and kernelcache")
+            not_built("S09", "the boot collection (Tools/kernelcache)")
         }
-        Cmd::KernelCache => kernelcache::run(args),
         Cmd::Codesign => codesign::run(args),
         Cmd::Symbolicate => not_built("S34", "symbolicate"),
     }

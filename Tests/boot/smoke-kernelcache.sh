@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# WP1.10: a boot collection boots. `rv kernelcache` wraps the Mach-O test kernel
-# and a kext made by `clang -bundle` in an MH_FILESET and image.sh puts that
+# WP1.10: a boot collection boots. The `kernelcache` builder (Tools/kernelcache,
+# ADR-84) wraps the Mach-O test kernel and a kext made by `clang -bundle` in an
+# MH_FILESET and image.sh puts that
 # collection where the kernel goes, so this proves the writer, the loader's
 # fileset walk (kernel and kext members) and the relocation of the member's
 # segments all agree on the same bytes.
@@ -42,11 +43,11 @@ while IFS= read -r line; do
 	fi
 done <<<"$paths"
 
-RV_BIN=$BUILD/rv
-cargo build -q --manifest-path "$ROOT/Tools/rv/Cargo.toml" --target-dir "$BUILD/cargo"
-cp "$BUILD/cargo/debug/rv" "$RV_BIN"
+KC_BIN=$BUILD/kernelcache
+cargo build -q --manifest-path "$ROOT/Tools/kernelcache/Cargo.toml" --target-dir "$BUILD/cargo"
+cp "$BUILD/cargo/debug/kernelcache" "$KC_BIN"
 
-"$RV_BIN" kernelcache -o "$BUILD/collection" "$KDIR/testkernel-macho" "$KDIR/testkext-macho"
+"$KC_BIN" -o "$BUILD/collection" "$KDIR/testkernel-macho" "$KDIR/testkext-macho"
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \

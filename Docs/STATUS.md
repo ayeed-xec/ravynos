@@ -1015,7 +1015,16 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `Kernel/build/` in WP0.0.
 
 **S06 x86_64 platform**
-- GAP-18 No platform expert, CPU, interrupt-controller or ACPI kexts are built.
+- GAP-18 No platform expert, CPU, interrupt-controller or ACPI kexts are built. Step P3
+  of `Docs/design/w2d/design-platform-kexts.md` is done: xnu's `installhdrs` pass runs
+  through `Kernel/make.sh x86_64 <run> installhdrs` (the framework lands in
+  `<run>/x86_64-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework/Versions/A`
+  with `Headers` and `PrivateHeaders`), `Kernel/kext.sh` compiles a kext against that
+  framework with `-mkernel -fapple-kext` plus xnu's own kmod C++ start objects and links
+  it with the stage-1 Apple ld64 `-kext`, and `Tests/kexts/probe/` proves it end to end
+  (`kext-probe: 6 passed, 0 failed`): the bundle is `MH_KEXT_BUNDLE`, and the only
+  undefined symbols are `_kprintf` and the kmod entry points. `ACPIPlatformExpert`,
+  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are not written yet.
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.
@@ -1028,16 +1037,14 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 (BUG-15).
 
 **S09 kernelcache** — ADR-84 to ADR-89 adopt the prelinked `MH_FILESET` collection
-built by a new `Tools/kernelcache` crate per `Docs/design/w2d/design-kernel-collection.md`
-(step 1 of its plan; the crate, the removal of `rv kernelcache` and the builder are next).
-GAP-21 as it stands: `rv kernelcache -o <out> <kernel> [kext...]` writes an
-`MH_FILESET` collection with `com.apple.kernel` as the first member's entry id and one
-`fileset_entry_command` per member, appending members on 16 KiB boundaries and
-rewriting each member's segment and section file offsets to where the member lands, so
-the loader (which reads them against the whole file) finds its bytes. It refuses an
+built by the `Tools/kernelcache` crate per `Docs/design/w2d/design-kernel-collection.md`.
+Step 1 of its plan is done: the writer moved out of `rv` (`rv kernelcache` is removed;
+`rv symbolicate` and the boot-collection S09 stubs are the only E-NOT-BUILT answers
+left), and the crate builds the same collection as `kernelcache -o <out> <kernel>
+[kext...]`, refusing an
 ELF, a nested collection, a member that is neither `MH_EXECUTE` nor `MH_BUNDLE`, and
 members that disagree on the cputype. `Tests/boot/smoke-kernelcache.sh` boots one on
-x86_64; arm64 and a real XNU kernel are not covered yet.
+x86_64 and `Tests/boot/smoke-arm64.sh` on arm64; a real XNU kernel is not covered yet.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
@@ -1370,8 +1377,9 @@ that backs it:
   `host` or `qemu` (a qemu test runs a boot script until S09 builds images; a file
   without `kind` is a schema fixture), and `rv image`
   validates `Tests/images/<name>` or `Images/<name>` before reporting E-NOT-BUILT S09.
-  `kernelcache` (S09) and `symbolicate` (S34) report E-NOT-BUILT and exit 3, which CI
-  asserts. `codesign` (S12) is built: `rv codesign [--verify] [--identifier <id>]`
+  `symbolicate` (S34) reports E-NOT-BUILT and exits 3, which CI asserts. The boot
+  collection moved to the `Tools/kernelcache` crate (ADR-84 step 1), so `rv kernelcache`
+  is gone. `codesign` (S12) is built: `rv codesign [--verify] [--identifier <id>]`
   embeds an `LC_CODE_SIGNATURE` holding a SuperBlob whose SHA-256 `CodeDirectory`
   (v=0x20100, ad-hoc flag, 16 KiB pages) covers the finished file, growing
   `__LINKEDIT` to include it; `--verify` recomputes every page hash and fails with
@@ -1826,8 +1834,9 @@ each is W1 work and stays open in its own entry until then.
   that old-loader run was not repeated here), and
   `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
   (exit 0); the writer is in the WP1.10 tool entry below.
-- WP1.10, the tool side: `rv kernelcache` writes the collection the loader above
-  parses (`Tools/rv/src/kernelcache.rs`): the kernel is member one under
+- WP1.10, the tool side: the `kernelcache` builder writes the collection the loader
+  above parses (`Tools/kernelcache/src/main.rs`, moved out of `rv` per ADR-84): the
+  kernel is member one under
   `com.apple.kernel`, each member is appended on a 16 KiB boundary, and every
   member's segment and section file offsets are rewritten to the member's place in
   the file, which is the assumption the loader's parse makes. The loader now prints
@@ -1843,7 +1852,7 @@ each is W1 work and stays open in its own entry until then.
   `RVLOADER fileset com.apple.kernel` and `RVTEST handoff-ok`, so the writer's
   cputype-neutral path and the arm64 fileset walk agree. A collection carrying a
   kext is in as well: `Boot/testkernel/kext.c` is linked with `clang -bundle` as a
-  real MH_BUNDLE, `rv kernelcache` packs it beside the kernel, and the loader now
+  real MH_BUNDLE, `kernelcache` packs it beside the kernel, and the loader now
   walks every entry instead of returning at the kernel, refuses a member that is
   not MH_EXECUTE, MH_BUNDLE or MH_KEXT_BUNDLE, and prints
   `RVLOADER fileset kexts=0x00000001` and then boots the kernel as before. The

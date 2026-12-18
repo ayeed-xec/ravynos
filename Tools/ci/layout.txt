@@ -125,6 +125,7 @@ dir   Tools
 part  Tools/ci
 part  Tools/fetch
 comp  Tools/iig
+part  Tools/kernelcache
 comp  Tools/mig
 comp  Tools/xnu-setup
 part  Tools/rv
@@ -148,6 +149,7 @@ part  Tests/fixtures
 part  Tests/gates
 part  Tests/host
 part  Tests/iig
+part  Tests/kexts
 part  Tests/probes
 part  Tests/rv
 part  Tests/toolchain
