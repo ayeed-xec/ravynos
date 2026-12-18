@@ -14,6 +14,9 @@ struct rv_pci_window {
     uint32_t end_bus;   // last bus number the window covers
 };
 
+// Whether the UEFI configuration table carries an ACPI RSDP.
+int rv_acpi_present(const struct efi_system_table *st);
+
 // Read the firmware's ACPI tables through the UEFI configuration table and
 // return the memory-mapped PCI configuration window MCFG describes.
 // Returns 1 and fills *out when an allocation is found, 0 otherwise.
