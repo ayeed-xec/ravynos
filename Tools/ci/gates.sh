@@ -16,7 +16,8 @@
 #        (the range holds the commits whose messages are checked)
 
 set -euo pipefail
-trap 'code=$?; echo "error: gates.sh line $LINENO exited $code" >&2' ERR
+step_name=start
+trap 'code=$?; echo "error: gates.sh line $LINENO exited $code in step $step_name: $BASH_COMMAND" >&2' ERR
 
 if [ "$#" -ne 2 ]; then
     echo "usage: $0 <stage-1 LLVM directory> <commit-range>" >&2
@@ -27,7 +28,10 @@ RANGE=$2
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-step() { printf '\n== %s\n' "$*"; }
+step() {
+    step_name=$1
+    printf '\n== %s\n' "$*"
+}
 
 step "stage-1 LLVM ($LLVM)"
 # stage1-llvm-bin.sh checks that every stage-1 tool is there and executable,

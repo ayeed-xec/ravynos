@@ -150,10 +150,21 @@ jobs:
 
       - name: Run every gate inside it
         run: |
+          set -o pipefail
+          log=$(mktemp)
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
             ravynos-gates Tools/ci/gates.sh "build/toolchain/${{ needs.llvm.outputs.key }}" \
-            "${{ steps.range.outputs.range }}"
+            "${{ steps.range.outputs.range }}" 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              printf '::error::gates: %s\n' "$line"
+            done < <(tail -n 12 "$log")
+          fi
+          exit "$rc"
 
   boot:
     name: boot smokes in the pinned image (QEMU TCG)
