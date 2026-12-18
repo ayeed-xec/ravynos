@@ -7,18 +7,11 @@
  * and to_rw transitions do nothing. pthread.c is the only caller and is
  * force-included with this file, so the symbols are defined once.
  */
-int
-os_thread_self_restrict_rwx_is_supported(void)
+int os_thread_self_restrict_rwx_is_supported(void)
 {
-	return 0;
+    return 0;
 }
 
-void
-os_thread_self_restrict_rwx_to_rx(void)
-{
-}
+void os_thread_self_restrict_rwx_to_rx(void) {}
 
-void
-os_thread_self_restrict_rwx_to_rw(void)
-{
-}
+void os_thread_self_restrict_rwx_to_rw(void) {}

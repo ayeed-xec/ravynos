@@ -10,7 +10,7 @@
 
 #include <mach-o/loader.h>
 
-uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname,
-    const char *sectname, unsigned long *size);
+uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname, const char *sectname,
+                        unsigned long *size);
 
 #endif
