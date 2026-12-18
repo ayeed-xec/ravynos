@@ -2139,3 +2139,58 @@ local patches.
   calls to themselves.
 `Tests/userland/compiler-rt` checks identity, the platform link and the
 builtins exports for both targets (6 checks).
+
+### ADR-99 — Libc's string subset builds as libsystem_c.dylib; `rv libc-features` replaces Perl; libsystem_platform exports the public string names
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** Libc
+(`Manifests/Libc/`, `libsystem_c.dylib`, 1752.120.2) now builds for x86_64 and
+arm64 from a staged 22-source subset of the pinned Libc tree: the FreeBSD
+string functions (`memmem`, `rindex`, `stpcpy`, `stpncpy`, `strcat`, `strcspn`,
+`strdup`, `strncat`, `strndup`, `strnstr`, `strpbrk`, `strsep`, `strspn`,
+`strtok`, `strtok_r`, `swab`), `timingsafe_bcmp` and the wide-string routines
+(`wcscmp`, `wcslen`, `wmemcpy`, `wmemmove`), with the generic and FreeBSD
+string headers and `_fbsd_compat_.h` (an empty `__weak_reference` for the
+FreeBSD headers). The rest of Libc (stdio, stdlib, locale, the pthread
+wrappers) waits on libsystem_kernel's runtime surface and dyld.
+`Tests/userland/libsystem_c` checks identity, that every undefined symbol is
+exported by a sibling libsystem_* library, and the fixed export list for both
+targets (6 checks).
+
+- **Generated header without Perl.** `libc-features.h` came from
+  `Libraries/Libc/xcodescripts/generate_features.pl` run with host perl. The
+  generator is now `rv libc-features` (`Tools/rv/src/libc_features.rs`): same
+  `.if`/`.endif` handling and header template as the Perl script, architecture
+  from `--arch` or the build directory name, deterministic ordering,
+  write-if-changed, fixture tests. `Manifests/Libc/manifest.toml` runs it as a
+  `[[generate]]` step; `Manifests/Libc/generate_features.sh` is a wrapper that
+  calls `rv libc-features` and no longer invokes Perl.
+- **Public string names: VARIANT_STATIC on libsystem_platform, not
+  `alias.list`.** Apple's Libc build aliases the public C names (`memchr`,
+  `memmove`, `strncmp`, `bzero`, …) to libsystem_platform's `__platform_*`
+  exports with `alias.list`. ld64.lld's `-alias` copies a defined symbol only;
+  `-alias __platform_memmove _memcpy` fails with
+  `TODO: support aliasing to symbols of kind 3` (undefined). Options compared:
+  - **Chosen:** build libplatform's `src/string/generic/*` with Apple's own
+    `-DVARIANT_STATIC=1` (its static variant), which adds public wrappers
+    forwarding to `_platform_*`. libsystem_platform exports public string names
+    that Apple's dylib does not, but there is no alias table, no new source,
+    and libsystem_c imports the standard names.
+  - A clean-room shim in Libc through a libc patch: heavier (a new patch
+    series in `VENDORS`/PROVENANCE) and duplicates libplatform's code.
+  - Keep `alias.list` and rely on libcorecrypto for some names: rejected
+    because lld cannot express undefined aliases and the sibling-export
+    invariant would not hold.
+  Only libplatform's string files get `VARIANT_STATIC`; init, atomics and
+  timingsafe stay in the dynamic variant.
+- **Links.** libsystem_c links with `-undefined dynamic_lookup` until dyld and
+  libSystem exist. Its undefined symbols are `_malloc` (libsystem_malloc) and
+  the string primitives (libsystem_platform); the sibling check covers
+  libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc
+  and libsystem_blocks.
+- **Risk and follow-up.** When dyld exists, `-undefined dynamic_lookup`
+  becomes a dependency on the libSystem umbrella; `alias.list` can be revisited
+  if ld64.lld gains undefined-symbol aliasing or libSystem re-exports replace
+  it. Phase 1 (this change) is the port, manifest and suite; phase 2 is
+  stdio/stdlib/locale once libsystem_kernel exports the runtime surface;
+  phase 3 is the libSystem.B umbrella and dyld. Phase 1 rolls back by removing
+  the Libc manifest and generate step; no other component depends on it yet.

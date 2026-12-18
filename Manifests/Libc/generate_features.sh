@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# Runs Libc's own xcodescripts/generate_features.pl for the target the staged
-# source belongs to and leaves its header in the component's gen directory.
+# Writes Libc's libc-features.h for the target the build directory belongs to
+# through `rv libc-features`, the port of xcodescripts/generate_features.pl
+# (ADR-99). The manifest runs the rv command directly; this script is kept for
+# calling it by hand from the target's build directory.
 set -eu
 
 src=$1
@@ -16,8 +18,4 @@ if [ "$arch" = "$target" ]; then
 	exit 1
 fi
 
-gen=$(dirname "$out")
-ARCHS="$arch" VARIANT_PLATFORM_NAME=macosx SRCROOT="$src" DERIVED_FILES_DIR="$gen" \
-	perl "$src/xcodescripts/generate_features.pl" >/dev/null
-mv "$gen/$arch/libc-features.h" "$out"
-rmdir "$gen/$arch"
+exec "${RV:-rv}" libc-features --arch "$arch" "$src" macosx "$out"

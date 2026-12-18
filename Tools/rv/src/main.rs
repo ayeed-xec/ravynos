@@ -11,6 +11,7 @@ mod hostinfo;
 mod image;
 mod install;
 mod kernelcache;
+mod libc_features;
 mod license;
 mod macho;
 mod manifest;
@@ -243,6 +244,13 @@ fn main() {
     // syscalls.master (Tools/rv/src/syscalls.rs).
     if cmd_arg == "syscalls" {
         report(syscalls::run(&args));
+        return;
+    }
+
+    // And Libc's libc-features.h from its platform Makefile
+    // (Tools/rv/src/libc_features.rs).
+    if cmd_arg == "libc-features" {
+        report(libc_features::run(&args));
         return;
     }
 

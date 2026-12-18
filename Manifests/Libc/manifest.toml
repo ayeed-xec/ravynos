@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # Libc -> libsystem_c.dylib, the C library of libSystem. This is the first
-# subset (ADR-88): the string and wide-string functions that libplatform does
+# subset (ADR-99): the string and wide-string functions that libplatform does
 # not export — strsep, strtok, strnstr, strspn, strcspn, strpbrk, rindex,
 # timingsafe_bcmp, strdup, strndup, memmem, swab, stpcpy, stpncpy, strcat,
 # strncat, wcslen, wcscmp, wmemcpy and wmemmove.
@@ -88,6 +88,11 @@ cflags = [
     "-D__LIBC__", "-D__POSIX_LIB__", "-D__DARWIN_UNIX03=1",
     "-D__DARWIN_VERS_1050=1", "-D_FORTIFY_SOURCE=0",
 ]
+# Apple's alias.list makes the public string names aliases of
+# libsystem_platform's __platform_* exports. ld64.lld cannot alias undefined
+# symbols (the data cites the shared cache, not libsystem_c's import), so
+# libsystem_platform exports the public names itself via VARIANT_STATIC and
+# libsystem_c leaves them to dynamic lookup (ADR-99).
 ldflags = ["-undefined", "dynamic_lookup"]
 
 [flags.arm64-ravynos]
@@ -106,5 +111,6 @@ cflags = ["-include", "_fbsd_compat_.h", "-D__weak_reference(sym,alias)="]
 
 [[generate]]
 outputs = ["libc-features.h"]
-inputs  = ["xcodescripts/generate_features.pl"]
-argv    = ["sh", "$tree/Manifests/Libc/generate_features.sh", "$src", "$out"]
+inputs  = ["Platforms/macosx/Makefile.inc", "Platforms/macosx/Makefile.x86_64.inc"]
+tool    = "rv"
+argv    = ["libc-features", "$src", "macosx", "$out"]

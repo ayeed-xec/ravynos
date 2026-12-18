@@ -137,3 +137,11 @@ cflags = [
     "-Wno-deprecated-declarations", "-Wno-void-pointer-to-int-cast",
     "-Wno-macro-redefined", "-D_FORTIFY_SOURCE=0",
 ]
+
+# VARIANT_STATIC adds the public C names (memchr, memmove, strncmp, ...) as
+# wrappers over the _platform_* primitives, as Apple's static variant does.
+# libsystem_c imports those public names, and ld64.lld cannot alias undefined
+# symbols to libsystem_platform's exports (ADR-99).
+[[file_flags]]
+files  = ["src/string/generic/*"]
+cflags = ["-DVARIANT_STATIC=1"]
