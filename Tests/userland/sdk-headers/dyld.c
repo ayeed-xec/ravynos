@@ -17,9 +17,9 @@
 #include <mach-o/utils.h>
 
 _Static_assert(sizeof(struct mach_header) == 28 && sizeof(struct mach_header_64) == 32,
-    "mach_header");
+               "mach_header");
 _Static_assert(sizeof(struct segment_command) == 56 && sizeof(struct segment_command_64) == 72,
-    "segment_command");
+               "segment_command");
 _Static_assert(sizeof(struct nlist) == 12 && sizeof(struct nlist_64) == 16, "nlist");
 _Static_assert(sizeof(struct fat_header) == 8 && sizeof(struct fat_arch) == 20, "fat");
 _Static_assert(MH_MAGIC == 0xfeedface && MH_MAGIC_64 == 0xfeedfacf, "mach magic");
@@ -28,11 +28,11 @@ _Static_assert(LC_SEGMENT_64 == 0x19, "load command");
 
 int main(void)
 {
-    struct mach_header_64 header = { .magic = MH_MAGIC_64, .filetype = MH_EXECUTE };
-    struct nlist_64 symbol = { .n_type = N_SECT };
-    struct fat_arch slice = { .cputype = CPU_TYPE_X86_64, .align = 12 };
+    struct mach_header_64 header = {.magic = MH_MAGIC_64, .filetype = MH_EXECUTE};
+    struct nlist_64 symbol = {.n_type = N_SECT};
+    struct fat_arch slice = {.cputype = CPU_TYPE_X86_64, .align = 12};
     uint32_t swapped = OSSwapInt32(header.magic);
 
     return (int)(swapped - header.magic) + (int)symbol.n_type + (int)slice.align +
-        _dyld_image_count();
+           _dyld_image_count();
 }
