@@ -1901,3 +1901,30 @@ libsystem_pthread and libcorecrypto.
   link with `-undefined dynamic_lookup` until those components exist.
 `Tests/userland/libmalloc` checks identity, the four links and allocator
 exports for both targets (6 checks).
+### ADR-86 — libclosure builds from the pinned tree with two patches and ld64.lld `-alias`
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libclosure
+(libsystem_blocks.dylib, 96.0.0, tagged libclosure-96) now builds for x86_64 and
+arm64 from its four sources (`data.c`, `data.m`, `generic_helpers.c`,
+`runtime.cpp`) with `HAVE_OBJC=1 HAVE_UNWIND=1`, links libsystem_platform, and
+exports the Blocks runtime and the six NSBlock class names.
+
+- **No libc++ headers.** `runtime.cpp` used `std::pair`, `std::make_pair` and
+  `std::tie` only to return an `(opcode, count)` result, and libc++ is not in
+  the tree. Patch `0001-runtime-without-libcxx.patch` replaces them with a
+  local `BlockOpcodeAndCount` struct; same values, no behaviour change.
+- **Aliases for the NSBlock classes.** The compiler makes a block's isa point
+  at `__NSConcreteStackBlock` (and the other five names in `Blocks.alias`).
+  Apple's ld64 exports those names with `-alias_list`. ld64.lld has only
+  `-alias`, and it copies the target symbol's visibility, while `data.m` marks
+  the classes `visibility("hidden")`, so the aliases stayed non-external (tried
+  `-exported_symbol` and indirect assembly aliases, both kept it hidden). Patch
+  `0002-nsblock-visibility-for-alias.patch` drops the hidden attribute from
+  the six class objects; the manifest passes the six `-alias` pairs, and both
+  the aliases and the `_OBJC_CLASS_$___NS*Block__` class symbols export.
+- **Skipped: `Blocks.dirty`.** ld64.lld has no `-dirty_data_list`; the list only
+  marks data for dyld's dirty-page accounting.
+- The objc runtime, Libc and libunwind are not built yet, so both arches link
+  with `-undefined dynamic_lookup`, as libpthread and libmalloc do.
+`Tests/userland/libclosure` checks identity, the platform link and the exports
+for both targets (6 checks).

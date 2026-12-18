@@ -180,6 +180,7 @@ commit     = "3668b0837f47be3cc1c404fb5e360f4ff178ca13"
 tree       = "c6d5c1b3a0065a5cc38d349701e7865d1577381e"
 license    = "APSL-2.0"
 provenance = "Manifests/libclosure/PROVENANCE"
+patches    = "Manifests/libclosure/patches"
 
 [[vendor]]
 name       = "dyld"

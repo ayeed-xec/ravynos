@@ -2126,7 +2126,8 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libplatform` → `libsystem_platform.dylib` | builds for both targets: the self-contained Phase 0 subset (string, atomics, timingsafe, getenv), no undefined symbol (ADR-82); lock, semaphore, init and the mach-facing files wait on libpthread/libSystem |
 | 2 | `libpthread` → `libsystem_pthread.dylib` | builds for both targets (ADR-83, ADR-84), `rv test libpthread` 6 checks |
 | 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 32 sources, linked to libcorecrypto's SHA-256 (ADR-85), `rv test libmalloc` 6 checks |
-| 2 | Libc, libclosure, compiler-rt builtins | not built: headers only |
+| 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches, `rv test libclosure` 6 checks (ADR-86) |
+| 2 | Libc, compiler-rt builtins | not built: headers only |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
@@ -2288,9 +2289,10 @@ Not verified:
 - Flags follow existing tree precedents: `-Wno-availability` (bridgeOS macro in
   `platform/string.h`/`os/security_config.h`, as libsyscall's gethostuuid.c),
   `-fno-stack-protector` (as libsyscall), `-fno-builtin`, `-Wno-int-conversion`.
-- Still open for the next components: libclosure's `runtime.cpp` needs libc++ headers
-  that are not in the repo; libpthread and libmalloc compile against libc headers but
-  link against Libc's compiled objects, which is Phase 2.
+- libclosure now builds for both targets (ADR-86), so `runtime.cpp` no longer
+  blocks on libc++ headers; compiler-rt builtins, Libc and msun are next.
+- libpthread and libmalloc compile against libc headers and link with
+  `-undefined dynamic_lookup` until dyld and Libc are built, which is Phase 2.
 
 #
 ### libpthread and the libplatform extension (2026-12-18)
