@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# libsystem_c.dylib, built by rv from Libc's string subset for both targets:
+# its identity, that every undefined symbol is exported by a sibling
+# libsystem_* library, and its fixed export list. run.sh lists the checks.
+name    = "libsystem_c"
+kind    = "script"
+run     = "bash run.sh"
+timeout = 1800
+expect  = "libsystem_c: 6 passed, 0 failed"

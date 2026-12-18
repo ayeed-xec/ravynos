@@ -1772,3 +1772,544 @@ without rebinding (refuses kexts kxld would have accepted).
 *Reason:* vtable rebinding is the compatibility check between separately linked kext
 and kernel objects; skipping it would hide header skew until a call lands on the wrong
 method.
+
+
+### ADR-90 — rv stages installed headers and runs generators from the manifest; `rv syscalls`
+
+**Accepted (2026-12-17).** ADR-50's freeze ends for what the userland core needs. The
+libSystem family cannot be described with the manifest as it stood: xnu alone installs
+1,285 user headers for x86_64, each through `unifdef` with one of seven flag sets and
+some under a different name, and three of them are generated. `[exports] headers` only
+copies. The choice was between a hook (a Rust crate per project that plans the build) and
+three small additions to the manifest; the additions are less code, keep one description
+format, and every Apple project of this family needs the same three things.
+
+- `install_list = "<file>"` names a list of installs: `set <name> <unifdef flag>...`
+  defines a flag set, and a row is `<arch|*> <set|-> <to> <from>`. `-` copies; a set runs
+  `unifdef -x 2` with its flags; `gen:<path>` installs the output of a generate step;
+  a wildcard in `from` installs every match into the directory `to`. The format and its
+  errors are in `Tools/rv/src/install.rs`. A dependent gets `-I` for the staged
+  `usr/include` and waits for the staging, as for an exported header.
+- `[[generate]]` runs a program before the component compiles: `outputs` under the
+  component's `gen/` directory, `inputs` under its sources, `argv`, and optionally
+  `tool`, a host-tool component or `rv` itself. A generated source is compiled; a
+  generated header is found through `-I<name>/gen`; every compile of the component
+  waits for the generators.
+- `rv syscalls header|stubs` is the user side of xnu's `syscalls.master`:
+  `sys/syscall.h`, and the system call stubs of `libsystem_kernel`. Apple writes them
+  with `bsd/kern/makesyscalls.sh` (awk) and `libsyscall/xcodescripts/create-syscalls.pl`
+  (Perl), neither of which the build may run (ADR-17, ADR-60). `Tools/rv/src/syscalls.rs`
+  is a port of the part of each that user space needs, so it is `APSL-2.0` (ADR-39). It
+  lives in rv and not in a crate of its own because a second crate would need its own
+  build, licence and test wiring for some 400 lines with no dependency.
+
+The stub generator departs from Apple's in one way: the stubs Apple writes one file
+each are one file, `stubs.S`, because a build graph names its outputs before the
+generator runs. The hand-written stubs under `custom/` keep a file each.
+
+Header-only components are the other consequence. Every libSystem project includes the
+headers of the others, and rv's graph is acyclic, so a project's headers are a component
+of their own (`<project>-headers`, kind `data`) that the binaries of all of them depend
+on. Such a component has no folder: it is built from its project's folder, the case
+`Tools/ci/layout.txt` already has for `libcorecrypto`.
+
+*Rejected:* a hook crate per project (some 1,000 to 1,500 lines of planner and a second
+description of every build, for work that is copying, `unifdef` and one generator);
+running Apple's scripts with the awk of `Tools/toolchain/chimerautils` and a Perl we do
+not have; writing `sys/syscall.h` by hand, which drifts at the first xnu re-pin.
+
+### ADR-91 — The SDK's own headers: AvailabilityVersions, `rv availability`, `strip`, our `TargetConditionals.h`
+
+**Accepted (2026-12-17).** No libSystem header compiles without `<Availability.h>` and
+`<TargetConditionals.h>`, and neither comes from a tree ADR-71 imported. Four decisions
+follow, each the smallest that makes the headers of ADR-90's `<project>-headers`
+components usable.
+
+- **AvailabilityVersions is imported** at `AvailabilityVersions-157.2`, the tag the
+  macOS 26.5 release names, into `Libraries/AvailabilityVersions` (`VENDORS`,
+  `Manifests/AvailabilityVersions/PROVENANCE`). It is the source of `Availability.h`,
+  `AvailabilityMacros.h`, `AvailabilityVersions.h`, `AvailabilityInternal*.h`,
+  `os/availability.h` and dyld's version tables.
+- **`rv availability preprocess <dsl> <template> <out>`** fills one of its templates.
+  Apple does this with a Python script, `availability --preprocess`, and Python is a
+  host tool of the LLVM and Swift components only (`Tools/ci/check-host-tools.sh`
+  fails on it anywhere else). `Tools/rv/src/availability.rs` is a port of that one mode and
+  of the nine directives the templates use, so it is `APSL-2.0` (ADR-39). The other
+  modes of the script (querying a version, the Swift and JSON outputs) are not ported;
+  nothing in the tree uses them.
+- **An install list may carry `strip <begin> <end>`.** Libc's `headers.sh` deletes the
+  `//Begin-Libc` … `//End-Libc` blocks of 22 headers with `ed` before `unifdef`; without
+  that `<_ctype.h>` does not compile outside Libc. The directive removes each such block
+  from every row after it, and an unterminated block is an error. It is one line of
+  list format and one rule in the graph (`rv strip`), against a patch per header that
+  would have to be redone at every Libc re-pin.
+- **`TargetConditionals.h` is ours.** Apple publishes it in the SDK and in the
+  CarbonHeaders project, and neither is in the 26.5 source release; CoreFoundation's
+  copy says it is for Linux only. `Libraries/TargetConditionals` is a clean-room header
+  under BSD-2-Clause, written from `Docs/spec/TargetConditionals.md`: the names come
+  from what the pinned trees test and from what clang 21 predefines for a Darwin
+  triple, not from Apple's file. It leaves the `TARGET_OS_*` names to the compiler when
+  the compiler defines them and defines them itself otherwise.
+
+The header-only twins of ADR-90 now exist for libpthread, libplatform, libmalloc,
+libclosure, Libc, dyld and objc4. Each row of their lists comes from the project's own
+install description (the Xcode project's header phases, `headers.sh` for Libc);
+libplatform publishes no Xcode project, so its list is read from its xcconfig and its
+directory layout and is the one list that is inferred.
+
+*Rejected:* running Apple's Python script (the host-tools gate); checking in the
+eleven generated headers (they drift at the first re-pin and hide the table they come
+from); taking `TargetConditionals.h` from a macOS SDK (ADR-13) or from CoreFoundation's
+Linux copy (it describes a Linux target: `TARGET_OS_MAC` is 0 there); `-D` flags in
+every manifest instead of the header (sources include it by name).
+
+*Known limit.* The published `availability.dsl` ends at macOS 14.3: Apple has not
+published the rows for macOS 15 and 26. Sources that name a newer version macro will
+not compile until the table is extended by a patch series in
+`Manifests/AvailabilityVersions/`; STATUS.md carries this as a gap.
+
+### ADR-92 — libsyscall's headers: mig in generate steps, chained steps, `rv syscalls mig-attributes`
+
+**Accepted (2026-12-17).** libsyscall, the user side of the kernel interface, is
+published inside xnu (`Kernel/xnu/libsyscall`). Its installed headers are the component
+`libsyscall-headers`, built from that folder without editing it. Eighteen of them are
+not in the tree: Apple's `xcodescripts/mach_install_mig.sh` has mig write each from a
+`.defs` file and then runs `filter_mig.awk` over seventeen of them.
+
+- **mig runs as a generate step** (ADR-90) with the script's own arguments. rv's
+  built-in `mig` rule is not used: it writes the user and server sources as well and
+  has no place for `-DLIBSYSCALL_INTERFACE`, and a header-only component wants the
+  header alone.
+- **A generate step may read another step's output**, written `gen:<path>` among its
+  `inputs`, as an install list already names one. mig's header goes to
+  `gen/mig/<name>.h` and the filtered one to `gen/mach/<name>.h`. A `gen:` input that
+  no other step writes is a schema error.
+- **`rv syscalls mig-attributes <template> <header> <out>`** is a port of
+  `filter_mig.awk` (the build runs no awk, ADR-17), some forty lines beside the two
+  other libsyscall generators in `Tools/rv/src/syscalls.rs`, which is already
+  `APSL-2.0` for that reason (ADR-39).
+
+*Rejected:* teaching rv's `mig` rule the header-only form and its flags (a second
+shape of one rule, for one component, where a generate step already says it); skipping
+the filter because its attributes expand to nothing on macOS (the staged header would
+then differ from what Apple installs, for no saving worth the difference).
+
+### ADR-93 — What a system library's manifest says: `include_dirs`, `private_headers`, `file_flags`; `.s` is preprocessed
+
+**Accepted (2026-12-17).** A trial compile of libsyscall's 150 C and assembly sources
+against the staged headers showed what the manifest could not yet say. Each of the
+four is what Apple's Xcode projects say for every library of the libSystem family, so
+they are manifest keys and not a hook.
+
+- `include_dirs = ["mach", "os", …]`: directories of the component's own sources on
+  the include path, in order. It is the project's `HEADER_SEARCH_PATHS`.
+- `private_headers = true`: the component is part of the system, so ahead of each
+  dependency's `usr/include` it also searches that dependency's System.framework
+  `PrivateHeaders` and then its `usr/local/include`. That is the order Apple's internal
+  SDK gives a system project, and it matters: xnu installs `mach/message.h` twice, and
+  the copy that declares `mach_msg_aux_header_t` is the private one. A component
+  without the key sees public headers only, as an application does.
+- `[[file_flags]]` with `files` and `cflags`: flags for some sources only, after the
+  target's own. It is Xcode's per-file `COMPILER_FLAGS`. A group that matches no
+  compiled source is an error, so a mistyped pattern does not drop a flag silently.
+- A `.s` source is compiled with `-x assembler-with-cpp`, as Xcode compiles one; clang
+  on its own preprocesses only `.S`. The rule is a new one (`ascpp`) for manifest
+  sources, so the kernel build, which plans its own compiles through its hook, is
+  unchanged.
+
+*Rejected:* writing the search path into `cflags` (a `-I` there comes after the
+dependencies' and cannot go ahead of them, and it would write rv's build layout into
+manifests); `-fno-builtin` for a whole component in place of per-file flags (Libc's
+project sets flags on hundreds of single files, so the key is needed anyway).
+
+### ADR-94 — The availability table past macOS 14.3 is a patch series, and its set numbers are ours
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** Apple's newest
+published AvailabilityVersions (157.2) ends at macOS 14.3, while the trees pinned at
+macOS 26.5 name later releases: Libc's `_regex.h` compares against `__MAC_26_4`,
+libSystem's `init.c` asks dyld for `dyld_fall_2025_os_versions`, and xnu's
+`mach/exclaves.h` marks declarations `xros(26.4)`. The table is extended by three
+patches in `Manifests/AvailabilityVersions/patches`, each one a kind of claim, so the
+part that is ours stays separate from the parts that are Apple's or public:
+
+1. `xros-name`: visionOS gets `availability_aliases=xros`, the table's own option.
+2. `releases-after-macos-14-3`: every release from macOS 14.4 to 26.5 with the iOS,
+   tvOS, watchOS, visionOS and DriverKit releases that shipped with it, from Apple's
+   public release history. bridgeOS stays at 8.3.
+3. `version-sets-after-2023`: one set per release, named as Apple names them, with
+   numbers that continue Apple's last pattern (`<year>.9.1` for a fall release, then
+   `<year>.12.1` upwards). Apple's numbers are not published; dyld only compares them
+   (`mapFromVersionSet`), and dyld, libSystem and `VersionMap.h` are all built from
+   this table, so they agree with each other.
+
+`Docs/spec/AvailabilityVersions-table.md` gives the sources of each part. The
+`sdk-headers` test checks the new release numbers, the `xros` name, that
+`mach/exclaves.h` compiles, that the set numbers increase, and that fall 2024 and fall
+2025 hold the releases xnu's sources give them.
+
+*Rejected:* keeping the 157.2 table (dyld and libSystem would not compile, and a
+pinned tree cannot be edited to avoid the names); redefining the macros per source
+with compiler flags (a second table, scattered over manifests); leaving the sets out
+(dyld needs them for `dyld_program_sdk_at_least`).
+
+### ADR-95 — mig takes the client side by default; dependencies are system headers; `os/log.h` is ours
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** Building
+libsyscall's sources through rv needed four changes, each of which is how Xcode builds
+an Apple project:
+
+- `mig_flags` and `mig_server` in a manifest. Xcode's MIG rule writes the client side
+  of a `.defs` file unless the project asks for the server; libsyscall asks for it on
+  `mach/exc.defs` only and passes `-novouchers -DKOBJECT_SERVER` to every mig run. rv's
+  rule now writes `User.c` alone by default and sends the server side to `/dev/null`;
+  `mig_server` names the `.defs` sources whose `Server.c` is compiled too, and a pattern
+  that matches no compiled `.defs` source is an error. mig is given the search path as
+  `-I`, which is all it reads.
+- A dependency's staged headers are searched with `-isystem`, and its staged frameworks
+  with `-iframework`, as Xcode searches the SDK. Warnings in Apple's headers that
+  clang 21 does not share (the `bridgeos` platform, nullability) stay out of a
+  component's `-Werror`, while the component's own directories stay `-I`.
+- The include scan resolves a header that a dependency stages through its install list,
+  not only one under its exported directories, but only for a component that declares
+  that dependency, so an undeclared one is still `E-UNDECLARED-DEP`.
+- `Libraries/libsystem_trace` holds `os/log.h`, written from `Docs/spec/os-log.md` under
+  BSD-2-Clause. Apple publishes no libsystem_trace source; the header gives the types,
+  constants and macros the pinned trees use (`os_log_t`, `os_log_type_t`, `os_log*`,
+  the `__TEXT,__os_log` format section). The library itself comes later.
+
+*Rejected:* compiling both mig sides always (libsyscall would carry servers it does not
+link, and the `.defs` options for the two sides differ); `-Wno-error` flags in
+manifests for Apple's header warnings (a second list of what the SDK is); a copy of
+xnu's `libkern/os/log.h` (the kernel's interface, not the user one, and the tree may
+not be edited).
+
+### ADR-96 — A header a library includes comes from the project that installs it, merged into one framework
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** libsyscall's
+`mach/err_iokit.sub` includes `<IOKit/usb/USB.h>` and
+`<IOKit/firewire/IOFireWireLib.h>` for the error codes `mach_error_string()` names.
+On macOS those headers are in the SDK because IOUSBFamily and IOFireWireFamily install
+them; `IOFireWireLib.h` then reaches CoreFoundation, IOKitUser, CarbonHeaders'
+`MacTypes.h` and libdispatch. Each header now comes from the Apple project that
+installs it, pinned and pristine, through a header component whose install list is
+read from that project's own build files:
+
+- `Kernel/Extensions/IOUSBFamily` at IOUSBFamily-560.4.2 and
+  `Kernel/Extensions/IOFireWireFamily` at IOFireWireFamily-492, the I/O Kit families
+  DESIGN.md puts under `Kernel/Extensions`, with `IOUSBFamily-headers` and
+  `IOFireWireFamily-headers`. IOUSBFamily's newest tag, 630.4.5, publishes `USB.h` and
+  seven other headers as empty files, so the pin is the newest tag whose headers have
+  their content.
+- `Libraries/CarbonHeaders` at CarbonHeaders-18.1, with `CarbonHeaders-headers`:
+  `MacTypes.h` and the three headers its Makefile installs with it. Its
+  `Availability*.h` and `TargetConditionals.h` are older than AvailabilityVersions'
+  and ours and are not installed.
+- `Libraries/libdispatch` at libdispatch-1542.100.32, the tag of the macOS 26.5
+  release, with `libdispatch-headers`. Its header folder settings are in an
+  Apple-internal xcconfig the release leaves out; the folders are where the macOS SDK
+  has these headers. The library comes later.
+- `CoreFoundation-headers` and `IOKitUser-headers` stage the headers of the trees
+  already pinned, from CoreFoundation's Darwin `Makefile` and the macOS `IOKit` target
+  of `IOKitUser.xcodeproj`.
+
+A header component's layer is that of the lowest component compiling against it
+(foundation here), because every header of Apple's SDK exists before anything links;
+the library or kext of the same project keeps its own layer.
+
+rv gains one rule for this: clang takes a framework from the first directory that has
+it and does not look in the next for a header that copy lacks, so when two or more of
+a component's dependencies stage parts of one framework (xnu, IOKitUser and the two
+families all stage into IOKit.framework), rv copies them into one directory for that
+component and searches it alone, as the SDK holds the framework in one place. The same
+header from two dependencies is `E-FRAMEWORK-CLASH`.
+
+*Rejected:* writing the 26 error codes into a header of ours (a second copy of
+Apple's values that nothing checks, and the next component that includes
+`<IOKit/usb/USB.h>` would find nothing); a patch to libsyscall in xnu's series (the
+kernel session's files); one shared sysroot for every component (a component would
+see headers of dependencies it does not declare); IOUSBFamily-630.4.5 (its headers
+are empty).
+
+### ADR-97 — Sources per target; `AppleFeatures.h` is ours
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** Apple builds a
+project's per-architecture folders (libplatform's `setjmp/x86_64`, `atomics/arm64` and
+the rest) for their architecture alone, and most of those files do not guard
+themselves. A manifest's `[flags.<target>]` table now takes `sources` too: patterns
+compiled for that target only, after the component's own `sources`. The include scan
+and the licence audit look at every target's.
+
+`<AppleFeatures/AppleFeatures.h>` is a header of Apple's internal SDK that libplatform
+includes unconditionally and dyld includes when present. It is ours,
+`Libraries/AppleFeatures`, written from `Docs/spec/AppleFeatures.md`: the one flag a
+published tree defines, `APPLE_FEATURE_MTE`, and nothing else until a tree tests more.
+
+*Rejected:* one component per architecture folder (eight more manifests for what Xcode
+does with one setting); guarding the files with a patch series (a change to the pinned
+tree for a build-system fact).
+
+### ADR-98 — The cctools headers `mach-o/dyld.h` includes come from xnu's EXTERNAL_HEADERS
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** dyld's installed
+headers reach into the cctools SDK: `<mach-o/dyld.h>` includes `<mach-o/loader.h>`, and
+`<mach-o/utils.h>` includes `<mach-o/loader.h>` and `<architecture/byte_order.h>`. Apple's
+cctools is not imported — it bundles GNU as (GPL-2) — and the rule for a header a library
+includes is that it comes from the project that installs it (ADR-96). xnu carries the same
+four headers in EXTERNAL_HEADERS (`mach-o/loader.h`, `mach-o/nlist.h`, `mach-o/fat.h`,
+`architecture/byte_order.h`), already pinned for the kernel, so the dyld-headers component
+stages them with `rv stage` generate steps from the pinned xnu tree.
+
+*Rejected:* importing cctools for four headers (it pulls in GNU as, GPL-2, and the header
+subtree has no build of its own); copying the headers into `Libraries/dyld` (a second copy
+of files the pinned xnu tree already carries); leaving `<mach-o/dyld.h>` uncompilable in
+the SDK (user space's loader interface is the point of the component).
+
+### ADR-99 — dyld's pinned tree takes a one-hunk patch for `DYLD_EXCLAVEKIT_UNAVAILABLE`
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** dyld at tag
+dyld-1378 uses `DYLD_EXCLAVEKIT_UNAVAILABLE` on about 36 declarations of
+`include/mach-o/dyld.h` without defining it there: in Apple's build the `-ivfsstatcache`
+Xcode invocation supplies it as a compiler flag, and a plain compile of the staged header
+fails with every one of those declarations. The pinned tree takes a one-hunk patch that
+defines the macro as `__API_UNAVAILABLE(...)` when it reaches the header undefined, next
+to the `DYLD_DRIVERKIT_UNAVAILABLE` definition the tree already makes, so the header
+compiles as installed and the declarations keep their meaning on a system without
+ExclaveKit.
+
+*Rejected:* passing the definition from every consumer's flags (every compile of user
+space would carry a dyld detail); stripping the declarations with unifdef at install time
+(the manifest installs rows as plain copies, ADR-90); patching to delete the ExclaveKit
+declarations (the public interface loses what Apple publishes).
+
+### ADR-100 — libplatform builds its self-contained subset first, with `libsystem_platform.dylib`'s identity
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libplatform is
+the bottom of libSystem's lower half and its tree's files differ widely in what they
+depend on: string/generic, ffsll, timingsafe, getenv and the force anchor reference
+only headers already staged (xnu-headers, Libc-headers, libpthread-headers,
+libmalloc-headers, AppleFeatures), while lock.c, semaphore.c, alloc_once.c,
+security_config.c and init.c take libsystem_kernel's mach interfaces or
+libSystem's `<os/alloc_once_private.h>` or compiled Libc. The manifest names only the
+source subset that links with no undefined symbol today, and lists each omitted file
+and the phase it waits for; `libsystem_platform.dylib` builds for x86_64 and arm64
+with its own install name and the vendor pin's current version 375.120.2.
+
+The flags follow precedents already in the tree rather than weakening warnings: the
+`-Wno-availability` for the bridgeOS availability macro in `platform/string.h` and
+`os/security_config.h` matches libsyscall's gethostuuid.c entry; `-fno-stack-protector`
+matches libsyscall's flags; `-fno-builtin` keeps the compiler from turning the
+string primitives into calls to themselves. No visibility flag is set, so the
+`_platform_*` names export as upstream builds them.
+
+*Rejected:* waiting for libpthread, libSystem and Libc before building libplatform at
+all (the string primitives are what later components link against); stubbing missing
+headers inside the manifest; enabling every libplatform source with `dynamic_lookup`
+(a dylib with unresolved imports fails the suite's no-undefined check).
+
+### ADR-101 — libpthread compiles against clean-room declarations, and upward links become ordinary ones for now
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** ld64.lld drops
+an `-upward_library` (GAP-66), so rv refuses the upward edge as not built (S02).
+libplatform therefore names libsyscall as an ordinary internal dependency and
+libpthread names libsyscall and libplatform the same way; each dylib gets a plain
+load dependency on the other instead of Apple's upward reference, and libsyscall's
+unused upward imports stay absent from its manifest, so no graph cycle appears.
+
+The pinned headers leave three things undeclared that libpthread's sources use:
+`os/thread_self_restrict.h` is an empty stub in xnu/libsyscall, no header declares
+`bool _os_xbs_chrooted` (read by pthread_mutex.c), and `__simple_asl_log` waits for
+libplatform's `src/simple/asl.c`. Rather than edit the vendored sources, the manifest
+stages `Manifests/libpthread/include/pthread_internal_prefix.h` and force-includes it
+for the `.c` files only (`[[file_flags]]`, not the assembly file): it restates the
+three `os_thread_self_restrict_rwx_*` prototypes exactly as pthread.c calls them and
+declares `extern bool _os_xbs_chrooted;`.
+
+`Manifests/libSystem-headers` is a new header component staging
+`<os/alloc_once_private.h>` from Libraries/libSystem, which libpthread's `internal.h`
+includes; it is declared in Tools/ci/layout.txt and added to libplatform's list for
+later use.
+
+libplatform gains src/os/lock.c, src/os/semaphore.c and src/os/alloc_once.c. lock.c
+includes `<os/clock.h>`, staged by libdispatch-headers (a header-only component, no
+cycle), and needs `-Wno-deprecated-declarations` (OSSpinLock) and
+`-Wno-void-pointer-to-int-cast`; these flags are scoped to libplatform's build, not
+weakening any existing warning elsewhere. Both arches build. libpthread compiles
+every object for x86_64 and fails at link on the four symbols above; src/simple/asl.c
+and its dependencies are the next step.
+
+### ADR-102 — libpthread builds; clean-room restrict functions and the arm64 dyld edge
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libplatform now
+builds its init, log/simple, security-config, script-config and lock/semaphore/once
+sources plus the strchr, memchr and memccpy string files, for both targets. It needs
+`-D_FORTIFY_SOURCE=0`, `-Wno-macro-redefined`, `-Wno-deprecated-declarations` and
+`-Wno-void-pointer-to-int-cast`, and depends on libdispatch-headers, libSystem-headers
+and dyld-headers. Together they define `__simple_asl_log`, so libpthread links.
+
+No pinned tree implements `os_thread_self_restrict_rwx_{is_supported,to_rx,to_rw}`.
+`Manifests/libpthread/include/pthread_self_restrict_impl.h` defines them clean-room
+as "unsupported" (returns 0, no-ops) and is force-included for src/pthread.c only, so
+they are defined once; the prefix header stays free of system headers so the
+`__DARWIN_NON_CANCELABLE` setting of the cancelable variant is not frozen early by
+sys/cdefs.h. `mach-o/getsect.h` is restated clean-room for arm64's getsectiondata,
+which cctools would install.
+
+arm64 libpthread also imports `__dyld_register_for_bulk_image_loads` (and
+getsectiondata) from libdyld, which has no component yet; arm64 links with
+`-undefined dynamic_lookup` until dyld is built, x86_64 resolves all symbols.
+`Tests/userland/libpthread` checks identity, the kernel/platform links and the
+exports for both targets (6 checks).
+### ADR-103 — libmalloc builds from the pinned tree with corecrypto, `-DOS_VARIANT_*` together, and one nano patch
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libmalloc
+(libsystem_malloc.dylib, 812.100.31) now builds for x86_64 and arm64 from the
+pinned tree, 32 sources, and links against libsystem_kernel, libsystem_platform,
+libsystem_pthread and libcorecrypto.
+
+- **corecrypto is ours, not imported.** `xzone_malloc.c` needs `ccsha256_di()`
+  for its bucketing keys; Apple publishes no userland corecrypto and PureDarwin's
+  is MPL-2.0 (banned). `libcorecrypto` already builds the clean-room SHA-2 of
+  `Kernel/libcc_kext` as `/usr/lib/libcorecrypto.dylib`, so libmalloc depends on
+  it and nothing is vendored.
+- **DTrace provider stand-in.** `dtrace -h` is not on the toolchain;
+  `Manifests/libmalloc/include/magmallocProvider.h` defines the same probe names
+  and arities as `src/magmallocProvider.d` as no-ops with `_ENABLED() 0`.
+- **Bounds-safety stand-in.** `Manifests/libmalloc/include/ptrcheck.h` gains
+  `__unsafe_forge_single` and `__unsafe_forge_bidi_indexable` (casts through
+  `__UINTPTR_TYPE__`), `__unsafe_null_terminated_from_indexable` and an empty
+  `__bidi_indexable`, since Apple's clang forges are not in upstream clang 21.
+- **`mach-o/getsect.h` moved to `Manifests/libSystem-headers/include/`** and is
+  staged by both libpthread and libmalloc (one clean-room copy, ADR-102).
+- **Resolved and unresolved variants in one dylib.** macOS builds neither
+  `OS_VARIANT_*` macro because Apple ships no `malloc_alt`/`malloc_mp` dylibs;
+  without them `nanov2_malloc.c` compiles no zone at all. ravynOS has no variant
+  dylibs either, so the component passes both `-DOS_VARIANT_NOTRESOLVED=1`
+  (globals, tables, zone ops) and `-DOS_VARIANT_RESOLVED=1` (nanov2 allocation
+  entry points) and gets a self-contained allocator.
+- **One-hunk nano patch.** `src/internal.h` includes `nano_zone.h` on every
+  64-bit target and arm64 fails with `#error Unknown Architecture`; the legacy
+  v1 layout is never chosen (`_nano_common_init_pick_mode` only picks NANO_V2 or
+  NANO_NONE), so `Manifests/libmalloc/patches/0001-` accepts `__arm64__` with the
+  x86_64 widths (`VENDORS` gets the series path, ADR-99 mechanism).
+- **dyld and Libc not built yet**, so like libpthread's arm64 target both arches
+  link with `-undefined dynamic_lookup` until those components exist.
+`Tests/userland/libmalloc` checks identity, the four links and allocator
+exports for both targets (6 checks).
+### ADR-104 — libclosure builds from the pinned tree with two patches and ld64.lld `-alias`
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libclosure
+(libsystem_blocks.dylib, 96.0.0, tagged libclosure-96) now builds for x86_64 and
+arm64 from its four sources (`data.c`, `data.m`, `generic_helpers.c`,
+`runtime.cpp`) with `HAVE_OBJC=1 HAVE_UNWIND=1`, links libsystem_platform, and
+exports the Blocks runtime and the six NSBlock class names.
+
+- **No libc++ headers.** `runtime.cpp` used `std::pair`, `std::make_pair` and
+  `std::tie` only to return an `(opcode, count)` result, and libc++ is not in
+  the tree. Patch `0001-runtime-without-libcxx.patch` replaces them with a
+  local `BlockOpcodeAndCount` struct; same values, no behaviour change.
+- **Aliases for the NSBlock classes.** The compiler makes a block's isa point
+  at `__NSConcreteStackBlock` (and the other five names in `Blocks.alias`).
+  Apple's ld64 exports those names with `-alias_list`. ld64.lld has only
+  `-alias`, and it copies the target symbol's visibility, while `data.m` marks
+  the classes `visibility("hidden")`, so the aliases stayed non-external (tried
+  `-exported_symbol` and indirect assembly aliases, both kept it hidden). Patch
+  `0002-nsblock-visibility-for-alias.patch` drops the hidden attribute from
+  the six class objects; the manifest passes the six `-alias` pairs, and both
+  the aliases and the `_OBJC_CLASS_$___NS*Block__` class symbols export.
+- **Skipped: `Blocks.dirty`.** ld64.lld has no `-dirty_data_list`; the list only
+  marks data for dyld's dirty-page accounting.
+- The objc runtime, Libc and libunwind are not built yet, so both arches link
+  with `-undefined dynamic_lookup`, as libpthread and libmalloc do.
+`Tests/userland/libclosure` checks identity, the platform link and the exports
+for both targets (6 checks).
+
+### ADR-105 — compiler-rt builtins imported from LLVM 21.1.6 and built as libcompiler_rt.dylib
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** The
+compiler builtins (`libcompiler_rt.dylib`, 21.1.6) now build for x86_64 and
+arm64 from `Libraries/compiler-rt/builtins`, a sparse import of
+`compiler-rt/lib/builtins` from `llvm-project` at tag `llvmorg-21.1.6` (commit
+`a832a5222e489298337fbb5876f8dcaf072c5cca`), the same release as the LLVM
+toolchain. Licence Apache-2.0 WITH LLVM-exception, on the accepted list;
+`Manifests/compiler-rt/PROVENANCE` and `VENDORS` record the pin and tree; no
+local patches.
+
+- **Why compiler-rt and not libgcc.** Clang emits calls to `__adddf3`,
+  `__udivdi3`, `__divti3`, `__popcountdi2` and friends for every target; the
+  builtins are the only implementation a BSD-licensed clang toolchain expects,
+  and this LLVM release is the one rv builds with.
+- **Darwin exclusions.** `addtf3.c`, `divtf3.c`, `multf3.c`, `powitf2.c`,
+  `subtf3.c`, `trampoline_setup.c` and `apple_versioning.c` are left out as
+  Apple's `Darwin-excludes/osx.txt` does; the system's own long-double and
+  version routines own those symbols. BF16 conversion, SME and the atomic
+  builtins are not built: Darwin's clang has no TF mode here (so the `tf`
+  sources compile to nothing), and `atomic.c` is superseded by the compiler's
+  inline atomics.
+- **Per-architecture overrides.** Upstream drops the generic source when an
+  architecture directory has the same stem. x86_64 uses `i386/fp_mode.c` and
+  the `x86_64/` `float*`/`fix*` 80-bit and 64-bit helpers; arm64 uses
+  `aarch64/fp_mode.c` and the generic 64-bit helpers. `aarch64/emupac.cpp` is
+  a testing helper that needs `siphash` outside the builtins tree and is not
+  built.
+- **Compiling against the staged headers.** The manifest depends on the
+  header components and libplatform, passes `-include pthread/pthread_impl.h`
+  for `emutls.c`, and links with `-undefined dynamic_lookup` until Libc and
+  dyld exist. `-fno-builtin` keeps the compiler from turning the builtins into
+  calls to themselves.
+`Tests/userland/compiler-rt` checks identity, the platform link and the
+builtins exports for both targets (6 checks).
+
+### ADR-106 — Libc's string subset builds as libsystem_c.dylib; `rv libc-features` replaces Perl; libsystem_platform exports the public string names
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** Libc
+(`Manifests/Libc/`, `libsystem_c.dylib`, 1752.120.2) now builds for x86_64 and
+arm64 from a staged 22-source subset of the pinned Libc tree: the FreeBSD
+string functions (`memmem`, `rindex`, `stpcpy`, `stpncpy`, `strcat`, `strcspn`,
+`strdup`, `strncat`, `strndup`, `strnstr`, `strpbrk`, `strsep`, `strspn`,
+`strtok`, `strtok_r`, `swab`), `timingsafe_bcmp` and the wide-string routines
+(`wcscmp`, `wcslen`, `wmemcpy`, `wmemmove`), with the generic and FreeBSD
+string headers and `_fbsd_compat_.h` (an empty `__weak_reference` for the
+FreeBSD headers). The rest of Libc (stdio, stdlib, locale, the pthread
+wrappers) waits on libsystem_kernel's runtime surface and dyld.
+`Tests/userland/libsystem_c` checks identity, that every undefined symbol is
+exported by a sibling libsystem_* library, and the fixed export list for both
+targets (6 checks).
+
+- **Generated header without Perl.** `libc-features.h` came from
+  `Libraries/Libc/xcodescripts/generate_features.pl` run with host perl. The
+  generator is now `rv libc-features` (`Tools/rv/src/libc_features.rs`): same
+  `.if`/`.endif` handling and header template as the Perl script, architecture
+  from `--arch` or the build directory name, deterministic ordering,
+  write-if-changed, fixture tests. `Manifests/Libc/manifest.toml` runs it as a
+  `[[generate]]` step; `Manifests/Libc/generate_features.sh` is a wrapper that
+  calls `rv libc-features` and no longer invokes Perl.
+- **Public string names: VARIANT_STATIC on libsystem_platform, not
+  `alias.list`.** Apple's Libc build aliases the public C names (`memchr`,
+  `memmove`, `strncmp`, `bzero`, …) to libsystem_platform's `__platform_*`
+  exports with `alias.list`. ld64.lld's `-alias` copies a defined symbol only;
+  `-alias __platform_memmove _memcpy` fails with
+  `TODO: support aliasing to symbols of kind 3` (undefined). Options compared:
+  - **Chosen:** build libplatform's `src/string/generic/*` with Apple's own
+    `-DVARIANT_STATIC=1` (its static variant), which adds public wrappers
+    forwarding to `_platform_*`. libsystem_platform exports public string names
+    that Apple's dylib does not, but there is no alias table, no new source,
+    and libsystem_c imports the standard names.
+  - A clean-room shim in Libc through a libc patch: heavier (a new patch
+    series in `VENDORS`/PROVENANCE) and duplicates libplatform's code.
+  - Keep `alias.list` and rely on libcorecrypto for some names: rejected
+    because lld cannot express undefined aliases and the sibling-export
+    invariant would not hold.
+  Only libplatform's string files get `VARIANT_STATIC`; init, atomics and
+  timingsafe stay in the dynamic variant.
+- **Links.** libsystem_c links with `-undefined dynamic_lookup` until dyld and
+  libSystem exist. Its undefined symbols are `_malloc` (libsystem_malloc) and
+  the string primitives (libsystem_platform); the sibling check covers
+  libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc
+  and libsystem_blocks.
+- **Risk and follow-up.** When dyld exists, `-undefined dynamic_lookup`
+  becomes a dependency on the libSystem umbrella; `alias.list` can be revisited
+  if ld64.lld gains undefined-symbol aliasing or libSystem re-exports replace
+  it. Phase 1 (this change) is the port, manifest and suite; phase 2 is
+  stdio/stdlib/locale once libsystem_kernel exports the runtime surface;
+  phase 3 is the libSystem.B umbrella and dyld. Phase 1 rolls back by removing
+  the Libc manifest and generate step; no other component depends on it yet.

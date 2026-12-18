@@ -98,18 +98,39 @@ ravynos/
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
+│   │                             (xnu-headers, its user headers, and
+│   │                             libsyscall-headers and libsyscall, its user
+│   │                             side, are built from it)
 │   ├── libcc_kext/               our corecrypto replacement
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
-│       └── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
+│       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
+│       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
+│       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
+│                                 (their IOKit.framework headers only, so far)
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
-│   ├── dyld/  Libc/  libclosure/  libmalloc/  libplatform/  libpthread/
+│   ├── dyld/  Libc/  libclosure/  compiler-rt/  libmalloc/  libplatform/  libpthread/
+│   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
+│   ├── AppleFeatures/            AppleFeatures.h, ours (Docs/spec/AppleFeatures.md)
+│   ├── architecture/             architecture/arm/asm_help.h, ours (Docs/spec/architecture-arm-asm_help.md)
+│   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
+│   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
+│   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
+│   │                             (a project's installed headers are a component built
+│   │                             from its tree: Libc-headers, dyld-headers,
+│   │                             libclosure-headers, libmalloc-headers,
+│   │                             libplatform-headers, libpthread-headers, objc4-headers,
+│   │                             libSystem-headers)
+│   ├── libsystem_trace/          os/log.h, ours (Docs/spec); the library comes later
+│   ├── AppleFeatures/            AppleFeatures/AppleFeatures.h, ours (Docs/spec)
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C
 │   └── IOKitUser/                builds IOKit.framework
+│                                 (CoreFoundation-headers and IOKitUser-headers
+│                                 stage their framework headers)
 ├── PrivateFrameworks/            → /System/Library/PrivateFrameworks (SkyLight)
 ├── Services/                     launchd, WindowServer, cfprefsd, notifyd, configd
 │   └── configd/  Libnotify/  mDNSResponder/   the ones the 26.5 release publishes
@@ -134,7 +155,7 @@ ravynos/
 ├── Tests/
 │   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
 │   ├── apps/                     the app corpus with launch scripts
-│   └── gates, host, kexts, rv, tools, boot, iig, probes, fixtures, toolchain
+│   └── gates, host, kexts, rv, tools, boot, iig, probes, fixtures, toolchain, userland
 └── Images/                       not created yet: assembled OS images
 ```
 

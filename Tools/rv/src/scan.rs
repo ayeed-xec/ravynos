@@ -58,6 +58,11 @@ struct View {
     internal: BTreeSet<String>,
     headers: Vec<String>,
     exported: Vec<String>,
+    /// What the component stages through its install list, by sysroot path.
+    /// It counts only for a component that declares this one: a generic name
+    /// such as `errno.h` is staged by more than one, so it says nothing about
+    /// whose a stray include is.
+    staged: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -129,6 +134,7 @@ fn origin(include: &str, view: &View, views: &BTreeMap<String, View>) -> Origin 
             if dep_view
                 .exported
                 .iter()
+                .chain(&dep_view.staged)
                 .any(|header| matches_include(header, &include))
             {
                 return Origin::Allowed;
@@ -180,10 +186,45 @@ fn views(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> BTreeMap<String
                 internal: manifest.deps.internal.iter().cloned().collect(),
                 headers,
                 exported,
+                staged: staged_headers(tree, manifest),
             },
         );
     }
     views
+}
+
+/// The headers a component stages through its install list, by the sysroot
+/// path each lands on (`usr/include/sys/cdefs.h`), so an include of one
+/// resolves to the component that stages it. A list that does not read or
+/// parse adds nothing here; the build reports it.
+fn staged_headers(tree: &Path, manifest: &Manifest) -> Vec<String> {
+    if manifest.install_list.is_empty() {
+        return Vec::new();
+    }
+    let Ok(text) = std::fs::read_to_string(tree.join(&manifest.install_list)) else {
+        return Vec::new();
+    };
+    let Ok(rows) = crate::install::parse(&text, &manifest.install_list) else {
+        return Vec::new();
+    };
+    let mut sources: Option<Vec<String>> = None;
+    let mut staged = Vec::new();
+    for row in rows {
+        if row.generated || !row.from.contains(['*', '?']) {
+            staged.push(row.to);
+            continue;
+        }
+        let files = sources.get_or_insert_with(|| walk(&tree.join(&manifest.source_root)));
+        staged.extend(
+            files
+                .iter()
+                .filter(|file| glob(&row.from, file))
+                .map(|file| crate::install::landing(&row.to, &row.from, file)),
+        );
+    }
+    staged.retain(|path| is_header(path));
+    staged.sort();
+    staged
 }
 
 fn base_dirs(tree: &Path, manifest: &Manifest) -> Vec<PathBuf> {
@@ -202,7 +243,7 @@ fn source_files(tree: &Path, manifest: &Manifest) -> Vec<PathBuf> {
     let base = tree.join(manifest.source_dir());
     walk(&base)
         .into_iter()
-        .filter(|path| manifest.sources.iter().any(|pattern| glob(pattern, path)))
+        .filter(|path| manifest.all_sources().any(|pattern| glob(pattern, path)))
         .map(|path| base.join(path))
         .collect()
 }
@@ -404,7 +445,56 @@ mod tests {
             internal: internal.iter().map(|dep| dep.to_string()).collect(),
             headers: exported.iter().map(|header| header.to_string()).collect(),
             exported: exported.iter().map(|header| header.to_string()).collect(),
+            staged: Vec::new(),
         }
+    }
+
+    /// A header staged by an install list resolves for a component that
+    /// declares the stager, by the path it lands on, whether named alone or
+    /// through a wildcard row; for any other it names no owner.
+    #[test]
+    fn install_list_headers_resolve_for_a_declared_stager() {
+        let tree = std::env::temp_dir().join(format!("rv-scan-staged-{}", std::process::id()));
+        std::fs::create_dir_all(tree.join("src/sys")).unwrap();
+        std::fs::write(tree.join("src/sys/a.h"), "\n").unwrap();
+        std::fs::write(tree.join("src/sys/b.h"), "\n").unwrap();
+        std::fs::write(
+            tree.join("list.txt"),
+            "* - usr/include/os/one.h one.h\n* - usr/include/stdint.h stdint.h\n\
+             * - usr/include/sys sys/*.h\n",
+        )
+        .unwrap();
+        let m = crate::manifest::parse(
+            "name = \"stager\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"data\"\nsources = []\n\
+             source_root = \"src\"\ninstall_list = \"list.txt\"\n",
+        )
+        .expect("manifest parses");
+        let staged = staged_headers(&tree, &m);
+        assert_eq!(
+            staged,
+            [
+                "usr/include/os/one.h",
+                "usr/include/stdint.h",
+                "usr/include/sys/a.h",
+                "usr/include/sys/b.h"
+            ]
+        );
+        let mut stager = view("stager", &[], &[]);
+        stager.staged = staged.clone();
+        let views = BTreeMap::from([
+            (String::from("stager"), stager),
+            (String::from("user"), view("user", &["stager"], &[])),
+            (String::from("other"), view("other", &[], &[])),
+        ]);
+        assert_eq!(origin("sys/b.h", &views["user"], &views), Origin::Allowed);
+        assert!(!matches!(
+            origin("stdint.h", &views["other"], &views),
+            Origin::Undeclared(_) | Origin::Allowed
+        ));
+        // Without the dependency, a staged header names no owner.
+        assert_ne!(origin("os/one.h", &views["other"], &views), Origin::Allowed);
+        std::fs::remove_dir_all(&tree).ok();
     }
 
     #[test]

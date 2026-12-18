@@ -40,10 +40,17 @@ new   Images
 
 dir   Kernel
 comp  Kernel/xnu
+comp  Kernel/xnu-headers
+comp  Kernel/libsyscall-headers
+comp  Kernel/libsyscall
 comp  Kernel/libcc_kext
 comp  Kernel/libfirehose_kernel
 dir   Kernel/Extensions
 comp  Kernel/Extensions/ACPIPlatform
+comp  Kernel/Extensions/IOUSBFamily
+comp  Kernel/Extensions/IOUSBFamily-headers
+comp  Kernel/Extensions/IOFireWireFamily
+comp  Kernel/Extensions/IOFireWireFamily-headers
 
 dir   Boot
 part  Boot/elf2pe
@@ -57,21 +64,41 @@ group Libraries
 comp  Libraries/libhello
 comp  Libraries/libcorecrypto
 comp  Libraries/libSystem
+comp  Libraries/libSystem-headers
 comp  Libraries/objc4
 comp  Libraries/dyld
 comp  Libraries/Libc
 comp  Libraries/libclosure
+comp  Libraries/compiler-rt
+comp  Libraries/libdispatch
 comp  Libraries/libmalloc
 comp  Libraries/libplatform
 comp  Libraries/libpthread
+comp  Libraries/AvailabilityVersions
+comp  Libraries/AppleFeatures
+comp  Libraries/architecture
+comp  Libraries/CarbonHeaders
+comp  Libraries/CarbonHeaders-headers
+comp  Libraries/TargetConditionals
+comp  Libraries/libsystem_trace
+comp  Libraries/Libc-headers
+comp  Libraries/dyld-headers
+comp  Libraries/libclosure-headers
+comp  Libraries/libdispatch-headers
+comp  Libraries/libmalloc-headers
+comp  Libraries/libplatform-headers
+comp  Libraries/libpthread-headers
+comp  Libraries/objc4-headers
 
 group Frameworks
 comp  Frameworks/AppKit
 comp  Frameworks/CoreFoundation
+comp  Frameworks/CoreFoundation-headers
 comp  Frameworks/CoreGraphics
 comp  Frameworks/CoreText
 comp  Frameworks/Foundation
 comp  Frameworks/IOKitUser
+comp  Frameworks/IOKitUser-headers
 comp  Frameworks/Security
 
 dir   PrivateFrameworks
@@ -127,3 +154,4 @@ part  Tests/probes
 part  Tests/rv
 part  Tests/toolchain
 part  Tests/tools
+part  Tests/userland

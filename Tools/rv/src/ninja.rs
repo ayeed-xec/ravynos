@@ -58,6 +58,9 @@ pub fn emit(
         ("objc", "-x objective-c "),
         ("objcxx", "-x objective-c++ "),
         ("as", ""),
+        // A `.s` file is preprocessed too, as Xcode builds one; clang alone
+        // runs the preprocessor only for `.S`.
+        ("ascpp", "-x assembler-with-cpp "),
     ] {
         out.push_str(&format!(
             "rule {rule}\n  command = clang {base}{dialect}-MD -MF $out.d $includes $cflags -c $in -o $out\n  depfile = $out.d\n  deps = gcc\n"
@@ -67,16 +70,19 @@ pub fn emit(
     // then spares the dependents: a touched header or a relink that wrote the
     // same dylib rebuilds nothing downstream. `$rv` is set by `rv build`.
     out.push_str("rule stage\n  command = $rv stage $in $out\n  restat = 1\n");
+    out.push_str("rule strip\n  command = $rv strip $marks $in $out\n");
     let arch = if target.format == Format::MachO {
         format!("-arch {} ", target.arch)
     } else {
         String::new()
     };
     out.push_str(&format!(
-        "rule mig\n  command = mig {arch}$includes -header $header -user $user -server $server $in\n\
+        "rule mig\n  command = mig {arch}$migflags $includes -header $header -user $user -server $server $in\n\
          rule byacc\n  command = byacc -d -o $out $in\n\
          rule plist\n  command = cp $in $out\n\
-         rule symlink\n  command = ln -sfn $link $out\n"
+         rule symlink\n  command = ln -sfn $link $out\n\
+         rule generate\n  command = $argv\n\
+         rule unifdef\n  command = unifdef -x 2 $flags -o $out $in\n"
     ));
     let mut rules = BTreeSet::new();
     let mut edges = String::new();
@@ -109,14 +115,29 @@ pub fn emit(
             ));
             headers.push(to);
         }
-        let objs = compile_edges(manifests, m, &src_dir, &files, &staged, target, &mut edges)?;
+        let generated = generate_edges(m, &src_dir, &mut edges)?;
+        for (to, edge) in install_edges(tree, m, &src_dir, &files, &generated, target)? {
+            if headers.contains(&to) {
+                return Err(format!(
+                    "error: E-SCHEMA: {name}: two installs land on {to}"
+                ));
+            }
+            edges.push_str(&edge);
+            headers.push(to);
+        }
+        let from = Sources {
+            dir: &src_dir,
+            files: &files,
+            generated: &generated,
+        };
+        let objs = compile_edges(manifests, m, &from, &staged, target, &mut edges)?;
         // A component that links with nothing to link would leave its output
         // unwritten and the build green. A component declared `incomplete`
         // that names no source at all is a carried tree (SYSTEM-DESIGN.md 3.2
         // lists it before anything in it is built), so it makes no claim to
         // link; the error stays for a component that lists sources which
         // produce no object.
-        let declared_but_unbuilt = m.state == "incomplete" && m.sources.is_empty();
+        let declared_but_unbuilt = m.state == "incomplete" && m.all_sources().next().is_none();
         let linking = m.kind == "static-lib" || crate::macho::filetype(&m.kind).is_some();
         if objs.is_empty() && linking && !declared_but_unbuilt {
             return Err(format!(
@@ -204,13 +225,22 @@ fn language(src: &str) -> Option<Lang> {
         "m" => Lang::Compile("objc"),
         "mm" => Lang::Compile("objcxx"),
         "cc" | "cpp" | "cxx" => Lang::Compile("cxx"),
-        "S" | "s" => Lang::Compile("as"),
+        "S" => Lang::Compile("as"),
+        "s" => Lang::Compile("ascpp"),
         "defs" => Lang::Mig,
         "y" => Lang::Byacc,
         "iig" => Lang::NotBuilt("S10", "iig, the DriverKit interface generator"),
         "swift" => Lang::NotBuilt("S02", "the stage-1 Swift compiler (W2)"),
         _ => return None,
     })
+}
+
+/// What a component compiles from: its source directory, the files in it, and
+/// what its `generate` steps write.
+struct Sources<'a> {
+    dir: &'a Path,
+    files: &'a [String],
+    generated: &'a [String],
 }
 
 /// Writes one component's compile edges (and the mig and byacc edges whose
@@ -220,15 +250,20 @@ fn language(src: &str) -> Option<Lang> {
 fn compile_edges(
     manifests: &BTreeMap<String, Manifest>,
     m: &Manifest,
-    src_dir: &Path,
-    files: &[String],
+    from: &Sources,
     staged: &BTreeMap<&str, Staged>,
     target: &Target,
     edges: &mut String,
 ) -> Result<Vec<String>, String> {
+    let Sources {
+        dir: src_dir,
+        files,
+        generated,
+    } = *from;
     let comp = &m.name;
     let mut srcs: Vec<&String> = Vec::new();
-    for pattern in &m.sources {
+    let per_target = m.flags.get(target.name).map(|f| f.sources.as_slice());
+    for pattern in m.sources.iter().chain(per_target.unwrap_or_default()) {
         let mut matched = false;
         for file in files.iter().filter(|f| glob(pattern, f)) {
             matched = true;
@@ -243,8 +278,20 @@ fn compile_edges(
             ));
         }
     }
+    // A `mig_server` pattern that names no compiled `.defs` would leave a
+    // server side out without a word.
+    if let Some(pattern) = m.mig_server.iter().find(|p| {
+        !srcs
+            .iter()
+            .any(|s| s.ends_with(".defs") && glob(p, s.as_str()))
+    }) {
+        return Err(format!(
+            "error: E-SCHEMA: {comp}: mig_server {pattern} matches no .defs source that is compiled"
+        ));
+    }
     let gen = format!("{comp}/gen");
-    let mut compiles: Vec<(String, &'static str, String)> = Vec::new();
+    // (object, rule, input, the source's name for `file_flags`)
+    let mut compiles: Vec<(String, &'static str, String, &str)> = Vec::new();
     // (rule, outputs, implicit header output, input)
     let mut generators: Vec<(&'static str, Vec<String>, String, String)> = Vec::new();
     for src in srcs {
@@ -265,23 +312,28 @@ fn compile_edges(
             .unwrap_or_default();
         match lang {
             Lang::Compile(rule) => {
-                compiles.push((format!("{comp}/{}.o", src.replace('/', "_")), rule, input));
+                compiles.push((
+                    format!("{comp}/{}.o", src.replace('/', "_")),
+                    rule,
+                    input,
+                    src.as_str(),
+                ));
             }
             Lang::Mig => {
-                // mig writes both sides; a component compiles both until a
-                // manifest key chooses one.
-                let sides = vec![
-                    format!("{gen}/{stem}User.c"),
-                    format!("{gen}/{stem}Server.c"),
-                ];
+                // The client side, and the server side too where `mig_server`
+                // names the file.
+                let mut sides = vec![format!("{gen}/{stem}User.c")];
+                if m.mig_server.iter().any(|p| glob(p, src)) {
+                    sides.push(format!("{gen}/{stem}Server.c"));
+                }
                 for c in &sides {
-                    compiles.push((format!("{c}.o"), "cc", c.clone()));
+                    compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
                 }
                 generators.push(("mig", sides, format!("{gen}/{stem}.h"), input));
             }
             Lang::Byacc => {
                 let c = format!("{gen}/{stem}.c");
-                compiles.push((format!("{c}.o"), "cc", c.clone()));
+                compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
                 generators.push(("byacc", vec![c], format!("{gen}/{stem}.h"), input));
             }
             Lang::NotBuilt(stage, what) => {
@@ -291,8 +343,68 @@ fn compile_edges(
             }
         }
     }
+    // A `generate` step's source output is compiled like a mig or byacc one.
+    for path in generated {
+        if let Some(Lang::Compile(rule)) = language(path) {
+            compiles.push((format!("{path}.o"), rule, path.clone(), ""));
+        }
+    }
     let mut includes = include_flags(manifests, m, src_dir);
-    if !generators.is_empty() {
+    // A dependency that stages a framework's headers is searched as a
+    // framework directory, so `<IOKit/IOReturn.h>` finds IOKit.framework.
+    let mut framework_deps = Vec::new();
+    for dep in &m.deps.internal {
+        let frameworks = sysroot_path(dep, "System/Library/Frameworks");
+        let headers: Vec<(&String, &str)> = staged
+            .get(dep.as_str())
+            .map(|s| {
+                s.headers
+                    .iter()
+                    .filter_map(|h| {
+                        let rest = h.strip_prefix(&frameworks)?.strip_prefix('/')?;
+                        rest.contains(".framework/").then_some((h, rest))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !headers.is_empty() {
+            framework_deps.push((frameworks, headers));
+        }
+    }
+    // clang takes a framework from the first directory that has it and does
+    // not look in the next one for a header that one lacks. When dependencies
+    // stage parts of the same framework (xnu's IOKit headers, IOKitUser's,
+    // IOUSBFamily's), the component gets one directory with all of them, as
+    // Apple's SDK holds a framework in one place.
+    // A component that compiles nothing searches nothing.
+    let mut merged_frameworks: Vec<String> = Vec::new();
+    if compiles.is_empty() {
+        framework_deps.clear();
+    }
+    if framework_deps.len() > 1 {
+        let root = format!("{comp}/frameworks");
+        let mut from: BTreeMap<String, &String> = BTreeMap::new();
+        for (_, headers) in &framework_deps {
+            for (h, rest) in headers {
+                let to = format!("{root}/{rest}");
+                if let Some(other) = from.insert(to.clone(), h) {
+                    return Err(format!(
+                        "error: E-FRAMEWORK-CLASH: {comp}: {other} and {h} both stage {rest}"
+                    ));
+                }
+            }
+        }
+        for (to, h) in &from {
+            edges.push_str(&format!("build {}: stage {}\n", esc(to)?, esc(h)?));
+            merged_frameworks.push(to.clone());
+        }
+        includes.push_str(&format!(" -iframework {root}"));
+    } else {
+        for (frameworks, _) in &framework_deps {
+            includes.push_str(&format!(" -iframework {frameworks}"));
+        }
+    }
+    if !generators.is_empty() || !generated.is_empty() {
         includes.push_str(&format!(" -I{gen}"));
     }
     let includes = value(includes.trim_start())?;
@@ -308,17 +420,24 @@ fn compile_edges(
             esc(input)?
         ));
         if *rule == "mig" {
+            let server = match outputs.get(1) {
+                Some(server) => value(server)?,
+                None => String::from("/dev/null"),
+            };
             edges.push_str(&format!(
-                "  header = {}\n  user = {}\n  server = {}\n  includes = {includes}\n",
+                "  header = {}\n  user = {}\n  server = {server}\n  migflags = {}\n  includes = {}\n",
                 value(header)?,
                 value(&outputs[0])?,
-                value(&outputs[1])?
+                shell_words(&m.mig_flags)?,
+                mig_includes(&includes)
             ));
         }
     }
     // Order-only: the depfile names the headers a source really includes, so
     // a staged header nobody includes rebuilds nothing.
     let mut waits: Vec<&String> = generators.iter().map(|g| &g.2).collect();
+    waits.extend(generated);
+    waits.extend(&merged_frameworks);
     for dep in &m.deps.internal {
         if let Some(s) = staged.get(dep.as_str()) {
             waits.extend(&s.headers);
@@ -340,18 +459,186 @@ fn compile_edges(
         .transpose()?
         .unwrap_or_default();
     let mut objs = Vec::new();
-    for (obj, rule, input) in compiles {
+    let mut used = vec![false; m.file_flags.len()];
+    for (obj, rule, input, name) in compiles {
         edges.push_str(&format!(
             "build {}: {rule} {}{order_only}\n  includes = {includes}\n",
             esc(&obj)?,
             esc(&input)?
         ));
-        if !cflags.is_empty() {
-            edges.push_str(&format!("  cflags = {cflags}\n"));
+        let mut flags = cflags.clone();
+        for (group, used) in m.file_flags.iter().zip(&mut used) {
+            if !name.is_empty() && group.files.iter().any(|p| glob(p, name)) {
+                *used = true;
+                if !flags.is_empty() {
+                    flags.push(' ');
+                }
+                flags.push_str(&shell_words(&group.cflags)?);
+            }
+        }
+        if !flags.is_empty() {
+            edges.push_str(&format!("  cflags = {flags}\n"));
         }
         objs.push(obj);
     }
+    // A pattern that matches nothing would drop its flags without a word.
+    if let Some(group) = m.file_flags.iter().zip(&used).find(|(_, u)| !**u) {
+        return Err(format!(
+            "error: E-SCHEMA: {comp}: file_flags for {} matches no source that is compiled",
+            group.0.files.join(" ")
+        ));
+    }
     Ok(objs)
+}
+
+/// Writes a component's `generate` edges and returns every file they write,
+/// relative to `build/<target>/`. Each output lies under `<name>/gen/`.
+fn generate_edges(m: &Manifest, src_dir: &Path, edges: &mut String) -> Result<Vec<String>, String> {
+    let gen = format!("{}/gen", m.name);
+    let src = from_build(src_dir);
+    let tree = match prefix().trim_end_matches('/') {
+        "" => ".".to_string(),
+        up => up.to_string(),
+    };
+    let mut written: Vec<String> = Vec::new();
+    for g in &m.generate {
+        let outs: Vec<String> = g.outputs.iter().map(|o| format!("{gen}/{o}")).collect();
+        if let Some(twice) = outs.iter().find(|o| written.contains(o)) {
+            return Err(format!(
+                "error: E-SCHEMA: {}: two generate steps write {twice}",
+                m.name
+            ));
+        }
+        // `gen:<path>` is what another step wrote, so ninja orders the two.
+        let ins: Vec<String> = g
+            .inputs
+            .iter()
+            .map(|i| match i.strip_prefix("gen:") {
+                Some(made) => format!("{gen}/{made}"),
+                None => format!("{src}/{i}"),
+            })
+            .collect();
+        let mut argv: Vec<String> = Vec::new();
+        // `tool = "rv"` is rv itself, the binary ninja already runs for
+        // `stage`; the manifest check allows no other tool.
+        let own = g.tool == "rv";
+        let implicit = if own { " | $rv" } else { "" };
+        for word in &g.argv {
+            match word.as_str() {
+                "$in" => argv.extend(ins.iter().cloned()),
+                "$out" => argv.extend(outs.iter().cloned()),
+                other => argv.push(
+                    other
+                        .replace("$src", &src)
+                        .replace("$gen", &gen)
+                        .replace("$tree", &tree),
+                ),
+            }
+        }
+        let esc_all = |paths: &[String]| -> Result<String, String> {
+            Ok(paths
+                .iter()
+                .map(|p| esc(p))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" "))
+        };
+        edges.push_str(&format!(
+            "build {}: generate {}{implicit}\n  argv = {}{}\n",
+            esc_all(&outs)?,
+            esc_all(&ins)?,
+            if own { "$rv " } else { "" },
+            shell_words(&argv)?
+        ));
+        written.extend(outs);
+    }
+    Ok(written)
+}
+
+/// The edges of a component's install list for `target`: (sysroot path, the
+/// ninja text that puts the file there). A copy is one `stage` edge; a file
+/// with a unifdef set goes through `<name>/unifdef/` first, so the staged
+/// copy keeps its bytes, and its dependents their objects, when a rerun of
+/// unifdef writes the same file.
+fn install_edges(
+    tree: &Path,
+    m: &Manifest,
+    src_dir: &Path,
+    files: &[String],
+    generated: &[String],
+    target: &Target,
+) -> Result<Vec<(String, String)>, String> {
+    if m.install_list.is_empty() {
+        return Ok(Vec::new());
+    }
+    let name = &m.name;
+    let text = std::fs::read_to_string(tree.join(&m.install_list)).map_err(|e| {
+        format!(
+            "error: E-SCHEMA: {name}: cannot read install_list {}: {e}",
+            m.install_list
+        )
+    })?;
+    let mut out = Vec::new();
+    for row in crate::install::parse(&text, &m.install_list)? {
+        if !row.arch.is_empty() && row.arch != target.arch {
+            continue;
+        }
+        // (where it lands under the sysroot part, the file it comes from)
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        if row.generated {
+            let from = format!("{name}/gen/{}", row.from);
+            if !generated.contains(&from) {
+                return Err(format!(
+                    "error: E-SCHEMA: {name}: {} installs gen:{}, which no generate step writes",
+                    m.install_list, row.from
+                ));
+            }
+            pairs.push((row.to.clone(), from));
+        } else if row.from.contains(['*', '?']) {
+            for file in files.iter().filter(|f| glob(&row.from, f)) {
+                pairs.push((
+                    crate::install::landing(&row.to, &row.from, file),
+                    from_build(&src_dir.join(file)),
+                ));
+            }
+        } else if files.contains(&row.from) {
+            pairs.push((row.to.clone(), from_build(&src_dir.join(&row.from))));
+        }
+        if pairs.is_empty() {
+            return Err(format!(
+                "error: E-SCHEMA: {name}: {} installs {}, which names no file under {}",
+                m.install_list,
+                row.from,
+                src_dir.display()
+            ));
+        }
+        for (to, mut from) in pairs {
+            let staged = sysroot_path(name, &to);
+            let mut edge = String::new();
+            if let Some((begin, end)) = &row.strip {
+                let mid = format!("{name}/strip/{to}");
+                edge.push_str(&format!(
+                    "build {}: strip {} | $rv\n  marks = {}\n",
+                    esc(&mid)?,
+                    esc(&from)?,
+                    shell_words(&[begin.clone(), end.clone()])?
+                ));
+                from = mid;
+            }
+            if let Some(flags) = &row.unifdef {
+                let mid = format!("{name}/unifdef/{to}");
+                edge.push_str(&format!(
+                    "build {}: unifdef {}\n  flags = {}\n",
+                    esc(&mid)?,
+                    esc(&from)?,
+                    shell_words(flags)?
+                ));
+                from = mid;
+            }
+            edge.push_str(&format!("build {}: stage {}\n", esc(&staged)?, esc(&from)?));
+            out.push((staged, edge));
+        }
+    }
+    Ok(out)
 }
 
 /// One component's link: which rule runs, where the output lands and what else
@@ -601,10 +888,58 @@ fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: 
             flags.push(flag);
         }
     }
+    for dir in &m.include_dirs {
+        let flag = format!("-I{}", from_build(&src_dir.join(dir)));
+        if !flags.contains(&flag) {
+            flags.push(flag);
+        }
+    }
+    if m.private_headers {
+        // Apple's order for a system project: System.framework's private
+        // headers, then usr/local/include, then usr/include. Only an install
+        // list stages the first two.
+        let staging: Vec<&String> = m
+            .deps
+            .internal
+            .iter()
+            .filter(|dep| !manifests[*dep].install_list.is_empty())
+            .collect();
+        for rel in [PRIVATE_HEADERS, "usr/local/include"] {
+            flags.extend(
+                staging
+                    .iter()
+                    .map(|dep| format!("-isystem {}", sysroot_path(dep, rel))),
+            );
+        }
+    }
+    // A dependency's staged headers are the SDK's, so they are system
+    // headers, as Xcode passes an SDK's: searched after the component's own,
+    // and their warnings are not the component's.
     let (include_dirs, _) = dep_dirs(m, manifests);
-    flags.extend(include_dirs.iter().map(|d| format!("-I{d}")));
+    flags.extend(include_dirs.iter().map(|d| format!("-isystem {d}")));
     flags.join(" ")
 }
+
+/// The compile's search path as mig takes it: mig knows `-I` alone, so a
+/// system directory is an `-I` one, in the same order, and a framework
+/// directory is left out (no `.defs` file imports from a framework).
+fn mig_includes(includes: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut words = includes.split(' ').filter(|w| !w.is_empty());
+    while let Some(word) = words.next() {
+        match word {
+            "-isystem" => out.extend(words.next().map(|dir| format!("-I{dir}"))),
+            "-iframework" => {
+                words.next();
+            }
+            other => out.push(other.to_string()),
+        }
+    }
+    out.join(" ")
+}
+
+/// Where a component stages the headers the system keeps to itself.
+const PRIVATE_HEADERS: &str = "System/Library/Frameworks/System.framework/PrivateHeaders";
 
 /// The sysroot directories, relative to `build/<target>/`, in which `m`
 /// finds its declared deps (S01): `usr/include` of each dep that exports
@@ -618,7 +953,7 @@ pub(crate) fn dep_dirs(
     let mut lib = Vec::new();
     for dep in &m.deps.internal {
         let dep_m = &manifests[dep];
-        if !dep_m.exports.headers.is_empty() {
+        if !dep_m.exports.headers.is_empty() || !dep_m.install_list.is_empty() {
             include.push(sysroot_path(dep, "usr/include"));
         }
         if stages_lib(dep_m) {
@@ -1036,10 +1371,10 @@ mod tests {
         );
         assert!(
             ninja.contains("build app/src_main.c.o: cc ")
-                && ninja.contains("  includes = -Isysroot/liba/usr/include\n"),
+                && ninja.contains("  includes = -isystem sysroot/liba/usr/include\n"),
             "{ninja}"
         );
-        assert!(!ninja.contains("-Isysroot/usr/include"), "{ninja}");
+        assert!(!ninja.contains("sysroot/usr/include"), "{ninja}");
         let object = query(&ninja, "app/src_main.c.o");
         assert!(
             object.contains("    || sysroot/liba/usr/include/sub/liba.h\n"),
@@ -1139,7 +1474,7 @@ mod tests {
             "x86_64-ravynos",
         );
         assert!(
-            ninja.contains("  includes = -Isysroot/dep/usr/include\n"),
+            ninja.contains("  includes = -isystem sysroot/dep/usr/include\n"),
             "{ninja}"
         );
         assert!(
@@ -1227,6 +1562,7 @@ mod tests {
             crate::manifest::Flags {
                 cflags: vec![String::from("-DX=1"), String::from("-DMSG=a b")],
                 ldflags: vec![String::from("-dead_strip")],
+                sources: Vec::new(),
             },
         );
         let x86 = build_ninja(std::slice::from_ref(&m), "x86_64-ravynos");
@@ -1243,6 +1579,348 @@ mod tests {
 
     /// `sources` are globs under `source_root` when it is set, and the
     /// component's exported headers are found there too.
+    /// A data component with an install list and a generate step, in a tree
+    /// of its own: the list, a header, a script and a source to generate from.
+    fn install_fixture(
+        tag: &str,
+        list: &str,
+        extra: &str,
+    ) -> (PathBuf, BTreeMap<String, Manifest>) {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-{tag}-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Libraries/hdrs/bsd/sys")).unwrap();
+        fs::create_dir_all(tree.join("Libraries/hdrs/include/os")).unwrap();
+        fs::create_dir_all(tree.join("Manifests/hdrs")).unwrap();
+        fs::write(
+            tree.join("Libraries/hdrs/bsd/sys/a.h"),
+            "#ifdef KERNEL\n#endif\n",
+        )
+        .unwrap();
+        fs::write(tree.join("Libraries/hdrs/include/b.h"), "\n").unwrap();
+        fs::write(tree.join("Libraries/hdrs/include/os/c.h"), "\n").unwrap();
+        fs::write(tree.join("Libraries/hdrs/make.sh"), "\n").unwrap();
+        fs::write(tree.join("Manifests/hdrs/list.txt"), list).unwrap();
+        let mut m = crate::manifest::parse(&format!(
+            "name = \"hdrs\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"data\"\nsources = []\n\
+             source_root = \"Libraries/hdrs\"\n\
+             install_list = \"Manifests/hdrs/list.txt\"\n{extra}"
+        ))
+        .unwrap();
+        m.dir = PathBuf::from("Manifests/hdrs");
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        (tree, manifests)
+    }
+
+    fn emit_fixture(
+        tree: &Path,
+        manifests: &BTreeMap<String, Manifest>,
+        target: &str,
+    ) -> Result<Emitted, String> {
+        emit(
+            tree,
+            manifests,
+            &[String::from("hdrs")],
+            flags::target(target).unwrap(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+    }
+
+    const GENERATE: &str = "[[generate]]\noutputs = [\"sys/g.h\"]\ninputs = [\"make.sh\"]\n\
+                            argv = [\"sh\", \"$in\", \"$src/bsd\", \"$out\"]\n";
+
+    #[test]
+    fn an_install_list_stages_copies_unifdef_output_and_generated_files() {
+        let (tree, manifests) = install_fixture(
+            "install",
+            "set user -UKERNEL -DA=1\n\
+             * user usr/include/sys/a.h bsd/sys/a.h\n\
+             * - usr/local/include include/**.h\n\
+             arm64 - usr/include/arm/b.h include/b.h\n\
+             * - usr/include/sys/g.h gen:sys/g.h\n\
+             strip //B //E\n\
+             * user usr/include/sys/s.h bsd/sys/a.h\n",
+            GENERATE,
+        );
+        let x86 = emit_fixture(&tree, &manifests, "x86_64-ravynos")
+            .unwrap()
+            .text;
+        let arm = emit_fixture(&tree, &manifests, "arm64-ravynos")
+            .unwrap()
+            .text;
+        fs::remove_dir_all(&tree).ok();
+        for line in [
+            "rule unifdef\n  command = unifdef -x 2 $flags -o $out $in\n",
+            "build hdrs/gen/sys/g.h: generate ../../Libraries/hdrs/make.sh\n  \
+             argv = sh ../../Libraries/hdrs/make.sh ../../Libraries/hdrs/bsd hdrs/gen/sys/g.h\n",
+            "build hdrs/unifdef/usr/include/sys/a.h: unifdef ../../Libraries/hdrs/bsd/sys/a.h\n  \
+             flags = -UKERNEL -DA=1\n\
+             build sysroot/hdrs/usr/include/sys/a.h: stage hdrs/unifdef/usr/include/sys/a.h\n",
+            "build sysroot/hdrs/usr/local/include/b.h: stage ../../Libraries/hdrs/include/b.h\n",
+            "build sysroot/hdrs/usr/local/include/os/c.h: stage ../../Libraries/hdrs/include/os/c.h\n",
+            "build sysroot/hdrs/usr/include/sys/g.h: stage hdrs/gen/sys/g.h\n",
+            // After a strip line a file is stripped first, then unifdef'd.
+            "build hdrs/strip/usr/include/sys/s.h: strip ../../Libraries/hdrs/bsd/sys/a.h | $rv\n  \
+             marks = //B //E\n\
+             build hdrs/unifdef/usr/include/sys/s.h: unifdef hdrs/strip/usr/include/sys/s.h\n  \
+             flags = -UKERNEL -DA=1\n\
+             build sysroot/hdrs/usr/include/sys/s.h: stage hdrs/unifdef/usr/include/sys/s.h\n",
+        ] {
+            assert!(x86.contains(line), "missing {line:?} in {x86}");
+        }
+        // A row for another architecture stages nothing here.
+        assert!(!x86.contains("usr/include/arm/b.h"), "{x86}");
+        assert!(
+            arm.contains(
+                "build sysroot/hdrs/usr/include/arm/b.h: stage ../../Libraries/hdrs/include/b.h\n"
+            ),
+            "{arm}"
+        );
+    }
+
+    #[test]
+    fn an_install_list_that_names_nothing_or_lands_twice_is_refused() {
+        for (list, extra, why) in [
+            (
+                "* - usr/include/x.h bsd/sys/missing.h\n",
+                "",
+                "names no file",
+            ),
+            ("* - usr/include include/*.c\n", "", "names no file"),
+            (
+                "* - usr/include/g.h gen:sys/g.h\n",
+                "",
+                "no generate step writes",
+            ),
+            (
+                "* - usr/include/b.h include/b.h\n* - usr/include include/*.h\n",
+                "",
+                "two installs land on sysroot/hdrs/usr/include/b.h",
+            ),
+            ("* user usr/include/b.h include/b.h\n", "", "is not defined"),
+        ] {
+            let (tree, manifests) = install_fixture("refuse", list, extra);
+            let err = emit_fixture(&tree, &manifests, "x86_64-ravynos")
+                .err()
+                .expect("refused");
+            fs::remove_dir_all(&tree).ok();
+            assert!(err.contains("E-SCHEMA") && err.contains(why), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_generated_source_is_compiled_and_every_compile_waits_for_the_generator() {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-gensrc-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Libraries/libg/src")).unwrap();
+        fs::write(tree.join("Libraries/libg/src/x.c"), "int x;\n").unwrap();
+        fs::write(tree.join("Libraries/libg/master"), "\n").unwrap();
+        let mut m = crate::manifest::parse(
+            "name = \"libg\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
+             source_root = \"Libraries/libg\"\n\
+             [[generate]]\noutputs = [\"stubs.s\", \"nums.h\"]\ninputs = [\"master\"]\n\
+             tool = \"rv\"\nargv = [\"stubs\", \"$in\", \"$gen\"]\n\
+             [[generate]]\noutputs = [\"nums2.h\"]\ninputs = [\"master\", \"gen:nums.h\"]\n\
+             argv = [\"filter\", \"$in\", \"$out\"]\n",
+        )
+        .unwrap();
+        m.dir = PathBuf::from("Manifests/libg");
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        let target = flags::target("x86_64-ravynos").unwrap();
+        let ninja = emit(
+            &tree,
+            &manifests,
+            &[String::from("libg")],
+            target,
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .unwrap()
+        .text;
+        fs::remove_dir_all(&tree).ok();
+        for line in [
+            "build libg/gen/stubs.s libg/gen/nums.h: generate ../../Libraries/libg/master | $rv\n  \
+             argv = $rv stubs ../../Libraries/libg/master libg/gen\n",
+            "build libg/gen/nums2.h: generate ../../Libraries/libg/master libg/gen/nums.h\n  \
+             argv = filter ../../Libraries/libg/master libg/gen/nums.h libg/gen/nums2.h\n",
+            "build libg/gen/stubs.s.o: ascpp libg/gen/stubs.s || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
+            "build libg/src_x.c.o: cc ../../Libraries/libg/src/x.c || libg/gen/stubs.s libg/gen/nums.h libg/gen/nums2.h\n",
+            " -Ilibg/gen\n",
+        ] {
+            assert!(ninja.contains(line), "missing {line:?} in {ninja}");
+        }
+        assert!(
+            ninja.contains("libg/src_x.c.o libg/gen/stubs.s.o")
+                || ninja.contains("libg/gen/stubs.s.o libg/src_x.c.o"),
+            "the generated object is linked: {ninja}"
+        );
+    }
+
+    /// A dependent finds an install-list component's `usr/include` like an
+    /// exporter's, and waits for what it stages.
+    #[test]
+    fn a_dependent_sees_and_waits_for_an_install_list() {
+        let (tree, mut manifests) =
+            install_fixture("dependent", "* - usr/include/b.h include/b.h\n", "");
+        fs::create_dir_all(tree.join("Libraries/libuser/src")).unwrap();
+        fs::write(tree.join("Libraries/libuser/src/u.c"), "int u;\n").unwrap();
+        let mut user = crate::manifest::parse(
+            "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
+             source_root = \"Libraries/libuser\"\ndeps.internal = [\"hdrs\"]\n",
+        )
+        .unwrap();
+        user.dir = PathBuf::from("Manifests/libuser");
+        manifests.insert(user.name.clone(), user);
+        let ninja = emit(
+            &tree,
+            &manifests,
+            &[String::from("hdrs"), String::from("libuser")],
+            flags::target("x86_64-ravynos").unwrap(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .unwrap()
+        .text;
+        fs::remove_dir_all(&tree).ok();
+        assert!(
+            ninja.contains(
+                "build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || sysroot/hdrs/usr/include/b.h\n  \
+                 includes = -isystem sysroot/hdrs/usr/include\n"
+            ),
+            "{ninja}"
+        );
+    }
+
+    /// Two dependencies that stage parts of one framework are searched as one
+    /// framework directory, since clang does not look past the first copy of
+    /// a framework; the same header from both is an error.
+    #[test]
+    fn parts_of_one_framework_from_two_dependencies_are_merged() {
+        let merged = |tag: &str, second: &str| {
+            let (tree, mut manifests) = install_fixture(
+                tag,
+                "* - System/Library/Frameworks/K.framework/Headers/b.h include/b.h\n",
+                "",
+            );
+            let mut other = manifests["hdrs"].clone();
+            other.name = String::from("more");
+            other.dir = PathBuf::from("Manifests/more");
+            other.install_list = String::from("Manifests/more/list.txt");
+            fs::create_dir_all(tree.join("Manifests/more")).unwrap();
+            fs::write(tree.join("Manifests/more/list.txt"), second).unwrap();
+            manifests.insert(other.name.clone(), other);
+            fs::create_dir_all(tree.join("Libraries/libuser")).unwrap();
+            fs::write(tree.join("Libraries/libuser/u.c"), "int u;\n").unwrap();
+            let mut user = crate::manifest::parse(
+                "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = [\"u.c\"]\n\
+                 source_root = \"Libraries/libuser\"\ndeps.internal = [\"hdrs\", \"more\"]\n",
+            )
+            .unwrap();
+            user.dir = PathBuf::from("Manifests/libuser");
+            manifests.insert(user.name.clone(), user);
+            let emitted = emit(
+                &tree,
+                &manifests,
+                &[
+                    String::from("hdrs"),
+                    String::from("more"),
+                    String::from("libuser"),
+                ],
+                flags::target("x86_64-ravynos").unwrap(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            );
+            fs::remove_dir_all(&tree).ok();
+            emitted.map(|e| e.text)
+        };
+        let ninja = merged(
+            "merged",
+            "* - System/Library/Frameworks/K.framework/Headers/sub/c.h include/os/c.h\n",
+        )
+        .unwrap();
+        for line in [
+            "build libuser/frameworks/K.framework/Headers/b.h: stage \
+             sysroot/hdrs/System/Library/Frameworks/K.framework/Headers/b.h\n",
+            "build libuser/frameworks/K.framework/Headers/sub/c.h: stage \
+             sysroot/more/System/Library/Frameworks/K.framework/Headers/sub/c.h\n",
+            " -iframework libuser/frameworks\n",
+        ] {
+            assert!(ninja.contains(line), "missing {line:?} in {ninja}");
+        }
+        assert!(!ninja.contains("-iframework sysroot/"), "{ninja}");
+        let clash = merged(
+            "clash",
+            "* - System/Library/Frameworks/K.framework/Headers/b.h include/b.h\n",
+        )
+        .map(|_| ())
+        .expect_err("the same header from two dependencies");
+        assert!(clash.contains("E-FRAMEWORK-CLASH"), "{clash}");
+    }
+
+    /// A system library's manifest: its own header directories, what its
+    /// dependencies stage for the system ahead of their public headers, a
+    /// flag for some files only, and a `.s` file through the preprocessor.
+    #[test]
+    fn a_system_library_gets_its_search_path_and_per_file_flags() {
+        let system = |tag: &str, flagged: &str| {
+            let (tree, mut manifests) = install_fixture(
+                tag,
+                "* - usr/include/b.h include/b.h\n\
+                     * - System/Library/Frameworks/K.framework/Headers/c.h include/os/c.h\n",
+                "",
+            );
+            fs::create_dir_all(tree.join("Libraries/libuser/src/inc")).unwrap();
+            fs::write(tree.join("Libraries/libuser/src/u.c"), "int u;\n").unwrap();
+            fs::write(tree.join("Libraries/libuser/src/v.c"), "int v;\n").unwrap();
+            fs::write(tree.join("Libraries/libuser/src/a.s"), "\n").unwrap();
+            let mut user = crate::manifest::parse(&format!(
+                "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\", \"src/*.s\"]\n\
+                 source_root = \"Libraries/libuser\"\ninclude_dirs = [\"src/inc\"]\n\
+                 private_headers = true\ndeps.internal = [\"hdrs\"]\n\
+                 [flags.x86_64-ravynos]\ncflags = [\"-Os\"]\n\
+                 [[file_flags]]\nfiles = [\"{flagged}\"]\ncflags = [\"-fno-builtin\"]\n"
+            ))
+            .unwrap();
+            user.dir = PathBuf::from("Manifests/libuser");
+            manifests.insert(user.name.clone(), user);
+            let emitted = emit(
+                &tree,
+                &manifests,
+                &[String::from("hdrs"), String::from("libuser")],
+                flags::target("x86_64-ravynos").unwrap(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            );
+            fs::remove_dir_all(&tree).ok();
+            emitted.map(|e| e.text)
+        };
+        let ninja = system("system", "src/u.c").unwrap();
+        let waits = "sysroot/hdrs/usr/include/b.h \
+                     sysroot/hdrs/System/Library/Frameworks/K.framework/Headers/c.h";
+        let includes = "includes = -I../../Libraries/libuser/src/inc \
+                        -isystem sysroot/hdrs/System/Library/Frameworks/System.framework/PrivateHeaders \
+                        -isystem sysroot/hdrs/usr/local/include -isystem sysroot/hdrs/usr/include \
+                        -iframework sysroot/hdrs/System/Library/Frameworks\n";
+        for line in [
+            format!("build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || {waits}\n  {includes}  cflags = -Os -fno-builtin\n"),
+            format!("build libuser/src_v.c.o: cc ../../Libraries/libuser/src/v.c || {waits}\n  {includes}  cflags = -Os\n"),
+            format!("build libuser/src_a.s.o: ascpp ../../Libraries/libuser/src/a.s || {waits}\n  {includes}  cflags = -Os\n"),
+            String::from("-x assembler-with-cpp -MD -MF $out.d $includes $cflags -c $in -o $out\n"),
+        ] {
+            assert!(ninja.contains(&line), "missing {line:?} in {ninja}");
+        }
+        let err = system("system-unused", "src/none.c").unwrap_err();
+        assert!(
+            err.contains("E-SCHEMA") && err.contains("file_flags for src/none.c matches no source"),
+            "{err}"
+        );
+    }
+
     #[test]
     fn sources_are_read_under_source_root() {
         let tree = std::env::temp_dir().join(format!("rv-ninja-root-{}", std::process::id()));
@@ -1277,8 +1955,66 @@ mod tests {
         fs::remove_dir_all(&tree).ok();
     }
 
+    /// A target's own `sources` are compiled for that target alone, after
+    /// the component's.
+    #[test]
+    fn per_target_sources_are_compiled_for_their_target_only() {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-perarch-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Kernel/upstream/src/x86_64")).unwrap();
+        fs::create_dir_all(tree.join("Kernel/upstream/src/arm64")).unwrap();
+        fs::write(tree.join("Kernel/upstream/src/c.c"), "int c;\n").unwrap();
+        fs::write(tree.join("Kernel/upstream/src/x86_64/a.s"), "\n").unwrap();
+        fs::write(tree.join("Kernel/upstream/src/arm64/a.s"), "\n").unwrap();
+        let mut m = crate::manifest::parse(&DYLIB.replace(
+            "[exports]",
+            "source_root = \"Kernel/upstream\"\n\
+             [flags.x86_64-ravynos]\nsources = [\"src/x86_64/*.s\"]\n\
+             [flags.arm64-ravynos]\nsources = [\"src/arm64/*.s\"]\n[exports]",
+        ))
+        .unwrap();
+        m.dir = PathBuf::from("Kernel/libx");
+        m.sources = vec![String::from("src/*.c")];
+        assert_eq!(m.all_sources().count(), 3);
+        let mut manifests = BTreeMap::new();
+        manifests.insert(m.name.clone(), m);
+        for (target, own, other) in [
+            ("x86_64-ravynos", "x86_64", "arm64"),
+            ("arm64-ravynos", "arm64", "x86_64"),
+        ] {
+            let ninja = emit(
+                &tree,
+                &manifests,
+                &[String::from("libhello")],
+                flags::target(target).unwrap(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            )
+            .unwrap()
+            .text;
+            assert!(ninja.contains("src_c.c.o: cc"), "{ninja}");
+            assert!(
+                ninja.contains(&format!("src_{own}_a.s.o: ascpp")),
+                "{ninja}"
+            );
+            assert!(!ninja.contains(&format!("src_{other}_a.s.o")), "{ninja}");
+        }
+        fs::remove_dir_all(&tree).ok();
+    }
+
     /// `.defs` go through mig and `.y` through byacc; their output is compiled
     /// and every compile of the component waits for the generated headers.
+    /// mig takes `-I` only: system directories become `-I` ones in order,
+    /// and framework directories are dropped.
+    #[test]
+    fn mig_gets_its_search_path_as_i_flags() {
+        assert_eq!(
+            mig_includes(
+                "-Isrc/a -isystem sysroot/x/usr/include -iframework sysroot/x/F -isystem s/y"
+            ),
+            "-Isrc/a -Isysroot/x/usr/include -Is/y"
+        );
+    }
+
     #[test]
     fn mig_and_byacc_outputs_are_compiled() {
         let dir = std::env::temp_dir().join(format!("rv-ninja-gen-{}", std::process::id()));
@@ -1289,10 +2025,22 @@ mod tests {
         let mut m = manifest(DYLIB);
         m.dir = dir.clone();
         m.sources = vec![String::from("src/*")];
-        let ninja = build_ninja(&[m], "arm64-ravynos");
+        // By default only the client side, as Xcode's MIG rule.
+        let client = build_ninja(&[m.clone()], "arm64-ravynos");
+        for line in [
+            "build libhello/gen/notifyUser.c | libhello/gen/notify.h: mig ",
+            "  server = /dev/null\n  migflags = \n",
+        ] {
+            assert!(client.contains(line), "missing {line:?} in {client}");
+        }
+        assert!(!client.contains("notifyServer"), "{client}");
+        m.mig_server = vec![String::from("src/notify.defs")];
+        m.mig_flags = vec![String::from("-novouchers")];
+        let ninja = build_ninja(&[m.clone()], "arm64-ravynos");
         for line in [
             "build libhello/gen/notifyUser.c libhello/gen/notifyServer.c | libhello/gen/notify.h: mig ",
-            "command = mig -arch arm64 $includes -header $header",
+            "command = mig -arch arm64 $migflags $includes -header $header",
+            "  migflags = -novouchers\n",
             "build libhello/gen/notifyServer.c.o: cc libhello/gen/notifyServer.c || libhello/gen/notify.h libhello/gen/parse.h",
             "build libhello/gen/parse.c | libhello/gen/parse.h: byacc ",
             "build libhello/src_main.c.o: cc ",
@@ -1300,6 +2048,22 @@ mod tests {
         ] {
             assert!(ninja.contains(line), "missing {line:?} in {ninja}");
         }
+        m.mig_server = vec![String::from("src/other.defs")];
+        let manifests = BTreeMap::from([(m.name.clone(), m.clone())]);
+        let err = emit(
+            Path::new("/"),
+            &manifests,
+            &[m.name.clone()],
+            flags::target("arm64-ravynos").expect("a table target"),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .err()
+        .expect("an unmatched mig_server is an error");
+        assert!(
+            err.contains("mig_server src/other.defs matches no .defs source"),
+            "{err}"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 

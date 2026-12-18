@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# libsystem_trace, the unified logging library. Apple does not publish its
+# source, so it is ours, written from specs. For now it is <os/log.h> alone
+# (Docs/spec/os-log.md), which libsyscall and the libSystem projects compile
+# against; the library that implements it is a later step.
+name    = "libsystem_trace"
+layer   = "foundation"
+license = "BSD-2-Clause"
+state   = "incomplete"
+kind    = "data"
+
+source_root = "Libraries/libsystem_trace"
+sources = ["include/**.h"]
+
+deps.internal = ["xnu-headers", "AvailabilityVersions", "Libc-headers"]
+
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+[exports]
+headers = ["include/**.h"]

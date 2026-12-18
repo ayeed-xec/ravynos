@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 mod audit;
+mod availability;
 mod bootstrap;
 mod codesign;
 mod flags;
@@ -8,6 +9,8 @@ mod graph;
 mod host;
 mod hostinfo;
 mod image;
+mod install;
+mod libc_features;
 mod license;
 mod macho;
 mod manifest;
@@ -16,6 +19,7 @@ mod parity;
 mod patch;
 mod scan;
 mod sdkfw;
+mod syscalls;
 mod testrun;
 mod vendors;
 mod xcrun;
@@ -214,6 +218,43 @@ fn main() {
             [from, to] => report(stage(std::path::Path::new(from), std::path::Path::new(to))),
             _ => usage(),
         }
+        return;
+    }
+
+    // ninja's `strip` edges run this: a header without the blocks its install
+    // list's `strip` line names (Tools/rv/src/install.rs).
+    if cmd_arg == "strip" {
+        match args.as_slice() {
+            [begin, end, from, to] => report(
+                std::fs::read(from)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| install::strip(&bytes, begin, end))
+                    .and_then(|bytes| std::fs::write(to, bytes).map_err(|e| e.to_string()))
+                    .map_err(|e| format!("error: strip {from}: {e}")),
+            ),
+            _ => usage(),
+        }
+        return;
+    }
+
+    // A `generate` step with `tool = "rv"` runs this: the user side of xnu's
+    // syscalls.master (Tools/rv/src/syscalls.rs).
+    if cmd_arg == "syscalls" {
+        report(syscalls::run(&args));
+        return;
+    }
+
+    // And Libc's libc-features.h from its platform Makefile
+    // (Tools/rv/src/libc_features.rs).
+    if cmd_arg == "libc-features" {
+        report(libc_features::run(&args));
+        return;
+    }
+
+    // And this: a header of AvailabilityVersions from its template and the
+    // release table (Tools/rv/src/availability.rs).
+    if cmd_arg == "availability" {
+        report(availability::run(&args));
         return;
     }
 

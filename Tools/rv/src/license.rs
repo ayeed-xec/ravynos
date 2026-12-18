@@ -116,7 +116,7 @@ pub fn check(tree: &Path, manifests: &BTreeMap<String, Manifest>) -> Result<(), 
         walk(&root, &dir, &mut found);
         let mut matches: Vec<PathBuf> = found
             .into_iter()
-            .filter(|rel| m.sources.iter().any(|p| glob(p, rel)))
+            .filter(|rel| m.all_sources().any(|p| glob(p, rel)))
             .map(|rel| dir.join(rel))
             .collect();
         matches.sort();

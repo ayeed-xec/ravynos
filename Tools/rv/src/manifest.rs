@@ -114,8 +114,76 @@ pub struct Manifest {
     pub embed: Vec<String>,
     #[serde(default)]
     pub framework_version: String,
+    /// A list file, relative to the tree, of what this component stages into
+    /// its part of the sysroot beyond `exports.headers`: one file per line,
+    /// each copied or run through unifdef first (`install.rs` has the format).
+    #[serde(default)]
+    pub install_list: String,
+    /// Files a command writes before anything is compiled: a generated header
+    /// or source that no built-in rule (mig, byacc) produces.
+    #[serde(default)]
+    pub generate: Vec<Generate>,
+    /// Directories of the component's own sources that its compiles search
+    /// for headers, in this order (an Xcode project's HEADER_SEARCH_PATHS).
+    #[serde(default)]
+    pub include_dirs: Vec<String>,
+    /// The component is part of the system itself, so it also compiles
+    /// against what its dependencies stage for the system's own use: ahead
+    /// of each one's `usr/include`, its System.framework `PrivateHeaders` and
+    /// its `usr/local/include`.
+    #[serde(default)]
+    pub private_headers: bool,
+    /// Compile flags for some of the sources only (Xcode's per-file
+    /// COMPILER_FLAGS), added after the target's `cflags`.
+    #[serde(default)]
+    pub file_flags: Vec<FileFlags>,
+    /// Flags for every mig run of the component's `.defs` sources (Xcode's
+    /// OTHER_MIGFLAGS), before its include path.
+    #[serde(default)]
+    pub mig_flags: Vec<String>,
+    /// The `.defs` sources whose server side is compiled too (Xcode's
+    /// per-file ATTRIBUTES = (Client, Server)); every other one is compiled
+    /// for its client side only, as Xcode's MIG rule does by default.
+    #[serde(default)]
+    pub mig_server: Vec<String>,
     #[serde(skip)]
     pub dir: PathBuf,
+}
+
+impl Manifest {
+    /// Every source pattern of the component, whatever the target: its own
+    /// `sources`, then each target's. For checks that look at all of them.
+    pub fn all_sources(&self) -> impl Iterator<Item = &String> {
+        self.sources
+            .iter()
+            .chain(self.flags.values().flat_map(|f| f.sources.iter()))
+    }
+}
+
+/// `cflags` for the sources that one of the `files` patterns matches.
+#[derive(Debug, Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct FileFlags {
+    pub files: Vec<String>,
+    pub cflags: Vec<String>,
+}
+
+/// One generator step. `outputs` are written under the component's `gen/`
+/// directory and `inputs` are read under its sources; an input written
+/// `gen:<path>` is another step's output, which chains two steps. In `argv`, the words
+/// `$in` and `$out` stand for those files, and `$src`, `$gen` and `$tree`
+/// inside a word for the two directories and the tree root. `tool = "rv"` runs
+/// rv itself with `argv` as its arguments (`rv syscalls`); without it
+/// `argv[0]` is the program.
+#[derive(Debug, Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Generate {
+    pub outputs: Vec<String>,
+    #[serde(default)]
+    pub inputs: Vec<String>,
+    pub argv: Vec<String>,
+    #[serde(default)]
+    pub tool: String,
 }
 
 #[derive(Debug, Deserialize, Default, Clone)]
@@ -148,6 +216,11 @@ pub struct Flags {
     pub cflags: Vec<String>,
     #[serde(default)]
     pub ldflags: Vec<String>,
+    /// Sources compiled for this target only, after the component's own
+    /// `sources`: Apple builds a project's per-architecture folders (setjmp,
+    /// atomics, string routines) for their architecture alone.
+    #[serde(default)]
+    pub sources: Vec<String>,
 }
 
 #[allow(dead_code)]
@@ -311,6 +384,99 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
         ));
     }
     check_rel(&m.source_root, "source_root")?;
+    check_rel(&m.install_list, "install_list")?;
+    for dir in &m.include_dirs {
+        if dir.is_empty() || dir.chars().any(char::is_control) {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has an include_dirs entry that is empty or holds a control character",
+                m.name
+            ));
+        }
+        check_rel(dir, "an include_dirs entry")?;
+    }
+    for group in &m.file_flags {
+        if group.files.is_empty() || group.cflags.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a file_flags entry without files or without cflags",
+                m.name
+            ));
+        }
+        if let Some(word) = group
+            .files
+            .iter()
+            .chain(&group.cflags)
+            .find(|w| w.is_empty() || w.chars().any(char::is_control))
+        {
+            return Err(format!(
+                "E-SCHEMA: file_flags word {word:?} is empty or holds a control character"
+            ));
+        }
+    }
+    if let Some(word) = m
+        .mig_flags
+        .iter()
+        .chain(&m.mig_server)
+        .find(|w| w.is_empty() || w.chars().any(char::is_control))
+    {
+        return Err(format!(
+            "E-SCHEMA: component '{}' has a mig_flags or mig_server word {word:?} that is empty or holds a control character",
+            m.name
+        ));
+    }
+    for g in &m.generate {
+        if g.outputs.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a generate step that writes nothing",
+                m.name
+            ));
+        }
+        if g.argv.is_empty() && g.tool.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a generate step with no command",
+                m.name
+            ));
+        }
+        if !g.tool.is_empty() && g.tool != "rv" {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a generate step with tool '{}'; the one tool is rv",
+                m.name, g.tool
+            ));
+        }
+        for path in g.outputs.iter().chain(&g.inputs) {
+            if path.is_empty() {
+                return Err(format!(
+                    "E-SCHEMA: component '{}' has a generate step with an empty path",
+                    m.name
+                ));
+            }
+            check_rel(path.strip_prefix("gen:").unwrap_or(path), "a generate path")?;
+        }
+        for chained in g.inputs.iter().filter_map(|i| i.strip_prefix("gen:")) {
+            let written_elsewhere = m
+                .generate
+                .iter()
+                .filter(|other| !std::ptr::eq(*other, g))
+                .any(|other| other.outputs.iter().any(|o| o == chained));
+            if !written_elsewhere {
+                return Err(format!(
+                    "E-SCHEMA: component '{}' has a generate step that reads gen:{chained}, which no other step writes",
+                    m.name
+                ));
+            }
+        }
+        // The words are written into build.ninja, like the flags below.
+        if let Some(word) = g
+            .argv
+            .iter()
+            .chain(&g.outputs)
+            .chain(&g.inputs)
+            .find(|w| w.chars().any(char::is_control))
+        {
+            return Err(format!(
+                "E-SCHEMA: generate word {word:?} holds a control character"
+            ));
+        }
+    }
     check_rel(&m.vendored.patches, "vendored.patches")?;
     check_rel(&m.cargo, "cargo")?;
     check_rel(&m.recipe, "recipe")?;
@@ -480,6 +646,93 @@ tag = "libdispatch-1.0"
 license = "Apache-2.0"
 patches = "Foundation/libdispatch/patches"
 "#;
+
+    #[test]
+    fn install_list_and_generate_parse_and_are_checked() {
+        let base = GOOD.replace(
+            "cargo = \"\"\n",
+            "install_list = \"Manifests/x/list.txt\"\n",
+        );
+        let step = "\n[[generate]]\noutputs = [\"sys/g.h\"]\ninputs = [\"make.sh\"]\nargv = [\"sh\", \"$in\", \"$out\"]\n";
+        let m = parse(&format!("{base}{step}")).expect("parses");
+        assert_eq!(m.install_list, "Manifests/x/list.txt");
+        assert_eq!(m.generate[0].outputs, vec!["sys/g.h"]);
+        assert_eq!(m.generate[0].argv, vec!["sh", "$in", "$out"]);
+        for (bad, why) in [
+            (step.replace("[\"sys/g.h\"]", "[]"), "writes nothing"),
+            (
+                step.replace("[\"sh\", \"$in\", \"$out\"]", "[]"),
+                "no command",
+            ),
+            (step.replace("sys/g.h", "../g.h"), "must not contain '..'"),
+            (step.replace("make.sh", "/bin/make.sh"), "relative path"),
+            (
+                step.replace("argv =", "tool = \"gentool\"\nargv ="),
+                "the one tool is rv",
+            ),
+        ] {
+            let err = parse(&format!("{base}{bad}")).unwrap_err();
+            assert!(err.contains("E-SCHEMA") && err.contains(why), "{err}");
+        }
+        let err =
+            parse(&GOOD.replace("cargo = \"\"\n", "install_list = \"../list.txt\"\n")).unwrap_err();
+        assert!(err.contains("install_list must not contain '..'"), "{err}");
+        // The keys of a system library: checked like every other path and flag.
+        let system = "include_dirs = [\"mach\"]\nprivate_headers = true\n";
+        let flagged = "\n[[file_flags]]\nfiles = [\"src/a.c\"]\ncflags = [\"-fno-builtin\"]\n";
+        let m = parse(&format!(
+            "{}{flagged}",
+            GOOD.replace("cargo = \"\"\n", system)
+        ))
+        .expect("parses");
+        assert_eq!(m.include_dirs, vec!["mach"]);
+        assert!(m.private_headers);
+        assert_eq!(m.file_flags[0].cflags, vec!["-fno-builtin"]);
+        for (bad, why) in [
+            (
+                system.replace("\"mach\"", "\"../mach\"") + flagged,
+                "must not contain '..'",
+            ),
+            (
+                system.replace("\"mach\"", "\"\"") + flagged,
+                "include_dirs entry that is empty",
+            ),
+            (
+                system.to_string() + &flagged.replace("[\"src/a.c\"]", "[]"),
+                "without files or without cflags",
+            ),
+            (
+                system.to_string() + &flagged.replace("[\"-fno-builtin\"]", "[]"),
+                "without files or without cflags",
+            ),
+            (
+                system.to_string() + &flagged.replace("-fno-builtin", ""),
+                "is empty or holds a control character",
+            ),
+        ] {
+            let (keys, table) = bad
+                .split_once("\n[[")
+                .map(|(k, t)| (k.to_string() + "\n", format!("\n[[{t}")))
+                .unwrap();
+            let err =
+                parse(&format!("{}{table}", GOOD.replace("cargo = \"\"\n", &keys))).unwrap_err();
+            assert!(
+                err.contains("E-SCHEMA") && err.contains(why),
+                "{why}: {err}"
+            );
+        }
+        // A step may read what another step wrote, and only that.
+        let chain = "\n[[generate]]\noutputs = [\"g.h\"]\ninputs = [\"gen:sys/g.h\"]\nargv = [\"cp\", \"$in\", \"$out\"]\n";
+        let m = parse(&format!("{base}{step}{chain}")).expect("a chained step parses");
+        assert_eq!(m.generate[1].inputs, vec!["gen:sys/g.h"]);
+        for bad in [
+            chain.replace("gen:sys/g.h", "gen:g.h"),
+            chain.replace("sys/g.h", "none.h"),
+        ] {
+            let err = parse(&format!("{base}{step}{bad}")).unwrap_err();
+            assert!(err.contains("which no other step writes"), "{err}");
+        }
+    }
 
     #[test]
     fn full_contract_manifest_parses() {

@@ -1,9 +1,139 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
+# libmalloc -> libsystem_malloc.dylib, from the pinned tree (libmalloc-812.100.31).
+# The source list is the Sources phase of the libsystem_malloc target in
+# libmalloc.xcodeproj: 32 files, with xzone_malloc/ under src/ and resolver.c
+# under resolver/. Flags are libmalloc_common.xcconfig plus the BSD macros the
+# other lower-half components use (ADR-101).
+
 name    = "libmalloc"
 layer   = "foundation"
 license = "APSL-2.0"
-state   = "incomplete"
+state   = "working"
 kind    = "dylib"
-sources = []
+private_headers = true
+
+source_root = "Libraries/libmalloc"
+sources = [
+    "src/bitarray.c",
+    "src/early_malloc.c",
+    "src/frozen_malloc.c",
+    "src/has_section.c",
+    "src/instrumentation.c",
+    "src/legacy_malloc.c",
+    "src/magazine_large.c",
+    "src/magazine_malloc.c",
+    "src/magazine_medium.c",
+    "src/magazine_rack.c",
+    "src/magazine_small.c",
+    "src/magazine_tiny.c",
+    "src/malloc.c",
+    "src/malloc_common.c",
+    "src/malloc_config.c",
+    "src/malloc_printf.c",
+    "src/malloc_type.c",
+    "src/msl_lite_support.c",
+    "src/nano_malloc_common.c",
+    "src/nanov2_malloc.c",
+    "src/pgm_malloc.c",
+    "src/purgeable_malloc.c",
+    "src/sanitizer_malloc.c",
+    "src/stack_trace.c",
+    "src/vm.c",
+    "src/wrapper_zones.c",
+    "src/xzone_malloc/xzone_introspect.c",
+    "src/xzone_malloc/xzone_malloc.c",
+    "src/xzone_malloc/xzone_metapool.c",
+    "src/xzone_malloc/xzone_segment.c",
+    "resolver/resolver.c",
+]
+
+include_dirs = [
+    "src",
+    "src/xzone_malloc",
+    "include",
+    "private",
+    "resolver",
+]
+
+install_name    = "/usr/lib/system/libsystem_malloc.dylib"
+current_version = "812.100.31"
+compatibility_version = "1.0.0"
+umbrella              = "System"
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+[exports]
+libs = ["libsystem_malloc.dylib"]
+
+[deps]
+internal = [
+    "xnu-headers",
+    "AvailabilityVersions",
+    "TargetConditionals",
+    "Libc-headers",
+    "libmalloc-headers",
+    "libplatform-headers",
+    "libpthread-headers",
+    "libsyscall-headers",
+    "libclosure-headers",
+    "dyld-headers",
+    "libsystem_trace",
+    "AppleFeatures",
+    "libsyscall",
+    "libplatform",
+    "libpthread",
+    "libcorecrypto",
+]
+
+[flags.x86_64-ravynos]
+cflags = [
+    "-std=gnu11", "-Os",
+    "-fno-builtin", "-fno-common", "-fno-stack-protector",
+    "-Wno-availability", "-Wno-int-conversion", "-Wno-deprecated-declarations",
+    "-D_FORTIFY_SOURCE=0", "-DOSATOMIC_USE_INLINED=1", "-DOS_UNFAIR_LOCK_INLINE=1",
+    "-DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1",
+    "-D__LIBC__", "-D__POSIX_LIB__", "-DOS_VARIANT_NOTRESOLVED=1", "-DOS_VARIANT_RESOLVED=1", "-D__DARWIN_UNIX03=1",
+    "-D__DARWIN_64_BIT_INO_T=1", "-D__DARWIN_NON_CANCELABLE=1",
+    "-D__DARWIN_VERS_1050=1",
+]
+
+# dyld and Libc are not built yet, so imports from them are resolved at load
+# time as libpthread's arm64 build does (ADR-102).
+ldflags = ["-undefined", "dynamic_lookup"]
+
+[flags.arm64-ravynos]
+cflags = [
+    "-std=gnu11", "-Os",
+    "-fno-builtin", "-fno-common", "-fno-stack-protector",
+    "-Wno-availability", "-Wno-int-conversion", "-Wno-deprecated-declarations",
+    "-D_FORTIFY_SOURCE=0", "-DOSATOMIC_USE_INLINED=1", "-DOS_UNFAIR_LOCK_INLINE=1",
+    "-DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1",
+    "-D__LIBC__", "-D__POSIX_LIB__", "-DOS_VARIANT_NOTRESOLVED=1", "-DOS_VARIANT_RESOLVED=1", "-D__DARWIN_UNIX03=1",
+    "-D__DARWIN_64_BIT_INO_T=1", "-D__DARWIN_NON_CANCELABLE=1",
+    "-D__DARWIN_VERS_1050=1",
+]
+
+# dyld and Libc are not built yet, so imports from them are resolved at load
+# time as libpthread's arm64 build does (ADR-102).
+ldflags = ["-undefined", "dynamic_lookup"]
+
+[[generate]]
+outputs = ["ptrcheck.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libmalloc/include/ptrcheck.h", "$out"]
+
+[[generate]]
+outputs = ["os/feature_private.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libmalloc/include/os/feature_private.h", "$out"]
+
+[[generate]]
+outputs = ["magmallocProvider.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libmalloc/include/magmallocProvider.h", "$out"]
+
+[[generate]]
+outputs = ["mach-o/getsect.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]

@@ -9,5 +9,5 @@ target/
 /build/*
 /Boot/build/
 /Tools/build/
-/.scratch/
+.scratch/
 *.bak

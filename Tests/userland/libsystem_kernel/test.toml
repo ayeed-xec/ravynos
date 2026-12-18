@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# libsystem_kernel.dylib, built by rv from xnu's libsyscall for both targets:
+# its identity, that it needs nothing it does not define, and the exports
+# libSystem's other members call. run.sh lists the checks.
+name    = "libsystem_kernel"
+kind    = "script"
+run     = "bash run.sh"
+timeout = 1800
+expect  = "libsystem_kernel: 10 passed, 0 failed"

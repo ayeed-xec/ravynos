@@ -193,6 +193,7 @@ commit     = "3668b0837f47be3cc1c404fb5e360f4ff178ca13"
 tree       = "c6d5c1b3a0065a5cc38d349701e7865d1577381e"
 license    = "APSL-2.0"
 provenance = "Manifests/libclosure/PROVENANCE"
+patches    = "Manifests/libclosure/patches"
 
 [[vendor]]
 name       = "dyld"
@@ -203,6 +204,7 @@ commit     = "fd8d0c4d52320ebf64db34f3cb280310d905c5ae"
 tree       = "cdbcfd102ff9362f35efd4f7d20dba74f92610dd"
 license    = "APSL-2.0"
 provenance = "Manifests/dyld/PROVENANCE"
+patches    = "Manifests/dyld/patches"
 
 [[vendor]]
 name       = "libsystem"
@@ -243,6 +245,7 @@ commit     = "c49dafa25f1efe8607701ae6014a663ad2ee437f"
 tree       = "e8c9b2f80c1cb2484e5528b43154b9be74008770"
 license    = "APSL-2.0"
 provenance = "Manifests/libmalloc/PROVENANCE"
+patches    = "Manifests/libmalloc/patches"
 
 [[vendor]]
 name       = "libc"
@@ -396,3 +399,64 @@ commit     = "cc6766b9d585a43609a24e0b9e56cf9665e63198"
 tree       = "9ee0d351c81f5894df1048c3b6e3bbd9fb93a2b3"
 license    = "APSL-2.0"
 provenance = "Manifests/diskdev_cmds/PROVENANCE"
+
+[[vendor]]
+name       = "availabilityversions"
+path       = "Libraries/AvailabilityVersions"
+upstream   = "https://github.com/apple-oss-distributions/AvailabilityVersions"
+tag        = "AvailabilityVersions-157.2"
+commit     = "149b1777f3e8c2133042d8e188f72e3adf6a7110"
+tree       = "5ef0d7adc721993d24b1c190f51b170ef35118fe"
+license    = "APSL-2.0"
+provenance = "Manifests/AvailabilityVersions/PROVENANCE"
+patches    = "Manifests/AvailabilityVersions/patches"
+
+[[vendor]]
+name       = "iousbfamily"
+path       = "Kernel/Extensions/IOUSBFamily"
+upstream   = "https://github.com/apple-oss-distributions/IOUSBFamily"
+tag        = "IOUSBFamily-560.4.2"
+commit     = "aa1bde6708ab287ab8d5098287a957f5d34df372"
+tree       = "1d35dae6c5267a77be6eea40693ebb6d51867777"
+license    = "APSL-2.0"
+provenance = "Manifests/IOUSBFamily/PROVENANCE"
+
+[[vendor]]
+name       = "iofirewirefamily"
+path       = "Kernel/Extensions/IOFireWireFamily"
+upstream   = "https://github.com/apple-oss-distributions/IOFireWireFamily"
+tag        = "IOFireWireFamily-492"
+commit     = "ad9f879946570c786a80c731c8e9baaa490994ed"
+tree       = "c20c997d608e3a728db11d97d922b37e16fa5c2d"
+license    = "APSL-1.1"
+provenance = "Manifests/IOFireWireFamily/PROVENANCE"
+
+[[vendor]]
+name       = "carbonheaders"
+path       = "Libraries/CarbonHeaders"
+upstream   = "https://github.com/apple-oss-distributions/CarbonHeaders"
+tag        = "CarbonHeaders-18.1"
+commit     = "214a9ae7ab3c0c78ddb50328ca226e6313c4c782"
+tree       = "168494265e8fc0b682fe0dbd4654acd29c866244"
+license    = "APSL-2.0"
+provenance = "Manifests/CarbonHeaders/PROVENANCE"
+
+[[vendor]]
+name       = "libdispatch-darwin"
+path       = "Libraries/libdispatch"
+upstream   = "https://github.com/apple-oss-distributions/libdispatch"
+tag        = "libdispatch-1542.100.32"
+commit     = "701f4d1a24ae9c6863901bbbb22624b7d1b87321"
+tree       = "75c9833f8d74ea68c3542a17efa0a8f35d53b111"
+license    = "Apache-2.0"
+provenance = "Manifests/libdispatch/PROVENANCE"
+
+[[vendor]]
+name       = "compiler-rt"
+path       = "Libraries/compiler-rt"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+tree       = "69afa9ec726e448b26e0258fcd5471b0eeff767d"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Manifests/compiler-rt/PROVENANCE"
