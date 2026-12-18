@@ -21,4 +21,7 @@ clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \
 	"${units[@]}" "$root/Tests/host/libcc_kext_dispatch/check.c"
+clang -std=gnu11 -Wall -Wextra -Werror -DKERNEL -I"$library/src/cpu" \
+	-o "$dir/kernel" "$library/src/cpu/probe.c" "$root/Tests/host/libcc_kext_dispatch/kernel.c"
+"$dir/kernel"
 "$dir/check"

@@ -69,9 +69,6 @@ static inline uint32_t cc_cpu_x86_features(void)
     }
     ymm_ok = (xcr0 & 0x6u) == 0x6u;   /* xmm and ymm */
     zmm_ok = (xcr0 & 0xe6u) == 0xe6u; /* plus opmask, zmm_hi256, hi16_zmm */
-#if defined(KERNEL) || defined(__KERNEL__)
-    zmm_ok = false;
-#endif
 
     if ((ecx1 & (1u << 9)) != 0) {
         have |= CC_CPU_SSSE3;

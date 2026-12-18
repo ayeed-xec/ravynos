@@ -310,6 +310,12 @@ static uint32_t probe_riscv64(void)
 }
 #endif
 
+#if defined(KERNEL) || defined(__KERNEL__)
+#define CC_CPU_ALLOWED 0u
+#else
+#define CC_CPU_ALLOWED (~(uint32_t)0)
+#endif
+
 static uint32_t probe_arch(void)
 {
 #if defined(__x86_64__) || defined(__i386__)
@@ -351,7 +357,7 @@ const struct cc_cpu *cc_cpu_features(void)
         }
 #endif
 
-        features.have = have;
+        features.have = have & CC_CPU_ALLOWED;
         selected = &features;
     }
     return selected;
