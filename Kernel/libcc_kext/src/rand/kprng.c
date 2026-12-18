@@ -78,6 +78,25 @@ static void kprng_lock(uint32_t *lock)
     }
 }
 
+static int kprng_trylock(uint32_t *lock)
+{
+    return __atomic_load_n(lock, __ATOMIC_RELAXED) == 0 && kprng_swap_acquire(lock, 1u) == 0;
+}
+
+static struct kprng_gen *kprng_claim(struct cckprng_ctx *ctx, unsigned gen_idx)
+{
+    for (unsigned i = 0;; i++) {
+        struct kprng_gen *gen = &ctx->gens[(gen_idx + i) % ctx->ngens];
+
+        if (kprng_trylock(&gen->lock)) {
+            return gen;
+        }
+        if ((i + 1) % ctx->ngens == 0) {
+            kprng_pause();
+        }
+    }
+}
+
 static void kprng_unlock(uint32_t *lock)
 {
     __atomic_store_n(lock, 0u, __ATOMIC_RELEASE);
@@ -223,8 +242,7 @@ static void kprng_generate(struct cckprng_ctx *ctx, unsigned gen_idx, size_t out
     if (out_nbytes > CCKPRNG_GENERATE_MAX_NBYTES || (out_nbytes != 0 && out == NULL)) {
         kprng_fail();
     }
-    gen = kprng_gen_at(ctx, gen_idx);
-    kprng_lock(&gen->lock);
+    gen = kprng_claim(ctx, gen_idx % ctx->ngens);
     while (out_nbytes > 0) {
         size_t n =
             out_nbytes < CCCTRDRBG_MAX_REQUEST_BYTES ? out_nbytes : CCCTRDRBG_MAX_REQUEST_BYTES;
