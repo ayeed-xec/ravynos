@@ -238,14 +238,14 @@ jobs:
           # Below a floor once is a strike, as in the step above: the head is
           # measured a second time and only a row low in both runs fails.
           rc=0
-          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/head.json || rc=$?
+          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/new1.json || rc=$?
           if [ "$rc" -ne 2 ]; then
             exit "$rc"
           fi
           BENCH_JSON="$PWD/.scratch/bench/floor.json" \
             RV_BUILD_DIR="$PWD/.scratch/bench/floor-build" \
             bash Tests/host/libcc_kext_bench/run.sh
-          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/head.json \
+          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/new1.json \
             .scratch/bench/floor.json
 
       - name: Store the benchmark result
