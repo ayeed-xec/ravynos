@@ -8,9 +8,10 @@
 #   1. has Apple's identity: LC_ID_DYLIB /usr/lib/system/libsystem_platform.dylib,
 #      current version 375.120.2 (the vendor pin's), compatibility version
 #      1.0.0, and LC_SUB_FRAMEWORK naming its umbrella, System;
-#   2. has no undefined symbol: the Phase 0 subset is the self-contained leaf
-#      sources (ADR-82), string and atomics only;
-#   3. exports the string primitives the compiler generates calls to
+#   2. links libsystem_kernel (imports resolve there; the upward edge became
+#      an ordinary dependency, GAP-66, ADR-83);
+#   3. exports the string primitives, atomics and the lock, semaphore and
+#      alloc-once functions libpthread imports
 #      (_platform_memmove, _platform_bzero, _platform_memcmp, _platform_strlen,
 #      _platform_strlcpy, _platform_strlcat, _platform_strcmp, _platform_strncmp,
 #      _platform_strnlen, _platform_strstr, _platform_memset_pattern4),
@@ -54,9 +55,11 @@ identity() {
         grep -A3 'cmd LC_SUB_FRAMEWORK' <<<"$headers" | grep -q 'umbrella System '
 }
 
-# nothing_undefined <dylib>
-nothing_undefined() {
-    [ -z "$(llvm-nm -u "$1")" ]
+# links_kernel <dylib>
+links_kernel() {
+    llvm-objdump --macho --private-headers "$1" |
+        grep -A3 'cmd LC_LOAD_DYLIB' |
+        grep -q 'name /usr/lib/system/libsystem_kernel.dylib '
 }
 
 # exports <dylib> <symbol>...
@@ -81,12 +84,13 @@ for arch in x86_64 arm64; do
     fi
     dylib=$out/$arch-ravynos/libplatform/libsystem_platform.dylib
     check "$arch: identity" identity "$dylib"
-    check "$arch: no undefined symbol" nothing_undefined "$dylib"
+    check "$arch: links libsystem_kernel" links_kernel "$dylib"
     check "$arch: string and atomic exports" exports "$dylib" \
         __platform_memmove __platform_bzero __platform_memcmp __platform_strlen \
         __platform_strlcpy __platform_strlcat __platform_strcmp __platform_strncmp \
         __platform_strnlen __platform_strstr __platform_memset_pattern4 \
-        __simple_getenv _ffsll _flsll
+        __simple_getenv _ffsll _flsll _os_unfair_lock_lock_with_options \
+        __os_semaphore_wait __os_semaphore_signal __os_alloc_once
     check "$arch: timingsafe exports" exports "$dylib" \
         _timingsafe_enable_if_supported _timingsafe_restore_if_supported
 done
