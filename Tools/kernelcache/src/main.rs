@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 
-//! `rv kernelcache` (S09, WP1.10): pack a kernel and its kexts into one
+//! `kernelcache` (ADR-84, S09, WP1.10): pack a kernel and its kexts into one
 //! `MH_FILESET` collection, the boot collection the loader looks through for the
 //! entry id `com.apple.kernel` (Boot/loader/macho.c).
 //!
@@ -31,7 +31,15 @@ fn fail(what: &str) -> String {
     format!("error: E-KERNELCACHE: {what}")
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Err(message) = run(&args) {
+        eprintln!("{message}");
+        std::process::exit(1);
+    }
+}
+
+fn run(args: &[String]) -> Result<(), String> {
     let mut output: Option<String> = None;
     let mut files: Vec<String> = Vec::new();
     let mut rest = args.iter();
@@ -49,10 +57,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     if files.is_empty() {
         return Err(String::from(
-            "error: E-USAGE: rv kernelcache -o <out> <kernel> [kext...]",
+            "error: E-USAGE: kernelcache -o <out> <kernel> [kext...]",
         ));
     }
-    let out_path = output.ok_or_else(|| fail("no output: rv kernelcache -o <out> ..."))?;
+    let out_path = output.ok_or_else(|| fail("no output: kernelcache -o <out> ..."))?;
 
     let mut members: Vec<Member> = Vec::new();
     for (index, file) in files.iter().enumerate() {

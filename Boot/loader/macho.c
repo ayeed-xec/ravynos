@@ -298,7 +298,7 @@ int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *i
             else {
                 // The other members are kexts: a whole image of a filetype a
                 // collection holds, at an offset inside the collection. One that
-                // is not means the file is not what `rv kernelcache` wrote.
+                // is not means the file is not what `kernelcache` wrote.
                 if (type != RV_MACHO_FILETYPE_EXEC && type != RV_MACHO_FILETYPE_BUNDLE &&
                     type != RV_MACHO_FILETYPE_KEXT_BUNDLE)
                     return -1;
