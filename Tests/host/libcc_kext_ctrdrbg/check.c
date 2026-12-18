@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EXPECTED_CHECKS 103
+#define EXPECTED_CHECKS 107
 #define MAXBYTES 65536
 
 static int failed;
@@ -621,6 +621,30 @@ static void test_determinism(void)
  * the keystream every pass and still looked deterministic, so the meaningful
  * oracle is the reference block function, checked per byte.
  */
+static void test_counter_field_edge(void)
+{
+    static const unsigned char want[16] = {0xd7, 0xa0, 0xf5, 0x75, 0x9d, 0x48, 0xc5, 0x6b,
+                                           0xfa, 0x65, 0xab, 0x5e, 0x35, 0xb4, 0x9e, 0xbd};
+    struct ccctrdrbg_info info;
+    struct ccctrdrbg_state state;
+    unsigned char entropy[48], out[1024], next[16];
+
+    for (unsigned i = 0; i < sizeof(entropy); i++) {
+        entropy[i] = (unsigned char)(i * 3);
+    }
+    ccctrdrbg_init_info(&info, 32);
+    expect_true("edge: init",
+                ccctrdrbg_init(&info, &state, sizeof(entropy), entropy, 0, NULL, 0, NULL) == 0);
+    memset(state.v + 12, 0xff, 4);
+    state.v[15] = (unsigned char)(0xff - 64);
+    state.v[11] = 0x10;
+    expect_true("edge: a run that ends on the last counter value",
+                ccctrdrbg_generate(&info, &state, sizeof(out), out, 0, NULL) == 0);
+    expect_true("edge: the next request",
+                ccctrdrbg_generate(&info, &state, sizeof(next), next, 0, NULL) == 0);
+    expect_true("edge: V carried into the upper words", memcmp(next, want, sizeof(want)) == 0);
+}
+
 static void test_batched_generate(void)
 {
     struct ccctrdrbg_info info;
@@ -683,6 +707,7 @@ int main(void)
     test_entropy();
     test_determinism();
     test_batched_generate();
+    test_counter_field_edge();
 
     if (passed + failed != EXPECTED_CHECKS) {
         fprintf(stderr, "  expected %d checks, ran %d\n", EXPECTED_CHECKS, passed + failed);

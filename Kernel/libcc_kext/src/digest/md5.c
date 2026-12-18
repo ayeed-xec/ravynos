@@ -42,16 +42,24 @@ static uint32_t le32(const unsigned char *p)
 
 /* One step, named for the next step's four positions: the rotate-through of
  * the plain form (a = d; d = c; c = b; b += rol(f,s);) disappears. */
-#define MD5_F(b, c, d) ((d) ^ ((b) & ((c) ^ (d))))
-#define MD5_G(b, c, d) ((c) ^ ((d) & ((b) ^ (c))))
-#define MD5_H(b, c, d) ((b) ^ (c) ^ (d))
-#define MD5_I(b, c, d) ((c) ^ ((b) | ~(d)))
+#define MD5_PIN(t) __asm__("" : "+r"(t))
+
+#define MD5_F(t, b, c, d) (t) += (d) ^ ((b) & ((c) ^ (d)))
+#define MD5_G(t, b, c, d)                                                                          \
+    do {                                                                                           \
+        (t) += (c) & ~(d);                                                                         \
+        MD5_PIN(t);                                                                                \
+        (t) += (b) & (d);                                                                          \
+    } while (0)
+#define MD5_H(t, b, c, d) (t) += (b) ^ ((c) ^ (d))
+#define MD5_I(t, b, c, d) (t) += (c) ^ ((b) | ~(d))
 
 #define MD5_STEP(fn, a, b, c, d, x, s, ac)                                                         \
     do {                                                                                           \
-        (a) += fn(b, c, d) + (x) + (ac);                                                           \
-        (a) = rol32((a), (s));                                                                     \
-        (a) += (b);                                                                                \
+        uint32_t t = (a) + (x) + (ac);                                                             \
+        MD5_PIN(t);                                                                                \
+        fn(t, b, c, d);                                                                            \
+        (a) = rol32(t, (s)) + (b);                                                                 \
     } while (0)
 
 static void md5_compress(ccdigest_state_t state, size_t nblocks, const void *data)
@@ -67,30 +75,70 @@ static void md5_compress(ccdigest_state_t state, size_t nblocks, const void *dat
         for (int i = 0; i < 16; i++) {
             m[i] = le32(p + 4 * i);
         }
-        for (int i = 0; i < 16; i += 4) {
-            MD5_STEP(MD5_F, a, b, c, d, m[i], md5_shift[i], md5_k[i]);
-            MD5_STEP(MD5_F, d, a, b, c, m[i + 1], md5_shift[i + 1], md5_k[i + 1]);
-            MD5_STEP(MD5_F, c, d, a, b, m[i + 2], md5_shift[i + 2], md5_k[i + 2]);
-            MD5_STEP(MD5_F, b, c, d, a, m[i + 3], md5_shift[i + 3], md5_k[i + 3]);
-        }
-        for (int i = 16; i < 32; i += 4) {
-            MD5_STEP(MD5_G, a, b, c, d, m[(5 * i + 1) % 16], md5_shift[i], md5_k[i]);
-            MD5_STEP(MD5_G, d, a, b, c, m[(5 * (i + 1) + 1) % 16], md5_shift[i + 1], md5_k[i + 1]);
-            MD5_STEP(MD5_G, c, d, a, b, m[(5 * (i + 2) + 1) % 16], md5_shift[i + 2], md5_k[i + 2]);
-            MD5_STEP(MD5_G, b, c, d, a, m[(5 * (i + 3) + 1) % 16], md5_shift[i + 3], md5_k[i + 3]);
-        }
-        for (int i = 32; i < 48; i += 4) {
-            MD5_STEP(MD5_H, a, b, c, d, m[(3 * i + 5) % 16], md5_shift[i], md5_k[i]);
-            MD5_STEP(MD5_H, d, a, b, c, m[(3 * (i + 1) + 5) % 16], md5_shift[i + 1], md5_k[i + 1]);
-            MD5_STEP(MD5_H, c, d, a, b, m[(3 * (i + 2) + 5) % 16], md5_shift[i + 2], md5_k[i + 2]);
-            MD5_STEP(MD5_H, b, c, d, a, m[(3 * (i + 3) + 5) % 16], md5_shift[i + 3], md5_k[i + 3]);
-        }
-        for (int i = 48; i < 64; i += 4) {
-            MD5_STEP(MD5_I, a, b, c, d, m[(7 * i) % 16], md5_shift[i], md5_k[i]);
-            MD5_STEP(MD5_I, d, a, b, c, m[(7 * (i + 1)) % 16], md5_shift[i + 1], md5_k[i + 1]);
-            MD5_STEP(MD5_I, c, d, a, b, m[(7 * (i + 2)) % 16], md5_shift[i + 2], md5_k[i + 2]);
-            MD5_STEP(MD5_I, b, c, d, a, m[(7 * (i + 3)) % 16], md5_shift[i + 3], md5_k[i + 3]);
-        }
+        MD5_STEP(MD5_F, a, b, c, d, m[0], md5_shift[0], md5_k[0]);
+        MD5_STEP(MD5_F, d, a, b, c, m[1], md5_shift[1], md5_k[1]);
+        MD5_STEP(MD5_F, c, d, a, b, m[2], md5_shift[2], md5_k[2]);
+        MD5_STEP(MD5_F, b, c, d, a, m[3], md5_shift[3], md5_k[3]);
+        MD5_STEP(MD5_F, a, b, c, d, m[4], md5_shift[4], md5_k[4]);
+        MD5_STEP(MD5_F, d, a, b, c, m[5], md5_shift[5], md5_k[5]);
+        MD5_STEP(MD5_F, c, d, a, b, m[6], md5_shift[6], md5_k[6]);
+        MD5_STEP(MD5_F, b, c, d, a, m[7], md5_shift[7], md5_k[7]);
+        MD5_STEP(MD5_F, a, b, c, d, m[8], md5_shift[8], md5_k[8]);
+        MD5_STEP(MD5_F, d, a, b, c, m[9], md5_shift[9], md5_k[9]);
+        MD5_STEP(MD5_F, c, d, a, b, m[10], md5_shift[10], md5_k[10]);
+        MD5_STEP(MD5_F, b, c, d, a, m[11], md5_shift[11], md5_k[11]);
+        MD5_STEP(MD5_F, a, b, c, d, m[12], md5_shift[12], md5_k[12]);
+        MD5_STEP(MD5_F, d, a, b, c, m[13], md5_shift[13], md5_k[13]);
+        MD5_STEP(MD5_F, c, d, a, b, m[14], md5_shift[14], md5_k[14]);
+        MD5_STEP(MD5_F, b, c, d, a, m[15], md5_shift[15], md5_k[15]);
+        MD5_STEP(MD5_G, a, b, c, d, m[1], md5_shift[16], md5_k[16]);
+        MD5_STEP(MD5_G, d, a, b, c, m[6], md5_shift[17], md5_k[17]);
+        MD5_STEP(MD5_G, c, d, a, b, m[11], md5_shift[18], md5_k[18]);
+        MD5_STEP(MD5_G, b, c, d, a, m[0], md5_shift[19], md5_k[19]);
+        MD5_STEP(MD5_G, a, b, c, d, m[5], md5_shift[20], md5_k[20]);
+        MD5_STEP(MD5_G, d, a, b, c, m[10], md5_shift[21], md5_k[21]);
+        MD5_STEP(MD5_G, c, d, a, b, m[15], md5_shift[22], md5_k[22]);
+        MD5_STEP(MD5_G, b, c, d, a, m[4], md5_shift[23], md5_k[23]);
+        MD5_STEP(MD5_G, a, b, c, d, m[9], md5_shift[24], md5_k[24]);
+        MD5_STEP(MD5_G, d, a, b, c, m[14], md5_shift[25], md5_k[25]);
+        MD5_STEP(MD5_G, c, d, a, b, m[3], md5_shift[26], md5_k[26]);
+        MD5_STEP(MD5_G, b, c, d, a, m[8], md5_shift[27], md5_k[27]);
+        MD5_STEP(MD5_G, a, b, c, d, m[13], md5_shift[28], md5_k[28]);
+        MD5_STEP(MD5_G, d, a, b, c, m[2], md5_shift[29], md5_k[29]);
+        MD5_STEP(MD5_G, c, d, a, b, m[7], md5_shift[30], md5_k[30]);
+        MD5_STEP(MD5_G, b, c, d, a, m[12], md5_shift[31], md5_k[31]);
+        MD5_STEP(MD5_H, a, b, c, d, m[5], md5_shift[32], md5_k[32]);
+        MD5_STEP(MD5_H, d, a, b, c, m[8], md5_shift[33], md5_k[33]);
+        MD5_STEP(MD5_H, c, d, a, b, m[11], md5_shift[34], md5_k[34]);
+        MD5_STEP(MD5_H, b, c, d, a, m[14], md5_shift[35], md5_k[35]);
+        MD5_STEP(MD5_H, a, b, c, d, m[1], md5_shift[36], md5_k[36]);
+        MD5_STEP(MD5_H, d, a, b, c, m[4], md5_shift[37], md5_k[37]);
+        MD5_STEP(MD5_H, c, d, a, b, m[7], md5_shift[38], md5_k[38]);
+        MD5_STEP(MD5_H, b, c, d, a, m[10], md5_shift[39], md5_k[39]);
+        MD5_STEP(MD5_H, a, b, c, d, m[13], md5_shift[40], md5_k[40]);
+        MD5_STEP(MD5_H, d, a, b, c, m[0], md5_shift[41], md5_k[41]);
+        MD5_STEP(MD5_H, c, d, a, b, m[3], md5_shift[42], md5_k[42]);
+        MD5_STEP(MD5_H, b, c, d, a, m[6], md5_shift[43], md5_k[43]);
+        MD5_STEP(MD5_H, a, b, c, d, m[9], md5_shift[44], md5_k[44]);
+        MD5_STEP(MD5_H, d, a, b, c, m[12], md5_shift[45], md5_k[45]);
+        MD5_STEP(MD5_H, c, d, a, b, m[15], md5_shift[46], md5_k[46]);
+        MD5_STEP(MD5_H, b, c, d, a, m[2], md5_shift[47], md5_k[47]);
+        MD5_STEP(MD5_I, a, b, c, d, m[0], md5_shift[48], md5_k[48]);
+        MD5_STEP(MD5_I, d, a, b, c, m[7], md5_shift[49], md5_k[49]);
+        MD5_STEP(MD5_I, c, d, a, b, m[14], md5_shift[50], md5_k[50]);
+        MD5_STEP(MD5_I, b, c, d, a, m[5], md5_shift[51], md5_k[51]);
+        MD5_STEP(MD5_I, a, b, c, d, m[12], md5_shift[52], md5_k[52]);
+        MD5_STEP(MD5_I, d, a, b, c, m[3], md5_shift[53], md5_k[53]);
+        MD5_STEP(MD5_I, c, d, a, b, m[10], md5_shift[54], md5_k[54]);
+        MD5_STEP(MD5_I, b, c, d, a, m[1], md5_shift[55], md5_k[55]);
+        MD5_STEP(MD5_I, a, b, c, d, m[8], md5_shift[56], md5_k[56]);
+        MD5_STEP(MD5_I, d, a, b, c, m[15], md5_shift[57], md5_k[57]);
+        MD5_STEP(MD5_I, c, d, a, b, m[6], md5_shift[58], md5_k[58]);
+        MD5_STEP(MD5_I, b, c, d, a, m[13], md5_shift[59], md5_k[59]);
+        MD5_STEP(MD5_I, a, b, c, d, m[4], md5_shift[60], md5_k[60]);
+        MD5_STEP(MD5_I, d, a, b, c, m[11], md5_shift[61], md5_k[61]);
+        MD5_STEP(MD5_I, c, d, a, b, m[2], md5_shift[62], md5_k[62]);
+        MD5_STEP(MD5_I, b, c, d, a, m[9], md5_shift[63], md5_k[63]);
         h[0] += a;
         h[1] += b;
         h[2] += c;

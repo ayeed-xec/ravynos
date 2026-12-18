@@ -69,6 +69,12 @@
 /* arm64: SHA512H/SHA512H2/SHA512SU0/SHA512SU1 (ARMv8.2-SHA512). */
 #define CC_CPU_ARM_SHA512 (1u << 18)
 
+#define CC_CPU_BMI2 (1u << 19)
+
+#define CC_CPU_VAES256 (1u << 20)
+
+#define CC_CPU_AVX512IFMA (1u << 21)
+
 struct cc_cpu {
     uint32_t have;
 };

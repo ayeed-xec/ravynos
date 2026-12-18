@@ -31,7 +31,7 @@
 struct ccchacha20_ctx {
     uint32_t state[CCCHACHA20_STATE_WORDS];
     unsigned char keystream[CCCHACHA20_BLOCK_SIZE];
-    uint32_t blocks; /* blocks generated since the counter was last set */
+    uint64_t blocks; /* blocks generated since the counter was last set */
     size_t used;     /* keystream bytes already consumed */
     unsigned flags;
 };

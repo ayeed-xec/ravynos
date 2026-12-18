@@ -96,6 +96,13 @@ for arch in "${legs[@]}"; do
 		echo "libcc_kext_xarch: $arch accelerated and portable outputs differ" >&2
 		exit 1
 	fi
+	if [ "$arch" != "$host" ]; then
+		ROSETTA_ADVERTISE_AVX=1 $(runner "$arch" "$dir/check-$arch") >"$dir/avx-$arch.txt"
+		if ! diff -q "$dir/plain-$arch.txt" "$dir/avx-$arch.txt" >/dev/null; then
+			echo "libcc_kext_xarch: $arch with AVX2 advertised differs from the portable output" >&2
+			exit 1
+		fi
+	fi
 	echo "libcc_kext_xarch: $arch $(wc -l <"$dir/plain-$arch.txt" | tr -d ' ') digests"
 done
 

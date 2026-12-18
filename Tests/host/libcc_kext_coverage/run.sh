@@ -108,6 +108,7 @@ suites=(
 	libcc_kext_mldsa
 	libcc_kext_hpke libcc_kext_srp libcc_kext_xwing
 	libcc_kext_fips libcc_kext_p384 libcc_kext_rsa_sign libcc_kext_ctrdrbg
+	libcc_kext_kprng
 	libcc_kext_zp
 	libcc_kext_xof libcc_kext_kem libcc_kext_polyzp libcc_kext_ecies
 	libcc_kext_vrf libcc_kext_cclr libcc_kext_h2c
@@ -121,6 +122,8 @@ suites=(
 	libcc_kext_cast libcc_kext_ccn libcc_kext_ctr libcc_kext_des_cksum
 	libcc_kext_md2 libcc_kext_md4 libcc_kext_modes
 	libcc_kext_rc2 libcc_kext_rc4 libcc_kext_rsa_pub libcc_kext_glue
+	libcc_kext_aes_diff libcc_kext_chapoly_diff libcc_kext_digest_diff
+	libcc_kext_ec_diff libcc_kext_pqc_diff libcc_kext_rsa_diff libcc_kext_sha3_diff
 )
 # The timing (`libcc_kext_ct`) and throughput (`libcc_kext_bench`) suites are
 # deliberately absent: they run hundreds of thousands of timed calls and would

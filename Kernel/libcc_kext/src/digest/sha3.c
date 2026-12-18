@@ -11,28 +11,7 @@
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha3.h>
 
-/*
- * `src/arch/arm64/sha3_armv8.c` holds Keccak-f[1600] on the ARMv8.2 SHA-3
- * instructions. Its unit is non-empty wherever it can assemble, so a build for
- * an architecture without the feature links the portable permutation from
- * keccak.c alone. Selection is per call: it needs the CPU probe, which reads
- * no ID register on a host that would trap.
- */
-#if defined(__aarch64__)
-#include "../cpu/cc_cpu.h"
-void cckeccak_f1600_armv82(uint64_t state[25]);
-#endif
-
-static void sha3_permute(uint64_t state[25])
-{
-#if defined(__aarch64__)
-    if (cc_cpu_has(CC_CPU_ARM_SHA3)) {
-        cckeccak_f1600_armv82(state);
-        return;
-    }
-#endif
-    cckeccak_f1600(state);
-}
+#include "keccak_priv.h"
 
 /*
  * The descriptors below are also usable through the generic `ccdigest_*`
@@ -51,13 +30,7 @@ static void sha3_absorb(ccdigest_state_t state, size_t nblocks, const void *data
     uint64_t *st = (uint64_t *)(void *)state->state;
     const unsigned char *p = (const unsigned char *)data;
 
-    for (size_t block = 0; block < nblocks; block++) {
-        for (size_t i = 0; i < rate; i++) {
-            st[i >> 3] ^= (uint64_t)p[i] << (8u * (unsigned int)(i & 7u));
-        }
-        sha3_permute(st);
-        p += rate;
-    }
+    cckeccak_absorb_blocks(st, rate, p, nblocks);
 }
 
 static void sha3_224_compress(ccdigest_state_t state, size_t nblocks, const void *data)
@@ -92,12 +65,10 @@ static void sha3_final_generic(const struct ccdigest_info *di, ccdigest_ctx_t ct
 
     /* pad10*1 with the domain byte: when the message ends one byte short of the
      * rate the two land in the same byte, which is 0x86 for SHA-3. */
-    for (size_t i = 0; i < used; i++) {
-        st[i >> 3] ^= (uint64_t)tail[i] << (8u * (unsigned int)(i & 7u));
-    }
+    cckeccak_xor_in(st, tail, used);
     st[used >> 3] ^= (uint64_t)info->domain << (8u * (unsigned int)(used & 7u));
     st[(info->rate - 1) >> 3] ^= (uint64_t)0x80 << (8u * (unsigned int)((info->rate - 1) & 7u));
-    sha3_permute(st);
+    cckeccak_permute(st);
 
     for (size_t i = 0; i < di->output_size; i++) {
         digest[i] = (unsigned char)(st[i >> 3] >> (8u * (unsigned int)(i & 7u)));

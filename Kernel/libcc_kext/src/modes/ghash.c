@@ -232,13 +232,7 @@ void ccghash_reset(uint64_t y[2])
 void ccghash_block(const uint64_t h[2], uint64_t y[2],
                    const unsigned char block[CCGHASH_BLOCK_SIZE])
 {
-#ifdef CCGHASH_X86
-    if (ccghash_have_pclmul()) {
-        ghash_blocks_pclmul(h, y, 1, block);
-        return;
-    }
-#endif
-    ccghash_blocks_spec(h, y, 1, block);
+    ccghash_blocks(h, y, 1, block);
 }
 
 void ccghash_blocks_spec(const uint64_t h[2], uint64_t y[2], size_t nblocks,

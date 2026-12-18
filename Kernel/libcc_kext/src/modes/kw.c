@@ -20,6 +20,9 @@
 
 #include <corecrypto/ccmem.h>
 
+#include "../cpu/cc_cpu.h"
+#include "aes_priv.h"
+
 #define SEMI 8       /* a 64-bit semiblock */
 #define AES_BLOCK 16 /* one AES call covers two of them */
 #define RFC3394_IV 0xa6a6a6a6a6a6a6a6ULL
@@ -53,6 +56,12 @@ static void pass(const struct ccaes_key *key, size_t n, unsigned char *a, unsign
 {
     unsigned char b[AES_BLOCK];
 
+#if defined(__aarch64__)
+    if (cc_cpu_has(CC_CPU_ARM_AES)) {
+        ccaes_armv8_kw(key, n, a, r, wrap);
+        return;
+    }
+#endif
     for (unsigned j = 0; j < 6; j++) {
         for (size_t i = 0; i < n; i++) {
             uint64_t t = wrap ? (uint64_t)(n * j + i + 1) : (uint64_t)(n * (5 - j) + (n - i));

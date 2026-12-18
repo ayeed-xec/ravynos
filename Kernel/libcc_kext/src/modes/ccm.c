@@ -20,6 +20,8 @@
 
 #include <corecrypto/ccmem.h>
 
+#include "aes_priv.h"
+
 #define BLOCK 16
 
 static int tag_len_ok(size_t tag_len)
@@ -40,16 +42,16 @@ static void mac_block(const struct ccaes_key *key, unsigned char x[BLOCK], const
 static void mac_data(const struct ccaes_key *key, unsigned char x[BLOCK], const unsigned char *p,
                      size_t len)
 {
+    const size_t whole = len / BLOCK;
     unsigned char b[BLOCK];
 
-    while (len > 0) {
-        size_t take = len < BLOCK ? len : BLOCK;
-
+    ccaes_cbcmac(key, x, whole, p);
+    p += whole * BLOCK;
+    len -= whole * BLOCK;
+    if (len > 0) {
         memset(b, 0, sizeof(b));
-        memcpy(b, p, take);
+        memcpy(b, p, len);
         mac_block(key, x, b);
-        p += take;
-        len -= take;
     }
     cc_clear(sizeof(b), b);
 }
@@ -64,6 +66,37 @@ static void ctr_block(const unsigned char *nonce, size_t nonce_len, unsigned l_m
     for (size_t k = 0; k < 15 - nonce_len; k++) {
         a[BLOCK - 1 - k] = (unsigned char)(i >> (8 * k));
     }
+}
+
+static void ctr_crypt(const struct ccaes_key *key, const unsigned char *nonce, size_t nonce_len,
+                      unsigned l_minus_1, const unsigned char *src, unsigned char *dst,
+                      size_t nbytes)
+{
+    unsigned char a[BLOCK], stream[BLOCK];
+    const size_t whole = nbytes / BLOCK;
+    size_t off = 0;
+
+    ctr_block(nonce, nonce_len, l_minus_1, 1, a);
+    if (ccaes_impl()->ctr_blocks != 0 && whole != 0) {
+        const uint64_t low =
+            (uint64_t)a[12] << 24 | (uint64_t)a[13] << 16 | (uint64_t)a[14] << 8 | (uint64_t)a[15];
+
+        if (low + (uint64_t)whole <= 0xffffffffULL) {
+            ccaes_impl()->ctr_blocks(key, a, whole, src, dst);
+            off = whole * BLOCK;
+        }
+    }
+    for (; off < nbytes; off += BLOCK) {
+        size_t take = nbytes - off < BLOCK ? nbytes - off : BLOCK;
+
+        ctr_block(nonce, nonce_len, l_minus_1, (uint64_t)(off / BLOCK + 1), a);
+        ccaes_encrypt_block(key, a, stream);
+        for (size_t i = 0; i < take; i++) {
+            dst[off + i] = (unsigned char)(src[off + i] ^ stream[i]);
+        }
+    }
+    cc_clear(sizeof(a), a);
+    cc_clear(sizeof(stream), stream);
 }
 
 static int build_b0(unsigned char b0[BLOCK], const void *nonce, size_t nonce_len, size_t aad_len,
@@ -102,7 +135,8 @@ static int ccm_core(int encrypt, size_t key_len, const void *key, const void *no
     }
     /* The payload and AAD lengths must fit in L bytes. */
     limit = l >= 8 ? UINT64_MAX : ((1ULL << (8 * l)) - 1);
-    if ((uint64_t)nbytes > limit || (uint64_t)aad_len > limit) {
+    if ((uint64_t)nbytes > limit || (uint64_t)aad_len > limit ||
+        (uint64_t)aad_len > 0xffffffffULL) {
         return -1;
     }
 
@@ -144,16 +178,8 @@ static int ccm_core(int encrypt, size_t key_len, const void *key, const void *no
 
     /* The CBC-MAC covers the plaintext, so it starts after the decrypt. */
     if (!encrypt) {
-        for (size_t off = 0; off < nbytes; off += BLOCK) {
-            size_t take = nbytes - off < BLOCK ? nbytes - off : BLOCK;
-
-            ctr_block((const unsigned char *)nonce, nonce_len, (unsigned)(l - 1),
-                      (uint64_t)(off / BLOCK + 1), a);
-            ccaes_encrypt_block(&sched, a, stream);
-            for (size_t i = 0; i < take; i++) {
-                dst[off + i] = (unsigned char)(src[off + i] ^ stream[i]);
-            }
-        }
+        ctr_crypt(&sched, (const unsigned char *)nonce, nonce_len, (unsigned)(l - 1), src, dst,
+                  nbytes);
         mac_in = dst;
     }
 
@@ -167,16 +193,8 @@ static int ccm_core(int encrypt, size_t key_len, const void *key, const void *no
     }
 
     if (encrypt) {
-        for (size_t off = 0; off < nbytes; off += BLOCK) {
-            size_t take = nbytes - off < BLOCK ? nbytes - off : BLOCK;
-
-            ctr_block((const unsigned char *)nonce, nonce_len, (unsigned)(l - 1),
-                      (uint64_t)(off / BLOCK + 1), a);
-            ccaes_encrypt_block(&sched, a, stream);
-            for (size_t i = 0; i < take; i++) {
-                dst[off + i] = (unsigned char)(src[off + i] ^ stream[i]);
-            }
-        }
+        ctr_crypt(&sched, (const unsigned char *)nonce, nonce_len, (unsigned)(l - 1), src, dst,
+                  nbytes);
         memcpy(dst + nbytes, want, tag_len);
     }
     else if (cc_cmp_safe(tag_len, (const unsigned char *)in + nbytes, want) != 0) {

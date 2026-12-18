@@ -27,6 +27,7 @@ on:
       - "Tools/ci/check-libcorecrypto-link.sh"
       - "Tools/ci/libcorecrypto-symbols.txt"
       - "Tools/ci/bench-compare.sh"
+      - "Tools/ci/bench-floor.sh"
       - "Tools/ci/run-host-suites.sh"
       - "Tools/ci/freestanding/**"
       - ".github/workflows/corecrypto.yml"
@@ -41,6 +42,7 @@ on:
       - "Tools/ci/check-libcorecrypto-link.sh"
       - "Tools/ci/libcorecrypto-symbols.txt"
       - "Tools/ci/bench-compare.sh"
+      - "Tools/ci/bench-floor.sh"
       - "Tools/ci/run-host-suites.sh"
       - "Tools/ci/freestanding/**"
       - ".github/workflows/corecrypto.yml"
@@ -108,7 +110,9 @@ jobs:
               libcc_kext_mem libcc_kext_modes libcc_kext_p256 libcc_kext_pbkdf2
               libcc_kext_rc2 libcc_kext_rc4 libcc_kext_registry
               libcc_kext_ripemd libcc_kext_sha3 libcc_kext_xof libcc_kext_xts
-              libcc_kext_zp
+              libcc_kext_zp libcc_kext libcc_kext_aes_diff
+              libcc_kext_chapoly_diff libcc_kext_digest_diff libcc_kext_ec_diff
+              libcc_kext_pqc_diff libcc_kext_rsa_diff libcc_kext_sha3_diff
             bench: "0"
             gates: "0"
     steps:
@@ -224,6 +228,25 @@ jobs:
           run_bench .scratch/bench/parent-src old2 old2-build
           bash Tools/ci/bench-compare.sh .scratch/bench/old1.json .scratch/bench/new1.json \
             .scratch/bench/old2.json .scratch/bench/new2.json
+
+      - name: Hold the stored OpenSSL floors
+        if: matrix.bench == '1'
+        run: |
+          set -euo pipefail
+          floors=Tests/host/libcc_kext_bench/floors.txt
+          arch=$(uname -m)
+          # Below a floor once is a strike, as in the step above: the head is
+          # measured a second time and only a row low in both runs fails.
+          rc=0
+          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/new1.json || rc=$?
+          if [ "$rc" -ne 2 ]; then
+            exit "$rc"
+          fi
+          BENCH_JSON="$PWD/.scratch/bench/floor.json" \
+            RV_BUILD_DIR="$PWD/.scratch/bench/floor-build" \
+            bash Tests/host/libcc_kext_bench/run.sh
+          bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/new1.json \
+            .scratch/bench/floor.json
 
       - name: Store the benchmark result
         if: matrix.bench == '1'

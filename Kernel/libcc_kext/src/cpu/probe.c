@@ -74,6 +74,9 @@ static const struct cc_cpu_kill cc_cpu_kills[] = {
     {"vpclmul", CC_CPU_VPCLMUL},
     {"ssse3", CC_CPU_SSSE3},
     {"avx512f", CC_CPU_AVX512F},
+    {"bmi2", CC_CPU_BMI2},
+    {"vaes256", CC_CPU_VAES256},
+    {"avx512ifma", CC_CPU_AVX512IFMA},
 #elif defined(__riscv) && __riscv_xlen == 64
     {"v", CC_CPU_RV_V}, {"zkn", CC_CPU_RV_ZKN}, {"zknh", CC_CPU_RV_ZKNH}, {"zvbc", CC_CPU_RV_ZVBC},
 #endif
@@ -242,10 +245,10 @@ static uint32_t probe_arm64(void)
     if (((isar0 >> 8) & 0xfu) != 0) {
         have |= CC_CPU_ARM_SHA1;
     }
-    if (((isar0 >> 16) & 0xfu) != 0) {
+    if (((isar0 >> 32) & 0xfu) != 0) {
         have |= CC_CPU_ARM_SHA3;
     }
-    if (((isar0 >> 52) & 0xfu) != 0) {
+    if (((isar0 >> 12) & 0xfu) >= 2) {
         have |= CC_CPU_ARM_SHA512;
     }
     if (((pfr0 >> 20) & 0xfu) != 0xfu) {

@@ -26,10 +26,13 @@
 #include <corecrypto/ccchacha20poly1305.h>
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/ccgcm.h>
+#include <corecrypto/cchacha.h>
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccmd5.h>
 #include <corecrypto/ccmode.h>
 #include <corecrypto/ccsha.h>
+
+#include "cc_cpu.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -38,13 +41,31 @@
 #include <time.h>
 
 #if defined(BENCH_OPENSSL)
+#include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
+#include <cpuid.h>
 #include <x86intrin.h>
 #define BENCH_HAVE_TSC 1
+static void print_cpu(void)
+{
+    unsigned regs[12] = {0};
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    char brand[49] = {0};
+
+    if (__get_cpuid_max(0x80000000u, NULL) >= 0x80000004u) {
+        for (unsigned leaf = 0; leaf < 3; leaf++) {
+            __get_cpuid(0x80000002u + leaf, &regs[4 * leaf], &regs[4 * leaf + 1],
+                        &regs[4 * leaf + 2], &regs[4 * leaf + 3]);
+        }
+        memcpy(brand, regs, 48);
+    }
+    __get_cpuid_count(7, 0, &a, &b, &c, &d);
+    printf("CPU: %s (cpuid 7: ebx %08x ecx %08x)\n", brand, b, c);
+}
 static uint64_t read_cycles(void)
 {
     return __rdtsc();
@@ -239,6 +260,40 @@ static void check_chacha20poly1305(void)
                 "1ae10b594f09e26a7e902ecbd0600691");
 }
 
+static void check_chacha20(void)
+{
+    struct ccchacha20_ctx ctx;
+    unsigned char key[32];
+    unsigned char nonce[12];
+    unsigned char zero[64] = {0};
+    unsigned char got[64];
+
+    unhex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", key);
+    unhex("000000090000004a00000000", nonce);
+    int ok = ccchacha20_init(&ctx, sizeof(key), key) == 0;
+    ok = ok && ccchacha20_set_nonce(&ctx, nonce) == 0;
+    ok = ok && ccchacha20_set_counter(&ctx, 1) == 0;
+    ok = ok && ccchacha20_crypt(&ctx, sizeof(zero), zero, got) == 0;
+    check_bytes("ChaCha20 (RFC 8439 2.3.2)", ok, got, sizeof(got),
+                "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4e"
+                "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e");
+}
+
+static void check_poly1305(void)
+{
+    struct ccpoly1305_ctx ctx;
+    unsigned char key[32];
+    static const char text[] = "Cryptographic Forum Research Group";
+    unsigned char tag[16];
+
+    unhex("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b", key);
+    ccpoly1305_init(&ctx, key);
+    ccpoly1305_update(&ctx, sizeof(text) - 1, text);
+    ccpoly1305_finalize(&ctx, tag);
+    check_bytes("Poly1305 (RFC 8439 2.5.2)", 1, tag, sizeof(tag),
+                "a8061dc1305136c6c22b8baf0c0127a9");
+}
+
 static void check_hmac_sha256(void)
 {
     unsigned char key[4];
@@ -345,6 +400,38 @@ static void ref_aes256_gcm(void)
 static void ref_chacha20poly1305(void)
 {
     ref_aead(EVP_chacha20_poly1305(), aes256_key, chacha_nonce);
+}
+
+static void ref_chacha20(void)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    unsigned char iv[16] = {0};
+    int out_len = 0;
+
+    memcpy(iv + 4, chacha_nonce, sizeof(chacha_nonce));
+    if (ctx != NULL && EVP_EncryptInit_ex(ctx, EVP_chacha20(), NULL, aes256_key, iv) == 1) {
+        (void)EVP_EncryptUpdate(ctx, ref_out, &out_len, bench_in, (int)BENCH_BYTES);
+    }
+    EVP_CIPHER_CTX_free(ctx);
+    bench_sink ^= ref_out[BENCH_BYTES / 2];
+}
+
+static void ref_poly1305(void)
+{
+    static EVP_MAC *mac;
+    EVP_MAC_CTX *ctx;
+    size_t len = 0;
+
+    if (mac == NULL) {
+        mac = EVP_MAC_fetch(NULL, "POLY1305", NULL);
+    }
+    ctx = mac != NULL ? EVP_MAC_CTX_new(mac) : NULL;
+    if (ctx != NULL && EVP_MAC_init(ctx, aes256_key, sizeof(aes256_key), NULL) == 1 &&
+        EVP_MAC_update(ctx, bench_in, BENCH_BYTES) == 1) {
+        (void)EVP_MAC_final(ctx, ref_tag, &len, sizeof(ref_tag));
+    }
+    EVP_MAC_CTX_free(ctx);
+    bench_sink ^= ref_tag[0];
 }
 
 static void ref_hmac_sha256(void)
@@ -479,6 +566,28 @@ static void bench_chacha20poly1305(void)
     (void)ccchacha20poly1305_set_iv(chacha_mode, ctx, chacha_nonce);
     (void)ccchacha20poly1305_update(chacha_mode, ctx, BENCH_BYTES, bench_in, bench_out);
     (void)ccchacha20poly1305_finalize(chacha_mode, ctx, sizeof(tag), tag);
+    bench_sink ^= tag[0];
+}
+
+static void bench_chacha20(void)
+{
+    struct ccchacha20_ctx ctx;
+
+    (void)ccchacha20_init(&ctx, sizeof(aes256_key), aes256_key);
+    (void)ccchacha20_set_nonce(&ctx, chacha_nonce);
+    (void)ccchacha20_set_counter(&ctx, 0);
+    (void)ccchacha20_crypt(&ctx, BENCH_BYTES, bench_in, bench_out);
+    bench_sink ^= bench_out[BENCH_BYTES / 2];
+}
+
+static void bench_poly1305(void)
+{
+    struct ccpoly1305_ctx ctx;
+    unsigned char tag[16];
+
+    ccpoly1305_init(&ctx, aes256_key);
+    ccpoly1305_update(&ctx, BENCH_BYTES, bench_in);
+    ccpoly1305_finalize(&ctx, tag);
     bench_sink ^= tag[0];
 }
 
@@ -667,6 +776,8 @@ int main(void)
          BENCH_AES_BYTES},
         {"AES-128-CBC 1 MiB", bench_aes128_cbc_1mib, BENCH_REF(ref_aes128_cbc_1mib),
          BENCH_AES_BYTES},
+        {"ChaCha20", bench_chacha20, BENCH_REF(ref_chacha20), BENCH_BYTES},
+        {"Poly1305", bench_poly1305, BENCH_REF(ref_poly1305), BENCH_BYTES},
     };
 
     sha256_di = ccsha256_di();
@@ -702,6 +813,8 @@ int main(void)
     check_aes128_cbc();
     check_aes256_gcm();
     check_chacha20poly1305();
+    check_chacha20();
+    check_poly1305();
     check_hmac_sha256();
 
 #if BENCH_HAVE_TSC
@@ -711,7 +824,13 @@ int main(void)
     printf("libcc_kext bench: 64 KiB per operation (AES block rows: 1 MiB), best of %d runs "
            "after one warm-up\n",
            BENCH_REPS);
-    printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n\n", gigahertz);
+    printf("TSC: %.3f GHz (calibrated against CLOCK_MONOTONIC)\n", gigahertz);
+    print_cpu();
+    printf("library features: %08x\n", (unsigned)cc_cpu_features()->have);
+#if defined(BENCH_OPENSSL)
+    printf("reference: %s\n", OpenSSL_version(OPENSSL_VERSION));
+#endif
+    printf("\n");
 #else
     printf("libcc_kext bench: 64 KiB per operation (AES block rows: 1 MiB), best of %d runs "
            "after one warm-up\n",

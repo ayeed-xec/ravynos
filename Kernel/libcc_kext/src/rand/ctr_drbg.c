@@ -178,7 +178,7 @@ static uint32_t v_low32(const unsigned char *v)
  * the 128-bit increment only while that field cannot carry out of the run. */
 static int ctr_batch_fits(const unsigned char *v, size_t nblocks)
 {
-    return (uint64_t)v_low32(v) + (uint64_t)nblocks <= 0xffffffffULL;
+    return (uint64_t)v_low32(v) + (uint64_t)nblocks < 0xffffffffULL;
 }
 
 /* The modes' counter holds the next block to use, SP 800-90A's V holds the

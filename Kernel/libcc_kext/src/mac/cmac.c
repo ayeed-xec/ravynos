@@ -21,6 +21,8 @@
 #include <corecrypto/cccmac.h>
 #include <corecrypto/ccmem.h>
 
+#include "../modes/aes_priv.h"
+
 /* Multiply by x in GF(2^128) with SP 800-38B's reduction polynomial. */
 static void dbl(const unsigned char in[CCCMAC_BLOCK_SIZE], unsigned char out[CCCMAC_BLOCK_SIZE])
 {
@@ -80,6 +82,13 @@ void cccmac_update(struct cccmac_ctx *ctx, size_t len, const void *data)
 
         if (ctx->used == CCCMAC_BLOCK_SIZE) {
             chain(ctx);
+        }
+        if (ctx->used == 0 && len > CCCMAC_BLOCK_SIZE) {
+            const size_t blocks = (len - 1) / CCCMAC_BLOCK_SIZE;
+
+            ccaes_cbcmac(&ctx->key, ctx->x, blocks, p);
+            p += blocks * CCCMAC_BLOCK_SIZE;
+            len -= blocks * CCCMAC_BLOCK_SIZE;
         }
         take = CCCMAC_BLOCK_SIZE - ctx->used;
         if (take > len) {

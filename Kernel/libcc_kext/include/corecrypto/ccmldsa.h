@@ -47,8 +47,8 @@ size_t ccmldsa_sig_nbytes(enum ccmldsa_param param);
 int ccmldsa_keygen(enum ccmldsa_param param, const uint8_t xi[CCMLDSA_SEED_NBYTES], uint8_t *pk,
                    uint8_t *sk);
 
-/* ML-DSA.Sign (Algorithm 7): rnd is the 32-byte hedging value, all zero for the
- * deterministic variant. Returns 0, or -1 for a bad argument. */
+/* ML-DSA.Sign (Algorithm 7): rnd is the 32-byte hedging value; all zero, or
+ * NULL, gives the deterministic variant. Returns 0, or -1 for a bad argument. */
 int ccmldsa_sign(enum ccmldsa_param param, const uint8_t *sk, const uint8_t rnd[CCMLDSA_RND_NBYTES],
                  const void *msg, size_t msg_len, uint8_t *sig);
 

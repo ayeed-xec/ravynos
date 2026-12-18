@@ -38,16 +38,15 @@ static uint32x4_t sha1_load_be(const unsigned char *p)
     return vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p)));
 }
 
-/*
- * `sha1c`/`sha1p`/`sha1m` run four rounds inside the instruction, so one group
- * of four words costs one round instruction plus one `sha1h` for the E the next
- * group enters with.
- */
-#define SHA1_ROUND(fn, wk)                                                                         \
+#define SHA1_ROUND(op, wk)                                                                         \
     do {                                                                                           \
-        const uint32_t enext = vsha1h_u32(vgetq_lane_u32(abcd, 0));                                \
-        abcd = fn(abcd, e, wk);                                                                    \
-        e = enext;                                                                                 \
+        const uint32x4_t wkv = (wk);                                                               \
+        uint32x4_t prev, next;                                                                     \
+        __asm__("mov %1.16b, %0.16b\n\t" op " %q0, %s3, %4.4s\n\t"                                 \
+                "sha1h %s2, %s1"                                                                   \
+                : "+w"(abcd), "=&w"(prev), "=&w"(next)                                             \
+                : "w"(e), "w"(wkv));                                                               \
+        e = next;                                                                                  \
     } while (0)
 
 /*
@@ -55,10 +54,10 @@ static uint32x4_t sha1_load_be(const unsigned char *p)
  * group it produces keeps the window rotating through the same four registers,
  * so nothing is spilled and every index is a constant.
  */
-#define SHA1_GROUP(fn, a, b, c, d, kconst)                                                         \
+#define SHA1_GROUP(op, a, b, c, d, kconst)                                                         \
     do {                                                                                           \
         a = vsha1su1q_u32(vsha1su0q_u32(a, b, c), d);                                              \
-        SHA1_ROUND(fn, vaddq_u32(a, vdupq_n_u32(kconst)));                                         \
+        SHA1_ROUND(op, vaddq_u32(a, vdupq_n_u32(kconst)));                                         \
     } while (0)
 
 SHA1_CE_TARGET void ccsha1_compress_ce(ccdigest_state_t vstate, size_t nblocks, const void *vdata)
@@ -66,11 +65,11 @@ SHA1_CE_TARGET void ccsha1_compress_ce(ccdigest_state_t vstate, size_t nblocks, 
     uint32_t *state = (uint32_t *)vstate;
     const unsigned char *data = (const unsigned char *)vdata;
     uint32x4_t abcd = vld1q_u32(&state[0]);
-    uint32_t e = state[4];
+    uint32x4_t e = vdupq_n_u32(state[4]);
 
     while (nblocks-- != 0) {
         const uint32x4_t abcd0 = abcd;
-        const uint32_t e0 = e;
+        const uint32x4_t e0 = e;
         uint32x4_t w0, w1, w2, w3;
 
         w0 = sha1_load_be(data);
@@ -79,39 +78,39 @@ SHA1_CE_TARGET void ccsha1_compress_ce(ccdigest_state_t vstate, size_t nblocks, 
         w3 = sha1_load_be(data + 48);
 
         /* groups 0-3: rounds 0-15, straight from the message */
-        SHA1_ROUND(vsha1cq_u32, vaddq_u32(w0, vdupq_n_u32(sha1_k[0])));
-        SHA1_ROUND(vsha1cq_u32, vaddq_u32(w1, vdupq_n_u32(sha1_k[0])));
-        SHA1_ROUND(vsha1cq_u32, vaddq_u32(w2, vdupq_n_u32(sha1_k[0])));
-        SHA1_ROUND(vsha1cq_u32, vaddq_u32(w3, vdupq_n_u32(sha1_k[0])));
+        SHA1_ROUND("sha1c", vaddq_u32(w0, vdupq_n_u32(sha1_k[0])));
+        SHA1_ROUND("sha1c", vaddq_u32(w1, vdupq_n_u32(sha1_k[0])));
+        SHA1_ROUND("sha1c", vaddq_u32(w2, vdupq_n_u32(sha1_k[0])));
+        SHA1_ROUND("sha1c", vaddq_u32(w3, vdupq_n_u32(sha1_k[0])));
 
         /*
          * groups 4-19: one group per four rounds, each replacing the oldest of
          * the four window registers, so the rotation is a cycle of four.
          */
-        SHA1_GROUP(vsha1cq_u32, w0, w1, w2, w3, sha1_k[0]);
-        SHA1_GROUP(vsha1pq_u32, w1, w2, w3, w0, sha1_k[1]);
-        SHA1_GROUP(vsha1pq_u32, w2, w3, w0, w1, sha1_k[1]);
-        SHA1_GROUP(vsha1pq_u32, w3, w0, w1, w2, sha1_k[1]);
-        SHA1_GROUP(vsha1pq_u32, w0, w1, w2, w3, sha1_k[1]);
-        SHA1_GROUP(vsha1pq_u32, w1, w2, w3, w0, sha1_k[1]);
-        SHA1_GROUP(vsha1mq_u32, w2, w3, w0, w1, sha1_k[2]);
-        SHA1_GROUP(vsha1mq_u32, w3, w0, w1, w2, sha1_k[2]);
-        SHA1_GROUP(vsha1mq_u32, w0, w1, w2, w3, sha1_k[2]);
-        SHA1_GROUP(vsha1mq_u32, w1, w2, w3, w0, sha1_k[2]);
-        SHA1_GROUP(vsha1mq_u32, w2, w3, w0, w1, sha1_k[2]);
-        SHA1_GROUP(vsha1pq_u32, w3, w0, w1, w2, sha1_k[3]);
-        SHA1_GROUP(vsha1pq_u32, w0, w1, w2, w3, sha1_k[3]);
-        SHA1_GROUP(vsha1pq_u32, w1, w2, w3, w0, sha1_k[3]);
-        SHA1_GROUP(vsha1pq_u32, w2, w3, w0, w1, sha1_k[3]);
-        SHA1_GROUP(vsha1pq_u32, w3, w0, w1, w2, sha1_k[3]);
+        SHA1_GROUP("sha1c", w0, w1, w2, w3, sha1_k[0]);
+        SHA1_GROUP("sha1p", w1, w2, w3, w0, sha1_k[1]);
+        SHA1_GROUP("sha1p", w2, w3, w0, w1, sha1_k[1]);
+        SHA1_GROUP("sha1p", w3, w0, w1, w2, sha1_k[1]);
+        SHA1_GROUP("sha1p", w0, w1, w2, w3, sha1_k[1]);
+        SHA1_GROUP("sha1p", w1, w2, w3, w0, sha1_k[1]);
+        SHA1_GROUP("sha1m", w2, w3, w0, w1, sha1_k[2]);
+        SHA1_GROUP("sha1m", w3, w0, w1, w2, sha1_k[2]);
+        SHA1_GROUP("sha1m", w0, w1, w2, w3, sha1_k[2]);
+        SHA1_GROUP("sha1m", w1, w2, w3, w0, sha1_k[2]);
+        SHA1_GROUP("sha1m", w2, w3, w0, w1, sha1_k[2]);
+        SHA1_GROUP("sha1p", w3, w0, w1, w2, sha1_k[3]);
+        SHA1_GROUP("sha1p", w0, w1, w2, w3, sha1_k[3]);
+        SHA1_GROUP("sha1p", w1, w2, w3, w0, sha1_k[3]);
+        SHA1_GROUP("sha1p", w2, w3, w0, w1, sha1_k[3]);
+        SHA1_GROUP("sha1p", w3, w0, w1, w2, sha1_k[3]);
 
         abcd = vaddq_u32(abcd, abcd0);
-        e += e0;
+        e = vaddq_u32(e, e0);
         data += 64;
     }
 
     vst1q_u32(&state[0], abcd);
-    state[4] = e;
+    state[4] = vgetq_lane_u32(e, 0);
 }
 
 #else /* !__aarch64__ */

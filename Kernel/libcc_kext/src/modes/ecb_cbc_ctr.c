@@ -385,6 +385,12 @@ static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t
         unsigned char blocks[16 * CTR_BATCH];
         size_t batch = (nbytes - i) / 16;
 
+        if (ccaes_impl()->ctr_blocks != 0 && ctr_fits(counter, batch)) {
+            ccaes_impl()->ctr_blocks(&state->key, counter, batch, src + i, dst + i);
+            i += 16 * batch;
+            state->used = CCAES_BLOCK_SIZE;
+            continue;
+        }
         if (batch > CTR_BATCH) {
             batch = CTR_BATCH;
         }
@@ -402,6 +408,7 @@ static int ctr_crypt(const struct ccmode_ctr *mode, void *ctx, void *ctr, size_t
         xor_bytes(dst + i, src + i, blocks, 16 * batch);
         i += 16 * batch;
         state->used = CCAES_BLOCK_SIZE;
+        cc_clear(16 * batch, blocks);
     }
     while (i < nbytes) {
         if (state->used == CCAES_BLOCK_SIZE) {

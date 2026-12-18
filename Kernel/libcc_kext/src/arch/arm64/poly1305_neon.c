@@ -1,129 +1,209 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Copyright (c) 2026 The ravynOS Authors */
 
-/*
- * Poly1305 on the baseline ARMv8 Advanced SIMD unit, in the 5x26-bit limb form
- * of RFC 8439 section 2.5. The multiplication h * r is the same sum of five
- * terms per output limb as poly1305.c; here each term is a 32x32-to-64-bit
- * widening multiply (`vmlal_u32`) over a pair of limbs, with the r limbs
- * cyclically rotated in pairs so the two lanes of one multiply feed two
- * adjacent output limbs. The carry chain and the final serialisation stay
- * scalar: they are five fixed steps, not worth a vector, and keeping them the
- * same shape makes the limb values bit-for-bit those of the portable code.
- *
- * `ccpoly1305_update_neon` buffers and flushes blocks exactly as
- * `ccpoly1305_update` does, so a context fed through it can be finished by the
- * portable `ccpoly1305_finalize` and the caller cannot tell the paths apart
- * except in speed.
- *
- * Nothing here branches on or indexes memory by message or key data: the loop
- * bounds are lengths and the rotations are fixed constants, so the timing does
- * not depend on secrets.
- *
- * Compiles to nothing where the target has no Advanced SIMD; the seam decides
- * when the NEON update may replace the portable one.
- */
-
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccpoly1305.h>
 
 #if defined(__aarch64__)
 
+#include "poly1305_64_priv.h"
+
 #include <arm_neon.h>
 
-static uint32_t load32(const unsigned char *p)
+#define CC_POLY64_WIDE_BYTES (4 * CCPOLY1305_BLOCK_SIZE)
+#define CC_POLY64_WIDE_MIN (16 * CCPOLY1305_BLOCK_SIZE)
+#define CC_POLY64_WIDER_MIN (128 * CCPOLY1305_BLOCK_SIZE)
+
+struct cc_poly64_power {
+    uint64_t k0, k1, k2;
+};
+
+struct cc_poly64_col {
+    uint64_t lo, hi, top;
+};
+
+static inline __attribute__((always_inline)) void cc_poly64_put(struct cc_poly64_col *c, uint64_t x,
+                                                                uint64_t y)
 {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    const cc_poly64_wide p = (cc_poly64_wide)x * y;
+    cc_poly64_wide t = (cc_poly64_wide)c->lo + (uint64_t)p;
+
+    c->lo = (uint64_t)t;
+    t = (cc_poly64_wide)c->hi + (uint64_t)(p >> 64) + (uint64_t)(t >> 64);
+    c->hi = (uint64_t)t;
+    c->top += (uint64_t)(t >> 64);
 }
 
-/* h = (h + block) * r mod 2^130-5, with the block's 0x01 bit set. */
-static void block_neon(struct ccpoly1305_ctx *ctx, const unsigned char *m, uint32_t hibit)
+static inline __attribute__((always_inline)) void
+cc_poly64_term(struct cc_poly64_col c[4], uint64_t *c4, uint64_t a0, uint64_t a1, uint64_t a2,
+               uint64_t k0, uint64_t k1, uint64_t k2)
 {
-    uint32_t s[5];
-    uint32_t f[6];
-    uint32_t t0, t1, t2, t3;
-    uint64x2_t d01 = vdupq_n_u64(0);
-    uint64x2_t d23 = vdupq_n_u64(0);
-    uint64_t d4 = 0;
-    uint64_t d0, d1, d2, d3;
-    uint64_t c;
+    cc_poly64_put(&c[0], a0, k0);
+    cc_poly64_put(&c[1], a0, k1);
+    cc_poly64_put(&c[1], a1, k0);
+    cc_poly64_put(&c[2], a1, k1);
+    cc_poly64_put(&c[2], a0, k2);
+    cc_poly64_put(&c[2], a2, k0);
+    cc_poly64_put(&c[3], a1, k2);
+    cc_poly64_put(&c[3], a2, k1);
+    *c4 += a2 * k2;
+}
 
-    /* The wrapped product terms carry the times-five reduction. */
-    s[0] = ctx->r[0];
-    s[1] = ctx->r[1] * 5u;
-    s[2] = ctx->r[2] * 5u;
-    s[3] = ctx->r[3] * 5u;
-    s[4] = ctx->r[4] * 5u;
+static inline __attribute__((always_inline)) void
+cc_poly64_fold(uint64_t h[3], const struct cc_poly64_col c[4], uint64_t c4)
+{
+    cc_poly64_wide t;
+    uint64_t p0, p1, p2, p3, p4, f;
 
-    t0 = load32(m);
-    t1 = load32(m + 4);
-    t2 = load32(m + 8);
-    t3 = load32(m + 12);
+    p0 = c[0].lo;
+    t = (cc_poly64_wide)c[0].hi + c[1].lo;
+    p1 = (uint64_t)t;
+    t = (t >> 64) + c[0].top + c[1].hi + c[2].lo;
+    p2 = (uint64_t)t;
+    t = (t >> 64) + c[1].top + c[2].hi + c[3].lo;
+    p3 = (uint64_t)t;
+    p4 = (uint64_t)(t >> 64) + c[2].top + c[3].hi + c4;
 
-    ctx->h[0] += t0 & 0x3ffffffu;
-    ctx->h[1] += ((t0 >> 26) | (t1 << 6)) & 0x3ffffffu;
-    ctx->h[2] += ((t1 >> 20) | (t2 << 12)) & 0x3ffffffu;
-    ctx->h[3] += ((t2 >> 14) | (t3 << 18)) & 0x3ffffffu;
-    ctx->h[4] += (t3 >> 8) | hibit;
+    t = (cc_poly64_wide)p0 + (p2 & ~(uint64_t)3) + ((p2 >> 2) | (p3 << 62));
+    h[0] = (uint64_t)t;
+    t = (t >> 64) + p1 + p3 + ((p3 >> 2) | (p4 << 62));
+    h[1] = (uint64_t)t;
+    h[2] = (uint64_t)(t >> 64) + (p2 & 3) + p4 + (p4 >> 2);
 
-    /*
-     * d_j = sum over i of h[i] * f_i[j], where f_i[j] is r[j - i] for j >= i
-     * and the times-five s[5 + j - i] for j < i. For one i those five factors
-     * are contiguous: the wrapped ones first, then the direct ones. Lanes (0,1)
-     * and (2,3) feed d01 and d23, lane 4 is one scalar term.
-     */
-    for (unsigned i = 0; i < 5; i++) {
-        uint32x2_t hv = vdup_n_u32(ctx->h[i]);
-        unsigned k = 0;
+    f = (h[2] >> 2) * 5;
+    h[2] &= 3;
+    t = (cc_poly64_wide)h[0] + f;
+    h[0] = (uint64_t)t;
+    t = (cc_poly64_wide)h[1] + (uint64_t)(t >> 64);
+    h[1] = (uint64_t)t;
+    h[2] += (uint64_t)(t >> 64);
+}
 
-        for (unsigned j = 0; j < i; j++) {
-            f[k++] = s[5 - i + j];
-        }
-        for (unsigned j = i; j < 5; j++) {
-            f[k++] = ctx->r[j - i];
-        }
-        d01 = vmlal_u32(d01, hv, vld1_u32(&f[0]));
-        d23 = vmlal_u32(d23, hv, vld1_u32(&f[2]));
-        d4 += (uint64_t)ctx->h[i] * f[4];
+static void cc_poly64_power_mul(struct cc_poly64_power *out, const struct cc_poly64_power *a,
+                                const struct cc_poly64_power *b)
+{
+    struct cc_poly64_col c[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    uint64_t h[3];
+    uint64_t c4 = 0;
+
+    cc_poly64_term(c, &c4, a->k0, a->k1, a->k2, b->k0, b->k1, b->k2);
+    cc_poly64_fold(h, c, c4);
+    out->k0 = h[0];
+    out->k1 = h[1];
+    out->k2 = h[2];
+    cc_clear(sizeof(c), c);
+    cc_clear(sizeof(h), h);
+}
+
+static void cc_poly64_pad_sum(uint64_t sum[3], const struct cc_poly64_power *k, unsigned count)
+{
+    cc_poly64_wide t;
+
+    sum[0] = 0;
+    sum[1] = 0;
+    sum[2] = 0;
+    for (unsigned i = 0; i < count; i++) {
+        t = (cc_poly64_wide)sum[0] + k[i].k0;
+        sum[0] = (uint64_t)t;
+        t = (cc_poly64_wide)sum[1] + k[i].k1 + (uint64_t)(t >> 64);
+        sum[1] = (uint64_t)t;
+        sum[2] += k[i].k2 + (uint64_t)(t >> 64);
     }
+}
 
-    d0 = vgetq_lane_u64(d01, 0);
-    d1 = vgetq_lane_u64(d01, 1);
-    d2 = vgetq_lane_u64(d23, 0);
-    d3 = vgetq_lane_u64(d23, 1);
+static inline __attribute__((always_inline)) void
+cc_poly64_step(uint64_t h[3], const unsigned char *m, const struct cc_poly64_power *k,
+               const uint32x4_t *tops, const uint64_t pad[3], unsigned blocks)
+{
+    struct cc_poly64_col c[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    uint64x2_t qlo = vdupq_n_u64(0), qhi = vdupq_n_u64(0);
+    uint64_t q0, q2;
+    uint64_t c4 = 0;
+    cc_poly64_wide t;
 
-    c = d0 >> 26;
-    ctx->h[0] = (uint32_t)d0 & 0x3ffffffu;
-    d1 += c;
-    c = d1 >> 26;
-    ctx->h[1] = (uint32_t)d1 & 0x3ffffffu;
-    d2 += c;
-    c = d2 >> 26;
-    ctx->h[2] = (uint32_t)d2 & 0x3ffffffu;
-    d3 += c;
-    c = d3 >> 26;
-    ctx->h[3] = (uint32_t)d3 & 0x3ffffffu;
-    d4 += c;
-    c = d4 >> 26;
-    ctx->h[4] = (uint32_t)d4 & 0x3ffffffu;
-    /* The carry out of d4 can reach 2^30, so `c * 5` must not be done in 32
-     * bits: on a long message that truncation is a silent wrong tag. */
-    {
-        const uint64_t t = (uint64_t)ctx->h[0] + (uint64_t)c * 5u;
+    for (unsigned i = 1; i + 1 < blocks; i++) {
+        const unsigned char *b = m + CCPOLY1305_BLOCK_SIZE * i;
+        const uint32x4_t v = vreinterpretq_u32_u8(vld1q_u8(b));
+        const uint32x4_t top = tops[blocks - 1 - i];
 
-        ctx->h[0] = (uint32_t)t & 0x3ffffffu;
-        ctx->h[1] += (uint32_t)(t >> 26);
+        cc_poly64_term(c, &c4, cc_poly64_load(b), cc_poly64_load(b + 8), 0, k[blocks - 1 - i].k0,
+                       k[blocks - 1 - i].k1, 0);
+        qlo = vmlal_u32(qlo, vget_low_u32(v), vget_low_u32(top));
+        qhi = vmlal_high_u32(qhi, v, top);
     }
+    cc_poly64_term(c, &c4, cc_poly64_load(m + CCPOLY1305_BLOCK_SIZE * (blocks - 1)),
+                   cc_poly64_load(m + CCPOLY1305_BLOCK_SIZE * (blocks - 1) + 8), 0, k[0].k0,
+                   k[0].k1, 0);
 
-    cc_clear(sizeof(s), s);
-    cc_clear(sizeof(f), f);
+    t = (cc_poly64_wide)vgetq_lane_u64(qlo, 0) + ((cc_poly64_wide)vgetq_lane_u64(qlo, 1) << 32) +
+        pad[0];
+    q0 = (uint64_t)t;
+    t = (t >> 64) + vgetq_lane_u64(qhi, 0) + ((cc_poly64_wide)vgetq_lane_u64(qhi, 1) << 32) +
+        pad[1];
+    q2 = (uint64_t)t;
+    c4 += (uint64_t)(t >> 64) + pad[2];
+    cc_poly64_put(&c[2], q0, 1);
+    cc_poly64_put(&c[3], q2, 1);
+
+    t = (cc_poly64_wide)h[0] + cc_poly64_load(m);
+    h[0] = (uint64_t)t;
+    t = (cc_poly64_wide)h[1] + cc_poly64_load(m + 8) + (uint64_t)(t >> 64);
+    h[1] = (uint64_t)t;
+    h[2] += 1 + (uint64_t)(t >> 64);
+    cc_poly64_term(c, &c4, h[0], h[1], h[2], k[blocks - 1].k0, k[blocks - 1].k1, k[blocks - 1].k2);
+    cc_poly64_fold(h, c, c4);
+}
+
+static size_t cc_poly64_wide_run(struct cc_poly64 *acc, const unsigned char *m, size_t nbytes)
+{
+    struct cc_poly64_power k[8];
+    uint64_t h[3] = {acc->h0, acc->h1, acc->h2};
+    uint32x4_t tops[8];
+    uint64_t pad[3];
+    size_t done = 0;
+
+    k[0].k0 = acc->r0;
+    k[0].k1 = acc->r1;
+    k[0].k2 = 0;
+    cc_poly64_power_mul(&k[1], &k[0], &k[0]);
+    cc_poly64_power_mul(&k[2], &k[1], &k[0]);
+    cc_poly64_power_mul(&k[3], &k[1], &k[1]);
+    if (nbytes >= CC_POLY64_WIDER_MIN) {
+        cc_poly64_power_mul(&k[4], &k[3], &k[0]);
+        cc_poly64_power_mul(&k[5], &k[2], &k[2]);
+        cc_poly64_power_mul(&k[6], &k[3], &k[2]);
+        cc_poly64_power_mul(&k[7], &k[3], &k[3]);
+        cc_poly64_pad_sum(pad, k, 7);
+        for (unsigned i = 0; i < 8; i++) {
+            tops[i] = vdupq_n_u32((uint32_t)k[i].k2);
+        }
+        for (; nbytes - done >= 2 * CC_POLY64_WIDE_BYTES; done += 2 * CC_POLY64_WIDE_BYTES) {
+            cc_poly64_step(h, m + done, k, tops, pad, 8);
+        }
+    }
+    cc_poly64_pad_sum(pad, k, 3);
+    for (unsigned i = 0; i < 4; i++) {
+        tops[i] = vdupq_n_u32((uint32_t)k[i].k2);
+    }
+    for (; nbytes - done >= CC_POLY64_WIDE_BYTES; done += CC_POLY64_WIDE_BYTES) {
+        cc_poly64_step(h, m + done, k, tops, pad, 4);
+    }
+    acc->h0 = h[0];
+    acc->h1 = h[1];
+    acc->h2 = h[2];
+    cc_clear(sizeof(k), k);
+    cc_clear(sizeof(h), h);
+    cc_clear(sizeof(pad), pad);
+    cc_clear(sizeof(tops), tops);
+    return done;
 }
 
 void ccpoly1305_update_neon(struct ccpoly1305_ctx *ctx, size_t nbytes, const void *data)
 {
     const unsigned char *p = (const unsigned char *)data;
+    struct cc_poly64 acc;
 
-    while (nbytes > 0) {
+    if (ctx->used != 0 || nbytes < CCPOLY1305_BLOCK_SIZE) {
         size_t take = CCPOLY1305_BLOCK_SIZE - ctx->used;
 
         if (take > nbytes) {
@@ -133,10 +213,34 @@ void ccpoly1305_update_neon(struct ccpoly1305_ctx *ctx, size_t nbytes, const voi
         ctx->used += take;
         p += take;
         nbytes -= take;
-        if (ctx->used == CCPOLY1305_BLOCK_SIZE) {
-            block_neon(ctx, ctx->buf, 1u << 24);
-            ctx->used = 0;
+        if (ctx->used != CCPOLY1305_BLOCK_SIZE) {
+            return;
         }
+        cc_poly64_enter(&acc, ctx);
+        cc_poly64_block(&acc, ctx->buf);
+        ctx->used = 0;
+    }
+    else {
+        cc_poly64_enter(&acc, ctx);
+    }
+
+    if (nbytes >= CC_POLY64_WIDE_MIN) {
+        const size_t done = cc_poly64_wide_run(&acc, p, nbytes);
+
+        p += done;
+        nbytes -= done;
+    }
+    while (nbytes >= CCPOLY1305_BLOCK_SIZE) {
+        cc_poly64_block(&acc, p);
+        p += CCPOLY1305_BLOCK_SIZE;
+        nbytes -= CCPOLY1305_BLOCK_SIZE;
+    }
+    cc_poly64_leave(&acc, ctx);
+    cc_clear(sizeof(acc), &acc);
+
+    if (nbytes != 0) {
+        memcpy(ctx->buf, p, nbytes);
+        ctx->used = nbytes;
     }
 }
 

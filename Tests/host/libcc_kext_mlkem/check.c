@@ -25,7 +25,7 @@
 #include <corecrypto/ccmlkem.h>
 #include <corecrypto/ccsha2.h>
 
-#define EXPECTED_CHECKS 41
+#define EXPECTED_CHECKS 43
 
 static int failed;
 static int passed;
@@ -167,6 +167,13 @@ int main(void)
     expect(ccmlkem_keygen(CCMLKEM_512, d, NULL, pk, sk) != 0, "keygen refuses a NULL z");
     expect(ccmlkem_encaps((enum ccmlkem_param)9, pk, m, ct, ss) != 0, "encaps refuses a bad set");
     expect(ccmlkem_decaps(CCMLKEM_512, NULL, ct, ss) != 0, "decaps refuses a NULL sk");
+    expect(ccmlkem_keygen(CCMLKEM_1024, d, z, pk, sk) == 0 &&
+               ccmlkem_encaps(CCMLKEM_1024, pk, m, ct, ss) == 0,
+           "encaps takes a generated key");
+    pk[1535] = 0xff;
+    pk[1534] |= 0xf0;
+    expect(ccmlkem_encaps(CCMLKEM_1024, pk, m, ct, ss) != 0,
+           "encaps refuses a coefficient of q or more");
 
     printf("libcc_kext_mlkem: %d passed, %d failed\n", passed, failed);
     return failed != 0 || passed + failed != EXPECTED_CHECKS;

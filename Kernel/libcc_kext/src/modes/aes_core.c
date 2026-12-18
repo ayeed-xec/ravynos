@@ -404,6 +404,7 @@ void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw)
     size_t nk = key_len / 4;
     unsigned total;
     uint8_t rcon = 1;
+    unsigned pos = 0;
     unsigned i;
 
     if (key_len != 16 && key_len != 24 && key_len != 32) {
@@ -419,15 +420,16 @@ void ccaes_expand_key(struct ccaes_key *key, size_t key_len, const void *raw)
     for (i = (unsigned)nk; i < total; i++) {
         uint32_t t = key->rk[i - 1];
 
-        if (i % nk == 0) {
+        if (pos == 0) {
             t = ccaes_sub_word((t << 8) | (t >> 24));
             t ^= (uint32_t)rcon << 24;
             rcon = xtime(rcon);
         }
-        else if (nk > 6 && i % nk == 4) {
+        else if (nk > 6 && pos == 4) {
             t = ccaes_sub_word(t);
         }
         key->rk[i] = key->rk[i - (unsigned)nk] ^ t;
+        pos = pos + 1 == (unsigned)nk ? 0 : pos + 1;
     }
 }
 

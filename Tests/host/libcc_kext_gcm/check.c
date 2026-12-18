@@ -382,6 +382,22 @@ static void test_reset_without_key(void)
     expect_true("reset: rejects an unkeyed context", ccgcm_reset(enc, ctx) != 0);
 }
 
+static void test_text_limit(void)
+{
+    const struct ccmode_gcm *enc = ccaes_gcm_encrypt_mode();
+    static const unsigned char key[16], iv[12];
+    unsigned char in[32] = {0}, out[32];
+    const uint64_t limit = (1ULL << 36) - 32;
+
+    ccgcm_ctx_decl(enc, ctx);
+    expect_true("limit: init", ccgcm_init(enc, ctx, sizeof(key), key) == 0);
+    expect_true("limit: set_iv", ccgcm_set_iv(enc, ctx, sizeof(iv), iv) == 0);
+    ((struct ccgcm_ctx *)ctx)->text_bits = (limit - 32) * 8;
+    expect_true("limit: one byte too many is refused", ccgcm_update(enc, ctx, 33, in, out) != 0);
+    expect_true("limit: the last 32 bytes are taken", ccgcm_update(enc, ctx, 32, in, out) == 0);
+    expect_true("limit: nothing after them", ccgcm_update(enc, ctx, 1, in, out) != 0);
+}
+
 int main(void)
 {
     /* SP 800-38D / GCM specification Appendix B test cases 1, 2, 3, 4, 5. */
@@ -422,9 +438,10 @@ int main(void)
     test_tag_rejection();
     test_long_message();
     test_reset_without_key();
+    test_text_limit();
 
-    if (passed + failed != 65) {
-        fprintf(stderr, "  expected 65 checks, ran %d\n", passed + failed);
+    if (passed + failed != 70) {
+        fprintf(stderr, "  expected 70 checks, ran %d\n", passed + failed);
         failed++;
     }
     printf("libcc_kext_gcm: %d passed, %d failed\n", passed, failed);
