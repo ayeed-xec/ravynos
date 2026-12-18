@@ -32,10 +32,10 @@ case $arch in
     x86_64|arm64) ;;
     *) echo "error: arch must be x86_64 or arm64, not $arch" >&2; exit 2 ;;
 esac
-[ -d "$kframework/Headers" ] && [ -d "$kframework/PrivateHeaders" ] || {
+if ! [ -d "$kframework/Headers" ] || ! [ -d "$kframework/PrivateHeaders" ]; then
     echo "error: $kframework is not an installed Kernel.framework (Headers and PrivateHeaders missing)" >&2
     exit 1
-}
+fi
 [ -f "$plist" ] || { echo "error: plist $plist is missing" >&2; exit 1; }
 [ -d "$src" ] || { echo "error: source directory $src is missing" >&2; exit 1; }
 # The paths are used from here and handed to a linker that resolves relative
@@ -71,7 +71,7 @@ for source in "$src"/*.c "$src"/*.cpp; do
         compiler=(clang)
         lang=(-nostdinc -std=gnu11)
     fi
-    "${compiler[@]}" --target=$arch-apple-macos26.5 -mkernel -fapple-kext \
+    "${compiler[@]}" --target="$arch"-apple-macos26.5 -mkernel -fapple-kext \
         "${lang[@]}" -fno-builtin \
         -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE -D__MACHO__=1 \
         -Wno-framework-include-private-from-public \
@@ -91,7 +91,7 @@ printf '%s\n' \
     "extern kern_return_t ${name}_stop(struct kmod_info *ki, void *data);" \
     "KMOD_EXPLICIT_DECL(org.ravynos.driver.$name, \"1.0.0\", ${name}_start, ${name}_stop);" \
     >"$kmod_info_c"
-clang --target=$arch-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
+clang --target="$arch"-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
     -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \
     -Wno-framework-include-private-from-public \
     -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
@@ -102,7 +102,7 @@ clang --target=$arch-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
 objs+=("$objdir/kmod_info.o")
 for start in cplus_start cplus_stop; do
     obj=$objdir/$start.o
-    clang --target=$arch-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
+    clang --target="$arch"-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
         -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \
         -Wno-framework-include-private-from-public \
         -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \

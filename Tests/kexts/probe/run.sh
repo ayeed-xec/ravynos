@@ -66,8 +66,8 @@ else
 fi
 
 binary=$work/probe.kext/Contents/MacOS/probe
-[ -f "$binary" ] && ok || bad "the kext bundle has Contents/MacOS/probe"
-cmp -s "$here/Info.plist" "$work/probe.kext/Contents/Info.plist" && ok || bad "Info.plist copied verbatim"
+if [ -f "$binary" ]; then ok; else bad "the kext bundle has Contents/MacOS/probe"; fi
+if cmp -s "$here/Info.plist" "$work/probe.kext/Contents/Info.plist"; then ok; else bad "Info.plist copied verbatim"; fi
 
 # The bundle filetype is MH_KEXT_BUNDLE (11) at offset 12 of the Mach-O 64
 # header (magic, cputype, cpusubtype, filetype); llvm-nm -u is the real gate:
