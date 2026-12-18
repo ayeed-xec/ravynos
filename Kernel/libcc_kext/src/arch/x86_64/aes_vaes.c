@@ -711,6 +711,7 @@ CC_WIDE static int wide_gcm_blocks(const struct ccaes_key *key, const uint64_t h
             _mm_storeu_si128((__m128i *)(void *)(dst + 16 * i), ct);
             yv = mul128(_mm_xor_si128(yv, swap128(decrypt ? data : ct)), hx);
         }
+        cc_clear(sizeof(s), s);
     }
     memcpy(keystream, &last, sizeof last);
     poly_to_words(yv, y);
