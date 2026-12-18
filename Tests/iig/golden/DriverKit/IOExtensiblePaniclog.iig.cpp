@@ -17,10 +17,6 @@ kern_return_t IOExtensiblePaniclog::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case IOExtensiblePaniclog_init_ID:
-        return init_Invoke(rpc);
-    case IOExtensiblePaniclog_free_ID:
-        return free_Invoke(rpc);
     case IOExtensiblePaniclog_Create_ID:
         return Create_Invoke(rpc);
     case IOExtensiblePaniclog_SetActive_ID:
@@ -40,16 +36,9 @@ kern_return_t IOExtensiblePaniclog::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
-kern_return_t IOExtensiblePaniclog::init_Invoke(const IORPC rpc)
+kern_return_t IOExtensiblePaniclog::MetaClass::Dispatch(const IORPC rpc)
 {
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOExtensiblePaniclog::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOExtensiblePaniclog::Create_Invoke(const IORPC rpc)
@@ -121,6 +110,46 @@ kern_return_t IOExtensiblePaniclog::SetUsedLen_Invoke(const IORPC rpc)
 
     reply->content.__result = result;
     return kIOReturnSuccess;
+}
+
+kern_return_t IOExtensiblePaniclog::SetActive()
+{
+    return SetActive_Impl();
+}
+
+kern_return_t IOExtensiblePaniclog::SetInactive()
+{
+    return SetInactive_Impl();
+}
+
+kern_return_t IOExtensiblePaniclog::InsertData(OSData *data)
+{
+    return InsertData_Impl(data);
+}
+
+kern_return_t IOExtensiblePaniclog::AppendData(OSData *data)
+{
+    return AppendData_Impl(data);
+}
+
+kern_return_t IOExtensiblePaniclog::CopyMemoryDescriptor(IOBufferMemoryDescriptor **mem)
+{
+    return CopyMemoryDescriptor_Impl(mem);
+}
+
+kern_return_t IOExtensiblePaniclog::SetUsedLen(uint32_t used_len)
+{
+    return SetUsedLen_Impl(used_len);
+}
+
+__attribute__((weak)) kern_return_t IOExtensiblePaniclog::ClaimBuffer(uint64_t *addr, uint64_t *len)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOExtensiblePaniclog::YieldBuffer(uint32_t used_len)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

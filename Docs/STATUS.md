@@ -96,9 +96,9 @@ all open.
 What exists, and whether it is a real implementation:
 
 - `Tools/rv/` — real Rust with unit tests run by `cargo test` in CI, built as a static
-  musl binary for the gates; implements the S01 commands, the S01 flag table, hooks
-  under contract v1 and the S02 Mach-O assertion (`Tools/rv/src/macho.rs`); what S01
-  still lacks is in GAP-65 and GAP-66.
+  musl binary for the gates; implements the S01 commands, the S01 flag table and the
+  S02 Mach-O assertion (`Tools/rv/src/macho.rs`); the build hook contract was removed
+  on 2026-12-17 (ADR-72); what S01 still lacks is in GAP-65 and GAP-66.
 - `Tools/toolchain/` — the two stage-1 components, LLVM (with libclang and
   `llvm-readtapi`) and the build tools, each with its own cache key and a
   rebuild-and-compare `--verify` (GAP-55, GAP-61); `llvm`, `byacc` and `unifdef` have
@@ -223,47 +223,14 @@ What exists, and whether it is a real implementation:
   makes the Mach-O smoke fail with that reason). Original report: `Boot/loader/main.c`:
   the memory map in `boot_args` was captured before the final allocations; the map used
   for `ExitBootServices` never reached the kernel.
-- **BUG-05** `Boot/loader/main.c`: `deviceTreeP` is zero; XNU then parses physical
-  address 0 as a device tree. No device tree is built at all, so the required
-  `/chosen/random-seed`, `/chosen/memory-map` and `/efi/platform` properties are absent.
-  Video, runtime-services fields and `Revision` 1 (needed for a kernelcache) are unset;
-  the command line is a placeholder. Closed in part: the tree and `deviceTreeP` landed
-  (`f31fd1b18d`), `Revision` 1 on x86_64 landed (`fc8309b3ab`), and arm64 hands over the
-  tree's virtual address (`ef9a22498e`, S04). The command line is real now, with three
-  sources in order: the firmware's UTF-16
-  `EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` when it passes any; else the first
-  `boot-args=` line of `\rvynos.cfg` (`\RVYNOS.CFG` is also tried) on the ESP, read by
-  `rv_read_config` in `Boot/loader/main.c` and parsed by `rv_cmdline_from_config`;
-  else `rvynos w1-harness debug=0x14e`. `Tests/boot/cmdline.sh` proves both conversions:
-  `cmdline tests: 26 passed, 0 failed`. OVMF passes no LoadOptions, so
-  `Tests/boot/smoke.sh` writes `boot-args=rvynos w1-harness debug=0x800` to
-  `rvynos.cfg`, images it with `Boot/image.sh --config`, and asserts
-  `RVLOADER config \rvynos.cfg size=0x00000028`, `RVLOADER cmdline rvynos w1-harness
-  debug=0x800` and the kernel's `RVTEST cmdline` echo of the same line; the arm64 smoke
-  passes no config file and takes the built-in line, `RVTEST cmdline` →
-  `rvynos w1-harness debug=0x14e`. The `Video` fields are filled now: `Boot/loader/video.c`
-  reads the firmware's Graphics Output Protocol mode and writes `Video` (and `VideoV1`
-  on x86_64) as `GRAPHICS_MODE`, refusing a blit-only mode, a mode with no
-  framebuffer, and — on the 32-bit x86_64 field — a framebuffer above 4 GiB rather
-  than truncating it. `Tests/boot/video.sh` proves the conversion and the refusals
-  (`video tests: 28 passed, 0 failed`); `Tests/boot/smoke.sh` boots the image a
-  second time with `-vga std` and takes `RVLOADER video width=0x00000500
-  height=0x00000320 depth=0x00000020 base=0x0000000080000000` from OVMF's GOP,
-  while the headless boot prints `RVLOADER video none`; `Tests/boot/smoke-arm64.sh`
-  does the same with `RV_QEMU_DEVICE=ramfb`, AAVMF having no driver for a PCI
-  stdvga. The test kernel checks that a recorded mode is whole (display code,
-  depth, row ≥ width × depth/8) and that `VideoV1` agrees with `Video`.
-  Still open: the runtime-services fields. `SetVirtualAddressMap` was tried and
-  does not work on either firmware this tree boots on, so no part of it is in the
-  tree: OVMF answers `EFI_INVALID_PARAMETER` for the map ExitBootServices
-  accepted (`size=0x17a0 descriptor=0x30 version=0x1`, all self-consistent), and
-  the same call on AAVMF faults (`Synchronous Exception at 0x7F1000B0`, right
-  after `RVLOADER video none`). Taking the map again after the exit — allowed on
-  paper (UEFI 2.10, 7.4) — is no better: x86_64 OVMF jumps into freed memory
-  (`#UD` at RIP `0xE0000`) and AAVMF faults in the same place. Until a route
-  exists that firmware accepts, `efiRuntimeServicesPageStart`, `PageCount` and
-  `VirtualPageStart` stay zero, which is what the kernel already boots with.
-  W1 work (WP1.1), outside the W0 scope of WP0.9.
+- **BUG-05** Closed. x86_64 hands over a complete device tree: /chosen boot-args and
+  random-seed (EFI_RNG_PROTOCOL xor RDSEED xor RDRAND, refusal without a source),
+  /chosen/memory-map DeviceTree {u32, u32}, /efi firmware-vendor/-revision/-abi,
+  /efi/runtime-services table, /efi/configuration-table/<GUID>, /efi/platform
+  FSBFrequency/TSCFrequency (measured, bound on serial)/InitialTSC; every boot_args field
+  is set or zero for the reason in Docs/BootArgs.md. Proven by Tests/boot/handoff-units.sh
+  and the x86_64-xnu probe of smoke-macho, smoke-kernelcache and smoke-xnu-handoff
+  (CI boot job). arm64's tree (random-seed, memory-map) stays with BUG-06.
 - **BUG-06** The arm64 loader path passes the x86 `boot_args` and leaves the MMU and
   caches on at hand-off. Closed for the `boot_args`: arm64 now gets its own layout
   (`fc8309b3ab`) filled with `physBase`, `virtBase`, `memSize`, `memSizeActual`,
@@ -365,17 +332,12 @@ What exists, and whether it is a real implementation:
   passes. Original report: `start-macho.S` defined `rv_stack_top` with
   `.zerofill __DATA,__stack,rv_stack_top,…`, which names the section start, so `%rsp`
   started at `0x406000` and the stack grew down into `__TEXT`.
-- **BUG-25** `Boot/loader`: loader data the kernel reads is allocated as
-  `EfiRuntimeServicesData` outside the range `ksize` covers; `SetVirtualAddressMap` is
-  never called; `boot_args` `Revision` is 0 and the command line is the placeholder
-  `rvynos`. Closed for the arena and `Revision`: the arena is allocated just past the
-  kernel and `ksize` grows to cover it (`ef9a22498e`), typed `EfiRuntimeServicesData` on
-  x86_64 (XNU folds loader data into usable memory) and `EfiLoaderData` on arm64 (EDK2
-  refuses a fixed-address runtime allocation), and x86_64 reports `Revision` 1
-  (`fc8309b3ab`). The command line also comes from `\rvynos.cfg`'s `boot-args=` when the
-  firmware passes no `LoadOptions`, and from the firmware's `LoadOptions` when it does
-  (`Boot/loader/cmdline.c`, `Boot/loader/main.c`). Still open: `SetVirtualAddressMap`. W1
-  work (WP1.1), outside the W0 scope of WP0.9.
+- **BUG-25** Closed. SetVirtualAddressMap is called once after ExitBootServices with
+  VirtualStart inside a runtime window in ksize; efiRuntimeServices* and efiSystemTable
+  describe it; the Mach-O test kernel calls GetTime/GetNextVariableName/GetVariable
+  through it (Tests/boot/smoke-xnu-handoff.sh). The arena is now EfiLoaderData on x86_64
+  too, and an XNU-entered kernel is staged and copied in after ExitBootServices,
+  refused when the firmware keeps part of its range (ADR draft: staged placement).
 - BUG-26 Closed. The boot smokes passed on any panic block, so a test kernel that
   panicked on bad `boot_args` was reported as a success: with the version check
   forced to fail, `Boot/run.sh` printed "structured panic block captured" and
@@ -474,6 +436,12 @@ What exists, and whether it is a real implementation:
   `server.c:2688`, from `WriteServer` and `main`. No XNU `.defs` file uses
   `PointerToIfNot`; `Tests/fixtures/mig/keywords.defs` leaves it out until it is fixed.
   Found while writing that fixture.
+- **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
+  (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
+  and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
+  cleanly (1062 units, 0 failed); boot is not verified yet because the link still waits
+  on GAP-kprng. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
+  `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
 ## Gaps by subsystem
 
@@ -560,6 +528,9 @@ has since changed, the entry says so and points at the evidence.
   The 14 negative cases pass in the tree at `ad335f6fc7` (`rv negative tests: 14
   passed, 0 failed`, https://github.com/ayeed-xec/ravynos/actions/runs/46330253714,
   gates job).
+  Since 2026-12-17 (ADR-72) the hook contract this entry describes is removed: `hook`
+  is an unknown manifest key (`E-UNKNOWN-KEY`), `E-HOOK-DETERMINISM` no longer exists,
+  and `Tests/rv/negative/run.sh` is 18 cases without `hook-nondeterministic`.
   History: partly closed since the independent area review at `aba318d45b`. A clear
   violation now stops `rv graph` with its own code: `E-HOST-HEADER` for an include that
   only exists on the build host, `E-UNDECLARED-DEP` for a local header no declared
@@ -620,7 +591,9 @@ has since changed, the entry says so and points at the evidence.
   MH_EXECUTE, `NOUNDEFS`, no `LC_LOAD_DYLIB`, entry command, `svc #0x80` / `syscall`,
   the stack passed to `t0_main`). macOS refuses to execute a static Mach-O user
   binary, so running it still waits on the kernel link (GAP-12..GAP-16) and on the
-  platform in `Docs/spec/QEMU-MINIMAL-PLATFORM.md`.
+  platform in `Docs/spec/QEMU-MINIMAL-PLATFORM.md`. T0 is a genuinely static Mach-O
+  for both targets, linked with the stage-1 ld64 (`t0: 28 checks passed, 0 failed`);
+  executing it is blocked on the kernel link (GAP-12..GAP-16).
 - GAP-08 Partly closed. `rust-toolchain.toml` pins Rust 1.97.0 with rustfmt and clippy,
   and CI calls cargo with `--locked`. The gate image's rustup installs
   `x86_64-unknown-linux-musl`; `gates.sh` builds rv for it, fails unless file(1) reports
@@ -989,90 +962,36 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   needs became `Kernel/patches/entitlements-v2-headers/0001-*.patch`. The mig copy's
   committed `parser.c` and `lexxer.c` were removed the same way. Pins live in
   `VENDORS`; `rv vendors check` fails CI on any drift (ADR-10).
-- GAP-15 No link: the link step resolves against a stub object; the listed undefined
-  symbols cover one object only. Measured 2026-12-14 with the xnuhook plan run
-  directly (no ninja on the build host): 180 of 1024 xnu translation units fail to
-  compile on x86_64 and 185 on arm64, so the link is not reached and no undefined
-  symbol list exists yet. The first error of each failing unit groups as: 78
-  `unknown type name 'ipc_entry_t'` or `'ipc_entry_bits_t'` (the kernel's
-  user-type switch), 40 `'DriverKit/OSObject.h' file not found` (GAP-48, the S10
-  iig), 8 `'assym.s' file not found` (genassym.c does not compile, so the generated
-  assembly is never produced), 6 `ccder_read_blob`, 16 a header the tree does not
-  carry (5 `loop.h`, 5 `debug.h`, 3 `pty.h`, 3 `firehose_buffer_private.h`:
-  features this release does not ship), and 32 in smaller groups (the
-  `_ut`/`vm_addr_struct_t` signatures, `host_get_special_port`,
-  `ccdigest_state_ccn`). The kernel-private types come from
-  `makedefs/MakeInc.def:1249`, which defines `MACH_KERNEL_PRIVATE` for the kext,
-  libsa and boot builds but not for a single monolithic kernel; deciding that
-  switch is the open design question, not a missing include.
-  The unit the 2026-12-13 CI frontier stopped at was one of these:
-  `osfmk/ipc/ipc_hash.c` failed with `redeclaration of 'ipc_lck_attr' with a
-  different type: 'lck_attr_t' (aka 'struct _lck_attr_') vs 'clock_attr_t' (aka
-  'int *')` at `src/osfmk/ipc/ipc_port.h:395`, first declared at `ipc_space.h:275`,
-  and again at `ipc_voucher.h:46`. Run directly the same unit says `unknown type
-  name 'lck_ticket_t'` at `ipc_space.h:142`: `osfmk/ipc/ipc_space.h` uses both
-  types under `MACH_KERNEL_PRIVATE` and includes no lock header, and
-  `osfmk/ipc/port.h:71` includes it before any kernel-private type exists. Fixed
-  2026-12-14 by `Kernel/patches/ipc-space-lock-types/0001-include-kern-locks.patch`
-  (series entry after `kalloc-type-host-clang`), which adds
-  `#include <kern/locks.h>` inside the header's existing `#ifdef
-  MACH_KERNEL_PRIVATE` block; its siblings that use the same types carry it
-  (`kern/task.h`, `kern/thread.h`, `ipc/ipc_voucher.h`). With the patch the
-  `ipc_hash.c` closure builds (752 edges on x86_64, 0 failures) and the 17 units of
-  the lock-type group leave the count: 197 -> 180 on x86_64, 195 -> 185 on arm64.
-  Since 2026-12-13 `wave-2-t0-boot` also carries the two names in
-  `Kernel/libcc_kext/include/corecrypto/ccgcm.h` (`CCGCM_IV_NBYTES` 12,
-  `CCGCM_BLOCK_NBYTES` 16; the header had only `CCGCM_TAG_SIZE` and
-  `CCGCM_IV_SIZE`), which cleared the unit the earlier frontier stopped at,
-  `osfmk/kdp/output_stages/out_disk.c`.
-  Measured 2026-12-14 with xnu's own Makefiles under GNU Make 3.81 (ADR-60), in
-  `.scratch/xnu-make/` with SRCROOT/OBJROOT/DSTROOT, `ARCH_CONFIGS=X86_64` and
-  `ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=VMAPPLE`, `KERNEL_CONFIGS=RELEASE`,
-  `PLATFORM=MacOSX` (the ABI this project boots), `XCRUN="rv sdk -t <arch>-ravynos"`,
-  byacc from `Tools/toolchain` and our own mig, `J=8` and `make -k`, with
-  `CFLAGS_EXTRA="-Wno-everything -I/Users/ayeed/Documents/MACOS/ravynos-probes/Kernel/libcc_kext/include"`
-  (absolute: the makefiles run with `src` as their working directory, so a relative
-  `-I` resolves against the wrong tree) and
-  `AVAILABILITY_PL=/Users/ayeed/Documents/MACOS/ravynos-probes/Tools/toolchain/availability.pl`.
-  That exact recipe, on the same tree, gives the before and the after numbers:
-  `build_setup` succeeds (14 objects, `parser.o` is byacc's), 867 MI headers are
-  exported, the MIG steps run, and `build_all` compiles the kernel, so this path is now
-  measurable in translation units. With `Tools/iig` as IIG (WP1.9) it gives 904 `.o`
-  plus 119 C++ units, 94 of them iokit, on x86_64, and 881 `.o` plus 120 C++ units, 95 of
-  them iokit, on arm64. Without the generator the build stops at `build_exporthdrs_mi`
-  (the `.iig` rule has no generator to call, so `iokit/DriverKit` never exports and the
-  units that include `DriverKit/*.h` never compile), and the same recipe then reports
-  915 `.o` and 3 C++ units on x86_64 (880 and 3 on arm64) with 95 errors on x86_64 (94
-  on arm64), 22 of them the missing `DriverKit/OSObject.h`. Both the before and the
-  after runs use exactly the `CFLAGS_EXTRA` above; the counts are from
-  `.scratch/xnu-make/w12/{after-x86,after-arm64,before-x86,before-arm64}`.
-  What the makefiles buy is the kernel-private types: `makedefs/MakeInc.def:1249` sets
-  `-DMACH_KERNEL_PRIVATE` for the monolithic kernel, so the `ipc` group the hand-made
-  plan loses to `ipc_entry_t` compiles here (23 `ipc_*.o`). What remains on x86_64 is
-  103 errors outside iokit — 21 corecrypto type conflicts (`typedef 'cccbc_ctx' cannot
-  be referenced with the 'struct' specifier`) because `-I Kernel/libcc_kext/include`
-  shadows `EXTERNAL_HEADERS` in bsd, 6 headers the tree does not carry
-  (`os/firehose_buffer_private.h`, `CodeSignature/Entitlements.h`), and their knock-on
-  uses — plus the 2 iokit errors listed under WP1.9. `iokit` compiles 94 of its units
-  (95 on arm64) and `libsa` compiles one; no flag changes what a compile means. Nothing
-  links on either arch, so there is no link command to quote and GAP-15 stays open.
-  Build-side gaps closed on the way there: the SDK sysroot carried no
-  `usr/local/libexec/availability.pl`, which `bsd/sys/make_symbol_aliasing.sh` reads
-  (`Tools/toolchain/availability.pl` is the table and is now executable;
-  `Kernel/patches/availability-table-from-environment/` lets the environment name the
-  file, because `rv sdk` rebuilds the sysroot on every query), both x86_64 denylists
-  named `osfmk/corecrypto` paths that ADR-12 removed (now
-  `Kernel/patches/san-denylists-without-corecrypto/`), `osfmk/conf/files` still listed
-  the 29 corecrypto sources ADR-12 removed (now
-  `Kernel/patches/osfmk-conf-without-corecrypto/`), `iokit/DriverKit` headers need
-  Apple's `iig` (`Tools/iig` generates them; the temporary patch that exported none is
-  gone), our mig found no C preprocessor when `xcrun` saw no Apple SDK
-  and read a set-but-empty `MIGCOM` as set (patches 08 and 09 in `Tools/mig/patches/`),
-  and `rv sdk -show-sdk-version` answered the placeholder 0.1, which reached clang as
-  `-mmacosx-version-min=0.1` (`RV_SDK_VERSION` now carries the product version, and
-  `rv sdk -find bison` answers byacc, ADR-48). `Tools/mig/build.sh` also forced
-  `-fuse-ld=lld`, so our mig could not be built on a macOS host at all; it now asks
-  for lld only when lld is present.
+- GAP-15, xnu links: partial. Kernel/make.sh drives xnu's own Makefiles to the kernel
+  link with Apple ld64 957.1 (`--ld-path`, never the host linker; a guard refuses any link
+  tool outside the toolchain caches or from GNU binutils), our setup programs
+  (Tools/xnu-setup), compiler-rt kext builtins, libfirehose_kernel from
+  apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
+  1062, arm64 1023). x86_64: every unit compiles (0 failed) and the link runs and fails
+  on 1 undefined symbol, the kernel PRNG `cckeckext_kprng_funcs` (GAP-kprng); the 182
+  kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved, and
+  the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
+  Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
+  291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
+  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No kernel image yet
+  (x86_64 waits on GAP-kprng).
+- GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
+  to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
+  concrete non-owned `_Impl` declarations, `MetaClass::Dispatch` for owned non-root
+  classes, weak LOCALONLY default definitions and the `CreateAction<M>` factory. The 38
+  golden files are regenerated and `Tests/iig/driverkit-headers.sh` compiles all 18
+  headers and their `.iig.cpp` in kernel mode (x86_64).
+- GAP-kprng: libcc_kext provides no kernel PRNG (`cckeckext_kprng_funcs`, the
+  `struct cckprng_funcs` of <corecrypto/cckprng.h>); xnu registers it from
+  KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
+  This is the only undefined symbol left in the x86_64 kernel link.
+- GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
+  libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
+- GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
+  ignores the archive.
+- GAP-trustcache: no trust cache load/query provider (AMFI interface); xnu's
+  trust_cache_runtime_init() panics at boot without Image4 and AMFI interfaces. The
+  runtime setup and the per-type load policy are ours (patch trustcache-runtime).
 - GAP-16 `libfirehose_kernel` is not built; its source is libdispatch's firehose buffer
   (Apache-2.0), seeded in `old:Libraries/libfirehose_kernel`. `libcc_kext` now
   exists as `Kernel/libcc_kext` (BSD-2-Clause, ADR-12 amended): digests and HMAC are
@@ -2049,7 +1968,7 @@ each is W1 work and stays open in its own entry until then.
 | W0: one probe runs on a Mac and its spec is merged (WP0.10) | closed: all seven probes ran on a Mac15,6 (M3 Pro, macOS 26.3, 25D125), results in `Tests/probes/results/20261130T085423Z-Mac15,6-25D125-disk.txt` and `Tests/probes/results/20261130T085437Z-Mac15,6-25D125-workdir.txt` (HFS+), and the seven `Docs/spec/syscall/` specs cite them; every arm64 claim is settled; the x86_64 claims of `trap.md` and `mmap.md` stay `pending-probe` until a `translated=0` run on an Intel Mac |
 | W0: GRUB rig and `Kernel/build/` removed | closed (GAP-17; `git ls-files Kernel/build \| wc -l` prints `0`) |
 | W1: kernel links with no stubs, both arches | open (GAP-12–GAP-16): `exporthdrs::DIRS` lays out `osfmk/kern`, `san/memory`, `san/coverage` and `bsd/skywalk` with its six `INSTINC_SUBDIRS` (one flat `EXPORT_HDRS/bsd/skywalk/`); mig plans XNU's `_user.c`/`_server.c` names, writes server headers with `-sheader` and lays the SDK's `<System/mach/…>` imports out beside them; rv's Mach-O flags carry `-fblocks`; doconf writes `CONFIG_DEFINES` and leaves out `CONFIG_CPU_COUNTERS` (VMAPPLE defines no `CPMU_PMC_COUNT`); `syscalls::generate` (GAP-41's kernel side) runs `bsd/kern/makesyscalls.sh` over the unifdef'd `bsd/kern/syscalls.master` and exports `sysproto.h`/`syscall.h`. Measured: libkern 27/31, bsd 132/148, osfmk 199/214, security 1/1 (359/394). `compile::sources` never plans `osfmk/corecrypto` — those files carry Apple's Internal Use License Agreement, so ADR-12 has BoringSSL's `libcc_kext` stand in for them, not their own compile. Frontier: 9 at `ipc_entry_bits_t` (the kernel's user-type switch), 7 at the `_ut`/`vm_addr_struct_t` signatures. Measured again 2026-12-14 by running the plan directly after the `ipc-space-lock-types` include patch, 180 of 1024 units failing on x86_64 and 185 on arm64 (was 197/195), with the causes counted under GAP-15 |
-| W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-05, BUG-06, BUG-25, GAP-39) |
+| W1: loader boots XNU to its banner, both arches | open (BUG-02 for arm64, BUG-03 (closed for W0; IDT window open, W1), BUG-06, GAP-39, the kernel link) |
 | W1: T0 passes on both arches | open (GAP-07) |
 | W1: P2, P9, P10 recorded | open |
 

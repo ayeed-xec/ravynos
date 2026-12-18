@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# S12 / WP1.11: the kernel build gets <TrustCache/API.h> from a patch in
-# Manifests/xnu/patches, because Kernel/xnu is vendored and stays pristine (ADR-10).
-# This applies that patch to a scratch tree and compiles check.c against it, so
-# a patch that stops applying or a header whose types drift both fail here.
+# S12 / WP1.11: the kernel build gets <TrustCache/API.h> and the runtime setup
+# that implements part of it (bsd/kern/trustcache_runtime.c) from two patches in
+# Manifests/xnu/patches, because Kernel/xnu is vendored and stays pristine
+# (ADR-10). This applies both to a scratch tree (the second edits
+# bsd/conf/files, copied in from Kernel/xnu) and compiles check.c against the
+# header and with the runtime source, so a patch that stops applying, a header
+# whose types drift or a runtime that breaks the contract all fail here.
 #
 # The run works in a new directory under rv-tests/ in RV_BUILD_DIR (default:
 # the generated build/) and deletes nothing (AGENTS.md).
@@ -17,9 +20,14 @@ work=${RV_BUILD_DIR:-$root/build}/rv-tests
 mkdir -p "$work"
 dir=$(mktemp -d "$work/trustcache-api.XXXXXX")
 patch_file=$root/Manifests/xnu/patches/trustcache-api/0001-add-trustcache-api-header.patch
+runtime_patch=$root/Manifests/xnu/patches/trustcache-runtime/0001-add-the-trust-cache-runtime-setup-and-load-policy.patch
 
-grep -qx trustcache-api "$root/Manifests/xnu/patches/series" ||
-	{ echo "error: Manifests/xnu/patches/series does not list trustcache-api" >&2; exit 1; }
+for name in trustcache-api trustcache-runtime; do
+	grep -qx "$name" "$root/Manifests/xnu/patches/series" ||
+		{ echo "error: Manifests/xnu/patches/series does not list $name" >&2; exit 1; }
+done
+mkdir -p "$dir/bsd/conf"
+cp "$root/Kernel/xnu/bsd/conf/files" "$dir/bsd/conf/files"
 
 # The kernel build applies the series with rvpatch (Tools/rv/src/patch.rs does
 # the same), so the test uses it too: a patch that stops applying fails here.
@@ -37,8 +45,10 @@ if [ -z "$rvpatch" ]; then
 fi
 [ -n "$rvpatch" ] ||
 	{ echo "error: rvpatch is neither on PATH nor under build/toolchain/buildtools-*/bin (stage-1 build tools: rv bootstrap buildtools)" >&2; exit 1; }
-(cd "$dir" && "$rvpatch" -p1 "$patch_file")
-clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
+(cd "$dir" && "$rvpatch" -p1 "$patch_file" && "$rvpatch" -p1 "$runtime_patch")
+grep -qx 'bsd/kern/trustcache_runtime.c  standard' "$dir/bsd/conf/files" ||
+	{ echo "error: bsd/conf/files does not list bsd/kern/trustcache_runtime.c after the series entry trustcache-runtime" >&2; exit 1; }
+clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion -Wmissing-prototypes \
 	-I"$dir/EXTERNAL_HEADERS" \
-	-o "$dir/check" "$root/Tests/host/trustcache-api/check.c"
+	-o "$dir/check" "$root/Tests/host/trustcache-api/check.c" "$dir/bsd/kern/trustcache_runtime.c"
 "$dir/check"

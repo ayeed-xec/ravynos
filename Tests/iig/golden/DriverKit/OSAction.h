@@ -41,7 +41,6 @@ inline constexpr uint64_t message_id(const char *signature)
 inline constexpr uint64_t OSAction_Create_ID = iig::message_id("OSAction::Create");
 inline constexpr uint64_t OSAction_CreateWithTypeName_ID =
     iig::message_id("OSAction::CreateWithTypeName");
-inline constexpr uint64_t OSAction_free_ID = iig::message_id("OSAction::free");
 inline constexpr uint64_t OSAction_Aborted_ID = iig::message_id("OSAction::Aborted");
 
 struct OSActionWaitToken;
@@ -102,8 +101,6 @@ struct OSAction_CreateWithTypeName_Rpl {
     OSAction_CreateWithTypeName_Rpl_Content content;
 };
 
-#define OSAction_free_Args
-
 #define OSAction_Aborted_Args
 
 #if KERNEL
@@ -114,7 +111,7 @@ struct OSAction_CreateWithTypeName_Rpl {
     static kern_return_t CreateWithTypeName(OSObject *target, uint64_t targetmsgid,                \
                                             uint64_t msgid, size_t referenceSize,                  \
                                             OSString *typeName, OSAction **action);                \
-    virtual void free();                                                                           \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void *GetReference();                                                                  \
     virtual kern_return_t Cancel(OSActionCancelHandler handler);                                   \
     virtual kern_return_t SetAbortedHandler(OSActionAbortedHandler handler);                       \
@@ -124,16 +121,14 @@ struct OSAction_CreateWithTypeName_Rpl {
     virtual void Aborted();
 
 #define OSAction_KernelMethods                                                                     \
-    kern_return_t Create_Impl(OSObject *target, uint64_t targetmsgid, uint64_t msgid,              \
-                              size_t referenceSize, OSAction **action);                            \
+    virtual kern_return_t Create_Impl(OSObject *target, uint64_t targetmsgid, uint64_t msgid,      \
+                                      size_t referenceSize, OSAction **action);                    \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    kern_return_t CreateWithTypeName_Impl(OSObject *target, uint64_t targetmsgid, uint64_t msgid,  \
-                                          size_t referenceSize, OSString *typeName,                \
-                                          OSAction **action);                                      \
+    virtual kern_return_t CreateWithTypeName_Impl(OSObject *target, uint64_t targetmsgid,          \
+                                                  uint64_t msgid, size_t referenceSize,            \
+                                                  OSString *typeName, OSAction **action);          \
     kern_return_t CreateWithTypeName_Invoke(const IORPC rpc);                                      \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
-    void Aborted_Impl();                                                                           \
+    virtual void Aborted_Impl();                                                                   \
     kern_return_t Aborted_Invoke(const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
@@ -154,7 +149,10 @@ class OSAction : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     OSAction_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else
@@ -201,7 +199,7 @@ inline OSClassDescription_OSAction_t OSClassDescription_OSAction = {
     },
     0x1ULL, // Create
     0x1ULL, // CreateWithTypeName
-    0x0ULL, // free
+    0x2ULL, // free
     0x2ULL, // GetReference
     0x2ULL, // Cancel
     0x2ULL, // SetAbortedHandler

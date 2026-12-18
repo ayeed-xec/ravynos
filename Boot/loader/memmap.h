@@ -24,11 +24,31 @@ struct rv_memory_map {
     int exit_called;
 };
 
+// The firmware's descriptors may be longer than the structure this loader
+// knows (UEFI 2.10, 7.2: step by DescriptorSize), so they are reached by index.
+static inline efi_uintn rv_memory_map_count(const struct rv_memory_map *map)
+{
+    return map->descriptor_size == 0 ? 0 : map->size / map->descriptor_size;
+}
+
+static inline struct efi_memory_descriptor *rv_memory_map_at(const struct rv_memory_map *map,
+                                                             efi_uintn index)
+{
+    return (struct efi_memory_descriptor *)(uintptr_t)((uint8_t *)map->buf +
+                                                       index * map->descriptor_size);
+}
+
+// Reads the current map into map->buf without exiting boot services, growing
+// the buffer when the map is not fixed. The loader sizes its arena and decides
+// where the kernel can go from this snapshot.
+efi_status rv_memory_map_read(struct efi_boot_services *bs, struct rv_memory_map *map);
+
 efi_status rv_exit_boot_services(struct efi_boot_services *bs, efi_handle image,
                                  struct rv_memory_map *map);
 
-// S04: PhysicalMemorySize is every byte the firmware describes as usable
-// memory, summed from the map that was handed to the kernel.
+// boot_args.PhysicalMemorySize: every byte the firmware describes as RAM,
+// summed from the map that was handed to the kernel. The types are the ones
+// XNU itself counts as RAM (osfmk/i386/i386_vm_init.c, sane_size).
 uint64_t rv_physical_memory_size(const struct rv_memory_map *map);
 
 // End of the same memory: arm64's memSize is the span from physBase up to it.

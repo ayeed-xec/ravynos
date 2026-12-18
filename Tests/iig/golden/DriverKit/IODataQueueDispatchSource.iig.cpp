@@ -21,10 +21,6 @@ OSDefineMetaClassAndStructors(IODataQueueDispatchSource, IODispatchSource)
     switch (msg->msgid) {
     case IODataQueueDispatchSource_Create_ID:
         return Create_Invoke(rpc);
-    case IODataQueueDispatchSource_init_ID:
-        return init_Invoke(rpc);
-    case IODataQueueDispatchSource_free_ID:
-        return free_Invoke(rpc);
     case IODataQueueDispatchSource_SetDataAvailableHandler_ID:
         return SetDataAvailableHandler_Invoke(rpc);
     case IODataQueueDispatchSource_SetDataServicedHandler_ID:
@@ -60,18 +56,6 @@ kern_return_t IODataQueueDispatchSource::Create_Invoke(const IORPC rpc)
                                        (IODataQueueDispatchSource **)request->content.__args[2]);
 
     reply->content.__result = result;
-    return kIOReturnSuccess;
-}
-
-kern_return_t IODataQueueDispatchSource::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IODataQueueDispatchSource::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
     return kIOReturnSuccess;
 }
 
@@ -185,16 +169,6 @@ kern_return_t IODataQueueDispatchSource::DataServiced_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-bool IODataQueueDispatchSource::init()
-{
-    return init_Impl();
-}
-
-void IODataQueueDispatchSource::free()
-{
-    free_Impl();
-}
-
 kern_return_t IODataQueueDispatchSource::SetDataAvailableHandler(OSAction *action)
 {
     return SetDataAvailableHandler_Impl(action);
@@ -203,6 +177,18 @@ kern_return_t IODataQueueDispatchSource::SetDataAvailableHandler(OSAction *actio
 kern_return_t IODataQueueDispatchSource::SetDataServicedHandler(OSAction *action)
 {
     return SetDataServicedHandler_Impl(action);
+}
+
+kern_return_t
+IODataQueueDispatchSource::SetEnableWithCompletion(bool enable,
+                                                   IODispatchSourceCancelHandler handler)
+{
+    return SetEnableWithCompletion_Impl(enable, handler);
+}
+
+kern_return_t IODataQueueDispatchSource::Cancel(IODispatchSourceCancelHandler handler)
+{
+    return Cancel_Impl(handler);
 }
 
 kern_return_t IODataQueueDispatchSource::CopyMemory(IOMemoryDescriptor **memory)
@@ -219,5 +205,81 @@ kern_return_t IODataQueueDispatchSource::CopyDataServicedHandler(OSAction **acti
 {
     return CopyDataServicedHandler_Impl(action);
 }
+
+kern_return_t IODataQueueDispatchSource::CheckForWork(const IORPC rpc, bool synchronous)
+{
+    return CheckForWork_Impl(rpc, synchronous);
+}
+
+void IODataQueueDispatchSource::DataAvailable(OSAction *action)
+{
+    DataAvailable_Impl(action);
+}
+
+void IODataQueueDispatchSource::DataServiced(OSAction *action)
+{
+    DataServiced_Impl(action);
+}
+
+void IODataQueueDispatchSource::DataAvailable_Impl(OSAction *action) {}
+
+void IODataQueueDispatchSource::DataServiced_Impl(OSAction *action) {}
+
+__attribute__((weak)) bool IODataQueueDispatchSource::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IODataQueueDispatchSource::free() {}
+
+__attribute__((weak)) bool IODataQueueDispatchSource::IsDataAvailable()
+{
+    return {};
+}
+
+__attribute__((weak)) kern_return_t
+IODataQueueDispatchSource::Peek(IODataQueueClientDequeueEntryBlock callback)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t
+IODataQueueDispatchSource::Dequeue(IODataQueueClientDequeueEntryBlock callback)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t
+IODataQueueDispatchSource::Enqueue(uint32_t dataSize, IODataQueueClientEnqueueEntryBlock callback)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODataQueueDispatchSource::DequeueWithCoalesce(
+    bool *sendDataServiced, IODataQueueClientDequeueEntryBlock callback)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODataQueueDispatchSource::EnqueueWithCoalesce(
+    uint32_t dataSize, bool *sendDataAvailable, IODataQueueClientEnqueueEntryBlock callback)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODataQueueDispatchSource::CanEnqueueData(uint32_t dataSize)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IODataQueueDispatchSource::CanEnqueueData(uint32_t dataSize,
+                                                                              uint32_t entryCount)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) void IODataQueueDispatchSource::SendDataServiced() {}
+
+__attribute__((weak)) void IODataQueueDispatchSource::SendDataAvailable() {}
 
 #endif /* KERNEL */

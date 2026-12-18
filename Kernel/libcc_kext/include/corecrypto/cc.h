@@ -58,8 +58,20 @@
 #ifndef cc_ctx_decl
 #define cc_ctx_decl(_type_, _size_, _name_) _type_ _name_[cc_ctx_n(_type_, (_size_))]
 #endif
+/* The same declaration for a size known only at run time (a mode's `size` or
+ * `block_size` field): a variable-length array. The kernel compiles its
+ * callers with -Werror and without -Wno-vla, so the declaration carries its
+ * own diagnostic scope: -Wvla is off for the declarator alone and back to the
+ * caller's setting at the next token. Constant-size callers use cc_ctx_decl,
+ * where -Wvla stays in force. */
 #ifndef cc_ctx_decl_vla
+#if defined(__clang__)
+#define cc_ctx_decl_vla(_type_, _size_, _name_)                                                    \
+    _Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Wvla\"")                 \
+        cc_ctx_decl(_type_, _size_, _name_) _Pragma("clang diagnostic pop")
+#else
 #define cc_ctx_decl_vla(_type_, _size_, _name_) cc_ctx_decl(_type_, _size_, _name_)
+#endif
 #endif
 
 #ifndef cc_aligned_struct

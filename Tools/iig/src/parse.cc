@@ -386,6 +386,18 @@ void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink, bool allMet
 	m.isStatic = clang_CXXMethod_isStatic(cursor) != 0;
 	m.isVirtual = clang_CXXMethod_isVirtual(cursor) != 0;
 	m.isConst = clang_CXXMethod_isConst(cursor) != 0;
+	m.isPure = clang_CXXMethod_isPureVirtual(cursor) != 0;
+	std::vector<CXCursor> bases;
+	{
+		CXCursor *overridden = nullptr;
+		unsigned count = 0;
+		clang_getOverriddenCursors(cursor, &overridden, &count);
+		m.isOverride = count != 0;
+		for (unsigned i = 0; i < count; i++) {
+			bases.push_back(overridden[i]);
+		}
+		clang_disposeOverriddenCursors(overridden);
+	}
 	m.deprecated = clang_getCursorAvailability(cursor) == CXAvailability_Deprecated;
 	for (const std::string &a : annots) {
 		m.opts.push_back(a);
@@ -393,6 +405,29 @@ void addMethod(Ctx *ctx, CXCursor cursor, std::vector<Method> &sink, bool allMet
 		if (!t.empty()) {
 			m.typeTarget = t;
 		}
+	}
+	// An override does not repeat its base's attributes, but they still govern
+	// it: OSObject.iig:287 init()/free() LOCALONLY, IODispatchSource.iig:49
+	// init() override (which IOService.iig:111 overrides again), and the
+	// INVOKEREPLY overrides inheritOverrides() adds from peer inputs. Walk the
+	// overridden chain clang already resolved through the includes.
+	while (!bases.empty()) {
+		CXCursor b = bases.back();
+		bases.pop_back();
+		for (const std::string &a : annotationsOf(b, ctx->tu)) {
+			bool rpc = a == "localonly" || a == "local" || a == "invokereply" || a == "reply" ||
+			    a == "remote" || a == "localhost";
+			if (rpc && std::find(m.opts.begin(), m.opts.end(), a) == m.opts.end()) {
+				m.opts.push_back(a);
+			}
+		}
+		CXCursor *up = nullptr;
+		unsigned un = 0;
+		clang_getOverriddenCursors(b, &up, &un);
+		for (unsigned i = 0; i < un; i++) {
+			bases.push_back(up[i]);
+		}
+		clang_disposeOverriddenCursors(up);
 	}
 
 	int argc = clang_Cursor_getNumArguments(cursor);
@@ -1046,8 +1081,8 @@ std::string dump(const Unit &unit) {
 		auto method = [&out](const Method &m, const char *kind) {
 			out += "  " + std::string(kind) + " " + m.name + " ret=" + m.ret +
 			    " static=" + (m.isStatic ? "1" : "0") + " virtual=" + (m.isVirtual ? "1" : "0") +
-			    " const=" + (m.isConst ? "1" : "0") +
-			    " args=" + std::to_string(m.args.size());
+			    " const=" + (m.isConst ? "1" : "0") + " override=" + (m.isOverride ? "1" : "0") +
+			    (m.isPure ? " pure=1" : "") + " args=" + std::to_string(m.args.size());
 			for (const std::string &o : m.opts) {
 				out += " " + o;
 			}

@@ -40,8 +40,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 #endif /* _IIG_MESSAGE_ID_H */
 
-inline constexpr uint64_t IOWorkGroup_init_ID = iig::message_id("IOWorkGroup::init");
-inline constexpr uint64_t IOWorkGroup_free_ID = iig::message_id("IOWorkGroup::free");
 inline constexpr uint64_t IOWorkGroup_Create_ID = iig::message_id("IOWorkGroup::Create");
 inline constexpr uint64_t IOWorkGroup_SetWorkGroupPort_ID =
     iig::message_id("IOWorkGroup::SetWorkGroupPort");
@@ -50,10 +48,6 @@ inline constexpr uint64_t IOWorkGroup_InvalidateKernel_ID =
 
 class IOWorkGroup;
 class OSObject;
-
-#define IOWorkGroup_init_Args
-
-#define IOWorkGroup_free_Args
 
 #define IOWorkGroup_Create_Args OSString *name, IOUserClient *userClient, IOWorkGroup **workgroup
 
@@ -133,8 +127,8 @@ struct IOWorkGroup_InvalidateKernel_Rpl {
 #if KERNEL
 
 #define IOWorkGroup_Methods                                                                        \
-    virtual bool init();                                                                           \
-    virtual void free();                                                                           \
+    virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
+    virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     static kern_return_t Create(OSString *name, IOUserClient *userClient,                          \
                                 IOWorkGroup **workgroup);                                          \
     virtual kern_return_t SetWorkGroupPort(mach_port_t port);                                      \
@@ -145,15 +139,12 @@ struct IOWorkGroup_InvalidateKernel_Rpl {
     virtual kern_return_t InvalidateKernel(IOUserClient *client);
 
 #define IOWorkGroup_KernelMethods                                                                  \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
-    kern_return_t Create_Impl(OSString *name, IOUserClient *userClient, IOWorkGroup **workgroup);  \
+    virtual kern_return_t Create_Impl(OSString *name, IOUserClient *userClient,                    \
+                                      IOWorkGroup **workgroup);                                    \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    kern_return_t SetWorkGroupPort_Impl(mach_port_t port);                                         \
+    virtual kern_return_t SetWorkGroupPort_Impl(mach_port_t port);                                 \
     kern_return_t SetWorkGroupPort_Invoke(const IORPC rpc);                                        \
-    kern_return_t InvalidateKernel_Impl(IOUserClient *client);                                     \
+    virtual kern_return_t InvalidateKernel_Impl(IOUserClient *client);                             \
     kern_return_t InvalidateKernel_Invoke(const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
@@ -174,7 +165,10 @@ class IOWorkGroup : public OSObject {
         Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshadow-field"
     IOWorkGroup_IVars *ivars;
+#pragma clang diagnostic pop
 };
 
 #else
@@ -214,8 +208,8 @@ inline OSClassDescription_IOWorkGroup_t OSClassDescription_IOWorkGroup = {
         .superName = "OSObject",
         .methodOptionsSize = 2 * sizeof(uint64_t) * 9,
     },
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x1ULL, // Create
     0x1ULL, // SetWorkGroupPort
     0x2ULL, // GetTokenSize

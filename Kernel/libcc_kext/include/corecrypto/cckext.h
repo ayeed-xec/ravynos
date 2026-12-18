@@ -27,4 +27,20 @@
  */
 crypto_functions_t cckeckext_crypto_functions(void);
 
+/*
+ * The kernel PRNG, for register_and_init_prng() (`osfmk/prng/prng_random.c`).
+ * Returns the provider's function table and stores in `*ctx` the one context
+ * those functions run on; the kernel keeps both for its lifetime and calls
+ * `init_with_getentropy` first, on the boot CPU, before any other entry.
+ *
+ * Apple's corecrypto kext makes both registrations from its start routine.
+ * This library is linked into the kernel instead of loaded, so the kernel
+ * makes them itself, at the point that kext would have started
+ * (Manifests/xnu/patches/corecrypto-linked-registration). The provider owns
+ * the context's storage (see <corecrypto/cckprng.h>).
+ */
+struct cckprng_ctx;
+struct cckprng_funcs;
+const struct cckprng_funcs *cckeckext_kprng_funcs(struct cckprng_ctx **ctx);
+
 #endif /* _CORECRYPTO_CCKEXT_H_ */

@@ -31,6 +31,21 @@ static efi_status rv_memory_map_grow(struct efi_boot_services *bs, struct rv_mem
     return EFI_SUCCESS;
 }
 
+efi_status rv_memory_map_read(struct efi_boot_services *bs, struct rv_memory_map *map)
+{
+    for (int attempt = 0; attempt < RV_EXIT_BOOT_ATTEMPTS; attempt++) {
+        map->size = map->capacity;
+        efi_status status = bs->get_memory_map(&map->size, map->buf, &map->key,
+                                               &map->descriptor_size, &map->descriptor_version);
+        if (status != EFI_BUFFER_TOO_SMALL)
+            return status;
+        status = rv_memory_map_grow(bs, map, map->size);
+        if (status != EFI_SUCCESS)
+            return status;
+    }
+    return EFI_BUFFER_TOO_SMALL;
+}
+
 efi_status rv_exit_boot_services(struct efi_boot_services *bs, efi_handle image,
                                  struct rv_memory_map *map)
 {
@@ -77,7 +92,9 @@ uint64_t rv_physical_memory_size(const struct rv_memory_map *map)
     for (efi_uintn off = 0; off + map->descriptor_size <= map->size; off += map->descriptor_size) {
         const struct efi_memory_descriptor *d =
             (const struct efi_memory_descriptor *)(uintptr_t)((const uint8_t *)map->buf + off);
-        if (rv_usable_memory_type(d->type))
+        // ACPI NVS and PAL code are RAM too; they are only kept out of the
+        // span rv_physical_memory_top() reports.
+        if (rv_usable_memory_type(d->type) || d->type == EfiACPIMemoryNVS || d->type == EfiPalCode)
             total += d->number_of_pages * EFI_PAGE_SIZE;
     }
     return total;

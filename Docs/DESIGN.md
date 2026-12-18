@@ -94,10 +94,12 @@ copy and `Tools/ci/check-layout.sh` fails when the two disagree.
 ravynos/
 ├── Docs/                         DESIGN.md, STATUS.md, DECISIONS.md
 │   ├── design/archive/           superseded design and roadmap documents
+│   ├── design/w2d/               wave-2d boot lane notes, designs and critiques
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/
 │   ├── xnu/                      Apple xnu-12377.x, APSL, pinned and pristine
 │   ├── libcc_kext/               our corecrypto replacement
+│   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 ├── Boot/                         loader, elf2pe, mkfat, mkkernel, testkernel, include
 ├── Libraries/                    → /usr/lib
@@ -122,9 +124,11 @@ ravynos/
 │   ├── ci/                       the gates
 │   ├── rv/                       the build orchestrator
 │   ├── mig/  iig/                generators (mig's build is in Manifests/mig)
+│   ├── xnu-setup/                the host tools xnu's build runs: setsegname,
+│   │                             kextsymboltool, installfile, newvers, plutil
 │   ├── fetch/                    pinned downloads
-│   └── toolchain/                buildtools, byacc, bmake, chimerautils, config, ld64,
-│                                 libdispatch, llvm, unifdef
+│   └── toolchain/                buildtools, byacc, bmake, chimerautils, compiler-rt-kext,
+│                                 config, ld64, libdispatch, llvm, unifdef
 ├── Tests/
 │   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
 │   ├── apps/                     the app corpus with launch scripts

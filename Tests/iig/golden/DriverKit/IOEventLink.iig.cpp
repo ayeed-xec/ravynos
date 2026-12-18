@@ -19,10 +19,6 @@ OSDefineMetaClassAndStructors(IOEventLink, OSObject)
     }
 
     switch (msg->msgid) {
-    case IOEventLink_init_ID:
-        return init_Invoke(rpc);
-    case IOEventLink_free_ID:
-        return free_Invoke(rpc);
     case IOEventLink_Create_ID:
         return Create_Invoke(rpc);
     case IOEventLink_SetEventlinkPort_ID:
@@ -32,18 +28,6 @@ OSDefineMetaClassAndStructors(IOEventLink, OSObject)
     }
 
     return OSObject::Dispatch(rpc);
-}
-
-kern_return_t IOEventLink::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOEventLink::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
 }
 
 kern_return_t IOEventLink::Create_Invoke(const IORPC rpc)
@@ -81,19 +65,74 @@ kern_return_t IOEventLink::InvalidateKernel_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-bool IOEventLink::init()
+kern_return_t IOEventLink::SetEventlinkPort(mach_port_t port)
 {
-    return init_Impl();
-}
-
-void IOEventLink::free()
-{
-    free_Impl();
+    return SetEventlinkPort_Impl(port);
 }
 
 kern_return_t IOEventLink::InvalidateKernel(IOUserClient *client)
 {
     return InvalidateKernel_Impl(client);
+}
+
+__attribute__((weak)) bool IOEventLink::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IOEventLink::free() {}
+
+__attribute__((weak)) kern_return_t IOEventLink::Signal()
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::Wait(uint64_t *signalsConsumed)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::SignalAndWait(uint64_t *signalsConsumed)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::SignalAndWaitUntil(uint64_t clockOptions,
+                                                                    uint64_t timeout,
+                                                                    uint64_t *signalsConsumed)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::WaitUntil(uint64_t clockOptions, uint64_t timeout,
+                                                           uint64_t *signalsConsumed)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::Cancel()
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::Activate()
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::Associate(uint64_t options)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::Disassociate()
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOEventLink::Invalidate()
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */
