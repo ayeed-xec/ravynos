@@ -1015,7 +1015,16 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `Kernel/build/` in WP0.0.
 
 **S06 x86_64 platform**
-- GAP-18 No platform expert, CPU, interrupt-controller or ACPI kexts are built.
+- GAP-18 No platform expert, CPU, interrupt-controller or ACPI kexts are built. Step P3
+  of `Docs/design/w2d/design-platform-kexts.md` is done: xnu's `installhdrs` pass runs
+  through `Kernel/make.sh x86_64 <run> installhdrs` (the framework lands in
+  `<run>/x86_64-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework/Versions/A`
+  with `Headers` and `PrivateHeaders`), `Kernel/kext.sh` compiles a kext against that
+  framework with `-mkernel -fapple-kext` plus xnu's own kmod C++ start objects and links
+  it with the stage-1 Apple ld64 `-kext`, and `Tests/kexts/probe/` proves it end to end
+  (`kext-probe: 6 passed, 0 failed`): the bundle is `MH_KEXT_BUNDLE`, and the only
+  undefined symbols are `_kprintf` and the kmod entry points. `ACPIPlatformExpert`,
+  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are not written yet.
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.
@@ -1368,8 +1377,9 @@ that backs it:
   `host` or `qemu` (a qemu test runs a boot script until S09 builds images; a file
   without `kind` is a schema fixture), and `rv image`
   validates `Tests/images/<name>` or `Images/<name>` before reporting E-NOT-BUILT S09.
-  `kernelcache` (S09) and `symbolicate` (S34) report E-NOT-BUILT and exit 3, which CI
-  asserts. `codesign` (S12) is built: `rv codesign [--verify] [--identifier <id>]`
+  `symbolicate` (S34) reports E-NOT-BUILT and exits 3, which CI asserts. The boot
+  collection moved to the `Tools/kernelcache` crate (ADR-84 step 1), so `rv kernelcache`
+  is gone. `codesign` (S12) is built: `rv codesign [--verify] [--identifier <id>]`
   embeds an `LC_CODE_SIGNATURE` holding a SuperBlob whose SHA-256 `CodeDirectory`
   (v=0x20100, ad-hoc flag, 16 KiB pages) covers the finished file, growing
   `__LINKEDIT` to include it; `--verify` recomputes every page hash and fails with
