@@ -57,10 +57,11 @@ void rv_placement_check(const struct rv_memory_map *map, uint64_t start, uint64_
 }
 
 int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t memory_map_bytes,
-                    uint64_t runtime_pages, struct rv_arena *out)
+                    uint64_t ramdisk_bytes, uint64_t runtime_pages, struct rv_arena *out)
 {
     if (image_end > RV_PLACEMENT_4G || device_tree_bytes > RV_PLACEMENT_4G ||
-        memory_map_bytes > RV_PLACEMENT_4G || runtime_pages > RV_PLACEMENT_4G / EFI_PAGE_SIZE)
+        memory_map_bytes > RV_PLACEMENT_4G || ramdisk_bytes > RV_PLACEMENT_4G ||
+        runtime_pages > RV_PLACEMENT_4G / EFI_PAGE_SIZE)
         return -1;
     out->base = (image_end + EFI_PAGE_SIZE - 1) & ~(uint64_t)(EFI_PAGE_SIZE - 1);
     out->boot_args = out->base;
@@ -68,7 +69,9 @@ int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t mem
     out->device_tree_pages = EFI_SIZE_TO_PAGES(device_tree_bytes);
     out->memory_map = out->device_tree + out->device_tree_pages * EFI_PAGE_SIZE;
     out->memory_map_pages = EFI_SIZE_TO_PAGES(memory_map_bytes);
-    out->runtime = out->memory_map + out->memory_map_pages * EFI_PAGE_SIZE;
+    out->ramdisk = out->memory_map + out->memory_map_pages * EFI_PAGE_SIZE;
+    out->ramdisk_pages = EFI_SIZE_TO_PAGES(ramdisk_bytes);
+    out->runtime = out->ramdisk + out->ramdisk_pages * EFI_PAGE_SIZE;
     out->runtime_pages = runtime_pages;
     out->end = out->runtime + runtime_pages * EFI_PAGE_SIZE;
     out->content_pages = (out->runtime - out->base) / EFI_PAGE_SIZE;

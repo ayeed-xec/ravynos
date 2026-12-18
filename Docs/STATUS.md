@@ -439,7 +439,7 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1062 units, 0 failed); boot is not verified yet because the link still waits
+  cleanly (1065 units, 0 failed); boot is not verified yet because the link still waits
   on GAP-kprng. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
@@ -967,7 +967,9 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   tool outside the toolchain caches or from GNU binutils), our setup programs
   (Tools/xnu-setup), compiler-rt kext builtins, libfirehose_kernel from
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
-  1062, arm64 1023). x86_64: every unit compiles (0 failed) and the link runs and fails
+  1065, arm64 1023; the 3 extra units are mockfs, selected through `FILESYS_BASE` and
+  fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
+  unit compiles (0 failed) and the link runs and fails
   on 1 undefined symbol, the kernel PRNG `cckeckext_kprng_funcs` (GAP-kprng); the 182
   kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved, and
   the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
@@ -1018,7 +1020,10 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
 (BUG-15).
 
-**S09 kernelcache** — GAP-21: `rv kernelcache -o <out> <kernel> [kext...]` writes an
+**S09 kernelcache** — ADR-84 to ADR-89 adopt the prelinked `MH_FILESET` collection
+built by a new `Tools/kernelcache` crate per `Docs/design/w2d/design-kernel-collection.md`
+(step 1 of its plan; the crate, the removal of `rv kernelcache` and the builder are next).
+GAP-21 as it stands: `rv kernelcache -o <out> <kernel> [kext...]` writes an
 `MH_FILESET` collection with `com.apple.kernel` as the first member's entry id and one
 `fileset_entry_command` per member, appending members on 16 KiB boundaries and
 rewriting each member's segment and section file offsets to where the member lands, so
@@ -1657,9 +1662,16 @@ each is W1 work and stays open in its own entry until then.
   RSDP and MCFG checksums, RSDT fallback); the x86 smoke prints
   `RVLOADER pci 0x00000000e0000000 0x00000000 0x000000ff` (q35's ECAM window) and the test
   kernel panics `bootargs-pci-window-missing` when the window is zero (that arm was not run
-  with the fill disabled); the arm64 layout has no such field; `\ravynos\kernelcache`
-  and `\ravynos\ramdisk.dmg` on the ESP (WP1.10); the window from `cli` to the kernel's own IDT in which the firmware's 64-bit IDT is
-  still loaded, so an NMI there would fault (BUG-03).
+  with the fill disabled); the arm64 layout has no such field. The loader loads
+  `\ravynos\ramdisk.dmg` (else `\ramdisk.dmg`) straight into a page-aligned arena slot
+  above the memory map (`struct rv_arena.ramdisk`), reports it as `RAMDisk` in
+  `/chosen/memory-map` as two UInt32s (x86_64), and `Boot/image.sh --ramdisk` and
+  `Boot/run-xnu.sh --ramdisk` put it on the ESP (`RAVYNOS/RAMDISK.DMG`) and add
+  `rd=md0`; `Tests/boot/handoff-units.sh` and the x86_64 test-kernel smoke cover it.
+  Still open: `\ravynos\kernelcache` on the ESP, arm64 `RAMDisk` (no arm64 memory-map
+  producer until the FDT conversion) and the window from `cli` to the kernel's own IDT
+  in which the firmware's 64-bit IDT is still loaded, so an NMI there would fault
+  (BUG-03).
 - rv's compile rule for the kernel: `Tools/rv/src/flags.rs` now passes
   `-nostdlibinc` for every Mach-O target and keeps `-nostdinc` only for the ELF
   test kernel, so clang's own headers stay reachable the way XNU's

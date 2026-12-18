@@ -307,6 +307,7 @@ int main(int argc, char **argv)
     fat16_format();
 
     uint32_t boot_dir = 0;
+    uint32_t ravynos_dir = 0;
     for (int i = 3; i + 1 < argc; i += 2) {
         const char *path = argv[i];
         char comps[MAX_PATH_DEPTH][MAX_NAME_LEN + 1];
@@ -316,6 +317,11 @@ int main(int argc, char **argv)
             if (boot_dir == 0)
                 boot_dir = fat16_mkdir("BOOT", fat16_mkdir("EFI", 0));
             dir_cluster = boot_dir;
+        }
+        else if (depth == 2 && strcmp(comps[0], "RAVYNOS") == 0) {
+            if (ravynos_dir == 0)
+                ravynos_dir = fat16_mkdir("RAVYNOS", 0);
+            dir_cluster = ravynos_dir;
         }
         else if (depth != 1) {
             fail("unsupported path", path);
