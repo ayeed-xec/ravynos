@@ -91,9 +91,7 @@ static struct kprng_gen *kprng_claim(struct cckprng_ctx *ctx, unsigned gen_idx)
         if (kprng_trylock(&gen->lock)) {
             return gen;
         }
-        if ((i + 1) % ctx->ngens == 0) {
-            kprng_pause();
-        }
+        kprng_pause();
     }
 }
 
