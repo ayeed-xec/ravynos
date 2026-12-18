@@ -24,10 +24,12 @@
 #  10. the version sets dyld is built with increase, and fall 2024 and fall
 #      2025 hold the releases xnu's sources name for them;
 #  11. oslog.c: our <os/log.h> compiles with -Wall -Wextra -Werror, and its
-#      format strings go to __TEXT,__os_log.
+#      format strings go to __TEXT,__os_log;
+#  12. dyld.c: dyld's mach-o headers compile with the cctools SDK headers
+#      staged from xnu (ADR-80) and the patched dyld.h (ADR-81).
 #
 # Headers that do not compile yet, each waiting for the component named:
-# <mach-o/dyld.h> for mach-o/loader.h, which is cctools'; <math.h> for Libm.
+# <math.h> for Libm.
 # <mach/mach_eventlink.h> includes mach/mach_eventlink_types.h, which xnu
 # installs only among System.framework's PrivateHeaders, so it is not in a
 # probe that sees usr/include alone.
@@ -159,6 +161,7 @@ for arch in x86_64 arm64; do
         -include mach/exclaves.h -x c /dev/null
     check "$arch: the version sets increase and match xnu's" version_sets "$sysroot/AvailabilityVersions"
     check "$arch: oslog.c compiles and its formats go to __TEXT,__os_log" oslog "$arch"
+    check "$arch: dyld.c compiles" compiles "$arch" -fsyntax-only -Wall -Wextra "$here/dyld.c"
 done
 
 echo "sdk-headers: $passed passed, $failed failed"

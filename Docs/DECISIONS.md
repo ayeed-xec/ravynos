@@ -1753,3 +1753,36 @@ published tree defines, `APPLE_FEATURE_MTE`, and nothing else until a tree tests
 does with one setting); guarding the files with a patch series (a change to the pinned
 tree for a build-system fact).
 
+
+### ADR-80 — The cctools headers `mach-o/dyld.h` includes come from xnu's EXTERNAL_HEADERS
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** dyld's installed
+headers reach into the cctools SDK: `<mach-o/dyld.h>` includes `<mach-o/loader.h>`, and
+`<mach-o/utils.h>` includes `<mach-o/loader.h>` and `<architecture/byte_order.h>`. Apple's
+cctools is not imported — it bundles GNU as (GPL-2) — and the rule for a header a library
+includes is that it comes from the project that installs it (ADR-78). xnu carries the same
+four headers in EXTERNAL_HEADERS (`mach-o/loader.h`, `mach-o/nlist.h`, `mach-o/fat.h`,
+`architecture/byte_order.h`), already pinned for the kernel, so the dyld-headers component
+stages them with `rv stage` generate steps from the pinned xnu tree.
+
+*Rejected:* importing cctools for four headers (it pulls in GNU as, GPL-2, and the header
+subtree has no build of its own); copying the headers into `Libraries/dyld` (a second copy
+of files the pinned xnu tree already carries); leaving `<mach-o/dyld.h>` uncompilable in
+the SDK (user space's loader interface is the point of the component).
+
+### ADR-81 — dyld's pinned tree takes a one-hunk patch for `DYLD_EXCLAVEKIT_UNAVAILABLE`
+
+**Accepted (2026-12-17, by the owner in the session that wrote it).** dyld at tag
+dyld-1378 uses `DYLD_EXCLAVEKIT_UNAVAILABLE` on about 36 declarations of
+`include/mach-o/dyld.h` without defining it there: in Apple's build the `-ivfsstatcache`
+Xcode invocation supplies it as a compiler flag, and a plain compile of the staged header
+fails with every one of those declarations. The pinned tree takes a one-hunk patch that
+defines the macro as `__API_UNAVAILABLE(...)` when it reaches the header undefined, next
+to the `DYLD_DRIVERKIT_UNAVAILABLE` definition the tree already makes, so the header
+compiles as installed and the declarations keep their meaning on a system without
+ExclaveKit.
+
+*Rejected:* passing the definition from every consumer's flags (every compile of user
+space would carry a dyld detail); stripping the declarations with unifdef at install time
+(the manifest installs rows as plain copies, ADR-72); patching to delete the ExclaveKit
+declarations (the public interface loses what Apple publishes).

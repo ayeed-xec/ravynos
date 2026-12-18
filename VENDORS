@@ -190,6 +190,7 @@ commit     = "fd8d0c4d52320ebf64db34f3cb280310d905c5ae"
 tree       = "cdbcfd102ff9362f35efd4f7d20dba74f92610dd"
 license    = "APSL-2.0"
 provenance = "Manifests/dyld/PROVENANCE"
+patches    = "Manifests/dyld/patches"
 
 [[vendor]]
 name       = "libsystem"

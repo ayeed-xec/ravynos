@@ -7,4 +7,9 @@
 * Files vendored: the complete tree at the tag, into Libraries/dyld, without
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
-* Local patches: none
+* Local patches: Manifests/dyld/patches (one-hunk series, ADR-81)
+  - exclavekit-unavailable: include/mach-o/dyld.h uses
+    DYLD_EXCLAVEKIT_UNAVAILABLE on about 36 declarations without defining it
+    (Apple's SDK copy is post-processed by an unpublished step). ExclaveKit is
+    not a ravynOS platform, so the macro is defined empty next to
+    DYLD_DRIVERKIT_UNAVAILABLE.

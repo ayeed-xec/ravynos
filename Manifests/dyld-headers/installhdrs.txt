@@ -49,3 +49,12 @@
 # (configs/libdsc.xcconfig 5).
 * - usr/local/include/mach-o/dsc_extractor.h other-tools/dsc_extractor.h
 * - usr/local/include/mach-o/dsc_iterator.h other-tools/dsc_iterator.h
+
+# cctools' SDK headers. Apple's cctools installs mach-o/{loader,nlist,fat}.h and
+# architecture/byte_order.h into the SDK, and cctools is not imported (GNU as,
+# GPL-2). xnu carries them in EXTERNAL_HEADERS; they are generated above from
+# the pinned tree and staged here (ADR-80).
+* - usr/include/mach-o/loader.h gen:mach-o/loader.h
+* - usr/include/mach-o/nlist.h gen:mach-o/nlist.h
+* - usr/include/mach-o/fat.h gen:mach-o/fat.h
+* - usr/include/architecture/byte_order.h gen:architecture/byte_order.h

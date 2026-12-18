@@ -20,3 +20,28 @@ sources = []
 source_root  = "Libraries/dyld"
 install_list = "Manifests/dyld-headers/installhdrs.txt"
 targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+# cctools' headers in the SDK's usr/include, which mach-o/dyld.h and
+# mach-o/utils.h include: Apple's cctools is not imported because it bundles
+# GNU as (GPL-2). xnu carries the same headers in EXTERNAL_HEADERS, so they
+# are taken from the pinned tree and staged with the rest of the SDK's
+# mach-o and architecture headers (ADR-80).
+[[generate]]
+outputs = ["mach-o/loader.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/mach-o/loader.h", "$out"]
+
+[[generate]]
+outputs = ["mach-o/nlist.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/mach-o/nlist.h", "$out"]
+
+[[generate]]
+outputs = ["mach-o/fat.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/mach-o/fat.h", "$out"]
+
+[[generate]]
+outputs = ["architecture/byte_order.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/byte_order.h", "$out"]
