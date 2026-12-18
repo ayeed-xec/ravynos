@@ -61,6 +61,7 @@ group Libraries
 comp  Libraries/libhello
 comp  Libraries/libcorecrypto
 comp  Libraries/libSystem
+comp  Libraries/libSystem-headers
 comp  Libraries/objc4
 comp  Libraries/dyld
 comp  Libraries/Libc

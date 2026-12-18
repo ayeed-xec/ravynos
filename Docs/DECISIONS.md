@@ -1811,3 +1811,34 @@ string primitives into calls to themselves. No visibility flag is set, so the
 all (the string primitives are what later components link against); stubbing missing
 headers inside the manifest; enabling every libplatform source with `dynamic_lookup`
 (a dylib with unresolved imports fails the suite's no-undefined check).
+
+### ADR-83 — libpthread compiles against clean-room declarations, and upward links become ordinary ones for now
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** ld64.lld drops
+an `-upward_library` (GAP-66), so rv refuses the upward edge as not built (S02).
+libplatform therefore names libsyscall as an ordinary internal dependency and
+libpthread names libsyscall and libplatform the same way; each dylib gets a plain
+load dependency on the other instead of Apple's upward reference, and libsyscall's
+unused upward imports stay absent from its manifest, so no graph cycle appears.
+
+The pinned headers leave three things undeclared that libpthread's sources use:
+`os/thread_self_restrict.h` is an empty stub in xnu/libsyscall, no header declares
+`bool _os_xbs_chrooted` (read by pthread_mutex.c), and `__simple_asl_log` waits for
+libplatform's `src/simple/asl.c`. Rather than edit the vendored sources, the manifest
+stages `Manifests/libpthread/include/pthread_internal_prefix.h` and force-includes it
+for the `.c` files only (`[[file_flags]]`, not the assembly file): it restates the
+three `os_thread_self_restrict_rwx_*` prototypes exactly as pthread.c calls them and
+declares `extern bool _os_xbs_chrooted;`.
+
+`Manifests/libSystem-headers` is a new header component staging
+`<os/alloc_once_private.h>` from Libraries/libSystem, which libpthread's `internal.h`
+includes; it is declared in Tools/ci/layout.txt and added to libplatform's list for
+later use.
+
+libplatform gains src/os/lock.c, src/os/semaphore.c and src/os/alloc_once.c. lock.c
+includes `<os/clock.h>`, staged by libdispatch-headers (a header-only component, no
+cycle), and needs `-Wno-deprecated-declarations` (OSSpinLock) and
+`-Wno-void-pointer-to-int-cast`; these flags are scoped to libplatform's build, not
+weakening any existing warning elsewhere. Both arches build. libpthread compiles
+every object for x86_64 and fails at link on the four symbols above; src/simple/asl.c
+and its dependencies are the next step.

@@ -118,7 +118,8 @@ ravynos/
 │   │                             (a project's installed headers are a component built
 │   │                             from its tree: Libc-headers, dyld-headers,
 │   │                             libclosure-headers, libmalloc-headers,
-│   │                             libplatform-headers, libpthread-headers, objc4-headers)
+│   │                             libplatform-headers, libpthread-headers, objc4-headers,
+│   │                             libSystem-headers)
 │   ├── libsystem_trace/          os/log.h, ours (Docs/spec); the library comes later
 │   ├── AppleFeatures/            AppleFeatures/AppleFeatures.h, ours (Docs/spec)
 ├── Frameworks/                   → /System/Library/Frameworks

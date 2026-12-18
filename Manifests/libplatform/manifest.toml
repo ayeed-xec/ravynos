@@ -7,9 +7,10 @@
 # and the _simple environment lookup — built from the pinned tree.
 #
 # Not built yet (each waits for the component named):
-# - src/init.c and src/simple/asl.c: they include <os/alloc_once_private.h>,
-#   which lives in Libraries/libSystem, not yet a built component;
-# - src/os/lock.c and os/semaphore.c: they take libsystem_kernel's mach
+# - src/init.c and src/simple/asl.c: asl.c pulls src/simple's salloc/sprintf,
+#   security_config and __pfz_setup, undefined until those are included;
+# - lock.c, semaphore.c and alloc_once.c are in (ADR-83): lock.c reads
+#   <os/clock.h> from libdispatch-headers, and all three take the mach
 #   semaphore and thread_switch interfaces, which is libpthread's phase;
 # - src/os/apt_private.c, script_config.c, log_simple.c, string_io.c: they
 #   read the kernel's commpage and asl slots the same phase stages;
@@ -33,6 +34,9 @@ source_root = "Libraries/libplatform"
 sources = [
     "src/force_libplatform_to_build.c",
     "src/os/atomic.c",
+    "src/os/alloc_once.c",
+    "src/os/lock.c",
+    "src/os/semaphore.c",
     "src/simple/getenv.c",
     "src/string/generic/bzero.c",
     "src/string/generic/ffsll.c",
@@ -90,6 +94,10 @@ internal = [
     "libsyscall-headers",
     "AppleFeatures",
     "CarbonHeaders-headers",
+    "libdispatch-headers",
+    # Apple links these upward (libplatform <- libsyscall); ld64.lld drops an
+    # -upward_library (GAP-66), so they are ordinary dependencies for now.
+    "libsyscall",
 ]
 
 # -Wno-availability: platform/string.h and include/os/security_config.h mark
@@ -105,6 +113,7 @@ cflags = [
     "-fno-builtin",
     "-Wall", "-Wmost", "-Werror",
     "-Wno-availability", "-Wno-int-conversion", "-fno-stack-protector",
+    "-Wno-deprecated-declarations", "-Wno-void-pointer-to-int-cast",
 ]
 
 [flags.arm64-ravynos]
@@ -113,4 +122,5 @@ cflags = [
     "-fno-builtin",
     "-Wall", "-Wmost", "-Werror",
     "-Wno-availability", "-Wno-int-conversion", "-fno-stack-protector",
+    "-Wno-deprecated-declarations", "-Wno-void-pointer-to-int-cast",
 ]

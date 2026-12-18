@@ -2290,7 +2290,19 @@ Not verified:
   that are not in the repo; libpthread and libmalloc compile against libc headers but
   link against Libc's compiled objects, which is Phase 2.
 
-### What is known to be missing for the milestone
+#
+### libpthread and the libplatform extension (2026-12-18)
+
+`Manifests/libpthread/manifest.toml` now names every source of the pinned
+libpthread tree (src, resolver, the cancelable variant); every object compiles for
+x86_64. The link stops on four symbols no pinned tree defines:
+`_os_thread_self_restrict_rwx_{is_supported,to_rx,to_rw}` (header is an empty stub
+in xnu/libsyscall) and `__simple_asl_log` (libplatform's src/simple/asl.c, which
+needs the rest of src/simple). `Manifests/libSystem-headers` stages
+`<os/alloc_once_private.h>`. libplatform adds lock.c, semaphore.c and alloc_once.c
+and builds both arches. See ADR-83.
+
+## What is known to be missing for the milestone
 
 - The availability table past macOS 14.3 is ours, not Apple's (ADR-76). Commands,
   2026-12-17: `RV_BUILD_DIR=<new dir> rv test sdk-headers`: `test: 1 passed, 0 failed`,
