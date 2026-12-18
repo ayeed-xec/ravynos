@@ -132,14 +132,12 @@ static void kprng_master_mix(struct cckprng_ctx *ctx, size_t nbytes, const void 
 static int32_t kprng_fetch(struct cckprng_ctx *ctx, size_t *nbytes, unsigned char *entropy)
 {
     int32_t samples = ctx->getentropy(nbytes, entropy, ctx->getentropy_arg);
-    uint32_t failures = 0;
+    uint32_t failures;
 
-    if (samples < 0) {
-        failures = __atomic_add_fetch(&ctx->health_failures, 1u, __ATOMIC_ACQ_REL);
-    }
-    else {
-        __atomic_store_n(&ctx->health_failures, 0u, __ATOMIC_RELEASE);
-    }
+    kprng_lock(&ctx->lock);
+    ctx->health_failures = samples < 0 ? ctx->health_failures + 1u : 0u;
+    failures = ctx->health_failures;
+    kprng_unlock(&ctx->lock);
     if (failures >= KPRNG_MAX_HEALTH_FAILURES) {
         kprng_fail();
     }
