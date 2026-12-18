@@ -94,7 +94,8 @@ const struct ccaes_impl *ccaes_impl(void)
          * and gets the narrow backend instead. */
         const struct ccaes_impl *(*const vaes)(void) = ccaes_vaes_impl;
 
-        if (vaes != 0 && cc_cpu_has(CC_CPU_VAES) && cc_cpu_has(CC_CPU_VPCLMUL)) {
+        if (vaes != 0 && cc_cpu_has(CC_CPU_AVX512F) && cc_cpu_has(CC_CPU_VAES) &&
+            cc_cpu_has(CC_CPU_VPCLMUL)) {
             impl = vaes();
         }
         else if (cc_cpu_has(CC_CPU_AES) && cc_cpu_has(CC_CPU_SSSE3)) {
