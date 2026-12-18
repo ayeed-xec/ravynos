@@ -1786,3 +1786,28 @@ ExclaveKit.
 space would carry a dyld detail); stripping the declarations with unifdef at install time
 (the manifest installs rows as plain copies, ADR-72); patching to delete the ExclaveKit
 declarations (the public interface loses what Apple publishes).
+
+### ADR-82 — libplatform builds its self-contained subset first, with `libsystem_platform.dylib`'s identity
+
+**Accepted (2026-12-18, by the owner in the session that wrote it).** libplatform is
+the bottom of libSystem's lower half and its tree's files differ widely in what they
+depend on: string/generic, ffsll, timingsafe, getenv and the force anchor reference
+only headers already staged (xnu-headers, Libc-headers, libpthread-headers,
+libmalloc-headers, AppleFeatures), while lock.c, semaphore.c, alloc_once.c,
+security_config.c and init.c take libsystem_kernel's mach interfaces or
+libSystem's `<os/alloc_once_private.h>` or compiled Libc. The manifest names only the
+source subset that links with no undefined symbol today, and lists each omitted file
+and the phase it waits for; `libsystem_platform.dylib` builds for x86_64 and arm64
+with its own install name and the vendor pin's current version 375.120.2.
+
+The flags follow precedents already in the tree rather than weakening warnings: the
+`-Wno-availability` for the bridgeOS availability macro in `platform/string.h` and
+`os/security_config.h` matches libsyscall's gethostuuid.c entry; `-fno-stack-protector`
+matches libsyscall's flags; `-fno-builtin` keeps the compiler from turning the
+string primitives into calls to themselves. No visibility flag is set, so the
+`_platform_*` names export as upstream builds them.
+
+*Rejected:* waiting for libpthread, libSystem and Libc before building libplatform at
+all (the string primitives are what later components link against); stubbing missing
+headers inside the manifest; enabling every libplatform source with `dynamic_lookup`
+(a dylib with unresolved imports fails the suite's no-undefined check).

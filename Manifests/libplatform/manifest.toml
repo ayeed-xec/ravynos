@@ -1,9 +1,116 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
+# libplatform, the lowest library of libSystem's lower half: the primitives
+# Libc, libpthread, libdispatch and libmalloc build on — string functions the
+# compiler generates calls to, atomic operations, timingsafe, cache control
+# and the _simple environment lookup — built from the pinned tree.
+#
+# Not built yet (each waits for the component named):
+# - src/init.c and src/simple/asl.c: they include <os/alloc_once_private.h>,
+#   which lives in Libraries/libSystem, not yet a built component;
+# - src/os/lock.c and os/semaphore.c: they take libsystem_kernel's mach
+#   semaphore and thread_switch interfaces, which is libpthread's phase;
+# - src/os/apt_private.c, script_config.c, log_simple.c, string_io.c: they
+#   read the kernel's commpage and asl slots the same phase stages;
+# - src/os/resolver, vectorized string and cachecontrol .s: they wait on the
+#   arm64 assembly choices (ADR-79) and the commpage;
+# - src/atomics/arm64/OSAtomic.c: waits on ptrauth for arm64e.
+#
+# The subset is the dep-subset helper's first user (ADR-82): sources that need
+# only headers already staged (xnu-headers' mach and machine trees,
+# libsyscall-headers' _libkernel_init.h, Libc-headers, libpthread-headers,
+# libmalloc-headers, the component's own headers and AppleFeatures.h).
+
 name    = "libplatform"
 layer   = "foundation"
 license = "APSL-2.0"
 state   = "incomplete"
 kind    = "dylib"
-sources = []
+
+source_root = "Libraries/libplatform"
+
+sources = [
+    "src/force_libplatform_to_build.c",
+    "src/os/atomic.c",
+    "src/simple/getenv.c",
+    "src/string/generic/bzero.c",
+    "src/string/generic/ffsll.c",
+    "src/string/generic/flsll.c",
+    "src/string/generic/memcmp.c",
+    "src/string/generic/memcmp_zero.c",
+    "src/string/generic/memmove.c",
+    "src/string/generic/memset_pattern.c",
+    "src/string/generic/strcmp.c",
+    "src/string/generic/strcpy.c",
+    "src/string/generic/strlcat.c",
+    "src/string/generic/strlcpy.c",
+    "src/string/generic/strlen.c",
+    "src/string/generic/strncmp.c",
+    "src/string/generic/strncpy.c",
+    "src/string/generic/strnlen.c",
+    "src/string/generic/strstr.c",
+]
+
+install_name          = "/usr/lib/system/libsystem_platform.dylib"
+current_version       = "375.120.2"
+compatibility_version = "1.0.0"
+umbrella              = "System"
+
+include_dirs = [
+    "src",
+    "src/os",
+    "src/os/resolver",
+    "src/atomics",
+    "src/string",
+    "private",
+    "include",
+    "internal",
+    "internal/os",
+]
+
+private_headers = true
+
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+# The timingsafe routines are architecture-specific; each target lists its
+# file so the other's is not compiled (ADR-79).
+[exports]
+libs = ["libsystem_platform.dylib"]
+
+[deps]
+internal = [
+    "xnu-headers",
+    "AvailabilityVersions",
+    "TargetConditionals",
+    "Libc-headers",
+    "libpthread-headers",
+    "libmalloc-headers",
+    "libplatform-headers",
+    "libsyscall-headers",
+    "AppleFeatures",
+    "CarbonHeaders-headers",
+]
+
+# -Wno-availability: platform/string.h and include/os/security_config.h mark
+# declarations available on bridgeOS, a platform upstream clang does not
+# know (it ignores the attribute and warns), as libsyscall's gethostuuid.c
+# already does.
+# -Wno-int-conversion: OSAtomicFifo.h's commpage pointer is void * while
+# init.c's base is uintptr_t (the ptrauth macro is empty off arm64e), as
+# libsyscall's flags already allow for its mach wrappers.
+[flags.x86_64-ravynos]
+sources = ["src/timingsafe/x86_64/timingsafe.c"]
+cflags = [
+    "-fno-builtin",
+    "-Wall", "-Wmost", "-Werror",
+    "-Wno-availability", "-Wno-int-conversion", "-fno-stack-protector",
+]
+
+[flags.arm64-ravynos]
+sources = ["src/timingsafe/arm64/timingsafe.c"]
+cflags = [
+    "-fno-builtin",
+    "-Wall", "-Wmost", "-Werror",
+    "-Wno-availability", "-Wno-int-conversion", "-fno-stack-protector",
+]
