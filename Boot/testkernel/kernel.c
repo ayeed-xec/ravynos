@@ -26,9 +26,12 @@ static const struct efi_memory_descriptor *rv_descriptor(const struct rv_boot_ar
 }
 
 // XNU allocates from kaddr + ksize on and trusts the map for the rest, so the
-// map must show the kernel's pages as the loader's, and the loader's own arena
-// as runtime services data. Loader and boot-services types are folded into
-// usable memory by i386_vm_init.c; runtime services data is skipped there.
+// map must show every page of [kaddr, kaddr + ksize) as memory the firmware
+// gave up at ExitBootServices: the loader's own, or boot-services memory the
+// loader's hand-off code overwrote (Boot/loader/placement.h). XNU folds those
+// types into usable memory and treats what lies below kaddr + ksize as taken
+// (osfmk/i386/i386_vm_init.c). Runtime, ACPI and reserved memory there would
+// still be the firmware's.
 static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t end)
 {
     uint32_t entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
@@ -38,7 +41,7 @@ static int rv_map_covers(const struct rv_boot_args *ba, uint64_t start, uint64_t
             const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
             uint64_t d_end = d->physical_start + d->number_of_pages * EFI_PAGE_SIZE;
             if ((d->type == EfiLoaderCode || d->type == EfiLoaderData ||
-                 d->type == EfiRuntimeServicesCode || d->type == EfiRuntimeServicesData) &&
+                 d->type == EfiBootServicesCode || d->type == EfiBootServicesData) &&
                 d->physical_start <= start && start < d_end) {
                 start = d_end;
                 break;
@@ -138,6 +141,715 @@ static void rv_dt_count(const uint8_t *node, uint32_t *nodes, uint32_t *props)
     }
 }
 
+#if defined(__x86_64__)
+/*
+ * What x86_64 XNU needs from the loader beyond the fields above
+ * (Docs/BootArgs.md): the rest of the device tree, two frequencies it trusts
+ * without measuring, and the firmware's runtime services at addresses its own
+ * page tables can reach. Lines that start RVDT or RVCHK carry the values for
+ * the smokes and for people; RVTEST lines are the verdicts.
+ */
+static uint64_t rv_dt_quad(const uint8_t *p)
+{
+    return (uint64_t)rv_dt_word(p) | ((uint64_t)rv_dt_word(p + 4) << 32);
+}
+
+static int rv_dt_u64_prop(const uint8_t *node, const char *name, uint64_t *value)
+{
+    uint32_t len = 0;
+    const uint8_t *p = rv_dt_prop(node, name, &len);
+    if (p == 0 || len != 8)
+        return 0;
+    *value = rv_dt_quad(p);
+    return 1;
+}
+
+static void rv_put(const char *key, uint64_t value)
+{
+    rv_serial_puts(key);
+    rv_serial_hex64(value);
+}
+
+static inline void rv_outb(uint16_t port, uint8_t value)
+{
+    __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
+static inline uint8_t rv_inb(uint16_t port)
+{
+    uint8_t value;
+    __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+
+static inline uint64_t rv_rdtsc(void)
+{
+    uint32_t lo, hi;
+    __asm__ volatile("lfence; rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+static int rv_cmdline_has(const char *line, const char *word)
+{
+    for (const char *p = line; *p != 0; p++) {
+        const char *a = p;
+        const char *b = word;
+        while (*a != 0 && *b != 0 && *a == *b) {
+            a++;
+            b++;
+        }
+        if (*b == 0)
+            return 1;
+    }
+    return 0;
+}
+
+// The tree as x86_64 XNU and IOKit read it. Returns /efi/platform.
+static const uint8_t *rv_x86_64_tree(struct rv_boot_args *ba, const uint8_t *tree)
+{
+    uint32_t len = 0;
+    const uint8_t *chosen = rv_dt_child(tree, "chosen");
+
+    // pexpert/gen/pe_gen.c: 64 bytes, and a seed of one repeated byte is no
+    // seed. The fold lets a smoke see that two boots got different seeds.
+    const uint8_t *seed = rv_dt_prop(chosen, "random-seed", &len);
+    if (seed == 0 || len != 64)
+        rv_panic("dt-random-seed-missing", ba);
+    uint32_t fold = 0;
+    int varies = 0;
+    for (uint32_t i = 0; i < 64; i++) {
+        fold = ((fold << 5) | (fold >> 27)) ^ seed[i];
+        varies |= seed[i] != seed[0];
+    }
+    if (!varies)
+        rv_panic("dt-random-seed-constant", ba);
+    rv_serial_puts("RVDT random-seed fold=");
+    rv_serial_hex16(fold);
+    rv_serial_puts("\n");
+
+    // iokit/Kernel/IODeviceTreeSupport.cpp frees the tree through this range.
+    const uint8_t *map = rv_dt_child(chosen, "memory-map");
+    const uint8_t *range = map != 0 ? rv_dt_prop(map, "DeviceTree", &len) : 0;
+    if (range == 0 || len != 8 || rv_dt_word(range) != ba->deviceTreeP ||
+        rv_dt_word(range + 4) != ba->deviceTreeLength)
+        rv_panic("dt-memory-map-devicetree-bad", ba);
+    if ((ba->deviceTreeP & 0xfff) != 0)
+        rv_panic("dt-not-page-aligned", ba);
+
+    // mockfs mounts the RAMDisk entry as root; with rd=md0 on the line the
+    // loader must have placed it inside [kaddr, kaddr + ksize).
+    const uint8_t *ramdisk = map != 0 ? rv_dt_prop(map, "RAMDisk", &len) : 0;
+    if (ramdisk != 0) {
+        uint64_t rd_addr = rv_dt_word(ramdisk);
+        uint64_t rd_len = rv_dt_word(ramdisk + 4);
+        if (len != 8 || rd_len == 0 || (rd_addr & 0xfff) != 0 || rd_addr < ba->kaddr ||
+            rd_addr + rd_len > (uint64_t)ba->kaddr + ba->ksize)
+            rv_panic("dt-memory-map-ramdisk-bad", ba);
+        rv_serial_puts("RVTEST ramdisk-ok addr=");
+        rv_serial_hex64(rd_addr);
+        rv_serial_puts(" len=");
+        rv_serial_hex64(rd_len);
+        rv_serial_puts("\n");
+    }
+    else if (rv_cmdline_has(ba->CommandLine, "rd=md0")) {
+        rv_panic("dt-memory-map-ramdisk-missing", ba);
+    }
+
+    const uint8_t *efi = rv_dt_child(tree, "efi");
+    if (efi == 0)
+        rv_panic("dt-efi-missing", ba);
+    const uint8_t *vendor = rv_dt_prop(efi, "firmware-vendor", &len);
+    if (vendor == 0 || len < 4 || (len & 1) != 0 || vendor[len - 1] != 0 || vendor[len - 2] != 0)
+        rv_panic("dt-efi-firmware-vendor-bad", ba);
+    if (rv_dt_prop(efi, "firmware-revision", &len) == 0 || len != 4)
+        rv_panic("dt-efi-firmware-revision-bad", ba);
+    const uint8_t *abi = rv_dt_prop(efi, "firmware-abi", &len);
+    if (abi == 0 || !rv_same((const char *)abi, "EFI64"))
+        rv_panic("dt-efi-firmware-abi-bad", ba);
+
+    // Every configuration table is a node with its GUID and address; the
+    // ACPI one must lead to a root pointer the kernel can read.
+    const uint8_t *tables = rv_dt_child(efi, "configuration-table");
+    if (tables == 0 || rv_dt_word(tables + 4) == 0)
+        rv_panic("dt-efi-configuration-table-missing", ba);
+    uint32_t table_count = rv_dt_word(tables + 4);
+    const uint8_t *table = rv_dt_children(tables);
+    int acpi = 0;
+    for (uint32_t i = 0; i < table_count; i++) {
+        uint64_t address = 0;
+        if (rv_dt_prop(table, "guid", &len) == 0 || len != 16 ||
+            !rv_dt_u64_prop(table, "table", &address) || address == 0)
+            rv_panic("dt-efi-configuration-table-entry-bad", ba);
+        const uint8_t *alias = rv_dt_prop(table, "alias", &len);
+        if (alias != 0 &&
+            (rv_same((const char *)alias, "ACPI_20") || rv_same((const char *)alias, "ACPI"))) {
+            if (address >= 0x100000000ull ||
+                *(const volatile uint64_t *)(uintptr_t)address != 0x2052545020445352ull)
+                rv_panic("dt-efi-acpi-table-bad", ba);
+            acpi = 1;
+        }
+        table = rv_dt_skip(table);
+    }
+    if (!acpi)
+        rv_panic("dt-efi-acpi-table-missing", ba);
+    if (rv_dt_child(efi, "runtime-services") == 0)
+        rv_panic("dt-efi-runtime-services-missing", ba);
+    const uint8_t *platform = rv_dt_child(efi, "platform");
+    if (platform == 0)
+        rv_panic("dt-efi-platform-missing", ba);
+
+    uint32_t nodes = 0;
+    uint32_t props = 0;
+    rv_dt_count(tree, &nodes, &props);
+    rv_serial_puts("RVDT nodes=");
+    rv_serial_hex16(nodes);
+    rv_serial_puts(" props=");
+    rv_serial_hex16(props);
+    rv_serial_puts(" tables=");
+    rv_serial_hex16(table_count);
+    rv_serial_puts(" length=");
+    rv_serial_hex16(ba->deviceTreeLength);
+    rv_serial_puts("\n");
+    return platform;
+}
+
+/*
+ * /efi/platform: XNU takes TSCFrequency's and FSBFrequency's word for the
+ * speed of the time-stamp counter and of the local APIC timer
+ * (osfmk/i386/tsc.c). The kernel measures both again, against a clock the
+ * loader did not use: channel 2 of the 8254 timer, 1193182 Hz. Each reading
+ * of the 8254 sits between two reads of the TSC, and the tightest of a few
+ * tries is kept, so a host that stops the virtual CPU for a moment costs a
+ * retry, not a wrong answer.
+ */
+#define RV_PIT_HZ 1193182ull
+#define RV_CHECK_PPM 5000ull
+#define RV_LAPIC_LVT_TIMER 0x320u
+#define RV_LAPIC_INITIAL_COUNT 0x380u
+#define RV_LAPIC_CURRENT_COUNT 0x390u
+#define RV_LAPIC_DIVIDE 0x3e0u
+
+struct rv_tick {
+    uint64_t tsc;
+    uint32_t pit;
+    uint32_t lapic;
+};
+
+static void rv_tick_read(struct rv_tick *out, const volatile uint32_t *lapic)
+{
+    uint64_t best = UINT64_MAX;
+    for (uint32_t i = 0; i < 16; i++) {
+        uint64_t a = rv_rdtsc();
+        rv_outb(0x43, 0x80); // latch channel 2
+        uint32_t lo = rv_inb(0x42);
+        uint32_t hi = rv_inb(0x42);
+        uint32_t count = lapic[RV_LAPIC_CURRENT_COUNT / 4];
+        uint64_t b = rv_rdtsc();
+        if (b - a < best) {
+            best = b - a;
+            out->tsc = a + (b - a) / 2;
+            out->pit = lo | (hi << 8);
+            out->lapic = count;
+        }
+    }
+}
+
+static uint64_t rv_ppm_apart(uint64_t a, uint64_t b)
+{
+    uint64_t d = a > b ? a - b : b - a;
+    return b == 0 ? UINT64_MAX : d * 1000000ull / b;
+}
+
+static void rv_x86_64_platform(struct rv_boot_args *ba, const uint8_t *platform)
+{
+    uint64_t tsc_hz = 0, bus_hz = 0, initial = 0;
+    if (!rv_dt_u64_prop(platform, "TSCFrequency", &tsc_hz) || tsc_hz == 0)
+        rv_panic("platform-tsc-frequency-missing", ba);
+    if (!rv_dt_u64_prop(platform, "FSBFrequency", &bus_hz) || bus_hz == 0)
+        rv_panic("platform-fsb-frequency-missing", ba);
+    if (ba->FSBFrequency != bus_hz)
+        rv_panic("platform-fsb-frequency-differs-from-bootargs", ba);
+    // The counter's value when the loader started: before now, and not zero.
+    if (!rv_dt_u64_prop(platform, "InitialTSC", &initial) || initial == 0 || initial >= rv_rdtsc())
+        rv_panic("platform-initial-tsc-bad", ba);
+
+    uint32_t lo, hi;
+    __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0x1b));
+    // Enabled and in xAPIC mode, which is how the firmware leaves the boot
+    // processor on the platform this kernel is a test for.
+    if ((lo & 0xc00) != 0x800)
+        rv_panic("platform-lapic-not-xapic", ba);
+    volatile uint32_t *lapic = (volatile uint32_t *)(uintptr_t)(lo & 0xfffff000u);
+
+    uint64_t tsc_seen = 0, bus_seen = 0;
+    int agreed = 0;
+    for (uint32_t attempt = 0; attempt < 8 && !agreed; attempt++) {
+        lapic[RV_LAPIC_LVT_TIMER / 4] = 0x00010000u; // masked, one-shot
+        lapic[RV_LAPIC_DIVIDE / 4] = 0xb;            // divide by 1
+        lapic[RV_LAPIC_INITIAL_COUNT / 4] = 0xffffffffu;
+        // Channel 2, gate up, speaker off, mode 0 from 0xffff: 54.9 ms.
+        rv_outb(0x61, (uint8_t)((rv_inb(0x61) & ~0x02u) | 0x01u));
+        rv_outb(0x43, 0xb0);
+        rv_outb(0x42, 0xff);
+        rv_outb(0x42, 0xff);
+        struct rv_tick start, end;
+        rv_tick_read(&start, lapic);
+        do {
+            rv_tick_read(&end, lapic);
+        } while (end.pit > 0x4000 && end.pit <= start.pit);
+        lapic[RV_LAPIC_INITIAL_COUNT / 4] = 0;
+        // The counter wrapped, or the window is too short to measure with.
+        if (end.pit >= start.pit || start.pit - end.pit < 0x8000 || end.tsc <= start.tsc ||
+            end.lapic >= start.lapic)
+            continue;
+        uint64_t ticks = start.pit - end.pit;
+        tsc_seen = (end.tsc - start.tsc) * RV_PIT_HZ / ticks;
+        bus_seen = (uint64_t)(start.lapic - end.lapic) * RV_PIT_HZ / ticks;
+        agreed = rv_ppm_apart(tsc_seen, tsc_hz) <= RV_CHECK_PPM &&
+                 rv_ppm_apart(bus_seen, bus_hz) <= RV_CHECK_PPM;
+    }
+    rv_put("RVCHK tsc-hz loader=", tsc_hz);
+    rv_put(" kernel=", tsc_seen);
+    rv_put(" ppm=", rv_ppm_apart(tsc_seen, tsc_hz));
+    rv_serial_puts("\n");
+    rv_put("RVCHK bus-hz loader=", bus_hz);
+    rv_put(" kernel=", bus_seen);
+    rv_put(" ppm=", rv_ppm_apart(bus_seen, bus_hz));
+    rv_serial_puts("\n");
+    if (!agreed)
+        rv_panic("platform-frequency-disagrees-with-8254", ba);
+}
+
+// boot_args fields whose value the loader must justify (Docs/BootArgs.md).
+static void rv_x86_64_fields(struct rv_boot_args *ba)
+{
+    if (ba->debugMode != 0 || ba->flags != 0)
+        rv_panic("bootargs-debugmode-or-flags-set", ba);
+    // The image is where it was linked, the loader maps no collection header,
+    // and SIP stays fully on: bsd/kern/kern_csr.c reads csrActiveConfig only
+    // when flags has kBootArgsFlagCSRActiveConfig, which the loader never sets.
+    if (ba->kslide != 0)
+        rv_panic("bootargs-kslide-set", ba);
+    if (ba->KC_hdrs_vaddr != 0)
+        rv_panic("bootargs-kc-hdrs-set", ba);
+    if (ba->csrActiveConfig != 0 || ba->csrCapabilities != 0)
+        rv_panic("bootargs-csr-set", ba);
+    if ((ba->kaddr & 0xfff) != 0 || ((ba->kaddr + ba->ksize) & 0xfff) != 0)
+        rv_panic("bootargs-kernel-range-not-page-aligned", ba);
+    if (ba->MemoryMapDescriptorVersion != EFI_MEMORY_DESCRIPTOR_VERSION ||
+        ba->MemoryMapDescriptorSize < sizeof(struct efi_memory_descriptor) ||
+        ba->MemoryMapSize % ba->MemoryMapDescriptorSize != 0)
+        rv_panic("bootargs-mmap-shape-bad", ba);
+    // PhysicalMemorySize is the RAM the map describes, summed again here by
+    // the rule XNU uses for sane_size (osfmk/i386/i386_vm_init.c).
+    uint64_t pages = 0;
+    uint32_t entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
+    for (uint32_t i = 0; i < entries; i++) {
+        const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
+        switch (d->type) {
+        case EfiLoaderCode:
+        case EfiLoaderData:
+        case EfiBootServicesCode:
+        case EfiBootServicesData:
+        case EfiRuntimeServicesCode:
+        case EfiRuntimeServicesData:
+        case EfiConventionalMemory:
+        case EfiACPIReclaimMemory:
+        case EfiACPIMemoryNVS:
+        case EfiPalCode:
+            pages += d->number_of_pages;
+            break;
+        default:
+            break;
+        }
+    }
+    if (ba->PhysicalMemorySize != pages * EFI_PAGE_SIZE)
+        rv_panic("bootargs-physmem-differs-from-map", ba);
+}
+
+#if defined(RV_KERNEL_VBASE)
+// Table headers carry a CRC-32 of the header computed with the field itself
+// zero (UEFI 2.10, 4.2); XNU checks it before it trusts a table
+// (osfmk/i386/AT386/model_dep.c, efi_init).
+static int rv_table_crc_ok(const struct efi_table_header *hdr)
+{
+    if (hdr->header_size < sizeof(*hdr) || hdr->header_size > 4096)
+        return 0;
+    const uint8_t *bytes = (const uint8_t *)hdr;
+    uint32_t crc = 0xffffffffu;
+    for (uint32_t i = 0; i < hdr->header_size; i++) {
+        uint8_t byte = (i >= 16 && i < 20) ? 0 : bytes[i];
+        crc ^= byte;
+        for (uint32_t bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
+    }
+    return (crc ^ 0xffffffffu) == hdr->crc32;
+}
+
+// Page tables for the runtime window. start-macho.S maps the low 4 GB with
+// 2 MB pages; the regions of that map the window lies in are split here so
+// each page of the window can point at the firmware's memory, the way XNU's
+// efi_init does it with pmap_map_bd.
+#define RV_RT_TABLES 24u
+static uint64_t rv_rt_tables[RV_RT_TABLES][512] __attribute__((aligned(4096)));
+static uint32_t rv_rt_tables_used;
+#define RV_PTE_ADDRESS 0x000ffffffffff000ull
+
+// pa | 3 maps the page for reading and writing; 0 takes the mapping away.
+static int rv_map_page(uint64_t va, uint64_t entry)
+{
+    uint64_t cr3;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+    // The tables are below 4 GB and start-macho.S keeps that mapped at 0.
+    uint64_t *pml4 = (uint64_t *)(uintptr_t)(cr3 & RV_PTE_ADDRESS);
+    uint64_t *pdpt = (uint64_t *)(uintptr_t)(pml4[(va >> 39) & 511] & RV_PTE_ADDRESS);
+    uint64_t *pd = (uint64_t *)(uintptr_t)(pdpt[(va >> 30) & 511] & RV_PTE_ADDRESS);
+    uint64_t *pde = &pd[(va >> 21) & 511];
+    uint64_t *pt;
+    if ((*pde & 0x80) != 0) {
+        if (rv_rt_tables_used == RV_RT_TABLES)
+            return -1;
+        pt = rv_rt_tables[rv_rt_tables_used++];
+        uint64_t base = *pde & 0x000fffffffe00000ull;
+        for (uint32_t i = 0; i < 512; i++)
+            pt[i] = (base + (uint64_t)i * 4096) | 3;
+        *pde = ((uint64_t)(uintptr_t)pt - RV_KERNEL_VBASE) | 3;
+    }
+    else {
+        pt = (uint64_t *)(uintptr_t)(*pde & RV_PTE_ADDRESS);
+    }
+    pt[(va >> 12) & 511] = entry;
+    return 0;
+}
+
+/*
+ * The runtime services, as XNU will find them: every runtime region has an
+ * address in the window boot_args names, inside the range the kernel's static
+ * map covers; the system table is reached through efiSystemTable; and the
+ * services run when called through those addresses, which is only true if
+ * the loader told the firmware about them with SetVirtualAddressMap.
+ */
+static void rv_x86_64_runtime(struct rv_boot_args *ba, const uint8_t *tree)
+{
+    uint64_t kernel_end = (uint64_t)ba->kaddr + ba->ksize;
+    uint64_t window = (uint64_t)ba->efiRuntimeServicesPageStart * EFI_PAGE_SIZE;
+    uint64_t window_bytes = (uint64_t)ba->efiRuntimeServicesPageCount * EFI_PAGE_SIZE;
+    if (window_bytes == 0)
+        rv_panic("runtime-window-empty", ba);
+    if (window < ba->kaddr || window + window_bytes > kernel_end)
+        rv_panic("runtime-window-outside-ksize", ba);
+    if (ba->efiRuntimeServicesVirtualPageStart != (RV_KERNEL_VBASE + window) / EFI_PAGE_SIZE)
+        rv_panic("runtime-window-virtual-start-bad", ba);
+    // The window's own pages are given up: nothing the kernel reads is there
+    // (boot_args arrives as a physical address, which start-macho.S maps).
+    if (window < (uint64_t)ba->MemoryMap + ba->MemoryMapSize ||
+        window < (uint64_t)ba->deviceTreeP + ba->deviceTreeLength ||
+        window < (uint64_t)(uintptr_t)ba + sizeof(*ba))
+        rv_panic("runtime-window-overlaps-loader-data", ba);
+
+    uint64_t low = RV_KERNEL_VBASE + window;
+    uint64_t high = low + window_bytes;
+    uint32_t entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
+    uint32_t regions = 0;
+    uint64_t pages = 0;
+    for (uint32_t i = 0; i < entries; i++) {
+        const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
+        if ((d->attribute & EFI_MEMORY_RUNTIME) == 0) {
+            if (d->virtual_start != 0)
+                rv_panic("runtime-virtual-address-on-boot-memory", ba);
+            continue;
+        }
+        uint64_t bytes = d->number_of_pages * EFI_PAGE_SIZE;
+        if ((d->virtual_start & 0xfff) != 0 || d->virtual_start < low ||
+            d->virtual_start + bytes > high)
+            rv_panic("runtime-virtual-address-outside-window", ba);
+        // The firmware's memory stays where it is, outside the kernel's range.
+        if (d->physical_start < kernel_end && d->physical_start + bytes > ba->kaddr)
+            rv_panic("runtime-region-inside-kernel-range", ba);
+        for (uint32_t j = 0; j < i; j++) {
+            const struct efi_memory_descriptor *o = rv_descriptor(ba, j);
+            if ((o->attribute & EFI_MEMORY_RUNTIME) != 0 &&
+                d->virtual_start < o->virtual_start + o->number_of_pages * EFI_PAGE_SIZE &&
+                o->virtual_start < d->virtual_start + bytes)
+                rv_panic("runtime-virtual-addresses-overlap", ba);
+        }
+        for (uint64_t page = 0; page < d->number_of_pages; page++)
+            if (rv_map_page(d->virtual_start + page * EFI_PAGE_SIZE,
+                            (d->physical_start + page * EFI_PAGE_SIZE) | 3) != 0)
+                rv_panic("runtime-window-larger-than-test-tables", ba);
+        regions++;
+        pages += d->number_of_pages;
+    }
+    if (regions == 0)
+        rv_panic("runtime-no-regions", ba);
+    // XNU has no mapping of the firmware's memory at its physical address,
+    // so this kernel takes its own away before it calls anything: firmware
+    // code that still used an address from before SetVirtualAddressMap would
+    // fault here instead of passing by accident. (The map of the low 4 GB at 0
+    // and the one at RV_KERNEL_VBASE share their tables, so the window is
+    // filled first and stays.)
+    for (uint32_t i = 0; i < entries; i++) {
+        const struct efi_memory_descriptor *d = rv_descriptor(ba, i);
+        if ((d->attribute & EFI_MEMORY_RUNTIME) == 0)
+            continue;
+        for (uint64_t page = 0; page < d->number_of_pages; page++) {
+            uint64_t pa = d->physical_start + page * EFI_PAGE_SIZE;
+            if (pa < 0x100000000ull && rv_map_page(pa, 0) != 0)
+                rv_panic("runtime-regions-larger-than-test-tables", ba);
+        }
+    }
+    uint64_t cr;
+    __asm__ volatile("mov %%cr3, %0\n\tmov %0, %%cr3" : "=&r"(cr));
+    rv_serial_puts("RVCHK runtime regions=");
+    rv_serial_hex16(regions);
+    rv_put(" pages=", pages);
+    rv_put(" window=", low);
+    rv_put(" window-pages=", ba->efiRuntimeServicesPageCount);
+    rv_serial_puts("\n");
+
+    // XNU: ml_static_ptovirt(efiSystemTable), signature, CRC, then the same
+    // for the runtime services table (efi_init).
+    const struct efi_system_table *st =
+        (const struct efi_system_table *)(RV_KERNEL_VBASE | (uint64_t)ba->efiSystemTable);
+    if ((uint64_t)(uintptr_t)st < low || (uint64_t)(uintptr_t)st + sizeof(*st) > high)
+        rv_panic("runtime-system-table-outside-window", ba);
+    if (st->hdr.signature != EFI_SYSTEM_TABLE_SIGNATURE)
+        rv_panic("runtime-system-table-signature-bad", ba);
+    if (!rv_table_crc_ok(&st->hdr))
+        rv_panic("runtime-system-table-crc-bad", ba);
+    const struct efi_runtime_services *rt = st->runtime_services;
+    if ((uint64_t)(uintptr_t)rt < low || (uint64_t)(uintptr_t)rt + sizeof(*rt) > high)
+        rv_panic("runtime-services-table-outside-window", ba);
+    if (rt->hdr.signature != EFI_RUNTIME_SERVICES_SIGNATURE)
+        rv_panic("runtime-services-signature-bad", ba);
+    if (!rv_table_crc_ok(&rt->hdr))
+        rv_panic("runtime-services-crc-bad", ba);
+    // The firmware rewrote the table's entries too, or it was never told.
+    if ((uint64_t)(uintptr_t)rt->get_time < low || (uint64_t)(uintptr_t)rt->get_time >= high ||
+        (uint64_t)(uintptr_t)rt->get_variable < low ||
+        (uint64_t)(uintptr_t)rt->get_variable >= high)
+        rv_panic("runtime-services-not-converted", ba);
+    uint64_t dt_table = 0;
+    const uint8_t *node = rv_dt_child(rv_dt_child(tree, "efi"), "runtime-services");
+    if (!rv_dt_u64_prop(node, "table", &dt_table) || dt_table != (uint64_t)(uintptr_t)rt)
+        rv_panic("runtime-services-differs-from-device-tree", ba);
+
+    // The firmware's code may use SSE: no emulation, FXSAVE and SIMD
+    // exceptions enabled, as an operating system has it by this point.
+    __asm__ volatile("mov %%cr0, %0" : "=r"(cr));
+    cr = (cr & ~0xcull) | 0x22;
+    __asm__ volatile("mov %0, %%cr0" : : "r"(cr));
+    __asm__ volatile("mov %%cr4, %0" : "=r"(cr));
+    cr |= 0x600;
+    __asm__ volatile("mov %0, %%cr4" : : "r"(cr));
+
+    struct efi_time now;
+    efi_status status = rt->get_time(&now, 0);
+    rv_put("RVCHK get-time status=", (uint64_t)status);
+    rv_serial_puts(" year=");
+    rv_serial_hex16(now.year);
+    rv_serial_puts(" month=");
+    rv_serial_hex16(now.month);
+    rv_serial_puts(" day=");
+    rv_serial_hex16(now.day);
+    rv_serial_puts("\n");
+    if (status != EFI_SUCCESS || now.year < 2020 || now.year > 2200 || now.month < 1 ||
+        now.month > 12 || now.day < 1 || now.day > 31 || now.hour > 23 || now.minute > 59)
+        rv_panic("runtime-get-time-failed", ba);
+
+    // The variable store: the first variable the firmware lists must read
+    // back, and a name nobody set must be reported as not found.
+    static efi_char16 name[256];
+    static uint8_t value[2048];
+    uint8_t guid[16];
+    efi_uintn size = sizeof(name);
+    name[0] = 0;
+    status = rt->get_next_variable_name(&size, name, guid);
+    rv_put("RVCHK get-next-variable-name status=", (uint64_t)status);
+    rv_serial_puts("\n");
+    if (status != EFI_SUCCESS || name[0] == 0)
+        rv_panic("runtime-get-next-variable-name-failed", ba);
+    size = sizeof(value);
+    uint32_t attributes = 0;
+    status = rt->get_variable(name, guid, &attributes, &size, value);
+    rv_put("RVCHK get-variable status=", (uint64_t)status);
+    rv_put(" size=", size);
+    rv_serial_puts(" attributes=");
+    rv_serial_hex16(attributes);
+    rv_serial_puts("\n");
+    if ((status != EFI_SUCCESS && status != EFI_BUFFER_TOO_SMALL) || size == 0)
+        rv_panic("runtime-get-variable-failed", ba);
+    static const efi_char16 absent[] = {'R', 'v', 'N', 'o', 'S', 'u', 'c', 'h', 'V', 'a', 'r', 0};
+    static const uint8_t absent_guid[16] = {0x52, 0x56, 0x4e, 0x4f, 0x53, 0x54, 0x45, 0x53,
+                                            0x54, 0x2d, 0x57, 0x32, 0x44, 0x2d, 0x58, 0x33};
+    size = sizeof(value);
+    status = rt->get_variable(absent, absent_guid, 0, &size, value);
+    rv_put("RVCHK get-variable-absent status=", (uint64_t)status);
+    rv_serial_puts("\n");
+    if (status != EFI_NOT_FOUND)
+        rv_panic("runtime-get-variable-absent-not-reported", ba);
+}
+
+static int rv_bytes_equal(const uint8_t *a, const uint8_t *b, uint32_t len)
+{
+    for (uint32_t i = 0; i < len; i++)
+        if (a[i] != b[i])
+            return 0;
+    return 1;
+}
+
+static uint32_t rv_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static uint64_t rv_le64(const uint8_t *p)
+{
+    return (uint64_t)rv_le32(p) | ((uint64_t)rv_le32(p + 4) << 32);
+}
+
+static int rv_sum_zero(const uint8_t *p, uint32_t len)
+{
+    uint8_t sum = 0;
+    for (uint32_t i = 0; i < len; i++)
+        sum = (uint8_t)(sum + p[i]);
+    return sum == 0;
+}
+
+// XNU translates efiboot's virtual addresses by clearing the high bits
+// (osfmk/i386/AT386/model_dep.c, efi_efiboot_virtual_to_physical).
+static uint64_t rv_efi_phys(uint64_t addr)
+{
+    if (addr >= RV_KERNEL_VBASE)
+        return addr & (0x40000000ull - 1);
+    return addr;
+}
+
+static const uint8_t *rv_acpi_table(uint64_t root_pa, const uint8_t *sig, int wide)
+{
+    const uint8_t *root = (const uint8_t *)(uintptr_t)root_pa;
+    if (root_pa == 0 || !rv_bytes_equal(root, sig, 4))
+        return 0;
+    uint32_t len = rv_le32(root + 4);
+    if (len < 36 || !rv_sum_zero(root, len))
+        return 0;
+    uint32_t step = wide ? 8 : 4;
+    for (uint32_t off = 36; off + step <= len; off += step) {
+        uint64_t pa = wide ? rv_le64(root + off) : rv_le32(root + off);
+        const uint8_t *table = (const uint8_t *)(uintptr_t)pa;
+        if (pa == 0 || !rv_bytes_equal(table, (const uint8_t *)"APIC", 4))
+            continue;
+        uint32_t tlen = rv_le32(table + 4);
+        if (tlen >= 44 && rv_sum_zero(table, tlen))
+            return table;
+    }
+    return 0;
+}
+
+static uint32_t rv_madt_cpus(const uint8_t *madt)
+{
+    uint32_t len = rv_le32(madt + 4);
+    uint32_t count = 0;
+    for (uint32_t off = 44; off + 2 <= len;) {
+        uint8_t type = madt[off];
+        uint8_t elen = madt[off + 1];
+        if (elen < 2 || off + elen > len)
+            return 0;
+        if (type == 0 && elen >= 8 && (rv_le32(madt + off + 4) & 1u) != 0)
+            count++;
+        off += elen;
+    }
+    return count;
+}
+
+// R1 (Docs/design/w2d/design-platform-kexts.md 9): the count
+// acpi_count_enabled_logical_processors reads the way XNU does, through
+// PHYSMAP_PTOV of the low 32 bits of efiSystemTable. The identity map here
+// stands in for the physmap of the low 4 GB.
+static void rv_x86_64_madt(struct rv_boot_args *ba)
+{
+    static const uint8_t rsdp_v2[16] = {0x71, 0xe8, 0x68, 0x88, 0xf1, 0xe4, 0xd3, 0x11,
+                                        0xbc, 0x22, 0x00, 0x80, 0xc7, 0x3c, 0x88, 0x81};
+    static const uint8_t rsdp_v1[16] = {0x30, 0x2d, 0x9d, 0xeb, 0x88, 0x2d, 0xd3, 0x11,
+                                        0x9a, 0x16, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d};
+    uint32_t count = 0;
+    uint64_t est_pa = rv_efi_phys((uint64_t)ba->efiSystemTable);
+    const struct efi_system_table *est = (const void *)(uintptr_t)est_pa;
+    if (est_pa != 0 && est->hdr.signature == EFI_SYSTEM_TABLE_SIGNATURE &&
+        rv_table_crc_ok(&est->hdr)) {
+        uint64_t cfg_pa = rv_efi_phys((uint64_t)(uintptr_t)est->configuration_table);
+        const struct efi_configuration_table *cfg = (const void *)(uintptr_t)cfg_pa;
+        uint64_t rsdp_pa = 0;
+        uint64_t rsdp_v1_pa = 0;
+        if (cfg_pa != 0) {
+            for (uint64_t i = 0; i < est->number_of_table_entries; i++) {
+                uint64_t table = (uint64_t)(uintptr_t)cfg[i].table;
+                if (rv_bytes_equal(cfg[i].guid, rsdp_v2, 16) && table != 0) {
+                    rsdp_pa = rv_efi_phys(table);
+                    break;
+                }
+                if (rv_bytes_equal(cfg[i].guid, rsdp_v1, 16) && rsdp_v1_pa == 0 && table != 0)
+                    rsdp_v1_pa = rv_efi_phys(table);
+            }
+        }
+        if (rsdp_pa == 0)
+            rsdp_pa = rsdp_v1_pa;
+        const uint8_t *rsdp = (const uint8_t *)(uintptr_t)rsdp_pa;
+        if (rsdp_pa != 0 && rv_bytes_equal(rsdp, (const uint8_t *)"RSD PTR ", 8) &&
+            rv_sum_zero(rsdp, 20)) {
+            uint8_t revision = rsdp[15];
+            uint64_t root_pa = 0;
+            int wide = 0;
+            if (revision >= 2) {
+                uint32_t rlen = rv_le32(rsdp + 20);
+                if (rlen >= 36 && rv_sum_zero(rsdp, rlen)) {
+                    root_pa = rv_le64(rsdp + 24);
+                    wide = 1;
+                }
+            }
+            if (root_pa == 0 && revision < 2)
+                root_pa = rv_le32(rsdp + 16);
+            if (root_pa != 0) {
+                const uint8_t *madt = rv_acpi_table(
+                    root_pa, wide ? (const uint8_t *)"XSDT" : (const uint8_t *)"RSDT", wide);
+                if (madt != 0)
+                    count = rv_madt_cpus(madt);
+            }
+        }
+    }
+    rv_put("RVCHK madt-cpus=", count);
+    rv_serial_puts("\n");
+}
+#else
+// The ELF kernel is not entered the way XNU is and runs on the firmware's own
+// page tables, so the loader leaves the firmware's addresses alone: no window,
+// no virtual addresses, and the system table where the firmware built it.
+static void rv_x86_64_runtime(struct rv_boot_args *ba, const uint8_t *tree)
+{
+    (void)tree;
+    if (ba->efiRuntimeServicesPageStart != 0 || ba->efiRuntimeServicesPageCount != 0 ||
+        ba->efiRuntimeServicesVirtualPageStart != 0)
+        rv_panic("runtime-window-without-xnu-entry", ba);
+    uint32_t entries = ba->MemoryMapSize / ba->MemoryMapDescriptorSize;
+    for (uint32_t i = 0; i < entries; i++)
+        if (rv_descriptor(ba, i)->virtual_start != 0)
+            rv_panic("runtime-virtual-address-without-xnu-entry", ba);
+    const struct efi_system_table *st =
+        (const struct efi_system_table *)(uintptr_t)ba->efiSystemTable;
+    if (st == 0 || st->hdr.signature != EFI_SYSTEM_TABLE_SIGNATURE)
+        rv_panic("runtime-system-table-signature-bad", ba);
+}
+#endif
+#endif
+
+static int rv_dt_span_equal(const uint8_t *a, const uint8_t *b, uint32_t len)
+{
+    for (uint32_t i = 0; i < len; i++)
+        if (a[i] != b[i])
+            return 0;
+    return 1;
+}
+
 static void rv_dt_check(struct rv_boot_args *ba)
 {
     if (ba->deviceTreeP == 0 || ba->deviceTreeLength < 12)
@@ -158,15 +870,53 @@ static void rv_dt_check(struct rv_boot_args *ba)
     const uint8_t *name = rv_dt_prop(tree, "name", &len);
     if (name == 0 || len < 2 || ((const char *)name)[0] != '/')
         rv_panic("dt-root-name-bad", ba);
+    const uint8_t *compat = rv_dt_prop(tree, "compatible", &len);
+#if defined(__x86_64__)
+    static const char want_compat[] = "ACPI\0ravynos,vm";
+    if (compat == 0 || len != sizeof(want_compat) ||
+        !rv_dt_span_equal(compat, (const uint8_t *)want_compat, len))
+        rv_panic("dt-compatible-bad", ba);
+#else
+    static const char want_compat[] = "ravynos,vm";
+    if (compat == 0 || len != sizeof(want_compat) ||
+        !rv_dt_span_equal(compat, (const uint8_t *)want_compat, len))
+        rv_panic("dt-compatible-bad", ba);
+#endif
+    if (rv_dt_child(tree, "options") == 0)
+        rv_panic("dt-options-missing", ba);
+#if defined(__x86_64__)
+    rv_serial_puts("RVDT compatible=ACPI,ravynos,vm options=1\n");
+#else
+    rv_serial_puts("RVDT compatible=ravynos,vm options=1\n");
+#endif
     const uint8_t *chosen = rv_dt_child(tree, "chosen");
     const uint8_t *args = chosen != 0 ? rv_dt_prop(chosen, "boot-args", &len) : 0;
     if (args == 0 || !rv_same((const char *)args, ba->CommandLine))
         rv_panic("dt-chosen-boot-args-bad", ba);
+#if defined(__x86_64__)
+    if (rv_dt_child(tree, "cpus") != 0)
+        rv_panic("dt-cpus-unexpected", ba);
+    const uint8_t *platform = rv_x86_64_tree(ba, tree);
+    rv_print("RVTEST dt-ok x86_64");
+    rv_x86_64_fields(ba);
+    rv_x86_64_platform(ba, platform);
+#if defined(RV_KERNEL_VBASE)
+    rv_x86_64_madt(ba);
+#endif
+    rv_print("RVTEST platform-ok");
+    rv_x86_64_runtime(ba, tree);
+#if defined(RV_KERNEL_VBASE)
+    rv_print("RVTEST runtime-ok");
+#endif
+#else
     const uint8_t *cpus = rv_dt_child(tree, "cpus");
     const uint8_t *cpu = cpus != 0 ? rv_dt_child(cpus, "cpu@0") : 0;
     const uint8_t *reg = cpu != 0 ? rv_dt_prop(cpu, "reg", &len) : 0;
     if (reg == 0 || len != 4 || rv_dt_word(reg) != 0)
         rv_panic("dt-cpu-reg-bad", ba);
+    const uint8_t *type = rv_dt_prop(cpu, "device_type", &len);
+    if (type == 0 || !rv_same((const char *)type, "cpu"))
+        rv_panic("dt-cpu-device-type-bad", ba);
     uint32_t nodes = 0;
     uint32_t props = 0;
     rv_dt_count(tree, &nodes, &props);
@@ -175,6 +925,7 @@ static void rv_dt_check(struct rv_boot_args *ba)
     rv_serial_puts(" props=");
     rv_serial_hex16(props);
     rv_serial_puts("\n");
+#endif
 }
 
 // clang's arm64 Apple __builtin_return_address emits xpaci, which a QEMU CPU

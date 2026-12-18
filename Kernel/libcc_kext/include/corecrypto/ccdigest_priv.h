@@ -12,7 +12,7 @@
  * `&ccsha256_ltc_di` at :196). The kernel sources that did use the private
  * helpers (`ccdigest_copy_state()`, `ccdigest_final_64be()`,
  * `ccdigest_final_64le()`) are the
- * `osfmk/corecrypto/*.c` files that `Tools/xnuhook/src/compile.rs` replaces
+ * C files under `osfmk/corecrypto/` that `Tools/xnuhook/src/compile.rs` replaces
  * with libcc_kext units, and libcc_kext defines none of those helpers.
  * Declaring one here would make an extern that the kernel link cannot
  * resolve, so none is declared.

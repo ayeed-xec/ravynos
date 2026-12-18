@@ -19,10 +19,6 @@ OSDefineMetaClassAndStructors(IOWorkGroup, OSObject)
     }
 
     switch (msg->msgid) {
-    case IOWorkGroup_init_ID:
-        return init_Invoke(rpc);
-    case IOWorkGroup_free_ID:
-        return free_Invoke(rpc);
     case IOWorkGroup_Create_ID:
         return Create_Invoke(rpc);
     case IOWorkGroup_SetWorkGroupPort_ID:
@@ -32,18 +28,6 @@ OSDefineMetaClassAndStructors(IOWorkGroup, OSObject)
     }
 
     return OSObject::Dispatch(rpc);
-}
-
-kern_return_t IOWorkGroup::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOWorkGroup::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
 }
 
 kern_return_t IOWorkGroup::Create_Invoke(const IORPC rpc)
@@ -81,19 +65,41 @@ kern_return_t IOWorkGroup::InvalidateKernel_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-bool IOWorkGroup::init()
+kern_return_t IOWorkGroup::SetWorkGroupPort(mach_port_t port)
 {
-    return init_Impl();
-}
-
-void IOWorkGroup::free()
-{
-    free_Impl();
+    return SetWorkGroupPort_Impl(port);
 }
 
 kern_return_t IOWorkGroup::InvalidateKernel(IOUserClient *client)
 {
     return InvalidateKernel_Impl(client);
+}
+
+__attribute__((weak)) bool IOWorkGroup::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IOWorkGroup::free() {}
+
+__attribute__((weak)) size_t IOWorkGroup::GetTokenSize()
+{
+    return {};
+}
+
+__attribute__((weak)) kern_return_t IOWorkGroup::Join(void *token)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOWorkGroup::Leave(void *token)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t IOWorkGroup::Invalidate()
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

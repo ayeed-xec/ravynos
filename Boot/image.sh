@@ -11,6 +11,7 @@ BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 LOADER="$BUILD/BOOTX64.EFI"
 KERNEL=""
 TEST_KERNEL=""
+RAMDISK=""
 OUTPUT=""
 SIZE=34
 OVMF_DIR=/usr/share/OVMF
@@ -32,6 +33,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--test-kernel)
 		TEST_KERNEL="$2"
+		shift 2
+		;;
+	--ramdisk)
+		RAMDISK="$2"
 		shift 2
 		;;
 	--output)
@@ -95,6 +100,13 @@ fi
 [[ -f "$KERNEL_FILE" ]]
 
 ESP_FILES=("EFI/BOOT/$BOOT_NAME" "$LOADER" "KERNEL.ELF" "$KERNEL_FILE")
+if [[ -n "$RAMDISK" ]]; then
+	[[ -f "$RAMDISK" ]] || {
+		echo "image.sh: no ramdisk at $RAMDISK" >&2
+		exit 2
+	}
+	ESP_FILES+=("RAVYNOS/RAMDISK.DMG" "$RAMDISK")
+fi
 if [[ -n "$CONFIG" ]]; then
 	# The loader reads \rvynos.cfg from this volume for its boot arguments.
 	[[ -f "$CONFIG" ]] || {

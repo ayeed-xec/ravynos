@@ -23,8 +23,6 @@ OSDefineMetaClassAndStructors(OSAction, OSObject)
         return Create_Invoke(rpc);
     case OSAction_CreateWithTypeName_ID:
         return CreateWithTypeName_Invoke(rpc);
-    case OSAction_free_ID:
-        return free_Invoke(rpc);
     case OSAction_Aborted_ID:
         return Aborted_Invoke(rpc);
     }
@@ -60,26 +58,48 @@ kern_return_t OSAction::CreateWithTypeName_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
-kern_return_t OSAction::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
-}
-
 kern_return_t OSAction::Aborted_Invoke(const IORPC rpc)
 {
     Aborted_Impl();
     return kIOReturnSuccess;
 }
 
-void OSAction::free()
-{
-    free_Impl();
-}
-
 void OSAction::Aborted()
 {
     Aborted_Impl();
+}
+
+__attribute__((weak)) void OSAction::free() {}
+
+__attribute__((weak)) void *OSAction::GetReference()
+{
+    return {};
+}
+
+__attribute__((weak)) kern_return_t OSAction::Cancel(OSActionCancelHandler handler)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t OSAction::SetAbortedHandler(OSActionAbortedHandler handler)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t OSAction::WillWait(OSActionWaitToken **token)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t OSAction::EndWait(OSActionWaitToken *token)
+{
+    return kIOReturnUnsupported;
+}
+
+__attribute__((weak)) kern_return_t OSAction::Wait(OSActionWaitToken *token, uint64_t options,
+                                                   uint64_t deadline)
+{
+    return kIOReturnUnsupported;
 }
 
 #endif /* KERNEL */

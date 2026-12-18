@@ -5,9 +5,22 @@
  * T0: the first Darwin program. It reads the argument vector and environment
  * the kernel placed on the stack, prints both, and exits 42, so a boot can be
  * judged by what reaches the serial line and by the status the kernel records.
+ *
+ * The kernel starts init with no open descriptors: launchd opens its own. So
+ * T0 opens /dev/console three times, which gives it descriptors 0, 1 and 2
+ * because open returns the lowest one not in use
+ * (Docs/spec/syscall/open-close.md), and exits 43 without printing when the
+ * console cannot be had that way; the status tells the two failures apart
+ * from the success on a machine that shows nothing else.
  */
 
+/* start.S: the result of the call, or the errno value negated. */
 extern long t0_write(int fd, const void *buf, unsigned long len);
+extern long t0_open(const char *path, int flags, int mode);
+
+#define T0_O_RDWR 2
+#define T0_EXIT_DONE 42
+#define T0_EXIT_NO_CONSOLE 43
 
 static void put(int fd, const char *s, unsigned long n)
 {
@@ -66,6 +79,11 @@ int t0_main(long *stack)
     char **envp = argv + argc + 1;
     int i;
 
+    for (i = 0; i < 3; i++) {
+        if (t0_open("/dev/console", T0_O_RDWR, 0) != i) {
+            return T0_EXIT_NO_CONSOLE;
+        }
+    }
     puts("t0: begin\n");
     for (i = 0; i < argc; i++) {
         put_entry("argv", (unsigned long)i, argv[i]);
@@ -74,5 +92,5 @@ int t0_main(long *stack)
         put_entry("env", (unsigned long)i, envp[i]);
     }
     puts("t0: exit 42\n");
-    return 42;
+    return T0_EXIT_DONE;
 }

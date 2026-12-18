@@ -37,10 +37,6 @@ inline constexpr uint64_t message_id(const char *signature)
 
 inline constexpr uint64_t IOBufferMemoryDescriptor_Create_ID =
     iig::message_id("IOBufferMemoryDescriptor::Create");
-inline constexpr uint64_t IOBufferMemoryDescriptor_init_ID =
-    iig::message_id("IOBufferMemoryDescriptor::init");
-inline constexpr uint64_t IOBufferMemoryDescriptor_free_ID =
-    iig::message_id("IOBufferMemoryDescriptor::free");
 inline constexpr uint64_t IOBufferMemoryDescriptor_SetLength_ID =
     iig::message_id("IOBufferMemoryDescriptor::SetLength");
 
@@ -72,10 +68,6 @@ struct IOBufferMemoryDescriptor_Create_Rpl {
     IORPCMessageMach mach;
     IOBufferMemoryDescriptor_Create_Rpl_Content content;
 };
-
-#define IOBufferMemoryDescriptor_init_Args
-
-#define IOBufferMemoryDescriptor_free_Args
 
 #define IOBufferMemoryDescriptor_SetLength_Args uint64_t length
 
@@ -118,13 +110,9 @@ struct IOBufferMemoryDescriptor_SetLength_Rpl {
     kern_return_t Create_Impl(uint64_t options, uint64_t capacity, uint64_t alignment,             \
                               IOBufferMemoryDescriptor **memory);                                  \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    bool init_Impl();                                                                              \
-    kern_return_t init_Invoke(const IORPC rpc);                                                    \
-    void free_Impl();                                                                              \
-    kern_return_t free_Invoke(const IORPC rpc);                                                    \
     kern_return_t SetLength_Impl(uint64_t length);                                                 \
     kern_return_t SetLength_Invoke(const IORPC rpc);                                               \
-    virtual kern_return_t Dispatch(const IORPC rpc);                                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
                                                                                                    \
   protected:
 
@@ -162,8 +150,8 @@ inline OSClassDescription_IOBufferMemoryDescriptor_t OSClassDescription_IOBuffer
         .methodOptionsSize = 2 * sizeof(uint64_t) * 5,
     },
     0x0ULL, // Create
-    0x0ULL, // init
-    0x0ULL, // free
+    0x2ULL, // init
+    0x2ULL, // free
     0x2ULL, // GetAddressRange
     0x0ULL, // SetLength
 };

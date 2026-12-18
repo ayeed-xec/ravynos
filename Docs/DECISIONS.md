@@ -1477,3 +1477,298 @@ manifest from `Manifests/`.
 tree with the pin taken over a filtered copy, which would make the pin check something
 other than `git rev-parse`; and our CoreFoundation and objc4 sources in a second folder next
 to the project, which would give one project two folders in its group.
+
+### ADR-72 — rv's build hook contract is removed
+
+**Accepted (2026-12-17, owner decision).** ADR-50 freezes `Tools/rv` except for
+removals; this is one. ADR-62 retired the only hook, `Tools/xnuhook`, and kept the S01
+hook contract because a test fixture held it. Nothing builds through a hook: xnu is
+built by its own Makefiles (ADR-60, ADR-69), and every other component from its
+`sources`, a `cargo` crate or a `recipe`. The contract is removed: `hook.rs` (the
+request and plan types, the run-twice determinism check, the plan's ninja edges and the
+generator edge; 851 lines, 386 of them its tests) and its wiring in `main.rs`,
+`manifest.rs` and `ninja.rs` (`run_hooks`, the `hook` manifest key and its schema
+rules, hook installs in `emit`, the `ccs` rule), a net 228 lines. With one line of
+`license.rs`, `Tools/rv/src` goes from 12,455 lines to 11,375, and its unit tests from
+199 to 187. Under `Tests/rv`, a net 48 lines go: the `hook-nondeterministic` negative
+case is removed (18 cases remain of 19), and the `gen` fixture of `positive-schema`
+loses its `hook` key and stays as that tree's only `data` component. The tree's
+host-tool fixture `hooktool` is renamed `hosttool` and still covers `cargo` and
+`deps.system`.
+
+What changes for a user: a manifest that sets `hook` is refused with `E-UNKNOWN-KEY`,
+like any key rv does not know; `rv build --config`, which only filled the hook
+request and which no script passed, is a usage error; and the codes `E-HOOK`,
+`E-HOOK-PLAN` and `E-HOOK-DETERMINISM` no longer exist. Kept because something uses
+them: `rv build --ninja-only` (`Kernel/make.sh` makes the patched copy of xnu with it),
+`xcrun.rs`, `hostinfo.rs`, and the vendors and patch code. Where ADR-36 and S01 list
+`hook` among a manifest's keys, this entry supersedes them.
+
+*Rejected:* keeping the contract for a generated component that may come later (a
+build path with no user is untested in the product, and ADR-60 records what a second
+build system inside rv cost); and keeping `hook` as an accepted key that does nothing,
+which would let a manifest claim a build step rv never runs.
+
+### ADR-73 — The kernel is compiled and linked without LTO, C++ static destructors lowered without atexit
+
+**Accepted (2026-12-17).** `Kernel/make.sh` passes `BUILD_LTO=0` and
+`OTHER_CXXFLAGS=-mllvm -disable-atexit-based-global-dtor-lowering`.
+
+*Alternatives rejected:* LTO with libLTO (needs a new LLVM cache key and ld64
+LTO_SUPPORT; see ADR-74); `-fno-register-global-dtors-with-atexit` (does not stop the
+lowering; probed); providing `__cxa_atexit` in the kernel (the kernel has no exit and
+Apple's link never needs it).
+
+*Reason:* ld64 without libLTO drops bitcode; without LTO the backend runs per unit, so
+the flag clang's driver gives the kext link has to be given to the compile instead.
+
+### ADR-74 — The kernel linker is selected by absolute path and guarded
+
+**Accepted (2026-12-17).** `LD` is `clang++ --target=<t>-macosx -nostdlib
+--ld-path=<ld64 cache>/ld64 -Wl,-Z`; `make.sh` refuses to run when a link tool resolves
+outside the stage-1 LLVM, `build/toolchain` or the run, when any prints "GNU Binutils",
+or when `clang++ -###` would exec another linker.
+
+*Alternatives rejected:* ld64 on PATH under the denied name (falls through to
+`/usr/bin/ld` when missing); `-fuse-ld=<path>` (deprecated form); ld64.lld (cannot do
+`-kernel`).
+
+*Reason:* ADR-17; the failure has to be loud and before make.
+
+### ADR-75 — Linked-in corecrypto registers where its kext would have started
+
+**Accepted (2026-12-17).** An xnu patch calls `register_crypto_functions()` and
+`register_and_init_prng()` at the top of `KLDBootstrap::loadKernelExternalComponents()`,
+with the table and PRNG libcc_kext exports through `<corecrypto/cckext.h>`.
+
+*Alternatives rejected:* a constructor in libcc_kext (runs before kalloc/locks are
+guaranteed, and would make the library call xnu functions); a `STARTUP()` hook (a new
+ordering Apple's kernel never had); loading libcc_kext as a kext (no kext loader path at
+first boot).
+
+*Reason:* the same point in boot as Apple's com.apple.kec.corecrypto, on the boot CPU,
+before CPU drivers and personalities; the library stays free of xnu symbols.
+
+### ADR-76 — The trust cache runtime setup and load policy are ours; loading waits for AMFI
+
+**Accepted (2026-12-17).** Patch `trustcache-runtime` defines
+`trustCacheInitializeRuntime()` and `TCTypeConfig[]` (a distinct entitlement value per
+user-loadable type, NULL for the rest).
+
+*Alternatives rejected:* a full TrustCache library now (the kernel calls load/query
+through AMFI on x86_64, so it would have no caller); NULL entitlement values (would let
+any process ask to load); a stub returning success.
+
+*Reason:* the link needs the two names and nothing else; the policy is the part with
+security meaning.
+
+### ADR-77 — Pointer authentication of null values is dropped under the stage-1 clang
+
+**Accepted (2026-12-17).** `libkern/os/base.h` passes `authenticates-null-values` only
+to Apple's clang (patch `ptrauth-qualifier-without-options`).
+
+*Alternatives rejected:* a clang patch in the stage-1 toolchain (new LLVM key, carried
+forever); moving the LLVM pin (no published clang parses it).
+
+*Reason:* seven fields lose the "zeroed memory is not a valid null" hardening; behaviour
+is otherwise unchanged.
+
+### ADR-78 — x86_64 kernel placement is a staged copy after ExitBootServices, refused when blocked
+
+**Accepted (2026-12-17).** An x86_64 XNU is placed at its linked physical address with
+kslide 0. The loader prints the firmware memory map, classifies every page of
+[kaddr, kaddr+ksize) plus XNU's bootstrap page-table pages as free (conventional),
+reclaimable (boot-services/loader code or data) or blocked (anything else, or a hole).
+Blocked is refused, before and again after ExitBootServices, with the page and its type
+on serial. Otherwise the free pages are allocated so the firmware cannot reuse them, the
+image and arena are built in a stage below 4 GB, and the 32-bit hand-off copies the stage
+into place with paging off, after ExitBootServices.
+
+*Alternatives rejected:* (a) `AllocatePages(AllocateAddress)` for the kernel range: fails
+under OVMF for any kernel above ~7 MB because the DXE core's boot-services pool sits at
+8-23.5 MB (measured, section 2.1). (b) Sliding the kernel: XNU supports kslide only for
+an image the booter rebases from its relocations; no rebaser exists and a slid kernel
+changes every address the later lanes debug against. (c) Copying over whatever is there:
+ACPI NVS at 0x800000 (S3 offered) is the firmware's for good, overwriting it corrupts S3
+resume and possibly runtime state. (d) Asking OVMF for a build without S3: we use distro
+OVMF; the platform switch `ICH9-LPC.disable_s3=1` does the same and is documented.
+
+*Reason:* evidence from OVMF's map under QEMU (sections 2.1-2.2) and XNU's own
+requirement that the kernel and everything it reads early live in [kaddr, kaddr+ksize)
+(`i386_init.c` physfree, `i386_vm_init.c`).
+
+### ADR-79 — EFI runtime virtual addresses come from a window inside ksize
+
+**Accepted (2026-12-17).** The loader reserves one page of the arena per runtime page
+(+64 slack), gives each EFI_MEMORY_RUNTIME descriptor the next pages of that window as
+VirtualStart (= KERNEL_BASE + window physical), zero elsewhere, calls
+SetVirtualAddressMap(MapSize, DescriptorSize, DescriptorVersion, Map) once after
+ExitBootServices with the accepted map, and sets
+efiRuntimeServicesPageStart/Count/VirtualPageStart to the window and efiSystemTable to
+the low 32 bits of the table's new virtual address.
+
+*Alternatives rejected:* `VirtualStart = PhysicalStart | KERNEL_BASE` (archived S04):
+panics in pmap_map_bd for every OVMF region, which all lie above kaddr+ksize; leaving the
+firmware in physical mode: XNU calls the runtime services through VirtualStart and
+efi_init maps only those; typing the regions' copies into the window: the firmware's
+regions cannot move.
+
+*Reason:* efi_init runs after the bootstrap page tables are released; only the static map
+of [0, kaddr+ksize) still has page tables (section 1).
+
+### ADR-80 — TSC and APIC bus frequencies are measured by the loader
+
+**Accepted (2026-12-17).** After ExitBootServices the loader measures the TSC and the
+local APIC timer clock against the ACPI PM timer (HPET if the FADT names none) over
+1/20 s, states the measurement bound on serial (TCG: 15 ppm TSC, 22 ppm bus), and writes
+`/efi/platform` TSCFrequency, FSBFrequency and `boot_args.FSBFrequency`; CPUID 15H/16H
+are used only when they report a crystal. The test kernel re-measures against the 8254.
+
+*Alternatives rejected:* constants (wrong on every host), CPUID 15H only (absent under
+TCG), PIT inside the loader (the PM timer is the firmware-described reference and the PIT
+is kept as the independent cross-check).
+
+*Reason:* XNU's tsc_init needs both and the TCG CPU models give neither.
+
+### ADR-81 — The random seed is mixed from every source and never invented
+
+**Accepted (2026-12-17).** `/chosen/random-seed` is 64 bytes, XOR of
+EFI_RNG_PROTOCOL, RDSEED and RDRAND output (each source all-or-nothing); with none the
+loader refuses to boot. The XNU platform adds virtio-rng-pci so OVMF offers the protocol.
+
+*Alternatives rejected:* a constant or TSC-derived seed (predictable; XNU's early entropy
+would be fake); one source only (a broken RDRAND would be trusted alone).
+
+*Reason:* PE_get_random_seed panics without the property; the seed feeds early_random.
+
+### ADR-82 — x86 CPU vendor and time base are taken from the loader
+
+**Accepted (2026-12-17).** The `x86-cpu-vendor` rvpatch (in
+`Manifests/xnu/patches/series`) makes `tsc_init()` read `TSCFrequency` and
+`FSBFrequency` from `/efi/platform` before the VMM leaf branch, and lets `cpuid.c`
+accept an AMD vendor, mapping an unknown AMD family to `CPUFAMILY_INTEL_SKYLAKE`.
+
+*Alternatives rejected:* the VMM-leaf route (depends on the firmware's CPUID leaf
+layout); running only `--cpu Penryn` (time base at the wrong rate, BUG-35).
+
+*Reason:* the loader already measures and publishes both frequencies (ADR-80); XNU's
+stock checks panic on TCG and on non-Intel vendors.
+
+### ADR-83 — The loader places the RAM disk in the arena and describes it as RAMDisk
+
+**Accepted (2026-12-18).** `\ravynos\ramdisk.dmg` (or `\ramdisk.dmg`) is opened before
+the arena is sized, read straight into a page-aligned slot between the memory map and
+the runtime window, and recorded in `/chosen/memory-map` as `RAMDisk` with two UInt32s
+(address, length) on x86_64. Reading into the slot rather than through a pool buffer
+keeps a firmware allocation out of the range the arena takes. `Boot/image.sh --ramdisk`
+writes `RAVYNOS/RAMDISK.DMG`, and `Boot/run-xnu.sh --ramdisk` also adds `rd=md0` when
+no `rd=` is present.
+
+*Alternatives rejected:* a pool buffer held until boot services exit (can sit inside
+the arena range and block the fixed-address allocation); a separate allocation outside
+`ksize` (XNU maps only `[kaddr, kaddr+ksize)`).
+
+*Reason:* XNU's mockfs reads the ramdisk from this property at `bsd_init`; putting it
+inside `ksize` makes it reachable after ExitBootServices under the static map (ADR-79).
+
+### ADR-84 — Kexts reach the kernel in a prelinked boot collection built by `Tools/kernelcache`
+
+**Accepted (2026-12-18).** xnu-12377 has no runtime kext linker in any configuration
+(`CONFIG_KXLD` only in `config/MASTER:541`), so every kext is prelinked into an
+`MH_FILESET` boot collection. The builder is ours, in Rust, a new host crate
+`Tools/kernelcache/` (`part` in `layout.txt`, one line in DESIGN.md 3.2). ADR-50's
+freeze of `Tools/rv` is still in force (restated by ADR-72 on 2026-12-17), so the
+builder is not an rv subcommand; the existing `rv kernelcache` container writer is
+removed, which the freeze allows. Apple's open-source kernel collection builder
+(`Libraries/dyld/kernel-collection-builder`, APSL-2.0) and xnu's kxld are its reference
+specification under the clean-room rule of `Docs/design/w2d/design-kernel-collection.md`
+section 9; their code is not copied or translated.
+
+*Rejected:* (1) grow `rv kernelcache`: needs the owner to lift ADR-50 for one
+subcommand while the freeze is restated as current. (2) build Apple's
+`dyld_app_cache_util` as a stage-1 host tool: needs CoreFoundation, CommonCrypto,
+libdispatch and about 80,000 lines of dyld's Darwin-only code ported to Linux; its first
+host compile stops at the Darwin SDK. (3) enable `CONFIG_KXLD` and pass `Driver-*`
+kexts: a path this release does not ship, still needs symbol sets, moves linking into
+the kernel. (4) the old non-fileset prelinked kernel via kext_tools/IOKitUser/kxld:
+CoreFoundation on the host, and xnu marks it for removal (`OSKext.cpp:10956-10958`).
+(5) PureDarwin `kc-tools`: no per-file licence header; reference only.
+
+*Reason:* the boot collection is the one path xnu-12377 boots kexts through; the
+design doc gives the layout, relocation and checking rules.
+
+### ADR-85 — Slide 0 and final pointers first; chained fixups later
+
+**Accepted (2026-12-18).** The first collections carry no `LC_DYLD_CHAINED_FIXUPS`;
+every pointer is written final for slide 0 and the kernel's fixup walk returns at once
+(`dyld_kernel_fixups.h:273-275`). The builder keeps a fixup ledger so that emitting
+`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE` / `DYLD_CHAINED_PTR_64_KERNEL_CACHE` chains (one
+start per page, `:312-314`) is a writer change, made together with KASLR in the loader.
+
+*Rejected:* chains from the start: exercised only with a non-zero slide, which needs
+loader KASLR, the x86 question of how the booter-slid kernel and the collection walk
+interact, and multi-start pages the kernel does not implement; none of it is needed to
+boot T0.
+
+*Reason:* slide 0 is what the loader hands the kernel today; chains add a second
+relocation representation to debug before a first boot.
+
+### ADR-86 — x86_64: the kernel member is not moved; kexts move whole
+
+**Accepted (2026-12-18).** On x86_64 the kernel keeps its link addresses and bytes
+(only its header changes); the collection header, prelink info, kexts and kext linkedit
+follow it. x86_64 kexts from `ld64 -kext` have no split-segment info, so each kext moves
+by one delta and stays contiguous; direct `call rel32` to the kernel are patched in
+place.
+
+*Rejected:* regrouping as Apple's builder does on x86_64: needs split-seg relocation of
+the kernel, gives `__BRANCH_STUBS`/`__BRANCH_GOTS`, and nothing in the x86_64 kernel
+asserts the grouping. Placing the collection header below `__HIB`: physical memory below
+1 MiB.
+
+*Reason:* keeping the kernel bytes fixed removes split-segment relocation from the first
+x86_64 milestone.
+
+### ADR-87 — arm64: kernel and kexts are regrouped by split-segment relocation
+
+**Accepted (2026-12-18).** On arm64 the builder places the collection header at
+`VM_KERNEL_LINK_ADDRESS` and regroups the kernel's and kexts' segments into top-level
+`__TEXT_EXEC`, `__DATA_CONST`, `__DATA` as `arm_vm_init` asserts, applying
+`LC_SEGMENT_SPLIT_INFO` v2. The RVVIRT kernel link carries `-add_split_seg_info -kernel`
+(rvpatch, link-tool work).
+
+*Rejected:* reserving fixed holes in the RVVIRT link with `-segaddr` (caps kext size at
+link time, diverges from Apple's layout, still leaves the header-at-link-address rule);
+a static (non-fileset) arm64 kernelcache (same moves needed, not how macOS boots arm64).
+
+*Reason:* `arm_vm_init` asserts the regrouped segment layout; split-seg relocation is
+the supported way to produce it.
+
+### ADR-88 — Kext input is Apple ld64 `-kext` output with classic relocations
+
+**Accepted (2026-12-18).** The builder accepts `MH_KEXT_BUNDLE` linked at 0 by Apple
+ld64 957.1 with `-kext`, single architecture, `LC_DYSYMTAB` relocations only, and a
+`_kmod_info` of version 1. Kexts depend on `com.apple.kpi.*` and other kexts in the same
+collection, never on `com.apple.kernel`.
+
+*Rejected:* `MH_BUNDLE` from `ld64.lld` (dyld info or chained fixups instead of
+relocations, not a kext file type; ADR-04 reserves kext links to Apple ld64); accepting
+chained-fixup kexts now (no producer in our toolchain needs it).
+
+*Reason:* Apple ld64 `-kext` is the toolchain ADR-04 chose for kexts; classic
+relocations are what the builder's relocation engine already reads.
+
+### ADR-89 — The builder performs kxld's vtable patching
+
+**Accepted (2026-12-18).** Even though kexts are built against the same headers as the
+kernel, the builder applies kxld's six vtable rules (`kxld_vtable.c:483-675`) and fails
+on rules 4 and 5 instead of trusting the compiler. This is the binary-compatibility
+contract of IOKit's pad slots and the one check that catches a kext built against other
+headers.
+
+*Rejected:* resolve by name only (silently wrong for a pad-slot mismatch); verify-only
+without rebinding (refuses kexts kxld would have accepted).
+
+*Reason:* vtable rebinding is the compatibility check between separately linked kext
+and kernel objects; skipping it would hide header skew until a call lands on the wrong
+method.

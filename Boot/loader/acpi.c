@@ -3,9 +3,11 @@
 //
 // S04: x86_64 XNU reaches PCI configuration space only through the ECAM window
 // the firmware describes in ACPI's MCFG table; boot_args carries it in
-// pciConfigSpaceBaseAddress/StartBusNumber/EndBusNumber. The table is found
-// through the UEFI configuration table, the way UEFI 2.10 (4.6) describes, and
-// every structure is checksummed and bounds-checked before it is read.
+// pciConfigSpaceBaseAddress/StartBusNumber/EndBusNumber. The loader also
+// calibrates the TSC against a timer the firmware describes: the ACPI PM timer
+// from the FADT, or the HPET. The tables are found through the UEFI
+// configuration table, the way UEFI 2.10 (4.6) describes, and every structure
+// is checksummed and bounds-checked before it is read.
 
 #include "acpi.h"
 
@@ -143,6 +145,11 @@ static const struct rv_rsdp *rv_find_rsdp(const struct efi_system_table *st)
     return v1;
 }
 
+int rv_acpi_present(const struct efi_system_table *st)
+{
+    return rv_find_rsdp(st) != 0;
+}
+
 // Read one MCFG allocation, preferring segment group 0: XNU addresses segment 0
 // through this window alone.
 static int rv_mcfg_window(const struct rv_sdt *mcfg, struct rv_pci_window *out)
@@ -180,8 +187,11 @@ static int rv_mcfg_window(const struct rv_sdt *mcfg, struct rv_pci_window *out)
     return 0;
 }
 
-static int rv_mcfg_from_sdt(uint64_t addr, uint32_t stride, uint64_t count,
-                            struct rv_pci_window *out)
+// Find a table by signature through the XSDT (64-bit entries) or, when the
+// firmware has only an ACPI 1.0 root, the RSDT (32-bit entries). The table is
+// checksummed and its claimed length capped before a caller reads it.
+static const struct rv_sdt *rv_find_in_root(uint64_t addr, uint32_t stride, uint64_t count,
+                                            const char *signature)
 {
     const uint8_t *table = (const uint8_t *)(uintptr_t)addr;
 
@@ -193,34 +203,107 @@ static int rv_mcfg_from_sdt(uint64_t addr, uint32_t stride, uint64_t count,
         if (sdt_addr == 0)
             continue;
         sdt = (const struct rv_sdt *)(uintptr_t)sdt_addr;
-        if (!rv_sdt_ok(sdt) || !rv_signature_eq(sdt->signature, RV_MCFG_SIGNATURE, 4))
+        if (!rv_signature_eq(sdt->signature, signature, 4) || !rv_sdt_ok(sdt))
             continue;
-        return rv_mcfg_window(sdt, out);
+        return sdt;
     }
     return 0;
 }
 
-int rv_acpi_pci_window(const struct efi_system_table *st, struct rv_pci_window *out)
+static const struct rv_sdt *rv_acpi_table(const struct efi_system_table *st, const char *signature)
 {
-    const struct rv_rsdp *rsdp;
-    const struct rv_sdt *xsdt;
+    const struct rv_rsdp *rsdp = rv_find_rsdp(st);
+    const struct rv_sdt *root;
 
-    if (out == 0)
-        return 0;
-    rsdp = rv_find_rsdp(st);
     if (rsdp == 0)
         return 0;
     if (rsdp->revision >= 2 && rsdp->xsdt != 0) {
-        xsdt = (const struct rv_sdt *)(uintptr_t)rsdp->xsdt;
-        if (rv_sdt_ok(xsdt))
-            return rv_mcfg_from_sdt(rsdp->xsdt + sizeof(struct rv_sdt), 8,
-                                    (xsdt->length - sizeof(struct rv_sdt)) / 8, out);
+        root = (const struct rv_sdt *)(uintptr_t)rsdp->xsdt;
+        if (rv_sdt_ok(root))
+            return rv_find_in_root(rsdp->xsdt + sizeof(struct rv_sdt), 8,
+                                   (root->length - sizeof(struct rv_sdt)) / 8, signature);
     }
     if (rsdp->rsdt == 0)
         return 0;
-    xsdt = (const struct rv_sdt *)(uintptr_t)rsdp->rsdt;
-    if (!rv_sdt_ok(xsdt))
+    root = (const struct rv_sdt *)(uintptr_t)rsdp->rsdt;
+    if (!rv_sdt_ok(root))
         return 0;
-    return rv_mcfg_from_sdt(rsdp->rsdt + sizeof(struct rv_sdt), 4,
-                            (xsdt->length - sizeof(struct rv_sdt)) / 4, out);
+    return rv_find_in_root(rsdp->rsdt + sizeof(struct rv_sdt), 4,
+                           (root->length - sizeof(struct rv_sdt)) / 4, signature);
+}
+
+int rv_acpi_pci_window(const struct efi_system_table *st, struct rv_pci_window *out)
+{
+    const struct rv_sdt *mcfg;
+
+    if (out == 0)
+        return 0;
+    mcfg = rv_acpi_table(st, RV_MCFG_SIGNATURE);
+    if (mcfg == 0)
+        return 0;
+    return rv_mcfg_window(mcfg, out);
+}
+
+// ACPI 6.5, 5.2.9 (FADT) and 5.2.3.2 (Generic Address Structure): byte offsets
+// into the table, read through bytes because the table is untrusted input.
+#define RV_FADT_SIGNATURE "FACP"
+#define RV_FADT_PM_TMR_BLK 76u
+#define RV_FADT_PM_TMR_LEN 91u
+#define RV_FADT_FLAGS 112u
+#define RV_FADT_X_PM_TMR_BLK 208u
+#define RV_FADT_FLAG_TMR_VAL_EXT (1u << 8)
+#define RV_FADT_FLAG_HW_REDUCED (1u << 20)
+#define RV_GAS_LENGTH 12u
+#define RV_GAS_SPACE_MEMORY 0u
+#define RV_GAS_SPACE_IO 1u
+// IA-PC HPET specification 1.0a, 3.2.4: the table's base address is a GAS at
+// offset 40 whose address field is at offset 44.
+#define RV_HPET_SIGNATURE "HPET"
+#define RV_HPET_BASE_GAS 40u
+
+int rv_acpi_pm_timer(const struct efi_system_table *st, struct rv_acpi_timer *out)
+{
+    const struct rv_sdt *fadt = rv_acpi_table(st, RV_FADT_SIGNATURE);
+    const uint8_t *p = (const uint8_t *)fadt;
+
+    if (out == 0 || fadt == 0 || fadt->length < RV_FADT_FLAGS + 4u)
+        return 0;
+    uint32_t flags = (uint32_t)rv_load_le(p + RV_FADT_FLAGS, 4);
+    // A hardware-reduced platform has no PM timer block (ACPI 6.5, 4.1).
+    if ((flags & RV_FADT_FLAG_HW_REDUCED) != 0 || p[RV_FADT_PM_TMR_LEN] != 4)
+        return 0;
+    out->bits = (flags & RV_FADT_FLAG_TMR_VAL_EXT) != 0 ? 32 : 24;
+    if (fadt->length >= RV_FADT_X_PM_TMR_BLK + RV_GAS_LENGTH) {
+        const uint8_t *gas = p + RV_FADT_X_PM_TMR_BLK;
+        uint64_t address = rv_load_le(gas + 4, 8);
+        if (address != 0 && (gas[0] == RV_GAS_SPACE_MEMORY || gas[0] == RV_GAS_SPACE_IO)) {
+            out->kind =
+                gas[0] == RV_GAS_SPACE_MEMORY ? RV_ACPI_TIMER_PM_MEMORY : RV_ACPI_TIMER_PM_IO;
+            out->address = address;
+            return 1;
+        }
+    }
+    uint32_t port = (uint32_t)rv_load_le(p + RV_FADT_PM_TMR_BLK, 4);
+    if (port == 0 || port > 0xfffcu)
+        return 0;
+    out->kind = RV_ACPI_TIMER_PM_IO;
+    out->address = port;
+    return 1;
+}
+
+int rv_acpi_hpet(const struct efi_system_table *st, struct rv_acpi_timer *out)
+{
+    const struct rv_sdt *hpet = rv_acpi_table(st, RV_HPET_SIGNATURE);
+    const uint8_t *p = (const uint8_t *)hpet;
+
+    if (out == 0 || hpet == 0 || hpet->length < RV_HPET_BASE_GAS + RV_GAS_LENGTH)
+        return 0;
+    const uint8_t *gas = p + RV_HPET_BASE_GAS;
+    uint64_t address = rv_load_le(gas + 4, 8);
+    if (gas[0] != RV_GAS_SPACE_MEMORY || address == 0)
+        return 0;
+    out->kind = RV_ACPI_TIMER_HPET;
+    out->address = address;
+    out->bits = 32;
+    return 1;
 }

@@ -17,10 +17,6 @@ kern_return_t IOMemoryMap::Dispatch(const IORPC rpc)
     }
 
     switch (msg->msgid) {
-    case IOMemoryMap_init_ID:
-        return init_Invoke(rpc);
-    case IOMemoryMap_free_ID:
-        return free_Invoke(rpc);
     case IOMemoryMap__CopyState_ID:
         return _CopyState_Invoke(rpc);
     }
@@ -28,16 +24,9 @@ kern_return_t IOMemoryMap::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
-kern_return_t IOMemoryMap::init_Invoke(const IORPC rpc)
+kern_return_t IOMemoryMap::MetaClass::Dispatch(const IORPC rpc)
 {
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOMemoryMap::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
-    return kIOReturnSuccess;
+    return OSMetaClassBase::Dispatch(rpc);
 }
 
 kern_return_t IOMemoryMap::_CopyState_Invoke(const IORPC rpc)
@@ -49,6 +38,26 @@ kern_return_t IOMemoryMap::_CopyState_Invoke(const IORPC rpc)
 
     reply->content.__result = result;
     return kIOReturnSuccess;
+}
+
+kern_return_t IOMemoryMap::_CopyState(_IOMemoryMapPrivateState *state)
+{
+    return _CopyState_Impl(state);
+}
+
+__attribute__((weak)) uint64_t IOMemoryMap::GetAddress()
+{
+    return {};
+}
+
+__attribute__((weak)) uint64_t IOMemoryMap::GetLength()
+{
+    return {};
+}
+
+__attribute__((weak)) uint64_t IOMemoryMap::GetOffset()
+{
+    return {};
 }
 
 #endif /* KERNEL */

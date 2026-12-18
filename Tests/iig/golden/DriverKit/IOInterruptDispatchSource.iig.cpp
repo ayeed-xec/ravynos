@@ -23,10 +23,6 @@ OSDefineMetaClassAndStructors(IOInterruptDispatchSource, IODispatchSource)
         return Create_Invoke(rpc);
     case IOInterruptDispatchSource_GetInterruptType_ID:
         return GetInterruptType_Invoke(rpc);
-    case IOInterruptDispatchSource_init_ID:
-        return init_Invoke(rpc);
-    case IOInterruptDispatchSource_free_ID:
-        return free_Invoke(rpc);
     case IOInterruptDispatchSource_SetHandler_ID:
         return SetHandler_Invoke(rpc);
     case IOInterruptDispatchSource_SetEnableWithCompletion_ID:
@@ -68,18 +64,6 @@ kern_return_t IOInterruptDispatchSource::GetInterruptType_Invoke(const IORPC rpc
                                                  (uint64_t *)request->content.__args[2]);
 
     reply->content.__result = result;
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOInterruptDispatchSource::init_Invoke(const IORPC rpc)
-{
-    return init_Impl();
-    return kIOReturnSuccess;
-}
-
-kern_return_t IOInterruptDispatchSource::free_Invoke(const IORPC rpc)
-{
-    free_Impl();
     return kIOReturnSuccess;
 }
 
@@ -153,19 +137,45 @@ kern_return_t IOInterruptDispatchSource::InterruptOccurred_Invoke(const IORPC rp
     return kIOReturnSuccess;
 }
 
-bool IOInterruptDispatchSource::init()
+kern_return_t IOInterruptDispatchSource::SetHandler(OSAction *action)
 {
-    return init_Impl();
+    return SetHandler_Impl(action);
 }
 
-void IOInterruptDispatchSource::free()
+kern_return_t
+IOInterruptDispatchSource::SetEnableWithCompletion(bool enable,
+                                                   IODispatchSourceCancelHandler handler)
 {
-    free_Impl();
+    return SetEnableWithCompletion_Impl(enable, handler);
+}
+
+kern_return_t IOInterruptDispatchSource::Cancel(IODispatchSourceCancelHandler handler)
+{
+    return Cancel_Impl(handler);
 }
 
 kern_return_t IOInterruptDispatchSource::GetLastInterrupt(uint64_t *count, uint64_t *time)
 {
     return GetLastInterrupt_Impl(count, time);
 }
+
+kern_return_t IOInterruptDispatchSource::CheckForWork(const IORPC rpc, bool synchronous)
+{
+    return CheckForWork_Impl(rpc, synchronous);
+}
+
+kern_return_t IOInterruptDispatchSource::InterruptOccurred(const IORPC rpc, OSAction *action,
+                                                           uint64_t count, uint64_t time)
+{
+    InterruptOccurred_Impl(action, count, time);
+    return kIOReturnSuccess;
+}
+
+__attribute__((weak)) bool IOInterruptDispatchSource::init()
+{
+    return {};
+}
+
+__attribute__((weak)) void IOInterruptDispatchSource::free() {}
 
 #endif /* KERNEL */
