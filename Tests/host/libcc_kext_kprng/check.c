@@ -21,7 +21,8 @@ static void check(int ok, const char *what)
 {
     if (ok) {
         passed++;
-    } else {
+    }
+    else {
         failed++;
         printf("FAIL: %s\n", what);
     }
@@ -407,6 +408,7 @@ static void test_threads(void)
 int main(void)
 {
     struct cckprng_ctx *again = NULL;
+    int all;
 
     for (size_t i = 0; i < sizeof(seed); i++) {
         seed[i] = (unsigned char)(i * 7 + 1);
@@ -416,9 +418,9 @@ int main(void)
     check(cckeckext_kprng_funcs(NULL) == funcs, "NULL context pointer is accepted");
     cckeckext_kprng_funcs(&again);
     check(again == ctx, "one context for the kernel's lifetime");
-    check(funcs->init_with_getentropy != NULL && funcs->initgen != NULL &&
-              funcs->reseed != NULL && funcs->refresh != NULL && funcs->generate != NULL,
-          "every entry is set");
+    all = funcs->init_with_getentropy != NULL && funcs->initgen != NULL;
+    all = all && funcs->reseed != NULL && funcs->refresh != NULL;
+    check(all && funcs->generate != NULL, "every entry is set");
 
     test_refusals();
     test_model();

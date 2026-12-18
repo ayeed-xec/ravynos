@@ -51,9 +51,27 @@ static void kprng_pause(void)
 #endif
 }
 
+static uint32_t kprng_swap_acquire(uint32_t *word, uint32_t value)
+{
+#if defined(__aarch64__) && !defined(__ARM_FEATURE_ATOMICS)
+    uint32_t old;
+    uint32_t busy;
+
+    __asm__ __volatile__("1: ldaxr %w0, [%2]\n"
+                         "   stxr %w1, %w3, [%2]\n"
+                         "   cbnz %w1, 1b\n"
+                         : "=&r"(old), "=&r"(busy)
+                         : "r"(word), "r"(value)
+                         : "memory");
+    return old;
+#else
+    return __atomic_exchange_n(word, value, __ATOMIC_ACQUIRE);
+#endif
+}
+
 static void kprng_lock(uint32_t *lock)
 {
-    while (__atomic_exchange_n(lock, 1u, __ATOMIC_ACQUIRE) != 0) {
+    while (kprng_swap_acquire(lock, 1u) != 0) {
         while (__atomic_load_n(lock, __ATOMIC_RELAXED) != 0) {
             kprng_pause();
         }
@@ -79,7 +97,8 @@ static void kprng_master_mix(struct cckprng_ctx *ctx, size_t nbytes, const void 
 
     if (nbytes >= KPRNG_KEY_NBYTES) {
         rc = ccctrdrbg_reseed(&ctx->info, &ctx->master, nbytes, entropy, 0, NULL);
-    } else if (nbytes != 0) {
+    }
+    else if (nbytes != 0) {
         rc = ccctrdrbg_generate(&ctx->info, &ctx->master, 0, NULL, nbytes, entropy);
     }
     if (rc != 0) {
@@ -103,9 +122,10 @@ static void kprng_gen_seed(struct cckprng_ctx *ctx, struct kprng_gen *gen)
     kprng_unlock(&ctx->lock);
     if (rc == 0) {
         if (gen->ready != 0) {
-            rc = ccctrdrbg_reseed(&ctx->info, &gen->drbg, sizeof(seed), seed, sizeof(index),
-                                  &index);
-        } else {
+            rc =
+                ccctrdrbg_reseed(&ctx->info, &gen->drbg, sizeof(seed), seed, sizeof(index), &index);
+        }
+        else {
             rc = ccctrdrbg_init(&ctx->info, &gen->drbg, sizeof(seed), seed, sizeof(index), &index,
                                 0, NULL);
         }
@@ -194,8 +214,7 @@ static void kprng_refresh(struct cckprng_ctx *ctx)
     cc_clear(sizeof(entropy), entropy);
 }
 
-static void kprng_generate(struct cckprng_ctx *ctx, unsigned gen_idx, size_t out_nbytes,
-                           void *out)
+static void kprng_generate(struct cckprng_ctx *ctx, unsigned gen_idx, size_t out_nbytes, void *out)
 {
     unsigned char *p = out;
     struct kprng_gen *gen;
@@ -207,8 +226,8 @@ static void kprng_generate(struct cckprng_ctx *ctx, unsigned gen_idx, size_t out
     gen = kprng_gen_at(ctx, gen_idx);
     kprng_lock(&gen->lock);
     while (out_nbytes > 0) {
-        size_t n = out_nbytes < CCCTRDRBG_MAX_REQUEST_BYTES ? out_nbytes
-                                                            : CCCTRDRBG_MAX_REQUEST_BYTES;
+        size_t n =
+            out_nbytes < CCCTRDRBG_MAX_REQUEST_BYTES ? out_nbytes : CCCTRDRBG_MAX_REQUEST_BYTES;
 
         if (gen->ready == 0 || gen->epoch != __atomic_load_n(&ctx->epoch, __ATOMIC_ACQUIRE)) {
             kprng_gen_seed(ctx, gen);

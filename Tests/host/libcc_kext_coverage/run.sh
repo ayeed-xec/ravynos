@@ -108,6 +108,7 @@ suites=(
 	libcc_kext_mldsa
 	libcc_kext_hpke libcc_kext_srp libcc_kext_xwing
 	libcc_kext_fips libcc_kext_p384 libcc_kext_rsa_sign libcc_kext_ctrdrbg
+	libcc_kext_kprng
 	libcc_kext_zp
 	libcc_kext_xof libcc_kext_kem libcc_kext_polyzp libcc_kext_ecies
 	libcc_kext_vrf libcc_kext_cclr libcc_kext_h2c
