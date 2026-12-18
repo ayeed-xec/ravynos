@@ -98,6 +98,7 @@ dir   Tools
 part  Tools/ci
 part  Tools/fetch
 comp  Tools/iig
+part  Tools/kernelcache
 comp  Tools/mig
 comp  Tools/xnu-setup
 part  Tools/rv

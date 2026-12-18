@@ -140,6 +140,10 @@ step "rv: tests, lints"
 cargo test --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
 cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv" --all-targets -- -D warnings
 
+step "kernelcache: tests, lints (ADR-84)"
+cargo test --locked --manifest-path Tools/kernelcache/Cargo.toml --target-dir "$cargo_out/kernelcache"
+cargo clippy --locked --manifest-path Tools/kernelcache/Cargo.toml --target-dir "$cargo_out/kernelcache" --all-targets -- -D warnings
+
 # S02: rv links statically against musl, so no glibc is linked into it
 # (GAP-08). Every gate below runs this binary, not a glibc build.
 step "rv is a static musl binary"
@@ -276,15 +280,18 @@ if "$RV" codesign --verify "$signed" 2>/dev/null; then
     exit 1
 fi
 
-step "rv kernelcache refuses input it cannot put in a collection"
+step "kernelcache refuses input it cannot put in a collection"
 # The boot smoke builds and boots a real collection; here only the refusals are
 # cheap enough for the gates: an ELF, and a missing output.
-if "$RV" kernelcache -o "$(mktemp -d)/out" "$RV" 2>/dev/null; then
-    echo "error: rv kernelcache accepted an ELF member" >&2
+kc_out=$(mktemp -d "$out_base/kernelcache.XXXXXX")
+cargo build --locked --manifest-path Tools/kernelcache/Cargo.toml --target-dir "$kc_out/cargo"
+KC=$kc_out/cargo/debug/kernelcache
+if "$KC" -o "$kc_out/out" "$KC" 2>/dev/null; then
+    echo "error: kernelcache accepted an ELF member" >&2
     exit 1
 fi
-if "$RV" kernelcache "$RV" 2>/dev/null; then
-    echo "error: rv kernelcache wrote no-named output" >&2
+if "$KC" "$KC" 2>/dev/null; then
+    echo "error: kernelcache wrote no-named output" >&2
     exit 1
 fi
 

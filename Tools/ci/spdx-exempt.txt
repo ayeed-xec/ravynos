@@ -28,6 +28,7 @@ Docs/CODE_OF_CONDUCT.md
 # Written by cargo, which rewrites them whole and drops any line it did not
 # write.
 Tools/rv/Cargo.lock
+Tools/kernelcache/Cargo.lock
 
 # One value, read verbatim: by rv with include_str!, by the shell scripts
 # with `read -r`.
