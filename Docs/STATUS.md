@@ -1018,7 +1018,10 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
 (BUG-15).
 
-**S09 kernelcache** — GAP-21: `rv kernelcache -o <out> <kernel> [kext...]` writes an
+**S09 kernelcache** — ADR-84 to ADR-89 adopt the prelinked `MH_FILESET` collection
+built by a new `Tools/kernelcache` crate per `Docs/design/w2d/design-kernel-collection.md`
+(step 1 of its plan; the crate, the removal of `rv kernelcache` and the builder are next).
+GAP-21 as it stands: `rv kernelcache -o <out> <kernel> [kext...]` writes an
 `MH_FILESET` collection with `com.apple.kernel` as the first member's entry id and one
 `fileset_entry_command` per member, appending members on 16 KiB boundaries and
 rewriting each member's segment and section file offsets to where the member lands, so

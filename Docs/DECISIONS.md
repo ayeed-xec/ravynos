@@ -1670,3 +1670,105 @@ the arena range and block the fixed-address allocation); a separate allocation o
 
 *Reason:* XNU's mockfs reads the ramdisk from this property at `bsd_init`; putting it
 inside `ksize` makes it reachable after ExitBootServices under the static map (ADR-79).
+
+### ADR-84 — Kexts reach the kernel in a prelinked boot collection built by `Tools/kernelcache`
+
+**Accepted (2026-12-18).** xnu-12377 has no runtime kext linker in any configuration
+(`CONFIG_KXLD` only in `config/MASTER:541`), so every kext is prelinked into an
+`MH_FILESET` boot collection. The builder is ours, in Rust, a new host crate
+`Tools/kernelcache/` (`part` in `layout.txt`, one line in DESIGN.md 3.2). ADR-50's
+freeze of `Tools/rv` is still in force (restated by ADR-72 on 2026-12-17), so the
+builder is not an rv subcommand; the existing `rv kernelcache` container writer is
+removed, which the freeze allows. Apple's open-source kernel collection builder
+(`Libraries/dyld/kernel-collection-builder`, APSL-2.0) and xnu's kxld are its reference
+specification under the clean-room rule of `Docs/design/w2d/design-kernel-collection.md`
+section 9; their code is not copied or translated.
+
+*Rejected:* (1) grow `rv kernelcache`: needs the owner to lift ADR-50 for one
+subcommand while the freeze is restated as current. (2) build Apple's
+`dyld_app_cache_util` as a stage-1 host tool: needs CoreFoundation, CommonCrypto,
+libdispatch and about 80,000 lines of dyld's Darwin-only code ported to Linux; its first
+host compile stops at the Darwin SDK. (3) enable `CONFIG_KXLD` and pass `Driver-*`
+kexts: a path this release does not ship, still needs symbol sets, moves linking into
+the kernel. (4) the old non-fileset prelinked kernel via kext_tools/IOKitUser/kxld:
+CoreFoundation on the host, and xnu marks it for removal (`OSKext.cpp:10956-10958`).
+(5) PureDarwin `kc-tools`: no per-file licence header; reference only.
+
+*Reason:* the boot collection is the one path xnu-12377 boots kexts through; the
+design doc gives the layout, relocation and checking rules.
+
+### ADR-85 — Slide 0 and final pointers first; chained fixups later
+
+**Accepted (2026-12-18).** The first collections carry no `LC_DYLD_CHAINED_FIXUPS`;
+every pointer is written final for slide 0 and the kernel's fixup walk returns at once
+(`dyld_kernel_fixups.h:273-275`). The builder keeps a fixup ledger so that emitting
+`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE` / `DYLD_CHAINED_PTR_64_KERNEL_CACHE` chains (one
+start per page, `:312-314`) is a writer change, made together with KASLR in the loader.
+
+*Rejected:* chains from the start: exercised only with a non-zero slide, which needs
+loader KASLR, the x86 question of how the booter-slid kernel and the collection walk
+interact, and multi-start pages the kernel does not implement; none of it is needed to
+boot T0.
+
+*Reason:* slide 0 is what the loader hands the kernel today; chains add a second
+relocation representation to debug before a first boot.
+
+### ADR-86 — x86_64: the kernel member is not moved; kexts move whole
+
+**Accepted (2026-12-18).** On x86_64 the kernel keeps its link addresses and bytes
+(only its header changes); the collection header, prelink info, kexts and kext linkedit
+follow it. x86_64 kexts from `ld64 -kext` have no split-segment info, so each kext moves
+by one delta and stays contiguous; direct `call rel32` to the kernel are patched in
+place.
+
+*Rejected:* regrouping as Apple's builder does on x86_64: needs split-seg relocation of
+the kernel, gives `__BRANCH_STUBS`/`__BRANCH_GOTS`, and nothing in the x86_64 kernel
+asserts the grouping. Placing the collection header below `__HIB`: physical memory below
+1 MiB.
+
+*Reason:* keeping the kernel bytes fixed removes split-segment relocation from the first
+x86_64 milestone.
+
+### ADR-87 — arm64: kernel and kexts are regrouped by split-segment relocation
+
+**Accepted (2026-12-18).** On arm64 the builder places the collection header at
+`VM_KERNEL_LINK_ADDRESS` and regroups the kernel's and kexts' segments into top-level
+`__TEXT_EXEC`, `__DATA_CONST`, `__DATA` as `arm_vm_init` asserts, applying
+`LC_SEGMENT_SPLIT_INFO` v2. The RVVIRT kernel link carries `-add_split_seg_info -kernel`
+(rvpatch, link-tool work).
+
+*Rejected:* reserving fixed holes in the RVVIRT link with `-segaddr` (caps kext size at
+link time, diverges from Apple's layout, still leaves the header-at-link-address rule);
+a static (non-fileset) arm64 kernelcache (same moves needed, not how macOS boots arm64).
+
+*Reason:* `arm_vm_init` asserts the regrouped segment layout; split-seg relocation is
+the supported way to produce it.
+
+### ADR-88 — Kext input is Apple ld64 `-kext` output with classic relocations
+
+**Accepted (2026-12-18).** The builder accepts `MH_KEXT_BUNDLE` linked at 0 by Apple
+ld64 957.1 with `-kext`, single architecture, `LC_DYSYMTAB` relocations only, and a
+`_kmod_info` of version 1. Kexts depend on `com.apple.kpi.*` and other kexts in the same
+collection, never on `com.apple.kernel`.
+
+*Rejected:* `MH_BUNDLE` from `ld64.lld` (dyld info or chained fixups instead of
+relocations, not a kext file type; ADR-04 reserves kext links to Apple ld64); accepting
+chained-fixup kexts now (no producer in our toolchain needs it).
+
+*Reason:* Apple ld64 `-kext` is the toolchain ADR-04 chose for kexts; classic
+relocations are what the builder's relocation engine already reads.
+
+### ADR-89 — The builder performs kxld's vtable patching
+
+**Accepted (2026-12-18).** Even though kexts are built against the same headers as the
+kernel, the builder applies kxld's six vtable rules (`kxld_vtable.c:483-675`) and fails
+on rules 4 and 5 instead of trusting the compiler. This is the binary-compatibility
+contract of IOKit's pad slots and the one check that catches a kext built against other
+headers.
+
+*Rejected:* resolve by name only (silently wrong for a pad-slot mismatch); verify-only
+without rebinding (refuses kexts kxld would have accepted).
+
+*Reason:* vtable rebinding is the compatibility check between separately linked kext
+and kernel objects; skipping it would hide header skew until a call lands on the wrong
+method.
