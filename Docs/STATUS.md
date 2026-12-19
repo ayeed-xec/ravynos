@@ -1066,6 +1066,22 @@ left), and the crate builds the same collection as `kernelcache -o <out> <kernel
 ELF, a nested collection, a member that is neither `MH_EXECUTE` nor `MH_BUNDLE`, and
 members that disagree on the cputype. `Tests/boot/smoke-kernelcache.sh` boots one on
 x86_64 and `Tests/boot/smoke-arm64.sh` on arm64; a real XNU kernel is not covered yet.
+Plan steps 3, 4, 7 and 8 are now implemented in the crate: `kernelcache -o <out>
+--kernel <mach-o> [--pseudo <dir>] [--arch x86_64] [--map <path>] <kext-bundle...>` reads
+kext symbol sets (`__LINKINFO`, XML), resolves `OSBundleLibraries` versions, applies
+x86_64 local rebases, external binds and BRANCH relocations, patches `kmod_info`, and
+writes the `__PrelinkInfoDictionary`/`_PrelinkKCID` plist; `kernelcache --check-only
+<collection>` enforces the structural and prelink-plist contract (C1-C9 and section 7).
+`cargo test --locked --manifest-path Tools/kernelcache/Cargo.toml` passes 22 tests
+(zero-kext determinism, one-kext relocation/bind/prelink, build errors, planted-defect
+rejection, CLI build/check round trip, plist/Mach-O/sha256 readers, vtable rules 1-6)
+and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. Open: arm64
+collection layout is refused with an E5 message; the vtable rules (plan step 10) are
+unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
+fixture tests with Apple ld64 `-kext` kexts and the L1 test-kernel boot (plan steps 6, 9)
+are not done; the real xnu link is still blocked by the libcc_kext mismatch above, so
+no real-kernel collection exists. `Tests/boot/smoke-kernelcache.sh` was not rerun here
+(no qemu-system-x86_64 or OVMF in this workspace).
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
