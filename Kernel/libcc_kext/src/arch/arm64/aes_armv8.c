@@ -493,6 +493,9 @@ CC_AES_INLINE void gcm_run(const struct ccaes_key *key, const uint64_t h[2], uin
     vst1q_u8(counter, vrev32q_u8(vreinterpretq_u8_u32(ctr)));
     y[0] = vgetq_lane_u64(vreinterpretq_u64_u8(yv), 1);
     y[1] = vgetq_lane_u64(vreinterpretq_u64_u8(yv), 0);
+    cc_clear(sizeof(rk), rk);
+    cc_clear(sizeof(k), k);
+    cc_clear(sizeof(s), s);
 }
 
 CC_AES_ARMV8_TARGET static int aes_gcm_blocks(const struct ccaes_key *key, const uint64_t h[2],

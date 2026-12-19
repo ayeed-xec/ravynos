@@ -12,6 +12,8 @@
 #define KPRNG_SEED_NBYTES (CCCTRDRBG_AES256_KEY_SIZE + CCCTRDRBG_BLOCK_SIZE)
 #define KPRNG_ENTROPY_NBYTES 64u
 #define KPRNG_RESEED_SAMPLES 128u
+#define KPRNG_MAX_HEALTH_FAILURES 4u
+#define KPRNG_MASTER_RESEED_AT (CCCTRDRBG_MAX_RESEED_INTERVAL - 4096u)
 
 struct kprng_gen {
     struct ccctrdrbg_state drbg;
@@ -27,6 +29,7 @@ struct cckprng_ctx {
     void *getentropy_arg;
     uint64_t epoch;
     uint64_t pending_samples;
+    uint32_t health_failures;
     uint32_t lock;
     uint32_t ready;
     unsigned ngens;
@@ -72,9 +75,7 @@ static uint32_t kprng_swap_acquire(uint32_t *word, uint32_t value)
 static void kprng_lock(uint32_t *lock)
 {
     while (kprng_swap_acquire(lock, 1u) != 0) {
-        while (__atomic_load_n(lock, __ATOMIC_RELAXED) != 0) {
-            kprng_pause();
-        }
+        kprng_pause();
     }
 }
 
@@ -126,6 +127,37 @@ static void kprng_master_mix(struct cckprng_ctx *ctx, size_t nbytes, const void 
     }
 }
 
+static int32_t kprng_fetch(struct cckprng_ctx *ctx, size_t *nbytes, unsigned char *entropy)
+{
+    int32_t samples = ctx->getentropy(nbytes, entropy, ctx->getentropy_arg);
+    uint32_t failures;
+
+    kprng_lock(&ctx->lock);
+    ctx->health_failures = samples < 0 ? ctx->health_failures + 1u : 0u;
+    failures = ctx->health_failures;
+    kprng_unlock(&ctx->lock);
+    if (failures >= KPRNG_MAX_HEALTH_FAILURES) {
+        kprng_fail();
+    }
+    if (samples <= 0 || *nbytes < KPRNG_KEY_NBYTES || *nbytes > KPRNG_ENTROPY_NBYTES) {
+        return 0;
+    }
+    return samples;
+}
+
+static void kprng_master_renew(struct cckprng_ctx *ctx)
+{
+    unsigned char entropy[KPRNG_ENTROPY_NBYTES];
+    size_t nbytes = sizeof(entropy);
+
+    if (ctx->getentropy != NULL && kprng_fetch(ctx, &nbytes, entropy) > 0) {
+        kprng_lock(&ctx->lock);
+        kprng_master_mix(ctx, nbytes, entropy, 0);
+        kprng_unlock(&ctx->lock);
+    }
+    cc_clear(sizeof(entropy), entropy);
+}
+
 static void kprng_gen_seed(struct cckprng_ctx *ctx, struct kprng_gen *gen)
 {
     unsigned char seed[KPRNG_SEED_NBYTES];
@@ -134,6 +166,11 @@ static void kprng_gen_seed(struct cckprng_ctx *ctx, struct kprng_gen *gen)
     int rc;
 
     kprng_lock(&ctx->lock);
+    if (ctx->master.reseed_counter >= KPRNG_MASTER_RESEED_AT) {
+        kprng_unlock(&ctx->lock);
+        kprng_master_renew(ctx);
+        kprng_lock(&ctx->lock);
+    }
     epoch = ctx->epoch;
     rc = ccctrdrbg_generate(&ctx->info, &ctx->master, sizeof(seed), seed, 0, NULL);
     kprng_unlock(&ctx->lock);
@@ -218,8 +255,8 @@ static void kprng_refresh(struct cckprng_ctx *ctx)
     if (ctx->getentropy == NULL) {
         return;
     }
-    samples = ctx->getentropy(&nbytes, entropy, ctx->getentropy_arg);
-    if (samples > 0 && nbytes >= KPRNG_KEY_NBYTES && nbytes <= sizeof(entropy)) {
+    samples = kprng_fetch(ctx, &nbytes, entropy);
+    if (samples > 0) {
         kprng_lock(&ctx->lock);
         ctx->pending_samples += (uint64_t)samples;
         kprng_master_mix(ctx, nbytes, entropy, ctx->pending_samples >= KPRNG_RESEED_SAMPLES);
