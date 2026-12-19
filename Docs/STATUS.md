@@ -439,8 +439,8 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1065 units, 0 failed); boot is not verified yet because the link still waits
-  on GAP-kprng. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
+  cleanly (1065 units, 0 failed); boot is not verified yet because the x86_64 link stops
+  on the libcc_kext duplicate symbols (GAP-15). `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
 ## Gaps by subsystem
@@ -969,31 +969,52 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
   1065, arm64 1023; the 3 extra units are mockfs, selected through `FILESYS_BASE` and
   fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
-  unit compiles (0 failed) and the link runs and fails
-  on 1 undefined symbol, the kernel PRNG `cckeckext_kprng_funcs` (GAP-kprng); the 182
-  kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved, and
-  the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
+  unit compiles (0 failed, 1065 units) and the link has no undefined symbols left (the
+  kernel PRNG `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`);
+  it stops on duplicate symbols between xnu and libcc_kext (see the owner request below).
+  The 182 kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved,
+  and the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
   Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
   291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
   symbols (libcc_kext built arm64, kernel arm64e) are undefined. No kernel image yet
-  (x86_64 waits on GAP-kprng).
+  (x86_64 stops on the libcc_kext symbol mismatch, arm64 on the board and the same
+  symbols).
+- GAP-15 Owner request (open), libcc_kext link interface. On `173983959b`, run
+  `RV="$PWD/.scratch/cargo/x86_64-unknown-linux-musl/release/rv" Kernel/make.sh x86_64
+  .scratch/kernel/x86-7` compiled 1065 units, 0 failed, and made ld64 fail with exit 2
+  on 4 duplicate strong symbols (`link-facts.txt`: `headers-pass ok`, `kernel none`):
+  `duplicate symbol '_cc_rand_generate' in: .../xnu/obj/RELEASE_X86_64/libkern/RELEASE/corecrypto_rand.o`
+  and `.../libcc_kext/libcc_kext.a(src_glue_kernel_glue.c.o)`;
+  `duplicate symbol '_ccdes_key_set_odd_parity' in: .../xnu/obj/RELEASE_X86_64/bsd/RELEASE/ccrypto.o`
+  and `.../libcc_kext/libcc_kext.a(src_modes_des.c.o)`;
+  `duplicate symbol '_ccaes_cbc_encrypt_mode'` and `duplicate symbol '_ccaes_cbc_decrypt_mode'`
+  in `.../bsd/RELEASE/ccrypto.o` and `.../libcc_kext/libcc_kext.a(src_modes_ecb_cbc_ctr.c.o)`;
+  `ld: 4 duplicate symbols for architecture x86_64`.
+  The first is a signature mismatch: xnu declares and defines
+  `int cc_rand_generate(void *out, size_t outlen)` (`Kernel/xnu/libkern/libkern/crypto/rand.h`,
+  `Kernel/xnu/libkern/crypto/corecrypto_rand.c`) returning 0 or -1, and callers check
+  the error (`osfmk/vm/vm_compressor_backing_store.c:276,279`, `random_buf`); libcc_kext
+  declares `void cc_rand_generate(void *out, size_t len)` (`include/corecrypto/ccglue.h`)
+  and aborts on failure (`src/glue/kernel_glue.c:182`). The other three are
+  same-signature duplicates of xnu's wrappers in `Kernel/xnu/bsd/nfs/gss/ccrypto.c`
+  against libcc_kext's `src/modes/des.c` and `src/modes/ecb_cbc_ctr.c`. A fourth
+  same-signature duplicate, `ccsha1_di`, is defined by xnu's `ccrypto.o` and
+  libcc_kext's `src/digest/sha1.c.o`; that archive member is not pulled in this link
+  because xnu's definition satisfies the reference. `Kernel/libcc_kext` is the owner's
+  and is not edited here; Step 1 stops on this mismatch, so no kernel image, boot job or
+  raised link floor yet.
 - GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
   to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
   concrete non-owned `_Impl` declarations, `MetaClass::Dispatch` for owned non-root
   classes, weak LOCALONLY default definitions and the `CreateAction<M>` factory. The 38
   golden files are regenerated and `Tests/iig/driverkit-headers.sh` compiles all 18
   headers and their `.iig.cpp` in kernel mode (x86_64).
-- GAP-kprng: libcc_kext provides no kernel PRNG (`cckeckext_kprng_funcs`, the
-  `struct cckprng_funcs` of <corecrypto/cckprng.h>); xnu registers it from
+- GAP-kprng Closed for x86_64: PR #20 (`173983959b`) adds the owner's kernel PRNG
+  `cckeckext_kprng_funcs` (`struct cckprng_funcs` of <corecrypto/cckprng.h>) in
+  `Kernel/libcc_kext/src/rand/kprng.c`, which xnu registers from
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
-  This is the only undefined symbol left in the x86_64 kernel link.
-  Owner request (open): `Kernel/libcc_kext` is the owner's from-scratch corecrypto,
-  so this provider is not written here. It asks for a CSPRNG (NIST SP 800-90A
-  CTR_DRBG or equivalent) behind `cckeckext_kprng_funcs` (`struct cckprng_funcs`
-  of <corecrypto/cckprng.h>: init_with_getentropy, initgen, reseed, refresh,
-  generate up to 1 MiB per call) with a host suite `Tests/host/libcc_kext_kprng`.
-  With it, x86_64 xnu links and `Boot/run-xnu.sh` can boot the bare kernel; no
-  workaround or stand-in is put in the tree meanwhile.
+  The x86_64 link run at `173983959b` no longer reports it undefined; linking now
+  stops on the duplicate symbols in the GAP-15 owner request instead.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
 - GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
@@ -1045,6 +1066,22 @@ left), and the crate builds the same collection as `kernelcache -o <out> <kernel
 ELF, a nested collection, a member that is neither `MH_EXECUTE` nor `MH_BUNDLE`, and
 members that disagree on the cputype. `Tests/boot/smoke-kernelcache.sh` boots one on
 x86_64 and `Tests/boot/smoke-arm64.sh` on arm64; a real XNU kernel is not covered yet.
+Plan steps 3, 4, 7 and 8 are now implemented in the crate: `kernelcache -o <out>
+--kernel <mach-o> [--pseudo <dir>] [--arch x86_64] [--map <path>] <kext-bundle...>` reads
+kext symbol sets (`__LINKINFO`, XML), resolves `OSBundleLibraries` versions, applies
+x86_64 local rebases, external binds and BRANCH relocations, patches `kmod_info`, and
+writes the `__PrelinkInfoDictionary`/`_PrelinkKCID` plist; `kernelcache --check-only
+<collection>` enforces the structural and prelink-plist contract (C1-C9 and section 7).
+`cargo test --locked --manifest-path Tools/kernelcache/Cargo.toml` passes 22 tests
+(zero-kext determinism, one-kext relocation/bind/prelink, build errors, planted-defect
+rejection, CLI build/check round trip, plist/Mach-O/sha256 readers, vtable rules 1-6)
+and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. Open: arm64
+collection layout is refused with an E5 message; the vtable rules (plan step 10) are
+unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
+fixture tests with Apple ld64 `-kext` kexts and the L1 test-kernel boot (plan steps 6, 9)
+are not done; the real xnu link is still blocked by the libcc_kext mismatch above, so
+no real-kernel collection exists. `Tests/boot/smoke-kernelcache.sh` was not rerun here
+(no qemu-system-x86_64 or OVMF in this workspace).
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.

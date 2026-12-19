@@ -12,7 +12,19 @@
 //! collection, so each is rewritten to its place in the file. Apple's own
 //! collections do the same through fixups; a static kernel needs none.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+mod check;
+mod collection;
+mod macho;
+mod plist;
+mod sha256;
+mod util;
+mod version;
+mod vtable;
+
+#[cfg(test)]
+mod testkit;
 
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const MH_EXECUTE: u32 = 2;
@@ -40,6 +52,19 @@ fn main() {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--kernel"
+                | "--check-only"
+                | "--pseudo"
+                | "--arch"
+                | "--map"
+                | "--unsafe-omit-linkedit"
+        )
+    }) {
+        return run_collection(args);
+    }
     let mut output: Option<String> = None;
     let mut files: Vec<String> = Vec::new();
     let mut rest = args.iter();
@@ -87,6 +112,92 @@ fn run(args: &[String]) -> Result<(), String> {
             MEMBER_ALIGN
         )
     );
+    Ok(())
+}
+
+fn run_collection(args: &[String]) -> Result<(), String> {
+    let mut output: Option<PathBuf> = None;
+    let mut kernel: Option<PathBuf> = None;
+    let mut pseudo: Option<PathBuf> = None;
+    let mut map_path: Option<PathBuf> = None;
+    let mut arch = String::from("x86_64");
+    let mut check_only = false;
+    let mut unsafe_omit_linkedit = false;
+    let mut kexts: Vec<PathBuf> = Vec::new();
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "-o" | "--output" => match rest.next() {
+                Some(path) => output = Some(PathBuf::from(path)),
+                None => return Err(fail("-o needs a path")),
+            },
+            "--kernel" => match rest.next() {
+                Some(path) => kernel = Some(PathBuf::from(path)),
+                None => return Err(fail("--kernel needs a path")),
+            },
+            "--pseudo" => match rest.next() {
+                Some(path) => pseudo = Some(PathBuf::from(path)),
+                None => return Err(fail("--pseudo needs a directory")),
+            },
+            "--map" => match rest.next() {
+                Some(path) => map_path = Some(PathBuf::from(path)),
+                None => return Err(fail("--map needs a path")),
+            },
+            "--arch" => match rest.next() {
+                Some(value) => arch = value.clone(),
+                None => return Err(fail("--arch needs x86_64 or arm64")),
+            },
+            "--check-only" => check_only = true,
+            "--unsafe-omit-linkedit" => {
+                if cfg!(feature = "negative-fixtures") {
+                    unsafe_omit_linkedit = true;
+                } else {
+                    return Err(String::from(
+                        "error: E-USAGE: --unsafe-omit-linkedit needs the negative-fixtures feature",
+                    ));
+                }
+            }
+            other if other.starts_with('-') => {
+                return Err(format!("error: E-USAGE: unknown switch {other}"));
+            }
+            other => {
+                kexts.push(PathBuf::from(other));
+            }
+        }
+    }
+    if check_only {
+        if kexts.len() != 1 || kernel.is_some() || output.is_some() {
+            return Err(String::from(
+                "error: E-USAGE: kernelcache --check-only <collection>",
+            ));
+        }
+        let path = &kexts[0];
+        let bytes =
+            std::fs::read(path).map_err(|error| fail(&format!("{}: {error}", path.display())))?;
+        check::check_collection(&bytes)?;
+        println!("kernelcache: {}: OK", path.display());
+        return Ok(());
+    }
+    let kernel = kernel.ok_or_else(|| {
+        String::from(
+            "error: E-USAGE: kernelcache -o <out> --kernel <kernel-macho> [--pseudo <dir>] [kext...]",
+        )
+    })?;
+    let out_path = output.ok_or_else(|| fail("no output: kernelcache -o <out> ..."))?;
+    let result = collection::build(&collection::BuildOptions {
+        kernel,
+        pseudo,
+        kexts,
+        arch,
+        unsafe_omit_linkedit,
+    })?;
+    std::fs::write(&out_path, &result.bytes)
+        .map_err(|error| fail(&format!("{}: {error}", out_path.display())))?;
+    if let Some(map_path) = map_path {
+        std::fs::write(&map_path, &result.map)
+            .map_err(|error| fail(&format!("{}: {error}", map_path.display())))?;
+    }
+    println!("kernelcache: {}: {}", out_path.display(), result.summary);
     Ok(())
 }
 
