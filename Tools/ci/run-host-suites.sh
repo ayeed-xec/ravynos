@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# Run every Tests/host/libcc_kext*/run.sh suite, each in its own build
-# directory, and fail if any suite fails. Used by the corecrypto CI matrix.
+# Run every Tests/host/libcc_kext*/ and Tests/host/apfs_core/ run.sh suite,
+# each in its own build directory, and fail if any suite fails. Used by the
+# corecrypto CI matrix.
 #
 # A suite that does not run its checks says so, and is counted as a skip, never
 # as a pass. The two markers a suite prints, both on stdout or stderr:
@@ -49,7 +50,7 @@ record()
 	printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$summary"
 }
 
-for suite in "$root"/Tests/host/libcc_kext*/; do
+for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/; do
 	name=$(basename "$suite")
 	[ -f "$suite/run.sh" ] || continue
 	if [ "$only" != "  " ]; then

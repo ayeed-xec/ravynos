@@ -44,6 +44,7 @@ comp  Kernel/xnu-headers
 comp  Kernel/libsyscall-headers
 comp  Kernel/libsyscall
 comp  Kernel/libcc_kext
+comp  Kernel/libapfs
 comp  Kernel/libfirehose_kernel
 dir   Kernel/Extensions
 comp  Kernel/Extensions/ACPIPlatform

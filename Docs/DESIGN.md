@@ -102,6 +102,7 @@ ravynos/
 │   │                             libsyscall-headers and libsyscall, its user
 │   │                             side, are built from it)
 │   ├── libcc_kext/               our corecrypto replacement
+│   ├── libapfs/                  our APFS core library (read side)
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 │       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
