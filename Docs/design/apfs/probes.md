@@ -345,3 +345,22 @@ useful too.
   and `tmutil` usage text, read 2026-12-20.
 - Black-box observations: `run-probes.sh` and `apfsprobe.py` output on macOS
   26.3 (25D125), 2026-12-20.
+## Root probe results (2026-12-20, macOS 26.3 25D125, run by the owner with sudo)
+
+- `fs_snapshot_create(2)` on a volume in our own 1 GiB image returned `EPERM`
+  for both calls even as root; `diskutil apfs listSnapshots` then reported no
+  snapshots. Root is not enough, so the call is most likely gated by an
+  entitlement held by Apple-signed callers (not established here). Snapshot
+  records for the test corpus therefore have to come from Apple's own tools
+  (`tmutil` on a volume set aside for it) or from the owner's macOS 26.5
+  machine. Snapshot on-disk metadata is still unobserved.
+- Every file our process wrote carried an embedded 11-byte
+  `com.apple.provenance` xattr added by macOS. Read-parity manifests must
+  allow for it.
+- The first mount created `.fseventsd` (mode 0700) with an embedded
+  `com.apple.system.Security` xattr and the `fseventsd-uuid` file.
+- Checkpoint rotation matched the user-level probes: each transaction wrote
+  one checkpoint-map block and one superblock (2 descriptor blocks) and
+  advanced the xid by one; the 1 GiB container kept `max_fs` 2.
+- Every object read back had a valid Fletcher-64 checksum, and every stored
+  directory-record hash matched our no-NUL rule.
