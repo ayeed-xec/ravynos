@@ -842,6 +842,10 @@ static void rv_boot_args_begin(const struct rv_plan *plan, struct rv_boot_args *
     // last (BUG-25). kslide stays zero: the image is where it was linked.
     ba->kaddr = (uint32_t)plan->image.base_paddr;
     ba->ksize = (uint32_t)(plan->arena.end - plan->image.base_paddr);
+    // A kernel collection names its own header region so xnu can read the
+    // prelink info from the mapped collection; a bare kernel has none.
+    if (plan->image.from_fileset)
+        ba->KC_hdrs_vaddr = plan->image.kc_hdrs_paddr;
     ba->bootMemStart = plan->arena.base;
     ba->bootMemSize = plan->arena.end - plan->arena.base;
     // Until SetVirtualAddressMap says otherwise the table is where the
@@ -972,6 +976,19 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         rv_serial_puts("RVLOADER fileset com.apple.kernel\n");
         rv_serial_puts("RVLOADER fileset kexts=");
         rv_serial_hex16(plan.image.fileset_kexts);
+        rv_serial_puts("\n");
+        rv_serial_puts("RVLOADER kc hdr=");
+        rv_serial_hex64(plan.image.kc_hdrs_paddr);
+        rv_serial_puts(" members=");
+        rv_serial_hex16(plan.image.fileset_members);
+        rv_serial_puts(" prelink=");
+        rv_serial_hex64(plan.image.prelink_paddr);
+        rv_serial_puts("+");
+        rv_serial_hex64(plan.image.prelink_size);
+        rv_serial_puts(" linkedit=");
+        rv_serial_hex64(plan.image.linkedit_paddr);
+        rv_serial_puts("+");
+        rv_serial_hex64(plan.image.linkedit_size);
         rv_serial_puts("\n");
     }
     // Refuse what boot_args cannot describe before copying anything.

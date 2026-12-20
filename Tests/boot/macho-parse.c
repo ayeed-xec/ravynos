@@ -111,12 +111,23 @@ static void to_lc_main(uint32_t seg_count, uint64_t entryoff)
     put32(20, (uint32_t)(seg_count * 72 + LC_MAIN_SIZE));
 }
 
-// A kernel collection (S04, WP1.10) holds whole Mach-O members; the member's
-// segments carry file offsets that are absolute in the collection, as kt-dump
-// reads them. FILESET_SEG_DATA is where every member's one segment sits.
-#define FILESET_SEG_DATA 0x2000u
+// A kernel collection (S04, WP1.10; design-kernel-collection.md 5.3, 8) places
+// everything at file offset = VA - KERNEL_BASE, puts its header at K_end after
+// the kernel's segments at a page boundary, and maps its top-level segments and
+// every member's segments. FILESET_KEXT_OFF is the kext member (inside the
+// top-level __PRELINK_TEXT, which carries the same bytes at the same slide),
+// FILESET_KERNEL_OFF the kernel member, FILESET_HDR the header (top-level
+// __TEXT), and the prelink plist and linkedit sit after it.
+#define FILESET_KEXT_OFF 0x3000u
+#define FILESET_KERNEL_OFF 0x4000u
+#define FILESET_HDR 0x5000u
+#define FILESET_PRELINK_OFF 0x6000u
+#define FILESET_LINKEDIT_OFF 0x7000u
+#define MH_DYLIB_IN_CACHE 0x80000000u
+#define MH_KEXT_BUNDLE 0xbu
 
-static void build_member(size_t off, uint32_t filetype, uint64_t vmaddr)
+static void build_member(size_t off, uint32_t filetype, uint32_t flags, uint64_t vmaddr,
+                         uint64_t fileoff)
 {
     const size_t seg_cmd = 72;
 
@@ -127,16 +138,33 @@ static void build_member(size_t off, uint32_t filetype, uint64_t vmaddr)
     put32(off + 12, filetype);
     put32(off + 16, 2);
     put32(off + 20, (uint32_t)(seg_cmd + LC_UNIXTHREAD_SIZE));
+    put32(off + 24, flags);
     put32(off + 32 + 0, 0x19);
     put32(off + 32 + 4, (uint32_t)seg_cmd);
     put_name(off + 32 + 8, "__TEXT");
     put64(off + 32 + 24, vmaddr);
     put64(off + 32 + 32, 0x1000);
-    put64(off + 32 + 40, FILESET_SEG_DATA);
+    put64(off + 32 + 40, fileoff);
     put64(off + 32 + 48, 0x1000);
     put32(off + 32 + 56, 7);
     put32(off + 32 + 60, 5);
     put_thread(off + 32 + seg_cmd, vmaddr, vmaddr);
+}
+
+// put_segment writes one top-level segment_command_64 covering one page.
+static size_t put_segment(size_t off, const char *name, uint64_t vmaddr, uint64_t fileoff)
+{
+    memset(buf + off, 0, 72);
+    put32(off + 0, 0x19);
+    put32(off + 4, 72);
+    put_name(off + 8, name);
+    put64(off + 24, vmaddr);
+    put64(off + 32, 0x1000);
+    put64(off + 40, fileoff);
+    put64(off + 48, 0x1000);
+    put32(off + 56, 7);
+    put32(off + 60, 5);
+    return 72;
 }
 
 // put_fileset_entry writes one LC_FILESET_ENTRY naming id at fileoff, and
@@ -157,27 +185,39 @@ static size_t put_fileset_entry(size_t off, const char *id, uint64_t fileoff)
 }
 
 // build_fileset lays out a collection: when with_kext, a com.apple.kext member
-// at 0x1000 that the walk must skip, then an entry named kernel_id pointing at
-// the member at kernel_off, whose filetype is member_type.
+// at FILESET_KEXT_OFF that the walk must count, then an entry named kernel_id
+// pointing at the member at kernel_off, whose filetype is member_type.
 static void build_fileset(int with_kext, const char *kernel_id, uint64_t kernel_off,
                           uint32_t member_type)
 {
-    size_t cmds = 0;
+    size_t c = FILESET_HDR + 32;
+    uint32_t ncmds = 0;
 
-    build_member(0x1000, RV_MACHO_FILETYPE_EXEC, KERNEL_BASE);
-    build_member(0x1400, member_type, KERNEL_BASE + 0x200000);
-    memset(buf, 0, 32);
-    put32(0, 0xfeedfacfu);
-    put32(4, RV_MACHO_CPU_HOST);
-    put32(8, 3);
-    put32(12, RV_MACHO_FILETYPE_FILESET);
-    put32(16, with_kext ? 1u : 0u);
+    memset(buf, 0, sizeof(buf));
+    build_member(FILESET_KEXT_OFF, MH_KEXT_BUNDLE, MH_DYLIB_IN_CACHE,
+                 KERNEL_BASE + FILESET_KEXT_OFF, FILESET_KEXT_OFF);
+    build_member(FILESET_KERNEL_OFF, member_type, MH_DYLIB_IN_CACHE,
+                 KERNEL_BASE + FILESET_KERNEL_OFF, FILESET_KERNEL_OFF);
+    put32(FILESET_HDR + 0, 0xfeedfacfu);
+    put32(FILESET_HDR + 4, RV_MACHO_CPU_HOST);
+    put32(FILESET_HDR + 8, 3);
+    put32(FILESET_HDR + 12, RV_MACHO_FILETYPE_FILESET);
+    c += put_segment(c, "__TEXT", KERNEL_BASE + FILESET_HDR, FILESET_HDR);
+    ncmds++;
+    c += put_segment(c, "__PRELINK_INFO", KERNEL_BASE + FILESET_PRELINK_OFF, FILESET_PRELINK_OFF);
+    ncmds++;
+    c += put_segment(c, "__LINKEDIT", KERNEL_BASE + FILESET_LINKEDIT_OFF, FILESET_LINKEDIT_OFF);
+    ncmds++;
     if (with_kext) {
-        cmds += put_fileset_entry(32, "com.apple.kext", 0x1000);
-        put32(16, 2);
+        c += put_segment(c, "__PRELINK_TEXT", KERNEL_BASE + FILESET_KEXT_OFF, FILESET_KEXT_OFF);
+        ncmds++;
+        c += put_fileset_entry(c, "com.apple.kext", FILESET_KEXT_OFF);
+        ncmds++;
     }
-    cmds += put_fileset_entry(32 + cmds, kernel_id, kernel_off);
-    put32(20, (uint32_t)cmds);
+    c += put_fileset_entry(c, kernel_id, kernel_off);
+    ncmds++;
+    put32(FILESET_HDR + 16, ncmds);
+    put32(FILESET_HDR + 20, (uint32_t)(c - (FILESET_HDR + 32)));
 }
 
 // Each case parses into a cleared image, so segments left by an earlier
@@ -368,22 +408,68 @@ int main(void)
     check(rv_kernel_slide(0xfffffe0100000000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == -1,
           "arm64: an image at or above 4 GB is refused");
 
-    // WP1.10: a kernel collection. The entry before the kernel is a kext the
-    // walk must skip; the kernel's own segments give the range to load.
-    build_fileset(1, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_EXEC);
-    check(parse(&image) == 0 && image.segment_count == 1 && image.base_paddr == 0x200000 &&
-              image.entry_paddr == 0x200000 && image.end_paddr == 0x201000,
-          "a kernel collection is parsed through its com.apple.kernel member");
-    check(image.fileset_kexts == 1, "the kext member beside the kernel is counted");
+    // WP1.10: a kernel collection whose header sits at K_end (FILESET_HDR), not
+    // at file offset 0. The walk finds it page-aligned, parses the kernel
+    // member, and maps the kernel's segments, the top-level segments and the
+    // kext's segments.
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    check(parse(&image) == 0 && image.segment_count == 6 && image.base_paddr == 0x3000 &&
+              image.entry_paddr == 0x4000 && image.end_paddr == 0x8000 && image.from_fileset == 1 &&
+              image.kc_hdrs_paddr == FILESET_HDR && image.fileset_members == 2 &&
+              image.fileset_kexts == 1 && image.prelink_paddr == 0x6000 &&
+              image.prelink_size == 0x1000 && image.linkedit_paddr == 0x7000 &&
+              image.linkedit_size == 0x1000,
+          "a kernel collection is parsed through the header at K_end and its com.apple.kernel "
+          "member");
+
+    // Equal-slide overlap is the one overlap allowed: top-level __PRELINK_TEXT
+    // and the kext's own segment describe the same bytes. A different slide is
+    // refused.
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put64(FILESET_KEXT_OFF + 32 + 40, 0x2000);
+    check(parse(&image) < 0, "an overlapping segment with a different slide is refused");
+
+    // The header is looked for at page-aligned offsets only.
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    memmove(buf + 0x5400, buf + FILESET_HDR, 0x400);
+    memset(buf + FILESET_HDR, 0, 0x400);
+    check(parse(&image) < 0, "a collection header off the page grid is refused");
+
+    // Top-level __TEXT, __PRELINK_INFO and __LINKEDIT are each required, and
+    // top-level __TEXT must map the header's own bytes.
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put_name(FILESET_HDR + 32 + 8, "__NOTTEXT");
+    check(parse(&image) < 0, "a collection without top-level __TEXT is refused");
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put_name(FILESET_HDR + 32 + 72 + 8, "__PRELINK_NONE");
+    check(parse(&image) < 0, "a collection without top-level __PRELINK_INFO is refused");
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put_name(FILESET_HDR + 32 + 144 + 8, "__LINKEDIX");
+    check(parse(&image) < 0, "a collection without top-level __LINKEDIT is refused");
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put64(FILESET_HDR + 32 + 24, KERNEL_BASE + 0x1000);
+    check(parse(&image) < 0, "a top-level __TEXT that does not map the header is refused");
+
+    // Every member is prelinked and typed: MH_DYLIB_IN_CACHE on both, and a
+    // kext is MH_KEXT_BUNDLE.
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put32(FILESET_KEXT_OFF + 24, 0);
+    check(parse(&image) < 0, "a kext member without MH_DYLIB_IN_CACHE is refused");
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put32(FILESET_KEXT_OFF + 12, RV_MACHO_FILETYPE_EXEC);
+    check(parse(&image) < 0, "a kext member that is not MH_KEXT_BUNDLE is refused");
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put32(FILESET_KERNEL_OFF + 24, 0);
+    check(parse(&image) < 0, "a kernel member without MH_DYLIB_IN_CACHE is refused");
 
     // A member that is not a filetype a collection holds (6 is MH_DYLIB) means
     // the file is not what the writer produced.
-    build_fileset(1, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_EXEC);
-    put32(0x1000 + 12, 6);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put32(FILESET_KEXT_OFF + 12, 6);
     check(parse(&image) < 0, "a collection member that is an MH_DYLIB is refused");
 
     // The entry id is compared whole: com.apple.kernel.dfu is another member.
-    build_fileset(0, "com.apple.kernel.dfu", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(0, "com.apple.kernel.dfu", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0,
           "an entry id that only starts with com.apple.kernel is not the kernel");
 
@@ -391,16 +477,16 @@ int main(void)
     // pointing past the file are each refused rather than guessed at.
     build_fileset(0, "com.apple.kext", 0x1400, RV_MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0, "a collection with no kernel member is refused");
-    build_fileset(0, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_FILESET);
+    build_fileset(0, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_FILESET);
     check(parse(&image) < 0, "a collection nested in a collection is refused");
-    build_fileset(0, "com.apple.kernel", 0x4000, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(0, "com.apple.kernel", BUF_SIZE + 0x1000, RV_MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0, "a kernel entry pointing past the file is refused");
 
     // A member's segment offsets are absolute in the collection, so a member
     // whose segment runs past the file is refused on the collection's size.
-    build_fileset(0, "com.apple.kernel", 0x1400, RV_MACHO_FILETYPE_EXEC);
-    put64(0x1400 + 32 + 40, BUF_SIZE - 0x10);
-    put64(0x1400 + 32 + 48, 0x1000);
+    build_fileset(0, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    put64(FILESET_KERNEL_OFF + 32 + 40, BUF_SIZE - 0x10);
+    put64(FILESET_KERNEL_OFF + 32 + 48, 0x1000);
     check(parse(&image) < 0, "a member segment that runs past the file is refused");
 
     printf("macho parse tests: %d passed, %d failed\n", passed, failed);

@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#define RV_MAX_SEGMENTS 32
+#define RV_MAX_SEGMENTS 256
 
 // boot_args holds kaddr and ksize in 32-bit fields, and S04 places the x86_64
 // kernel below 4 GB: an image the parsers bound for that ends at or below this
@@ -79,8 +79,17 @@ struct rv_kernel_image {
     // Set when the kernel came out of a collection's fileset entry, so the
     // loader can say which path it took.
     int from_fileset;
-    // Kexts the collection carried next to the kernel (validated, not mapped).
+    // Kexts the collection carried next to the kernel.
     uint32_t fileset_kexts;
+    // Members of the collection, the kernel included, and the physical
+    // address of its MH_FILESET header (boot_args KC_hdrs_vaddr).
+    uint32_t fileset_members;
+    uint64_t kc_hdrs_paddr;
+    // Top-level __PRELINK_INFO and __LINKEDIT regions of the collection.
+    uint64_t prelink_paddr;
+    uint64_t prelink_size;
+    uint64_t linkedit_paddr;
+    uint64_t linkedit_size;
     uint64_t entry_paddr;
     uint64_t base_paddr;
     uint64_t base_vaddr;
