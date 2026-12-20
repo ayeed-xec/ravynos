@@ -12,6 +12,7 @@ mod image;
 mod install;
 mod libc_features;
 mod license;
+mod links;
 mod macho;
 mod manifest;
 mod ninja;
@@ -38,6 +39,7 @@ enum Cmd {
     Sdk,
     HostInfo,
     Test,
+    CheckLinks,
     Image,
     Codesign,
     Symbolicate,
@@ -53,6 +55,7 @@ usage: rv sdk [-t <target>]
 usage: rv hostinfo [-productName|-productVersion|-buildVersion]
 usage: rv parity --framework <name>|all [--check]
 usage: rv test [<name>...]
+usage: rv check-links [-t <target>] [<component>...]
 usage: rv image [-t <target>] <name>
 usage: rv vendors check | import <name> --tag <tag>
 usage: rv audit [license|size] [-t <target>]
@@ -352,6 +355,17 @@ fn main() {
             names = args.clone();
             Cmd::Test
         }
+        "check-links" => {
+            let mut rest = args.iter();
+            while let Some(arg) = rest.next() {
+                match arg.as_str() {
+                    "-t" => target = rest.next().cloned().unwrap_or_else(|| usage()),
+                    other if other.starts_with('-') => usage(),
+                    other => names.push(other.to_string()),
+                }
+            }
+            Cmd::CheckLinks
+        }
         "image" => {
             let mut rest = args.iter().peekable();
             while let Some(arg) = rest.peek() {
@@ -480,6 +494,7 @@ fn run(
             };
             testrun::run(tree, names, &build_host, &build_target)
         }
+        Cmd::CheckLinks => links::check(tree, &manifests, target, names),
         Cmd::Image => {
             let name = names.first().map(String::as_str).unwrap_or("");
             let (path, spec) = image::load(tree, name)?;
