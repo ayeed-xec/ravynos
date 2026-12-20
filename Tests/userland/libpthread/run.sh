@@ -71,7 +71,7 @@ exports() {
 # export_list <spec> <arch> <dylib>: the dylib exports exactly the symbols the
 # spec lists for both targets plus its x86_64-only or arm64-only paragraph.
 expected_exports() {
-    local spec=$1 arch=$2 line pre mk rest tok i inbody=0 grp= oldifs
+    local spec=$1 arch=$2 line pre mk rest tok i inbody=0 grp='' oldifs=''
     local -A both=() only=()
     local -a parts=()
     while IFS= read -r line || [ -n "$line" ]; do
@@ -93,7 +93,7 @@ expected_exports() {
             elif [[ $rest =~ ^(.*)Both\ targets:(.*)$ ]]; then
                 pre=${BASH_REMATCH[1]} mk=both rest=${BASH_REMATCH[2]}
             else
-                pre=$rest mk= rest=
+                pre=$rest; mk=''; rest=''
             fi
             oldifs=$IFS
             IFS='`' read -r -a parts <<< "$pre"
