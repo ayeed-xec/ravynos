@@ -23,6 +23,8 @@
 #define MH_MAGIC_64 0xfeedfacfu
 #define CPU_TYPE_X86_64 0x01000007u
 #define MH_EXECUTE 2u
+#define MH_BUNDLE 8u
+#define MH_KEXT_BUNDLE 0xbu
 #define MH_DYLDLINK 0x4u
 #define MH_PIE 0x200000u
 #define MACH_HEADER_SIZE 32u
@@ -165,10 +167,133 @@ static int dropped(uint32_t cmd)
            cmd == LC_DYLD_INFO_ONLY || cmd == LC_DYLD_EXPORTS_TRIE;
 }
 
+// The kext member of a boot collection (design-kernel-collection.md 8): a
+// kext bundle, MH_KEXT_BUNDLE, with the static bundle's relocation tables
+// dropped. ld64.lld links a bundle as MH_BUNDLE with an empty LC_DYLD_INFO_ONLY
+// that the collection writer then rebuilds, so the bytes stay where they are
+// and only the header and load commands change.
+static void make_kext(const char *out_path)
+{
+    if (img_len < MACH_HEADER_SIZE || rd32(img) != MH_MAGIC_64)
+        die("not a 64-bit Mach-O file");
+    uint32_t cputype = rd32(img + 4);
+    if ((cputype != CPU_TYPE_X86_64 && cputype != CPU_TYPE_ARM64) || rd32(img + 12) != MH_BUNDLE)
+        die("not an x86_64 or arm64 MH_BUNDLE image");
+    uint32_t ncmds = rd32(img + 16);
+    uint32_t sizeofcmds = rd32(img + 20);
+    if (!range_ok(MACH_HEADER_SIZE, sizeofcmds))
+        die("load commands run past the end");
+    const uint64_t cmds_end = MACH_HEADER_SIZE + (uint64_t)sizeofcmds;
+
+    int have_text = 0;
+    uint32_t kept = 0;
+    uint32_t kept_size = 0;
+    uint64_t off = MACH_HEADER_SIZE;
+    for (uint32_t i = 0; i < ncmds; i++) {
+        if (off + 8 > cmds_end)
+            die("load command past sizeofcmds");
+        const uint8_t *lc = img + off;
+        uint32_t cmd = rd32(lc);
+        uint32_t cmdsize = rd32(lc + 4);
+        if (cmdsize < 8 || off + cmdsize > cmds_end)
+            die("bad load command size");
+        if (cmd == LC_SEGMENT_64) {
+            if (cmdsize < SEGMENT_CMD_SIZE)
+                die("short LC_SEGMENT_64");
+            uint32_t nsects = rd32(lc + 64);
+            if ((uint64_t)nsects * SECTION_SIZE > cmdsize - SEGMENT_CMD_SIZE)
+                die("LC_SEGMENT_64 sections past the command");
+            if (memcmp(lc + 8, "__PAGEZERO\0", 11) == 0)
+                die("a kext bundle has no __PAGEZERO");
+            check_sections(lc, nsects);
+            if (memcmp(lc + 8, "__TEXT\0", 7) == 0) {
+                if (rd64(lc + 40) != 0)
+                    die("__TEXT does not start at the header");
+                have_text = 1;
+            }
+        }
+        else if (cmd == LC_SYMTAB) {
+            if (cmdsize < SYMTAB_CMD_SIZE)
+                die("short LC_SYMTAB");
+            if (!range_ok(rd32(lc + 8), (uint64_t)rd32(lc + 12) * NLIST_SIZE) ||
+                !range_ok(rd32(lc + 16), rd32(lc + 20)))
+                die("symbol table outside the file");
+            const uint8_t *symbols = img + rd32(lc + 8);
+            uint32_t nsyms = rd32(lc + 12);
+            uint32_t strsize = rd32(lc + 20);
+            for (uint32_t s = 0; s < nsyms; s++) {
+                const uint8_t *sym = symbols + (uint64_t)s * NLIST_SIZE;
+                if (sym[4] & N_STAB)
+                    die("debug stabs belong in no kext member");
+                if (rd32(sym) >= strsize)
+                    die("symbol name outside the string table");
+            }
+        }
+        else if (cmd == LC_DYSYMTAB) {
+            if (cmdsize < DYSYMTAB_CMD_SIZE)
+                die("short LC_DYSYMTAB");
+            if (rd32(lc + 68) || rd32(lc + 76))
+                die("the image carries external or local relocation entries; nothing applies them");
+        }
+        else if (cmd == LC_DYLD_CHAINED_FIXUPS) {
+            die("chained fixups cannot be in a static kext; link with -no_fixup_chains");
+        }
+        else if (cmd == LC_DYLD_INFO || cmd == LC_DYLD_INFO_ONLY) {
+            if (cmdsize < DYLD_INFO_CMD_SIZE)
+                die("short LC_DYLD_INFO");
+            if (rd32(lc + 12) || rd32(lc + 20) || rd32(lc + 28) || rd32(lc + 36))
+                die("the image needs dyld rebases or binds; a kext member is static");
+        }
+        if (!dropped(cmd)) {
+            kept++;
+            kept_size += cmdsize;
+        }
+        off += cmdsize;
+    }
+    if (!have_text || kept_size == 0)
+        die("needs __TEXT");
+
+    uint8_t *cmds = malloc(sizeofcmds);
+    if (!cmds)
+        die("out of memory");
+    uint32_t new_size = 0;
+    off = MACH_HEADER_SIZE;
+    for (uint32_t i = 0; i < ncmds; i++) {
+        const uint8_t *lc = img + off;
+        uint32_t cmdsize = rd32(lc + 4);
+        off += cmdsize;
+        if (dropped(rd32(lc)))
+            continue;
+        memcpy(cmds + new_size, lc, cmdsize);
+        new_size += cmdsize;
+    }
+    memset(img + MACH_HEADER_SIZE, 0, sizeofcmds);
+    memcpy(img + MACH_HEADER_SIZE, cmds, new_size);
+    free(cmds);
+    wr32(img + 12, MH_KEXT_BUNDLE);
+    wr32(img + 16, kept);
+    wr32(img + 20, new_size);
+    wr32(img + 24, rd32(img + 24) & ~(MH_DYLDLINK | MH_PIE));
+
+    FILE *out = fopen(out_path, "wb");
+    if (!out || fwrite(img, 1, img_len, out) != img_len || fclose(out) != 0) {
+        fprintf(stderr, "mkkernel: %s: cannot write\n", out_path);
+        exit(1);
+    }
+    printf("mkkext=%s filetype=MH_KEXT_BUNDLE cmds=%u size=%u\n", out_path, kept, new_size);
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 4 && strcmp(argv[1], "--kext") == 0) {
+        in_path = argv[2];
+        read_input();
+        make_kext(argv[3]);
+        return 0;
+    }
     if (argc != 4) {
-        fprintf(stderr, "usage: mkkernel <in-macho> <out-macho> <image-base>\n");
+        fprintf(stderr, "usage: mkkernel <in-macho> <out-macho> <image-base>\n"
+                        "       mkkernel --kext <in-bundle> <out-kext>\n");
         return 2;
     }
     in_path = argv[1];

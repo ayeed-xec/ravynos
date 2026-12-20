@@ -430,8 +430,18 @@ static void rv_x86_64_fields(struct rv_boot_args *ba)
     // when flags has kBootArgsFlagCSRActiveConfig, which the loader never sets.
     if (ba->kslide != 0)
         rv_panic("bootargs-kslide-set", ba);
-    if (ba->KC_hdrs_vaddr != 0)
+    // A kernel collection maps its header at K_end and names it here
+    // (design-kernel-collection.md 8); a bare kernel has none.
+    if (ba->KC_hdrs_vaddr != 0) {
+#if defined(RV_KERNEL_VBASE)
+        uint64_t hdr = ba->KC_hdrs_vaddr;
+        uint64_t kend = (uint64_t)ba->kaddr + ba->ksize;
+        if ((hdr & 0xfff) != 0 || hdr < (uint64_t)ba->kaddr || hdr + 0x1000 > kend)
+            rv_panic("bootargs-kc-hdrs-set", ba);
+#else
         rv_panic("bootargs-kc-hdrs-set", ba);
+#endif
+    }
     if (ba->csrActiveConfig != 0 || ba->csrCapabilities != 0)
         rv_panic("bootargs-csr-set", ba);
     if ((ba->kaddr & 0xfff) != 0 || ((ba->kaddr + ba->ksize) & 0xfff) != 0)

@@ -33,7 +33,7 @@ int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *ima
     uint16_t phnum = rd16(data + 56);
     uint64_t entry = rd64(data + 24);
 
-    if (phoff == 0 || phnum == 0 || phnum > 128 || phentsize < 56)
+    if (phoff == 0 || phnum == 0 || phnum > RV_MAX_ELF_PHDRS || phentsize < 56)
         return -1;
     if (phoff > size || (uint64_t)phnum * phentsize > size - phoff)
         return -1;

@@ -21,6 +21,12 @@ command -v qemu-system-aarch64 >/dev/null || {
 	echo "smoke: qemu-system-aarch64 not installed (apt-get install qemu-system-arm qemu-efi-aarch64)" >&2
 	exit 1
 }
+AAVMF_DIR=${AAVMF_DIR:-/usr/share/qemu-efi-aarch64}
+AAVMF_CODE=${AAVMF_CODE:-$AAVMF_DIR/QEMU_EFI.fd}
+[[ -f "$AAVMF_CODE" ]] || {
+	echo "smoke: AAVMF firmware not found at $AAVMF_CODE (apt-get install qemu-efi-aarch64)" >&2
+	exit 1
+}
 command -v clang >/dev/null || {
 	echo "smoke: clang not installed" >&2
 	exit 1
@@ -39,14 +45,17 @@ done <<<"$paths"
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTAA64.EFI" \
 	--test-kernel "$KDIR/testkernel-a64.elf" \
+	--aavmf-dir "$AAVMF_DIR" \
 	--boot-name BOOTAA64.EFI \
 	--output "$BUILD/esp-a64.img"
 bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64.img" \
-	--log "$BUILD/serial-a64.log"
+	--log "$BUILD/serial-a64.log" \
+	--aavmf "$AAVMF_CODE"
 bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64.img" \
 	--log "$BUILD/serial-a64-el2.log" \
+	--aavmf "$AAVMF_CODE" \
 	--el2
 bash "$BOOT/symbolicate.sh" \
 	--log "$BUILD/serial-a64.log" \
@@ -73,11 +82,13 @@ cp "$BUILD/cargo/debug/kernelcache" "$KC_BIN"
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTAA64.EFI" \
 	--kernel "$BUILD/collection-a64" \
+	--aavmf-dir "$AAVMF_DIR" \
 	--boot-name BOOTAA64.EFI \
 	--output "$BUILD/esp-a64-collection.img"
 bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64-collection.img" \
-	--log "$BUILD/serial-a64-collection.log"
+	--log "$BUILD/serial-a64-collection.log" \
+	--aavmf "$AAVMF_CODE"
 grep -a 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-a64-collection.log"
 grep -a 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-a64-collection.log"
 grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-collection.log"
@@ -89,7 +100,8 @@ echo "smoke-arm64: kernel collection booted"
 # publishes must reach the kernel intact.
 RV_QEMU_DEVICE=ramfb bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64.img" \
-	--log "$BUILD/serial-a64-gop.log"
+	--log "$BUILD/serial-a64-gop.log" \
+	--aavmf "$AAVMF_CODE"
 grep -a 'RVLOADER video width=' "$BUILD/serial-a64-gop.log"
 grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-gop.log"
 grep -a 'RVLOADER video none' "$BUILD/serial-a64.log"

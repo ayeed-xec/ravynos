@@ -142,31 +142,68 @@ fi
 clang --target="$MACHO_TARGET" -DRV_IMAGE_PA="$TK_IMAGE_PA" \
 	-c "$ROOT/testkernel/start-macho.S" -o "$BUILD/tk-macho-start.o"
 
+# The kernel member's symbol sets (design-kernel-collection.md 2.5): the
+# collection writer reads __LINKINFO,__symbolsets for the prelink's symbol
+# information and requires it on the kernel member.
+TK_SYMBOLSETS="$BUILD/testkernel-symbolsets.plist"
+if [[ ! -f "$TK_SYMBOLSETS" ]]; then
+	cat >"$TK_SYMBOLSETS" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SymbolsSets</key>
+	<array>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.ravynos.testkernel.kpi</string>
+			<key>CFBundleVersion</key>
+			<string>1.0</string>
+			<key>OSBundleCompatibleVersion</key>
+			<string>1.0</string>
+			<key>Symbols</key>
+			<array>
+				<dict>
+					<key>SymbolName</key>
+					<string>_kmain</string>
+				</dict>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
+PLIST
+fi
+
 macho_needs_link=0
 [[ ! -f "$BUILD/testkernel-macho" ]] && macho_needs_link=1
-for input in "$BUILD"/tk-macho-*.o "$BUILD/mkkernel"; do
+for input in "$BUILD"/tk-macho-*.o "$BUILD/mkkernel" "$TK_SYMBOLSETS"; do
 	[[ "$input" -nt "$BUILD/testkernel-macho" ]] && macho_needs_link=1
 done
 if [[ "$macho_needs_link" == 1 ]]; then
 	ld64.lld -arch x86_64 -e _start -pagezero_size 0 -no_pie -headerpad 0x400 \
 		-platform_version macos "$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
+		-sectcreate __LINKINFO __symbolsets "$TK_SYMBOLSETS" \
 		-o "$BUILD/testkernel-macho.linked" \
 		"$BUILD/tk-macho-start.o" "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o"
 	"$BUILD/mkkernel" "$BUILD/testkernel-macho.linked" "$BUILD/testkernel-macho" "$TK_IMAGE_BASE"
 fi
 
-# WP1.10: a kext to sit beside the kernel in a boot collection. It is a real
-# MH_BUNDLE, so the writer's member rule is checked against the filetype a kext
-# build produces rather than a hand-built header.
+# WP1.10: a kext to sit beside the kernel in a boot collection. It carries a
+# kmod_info and is linked as a static bundle; mkkernel gives it the
+# MH_KEXT_BUNDLE filetype the collection's member rule requires.
 clang --target="$MACHO_TARGET" -ffreestanding -fno-builtin -O2 -Wall -Wextra -Werror \
 	-c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext.o"
 kext_needs_link=0
 [[ ! -f "$BUILD/testkext-macho" ]] && kext_needs_link=1
-[[ "$BUILD/tk-kext.o" -nt "$BUILD/testkext-macho" ]] && kext_needs_link=1
+for input in "$BUILD/tk-kext.o" "$BUILD/mkkernel"; do
+	[[ "$input" -nt "$BUILD/testkext-macho" ]] && kext_needs_link=1
+done
 if [[ "$kext_needs_link" == 1 ]]; then
 	ld64.lld -arch x86_64 -bundle -platform_version macos \
 		"$MACHO_VERSION" "$MACHO_VERSION" -no_fixup_chains \
-		-o "$BUILD/testkext-macho" "$BUILD/tk-kext.o"
+		-o "$BUILD/testkext-macho.linked" "$BUILD/tk-kext.o"
+	"$BUILD/mkkernel" --kext "$BUILD/testkext-macho.linked" "$BUILD/testkext-macho"
 fi
 
 # The arm64 Mach-O test kernel takes the same shape with the arm64 slide rule
