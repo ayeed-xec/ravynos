@@ -80,6 +80,7 @@ struct IOMemoryMap__CopyState_Rpl {
     virtual uint64_t GetLength();                                                                  \
     virtual uint64_t GetOffset();                                                                  \
     virtual kern_return_t _CopyState(_IOMemoryMapPrivateState *state);                             \
+    kern_return_t _CopyState(_IOMemoryMapPrivateState *state, OSDispatchMethod supermethod);       \
                                                                                                    \
   protected:
 
@@ -87,7 +88,11 @@ struct IOMemoryMap__CopyState_Rpl {
   public:                                                                                          \
     kern_return_t _CopyState_Impl(_IOMemoryMapPrivateState *state);                                \
     kern_return_t _CopyState_Invoke(const IORPC rpc);                                              \
+    kern_return_t _CopyState_Invoke(                                                               \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, _IOMemoryMapPrivateState *));                     \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOMemoryMap *self, const IORPC rpc);                            \
                                                                                                    \
   protected:
 

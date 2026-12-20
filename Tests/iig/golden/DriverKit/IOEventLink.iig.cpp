@@ -30,6 +30,16 @@ OSDefineMetaClassAndStructors(IOEventLink, OSObject)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t IOEventLink::_Dispatch(IOEventLink *self, const IORPC rpc)
+{
+    return self->IOEventLink::Dispatch(rpc);
+}
+
+kern_return_t IOEventLink::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IOEventLink::Create_Invoke(const IORPC rpc)
 {
     IOEventLink_Create_Msg *request = (typeof(request))rpc.message;
@@ -38,6 +48,21 @@ kern_return_t IOEventLink::Create_Invoke(const IORPC rpc)
     kern_return_t result = Create_Impl((OSString *)request->content.__args[0],
                                        (IOUserClient *)request->content.__args[1],
                                        (IOEventLink **)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOEventLink::Create_Invoke(const IORPC rpc,
+                                         kern_return_t (*func)(OSString *, IOUserClient *,
+                                                               IOEventLink **))
+{
+    IOEventLink_Create_Msg *request = (typeof(request))rpc.message;
+    IOEventLink_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((OSString *)request->content.__args[0], (IOUserClient *)request->content.__args[1],
+             (IOEventLink **)request->content.__args[2]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -54,12 +79,38 @@ kern_return_t IOEventLink::SetEventlinkPort_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOEventLink::SetEventlinkPort_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         mach_port_t))
+{
+    IOEventLink_SetEventlinkPort_Msg *request = (typeof(request))rpc.message;
+    IOEventLink_SetEventlinkPort_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (mach_port_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOEventLink::InvalidateKernel_Invoke(const IORPC rpc)
 {
     IOEventLink_InvalidateKernel_Msg *request = (typeof(request))rpc.message;
     IOEventLink_InvalidateKernel_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = InvalidateKernel_Impl((IOUserClient *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOEventLink::InvalidateKernel_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         IOUserClient *))
+{
+    IOEventLink_InvalidateKernel_Msg *request = (typeof(request))rpc.message;
+    IOEventLink_InvalidateKernel_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOUserClient *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -73,6 +124,62 @@ kern_return_t IOEventLink::SetEventlinkPort(mach_port_t port)
 kern_return_t IOEventLink::InvalidateKernel(IOUserClient *client)
 {
     return InvalidateKernel_Impl(client);
+}
+
+kern_return_t IOEventLink::Create_Call(OSString *name, IOUserClient *userClient,
+                                       IOEventLink **eventLink)
+{
+    return Create_Impl(name, userClient, eventLink);
+}
+
+kern_return_t IOEventLink::SetEventlinkPort(mach_port_t port, OSDispatchMethod supermethod)
+{
+    IOEventLink_SetEventlinkPort_Msg request = {};
+    IOEventLink_SetEventlinkPort_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOEventLink_SetEventlinkPort_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)port;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetEventlinkPort_Impl(port);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOEventLink::InvalidateKernel(IOUserClient *client, OSDispatchMethod supermethod)
+{
+    IOEventLink_InvalidateKernel_Msg request = {};
+    IOEventLink_InvalidateKernel_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOEventLink_InvalidateKernel_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)client;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return InvalidateKernel_Impl(client);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) bool IOEventLink::init()

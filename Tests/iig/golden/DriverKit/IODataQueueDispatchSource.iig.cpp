@@ -46,6 +46,16 @@ OSDefineMetaClassAndStructors(IODataQueueDispatchSource, IODispatchSource)
     return IODispatchSource::Dispatch(rpc);
 }
 
+kern_return_t IODataQueueDispatchSource::_Dispatch(IODataQueueDispatchSource *self, const IORPC rpc)
+{
+    return self->IODataQueueDispatchSource::Dispatch(rpc);
+}
+
+kern_return_t IODataQueueDispatchSource::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IODataQueueDispatchSource::Create_Invoke(const IORPC rpc)
 {
     IODataQueueDispatchSource_Create_Msg *request = (typeof(request))rpc.message;
@@ -54,6 +64,21 @@ kern_return_t IODataQueueDispatchSource::Create_Invoke(const IORPC rpc)
     kern_return_t result = Create_Impl((uint64_t)request->content.__args[0],
                                        (IODispatchQueue *)request->content.__args[1],
                                        (IODataQueueDispatchSource **)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODataQueueDispatchSource::Create_Invoke(
+    const IORPC rpc,
+    kern_return_t (*func)(uint64_t, IODispatchQueue *, IODataQueueDispatchSource **))
+{
+    IODataQueueDispatchSource_Create_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((uint64_t)request->content.__args[0], (IODispatchQueue *)request->content.__args[1],
+             (IODataQueueDispatchSource **)request->content.__args[2]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -70,12 +95,36 @@ kern_return_t IODataQueueDispatchSource::SetDataAvailableHandler_Invoke(const IO
     return kIOReturnSuccess;
 }
 
+kern_return_t IODataQueueDispatchSource::SetDataAvailableHandler_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, kern_return_t (*func)(OSMetaClassBase *, OSAction *))
+{
+    IODataQueueDispatchSource_SetDataAvailableHandler_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_SetDataAvailableHandler_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSAction *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODataQueueDispatchSource::SetDataServicedHandler_Invoke(const IORPC rpc)
 {
     IODataQueueDispatchSource_SetDataServicedHandler_Msg *request = (typeof(request))rpc.message;
     IODataQueueDispatchSource_SetDataServicedHandler_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = SetDataServicedHandler_Impl((OSAction *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODataQueueDispatchSource::SetDataServicedHandler_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, kern_return_t (*func)(OSMetaClassBase *, OSAction *))
+{
+    IODataQueueDispatchSource_SetDataServicedHandler_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_SetDataServicedHandler_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSAction *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -94,12 +143,39 @@ kern_return_t IODataQueueDispatchSource::SetEnableWithCompletion_Invoke(const IO
     return kIOReturnSuccess;
 }
 
+kern_return_t IODataQueueDispatchSource::SetEnableWithCompletion_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler))
+{
+    IODataQueueDispatchSource_SetEnableWithCompletion_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_SetEnableWithCompletion_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (bool)request->content.__args[0],
+                                (IODispatchSourceCancelHandler)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODataQueueDispatchSource::Cancel_Invoke(const IORPC rpc)
 {
     IODataQueueDispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
     IODataQueueDispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = Cancel_Impl((IODispatchSourceCancelHandler)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODataQueueDispatchSource::Cancel_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IODispatchSourceCancelHandler))
+{
+    IODataQueueDispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IODispatchSourceCancelHandler)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -116,12 +192,37 @@ kern_return_t IODataQueueDispatchSource::CopyMemory_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IODataQueueDispatchSource::CopyMemory_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IOMemoryDescriptor **))
+{
+    IODataQueueDispatchSource_CopyMemory_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_CopyMemory_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOMemoryDescriptor **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODataQueueDispatchSource::CopyDataAvailableHandler_Invoke(const IORPC rpc)
 {
     IODataQueueDispatchSource_CopyDataAvailableHandler_Msg *request = (typeof(request))rpc.message;
     IODataQueueDispatchSource_CopyDataAvailableHandler_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = CopyDataAvailableHandler_Impl((OSAction **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODataQueueDispatchSource::CopyDataAvailableHandler_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, kern_return_t (*func)(OSMetaClassBase *, OSAction **))
+{
+    IODataQueueDispatchSource_CopyDataAvailableHandler_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_CopyDataAvailableHandler_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSAction **)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -138,12 +239,37 @@ kern_return_t IODataQueueDispatchSource::CopyDataServicedHandler_Invoke(const IO
     return kIOReturnSuccess;
 }
 
+kern_return_t IODataQueueDispatchSource::CopyDataServicedHandler_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, kern_return_t (*func)(OSMetaClassBase *, OSAction **))
+{
+    IODataQueueDispatchSource_CopyDataServicedHandler_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_CopyDataServicedHandler_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSAction **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODataQueueDispatchSource::CheckForWork_Invoke(const IORPC rpc)
 {
     IODataQueueDispatchSource_CheckForWork_Msg *request = (typeof(request))rpc.message;
     IODataQueueDispatchSource_CheckForWork_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = CheckForWork_Impl(rpc, (bool)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODataQueueDispatchSource::CheckForWork_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, const IORPC, bool))
+{
+    IODataQueueDispatchSource_CheckForWork_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_CheckForWork_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, rpc, (bool)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -159,12 +285,64 @@ kern_return_t IODataQueueDispatchSource::DataAvailable_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t
+IODataQueueDispatchSource::DataAvailable_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                void (*func)(OSMetaClassBase *, OSAction *))
+{
+    IODataQueueDispatchSource_DataAvailable_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_DataAvailable_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t
+IODataQueueDispatchSource::DataAvailable_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                void (*func)(OSMetaClassBase *, OSAction *),
+                                                const OSMetaClass *metaClass)
+{
+    (void)metaClass;
+    IODataQueueDispatchSource_DataAvailable_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_DataAvailable_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODataQueueDispatchSource::DataServiced_Invoke(const IORPC rpc)
 {
     IODataQueueDispatchSource_DataServiced_Msg *request = (typeof(request))rpc.message;
     IODataQueueDispatchSource_DataServiced_Rpl *reply = (typeof(reply))rpc.reply;
 
     DataServiced_Impl((OSAction *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t
+IODataQueueDispatchSource::DataServiced_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                               void (*func)(OSMetaClassBase *, OSAction *))
+{
+    IODataQueueDispatchSource_DataServiced_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_DataServiced_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t
+IODataQueueDispatchSource::DataServiced_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                               void (*func)(OSMetaClassBase *, OSAction *),
+                                               const OSMetaClass *metaClass)
+{
+    (void)metaClass;
+    IODataQueueDispatchSource_DataServiced_Msg *request = (typeof(request))rpc.message;
+    IODataQueueDispatchSource_DataServiced_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0]);
 
     return kIOReturnSuccess;
 }
@@ -219,6 +397,263 @@ void IODataQueueDispatchSource::DataAvailable(OSAction *action)
 void IODataQueueDispatchSource::DataServiced(OSAction *action)
 {
     DataServiced_Impl(action);
+}
+
+kern_return_t IODataQueueDispatchSource::Create(uint64_t queueByteCount, IODispatchQueue *queue,
+                                                IODataQueueDispatchSource **source)
+{
+    return Create_Impl(queueByteCount, queue, source);
+}
+
+kern_return_t IODataQueueDispatchSource::SetDataAvailableHandler(OSAction *action,
+                                                                 OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_SetDataAvailableHandler_Msg request = {};
+    IODataQueueDispatchSource_SetDataAvailableHandler_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_SetDataAvailableHandler_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetDataAvailableHandler_Impl(action);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::SetDataServicedHandler(OSAction *action,
+                                                                OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_SetDataServicedHandler_Msg request = {};
+    IODataQueueDispatchSource_SetDataServicedHandler_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_SetDataServicedHandler_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetDataServicedHandler_Impl(action);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::SetEnableWithCompletion(
+    bool enable, IODispatchSourceCancelHandler handler, OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_SetEnableWithCompletion_Msg request = {};
+    IODataQueueDispatchSource_SetEnableWithCompletion_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_SetEnableWithCompletion_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)enable;
+    request.content.__args[1] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetEnableWithCompletion_Impl(enable, handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::Cancel(IODispatchSourceCancelHandler handler,
+                                                OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_Cancel_Msg request = {};
+    IODataQueueDispatchSource_Cancel_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_Cancel_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Cancel_Impl(handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::CopyMemory(IOMemoryDescriptor **memory,
+                                                    OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_CopyMemory_Msg request = {};
+    IODataQueueDispatchSource_CopyMemory_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_CopyMemory_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)memory;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyMemory_Impl(memory);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::CopyDataAvailableHandler(OSAction **action,
+                                                                  OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_CopyDataAvailableHandler_Msg request = {};
+    IODataQueueDispatchSource_CopyDataAvailableHandler_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_CopyDataAvailableHandler_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyDataAvailableHandler_Impl(action);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::CopyDataServicedHandler(OSAction **action,
+                                                                 OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_CopyDataServicedHandler_Msg request = {};
+    IODataQueueDispatchSource_CopyDataServicedHandler_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_CopyDataServicedHandler_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyDataServicedHandler_Impl(action);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODataQueueDispatchSource::CheckForWork(bool synchronous,
+                                                      OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_CheckForWork_Msg request = {};
+    IODataQueueDispatchSource_CheckForWork_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_CheckForWork_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)synchronous;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CheckForWork_Impl(rpc, synchronous);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+void IODataQueueDispatchSource::DataAvailable(OSAction *action, OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_DataAvailable_Msg request = {};
+    IODataQueueDispatchSource_DataAvailable_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_DataAvailable_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        DataAvailable_Impl(action);
+    }
+    supermethod(this, rpc);
+}
+
+void IODataQueueDispatchSource::DataServiced(OSAction *action, OSDispatchMethod supermethod)
+{
+    IODataQueueDispatchSource_DataServiced_Msg request = {};
+    IODataQueueDispatchSource_DataServiced_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODataQueueDispatchSource_DataServiced_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        DataServiced_Impl(action);
+    }
+    supermethod(this, rpc);
 }
 
 void IODataQueueDispatchSource::DataAvailable_Impl(OSAction *action) {}

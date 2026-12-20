@@ -30,6 +30,16 @@ OSDefineMetaClassAndStructors(IOWorkGroup, OSObject)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t IOWorkGroup::_Dispatch(IOWorkGroup *self, const IORPC rpc)
+{
+    return self->IOWorkGroup::Dispatch(rpc);
+}
+
+kern_return_t IOWorkGroup::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IOWorkGroup::Create_Invoke(const IORPC rpc)
 {
     IOWorkGroup_Create_Msg *request = (typeof(request))rpc.message;
@@ -38,6 +48,21 @@ kern_return_t IOWorkGroup::Create_Invoke(const IORPC rpc)
     kern_return_t result = Create_Impl((OSString *)request->content.__args[0],
                                        (IOUserClient *)request->content.__args[1],
                                        (IOWorkGroup **)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOWorkGroup::Create_Invoke(const IORPC rpc,
+                                         kern_return_t (*func)(OSString *, IOUserClient *,
+                                                               IOWorkGroup **))
+{
+    IOWorkGroup_Create_Msg *request = (typeof(request))rpc.message;
+    IOWorkGroup_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((OSString *)request->content.__args[0], (IOUserClient *)request->content.__args[1],
+             (IOWorkGroup **)request->content.__args[2]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -54,12 +79,38 @@ kern_return_t IOWorkGroup::SetWorkGroupPort_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOWorkGroup::SetWorkGroupPort_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         mach_port_t))
+{
+    IOWorkGroup_SetWorkGroupPort_Msg *request = (typeof(request))rpc.message;
+    IOWorkGroup_SetWorkGroupPort_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (mach_port_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOWorkGroup::InvalidateKernel_Invoke(const IORPC rpc)
 {
     IOWorkGroup_InvalidateKernel_Msg *request = (typeof(request))rpc.message;
     IOWorkGroup_InvalidateKernel_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = InvalidateKernel_Impl((IOUserClient *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOWorkGroup::InvalidateKernel_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         IOUserClient *))
+{
+    IOWorkGroup_InvalidateKernel_Msg *request = (typeof(request))rpc.message;
+    IOWorkGroup_InvalidateKernel_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOUserClient *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -73,6 +124,62 @@ kern_return_t IOWorkGroup::SetWorkGroupPort(mach_port_t port)
 kern_return_t IOWorkGroup::InvalidateKernel(IOUserClient *client)
 {
     return InvalidateKernel_Impl(client);
+}
+
+kern_return_t IOWorkGroup::Create_Call(OSString *name, IOUserClient *userClient,
+                                       IOWorkGroup **workgroup)
+{
+    return Create_Impl(name, userClient, workgroup);
+}
+
+kern_return_t IOWorkGroup::SetWorkGroupPort(mach_port_t port, OSDispatchMethod supermethod)
+{
+    IOWorkGroup_SetWorkGroupPort_Msg request = {};
+    IOWorkGroup_SetWorkGroupPort_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOWorkGroup_SetWorkGroupPort_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)port;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetWorkGroupPort_Impl(port);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOWorkGroup::InvalidateKernel(IOUserClient *client, OSDispatchMethod supermethod)
+{
+    IOWorkGroup_InvalidateKernel_Msg request = {};
+    IOWorkGroup_InvalidateKernel_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOWorkGroup_InvalidateKernel_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)client;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return InvalidateKernel_Impl(client);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) bool IOWorkGroup::init()

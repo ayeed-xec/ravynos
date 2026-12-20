@@ -104,6 +104,11 @@ kern_return_t IOService::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t IOService::_Dispatch(IOService *self, const IORPC rpc)
+{
+    return self->IOService::Dispatch(rpc);
+}
+
 kern_return_t IOService::MetaClass::Dispatch(const IORPC rpc)
 {
     return OSMetaClassBase::Dispatch(rpc);
@@ -120,12 +125,36 @@ kern_return_t IOService::Start_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::Start_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                      kern_return_t (*func)(OSMetaClassBase *, IOService *))
+{
+    IOService_Start_Msg *request = (typeof(request))rpc.message;
+    IOService_Start_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOService *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::Stop_Invoke(const IORPC rpc)
 {
     IOService_Stop_Msg *request = (typeof(request))rpc.message;
     IOService_Stop_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = Stop_Impl((IOService *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::Stop_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                     kern_return_t (*func)(OSMetaClassBase *, IOService *))
+{
+    IOService_Stop_Msg *request = (typeof(request))rpc.message;
+    IOService_Stop_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOService *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -143,12 +172,39 @@ kern_return_t IOService::ClientCrashed_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::ClientCrashed_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                              kern_return_t (*func)(OSMetaClassBase *, IOService *,
+                                                                    uint64_t))
+{
+    IOService_ClientCrashed_Msg *request = (typeof(request))rpc.message;
+    IOService_ClientCrashed_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (IOService *)request->content.__args[0], (uint64_t)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::GetRegistryEntryID_Invoke(const IORPC rpc)
 {
     IOService_GetRegistryEntryID_Msg *request = (typeof(request))rpc.message;
     IOService_GetRegistryEntryID_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = GetRegistryEntryID_Impl((uint64_t *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::GetRegistryEntryID_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         uint64_t *))
+{
+    IOService_GetRegistryEntryID_Msg *request = (typeof(request))rpc.message;
+    IOService_GetRegistryEntryID_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint64_t *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -165,10 +221,28 @@ kern_return_t IOService::SetName_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::SetName_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                        kern_return_t (*func)(OSMetaClassBase *, const char *))
+{
+    IOService_SetName_Msg *request = (typeof(request))rpc.message;
+    IOService_SetName_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (const char *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::RegisterService_Invoke(const IORPC rpc)
 {
     return RegisterService_Impl();
     return kIOReturnSuccess;
+}
+
+kern_return_t IOService::RegisterService_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                kern_return_t (*func)(OSMetaClassBase *))
+{
+    return func(target);
 }
 
 kern_return_t IOService::SetDispatchQueue_Invoke(const IORPC rpc)
@@ -178,6 +252,21 @@ kern_return_t IOService::SetDispatchQueue_Invoke(const IORPC rpc)
 
     kern_return_t result = SetDispatchQueue_Impl((const char *)request->content.__args[0],
                                                  (IODispatchQueue *)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::SetDispatchQueue_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                 kern_return_t (*func)(OSMetaClassBase *,
+                                                                       const char *,
+                                                                       IODispatchQueue *))
+{
+    IOService_SetDispatchQueue_Msg *request = (typeof(request))rpc.message;
+    IOService_SetDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (const char *)request->content.__args[0],
+                                (IODispatchQueue *)request->content.__args[1]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -195,6 +284,21 @@ kern_return_t IOService::CopyDispatchQueue_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CopyDispatchQueue_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                  kern_return_t (*func)(OSMetaClassBase *,
+                                                                        const char *,
+                                                                        IODispatchQueue **))
+{
+    IOService_CopyDispatchQueue_Msg *request = (typeof(request))rpc.message;
+    IOService_CopyDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (const char *)request->content.__args[0],
+                                (IODispatchQueue **)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::CreateDefaultDispatchQueue_Invoke(const IORPC rpc)
 {
     IOService_CreateDefaultDispatchQueue_Msg *request = (typeof(request))rpc.message;
@@ -207,12 +311,38 @@ kern_return_t IOService::CreateDefaultDispatchQueue_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CreateDefaultDispatchQueue_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IODispatchQueue **))
+{
+    IOService_CreateDefaultDispatchQueue_Msg *request = (typeof(request))rpc.message;
+    IOService_CreateDefaultDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IODispatchQueue **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::CopyProperties_Invoke(const IORPC rpc)
 {
     IOService_CopyProperties_Msg *request = (typeof(request))rpc.message;
     IOService_CopyProperties_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = CopyProperties_Impl((OSDictionary **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::CopyProperties_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                               kern_return_t (*func)(OSMetaClassBase *,
+                                                                     OSDictionary **))
+{
+    IOService_CopyProperties_Msg *request = (typeof(request))rpc.message;
+    IOService_CopyProperties_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSDictionary **)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -231,6 +361,22 @@ kern_return_t IOService::SearchProperty_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::SearchProperty_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                               kern_return_t (*func)(OSMetaClassBase *,
+                                                                     const char *, const char *,
+                                                                     uint64_t, OSContainer **))
+{
+    IOService_SearchProperty_Msg *request = (typeof(request))rpc.message;
+    IOService_SearchProperty_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(
+        target, (const char *)request->content.__args[0], (const char *)request->content.__args[1],
+        (uint64_t)request->content.__args[2], (OSContainer **)request->content.__args[3]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::SetProperties_Invoke(const IORPC rpc)
 {
     IOService_SetProperties_Msg *request = (typeof(request))rpc.message;
@@ -242,10 +388,29 @@ kern_return_t IOService::SetProperties_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::SetProperties_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                              kern_return_t (*func)(OSMetaClassBase *,
+                                                                    OSDictionary *))
+{
+    IOService_SetProperties_Msg *request = (typeof(request))rpc.message;
+    IOService_SetProperties_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSDictionary *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::JoinPMTree_Invoke(const IORPC rpc)
 {
     return JoinPMTree_Impl();
     return kIOReturnSuccess;
+}
+
+kern_return_t IOService::JoinPMTree_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                           kern_return_t (*func)(OSMetaClassBase *))
+{
+    return func(target);
 }
 
 kern_return_t IOService::SetPowerState_Invoke(const IORPC rpc)
@@ -254,6 +419,18 @@ kern_return_t IOService::SetPowerState_Invoke(const IORPC rpc)
     IOService_SetPowerState_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = SetPowerState_Impl((uint32_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::SetPowerState_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                              kern_return_t (*func)(OSMetaClassBase *, uint32_t))
+{
+    IOService_SetPowerState_Msg *request = (typeof(request))rpc.message;
+    IOService_SetPowerState_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint32_t)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -270,12 +447,36 @@ kern_return_t IOService::ChangePowerState_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::ChangePowerState_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                 kern_return_t (*func)(OSMetaClassBase *, uint32_t))
+{
+    IOService_ChangePowerState_Msg *request = (typeof(request))rpc.message;
+    IOService_ChangePowerState_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint32_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::SetPowerOverride_Invoke(const IORPC rpc)
 {
     IOService_SetPowerOverride_Msg *request = (typeof(request))rpc.message;
     IOService_SetPowerOverride_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = SetPowerOverride_Impl((bool)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::SetPowerOverride_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                 kern_return_t (*func)(OSMetaClassBase *, bool))
+{
+    IOService_SetPowerOverride_Msg *request = (typeof(request))rpc.message;
+    IOService_SetPowerOverride_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (bool)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -288,6 +489,20 @@ kern_return_t IOService::NewUserClient_Invoke(const IORPC rpc)
 
     kern_return_t result = NewUserClient_Impl((uint32_t)request->content.__args[0],
                                               (IOUserClient **)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::NewUserClient_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                              kern_return_t (*func)(OSMetaClassBase *, uint32_t,
+                                                                    IOUserClient **))
+{
+    IOService_NewUserClient_Msg *request = (typeof(request))rpc.message;
+    IOService_NewUserClient_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint32_t)request->content.__args[0],
+                                (IOUserClient **)request->content.__args[1]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -306,12 +521,39 @@ kern_return_t IOService::Create_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::Create_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                       kern_return_t (*func)(OSMetaClassBase *, IOService *,
+                                                             const char *, IOService **))
+{
+    IOService_Create_Msg *request = (typeof(request))rpc.message;
+    IOService_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (IOService *)request->content.__args[0],
+             (const char *)request->content.__args[1], (IOService **)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::Terminate_Invoke(const IORPC rpc)
 {
     IOService_Terminate_Msg *request = (typeof(request))rpc.message;
     IOService_Terminate_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = Terminate_Impl((uint64_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::Terminate_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                          kern_return_t (*func)(OSMetaClassBase *, uint64_t))
+{
+    IOService_Terminate_Msg *request = (typeof(request))rpc.message;
+    IOService_Terminate_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint64_t)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -329,12 +571,39 @@ kern_return_t IOService::CopyProviderProperties_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CopyProviderProperties_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                       kern_return_t (*func)(OSMetaClassBase *,
+                                                                             OSArray *, OSArray **))
+{
+    IOService_CopyProviderProperties_Msg *request = (typeof(request))rpc.message;
+    IOService_CopyProviderProperties_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (OSArray *)request->content.__args[0], (OSArray **)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::RequireMaxBusStall_Invoke(const IORPC rpc)
 {
     IOService_RequireMaxBusStall_Msg *request = (typeof(request))rpc.message;
     IOService_RequireMaxBusStall_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = RequireMaxBusStall_Impl((uint64_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::RequireMaxBusStall_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         uint64_t))
+{
+    IOService_RequireMaxBusStall_Msg *request = (typeof(request))rpc.message;
+    IOService_RequireMaxBusStall_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint64_t)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -351,12 +620,36 @@ kern_return_t IOService::AdjustBusy_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::AdjustBusy_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                           kern_return_t (*func)(OSMetaClassBase *, int32_t))
+{
+    IOService_AdjustBusy_Msg *request = (typeof(request))rpc.message;
+    IOService_AdjustBusy_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (int32_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::GetBusyState_Invoke(const IORPC rpc)
 {
     IOService_GetBusyState_Msg *request = (typeof(request))rpc.message;
     IOService_GetBusyState_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = GetBusyState_Impl((uint32_t *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::GetBusyState_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                             kern_return_t (*func)(OSMetaClassBase *, uint32_t *))
+{
+    IOService_GetBusyState_Msg *request = (typeof(request))rpc.message;
+    IOService_GetBusyState_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint32_t *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -375,6 +668,22 @@ kern_return_t IOService::CoreAnalyticsSendEvent_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CoreAnalyticsSendEvent_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                       kern_return_t (*func)(OSMetaClassBase *,
+                                                                             uint64_t, OSString *,
+                                                                             OSDictionary *))
+{
+    IOService_CoreAnalyticsSendEvent_Msg *request = (typeof(request))rpc.message;
+    IOService_CoreAnalyticsSendEvent_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (uint64_t)request->content.__args[0], (OSString *)request->content.__args[1],
+             (OSDictionary *)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::UpdateReport_Invoke(const IORPC rpc)
 {
     IOService_UpdateReport_Msg *request = (typeof(request))rpc.message;
@@ -382,6 +691,23 @@ kern_return_t IOService::UpdateReport_Invoke(const IORPC rpc)
 
     IOReturn result = UpdateReport_Impl(
         (OSData *)request->content.__args[0], (uint32_t)request->content.__args[1],
+        (uint32_t *)request->content.__args[2], (uint64_t)request->content.__args[3],
+        (uint64_t)request->content.__args[4], (IOMemoryDescriptor *)request->content.__args[5]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::UpdateReport_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                             IOReturn (*func)(OSMetaClassBase *, OSData *, uint32_t,
+                                                              uint32_t *, uint64_t, uint64_t,
+                                                              IOMemoryDescriptor *))
+{
+    IOService_UpdateReport_Msg *request = (typeof(request))rpc.message;
+    IOService_UpdateReport_Rpl *reply = (typeof(reply))rpc.reply;
+
+    IOReturn result = func(
+        target, (OSData *)request->content.__args[0], (uint32_t)request->content.__args[1],
         (uint32_t *)request->content.__args[2], (uint64_t)request->content.__args[3],
         (uint64_t)request->content.__args[4], (IOMemoryDescriptor *)request->content.__args[5]);
 
@@ -402,6 +728,21 @@ kern_return_t IOService::ConfigureReport_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::ConfigureReport_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                IOReturn (*func)(OSMetaClassBase *, OSData *,
+                                                                 uint32_t, uint32_t *))
+{
+    IOService_ConfigureReport_Msg *request = (typeof(request))rpc.message;
+    IOService_ConfigureReport_Rpl *reply = (typeof(reply))rpc.reply;
+
+    IOReturn result =
+        func(target, (OSData *)request->content.__args[0], (uint32_t)request->content.__args[1],
+             (uint32_t *)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::SetLegend_Invoke(const IORPC rpc)
 {
     IOService_SetLegend_Msg *request = (typeof(request))rpc.message;
@@ -409,6 +750,19 @@ kern_return_t IOService::SetLegend_Invoke(const IORPC rpc)
 
     IOReturn result =
         SetLegend_Impl((OSArray *)request->content.__args[0], (bool)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::SetLegend_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                          IOReturn (*func)(OSMetaClassBase *, OSArray *, bool))
+{
+    IOService_SetLegend_Msg *request = (typeof(request))rpc.message;
+    IOService_SetLegend_Rpl *reply = (typeof(reply))rpc.reply;
+
+    IOReturn result =
+        func(target, (OSArray *)request->content.__args[0], (bool)request->content.__args[1]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -425,6 +779,18 @@ kern_return_t IOService::CopyName_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CopyName_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                         kern_return_t (*func)(OSMetaClassBase *, OSString **))
+{
+    IOService_CopyName_Msg *request = (typeof(request))rpc.message;
+    IOService_CopyName_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSString **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::StringFromReturn_Invoke(const IORPC rpc)
 {
     IOService_StringFromReturn_Msg *request = (typeof(request))rpc.message;
@@ -432,6 +798,20 @@ kern_return_t IOService::StringFromReturn_Invoke(const IORPC rpc)
 
     kern_return_t result = StringFromReturn_Impl((IOReturn)request->content.__args[0],
                                                  (OSString **)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::StringFromReturn_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                 kern_return_t (*func)(OSMetaClassBase *, IOReturn,
+                                                                       OSString **))
+{
+    IOService_StringFromReturn_Msg *request = (typeof(request))rpc.message;
+    IOService_StringFromReturn_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (IOReturn)request->content.__args[0], (OSString **)request->content.__args[1]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -450,12 +830,39 @@ kern_return_t IOService::_ClaimSystemWakeEvent_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::_ClaimSystemWakeEvent_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IOService *, uint64_t, const char *, OSContainer *))
+{
+    IOService__ClaimSystemWakeEvent_Msg *request = (typeof(request))rpc.message;
+    IOService__ClaimSystemWakeEvent_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (IOService *)request->content.__args[0], (uint64_t)request->content.__args[1],
+             (const char *)request->content.__args[2], (OSContainer *)request->content.__args[3]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::RemoveProperty_Invoke(const IORPC rpc)
 {
     IOService_RemoveProperty_Msg *request = (typeof(request))rpc.message;
     IOService_RemoveProperty_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = RemoveProperty_Impl((OSString *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::RemoveProperty_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                               kern_return_t (*func)(OSMetaClassBase *, OSString *))
+{
+    IOService_RemoveProperty_Msg *request = (typeof(request))rpc.message;
+    IOService_RemoveProperty_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSString *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -473,6 +880,19 @@ kern_return_t IOService::CopySystemStateNotificationService_Invoke(const IORPC r
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CopySystemStateNotificationService_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IOService **))
+{
+    IOService_CopySystemStateNotificationService_Msg *request = (typeof(request))rpc.message;
+    IOService_CopySystemStateNotificationService_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOService **)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::StateNotificationItemCreate_Invoke(const IORPC rpc)
 {
     IOService_StateNotificationItemCreate_Msg *request = (typeof(request))rpc.message;
@@ -480,6 +900,20 @@ kern_return_t IOService::StateNotificationItemCreate_Invoke(const IORPC rpc)
 
     kern_return_t result = StateNotificationItemCreate_Impl(
         (OSString *)request->content.__args[0], (OSDictionary *)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::StateNotificationItemCreate_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, OSString *, OSDictionary *))
+{
+    IOService_StateNotificationItemCreate_Msg *request = (typeof(request))rpc.message;
+    IOService_StateNotificationItemCreate_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSString *)request->content.__args[0],
+                                (OSDictionary *)request->content.__args[1]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -497,6 +931,21 @@ kern_return_t IOService::StateNotificationItemSet_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::StateNotificationItemSet_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                         kern_return_t (*func)(OSMetaClassBase *,
+                                                                               OSString *,
+                                                                               OSDictionary *))
+{
+    IOService_StateNotificationItemSet_Msg *request = (typeof(request))rpc.message;
+    IOService_StateNotificationItemSet_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSString *)request->content.__args[0],
+                                (OSDictionary *)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::StateNotificationItemCopy_Invoke(const IORPC rpc)
 {
     IOService_StateNotificationItemCopy_Msg *request = (typeof(request))rpc.message;
@@ -504,6 +953,21 @@ kern_return_t IOService::StateNotificationItemCopy_Invoke(const IORPC rpc)
 
     kern_return_t result = StateNotificationItemCopy_Impl(
         (OSString *)request->content.__args[0], (OSDictionary **)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::StateNotificationItemCopy_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                          kern_return_t (*func)(OSMetaClassBase *,
+                                                                                OSString *,
+                                                                                OSDictionary **))
+{
+    IOService_StateNotificationItemCopy_Msg *request = (typeof(request))rpc.message;
+    IOService_StateNotificationItemCopy_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSString *)request->content.__args[0],
+                                (OSDictionary **)request->content.__args[1]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -522,12 +986,40 @@ kern_return_t IOService::CreatePMAssertion_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::CreatePMAssertion_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                  kern_return_t (*func)(OSMetaClassBase *, uint32_t,
+                                                                        uint64_t *, bool))
+{
+    IOService_CreatePMAssertion_Msg *request = (typeof(request))rpc.message;
+    IOService_CreatePMAssertion_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func(target, (uint32_t)request->content.__args[0], (uint64_t *)request->content.__args[1],
+             (bool)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::ReleasePMAssertion_Invoke(const IORPC rpc)
 {
     IOService_ReleasePMAssertion_Msg *request = (typeof(request))rpc.message;
     IOService_ReleasePMAssertion_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = ReleasePMAssertion_Impl((uint64_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::ReleasePMAssertion_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                   kern_return_t (*func)(OSMetaClassBase *,
+                                                                         uint64_t))
+{
+    IOService_ReleasePMAssertion_Msg *request = (typeof(request))rpc.message;
+    IOService_ReleasePMAssertion_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint64_t)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -543,6 +1035,17 @@ kern_return_t IOService::Stop_async_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOService::Stop_async_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                           void (*func)(OSMetaClassBase *, IOService *))
+{
+    IOService_Stop_async_Msg *request = (typeof(request))rpc.message;
+    IOService_Stop_async_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (IOService *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOService::_NewUserClient_Invoke(const IORPC rpc)
 {
     IOService__NewUserClient_Msg *request = (typeof(request))rpc.message;
@@ -551,6 +1054,22 @@ kern_return_t IOService::_NewUserClient_Invoke(const IORPC rpc)
     kern_return_t result = _NewUserClient_Impl((uint32_t)request->content.__args[0],
                                                (OSDictionary *)request->content.__args[1],
                                                (IOUserClient **)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOService::_NewUserClient_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                               kern_return_t (*func)(OSMetaClassBase *, uint32_t,
+                                                                     OSDictionary *,
+                                                                     IOUserClient **))
+{
+    IOService__NewUserClient_Msg *request = (typeof(request))rpc.message;
+    IOService__NewUserClient_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint32_t)request->content.__args[0],
+                                (OSDictionary *)request->content.__args[1],
+                                (IOUserClient **)request->content.__args[2]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -756,6 +1275,1009 @@ kern_return_t IOService::_NewUserClient(uint32_t type, OSDictionary *entitlement
                                         IOUserClient **userClient)
 {
     return _NewUserClient_Impl(type, entitlements, userClient);
+}
+
+kern_return_t IOService::Start(IOService *provider, OSDispatchMethod supermethod)
+{
+    IOService_Start_Msg request = {};
+    IOService_Start_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_Start_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)provider;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Start_Impl(provider);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::Stop(IOService *provider, OSDispatchMethod supermethod)
+{
+    IOService_Stop_Msg request = {};
+    IOService_Stop_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_Stop_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)provider;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Stop_Impl(provider);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::ClientCrashed(IOService *client, uint64_t options,
+                                       OSDispatchMethod supermethod)
+{
+    IOService_ClientCrashed_Msg request = {};
+    IOService_ClientCrashed_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_ClientCrashed_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)client;
+    request.content.__args[1] = (uint64_t)(uintptr_t)options;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return ClientCrashed_Impl(client, options);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::GetRegistryEntryID(uint64_t *registryEntryID, OSDispatchMethod supermethod)
+{
+    IOService_GetRegistryEntryID_Msg request = {};
+    IOService_GetRegistryEntryID_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_GetRegistryEntryID_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)registryEntryID;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return GetRegistryEntryID_Impl(registryEntryID);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::SetName(const IOServiceName name, OSDispatchMethod supermethod)
+{
+    IOService_SetName_Msg request = {};
+    IOService_SetName_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SetName_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)name;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetName_Impl(name);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::RegisterService(OSDispatchMethod supermethod)
+{
+    IORPCMessage msg = {};
+    msg.msgid = IOService_RegisterService_ID;
+    IORPC rpc = {};
+    rpc.kernelContent = &msg;
+
+    if (supermethod == nullptr) {
+        return RegisterService_Impl();
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    return kr;
+}
+
+kern_return_t IOService::SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue,
+                                          OSDispatchMethod supermethod)
+{
+    IOService_SetDispatchQueue_Msg request = {};
+    IOService_SetDispatchQueue_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SetDispatchQueue_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)name;
+    request.content.__args[1] = (uint64_t)(uintptr_t)queue;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetDispatchQueue_Impl(name, queue);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue,
+                                           OSDispatchMethod supermethod)
+{
+    IOService_CopyDispatchQueue_Msg request = {};
+    IOService_CopyDispatchQueue_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CopyDispatchQueue_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)name;
+    request.content.__args[1] = (uint64_t)(uintptr_t)queue;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyDispatchQueue_Impl(name, queue);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CreateDefaultDispatchQueue(IODispatchQueue **queue,
+                                                    OSDispatchMethod supermethod)
+{
+    IOService_CreateDefaultDispatchQueue_Msg request = {};
+    IOService_CreateDefaultDispatchQueue_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CreateDefaultDispatchQueue_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)queue;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CreateDefaultDispatchQueue_Impl(queue);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CopyProperties(OSDictionary **properties, OSDispatchMethod supermethod)
+{
+    IOService_CopyProperties_Msg request = {};
+    IOService_CopyProperties_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CopyProperties_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)properties;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyProperties_Impl(properties);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::SearchProperty(const IOPropertyName name, const IORegistryPlaneName plane,
+                                        uint64_t options, OSContainer **property,
+                                        OSDispatchMethod supermethod)
+{
+    IOService_SearchProperty_Msg request = {};
+    IOService_SearchProperty_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SearchProperty_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)name;
+    request.content.__args[1] = (uint64_t)(uintptr_t)plane;
+    request.content.__args[2] = (uint64_t)(uintptr_t)options;
+    request.content.__args[3] = (uint64_t)(uintptr_t)property;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SearchProperty_Impl(name, plane, options, property);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::SetProperties(OSDictionary *properties, OSDispatchMethod supermethod)
+{
+    IOService_SetProperties_Msg request = {};
+    IOService_SetProperties_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SetProperties_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)properties;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetProperties_Impl(properties);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::JoinPMTree(OSDispatchMethod supermethod)
+{
+    IORPCMessage msg = {};
+    msg.msgid = IOService_JoinPMTree_ID;
+    IORPC rpc = {};
+    rpc.kernelContent = &msg;
+
+    if (supermethod == nullptr) {
+        return JoinPMTree_Impl();
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    return kr;
+}
+
+kern_return_t IOService::SetPowerState(uint32_t powerFlags, OSDispatchMethod supermethod)
+{
+    IOService_SetPowerState_Msg request = {};
+    IOService_SetPowerState_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SetPowerState_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)powerFlags;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetPowerState_Impl(powerFlags);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::ChangePowerState(uint32_t powerFlags, OSDispatchMethod supermethod)
+{
+    IOService_ChangePowerState_Msg request = {};
+    IOService_ChangePowerState_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_ChangePowerState_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)powerFlags;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return ChangePowerState_Impl(powerFlags);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::SetPowerOverride(bool enable, OSDispatchMethod supermethod)
+{
+    IOService_SetPowerOverride_Msg request = {};
+    IOService_SetPowerOverride_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SetPowerOverride_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)enable;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetPowerOverride_Impl(enable);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::NewUserClient(uint32_t type, IOUserClient **userClient,
+                                       OSDispatchMethod supermethod)
+{
+    IOService_NewUserClient_Msg request = {};
+    IOService_NewUserClient_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_NewUserClient_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)type;
+    request.content.__args[1] = (uint64_t)(uintptr_t)userClient;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return NewUserClient_Impl(type, userClient);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::Create(IOService *provider, const IOPropertyName propertiesKey,
+                                IOService **result, OSDispatchMethod supermethod)
+{
+    IOService_Create_Msg request = {};
+    IOService_Create_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_Create_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)provider;
+    request.content.__args[1] = (uint64_t)(uintptr_t)propertiesKey;
+    request.content.__args[2] = (uint64_t)(uintptr_t)result;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Create_Impl(provider, propertiesKey, result);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::Terminate(uint64_t options, OSDispatchMethod supermethod)
+{
+    IOService_Terminate_Msg request = {};
+    IOService_Terminate_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_Terminate_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)options;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Terminate_Impl(options);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CopyProviderProperties(OSArray *propertyKeys, OSArray **properties,
+                                                OSDispatchMethod supermethod)
+{
+    IOService_CopyProviderProperties_Msg request = {};
+    IOService_CopyProviderProperties_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CopyProviderProperties_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)propertyKeys;
+    request.content.__args[1] = (uint64_t)(uintptr_t)properties;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyProviderProperties_Impl(propertyKeys, properties);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::RequireMaxBusStall(uint64_t maxBusStall, OSDispatchMethod supermethod)
+{
+    IOService_RequireMaxBusStall_Msg request = {};
+    IOService_RequireMaxBusStall_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_RequireMaxBusStall_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)maxBusStall;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return RequireMaxBusStall_Impl(maxBusStall);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::AdjustBusy(int32_t delta, OSDispatchMethod supermethod)
+{
+    IOService_AdjustBusy_Msg request = {};
+    IOService_AdjustBusy_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_AdjustBusy_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)delta;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return AdjustBusy_Impl(delta);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::GetBusyState(uint32_t *busyState, OSDispatchMethod supermethod)
+{
+    IOService_GetBusyState_Msg request = {};
+    IOService_GetBusyState_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_GetBusyState_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)busyState;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return GetBusyState_Impl(busyState);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CoreAnalyticsSendEvent(uint64_t options, OSString *eventName,
+                                                OSDictionary *eventPayload,
+                                                OSDispatchMethod supermethod)
+{
+    IOService_CoreAnalyticsSendEvent_Msg request = {};
+    IOService_CoreAnalyticsSendEvent_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CoreAnalyticsSendEvent_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)options;
+    request.content.__args[1] = (uint64_t)(uintptr_t)eventName;
+    request.content.__args[2] = (uint64_t)(uintptr_t)eventPayload;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CoreAnalyticsSendEvent_Impl(options, eventName, eventPayload);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+IOReturn IOService::UpdateReport(OSData *channels, uint32_t action, uint32_t *outElementCount,
+                                 uint64_t offset, uint64_t capacity, IOMemoryDescriptor *buffer,
+                                 OSDispatchMethod supermethod)
+{
+    IOService_UpdateReport_Msg request = {};
+    IOService_UpdateReport_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_UpdateReport_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)channels;
+    request.content.__args[1] = (uint64_t)(uintptr_t)action;
+    request.content.__args[2] = (uint64_t)(uintptr_t)outElementCount;
+    request.content.__args[3] = (uint64_t)(uintptr_t)offset;
+    request.content.__args[4] = (uint64_t)(uintptr_t)capacity;
+    request.content.__args[5] = (uint64_t)(uintptr_t)buffer;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return UpdateReport_Impl(channels, action, outElementCount, offset, capacity, buffer);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (IOReturn)reply.content.__result;
+}
+
+IOReturn IOService::ConfigureReport(OSData *channels, uint32_t action, uint32_t *outCount,
+                                    OSDispatchMethod supermethod)
+{
+    IOService_ConfigureReport_Msg request = {};
+    IOService_ConfigureReport_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_ConfigureReport_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)channels;
+    request.content.__args[1] = (uint64_t)(uintptr_t)action;
+    request.content.__args[2] = (uint64_t)(uintptr_t)outCount;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return ConfigureReport_Impl(channels, action, outCount);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (IOReturn)reply.content.__result;
+}
+
+IOReturn IOService::SetLegend(OSArray *legend, bool is_public, OSDispatchMethod supermethod)
+{
+    IOService_SetLegend_Msg request = {};
+    IOService_SetLegend_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_SetLegend_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)legend;
+    request.content.__args[1] = (uint64_t)(uintptr_t)is_public;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetLegend_Impl(legend, is_public);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (IOReturn)reply.content.__result;
+}
+
+kern_return_t IOService::CopyName(OSString **name, OSDispatchMethod supermethod)
+{
+    IOService_CopyName_Msg request = {};
+    IOService_CopyName_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CopyName_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)name;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopyName_Impl(name);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::StringFromReturn(IOReturn retval, OSString **str,
+                                          OSDispatchMethod supermethod)
+{
+    IOService_StringFromReturn_Msg request = {};
+    IOService_StringFromReturn_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_StringFromReturn_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)retval;
+    request.content.__args[1] = (uint64_t)(uintptr_t)str;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return StringFromReturn_Impl(retval, str);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::_ClaimSystemWakeEvent(IOService *device, uint64_t flags,
+                                               const IOPropertyName reason, OSContainer *details,
+                                               OSDispatchMethod supermethod)
+{
+    IOService__ClaimSystemWakeEvent_Msg request = {};
+    IOService__ClaimSystemWakeEvent_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService__ClaimSystemWakeEvent_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)device;
+    request.content.__args[1] = (uint64_t)(uintptr_t)flags;
+    request.content.__args[2] = (uint64_t)(uintptr_t)reason;
+    request.content.__args[3] = (uint64_t)(uintptr_t)details;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return _ClaimSystemWakeEvent_Impl(device, flags, reason, details);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::RemoveProperty(OSString *propertyName, OSDispatchMethod supermethod)
+{
+    IOService_RemoveProperty_Msg request = {};
+    IOService_RemoveProperty_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_RemoveProperty_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)propertyName;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return RemoveProperty_Impl(propertyName);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CopySystemStateNotificationService(IOService **service,
+                                                            OSDispatchMethod supermethod)
+{
+    IOService_CopySystemStateNotificationService_Msg request = {};
+    IOService_CopySystemStateNotificationService_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CopySystemStateNotificationService_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)service;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CopySystemStateNotificationService_Impl(service);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::StateNotificationItemCreate(OSString *itemName, OSDictionary *value,
+                                                     OSDispatchMethod supermethod)
+{
+    IOService_StateNotificationItemCreate_Msg request = {};
+    IOService_StateNotificationItemCreate_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_StateNotificationItemCreate_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)itemName;
+    request.content.__args[1] = (uint64_t)(uintptr_t)value;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return StateNotificationItemCreate_Impl(itemName, value);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::StateNotificationItemSet(OSString *itemName, OSDictionary *value,
+                                                  OSDispatchMethod supermethod)
+{
+    IOService_StateNotificationItemSet_Msg request = {};
+    IOService_StateNotificationItemSet_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_StateNotificationItemSet_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)itemName;
+    request.content.__args[1] = (uint64_t)(uintptr_t)value;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return StateNotificationItemSet_Impl(itemName, value);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::StateNotificationItemCopy(OSString *itemName, OSDictionary **value,
+                                                   OSDispatchMethod supermethod)
+{
+    IOService_StateNotificationItemCopy_Msg request = {};
+    IOService_StateNotificationItemCopy_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_StateNotificationItemCopy_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)itemName;
+    request.content.__args[1] = (uint64_t)(uintptr_t)value;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return StateNotificationItemCopy_Impl(itemName, value);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::CreatePMAssertion(uint32_t assertionBits, uint64_t *assertionID,
+                                           bool synced, OSDispatchMethod supermethod)
+{
+    IOService_CreatePMAssertion_Msg request = {};
+    IOService_CreatePMAssertion_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_CreatePMAssertion_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)assertionBits;
+    request.content.__args[1] = (uint64_t)(uintptr_t)assertionID;
+    request.content.__args[2] = (uint64_t)(uintptr_t)synced;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CreatePMAssertion_Impl(assertionBits, assertionID, synced);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOService::ReleasePMAssertion(uint64_t assertionID, OSDispatchMethod supermethod)
+{
+    IOService_ReleasePMAssertion_Msg request = {};
+    IOService_ReleasePMAssertion_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_ReleasePMAssertion_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)assertionID;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return ReleasePMAssertion_Impl(assertionID);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+void IOService::Stop_async(IOService *provider, OSDispatchMethod supermethod)
+{
+    IOService_Stop_async_Msg request = {};
+    IOService_Stop_async_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService_Stop_async_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)provider;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        Stop_async_Impl(provider);
+    }
+    supermethod(this, rpc);
+}
+
+kern_return_t IOService::_NewUserClient(uint32_t type, OSDictionary *entitlements,
+                                        IOUserClient **userClient, OSDispatchMethod supermethod)
+{
+    IOService__NewUserClient_Msg request = {};
+    IOService__NewUserClient_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOService__NewUserClient_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)type;
+    request.content.__args[1] = (uint64_t)(uintptr_t)entitlements;
+    request.content.__args[2] = (uint64_t)(uintptr_t)userClient;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return _NewUserClient_Impl(type, entitlements, userClient);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) IOService *IOService::GetProvider() const

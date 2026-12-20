@@ -278,59 +278,92 @@ struct IOInterruptDispatchSource_InterruptOccurred_Rpl {
 #if KERNEL
 
 #define IOInterruptDispatchSource_Methods                                                          \
+  public:                                                                                          \
     static kern_return_t Create(IOService *provider, uint32_t index, IODispatchQueue *queue,       \
                                 IOInterruptDispatchSource **source);                               \
+    static kern_return_t Create_Call(IOService *provider, uint32_t index, IODispatchQueue *queue,  \
+                                     IOInterruptDispatchSource **source);                          \
     static kern_return_t GetInterruptType(IOService *provider, uint32_t index,                     \
                                           uint64_t *interruptType);                                \
     virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual kern_return_t SetHandler(OSAction *action);                                            \
+    kern_return_t SetHandler(OSAction *action, OSDispatchMethod supermethod);                      \
     virtual kern_return_t SetEnableWithCompletion(                                                 \
         bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
+    kern_return_t SetEnableWithCompletion(bool enable, IODispatchSourceCancelHandler handler,      \
+                                          OSDispatchMethod supermethod);                           \
     virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;       \
+    kern_return_t Cancel(IODispatchSourceCancelHandler handler, OSDispatchMethod supermethod);     \
     virtual kern_return_t GetLastInterrupt(uint64_t *count, uint64_t *time);                       \
+    kern_return_t GetLastInterrupt(uint64_t *count, uint64_t *time, OSDispatchMethod supermethod); \
     virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous) APPLE_KEXT_OVERRIDE;     \
+    kern_return_t CheckForWork(bool synchronous, OSDispatchMethod supermethod);                    \
     virtual kern_return_t InterruptOccurred(const IORPC rpc, OSAction *action, uint64_t count,     \
-                                            uint64_t time);
+                                            uint64_t time);                                        \
+    kern_return_t InterruptOccurred(OSAction *action, uint64_t count, uint64_t time,               \
+                                    OSDispatchMethod supermethod);
 
 #define IOInterruptDispatchSource_KernelMethods                                                    \
-    virtual kern_return_t Create_Impl(IOService *provider, uint32_t index, IODispatchQueue *queue, \
-                                      IOInterruptDispatchSource **source);                         \
+  public:                                                                                          \
+    static kern_return_t Create_Impl(IOService *provider, uint32_t index, IODispatchQueue *queue,  \
+                                     IOInterruptDispatchSource **source);                          \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    virtual kern_return_t GetInterruptType_Impl(IOService *provider, uint32_t index,               \
-                                                uint64_t *interruptType);                          \
+    kern_return_t Create_Invoke(const IORPC rpc,                                                   \
+                                kern_return_t (*func)(IOService *, uint32_t, IODispatchQueue *,    \
+                                                      IOInterruptDispatchSource **));              \
+    static kern_return_t GetInterruptType_Impl(IOService *provider, uint32_t index,                \
+                                               uint64_t *interruptType);                           \
     kern_return_t GetInterruptType_Invoke(const IORPC rpc);                                        \
+    kern_return_t GetInterruptType_Invoke(                                                         \
+        const IORPC rpc, kern_return_t (*func)(IOService *, uint32_t, uint64_t *));                \
     virtual kern_return_t SetHandler_Impl(OSAction *action);                                       \
     kern_return_t SetHandler_Invoke(const IORPC rpc);                                              \
+    kern_return_t SetHandler_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *, OSAction *));         \
     virtual kern_return_t SetEnableWithCompletion_Impl(                                            \
         bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
     kern_return_t SetEnableWithCompletion_Invoke(const IORPC rpc);                                 \
+    kern_return_t SetEnableWithCompletion_Invoke(                                                  \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler));            \
     virtual kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;  \
     kern_return_t Cancel_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Cancel_Invoke(                                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IODispatchSourceCancelHandler));                  \
     virtual kern_return_t GetLastInterrupt_Impl(uint64_t *count, uint64_t *time);                  \
     kern_return_t GetLastInterrupt_Invoke(const IORPC rpc);                                        \
+    kern_return_t GetLastInterrupt_Invoke(                                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t *, uint64_t *));                         \
     virtual kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous)                     \
         APPLE_KEXT_OVERRIDE;                                                                       \
     kern_return_t CheckForWork_Invoke(const IORPC rpc);                                            \
+    kern_return_t CheckForWork_Invoke(                                                             \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const IORPC, bool));                              \
     virtual void InterruptOccurred_Impl(OSAction *action, uint64_t count, uint64_t time);          \
-    kern_return_t InterruptOccurred_Invoke(const IORPC rpc);
+    kern_return_t InterruptOccurred_Invoke(const IORPC rpc);                                       \
+    kern_return_t InterruptOccurred_Invoke(                                                        \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        void (*func)(OSMetaClassBase *, OSAction *, uint64_t, uint64_t));                          \
+    kern_return_t InterruptOccurred_Invoke(                                                        \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        void (*func)(OSMetaClassBase *, OSAction *, uint64_t, uint64_t),                           \
+        const OSMetaClass *metaClass);                                                             \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOInterruptDispatchSource *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct IOInterruptDispatchSource_IVars;
 
 class IOInterruptDispatchSource : public IODispatchSource {
-    OSDeclareDefaultStructors(IOInterruptDispatchSource);
+    OSDeclareDefaultStructorsWithDispatch(IOInterruptDispatchSource);
 
   public:
     typedef IODispatchSource super;
-
-    IOInterruptDispatchSource_Methods
-
-        IOInterruptDispatchSource_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push

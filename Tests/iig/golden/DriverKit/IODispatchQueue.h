@@ -113,8 +113,11 @@ struct IODispatchQueue_SetPort_Rpl {
 #if KERNEL
 
 #define IODispatchQueue_Methods                                                                    \
+  public:                                                                                          \
     static kern_return_t Create(const IODispatchQueueName name, uint64_t options,                  \
                                 uint64_t priority, IODispatchQueue **queue);                       \
+    static kern_return_t Create_Call(const IODispatchQueueName name, uint64_t options,             \
+                                     uint64_t priority, IODispatchQueue **queue);                  \
     virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual bool OnQueue();                                                                        \
@@ -133,31 +136,33 @@ struct IODispatchQueue_SetPort_Rpl {
     virtual kern_return_t Sleep(void *event, uint64_t timeout);                                    \
     virtual kern_return_t Wakeup(void *event);                                                     \
     virtual kern_return_t WakeupWithOptions(void *event, uint64_t options);                        \
-    virtual kern_return_t SetPort(mach_port_t port);
+    virtual kern_return_t SetPort(mach_port_t port);                                               \
+    kern_return_t SetPort(mach_port_t port, OSDispatchMethod supermethod);
 
 #define IODispatchQueue_KernelMethods                                                              \
-    virtual kern_return_t Create_Impl(const IODispatchQueueName name, uint64_t options,            \
-                                      uint64_t priority, IODispatchQueue **queue);                 \
+  public:                                                                                          \
+    static kern_return_t Create_Impl(const IODispatchQueueName name, uint64_t options,             \
+                                     uint64_t priority, IODispatchQueue **queue);                  \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(const char *, uint64_t, uint64_t, IODispatchQueue **));              \
     virtual kern_return_t SetPort_Impl(mach_port_t port);                                          \
-    kern_return_t SetPort_Invoke(const IORPC rpc);
+    kern_return_t SetPort_Invoke(const IORPC rpc);                                                 \
+    kern_return_t SetPort_Invoke(const IORPC rpc, OSMetaClassBase *target,                         \
+                                 kern_return_t (*func)(OSMetaClassBase *, mach_port_t));           \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IODispatchQueue *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct IODispatchQueue_IVars;
 
 class IODispatchQueue : public OSObject {
-    OSDeclareDefaultStructors(IODispatchQueue);
+    OSDeclareDefaultStructorsWithDispatch(IODispatchQueue);
 
   public:
     typedef OSObject super;
-
-    IODispatchQueue_Methods
-
-        IODispatchQueue_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push

@@ -247,12 +247,15 @@ fn parse_symbol_sets(
                 ))
             })?
             .to_string();
-        let version =
-            parse_version_field(&version_str, &format!("symbol set {id} CFBundleVersion"))?;
-        let compat = parse_version_field(
-            &compat_str,
-            &format!("symbol set {id} OSBundleCompatibleVersion"),
-        )?;
+        let kernel_set_version = |value: &str, what: &str| {
+            version::parse(value).or_else(|| version::parse_kernel_version(value)).ok_or_else(|| {
+                fail(&format!(
+                    "symbol set {id} {what}: version '{value}' is not a valid OSKext or kernel version"
+                ))
+            })
+        };
+        let version = kernel_set_version(&version_str, "CFBundleVersion")?;
+        let compat = kernel_set_version(&compat_str, "OSBundleCompatibleVersion")?;
         let symbols = set_value
             .get("Symbols")
             .and_then(|value| value.as_array())
@@ -305,7 +308,8 @@ fn parse_symbol_sets(
                     }
                 }
                 (Some(name), None, alias) => {
-                    let name = name.to_string();
+                    let name = name.trim().to_string();
+                    let alias = alias.map(str::trim);
                     if let Some(target) = alias {
                         let value = kernel_ext.get(target).copied().ok_or_else(|| {
                             fail(&format!(
@@ -727,7 +731,7 @@ fn shift_offset(
         }
         let start = segment.fileoff;
         let end = segment.fileoff + segment.filesize;
-        if off >= start && off <= end {
+        if off >= start && off < end {
             let within = off - start;
             if within + size as u64 > segment.filesize {
                 return Err(fail(&format!(
@@ -2039,6 +2043,10 @@ mod tests {
             "1.0",
             &symbols.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
         );
+        kernel_fixture_with_xml(&xml, symbols)
+    }
+
+    fn kernel_fixture_with_xml(xml: &str, symbols: &[(&str, u64)]) -> Vec<u8> {
         let body = vec![0x90u8; 32];
         let mut spec = FixtureSpec::new(MH_EXECUTE)
             .segment(
@@ -2515,5 +2523,50 @@ mod tests {
             *byte = 0;
         }
         put_u64(collection, section.cmd_off + 40, xml.len() as u64 + 1);
+    }
+
+    #[test]
+    fn symbol_set_names_and_alias_targets_are_trimmed() {
+        let xml = symbol_sets_xml(KPI_ID, "1.0", "1.0", &["_rv_tk_print"]).replace(
+            "<dict><key>SymbolName</key><string>_rv_tk_print</string></dict>",
+            "<dict><key>SymbolName</key><string> _rv_tk_print </string></dict>\
+<dict><key>SymbolName</key><string>_trimmed_alias </string>\
+<key>AliasTarget</key><string> _rv_tk_print </string></dict>",
+        );
+        let kernel = kernel_fixture_with_xml(
+            &xml,
+            &[
+                ("_rv_tk_print", KERNEL_PRINT_VA),
+                ("_gOSKextUnresolved", KERNEL_PRINT_VA + 8),
+            ],
+        );
+        let out = build_collection(kernel, None, Vec::new()).unwrap();
+        check_collection(&out.bytes).unwrap();
+        assert!(out.summary.contains("1 members"));
+    }
+
+    #[test]
+    fn shift_offset_prefers_the_segment_that_starts_at_the_offset() {
+        let seg = |name: &str, vmaddr: u64, fileoff: u64, filesize: u64| Segment {
+            cmd_off: 0,
+            index: 0,
+            name: name.to_string(),
+            vmaddr,
+            vmsize: filesize,
+            fileoff,
+            filesize,
+            maxprot: 1,
+            initprot: 1,
+            flags: 0,
+            sections: Vec::new(),
+        };
+        let segments = vec![
+            seg("__TEXT", 0x1000, 0, 0x100),
+            seg("__LINKINFO", 0x1100, 0x100, 0x20),
+        ];
+        let moved = shift_offset(&segments, 0x1000, 0x100, 4, "test").unwrap();
+        assert_eq!(moved, 0x100);
+        let moved = shift_offset(&segments, 0x1000, 0x120, 0, "test").unwrap();
+        assert_eq!(moved, 0);
     }
 }

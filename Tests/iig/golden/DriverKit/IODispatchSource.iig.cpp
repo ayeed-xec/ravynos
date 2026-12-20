@@ -32,12 +32,35 @@ OSDefineMetaClassAndStructors(IODispatchSource, OSObject)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t IODispatchSource::_Dispatch(IODispatchSource *self, const IORPC rpc)
+{
+    return self->IODispatchSource::Dispatch(rpc);
+}
+
+kern_return_t IODispatchSource::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IODispatchSource::Cancel_Invoke(const IORPC rpc)
 {
     IODispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
     IODispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = Cancel_Impl((IODispatchSourceCancelHandler)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODispatchSource::Cancel_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                              kern_return_t (*func)(OSMetaClassBase *,
+                                                                    IODispatchSourceCancelHandler))
+{
+    IODispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
+    IODispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IODispatchSourceCancelHandler)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -56,6 +79,20 @@ kern_return_t IODispatchSource::SetEnableWithCompletion_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IODispatchSource::SetEnableWithCompletion_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler))
+{
+    IODispatchSource_SetEnableWithCompletion_Msg *request = (typeof(request))rpc.message;
+    IODispatchSource_SetEnableWithCompletion_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (bool)request->content.__args[0],
+                                (IODispatchSourceCancelHandler)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODispatchSource::CheckForWork_Invoke(const IORPC rpc)
 {
     IODispatchSource_CheckForWork_Msg *request = (typeof(request))rpc.message;
@@ -67,12 +104,37 @@ kern_return_t IODispatchSource::CheckForWork_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IODispatchSource::CheckForWork_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                    kern_return_t (*func)(OSMetaClassBase *,
+                                                                          const IORPC, bool))
+{
+    IODispatchSource_CheckForWork_Msg *request = (typeof(request))rpc.message;
+    IODispatchSource_CheckForWork_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, rpc, (bool)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODispatchSource::SetEnable_Invoke(const IORPC rpc)
 {
     IODispatchSource_SetEnable_Msg *request = (typeof(request))rpc.message;
     IODispatchSource_SetEnable_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = SetEnable_Impl((bool)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODispatchSource::SetEnable_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                 kern_return_t (*func)(OSMetaClassBase *, bool))
+{
+    IODispatchSource_SetEnable_Msg *request = (typeof(request))rpc.message;
+    IODispatchSource_SetEnable_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (bool)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -97,6 +159,110 @@ kern_return_t IODispatchSource::CheckForWork(const IORPC rpc, bool synchronous)
 kern_return_t IODispatchSource::SetEnable(bool enable)
 {
     return SetEnable_Impl(enable);
+}
+
+kern_return_t IODispatchSource::Cancel(IODispatchSourceCancelHandler handler,
+                                       OSDispatchMethod supermethod)
+{
+    IODispatchSource_Cancel_Msg request = {};
+    IODispatchSource_Cancel_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODispatchSource_Cancel_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Cancel_Impl(handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODispatchSource::SetEnableWithCompletion(bool enable,
+                                                        IODispatchSourceCancelHandler handler,
+                                                        OSDispatchMethod supermethod)
+{
+    IODispatchSource_SetEnableWithCompletion_Msg request = {};
+    IODispatchSource_SetEnableWithCompletion_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODispatchSource_SetEnableWithCompletion_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)enable;
+    request.content.__args[1] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetEnableWithCompletion_Impl(enable, handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODispatchSource::CheckForWork(bool synchronous, OSDispatchMethod supermethod)
+{
+    IODispatchSource_CheckForWork_Msg request = {};
+    IODispatchSource_CheckForWork_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODispatchSource_CheckForWork_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)synchronous;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CheckForWork_Impl(rpc, synchronous);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IODispatchSource::SetEnable(bool enable, OSDispatchMethod supermethod)
+{
+    IODispatchSource_SetEnable_Msg request = {};
+    IODispatchSource_SetEnable_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODispatchSource_SetEnable_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)enable;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetEnable_Impl(enable);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 kern_return_t IODispatchSource::Cancel_Impl(IODispatchSourceCancelHandler handler)

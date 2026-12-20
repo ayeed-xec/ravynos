@@ -37,6 +37,18 @@ OSDefineMetaClassAndStructors(IOServiceStateNotificationDispatchSource, IODispat
     return IODispatchSource::Dispatch(rpc);
 }
 
+kern_return_t
+IOServiceStateNotificationDispatchSource::_Dispatch(IOServiceStateNotificationDispatchSource *self,
+                                                    const IORPC rpc)
+{
+    return self->IOServiceStateNotificationDispatchSource::Dispatch(rpc);
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IOServiceStateNotificationDispatchSource::Create_Invoke(const IORPC rpc)
 {
     IOServiceStateNotificationDispatchSource_Create_Msg *request = (typeof(request))rpc.message;
@@ -46,6 +58,22 @@ kern_return_t IOServiceStateNotificationDispatchSource::Create_Invoke(const IORP
         Create_Impl((IOService *)request->content.__args[0], (OSArray *)request->content.__args[1],
                     (IODispatchQueue *)request->content.__args[2],
                     (IOServiceStateNotificationDispatchSource **)request->content.__args[3]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::Create_Invoke(
+    const IORPC rpc, kern_return_t (*func)(IOService *, OSArray *, IODispatchQueue *,
+                                           IOServiceStateNotificationDispatchSource **))
+{
+    IOServiceStateNotificationDispatchSource_Create_Msg *request = (typeof(request))rpc.message;
+    IOServiceStateNotificationDispatchSource_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((IOService *)request->content.__args[0], (OSArray *)request->content.__args[1],
+             (IODispatchQueue *)request->content.__args[2],
+             (IOServiceStateNotificationDispatchSource **)request->content.__args[3]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -67,12 +95,41 @@ IOServiceStateNotificationDispatchSource::SetEnableWithCompletion_Invoke(const I
     return kIOReturnSuccess;
 }
 
+kern_return_t IOServiceStateNotificationDispatchSource::SetEnableWithCompletion_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler))
+{
+    IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_Msg *request =
+        (typeof(request))rpc.message;
+    IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_Rpl *reply =
+        (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (bool)request->content.__args[0],
+                                (IODispatchSourceCancelHandler)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOServiceStateNotificationDispatchSource::Cancel_Invoke(const IORPC rpc)
 {
     IOServiceStateNotificationDispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
     IOServiceStateNotificationDispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = Cancel_Impl((IODispatchSourceCancelHandler)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::Cancel_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IODispatchSourceCancelHandler))
+{
+    IOServiceStateNotificationDispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
+    IOServiceStateNotificationDispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IODispatchSourceCancelHandler)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -89,11 +146,29 @@ kern_return_t IOServiceStateNotificationDispatchSource::SetHandler_Invoke(const 
     return kIOReturnSuccess;
 }
 
+kern_return_t IOServiceStateNotificationDispatchSource::SetHandler_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, kern_return_t (*func)(OSMetaClassBase *, OSAction *))
+{
+    IOServiceStateNotificationDispatchSource_SetHandler_Msg *request = (typeof(request))rpc.message;
+    IOServiceStateNotificationDispatchSource_SetHandler_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSAction *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t
 IOServiceStateNotificationDispatchSource::StateNotificationBegin_Invoke(const IORPC rpc)
 {
     return StateNotificationBegin_Impl();
     return kIOReturnSuccess;
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::StateNotificationBegin_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, kern_return_t (*func)(OSMetaClassBase *))
+{
+    return func(target);
 }
 
 kern_return_t
@@ -105,6 +180,34 @@ IOServiceStateNotificationDispatchSource::StateNotificationReady_Invoke(const IO
         (typeof(reply))rpc.reply;
 
     StateNotificationReady_Impl((OSAction *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::StateNotificationReady_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, void (*func)(OSMetaClassBase *, OSAction *))
+{
+    IOServiceStateNotificationDispatchSource_StateNotificationReady_Msg *request =
+        (typeof(request))rpc.message;
+    IOServiceStateNotificationDispatchSource_StateNotificationReady_Rpl *reply =
+        (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::StateNotificationReady_Invoke(
+    const IORPC rpc, OSMetaClassBase *target, void (*func)(OSMetaClassBase *, OSAction *),
+    const OSMetaClass *metaClass)
+{
+    (void)metaClass;
+    IOServiceStateNotificationDispatchSource_StateNotificationReady_Msg *request =
+        (typeof(request))rpc.message;
+    IOServiceStateNotificationDispatchSource_StateNotificationReady_Rpl *reply =
+        (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0]);
 
     return kIOReturnSuccess;
 }
@@ -134,6 +237,132 @@ kern_return_t IOServiceStateNotificationDispatchSource::StateNotificationBegin()
 void IOServiceStateNotificationDispatchSource::StateNotificationReady(OSAction *action)
 {
     StateNotificationReady_Impl(action);
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::Create_Call(
+    IOService *service, OSArray *items, IODispatchQueue *queue,
+    IOServiceStateNotificationDispatchSource **source)
+{
+    return Create_Impl(service, items, queue, source);
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::SetEnableWithCompletion(
+    bool enable, IODispatchSourceCancelHandler handler, OSDispatchMethod supermethod)
+{
+    IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_Msg request = {};
+    IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_Rpl reply = {};
+
+    request.content.__hdr.msgid =
+        IOServiceStateNotificationDispatchSource_SetEnableWithCompletion_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)enable;
+    request.content.__args[1] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetEnableWithCompletion_Impl(enable, handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t
+IOServiceStateNotificationDispatchSource::Cancel(IODispatchSourceCancelHandler handler,
+                                                 OSDispatchMethod supermethod)
+{
+    IOServiceStateNotificationDispatchSource_Cancel_Msg request = {};
+    IOServiceStateNotificationDispatchSource_Cancel_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOServiceStateNotificationDispatchSource_Cancel_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Cancel_Impl(handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOServiceStateNotificationDispatchSource::SetHandler(OSAction *action,
+                                                                   OSDispatchMethod supermethod)
+{
+    IOServiceStateNotificationDispatchSource_SetHandler_Msg request = {};
+    IOServiceStateNotificationDispatchSource_SetHandler_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOServiceStateNotificationDispatchSource_SetHandler_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetHandler_Impl(action);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t
+IOServiceStateNotificationDispatchSource::StateNotificationBegin(OSDispatchMethod supermethod)
+{
+    IORPCMessage msg = {};
+    msg.msgid = IOServiceStateNotificationDispatchSource_StateNotificationBegin_ID;
+    IORPC rpc = {};
+    rpc.kernelContent = &msg;
+
+    if (supermethod == nullptr) {
+        return StateNotificationBegin_Impl();
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    return kr;
+}
+
+void IOServiceStateNotificationDispatchSource::StateNotificationReady(OSAction *action,
+                                                                      OSDispatchMethod supermethod)
+{
+    IOServiceStateNotificationDispatchSource_StateNotificationReady_Msg request = {};
+    IOServiceStateNotificationDispatchSource_StateNotificationReady_Rpl reply = {};
+
+    request.content.__hdr.msgid =
+        IOServiceStateNotificationDispatchSource_StateNotificationReady_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        StateNotificationReady_Impl(action);
+    }
+    supermethod(this, rpc);
 }
 
 void IOServiceStateNotificationDispatchSource::StateNotificationReady_Impl(OSAction *action) {}

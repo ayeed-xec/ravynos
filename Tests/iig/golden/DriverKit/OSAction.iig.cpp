@@ -30,6 +30,16 @@ OSDefineMetaClassAndStructors(OSAction, OSObject)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t OSAction::_Dispatch(OSAction *self, const IORPC rpc)
+{
+    return self->OSAction::Dispatch(rpc);
+}
+
+kern_return_t OSAction::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t OSAction::Create_Invoke(const IORPC rpc)
 {
     OSAction_Create_Msg *request = (typeof(request))rpc.message;
@@ -39,6 +49,22 @@ kern_return_t OSAction::Create_Invoke(const IORPC rpc)
         Create_Impl((OSObject *)request->content.__args[0], (uint64_t)request->content.__args[1],
                     (uint64_t)request->content.__args[2], (size_t)request->content.__args[3],
                     (OSAction **)request->content.__args[4]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t OSAction::Create_Invoke(const IORPC rpc,
+                                      kern_return_t (*func)(OSObject *, uint64_t, uint64_t, size_t,
+                                                            OSAction **))
+{
+    OSAction_Create_Msg *request = (typeof(request))rpc.message;
+    OSAction_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((OSObject *)request->content.__args[0], (uint64_t)request->content.__args[1],
+             (uint64_t)request->content.__args[2], (size_t)request->content.__args[3],
+             (OSAction **)request->content.__args[4]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -58,15 +84,65 @@ kern_return_t OSAction::CreateWithTypeName_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t OSAction::CreateWithTypeName_Invoke(const IORPC rpc,
+                                                  kern_return_t (*func)(OSObject *, uint64_t,
+                                                                        uint64_t, size_t,
+                                                                        OSString *, OSAction **))
+{
+    OSAction_CreateWithTypeName_Msg *request = (typeof(request))rpc.message;
+    OSAction_CreateWithTypeName_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((OSObject *)request->content.__args[0], (uint64_t)request->content.__args[1],
+             (uint64_t)request->content.__args[2], (size_t)request->content.__args[3],
+             (OSString *)request->content.__args[4], (OSAction **)request->content.__args[5]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t OSAction::Aborted_Invoke(const IORPC rpc)
 {
     Aborted_Impl();
     return kIOReturnSuccess;
 }
 
+kern_return_t OSAction::Aborted_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                       void (*func)(OSMetaClassBase *))
+{
+    func(target);
+    return kIOReturnSuccess;
+}
+
 void OSAction::Aborted()
 {
     Aborted_Impl();
+}
+
+kern_return_t OSAction::Create_Call(OSObject *target, uint64_t targetmsgid, uint64_t msgid,
+                                    size_t referenceSize, OSAction **action)
+{
+    return Create_Impl(target, targetmsgid, msgid, referenceSize, action);
+}
+
+kern_return_t OSAction::CreateWithTypeName_Call(OSObject *target, uint64_t targetmsgid,
+                                                uint64_t msgid, size_t referenceSize,
+                                                OSString *typeName, OSAction **action)
+{
+    return CreateWithTypeName_Impl(target, targetmsgid, msgid, referenceSize, typeName, action);
+}
+
+void OSAction::Aborted(OSDispatchMethod supermethod)
+{
+    IORPCMessage msg = {};
+    msg.msgid = OSAction_Aborted_ID;
+    IORPC rpc = {};
+    rpc.kernelContent = &msg;
+
+    if (supermethod == nullptr) {
+        Aborted_Impl();
+    }
+    supermethod(this, rpc);
 }
 
 __attribute__((weak)) void OSAction::free() {}

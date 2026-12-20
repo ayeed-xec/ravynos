@@ -346,16 +346,22 @@ struct IODataQueueDispatchSource_DataServiced_Rpl {
 #if KERNEL
 
 #define IODataQueueDispatchSource_Methods                                                          \
+  public:                                                                                          \
     static kern_return_t Create(uint64_t queueByteCount, IODispatchQueue *queue,                   \
                                 IODataQueueDispatchSource **source);                               \
     static size_t GetDataQueueEntryHeaderSize();                                                   \
     virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual kern_return_t SetDataAvailableHandler(OSAction *action);                               \
+    kern_return_t SetDataAvailableHandler(OSAction *action, OSDispatchMethod supermethod);         \
     virtual kern_return_t SetDataServicedHandler(OSAction *action);                                \
+    kern_return_t SetDataServicedHandler(OSAction *action, OSDispatchMethod supermethod);          \
     virtual kern_return_t SetEnableWithCompletion(                                                 \
         bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
+    kern_return_t SetEnableWithCompletion(bool enable, IODispatchSourceCancelHandler handler,      \
+                                          OSDispatchMethod supermethod);                           \
     virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;       \
+    kern_return_t Cancel(IODispatchSourceCancelHandler handler, OSDispatchMethod supermethod);     \
     virtual bool IsDataAvailable();                                                                \
     virtual kern_return_t Peek(IODataQueueClientDequeueEntryBlock callback);                       \
     virtual kern_return_t Dequeue(IODataQueueClientDequeueEntryBlock callback);                    \
@@ -369,55 +375,94 @@ struct IODataQueueDispatchSource_DataServiced_Rpl {
     virtual void SendDataServiced();                                                               \
     virtual void SendDataAvailable();                                                              \
     virtual kern_return_t CopyMemory(IOMemoryDescriptor **memory);                                 \
+    kern_return_t CopyMemory(IOMemoryDescriptor **memory, OSDispatchMethod supermethod);           \
     virtual kern_return_t CopyDataAvailableHandler(OSAction **action);                             \
+    kern_return_t CopyDataAvailableHandler(OSAction **action, OSDispatchMethod supermethod);       \
     virtual kern_return_t CopyDataServicedHandler(OSAction **action);                              \
+    kern_return_t CopyDataServicedHandler(OSAction **action, OSDispatchMethod supermethod);        \
     virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous) APPLE_KEXT_OVERRIDE;     \
+    kern_return_t CheckForWork(bool synchronous, OSDispatchMethod supermethod);                    \
     virtual void DataAvailable(OSAction *action);                                                  \
-    virtual void DataServiced(OSAction *action);
+    void DataAvailable(OSAction *action, OSDispatchMethod supermethod);                            \
+    virtual void DataServiced(OSAction *action);                                                   \
+    void DataServiced(OSAction *action, OSDispatchMethod supermethod);
 
 #define IODataQueueDispatchSource_KernelMethods                                                    \
-    virtual kern_return_t Create_Impl(uint64_t queueByteCount, IODispatchQueue *queue,             \
-                                      IODataQueueDispatchSource **source);                         \
+  public:                                                                                          \
+    static kern_return_t Create_Impl(uint64_t queueByteCount, IODispatchQueue *queue,              \
+                                     IODataQueueDispatchSource **source);                          \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(uint64_t, IODispatchQueue *, IODataQueueDispatchSource **));         \
     virtual kern_return_t SetDataAvailableHandler_Impl(OSAction *action);                          \
     kern_return_t SetDataAvailableHandler_Invoke(const IORPC rpc);                                 \
+    kern_return_t SetDataAvailableHandler_Invoke(                                                  \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSAction *));                                     \
     virtual kern_return_t SetDataServicedHandler_Impl(OSAction *action);                           \
     kern_return_t SetDataServicedHandler_Invoke(const IORPC rpc);                                  \
+    kern_return_t SetDataServicedHandler_Invoke(                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSAction *));                                     \
     virtual kern_return_t SetEnableWithCompletion_Impl(                                            \
         bool enable, IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;                   \
     kern_return_t SetEnableWithCompletion_Invoke(const IORPC rpc);                                 \
+    kern_return_t SetEnableWithCompletion_Invoke(                                                  \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler));            \
     virtual kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler) APPLE_KEXT_OVERRIDE;  \
     kern_return_t Cancel_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Cancel_Invoke(                                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IODispatchSourceCancelHandler));                  \
     virtual kern_return_t CopyMemory_Impl(IOMemoryDescriptor **memory);                            \
     kern_return_t CopyMemory_Invoke(const IORPC rpc);                                              \
+    kern_return_t CopyMemory_Invoke(                                                               \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOMemoryDescriptor **));                          \
     virtual kern_return_t CopyDataAvailableHandler_Impl(OSAction **action);                        \
     kern_return_t CopyDataAvailableHandler_Invoke(const IORPC rpc);                                \
+    kern_return_t CopyDataAvailableHandler_Invoke(                                                 \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSAction **));                                    \
     virtual kern_return_t CopyDataServicedHandler_Impl(OSAction **action);                         \
     kern_return_t CopyDataServicedHandler_Invoke(const IORPC rpc);                                 \
+    kern_return_t CopyDataServicedHandler_Invoke(                                                  \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSAction **));                                    \
     virtual kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous)                     \
         APPLE_KEXT_OVERRIDE;                                                                       \
     kern_return_t CheckForWork_Invoke(const IORPC rpc);                                            \
+    kern_return_t CheckForWork_Invoke(                                                             \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const IORPC, bool));                              \
     virtual void DataAvailable_Impl(OSAction *action);                                             \
     kern_return_t DataAvailable_Invoke(const IORPC rpc);                                           \
+    kern_return_t DataAvailable_Invoke(const IORPC rpc, OSMetaClassBase *target,                   \
+                                       void (*func)(OSMetaClassBase *, OSAction *));               \
+    kern_return_t DataAvailable_Invoke(const IORPC rpc, OSMetaClassBase *target,                   \
+                                       void (*func)(OSMetaClassBase *, OSAction *),                \
+                                       const OSMetaClass *metaClass);                              \
     virtual void DataServiced_Impl(OSAction *action);                                              \
-    kern_return_t DataServiced_Invoke(const IORPC rpc);
+    kern_return_t DataServiced_Invoke(const IORPC rpc);                                            \
+    kern_return_t DataServiced_Invoke(const IORPC rpc, OSMetaClassBase *target,                    \
+                                      void (*func)(OSMetaClassBase *, OSAction *));                \
+    kern_return_t DataServiced_Invoke(const IORPC rpc, OSMetaClassBase *target,                    \
+                                      void (*func)(OSMetaClassBase *, OSAction *),                 \
+                                      const OSMetaClass *metaClass);                               \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IODataQueueDispatchSource *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct IODataQueueDispatchSource_IVars;
 
 class IODataQueueDispatchSource : public IODispatchSource {
-    OSDeclareDefaultStructors(IODataQueueDispatchSource);
+    OSDeclareDefaultStructorsWithDispatch(IODataQueueDispatchSource);
 
   public:
     typedef IODispatchSource super;
-
-    IODataQueueDispatchSource_Methods
-
-        IODataQueueDispatchSource_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push

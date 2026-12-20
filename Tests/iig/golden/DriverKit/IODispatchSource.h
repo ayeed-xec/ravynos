@@ -152,41 +152,54 @@ struct IODispatchSource_SetEnable_Rpl {
 #if KERNEL
 
 #define IODispatchSource_Methods                                                                   \
+  public:                                                                                          \
     virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual kern_return_t Cancel(IODispatchSourceCancelHandler handler);                           \
+    kern_return_t Cancel(IODispatchSourceCancelHandler handler, OSDispatchMethod supermethod);     \
     virtual kern_return_t SetEnableWithCompletion(bool enable,                                     \
                                                   IODispatchSourceCancelHandler handler);          \
+    kern_return_t SetEnableWithCompletion(bool enable, IODispatchSourceCancelHandler handler,      \
+                                          OSDispatchMethod supermethod);                           \
     virtual kern_return_t CheckForWork(const IORPC rpc, bool synchronous);                         \
-    virtual kern_return_t SetEnable(bool enable);
+    kern_return_t CheckForWork(bool synchronous, OSDispatchMethod supermethod);                    \
+    virtual kern_return_t SetEnable(bool enable);                                                  \
+    kern_return_t SetEnable(bool enable, OSDispatchMethod supermethod);
 
 #define IODispatchSource_KernelMethods                                                             \
+  public:                                                                                          \
     virtual kern_return_t Cancel_Impl(IODispatchSourceCancelHandler handler);                      \
     kern_return_t Cancel_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Cancel_Invoke(                                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IODispatchSourceCancelHandler));                  \
     virtual kern_return_t SetEnableWithCompletion_Impl(bool enable,                                \
                                                        IODispatchSourceCancelHandler handler);     \
     kern_return_t SetEnableWithCompletion_Invoke(const IORPC rpc);                                 \
+    kern_return_t SetEnableWithCompletion_Invoke(                                                  \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler));            \
     virtual kern_return_t CheckForWork_Impl(const IORPC rpc, bool synchronous);                    \
     kern_return_t CheckForWork_Invoke(const IORPC rpc);                                            \
+    kern_return_t CheckForWork_Invoke(                                                             \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const IORPC, bool));                              \
     virtual kern_return_t SetEnable_Impl(bool enable);                                             \
-    kern_return_t SetEnable_Invoke(const IORPC rpc);
+    kern_return_t SetEnable_Invoke(const IORPC rpc);                                               \
+    kern_return_t SetEnable_Invoke(const IORPC rpc, OSMetaClassBase *target,                       \
+                                   kern_return_t (*func)(OSMetaClassBase *, bool));                \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IODispatchSource *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct IODispatchSource_IVars;
 
 class IODispatchSource : public OSObject {
-    OSDeclareDefaultStructors(IODispatchSource);
+    OSDeclareDefaultStructorsWithDispatch(IODispatchSource);
 
   public:
     typedef OSObject super;
-
-    IODispatchSource_Methods
-
-        IODispatchSource_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push

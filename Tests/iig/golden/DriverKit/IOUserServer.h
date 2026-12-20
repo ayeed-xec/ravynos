@@ -161,26 +161,42 @@ struct IOUserServer_LoadModule_Rpl {
     static kern_return_t Create(const char name[64], uint64_t tag, uint64_t options,               \
                                 OSString *bundleID, IOUserServer **server);                        \
     virtual kern_return_t Panic(const char reason[1024]);                                          \
+    kern_return_t Panic(const char reason[1024], OSDispatchMethod supermethod);                    \
     virtual kern_return_t Exit(const char reason[1024]);                                           \
+    kern_return_t Exit(const char reason[1024], OSDispatchMethod supermethod);                     \
     virtual kern_return_t LoadModule(const char path[1024]);                                       \
+    kern_return_t LoadModule(const char path[1024], OSDispatchMethod supermethod);                 \
     virtual kern_return_t RegisterService() APPLE_KEXT_OVERRIDE;                                   \
+    kern_return_t RegisterService(OSDispatchMethod supermethod);                                   \
                                                                                                    \
   protected:
 
 #define IOUserServer_KernelMethods                                                                 \
   public:                                                                                          \
-    kern_return_t Create_Impl(const char name[64], uint64_t tag, uint64_t options,                 \
-                              OSString *bundleID, IOUserServer **server);                          \
+    static kern_return_t Create_Impl(const char name[64], uint64_t tag, uint64_t options,          \
+                                     OSString *bundleID, IOUserServer **server);                   \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(const char *, uint64_t, uint64_t, OSString *, IOUserServer **));     \
     kern_return_t Panic_Impl(const char reason[1024]);                                             \
     kern_return_t Panic_Invoke(const IORPC rpc);                                                   \
+    kern_return_t Panic_Invoke(const IORPC rpc, OSMetaClassBase *target,                           \
+                               kern_return_t (*func)(OSMetaClassBase *, const char *));            \
     kern_return_t Exit_Impl(const char reason[1024]);                                              \
     kern_return_t Exit_Invoke(const IORPC rpc);                                                    \
+    kern_return_t Exit_Invoke(const IORPC rpc, OSMetaClassBase *target,                            \
+                              kern_return_t (*func)(OSMetaClassBase *, const char *));             \
     kern_return_t LoadModule_Impl(const char path[1024]);                                          \
     kern_return_t LoadModule_Invoke(const IORPC rpc);                                              \
+    kern_return_t LoadModule_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *, const char *));       \
     kern_return_t RegisterService_Impl();                                                          \
     kern_return_t RegisterService_Invoke(const IORPC rpc);                                         \
+    kern_return_t RegisterService_Invoke(const IORPC rpc, OSMetaClassBase *target,                 \
+                                         kern_return_t (*func)(OSMetaClassBase *));                \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOUserServer *self, const IORPC rpc);                           \
                                                                                                    \
   protected:
 

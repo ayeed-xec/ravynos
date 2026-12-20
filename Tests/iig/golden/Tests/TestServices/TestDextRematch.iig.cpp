@@ -32,6 +32,11 @@ kern_return_t TestDextRematch::Dispatch(const IORPC rpc)
     return IOService::Dispatch(rpc);
 }
 
+kern_return_t TestDextRematch::_Dispatch(TestDextRematch *self, const IORPC rpc)
+{
+    return self->TestDextRematch::Dispatch(rpc);
+}
+
 kern_return_t TestDextRematch::MetaClass::Dispatch(const IORPC rpc)
 {
     return OSMetaClassBase::Dispatch(rpc);
@@ -48,6 +53,18 @@ kern_return_t TestDextRematch::Start_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t TestDextRematch::Start_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                            kern_return_t (*func)(OSMetaClassBase *, IOService *))
+{
+    TestDextRematch_Start_Msg *request = (typeof(request))rpc.message;
+    TestDextRematch_Start_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOService *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t TestDextRematch::Stop_Invoke(const IORPC rpc)
 {
     TestDextRematch_Stop_Msg *request = (typeof(request))rpc.message;
@@ -59,10 +76,28 @@ kern_return_t TestDextRematch::Stop_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t TestDextRematch::Stop_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                           kern_return_t (*func)(OSMetaClassBase *, IOService *))
+{
+    TestDextRematch_Stop_Msg *request = (typeof(request))rpc.message;
+    TestDextRematch_Stop_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IOService *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t TestDextRematch::ShouldStartFail_Invoke(const IORPC rpc)
 {
     return ShouldStartFail_Impl();
     return kIOReturnSuccess;
+}
+
+kern_return_t TestDextRematch::ShouldStartFail_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                      bool (*func)(OSMetaClassBase *))
+{
+    return func(target);
 }
 
 kern_return_t TestDextRematch::Start(IOService *provider)
@@ -78,6 +113,70 @@ kern_return_t TestDextRematch::Stop(IOService *provider)
 bool TestDextRematch::ShouldStartFail()
 {
     return ShouldStartFail_Impl();
+}
+
+kern_return_t TestDextRematch::Start(IOService *provider, OSDispatchMethod supermethod)
+{
+    TestDextRematch_Start_Msg request = {};
+    TestDextRematch_Start_Rpl reply = {};
+
+    request.content.__hdr.msgid = TestDextRematch_Start_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)provider;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Start_Impl(provider);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t TestDextRematch::Stop(IOService *provider, OSDispatchMethod supermethod)
+{
+    TestDextRematch_Stop_Msg request = {};
+    TestDextRematch_Stop_Rpl reply = {};
+
+    request.content.__hdr.msgid = TestDextRematch_Stop_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)provider;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Stop_Impl(provider);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+bool TestDextRematch::ShouldStartFail(OSDispatchMethod supermethod)
+{
+    IORPCMessage msg = {};
+    msg.msgid = TestDextRematch_ShouldStartFail_ID;
+    IORPC rpc = {};
+    rpc.kernelContent = &msg;
+
+    if (supermethod == nullptr) {
+        return ShouldStartFail_Impl();
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    return kr;
 }
 
 #endif /* KERNEL */

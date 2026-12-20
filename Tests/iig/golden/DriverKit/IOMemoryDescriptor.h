@@ -193,6 +193,9 @@ struct IOMemoryDescriptor__CopyState_Rpl {
     virtual kern_return_t GetLength(uint64_t *returnLength);                                       \
     virtual kern_return_t CreateMapping(uint64_t options, uint64_t address, uint64_t offset,       \
                                         uint64_t length, uint64_t alignment, IOMemoryMap **map);   \
+    kern_return_t CreateMapping(uint64_t options, uint64_t address, uint64_t offset,               \
+                                uint64_t length, uint64_t alignment, IOMemoryMap **map,            \
+                                OSDispatchMethod supermethod);                                     \
     static kern_return_t CreateSubMemoryDescriptor(                                                \
         uint64_t memoryDescriptorCreateOptions, uint64_t offset, uint64_t length,                  \
         IOMemoryDescriptor *ofDescriptor, IOMemoryDescriptor **memory);                            \
@@ -203,6 +206,7 @@ struct IOMemoryDescriptor__CopyState_Rpl {
                               uint64_t alignment, uint64_t *returnAddress,                         \
                               uint64_t *returnLength);                                             \
     virtual kern_return_t _CopyState(_IOMDPrivateState *state);                                    \
+    kern_return_t _CopyState(_IOMDPrivateState *state, OSDispatchMethod supermethod);              \
                                                                                                    \
   protected:
 
@@ -211,17 +215,31 @@ struct IOMemoryDescriptor__CopyState_Rpl {
     kern_return_t CreateMapping_Impl(uint64_t options, uint64_t address, uint64_t offset,          \
                                      uint64_t length, uint64_t alignment, IOMemoryMap **map);      \
     kern_return_t CreateMapping_Invoke(const IORPC rpc);                                           \
-    kern_return_t CreateSubMemoryDescriptor_Impl(                                                  \
+    kern_return_t CreateMapping_Invoke(const IORPC rpc, OSMetaClassBase *target,                   \
+                                       kern_return_t (*func)(OSMetaClassBase *, uint64_t,          \
+                                                             uint64_t, uint64_t, uint64_t,         \
+                                                             uint64_t, IOMemoryMap **));           \
+    static kern_return_t CreateSubMemoryDescriptor_Impl(                                           \
         uint64_t memoryDescriptorCreateOptions, uint64_t offset, uint64_t length,                  \
         IOMemoryDescriptor *ofDescriptor, IOMemoryDescriptor **memory);                            \
     kern_return_t CreateSubMemoryDescriptor_Invoke(const IORPC rpc);                               \
-    kern_return_t CreateWithMemoryDescriptors_Impl(                                                \
+    kern_return_t CreateSubMemoryDescriptor_Invoke(                                                \
+        const IORPC rpc, kern_return_t (*func)(uint64_t, uint64_t, uint64_t, IOMemoryDescriptor *, \
+                                               IOMemoryDescriptor **));                            \
+    static kern_return_t CreateWithMemoryDescriptors_Impl(                                         \
         uint64_t memoryDescriptorCreateOptions, uint32_t withDescriptorsCount,                     \
         IOMemoryDescriptor **withDescriptors, IOMemoryDescriptor **memory);                        \
     kern_return_t CreateWithMemoryDescriptors_Invoke(const IORPC rpc);                             \
+    kern_return_t CreateWithMemoryDescriptors_Invoke(                                              \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(uint64_t, uint32_t, IOMemoryDescriptor **, IOMemoryDescriptor **));  \
     kern_return_t _CopyState_Impl(_IOMDPrivateState *state);                                       \
     kern_return_t _CopyState_Invoke(const IORPC rpc);                                              \
+    kern_return_t _CopyState_Invoke(                                                               \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, _IOMDPrivateState *));                            \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOMemoryDescriptor *self, const IORPC rpc);                     \
                                                                                                    \
   protected:
 

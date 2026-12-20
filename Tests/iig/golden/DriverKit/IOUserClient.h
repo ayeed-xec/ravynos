@@ -273,21 +273,43 @@ struct IOUserClient_KernelCompletion_Rpl {
     virtual void AsyncCompletion(OSAction *action, IOReturn status,                                \
                                  const IOUserClientAsyncArgumentsArray asyncData,                  \
                                  uint32_t asyncDataCount);                                         \
+    void AsyncCompletion(OSAction *action, IOReturn status,                                        \
+                         const IOUserClientAsyncArgumentsArray asyncData, uint32_t asyncDataCount, \
+                         OSDispatchMethod supermethod);                                            \
     virtual kern_return_t CopyClientMemoryForType(uint64_t type, uint64_t *options,                \
                                                   IOMemoryDescriptor **memory);                    \
+    kern_return_t CopyClientMemoryForType(uint64_t type, uint64_t *options,                        \
+                                          IOMemoryDescriptor **memory,                             \
+                                          OSDispatchMethod supermethod);                           \
     virtual kern_return_t CreateMemoryDescriptorFromClient(                                        \
         uint64_t memoryDescriptorCreateOptions, uint32_t segmentsCount,                            \
         const IOAddressSegment segments[32], IOMemoryDescriptor **memory);                         \
+    kern_return_t CreateMemoryDescriptorFromClient(                                                \
+        uint64_t memoryDescriptorCreateOptions, uint32_t segmentsCount,                            \
+        const IOAddressSegment segments[32], IOMemoryDescriptor **memory,                          \
+        OSDispatchMethod supermethod);                                                             \
     virtual kern_return_t CopyClientEntitlements(OSDictionary **entitlements);                     \
+    kern_return_t CopyClientEntitlements(OSDictionary **entitlements,                              \
+                                         OSDispatchMethod supermethod);                            \
     virtual kern_return_t _ExternalMethod(                                                         \
         uint64_t selector, const IOUserClientScalarArray scalarInput, uint32_t scalarInputCount,   \
         OSData *structureInput, IOMemoryDescriptor *structureInputDescriptor,                      \
         IOUserClientScalarArray scalarOutput, uint32_t *scalarOutputCount,                         \
         uint64_t structureOutputMaximumSize, OSData **structureOutput,                             \
         IOMemoryDescriptor *structureOutputDescriptor, OSAction *completion);                      \
+    kern_return_t _ExternalMethod(                                                                 \
+        uint64_t selector, const IOUserClientScalarArray scalarInput, uint32_t scalarInputCount,   \
+        OSData *structureInput, IOMemoryDescriptor *structureInputDescriptor,                      \
+        IOUserClientScalarArray scalarOutput, uint32_t *scalarOutputCount,                         \
+        uint64_t structureOutputMaximumSize, OSData **structureOutput,                             \
+        IOMemoryDescriptor *structureOutputDescriptor, OSAction *completion,                       \
+        OSDispatchMethod supermethod);                                                             \
     virtual void KernelCompletion(OSAction *action, IOReturn status,                               \
                                   const IOUserClientAsyncArgumentsArray asyncData,                 \
                                   uint32_t asyncDataCount);                                        \
+    void KernelCompletion(OSAction *action, IOReturn status,                                       \
+                          const IOUserClientAsyncArgumentsArray asyncData,                         \
+                          uint32_t asyncDataCount, OSDispatchMethod supermethod);                  \
     kern_return_t CreateActionKernelCompletion(size_t referenceSize, OSAction **action);           \
                                                                                                    \
   protected:
@@ -297,14 +319,31 @@ struct IOUserClient_KernelCompletion_Rpl {
     void AsyncCompletion_Impl(OSAction *action, IOReturn status,                                   \
                               const IOUserClientAsyncArgumentsArray asyncData,                     \
                               uint32_t asyncDataCount);                                            \
+    kern_return_t AsyncCompletion_Invoke(const IORPC rpc, OSMetaClassBase *target,                 \
+                                         void (*func)(OSMetaClassBase *, OSAction *, IOReturn,     \
+                                                      const unsigned long long *, uint32_t));      \
+    kern_return_t AsyncCompletion_Invoke(const IORPC rpc, OSMetaClassBase *target,                 \
+                                         void (*func)(OSMetaClassBase *, OSAction *, IOReturn,     \
+                                                      const unsigned long long *, uint32_t),       \
+                                         const OSMetaClass *metaClass);                            \
     kern_return_t CopyClientMemoryForType_Impl(uint64_t type, uint64_t *options,                   \
                                                IOMemoryDescriptor **memory);                       \
+    kern_return_t CopyClientMemoryForType_Invoke(                                                  \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t, uint64_t *, IOMemoryDescriptor **));    \
     kern_return_t CreateMemoryDescriptorFromClient_Impl(                                           \
         uint64_t memoryDescriptorCreateOptions, uint32_t segmentsCount,                            \
         const IOAddressSegment segments[32], IOMemoryDescriptor **memory);                         \
     kern_return_t CreateMemoryDescriptorFromClient_Invoke(const IORPC rpc);                        \
+    kern_return_t CreateMemoryDescriptorFromClient_Invoke(                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t, uint32_t, const IOAddressSegment *,     \
+                              IOMemoryDescriptor **));                                             \
     kern_return_t CopyClientEntitlements_Impl(OSDictionary **entitlements);                        \
     kern_return_t CopyClientEntitlements_Invoke(const IORPC rpc);                                  \
+    kern_return_t CopyClientEntitlements_Invoke(                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSDictionary **));                                \
     kern_return_t _ExternalMethod_Impl(                                                            \
         uint64_t selector, const IOUserClientScalarArray scalarInput, uint32_t scalarInputCount,   \
         OSData *structureInput, IOMemoryDescriptor *structureInputDescriptor,                      \
@@ -312,16 +351,35 @@ struct IOUserClient_KernelCompletion_Rpl {
         uint64_t structureOutputMaximumSize, OSData **structureOutput,                             \
         IOMemoryDescriptor *structureOutputDescriptor, OSAction *completion);                      \
     kern_return_t _ExternalMethod_Invoke(const IORPC rpc);                                         \
+    kern_return_t _ExternalMethod_Invoke(                                                          \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t, const unsigned long long *, uint32_t,   \
+                              OSData *, IOMemoryDescriptor *, unsigned long long *, uint32_t *,    \
+                              uint64_t, OSData **, IOMemoryDescriptor *, OSAction *));             \
     void KernelCompletion_Impl(OSAction *action, IOReturn status,                                  \
                                const IOUserClientAsyncArgumentsArray asyncData,                    \
                                uint32_t asyncDataCount);                                           \
     kern_return_t KernelCompletion_Invoke(const IORPC rpc);                                        \
+    kern_return_t KernelCompletion_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          void (*func)(OSMetaClassBase *, OSAction *, IOReturn,    \
+                                                       const unsigned long long *, uint32_t));     \
+    kern_return_t KernelCompletion_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          void (*func)(OSMetaClassBase *, OSAction *, IOReturn,    \
+                                                       const unsigned long long *, uint32_t),      \
+                                          const OSMetaClass *metaClass);                           \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOUserClient *self, const IORPC rpc);                           \
                                                                                                    \
   protected:
 
 #include <IOKit/IOUserClient.h>
 #include <libkern/c++/OSObject.h>
+
+// One OSAction subclass per TYPE(C::M) action method: the type
+// the kernel matches with OSTypeID(OSAction).
+class OSAction_IOUserClient_KernelCompletion : public OSAction {
+    OSDeclareDefaultStructors(OSAction_IOUserClient_KernelCompletion);
+};
 
 #else
 
@@ -387,6 +445,12 @@ inline OSClassDescription_IOUserClient_t OSClassDescription_IOUserClient = {
     0x0ULL, // KernelCompletion
 };
 #endif /* !defined(KERNEL) */
+
+// One OSAction subclass per TYPE(C::M) action method: the type
+// the kernel matches with OSTypeID(OSAction).
+class OSAction_IOUserClient_KernelCompletion : public OSAction {
+    OSDeclareDefaultStructors(OSAction_IOUserClient_KernelCompletion);
+};
 
 #endif /* KERNEL */
 

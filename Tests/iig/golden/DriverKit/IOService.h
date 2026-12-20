@@ -1076,35 +1076,70 @@ struct IOService__NewUserClient_Rpl {
 #define IOService_Methods                                                                          \
   public:                                                                                          \
     virtual kern_return_t Start(IOService *provider);                                              \
+    kern_return_t Start(IOService *provider, OSDispatchMethod supermethod);                        \
     virtual kern_return_t Stop(IOService *provider);                                               \
+    kern_return_t Stop(IOService *provider, OSDispatchMethod supermethod);                         \
     virtual kern_return_t ClientCrashed(IOService *client, uint64_t options);                      \
+    kern_return_t ClientCrashed(IOService *client, uint64_t options,                               \
+                                OSDispatchMethod supermethod);                                     \
     virtual kern_return_t GetRegistryEntryID(uint64_t *registryEntryID);                           \
+    kern_return_t GetRegistryEntryID(uint64_t *registryEntryID, OSDispatchMethod supermethod);     \
     virtual kern_return_t SetName(const IOServiceName name);                                       \
+    kern_return_t SetName(const IOServiceName name, OSDispatchMethod supermethod);                 \
     virtual kern_return_t RegisterService();                                                       \
+    kern_return_t RegisterService(OSDispatchMethod supermethod);                                   \
     virtual kern_return_t SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue) \
         APPLE_KEXT_OVERRIDE;                                                                       \
+    kern_return_t SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue,         \
+                                   OSDispatchMethod supermethod);                                  \
     virtual kern_return_t CopyDispatchQueue(const IODispatchQueueName name,                        \
                                             IODispatchQueue **queue) APPLE_KEXT_OVERRIDE;          \
+    kern_return_t CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue,       \
+                                    OSDispatchMethod supermethod);                                 \
     virtual kern_return_t CreateDefaultDispatchQueue(IODispatchQueue **queue);                     \
+    kern_return_t CreateDefaultDispatchQueue(IODispatchQueue **queue,                              \
+                                             OSDispatchMethod supermethod);                        \
     virtual kern_return_t CopyProperties(OSDictionary **properties);                               \
+    kern_return_t CopyProperties(OSDictionary **properties, OSDispatchMethod supermethod);         \
     virtual kern_return_t SearchProperty(const IOPropertyName name,                                \
                                          const IORegistryPlaneName plane, uint64_t options,        \
                                          OSContainer **property);                                  \
+    kern_return_t SearchProperty(const IOPropertyName name, const IORegistryPlaneName plane,       \
+                                 uint64_t options, OSContainer **property,                         \
+                                 OSDispatchMethod supermethod);                                    \
     virtual kern_return_t SetProperties(OSDictionary *properties);                                 \
+    kern_return_t SetProperties(OSDictionary *properties, OSDispatchMethod supermethod);           \
     virtual kern_return_t JoinPMTree();                                                            \
+    kern_return_t JoinPMTree(OSDispatchMethod supermethod);                                        \
     virtual kern_return_t SetPowerState(uint32_t powerFlags);                                      \
+    kern_return_t SetPowerState(uint32_t powerFlags, OSDispatchMethod supermethod);                \
     virtual kern_return_t ChangePowerState(uint32_t powerFlags);                                   \
+    kern_return_t ChangePowerState(uint32_t powerFlags, OSDispatchMethod supermethod);             \
     virtual kern_return_t SetPowerOverride(bool enable);                                           \
+    kern_return_t SetPowerOverride(bool enable, OSDispatchMethod supermethod);                     \
     virtual kern_return_t NewUserClient(uint32_t type, IOUserClient **userClient);                 \
+    kern_return_t NewUserClient(uint32_t type, IOUserClient **userClient,                          \
+                                OSDispatchMethod supermethod);                                     \
     virtual kern_return_t Create(IOService *provider, const IOPropertyName propertiesKey,          \
                                  IOService **result);                                              \
+    kern_return_t Create(IOService *provider, const IOPropertyName propertiesKey,                  \
+                         IOService **result, OSDispatchMethod supermethod);                        \
     virtual kern_return_t Terminate(uint64_t options);                                             \
+    kern_return_t Terminate(uint64_t options, OSDispatchMethod supermethod);                       \
     virtual kern_return_t CopyProviderProperties(OSArray *propertyKeys, OSArray **properties);     \
+    kern_return_t CopyProviderProperties(OSArray *propertyKeys, OSArray **properties,              \
+                                         OSDispatchMethod supermethod);                            \
     virtual kern_return_t RequireMaxBusStall(uint64_t maxBusStall);                                \
+    kern_return_t RequireMaxBusStall(uint64_t maxBusStall, OSDispatchMethod supermethod);          \
     virtual kern_return_t AdjustBusy(int32_t delta);                                               \
+    kern_return_t AdjustBusy(int32_t delta, OSDispatchMethod supermethod);                         \
     virtual kern_return_t GetBusyState(uint32_t *busyState);                                       \
+    kern_return_t GetBusyState(uint32_t *busyState, OSDispatchMethod supermethod);                 \
     virtual kern_return_t CoreAnalyticsSendEvent(uint64_t options, OSString *eventName,            \
                                                  OSDictionary *eventPayload);                      \
+    kern_return_t CoreAnalyticsSendEvent(uint64_t options, OSString *eventName,                    \
+                                         OSDictionary *eventPayload,                               \
+                                         OSDispatchMethod supermethod);                            \
     static OSDictionary *CreatePropertyMatchingDictionary(const char *key, OSObjectPtr value,      \
                                                           OSDictionary *matching);                 \
     static OSDictionary *CreatePropertyMatchingDictionary(                                         \
@@ -1123,24 +1158,50 @@ struct IOService__NewUserClient_Rpl {
                                                       OSDictionary *matching);                     \
     virtual IOReturn UpdateReport(OSData *channels, uint32_t action, uint32_t *outElementCount,    \
                                   uint64_t offset, uint64_t capacity, IOMemoryDescriptor *buffer); \
+    IOReturn UpdateReport(OSData *channels, uint32_t action, uint32_t *outElementCount,            \
+                          uint64_t offset, uint64_t capacity, IOMemoryDescriptor *buffer,          \
+                          OSDispatchMethod supermethod);                                           \
     virtual IOReturn ConfigureReport(OSData *channels, uint32_t action, uint32_t *outCount);       \
+    IOReturn ConfigureReport(OSData *channels, uint32_t action, uint32_t *outCount,                \
+                             OSDispatchMethod supermethod);                                        \
     virtual IOReturn SetLegend(OSArray *legend, bool is_public);                                   \
+    IOReturn SetLegend(OSArray *legend, bool is_public, OSDispatchMethod supermethod);             \
     virtual kern_return_t CopyName(OSString **name);                                               \
+    kern_return_t CopyName(OSString **name, OSDispatchMethod supermethod);                         \
     virtual kern_return_t StringFromReturn(IOReturn retval, OSString **str);                       \
+    kern_return_t StringFromReturn(IOReturn retval, OSString **str, OSDispatchMethod supermethod); \
     virtual kern_return_t _ClaimSystemWakeEvent(                                                   \
         IOService *device, uint64_t flags, const IOPropertyName reason, OSContainer *details);     \
+    kern_return_t _ClaimSystemWakeEvent(IOService *device, uint64_t flags,                         \
+                                        const IOPropertyName reason, OSContainer *details,         \
+                                        OSDispatchMethod supermethod);                             \
     virtual kern_return_t RemoveProperty(OSString *propertyName);                                  \
+    kern_return_t RemoveProperty(OSString *propertyName, OSDispatchMethod supermethod);            \
     virtual IOService *GetProvider() const;                                                        \
     virtual kern_return_t CopySystemStateNotificationService(IOService **service);                 \
+    kern_return_t CopySystemStateNotificationService(IOService **service,                          \
+                                                     OSDispatchMethod supermethod);                \
     virtual kern_return_t StateNotificationItemCreate(OSString *itemName, OSDictionary *value);    \
+    kern_return_t StateNotificationItemCreate(OSString *itemName, OSDictionary *value,             \
+                                              OSDispatchMethod supermethod);                       \
     virtual kern_return_t StateNotificationItemSet(OSString *itemName, OSDictionary *value);       \
+    kern_return_t StateNotificationItemSet(OSString *itemName, OSDictionary *value,                \
+                                           OSDispatchMethod supermethod);                          \
     virtual kern_return_t StateNotificationItemCopy(OSString *itemName, OSDictionary **value);     \
+    kern_return_t StateNotificationItemCopy(OSString *itemName, OSDictionary **value,              \
+                                            OSDispatchMethod supermethod);                         \
     virtual kern_return_t CreatePMAssertion(uint32_t assertionBits, uint64_t *assertionID,         \
                                             bool synced);                                          \
+    kern_return_t CreatePMAssertion(uint32_t assertionBits, uint64_t *assertionID, bool synced,    \
+                                    OSDispatchMethod supermethod);                                 \
     virtual kern_return_t ReleasePMAssertion(uint64_t assertionID);                                \
+    kern_return_t ReleasePMAssertion(uint64_t assertionID, OSDispatchMethod supermethod);          \
     virtual void Stop_async(IOService *provider);                                                  \
+    void Stop_async(IOService *provider, OSDispatchMethod supermethod);                            \
     virtual kern_return_t _NewUserClient(uint32_t type, OSDictionary *entitlements,                \
                                          IOUserClient **userClient);                               \
+    kern_return_t _NewUserClient(uint32_t type, OSDictionary *entitlements,                        \
+                                 IOUserClient **userClient, OSDispatchMethod supermethod);         \
                                                                                                    \
   protected:
 
@@ -1148,90 +1209,192 @@ struct IOService__NewUserClient_Rpl {
   public:                                                                                          \
     kern_return_t Start_Impl(IOService *provider);                                                 \
     kern_return_t Start_Invoke(const IORPC rpc);                                                   \
+    kern_return_t Start_Invoke(const IORPC rpc, OSMetaClassBase *target,                           \
+                               kern_return_t (*func)(OSMetaClassBase *, IOService *));             \
     kern_return_t Stop_Impl(IOService *provider);                                                  \
     kern_return_t Stop_Invoke(const IORPC rpc);                                                    \
+    kern_return_t Stop_Invoke(const IORPC rpc, OSMetaClassBase *target,                            \
+                              kern_return_t (*func)(OSMetaClassBase *, IOService *));              \
     kern_return_t ClientCrashed_Impl(IOService *client, uint64_t options);                         \
     kern_return_t ClientCrashed_Invoke(const IORPC rpc);                                           \
+    kern_return_t ClientCrashed_Invoke(                                                            \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOService *, uint64_t));                          \
     kern_return_t GetRegistryEntryID_Impl(uint64_t *registryEntryID);                              \
     kern_return_t GetRegistryEntryID_Invoke(const IORPC rpc);                                      \
+    kern_return_t GetRegistryEntryID_Invoke(const IORPC rpc, OSMetaClassBase *target,              \
+                                            kern_return_t (*func)(OSMetaClassBase *, uint64_t *)); \
     kern_return_t SetName_Impl(const IOServiceName name);                                          \
     kern_return_t SetName_Invoke(const IORPC rpc);                                                 \
+    kern_return_t SetName_Invoke(const IORPC rpc, OSMetaClassBase *target,                         \
+                                 kern_return_t (*func)(OSMetaClassBase *, const char *));          \
     kern_return_t RegisterService_Impl();                                                          \
     kern_return_t RegisterService_Invoke(const IORPC rpc);                                         \
+    kern_return_t RegisterService_Invoke(const IORPC rpc, OSMetaClassBase *target,                 \
+                                         kern_return_t (*func)(OSMetaClassBase *));                \
     kern_return_t SetDispatchQueue_Impl(const IODispatchQueueName name, IODispatchQueue *queue);   \
     kern_return_t SetDispatchQueue_Invoke(const IORPC rpc);                                        \
+    kern_return_t SetDispatchQueue_Invoke(                                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const char *, IODispatchQueue *));                \
     kern_return_t CopyDispatchQueue_Impl(const IODispatchQueueName name, IODispatchQueue **queue); \
     kern_return_t CopyDispatchQueue_Invoke(const IORPC rpc);                                       \
+    kern_return_t CopyDispatchQueue_Invoke(                                                        \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const char *, IODispatchQueue **));               \
     kern_return_t CreateDefaultDispatchQueue_Impl(IODispatchQueue **queue);                        \
     kern_return_t CreateDefaultDispatchQueue_Invoke(const IORPC rpc);                              \
+    kern_return_t CreateDefaultDispatchQueue_Invoke(                                               \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IODispatchQueue **));                             \
     kern_return_t CopyProperties_Impl(OSDictionary **properties);                                  \
     kern_return_t CopyProperties_Invoke(const IORPC rpc);                                          \
+    kern_return_t CopyProperties_Invoke(                                                           \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSDictionary **));                                \
     kern_return_t SearchProperty_Impl(const IOPropertyName name, const IORegistryPlaneName plane,  \
                                       uint64_t options, OSContainer **property);                   \
     kern_return_t SearchProperty_Invoke(const IORPC rpc);                                          \
+    kern_return_t SearchProperty_Invoke(const IORPC rpc, OSMetaClassBase *target,                  \
+                                        kern_return_t (*func)(OSMetaClassBase *, const char *,     \
+                                                              const char *, uint64_t,              \
+                                                              OSContainer **));                    \
     kern_return_t SetProperties_Impl(OSDictionary *properties);                                    \
     kern_return_t SetProperties_Invoke(const IORPC rpc);                                           \
+    kern_return_t SetProperties_Invoke(const IORPC rpc, OSMetaClassBase *target,                   \
+                                       kern_return_t (*func)(OSMetaClassBase *, OSDictionary *));  \
     kern_return_t JoinPMTree_Impl();                                                               \
     kern_return_t JoinPMTree_Invoke(const IORPC rpc);                                              \
+    kern_return_t JoinPMTree_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *));                     \
     kern_return_t SetPowerState_Impl(uint32_t powerFlags);                                         \
     kern_return_t SetPowerState_Invoke(const IORPC rpc);                                           \
+    kern_return_t SetPowerState_Invoke(const IORPC rpc, OSMetaClassBase *target,                   \
+                                       kern_return_t (*func)(OSMetaClassBase *, uint32_t));        \
     kern_return_t ChangePowerState_Impl(uint32_t powerFlags);                                      \
     kern_return_t ChangePowerState_Invoke(const IORPC rpc);                                        \
+    kern_return_t ChangePowerState_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          kern_return_t (*func)(OSMetaClassBase *, uint32_t));     \
     kern_return_t SetPowerOverride_Impl(bool enable);                                              \
     kern_return_t SetPowerOverride_Invoke(const IORPC rpc);                                        \
+    kern_return_t SetPowerOverride_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          kern_return_t (*func)(OSMetaClassBase *, bool));         \
     kern_return_t NewUserClient_Impl(uint32_t type, IOUserClient **userClient);                    \
     kern_return_t NewUserClient_Invoke(const IORPC rpc);                                           \
+    kern_return_t NewUserClient_Invoke(                                                            \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint32_t, IOUserClient **));                      \
     kern_return_t Create_Impl(IOService *provider, const IOPropertyName propertiesKey,             \
                               IOService **result);                                                 \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOService *, const char *, IOService **));        \
     kern_return_t Terminate_Impl(uint64_t options);                                                \
     kern_return_t Terminate_Invoke(const IORPC rpc);                                               \
+    kern_return_t Terminate_Invoke(const IORPC rpc, OSMetaClassBase *target,                       \
+                                   kern_return_t (*func)(OSMetaClassBase *, uint64_t));            \
     kern_return_t CopyProviderProperties_Impl(OSArray *propertyKeys, OSArray **properties);        \
     kern_return_t CopyProviderProperties_Invoke(const IORPC rpc);                                  \
+    kern_return_t CopyProviderProperties_Invoke(                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSArray *, OSArray **));                          \
     kern_return_t RequireMaxBusStall_Impl(uint64_t maxBusStall);                                   \
     kern_return_t RequireMaxBusStall_Invoke(const IORPC rpc);                                      \
+    kern_return_t RequireMaxBusStall_Invoke(const IORPC rpc, OSMetaClassBase *target,              \
+                                            kern_return_t (*func)(OSMetaClassBase *, uint64_t));   \
     kern_return_t AdjustBusy_Impl(int32_t delta);                                                  \
     kern_return_t AdjustBusy_Invoke(const IORPC rpc);                                              \
+    kern_return_t AdjustBusy_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *, int32_t));            \
     kern_return_t GetBusyState_Impl(uint32_t *busyState);                                          \
     kern_return_t GetBusyState_Invoke(const IORPC rpc);                                            \
+    kern_return_t GetBusyState_Invoke(const IORPC rpc, OSMetaClassBase *target,                    \
+                                      kern_return_t (*func)(OSMetaClassBase *, uint32_t *));       \
     kern_return_t CoreAnalyticsSendEvent_Impl(uint64_t options, OSString *eventName,               \
                                               OSDictionary *eventPayload);                         \
     kern_return_t CoreAnalyticsSendEvent_Invoke(const IORPC rpc);                                  \
+    kern_return_t CoreAnalyticsSendEvent_Invoke(                                                   \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t, OSString *, OSDictionary *));           \
     IOReturn UpdateReport_Impl(OSData *channels, uint32_t action, uint32_t *outElementCount,       \
                                uint64_t offset, uint64_t capacity, IOMemoryDescriptor *buffer);    \
     kern_return_t UpdateReport_Invoke(const IORPC rpc);                                            \
+    kern_return_t UpdateReport_Invoke(const IORPC rpc, OSMetaClassBase *target,                    \
+                                      IOReturn (*func)(OSMetaClassBase *, OSData *, uint32_t,      \
+                                                       uint32_t *, uint64_t, uint64_t,             \
+                                                       IOMemoryDescriptor *));                     \
     IOReturn ConfigureReport_Impl(OSData *channels, uint32_t action, uint32_t *outCount);          \
     kern_return_t ConfigureReport_Invoke(const IORPC rpc);                                         \
+    kern_return_t ConfigureReport_Invoke(                                                          \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        IOReturn (*func)(OSMetaClassBase *, OSData *, uint32_t, uint32_t *));                      \
     IOReturn SetLegend_Impl(OSArray *legend, bool is_public);                                      \
     kern_return_t SetLegend_Invoke(const IORPC rpc);                                               \
+    kern_return_t SetLegend_Invoke(const IORPC rpc, OSMetaClassBase *target,                       \
+                                   IOReturn (*func)(OSMetaClassBase *, OSArray *, bool));          \
     kern_return_t CopyName_Impl(OSString **name);                                                  \
     kern_return_t CopyName_Invoke(const IORPC rpc);                                                \
+    kern_return_t CopyName_Invoke(const IORPC rpc, OSMetaClassBase *target,                        \
+                                  kern_return_t (*func)(OSMetaClassBase *, OSString **));          \
     kern_return_t StringFromReturn_Impl(IOReturn retval, OSString **str);                          \
     kern_return_t StringFromReturn_Invoke(const IORPC rpc);                                        \
+    kern_return_t StringFromReturn_Invoke(                                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOReturn, OSString **));                          \
     kern_return_t _ClaimSystemWakeEvent_Impl(IOService *device, uint64_t flags,                    \
                                              const IOPropertyName reason, OSContainer *details);   \
     kern_return_t _ClaimSystemWakeEvent_Invoke(const IORPC rpc);                                   \
+    kern_return_t _ClaimSystemWakeEvent_Invoke(                                                    \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOService *, uint64_t, const char *,              \
+                              OSContainer *));                                                     \
     kern_return_t RemoveProperty_Impl(OSString *propertyName);                                     \
     kern_return_t RemoveProperty_Invoke(const IORPC rpc);                                          \
+    kern_return_t RemoveProperty_Invoke(const IORPC rpc, OSMetaClassBase *target,                  \
+                                        kern_return_t (*func)(OSMetaClassBase *, OSString *));     \
     kern_return_t CopySystemStateNotificationService_Impl(IOService **service);                    \
     kern_return_t CopySystemStateNotificationService_Invoke(const IORPC rpc);                      \
+    kern_return_t CopySystemStateNotificationService_Invoke(                                       \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOService **));                                   \
     kern_return_t StateNotificationItemCreate_Impl(OSString *itemName, OSDictionary *value);       \
     kern_return_t StateNotificationItemCreate_Invoke(const IORPC rpc);                             \
+    kern_return_t StateNotificationItemCreate_Invoke(                                              \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSString *, OSDictionary *));                     \
     kern_return_t StateNotificationItemSet_Impl(OSString *itemName, OSDictionary *value);          \
     kern_return_t StateNotificationItemSet_Invoke(const IORPC rpc);                                \
+    kern_return_t StateNotificationItemSet_Invoke(                                                 \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSString *, OSDictionary *));                     \
     kern_return_t StateNotificationItemCopy_Impl(OSString *itemName, OSDictionary **value);        \
     kern_return_t StateNotificationItemCopy_Invoke(const IORPC rpc);                               \
+    kern_return_t StateNotificationItemCopy_Invoke(                                                \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, OSString *, OSDictionary **));                    \
     kern_return_t CreatePMAssertion_Impl(uint32_t assertionBits, uint64_t *assertionID,            \
                                          bool synced);                                             \
     kern_return_t CreatePMAssertion_Invoke(const IORPC rpc);                                       \
+    kern_return_t CreatePMAssertion_Invoke(                                                        \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint32_t, uint64_t *, bool));                     \
     kern_return_t ReleasePMAssertion_Impl(uint64_t assertionID);                                   \
     kern_return_t ReleasePMAssertion_Invoke(const IORPC rpc);                                      \
+    kern_return_t ReleasePMAssertion_Invoke(const IORPC rpc, OSMetaClassBase *target,              \
+                                            kern_return_t (*func)(OSMetaClassBase *, uint64_t));   \
     void Stop_async_Impl(IOService *provider);                                                     \
     kern_return_t Stop_async_Invoke(const IORPC rpc);                                              \
+    kern_return_t Stop_async_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    void (*func)(OSMetaClassBase *, IOService *));                 \
     kern_return_t _NewUserClient_Impl(uint32_t type, OSDictionary *entitlements,                   \
                                       IOUserClient **userClient);                                  \
     kern_return_t _NewUserClient_Invoke(const IORPC rpc);                                          \
+    kern_return_t _NewUserClient_Invoke(                                                           \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint32_t, OSDictionary *, IOUserClient **));      \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOService *self, const IORPC rpc);                              \
                                                                                                    \
   protected:
 

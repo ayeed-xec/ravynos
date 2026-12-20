@@ -100,8 +100,11 @@ struct TestDextRematch_Stop_Rpl {
 #define TestDextRematch_Methods                                                                    \
   public:                                                                                          \
     virtual kern_return_t Start(IOService *provider) APPLE_KEXT_OVERRIDE;                          \
+    kern_return_t Start(IOService *provider, OSDispatchMethod supermethod);                        \
     virtual kern_return_t Stop(IOService *provider) APPLE_KEXT_OVERRIDE;                           \
+    kern_return_t Stop(IOService *provider, OSDispatchMethod supermethod);                         \
     virtual bool ShouldStartFail();                                                                \
+    bool ShouldStartFail(OSDispatchMethod supermethod);                                            \
                                                                                                    \
   protected:
 
@@ -109,11 +112,18 @@ struct TestDextRematch_Stop_Rpl {
   public:                                                                                          \
     kern_return_t Start_Impl(IOService *provider);                                                 \
     kern_return_t Start_Invoke(const IORPC rpc);                                                   \
+    kern_return_t Start_Invoke(const IORPC rpc, OSMetaClassBase *target,                           \
+                               kern_return_t (*func)(OSMetaClassBase *, IOService *));             \
     kern_return_t Stop_Impl(IOService *provider);                                                  \
     kern_return_t Stop_Invoke(const IORPC rpc);                                                    \
+    kern_return_t Stop_Invoke(const IORPC rpc, OSMetaClassBase *target,                            \
+                              kern_return_t (*func)(OSMetaClassBase *, IOService *));              \
     bool ShouldStartFail_Impl();                                                                   \
     kern_return_t ShouldStartFail_Invoke(const IORPC rpc);                                         \
+    kern_return_t ShouldStartFail_Invoke(const IORPC rpc, OSMetaClassBase *target,                 \
+                                         bool (*func)(OSMetaClassBase *));                         \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(TestDextRematch *self, const IORPC rpc);                        \
                                                                                                    \
   protected:
 

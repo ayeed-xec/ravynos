@@ -30,9 +30,44 @@ kern_return_t OSObject::Dispatch(const IORPC rpc)
     return OSMetaClassBase::Dispatch(rpc);
 }
 
+kern_return_t OSObject::_Dispatch(OSObject *self, const IORPC rpc)
+{
+    return self->OSObject::Dispatch(rpc);
+}
+
 kern_return_t OSObject::MetaClass::Dispatch(const IORPC rpc)
 {
     return OSMetaClassBase::Dispatch(rpc);
+}
+
+kern_return_t OSObject::SetDispatchQueue_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                kern_return_t (*func)(OSMetaClassBase *,
+                                                                      const char *,
+                                                                      IODispatchQueue *))
+{
+    OSObject_SetDispatchQueue_Msg *request = (typeof(request))rpc.message;
+    OSObject_SetDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (const char *)request->content.__args[0],
+                                (IODispatchQueue *)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t OSObject::CopyDispatchQueue_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                 kern_return_t (*func)(OSMetaClassBase *,
+                                                                       const char *,
+                                                                       IODispatchQueue **))
+{
+    OSObject_CopyDispatchQueue_Msg *request = (typeof(request))rpc.message;
+    OSObject_CopyDispatchQueue_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (const char *)request->content.__args[0],
+                                (IODispatchQueue **)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
 }
 
 kern_return_t OSObject::SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue)
@@ -41,6 +76,18 @@ kern_return_t OSObject::SetDispatchQueue(const IODispatchQueueName name, IODispa
 }
 
 kern_return_t OSObject::CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue)
+{
+    return kIOReturnUnsupported;
+}
+
+kern_return_t OSObject::SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue,
+                                         OSDispatchMethod supermethod)
+{
+    return kIOReturnUnsupported;
+}
+
+kern_return_t OSObject::CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue,
+                                          OSDispatchMethod supermethod)
 {
     return kIOReturnUnsupported;
 }

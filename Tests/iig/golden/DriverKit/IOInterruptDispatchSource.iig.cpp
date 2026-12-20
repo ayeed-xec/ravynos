@@ -40,6 +40,16 @@ OSDefineMetaClassAndStructors(IOInterruptDispatchSource, IODispatchSource)
     return IODispatchSource::Dispatch(rpc);
 }
 
+kern_return_t IOInterruptDispatchSource::_Dispatch(IOInterruptDispatchSource *self, const IORPC rpc)
+{
+    return self->IOInterruptDispatchSource::Dispatch(rpc);
+}
+
+kern_return_t IOInterruptDispatchSource::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IOInterruptDispatchSource::Create_Invoke(const IORPC rpc)
 {
     IOInterruptDispatchSource_Create_Msg *request = (typeof(request))rpc.message;
@@ -49,6 +59,22 @@ kern_return_t IOInterruptDispatchSource::Create_Invoke(const IORPC rpc)
         Create_Impl((IOService *)request->content.__args[0], (uint32_t)request->content.__args[1],
                     (IODispatchQueue *)request->content.__args[2],
                     (IOInterruptDispatchSource **)request->content.__args[3]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::Create_Invoke(
+    const IORPC rpc,
+    kern_return_t (*func)(IOService *, uint32_t, IODispatchQueue *, IOInterruptDispatchSource **))
+{
+    IOInterruptDispatchSource_Create_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((IOService *)request->content.__args[0], (uint32_t)request->content.__args[1],
+             (IODispatchQueue *)request->content.__args[2],
+             (IOInterruptDispatchSource **)request->content.__args[3]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -67,12 +93,39 @@ kern_return_t IOInterruptDispatchSource::GetInterruptType_Invoke(const IORPC rpc
     return kIOReturnSuccess;
 }
 
+kern_return_t IOInterruptDispatchSource::GetInterruptType_Invoke(
+    const IORPC rpc, kern_return_t (*func)(IOService *, uint32_t, uint64_t *))
+{
+    IOInterruptDispatchSource_GetInterruptType_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_GetInterruptType_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((IOService *)request->content.__args[0], (uint32_t)request->content.__args[1],
+             (uint64_t *)request->content.__args[2]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOInterruptDispatchSource::SetHandler_Invoke(const IORPC rpc)
 {
     IOInterruptDispatchSource_SetHandler_Msg *request = (typeof(request))rpc.message;
     IOInterruptDispatchSource_SetHandler_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = SetHandler_Impl((OSAction *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::SetHandler_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                           kern_return_t (*func)(OSMetaClassBase *,
+                                                                                 OSAction *))
+{
+    IOInterruptDispatchSource_SetHandler_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_SetHandler_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (OSAction *)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -91,12 +144,39 @@ kern_return_t IOInterruptDispatchSource::SetEnableWithCompletion_Invoke(const IO
     return kIOReturnSuccess;
 }
 
+kern_return_t IOInterruptDispatchSource::SetEnableWithCompletion_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, bool, IODispatchSourceCancelHandler))
+{
+    IOInterruptDispatchSource_SetEnableWithCompletion_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_SetEnableWithCompletion_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (bool)request->content.__args[0],
+                                (IODispatchSourceCancelHandler)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOInterruptDispatchSource::Cancel_Invoke(const IORPC rpc)
 {
     IOInterruptDispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
     IOInterruptDispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = Cancel_Impl((IODispatchSourceCancelHandler)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::Cancel_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, IODispatchSourceCancelHandler))
+{
+    IOInterruptDispatchSource_Cancel_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_Cancel_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (IODispatchSourceCancelHandler)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -114,12 +194,39 @@ kern_return_t IOInterruptDispatchSource::GetLastInterrupt_Invoke(const IORPC rpc
     return kIOReturnSuccess;
 }
 
+kern_return_t IOInterruptDispatchSource::GetLastInterrupt_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, uint64_t *, uint64_t *))
+{
+    IOInterruptDispatchSource_GetLastInterrupt_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_GetLastInterrupt_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint64_t *)request->content.__args[0],
+                                (uint64_t *)request->content.__args[1]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOInterruptDispatchSource::CheckForWork_Invoke(const IORPC rpc)
 {
     IOInterruptDispatchSource_CheckForWork_Msg *request = (typeof(request))rpc.message;
     IOInterruptDispatchSource_CheckForWork_Rpl *reply = (typeof(reply))rpc.reply;
 
     kern_return_t result = CheckForWork_Impl(rpc, (bool)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::CheckForWork_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    kern_return_t (*func)(OSMetaClassBase *, const IORPC, bool))
+{
+    IOInterruptDispatchSource_CheckForWork_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_CheckForWork_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, rpc, (bool)request->content.__args[0]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -133,6 +240,33 @@ kern_return_t IOInterruptDispatchSource::InterruptOccurred_Invoke(const IORPC rp
     InterruptOccurred_Impl((OSAction *)request->content.__args[0],
                            (uint64_t)request->content.__args[1],
                            (uint64_t)request->content.__args[2]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::InterruptOccurred_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    void (*func)(OSMetaClassBase *, OSAction *, uint64_t, uint64_t))
+{
+    IOInterruptDispatchSource_InterruptOccurred_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_InterruptOccurred_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0], (uint64_t)request->content.__args[1],
+         (uint64_t)request->content.__args[2]);
+
+    return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::InterruptOccurred_Invoke(
+    const IORPC rpc, OSMetaClassBase *target,
+    void (*func)(OSMetaClassBase *, OSAction *, uint64_t, uint64_t), const OSMetaClass *metaClass)
+{
+    (void)metaClass;
+    IOInterruptDispatchSource_InterruptOccurred_Msg *request = (typeof(request))rpc.message;
+    IOInterruptDispatchSource_InterruptOccurred_Rpl *reply = (typeof(reply))rpc.reply;
+
+    func(target, (OSAction *)request->content.__args[0], (uint64_t)request->content.__args[1],
+         (uint64_t)request->content.__args[2]);
 
     return kIOReturnSuccess;
 }
@@ -169,6 +303,180 @@ kern_return_t IOInterruptDispatchSource::InterruptOccurred(const IORPC rpc, OSAc
 {
     InterruptOccurred_Impl(action, count, time);
     return kIOReturnSuccess;
+}
+
+kern_return_t IOInterruptDispatchSource::Create_Call(IOService *provider, uint32_t index,
+                                                     IODispatchQueue *queue,
+                                                     IOInterruptDispatchSource **source)
+{
+    return Create_Impl(provider, index, queue, source);
+}
+
+kern_return_t IOInterruptDispatchSource::GetInterruptType(IOService *provider, uint32_t index,
+                                                          uint64_t *interruptType)
+{
+    return GetInterruptType_Impl(provider, index, interruptType);
+}
+
+kern_return_t IOInterruptDispatchSource::SetHandler(OSAction *action, OSDispatchMethod supermethod)
+{
+    IOInterruptDispatchSource_SetHandler_Msg request = {};
+    IOInterruptDispatchSource_SetHandler_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOInterruptDispatchSource_SetHandler_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetHandler_Impl(action);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOInterruptDispatchSource::SetEnableWithCompletion(
+    bool enable, IODispatchSourceCancelHandler handler, OSDispatchMethod supermethod)
+{
+    IOInterruptDispatchSource_SetEnableWithCompletion_Msg request = {};
+    IOInterruptDispatchSource_SetEnableWithCompletion_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOInterruptDispatchSource_SetEnableWithCompletion_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)enable;
+    request.content.__args[1] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetEnableWithCompletion_Impl(enable, handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOInterruptDispatchSource::Cancel(IODispatchSourceCancelHandler handler,
+                                                OSDispatchMethod supermethod)
+{
+    IOInterruptDispatchSource_Cancel_Msg request = {};
+    IOInterruptDispatchSource_Cancel_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOInterruptDispatchSource_Cancel_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)handler;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return Cancel_Impl(handler);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOInterruptDispatchSource::GetLastInterrupt(uint64_t *count, uint64_t *time,
+                                                          OSDispatchMethod supermethod)
+{
+    IOInterruptDispatchSource_GetLastInterrupt_Msg request = {};
+    IOInterruptDispatchSource_GetLastInterrupt_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOInterruptDispatchSource_GetLastInterrupt_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)count;
+    request.content.__args[1] = (uint64_t)(uintptr_t)time;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return GetLastInterrupt_Impl(count, time);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOInterruptDispatchSource::CheckForWork(bool synchronous,
+                                                      OSDispatchMethod supermethod)
+{
+    IOInterruptDispatchSource_CheckForWork_Msg request = {};
+    IOInterruptDispatchSource_CheckForWork_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOInterruptDispatchSource_CheckForWork_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)synchronous;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return CheckForWork_Impl(rpc, synchronous);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
+}
+
+kern_return_t IOInterruptDispatchSource::InterruptOccurred(OSAction *action, uint64_t count,
+                                                           uint64_t time,
+                                                           OSDispatchMethod supermethod)
+{
+    IOInterruptDispatchSource_InterruptOccurred_Msg request = {};
+    IOInterruptDispatchSource_InterruptOccurred_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOInterruptDispatchSource_InterruptOccurred_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)action;
+    request.content.__args[1] = (uint64_t)(uintptr_t)count;
+    request.content.__args[2] = (uint64_t)(uintptr_t)time;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        InterruptOccurred_Impl(action, count, time);
+        return kIOReturnSuccess;
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) bool IOInterruptDispatchSource::init()
