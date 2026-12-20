@@ -864,7 +864,7 @@ fn lib_output(m: &Manifest) -> String {
 /// The file a dylib links to: its first `exports.libs` entry, or Apple's
 /// `lib<name>.dylib` for a component whose name does not already start with
 /// `lib` (libdispatch stays libdispatch.dylib).
-fn dylib_name(m: &Manifest) -> String {
+pub(crate) fn dylib_name(m: &Manifest) -> String {
     match m.exports.libs.first() {
         Some(lib) => lib.clone(),
         None if m.name.starts_with("lib") => format!("{}.dylib", m.name),

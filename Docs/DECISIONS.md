@@ -2313,3 +2313,146 @@ targets (6 checks).
   stdio/stdlib/locale once libsystem_kernel exports the runtime surface;
   phase 3 is the libSystem.B umbrella and dyld. Phase 1 rolls back by removing
   the Libc manifest and generate step; no other component depends on it yet.
+
+### ADR-107 — libsystem_platform builds its full published source set
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`libsystem_platform.dylib` (375.120.2) now builds from the complete set of
+sources Apple publishes in the pinned `libplatform-375.120.2` tree for
+x86_64 and arm64: 40 common sources plus 11 x86_64-only and 8 arm64-only
+sources (51 files on x86_64, 48 on arm64), instead of the self-contained subset
+of ADR-100:
+locks and lock helpers (`src/os/lock.c`), semaphores and once
+(`semaphore.c`, `alloc_once.c`), the initialiser (`init.c`), setjmp/longjmp,
+ucontext, cache control, per-architecture atomics and timingsafe.
+`Manifests/libplatform/sources.md` records every file grouped by Apple's
+static library (`libos`, `libatomics`, `libcachecontrol`, `libsetjmp`,
+`libucontext`, `libstring`, `libtimingsafe`, `libsimple`) and every file
+left out with its reason (ADR-108). The built libraries link with no
+`-undefined dynamic_lookup` and import only `libsystem_kernel` symbols;
+`Docs/spec/libsystem_platform-exports.md` records the measured exports
+(221 on x86_64, 215 on arm64). The component's state moves from the subset
+build to the full source set; `Tests/userland/libplatform` and
+`rv check-links` cover both targets.
+
+- **Headers from xnu's EXTERNAL_HEADERS, not cctools.** The x86_64 assembly
+  needs `architecture/i386/asm_help.h` and `architecture/i386/reg_help.h`;
+  Apple's build finds them outside the project and cctools cannot be
+  imported (GPL as). Two `[[generate]]` steps stage them from
+  `Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/` with `rv stage`, the
+  mechanism ADR-98 uses for dyld's `mach-o/loader.h`; arm64 uses
+  `architecture/arm/asm_help.h` from the `architecture` component (ADR-93).
+  `Kernel/` itself is not edited.
+- **`-Wno-int-conversion` for the commpage pointer.** `OSAtomicFifo.h` keeps
+  the commpage base as `void *` while `init.c` uses `uintptr_t`; the
+  `ptrauth` macro is empty off arm64e, so the conversion is an error under
+  `-Werror`. Allowing it in the manifest mirrors what libsyscall's flags
+  already do for its Mach wrappers.
+- **Rollback.** Reverting the manifest to the ADR-100 subset and the ADR-106
+  string flags restores the smaller dylib; the generated headers are build
+  products and need no rollback.
+
+### ADR-108 — libplatform sources left out of the build, and why
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).** Every
+source file in the pinned libplatform tree that is not compiled is listed in
+`Manifests/libplatform/sources.md` with its reason:
+
+- **32-bit architectures** (`atomics/i386`, `atomics/arm`, `cachecontrol/arm`,
+  `setjmp/i386`, `setjmp/arm`, `ucontext/i386`, and the empty
+  `MKGetTimeBaseInfo.c` whose body is guarded to i386/arm): ravynOS targets
+  only x86_64 and arm64 (ADR-97).
+- **`src/os/apt_private.c`**: only `#define NEED_STUB 1` placeholder
+  `os_apt_msg_async_task_*_4swift` functions for configurations without APT;
+  they are not part of the macOS libSystem runtime surface.
+- **`src/exclavekit/lock.c`**: the ExclaveKit variant of `os/lock.c`;
+  ExclaveKit is a separate SDK target, and the headers under
+  `include/exclavekit/` are not installed into ravynOS's SDK.
+- **Per-architecture string sources**: Apple's published tag contains only
+  `src/string/generic/`; no `src/string/x86_64` or `src/string/arm64` exists
+  upstream, so no `_platform_mem*`/`_platform_str*` per-architecture routines
+  are invented here. The generic sources with Apple's `VARIANT_STATIC=1`
+  supply both the `__platform_*` primitives and the public C names (ADR-106).
+- **Headers, man pages, resolver headers**: nothing compilable.
+
+*Rejected:* writing clean-room per-architecture string routines (not needed
+while the generic ones pass Apple's own behaviour and are the only source
+Apple publishes); building `apt_private.c` (stubs for an APT feature
+libplatform does not use); a per-architecture ExclaveKit target (a different
+SDK). The per-target symbol differences that follow are recorded in
+`Docs/spec/libsystem_platform-exports.md`.
+
+### ADR-109 — libplatform's lock aliases and its export list
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`xcodeconfig/libplatform.aliases` names two lock-type aliases and the
+`__platform_bzero` public wrapper:
+
+- **Lock-type aliases as `-alias`.** `__os_lock_type_eliding` and
+  `__os_lock_type_transactional` are aliases of `__os_lock_type_spin`. ld64
+  has `-alias_list`; ld64.lld has `-alias`, so the manifest passes the two
+  alias pairs as flags. Both aliases export alongside the target symbol.
+- **`__platform_bzero` -> `___bzero` is not an alias.** Building
+  `src/string/generic/bzero.c` with `VARIANT_STATIC=1` emits the public
+  `___bzero` wrapper that forwards to `__platform_bzero` (ADR-106); adding an
+  `-alias` on top would create a second definition of the same symbol.
+  `libplatform.aliases` is therefore satisfied without `-alias_list`.
+- **Export list checked against the binary.** `Docs/spec/libsystem_platform-exports.md`
+  derives the expected exports from `include/**`, `private/**` and
+  `libplatform.aliases`, and records what the built dylibs export on each
+  target (221 x86_64, 215 arm64). The known difference is `_longjmperror`
+  (declared in `include/setjmp.h`, built only on i386/x86_64 by
+  `src/setjmp/generic/setjmperr.c`); x86_64 also has `__sigtramp`,
+  `_sigtramp.eh`; arm64 has `__ctx_done`. Nothing else is missing.
+
+*Rejected:* an alias table for the string names (ld64.lld cannot alias
+undefined symbols, ADR-106); claiming arm64's `_longjmperror` as a build gap
+(Apple's own arm64 source guards it out).
+
+### ADR-110 — Honest-link check accepts only an explicit, shrinking known-gap list
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`rv check-links` used to fail on any undefined symbol of a built dylib not
+exported by a declared link dependency. That is the right end state, but the
+five built libSystem libraries still import symbols from libraries that are
+not built yet (dyld, objc4, Libc, Libm, libdispatch, libunwind) and from
+built siblings not yet declared as dependencies (libclosure, libmalloc,
+libpthread, libsyscall, compiler-rt). The measured failures at the time of
+this decision were: arm64 `libpthread` 2 symbols; `libmalloc` 36 on each
+target; `libclosure` 15 on each target; `compiler-rt` 33 on x86_64 and 31 on
+arm64 (`x86_64` additionally imports `_fmaxl`, `_logbl`, `_scalbnl` from
+Libm, arm64 additionally `_sysctlbyname` from Libc). `libsyscall` and
+`libplatform` have no gaps.
+
+- **The list.** `Manifests/known-gaps.toml` holds `[[gap]]` entries keyed by
+  `component`, `target`, `provider` and the `symbols` array. `provider` is
+  the library that will export the symbol: `dyld`, `objc4`, `Libc`, `Libm`,
+  `libdispatch`, `libunwind`, or a built sibling component (`libclosure`,
+  `libmalloc`, `libpthread`, `libsyscall`, `compiler-rt`). Built siblings
+  are named explicitly so the dependency work can remove those entries by
+  declaring the real link dependency instead of touching the list silently.
+- **Exact match, both directions.** `rv check-links` computes the remaining
+  undefined symbols (imports minus exports of declared link dependencies).
+  It passes only when that set equals the listed gaps for the component and
+  target. A symbol not listed fails with `E-LINKSUBSET`; a listed symbol
+  that is no longer undefined fails with `E-GAP-STALE` so the list can only
+  shrink as libraries and link dependencies land. Duplicate symbols or empty
+  entries in the file fail with `E-GAPS`.
+- **Why not the alternatives.** Keeping the hard failure blocks all five
+  libraries until dyld, objc4 and the full Libc exist; allowing any missing
+  symbol would make the check vacuous; a hand-maintained count or comment
+  would drift. The trade-off is that a bad classification could hide a real
+  import, which is contained by requiring a provider per symbol, by the
+  stale check, and by the tests in `Tools/rv/src/links.rs` that exercise
+  pass, new-symbol, stale-entry and wrong-target cases.
+- **Risk to prove first, and follow-up.** The riskiest part is the provider
+  attribution of compiler-rt and libclosure symbols (`__Unwind_*` to
+  libunwind, `__availability_version_check` and `__os_*` to Libc,
+  `_getsectiondata` to dyld per ADR-102). Each will be verified as the
+  provider component is built; a wrong provider only affects the comment,
+  while the check cares about the symbol set. The list shrinks in the next
+  steps: declaring existing dylib dependencies removes the built-sibling
+  entries first, then each newly built provider removes its rows. No stubs
+  and no `-undefined dynamic_lookup` are introduced by this decision.
+  Rollback: delete the file and the `judge` gap logic, restoring the strict
+  check.
