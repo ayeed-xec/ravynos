@@ -4,6 +4,7 @@
 #
 # libapfs phase 0 core: Fletcher-64, name hash probes, container open
 # rejection and, when hdiutil is present, a read of a freshly made APFS image.
+# Without an image it exits 77, which rv test counts as skipped.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -34,8 +35,11 @@ fi
 
 if [ -n "$image" ]; then
 	"$dir/check" "$image"
+	echo "apfs_core: all checks passed"
 else
-	echo "apfs_core: PARTIAL SKIP image: hdiutil could not create an APFS image here" >&2
+	# The core checks still run, so a failure there fails the test; the image
+	# read did not, so the test is a skip (exit 77), never a pass.
 	"$dir/check"
+	echo "apfs_core: PARTIAL SKIP image: hdiutil could not create an APFS image here"
+	exit 77
 fi
-echo "apfs_core: all checks passed"

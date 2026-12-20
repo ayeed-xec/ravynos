@@ -26,6 +26,17 @@ pub struct Spec {
     expect: String,
 }
 
+/// The exit status a test uses to say its check cannot run on this host.
+const SKIP_STATUS: i32 = 77;
+
+/// How a test that did not fail ended.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Pass,
+    /// The check could not run here; the text is the reason.
+    Skip(String),
+}
+
 struct Found {
     dir: PathBuf,
     spec: Spec,
@@ -52,7 +63,9 @@ pub type BuildTarget<'a> = &'a dyn Fn(&str, &str) -> Result<(), String>;
 ///   boot script, not an image name.
 ///
 /// Each must exit 0 within `timeout` and, when `expect` is set, print it as
-/// a whole line.
+/// a whole line. A `script`, `host` or `qemu` test that exits 77 (the automake
+/// convention) could not run its check on this host: it counts as skipped,
+/// never as passed, and its last output line is shown as the reason.
 pub fn run(
     tree: &Path,
     names: &[String],
@@ -91,7 +104,7 @@ pub fn run(
                 command.current_dir(&f.dir);
                 execute(command, &f.spec)
             }),
-            "build" => build(&f.spec, build_target),
+            "build" => build(&f.spec, build_target).map(|()| Outcome::Pass),
             "qemu" => qemu(
                 &f.dir,
                 &f.spec,
@@ -105,9 +118,13 @@ pub fn run(
             }
         };
         match result {
-            Ok(()) => {
+            Ok(Outcome::Pass) => {
                 passed += 1;
                 println!("ok   {}", f.spec.name);
+            }
+            Ok(Outcome::Skip(reason)) => {
+                skipped += 1;
+                println!("SKIP {}: {reason}", f.spec.name);
             }
             Err(message) => {
                 failed += 1;
@@ -122,7 +139,7 @@ pub fn run(
     Ok(())
 }
 
-fn shell(dir: &Path, spec: &Spec, arch: Option<&str>) -> Result<(), String> {
+fn shell(dir: &Path, spec: &Spec, arch: Option<&str>) -> Result<Outcome, String> {
     if spec.run.is_empty() {
         return Err(String::from("error: E-SCHEMA: missing `run`"));
     }
@@ -151,7 +168,7 @@ fn build(spec: &Spec, build_target: BuildTarget) -> Result<(), String> {
     Ok(())
 }
 
-fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
+fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<Outcome, String> {
     if spec.arches.is_empty() {
         return Err(String::from(
             "error: E-SCHEMA: a qemu test names its `arches`",
@@ -167,9 +184,11 @@ fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
         if !std::env::split_paths(path).any(|d| d.join(system).is_file()) {
             return Err(format!("error: E-TEST-RUN: {system} is not on PATH"));
         }
-        shell(dir, spec, Some(arch))?;
+        if let Outcome::Skip(reason) = shell(dir, spec, Some(arch))? {
+            return Ok(Outcome::Skip(format!("{arch}: {reason}")));
+        }
     }
-    Ok(())
+    Ok(Outcome::Pass)
 }
 
 /// Runs the test program in its own process group, so a timeout stops QEMU
@@ -178,7 +197,7 @@ fn qemu(dir: &Path, spec: &Spec, path: &std::ffi::OsStr) -> Result<(), String> {
 /// after the program exits, and rv does not wait for it. rv cannot kill such
 /// a process (setsid), so it outlives the timeout. A test without `timeout`
 /// has no limit, as S01 sets no default: rv waits for its output to close.
-fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
+fn execute(mut command: Command, spec: &Spec) -> Result<Outcome, String> {
     use std::os::unix::process::CommandExt;
     let mut child = command
         .stdout(Stdio::piped())
@@ -222,6 +241,14 @@ fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
             &text,
         ));
     }
+    if status.code() == Some(SKIP_STATUS) {
+        let reason = text
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("no reason given");
+        return Ok(Outcome::Skip(reason.trim().to_string()));
+    }
     if !status.success() {
         return Err(with_tail(
             format!("error: E-TEST-STATUS: exited {status}"),
@@ -234,7 +261,7 @@ fn execute(mut command: Command, spec: &Spec) -> Result<(), String> {
             &text,
         ));
     }
-    Ok(())
+    Ok(Outcome::Pass)
 }
 
 /// Lines of a failed test's output that rv shows with the failure.
@@ -358,6 +385,18 @@ mod tests {
         );
         assert!(run(&dir, &[], &no_host, &no_target).is_ok());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Exit 77 is a skip, with the last output line as the reason, even when
+    /// the expected line was printed.
+    #[test]
+    fn exit_77_skips_the_test() {
+        let spec: Spec = toml::from_str(
+            "name = \"demo\"\nkind = \"script\"\nrun = \"echo ok; echo no image here; exit 77\"\nexpect = \"ok\"\n",
+        )
+        .unwrap();
+        let outcome = shell(&std::env::temp_dir(), &spec, None).unwrap();
+        assert_eq!(outcome, Outcome::Skip(String::from("no image here")));
     }
 
     /// A script test drives the rv that runs it, not whichever rv is on PATH.
