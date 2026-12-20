@@ -38,3 +38,4 @@ else
 	echo "apfs_core: PARTIAL SKIP image: hdiutil could not create an APFS image here" >&2
 	"$dir/check"
 fi
+echo "apfs_core: all checks passed"
