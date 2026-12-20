@@ -179,6 +179,7 @@ bool cc_rdrand(uint64_t *rand)
 #endif
 }
 
+#if !defined(KERNEL) && !defined(__KERNEL__)
 void cc_rand_generate(void *out, size_t len)
 {
     uint8_t *p = (uint8_t *)out;
@@ -197,6 +198,7 @@ void cc_rand_generate(void *out, size_t len)
         len -= n;
     }
 }
+#endif
 
 const char *cc_current_arch(void)
 {

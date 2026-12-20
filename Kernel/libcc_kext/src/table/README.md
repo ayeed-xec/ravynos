@@ -68,3 +68,7 @@ five-field subset each test needs, and the real proof is the kernel link.
   corecrypto one, and `Tests/host/libcc_kext_registry` compiles the provider
   against it: all 56 fields non-NULL, the size asserted, and SHA-256 driven
   through the one-shot, the split and the dispatch entry points.
+- The kernel build points the SHA-1, DES odd-parity and AES-CBC slots at the
+  internal `cckeckext_*` implementations so xnu's own strong definitions own
+  the public names; non-kernel builds export those public accessors as thin
+  wrappers around the same implementations.

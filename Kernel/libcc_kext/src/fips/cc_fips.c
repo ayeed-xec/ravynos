@@ -44,6 +44,7 @@
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccmldsa.h>
 #include <corecrypto/ccmlkem.h>
+#include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccrsa.h>
 #include <corecrypto/ccsha.h>
 #include <corecrypto/ccxwing.h>
@@ -465,8 +466,8 @@ int ccfips_post_aes128_cbc(void)
                                  "5086cb9b507219ee95db113a917678b2"
                                  "73bed6b8e3c1743b7116e69e22229516"
                                  "3ff1caa1681fac09120eca307586e1a7";
-    const struct ccmode_cbc *enc = ccaes_cbc_encrypt_mode();
-    const struct ccmode_cbc *dec = ccaes_cbc_decrypt_mode();
+    const struct ccmode_cbc *enc = cckeckext_aes_cbc_encrypt_mode();
+    const struct ccmode_cbc *dec = cckeckext_aes_cbc_decrypt_mode();
     uint8_t key[16], raw_iv[16], plain[64], out[64];
     ccmode_cbc_ctx_decl(ccmode_cbc_ctx_size(enc), ctx);
     ccmode_cbc_iv_decl(ccmode_cbc_iv_size(enc), iv);
@@ -544,8 +545,8 @@ int ccfips_post_aes256_cbc(void)
                                  "9cfc4e967edb808d679f777bc6702c7d"
                                  "39f23369a9d9bacfa530e26304231461"
                                  "b2eb05e2c39be9fcda6c19078c6a9d1b";
-    const struct ccmode_cbc *enc = ccaes_cbc_encrypt_mode();
-    const struct ccmode_cbc *dec = ccaes_cbc_decrypt_mode();
+    const struct ccmode_cbc *enc = cckeckext_aes_cbc_encrypt_mode();
+    const struct ccmode_cbc *dec = cckeckext_aes_cbc_decrypt_mode();
     uint8_t key[32], raw_iv[16], plain[64], out[64];
     ccmode_cbc_ctx_decl(ccmode_cbc_ctx_size(enc), ctx);
     ccmode_cbc_iv_decl(ccmode_cbc_iv_size(enc), iv);
@@ -583,11 +584,11 @@ int ccfips_post_sha1(void)
     uint8_t out[20];
 
     failure = NULL;
-    ccdigest(ccsha1_di(), 3, "abc", out);
+    ccdigest(cckeckext_sha1_di(), 3, "abc", out);
     if (!matches_hex(out, abc_hex)) {
         return fail("sha1");
     }
-    ccdigest(ccsha1_di(), 0, "", out);
+    ccdigest(cckeckext_sha1_di(), 0, "", out);
     if (!matches_hex(out, empty_hex)) {
         return fail("sha1");
     }
