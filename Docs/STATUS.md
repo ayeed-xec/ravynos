@@ -1879,6 +1879,17 @@ each is W1 work and stays open in its own entry until then.
   that old-loader run was not repeated here), and
   `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
   (exit 0); the writer is in the WP1.10 tool entry below.
+- Bare x86_64 kernel boot (wave 2, lane A): two rvpatches let an `MH_EXECUTE` kernel
+  built by host clang reach the platform probe without a collection.
+  `x86-bare-kernel-kalloc-type` takes the KCGEN path of `kalloc_type_view_parse`
+  when the format is bare; `kalloc-type-empty-budget` guards the type zone budget
+  against the zero non-data views the `kalloc-type-host-clang` emulation produces
+  (every view is data-only because the emulated summary is 0). Verified with LLVM
+  21.1.6 and the scratch libcc_kext: `Kernel/make.sh x86_64` printed `1065 units
+  compiled, 0 failed, make exit 0`, `llvm-nm -u kernel` printed nothing, and
+  `Boot/run-xnu.sh` printed `Darwin Kernel Version 12377.121.6` and then panicked in
+  `IOPanicPlatform::start` with `Unable to find driver for this platform: "ACPI".
+  @IOPlatformExpert.cpp:2365` (exit 0).
 - WP1.10, the tool side: the `kernelcache` builder writes the collection the loader
   above parses (`Tools/kernelcache/src/main.rs`, moved out of `rv` per ADR-84): the
   kernel is member one under
