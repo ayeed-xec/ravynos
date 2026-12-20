@@ -2456,3 +2456,105 @@ Libm, arm64 additionally `_sysctlbyname` from Libc). `libsyscall` and
   and no `-undefined dynamic_lookup` are introduced by this decision.
   Rollback: delete the file and the `judge` gap logic, restoring the strict
   check.
+
+### ADR-111 — Per-symbol `-U` allowance and `rv check-links` in component tests
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`rv` used to let a manifest pass `-undefined dynamic_lookup`, which hides
+every missing import at link time. ADR-110's known-gap list named the
+allowed gaps, but the linker still accepted any symbol. From now on `rv`
+passes `-U <symbol>` only for the symbols listed for that component and
+target in `Manifests/known-gaps.toml`, and `rv check-links` rejects a
+manifest that still carries `-undefined dynamic_lookup` with
+`E-DYNAMIC-LOOKUP`. An unlisted undefined symbol fails at link time. The
+test scripts of the built libSystem components (`libplatform`, `libpthread`,
+`libsystem_kernel`, `libmalloc`, `libclosure`, `compiler-rt`) run
+`rv check-links` so a stale entry or a new import fails the test.
+
+- **Why not the alternatives.** Editing only the gap file would leave the
+  link silently accepting anything; a post-link script check alone would
+  still produce a broken dylib. Passing `-U` per symbol keeps the build
+  honest and lets each component drop `-undefined dynamic_lookup` now.
+- **Trade-off.** The manifest generator must read `known-gaps.toml` and pass
+  one `-U` per symbol; a missing or stale entry fails the build or the check
+  instead of being tolerated. Rollback: remove the `-U` loop and restore the
+  `E-DYNAMIC-LOOKUP` check in the manifests and `Tools/rv/src/links.rs`.
+
+### ADR-112 — libpthread links honestly on arm64
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`Manifests/libpthread/manifest.toml` drops `-undefined dynamic_lookup` on
+arm64. The two libdyld imports (`_getsectiondata`,
+`__dyld_register_for_bulk_image_loads`) stay as known gaps provided by dyld;
+x86_64 has none. `Tests/userland/libpthread/run.sh` gains the link-subset
+check (8 checks in total).
+
+- **Trade-off.** None in behaviour: the symbols remain undefined until dyld
+  is built, as ADR-110 states. Rollback: restore the flag and remove the
+  gap entry and test check.
+
+### ADR-113 — libmalloc links honestly on both targets
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`Manifests/libmalloc/manifest.toml` drops `-undefined dynamic_lookup` on both
+targets. Its 36 remaining gaps per target are Libc (24), dyld (8) and
+libclosure (4). libclosure is listed as a gap rather than a dependency
+because libclosure links libmalloc; declaring it would make the build graph
+cyclic. `Tests/userland/libmalloc/run.sh` gains the link-subset check (8
+checks in total).
+
+- **Trade-off.** The four libclosure imports stay undeclared in the graph
+  and are tracked by the gap list; they must be removed once libclosure's
+  exports are reachable without a cycle (or the dependency is declared
+  upward). Rollback: restore the flag and remove the gap entries and test
+  check.
+
+### ADR-114 — libclosure declares libsystem_platform, libsystem_malloc and libcompiler_rt
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`Manifests/libclosure/manifest.toml` drops `-undefined dynamic_lookup` and
+adds link dependencies on libsystem_platform, libsystem_malloc and
+libcompiler_rt. The libmalloc (2) and compiler-rt (1) gap entries per target
+are removed; 12 remain per target: Libc (4), libunwind (1), objc4 (7).
+`Tests/userland/libclosure/run.sh` checks the three link dependencies and
+the link subset (8 checks in total).
+
+- **Trade-off.** libclosure now pulls its siblings into its link command;
+  objc4 and libunwind are still gaps. Rollback: restore the flag, drop the
+  three dependencies, restore the removed gap entries and test checks.
+
+### ADR-115 — compiler-rt declares libpthread, libsyscall and libmalloc
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+`Manifests/compiler-rt/manifest.toml` drops `-undefined dynamic_lookup` and
+adds link dependencies on libpthread, libsyscall and libmalloc. The
+libmalloc (3), libpthread (6) and libsyscall (1) gap entries per target are
+removed. Remaining gaps: x86_64 23 (Libc 13, Libm 3, dyld 1, libdispatch 1,
+libunwind 5) and arm64 21 (Libc 14, dyld 1, libdispatch 1, libunwind 5).
+`Tests/userland/compiler-rt/run.sh` checks the link subset.
+
+- **Trade-off.** libdispatch, libunwind and the platform libraries are still
+  gaps until built. Rollback: restore the flag, drop the three dependencies,
+  restore the removed gap entries and test check.
+### ADR-116 — Every built libSystem dylib is checked against a recorded export spec and source-coverage doc
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+Each built libSystem component (`libsyscall`, `libplatform`, `libpthread`,
+`libmalloc`, `libclosure`, `compiler-rt`) gets a source-coverage document
+(`Manifests/<component>/sources.md`: every manifest source, every staged or
+generated header, and the reason each unbuilt file in the pinned tree is not
+built) and an export spec (`Docs/spec/<library>-exports.md`: the exact
+symbol list per target, derived from the built dylib with `llvm-nm -gUj`,
+plus a Gap section). The component test checks the dylib's exports against
+the spec for both targets, so an added or dropped export fails the test
+until the spec is re-recorded with a stated reason.
+
+- **Why not the alternatives.** Deriving expected exports from headers
+  re-implements the compiler and misses aliases; leaving the lists out of
+  the tests lets exports drift unnoticed. Checking against a recorded spec
+  makes drift a visible diff.
+- **Trade-off.** An intentional export change must update the spec in the
+  same commit. The checker parses the spec with plain bash (the host-tool
+  gate forbids `awk`), so the spec keeps the three-part layout
+  ("Both targets:", "x86_64 only:", "arm64 only:", then "## Gap").
+  Rollback: remove the export-list check from the tests.

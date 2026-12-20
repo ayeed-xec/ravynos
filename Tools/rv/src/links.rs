@@ -3,10 +3,10 @@
 
 //! `rv check-links`: every undefined symbol of a built dylib must be exported
 //! by one of its declared link dependencies, or listed as an explicit known
-//! gap in `Manifests/known-gaps.toml` (ADR-110). A library that still needs
-//! `-undefined dynamic_lookup` fails here with the exact missing names, and a
-//! gap whose symbol stops being undefined fails as stale so the list stays
-//! exact.
+//! gap in `Manifests/known-gaps.toml` (ADR-110). The link itself allows only
+//! the listed gap symbols to stay undefined (`-U` per symbol, ADR-111), so an
+//! unlisted symbol fails the link and a gap whose symbol stops being
+//! undefined fails here as stale so the list stays exact.
 
 use crate::manifest::Manifest;
 use serde::Deserialize;
@@ -18,7 +18,7 @@ const KNOWN_GAPS_PATH: &str = "Manifests/known-gaps.toml";
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct GapFile {
+pub(crate) struct GapFile {
     #[serde(default)]
     gap: Vec<GapEntry>,
 }
@@ -91,15 +91,42 @@ impl GapFile {
         }
         expected
     }
+
+    /// Every symbol listed as a known gap for one component and target,
+    /// sorted: the linker may leave only these undefined (`-U` per symbol).
+    pub(crate) fn link_allowance(&self, component: &str, target: &str) -> Vec<String> {
+        self.expected(component, target)
+            .into_values()
+            .flatten()
+            .collect::<BTreeSet<String>>()
+            .into_iter()
+            .collect()
+    }
 }
 
-fn load_gaps(tree: &Path) -> Result<GapFile, String> {
+pub(crate) fn load_gaps(tree: &Path) -> Result<GapFile, String> {
     let path = tree.join(KNOWN_GAPS_PATH);
     match std::fs::read_to_string(&path) {
         Ok(text) => GapFile::parse(&text, KNOWN_GAPS_PATH),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(GapFile::default()),
         Err(e) => Err(format!("error: cannot read {KNOWN_GAPS_PATH}: {e}")),
     }
+}
+
+/// A checked component may not ask the linker for blanket dynamic lookup:
+/// only the listed known-gap symbols may stay undefined (ADR-111).
+fn dynamic_lookup_refused(component: &str, target: &str, m: &Manifest) -> Result<(), String> {
+    let flags = m
+        .flags
+        .get(target)
+        .map(|f| f.ldflags.as_slice())
+        .unwrap_or(&[]);
+    if flags.iter().any(|f| f.contains("dynamic_lookup")) {
+        return Err(format!(
+            "error: E-DYNAMIC-LOOKUP {component} ({target}): remove -undefined dynamic_lookup; declare the link dependency or list each missing symbol in {KNOWN_GAPS_PATH}"
+        ));
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -198,6 +225,7 @@ pub fn check(
                 path.display()
             ));
         }
+        dynamic_lookup_refused(&m.name, target, m)?;
         let imports = nm(&path, &["-u"])?;
         let mut deps = Vec::new();
         let mut exported = BTreeSet::new();
@@ -401,6 +429,34 @@ provider = "Libc"
 symbols = []
 "#;
         assert!(GapFile::parse(no_symbols, "test").is_err());
+    }
+
+    #[test]
+    fn a_checked_component_may_not_ask_for_dynamic_lookup() {
+        let manifest = |ldflags: &str| {
+            crate::manifest::parse(&format!(
+                "name = \"libhello\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
+                 [flags.x86_64-ravynos]\nldflags = {ldflags}\n"
+            ))
+            .expect("manifest parses")
+        };
+        let ok = manifest("[\"-U\", \"_abort\"]");
+        assert!(dynamic_lookup_refused("libhello", "x86_64-ravynos", &ok).is_ok());
+        let blanket = manifest("[\"-undefined\", \"dynamic_lookup\"]");
+        let err = dynamic_lookup_refused("libhello", "x86_64-ravynos", &blanket).unwrap_err();
+        assert!(err.contains("E-DYNAMIC-LOOKUP"), "{err}");
+        let gaps = GapFile::parse(
+            "[[gap]]\ncomponent = \"libhello\"\ntarget = \"x86_64-ravynos\"\n\
+             provider = \"Libc\"\nsymbols = [\"_printf\", \"_abort\"]\n",
+            "test",
+        )
+        .unwrap();
+        assert_eq!(
+            gaps.link_allowance("libhello", "x86_64-ravynos"),
+            vec!["_abort", "_printf"]
+        );
+        assert!(gaps.link_allowance("libhello", "arm64-ravynos").is_empty());
     }
 
     #[test]

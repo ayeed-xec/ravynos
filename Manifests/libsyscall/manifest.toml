@@ -29,7 +29,7 @@
 name    = "libsyscall"
 layer   = "foundation"
 license = "APSL-2.0"
-state   = "incomplete"
+state   = "working"
 kind    = "dylib"
 
 source_root = "Kernel/xnu/libsyscall"

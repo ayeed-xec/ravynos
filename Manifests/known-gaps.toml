@@ -92,22 +92,6 @@ symbols = [
 [[gap]]
 component = "libclosure"
 target = "x86_64-ravynos"
-provider = "compiler-rt"
-symbols = [
-    "___gcc_personality_v0",
-]
-
-[[gap]]
-component = "libclosure"
-target = "x86_64-ravynos"
-provider = "libmalloc"
-symbols = [
-    "_free", "_malloc",
-]
-
-[[gap]]
-component = "libclosure"
-target = "x86_64-ravynos"
 provider = "libunwind"
 symbols = [
     "__Unwind_Resume",
@@ -128,22 +112,6 @@ target = "arm64-ravynos"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "__os_assert_log", "__os_crash", "_abort",
-]
-
-[[gap]]
-component = "libclosure"
-target = "arm64-ravynos"
-provider = "compiler-rt"
-symbols = [
-    "___gcc_personality_v0",
-]
-
-[[gap]]
-component = "libclosure"
-target = "arm64-ravynos"
-provider = "libmalloc"
-symbols = [
-    "_free", "_malloc",
 ]
 
 [[gap]]
@@ -201,31 +169,6 @@ symbols = [
 [[gap]]
 component = "compiler-rt"
 target = "x86_64-ravynos"
-provider = "libmalloc"
-symbols = [
-    "_free", "_malloc", "_realloc",
-]
-
-[[gap]]
-component = "compiler-rt"
-target = "x86_64-ravynos"
-provider = "libpthread"
-symbols = [
-    "_pthread_getspecific", "_pthread_key_create", "_pthread_mutex_lock",
-    "_pthread_mutex_unlock", "_pthread_once", "_pthread_setspecific",
-]
-
-[[gap]]
-component = "compiler-rt"
-target = "x86_64-ravynos"
-provider = "libsyscall"
-symbols = [
-    "_mprotect",
-]
-
-[[gap]]
-component = "compiler-rt"
-target = "x86_64-ravynos"
 provider = "libunwind"
 symbols = [
     "__Unwind_GetIP", "__Unwind_GetLanguageSpecificData", "__Unwind_GetRegionStart",
@@ -257,31 +200,6 @@ target = "arm64-ravynos"
 provider = "libdispatch"
 symbols = [
     "_dispatch_once_f",
-]
-
-[[gap]]
-component = "compiler-rt"
-target = "arm64-ravynos"
-provider = "libmalloc"
-symbols = [
-    "_free", "_malloc", "_realloc",
-]
-
-[[gap]]
-component = "compiler-rt"
-target = "arm64-ravynos"
-provider = "libpthread"
-symbols = [
-    "_pthread_getspecific", "_pthread_key_create", "_pthread_mutex_lock",
-    "_pthread_mutex_unlock", "_pthread_once", "_pthread_setspecific",
-]
-
-[[gap]]
-component = "compiler-rt"
-target = "arm64-ravynos"
-provider = "libsyscall"
-symbols = [
-    "_mprotect",
 ]
 
 [[gap]]

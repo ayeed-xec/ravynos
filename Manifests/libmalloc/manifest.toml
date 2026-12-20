@@ -98,9 +98,11 @@ cflags = [
     "-D__DARWIN_VERS_1050=1",
 ]
 
-# dyld and Libc are not built yet, so imports from them are resolved at load
-# time as libpthread's arm64 build does (ADR-102).
-ldflags = ["-undefined", "dynamic_lookup"]
+# dyld, Libc and libclosure are not exported by a declared link dependency:
+# those imports are listed as known gaps in Manifests/known-gaps.toml and rv
+# allows only those names with -U (ADR-113). libclosure is built, but it links
+# libmalloc, so declaring it here would make the build graph cyclic.
+
 
 [flags.arm64-ravynos]
 cflags = [
@@ -114,9 +116,11 @@ cflags = [
     "-D__DARWIN_VERS_1050=1",
 ]
 
-# dyld and Libc are not built yet, so imports from them are resolved at load
-# time as libpthread's arm64 build does (ADR-102).
-ldflags = ["-undefined", "dynamic_lookup"]
+# dyld, Libc and libclosure are not exported by a declared link dependency:
+# those imports are listed as known gaps in Manifests/known-gaps.toml and rv
+# allows only those names with -U (ADR-113). libclosure is built, but it links
+# libmalloc, so declaring it here would make the build graph cyclic.
+
 
 [[generate]]
 outputs = ["ptrcheck.h"]
