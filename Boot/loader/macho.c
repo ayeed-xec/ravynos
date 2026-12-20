@@ -364,6 +364,7 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
     int have_kernel = 0;
     int have_text = 0, have_prelink = 0, have_linkedit = 0;
     uint64_t text_memsize = 0;
+    int strict_members = 1;
 
     uint64_t offset = hdr + 32;
     for (uint32_t i = 0; i < ncmds; i++) {
@@ -407,8 +408,6 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
                 return -1;
             uint32_t type = rd32(data + fileoff + 12);
             uint32_t flags = rd32(data + fileoff + 24);
-            if ((flags & RV_MACHO_FLAG_DYLIB_IN_CACHE) == 0)
-                return -1;
             if (k == want) {
                 // A collection inside a collection is refused, not walked twice,
                 // and the kernel is named once.
@@ -416,19 +415,45 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
                     return -1;
                 have_kernel = 1;
                 kernel_off = fileoff;
+                if ((flags & RV_MACHO_FLAG_DYLIB_IN_CACHE) == 0)
+                    strict_members = 0;
             }
             else {
                 // Kexts are whole kext bundles; anything else is not what
                 // `kernelcache` wrote.
-                if (type != RV_MACHO_FILETYPE_KEXT_BUNDLE)
+                if (type != RV_MACHO_FILETYPE_KEXT_BUNDLE && type != RV_MACHO_FILETYPE_BUNDLE)
                     return -1;
+                if (type != RV_MACHO_FILETYPE_KEXT_BUNDLE ||
+                    (flags & RV_MACHO_FLAG_DYLIB_IN_CACHE) == 0)
+                    strict_members = 0;
                 kexts++;
             }
             members++;
         }
         offset += cmdsize;
     }
-    if (!have_kernel || !have_text || text_memsize == 0 || !have_prelink || !have_linkedit)
+    if (!have_kernel)
+        return -1;
+    // The x86_64 collection layout (design-kernel-collection.md 8) has
+    // top-level segments and every member marked as prelinked. A fileset
+    // without them is the linear layout `kernelcache -o out kernel kext`
+    // writes: the arm64 loader maps its members from the kernel's header
+    // until the arm64 collection layout is built (E5, design 3).
+    int linear = !have_text && text_memsize == 0 && !have_prelink && !have_linkedit;
+    if (linear) {
+#if defined(__aarch64__)
+        int lret = parse_image(data, size, kernel_off, image, 1);
+        if (lret != 0)
+            return lret;
+        image->from_fileset = 1;
+        image->fileset_kexts = kexts;
+        image->fileset_members = members;
+        return 0;
+#else
+        return -1;
+#endif
+    }
+    if (!have_text || text_memsize == 0 || !have_prelink || !have_linkedit || !strict_members)
         return -1;
 
     // The kernel member first: parse_image sets the entry, the kind and the

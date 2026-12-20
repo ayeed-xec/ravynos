@@ -3,8 +3,8 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # WP1.10: a boot collection boots. The `kernelcache` builder (Tools/kernelcache,
-# ADR-84) wraps the Mach-O test kernel and a kext made by `clang -bundle` in an
-# MH_FILESET and image.sh puts that
+# ADR-84) wraps the Mach-O test kernel and a kext bundle in the x86_64
+# collection layout (design-kernel-collection.md 8) and image.sh puts that
 # collection where the kernel goes, so this proves the writer, the loader's
 # fileset walk (kernel and kext members) and the relocation of the member's
 # segments all agree on the same bytes.
@@ -29,8 +29,9 @@ for tool in qemu-system-x86_64 ld64.lld cargo; do
 		exit 1
 	}
 done
-[[ -d /usr/share/OVMF ]] || {
-	echo "smoke-kernelcache: /usr/share/OVMF missing (ovmf package not installed yet)" >&2
+OVMF_DIR=${OVMF_DIR:-/usr/share/OVMF}
+[[ -f "$OVMF_DIR/OVMF_CODE.fd" || -f "$OVMF_DIR/OVMF_CODE_4M.fd" ]] || {
+	echo "smoke-kernelcache: no OVMF firmware in $OVMF_DIR (ovmf package not installed yet)" >&2
 	exit 1
 }
 
@@ -47,17 +48,43 @@ KC_BIN=$BUILD/kernelcache
 cargo build -q --manifest-path "$ROOT/Tools/kernelcache/Cargo.toml" --target-dir "$BUILD/cargo"
 cp "$BUILD/cargo/debug/kernelcache" "$KC_BIN"
 
-"$KC_BIN" -o "$BUILD/collection" "$KDIR/testkernel-macho" "$KDIR/testkext-macho"
+bundle=$BUILD/TestKext.kext
+mkdir -p "$bundle/Contents/MacOS"
+cp "$KDIR/testkext-macho" "$bundle/Contents/MacOS/testkext"
+cat >"$bundle/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>org.ravynos.testkext</string>
+	<key>CFBundleName</key>
+	<string>testkext</string>
+	<key>CFBundleExecutable</key>
+	<string>testkext</string>
+	<key>CFBundlePackageType</key>
+	<string>KEXT</string>
+	<key>CFBundleVersion</key>
+	<string>1.0</string>
+	<key>OSBundleCompatibleVersion</key>
+	<string>1.0</string>
+</dict>
+</plist>
+PLIST
+
+"$KC_BIN" -o "$BUILD/collection" --kernel "$KDIR/testkernel-macho" "$bundle"
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
 	--kernel "$BUILD/collection" \
+	--ovmf-dir "$OVMF_DIR" \
 	--output "$BUILD/esp-kernelcache.img"
 
 bash "$BOOT/run.sh" \
 	--entry xnu \
 	--image "$BUILD/esp-kernelcache.img" \
 	--log "$BUILD/serial-kernelcache.log" \
+	--ovmf-dir "$OVMF_DIR" \
 	--mem 6G
 
 placement=$(grep -a -o 'RVLOADER image=0x[0-9a-f]* handoff32=0x[0-9a-f]*' "$BUILD/serial-kernelcache.log") || {
@@ -77,6 +104,10 @@ grep -aq 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || 
 }
 grep -aq 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not find the kext beside the kernel" >&2
+	exit 1
+}
+grep -aqE 'RVLOADER kc hdr=0x[0-9a-f]+ members=0x00000002' "$BUILD/serial-kernelcache.log" || {
+	echo "smoke-kernelcache: the loader did not map the collection header at K_end" >&2
 	exit 1
 }
 
