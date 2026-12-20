@@ -26,7 +26,13 @@ root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root" || exit 1
 
 list=Tools/ci/corecrypto-contract.txt
-cc=${CC:-clang}
+if [ -n "${CC:-}" ]; then
+	cc=$CC
+elif command -v clang >/dev/null 2>&1; then
+	cc=clang
+else
+	cc=cc
+fi
 own=Kernel/libcc_kext/include
 # The contract is a kernel contract: no host header may stand in for one the
 # kernel does not have. Only the compiler's own headers and the declarations
