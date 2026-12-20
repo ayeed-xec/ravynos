@@ -11,7 +11,14 @@
 
 #include "kernelimg.h"
 
-#define IMAGE_SIZE 8192
+// Big enough for the ELF header and RV_MAX_SEGMENTS + 1 program headers, so the
+// segment-limit tests below run at whatever limit kernelimg.h sets.
+// An ELF image holds at most the smaller of the parser's program-header cap and
+// the loader's segment table.
+#define ELF_LIMIT (RV_MAX_ELF_PHDRS < RV_MAX_SEGMENTS ? RV_MAX_ELF_PHDRS : RV_MAX_SEGMENTS)
+#define IMAGE_MIN 8192u
+#define IMAGE_NEED (64u + (ELF_LIMIT + 1u) * 56u + 0x1000u)
+#define IMAGE_SIZE (IMAGE_NEED > IMAGE_MIN ? IMAGE_NEED : IMAGE_MIN)
 #define PHDR_OFF 64u
 #define PHDR_SIZE 56u
 #define PT_LOAD 1u
@@ -212,7 +219,7 @@ int main(void)
     load(0, 0x1000, 0x100000, 0x800, 0x400);
     check(parse(&image) < 0, "a segment larger in the file than in memory is refused");
 
-    // The segment table holds RV_MAX_SEGMENTS; a 33rd PT_LOAD must be refused,
+    // An ELF image may carry ELF_LIMIT PT_LOAD segments; one more PT_LOAD must be refused,
     // not written past it. The spare entry after the image only keeps a broken
     // parser from corrupting the test's stack.
     {
@@ -220,18 +227,19 @@ int main(void)
             struct rv_kernel_image image;
             struct rv_segment spare[2];
         } wide;
-        build(RV_MAX_SEGMENTS, 0x100000);
-        for (uint16_t i = 0; i < RV_MAX_SEGMENTS; i++)
+        build(ELF_LIMIT, 0x100000);
+        for (uint16_t i = 0; i < ELF_LIMIT; i++)
             load(i, 0x1000, 0x100000 + (uint64_t)i * 0x1000, 0x10, 0x1000);
         memset(&wide, 0, sizeof(wide));
         check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) == 0 &&
-                  wide.image.segment_count == RV_MAX_SEGMENTS,
-              "32 PT_LOAD segments are accepted");
-        build(RV_MAX_SEGMENTS + 1, 0x100000);
-        for (uint16_t i = 0; i < RV_MAX_SEGMENTS + 1; i++)
+                  wide.image.segment_count == ELF_LIMIT,
+              "ELF_LIMIT PT_LOAD segments are accepted");
+        build(ELF_LIMIT + 1, 0x100000);
+        for (uint16_t i = 0; i < ELF_LIMIT + 1; i++)
             load(i, 0x1000, 0x100000 + (uint64_t)i * 0x1000, 0x10, 0x1000);
         memset(&wide, 0, sizeof(wide));
-        check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) < 0, "a 33rd PT_LOAD segment is refused");
+        check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) < 0,
+              "one PT_LOAD past ELF_LIMIT is refused");
     }
 
     // rv_boot_args_range(): what main.c writes into boot_args' 32-bit fields.

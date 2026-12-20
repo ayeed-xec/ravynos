@@ -6,6 +6,8 @@
 #include <stdint.h>
 
 #define RV_MAX_SEGMENTS 256
+// rv_parse_elf() refuses an ELF image with more program headers than this.
+#define RV_MAX_ELF_PHDRS 128
 
 // boot_args holds kaddr and ksize in 32-bit fields, and S04 places the x86_64
 // kernel below 4 GB: an image the parsers bound for that ends at or below this
