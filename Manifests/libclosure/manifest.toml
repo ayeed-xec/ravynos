@@ -8,8 +8,9 @@
 # HAVE_OBJC=1 compiles data.m (the NSBlock classes) against objc4-headers, the
 # way Apple's macOS build does. The six Blocks.alias names are exported with
 # ld64.lld -alias; data.m is patched to default visibility so the aliases
-# export. The objc runtime, Libc and libunwind are not built yet, so both
-# arches link with -undefined dynamic_lookup, as libpthread and libmalloc do.
+# export. Imports not exported by a declared link dependency (Libc, libunwind,
+# objc4) are listed as known gaps in Manifests/known-gaps.toml and rv allows
+# only those names with -U (ADR-114).
 
 name    = "libclosure"
 layer   = "foundation"
@@ -57,6 +58,8 @@ internal = [
     "dyld-headers",
     "libplatform-headers",
     "libplatform",
+    "libmalloc",
+    "compiler-rt",
     "AppleFeatures",
 ]
 
@@ -70,7 +73,6 @@ cflags = [
     "-DHAVE_OBJC=1", "-DHAVE_UNWIND=1",
 ]
 ldflags = [
-    "-undefined", "dynamic_lookup",
     "-alias", "_OBJC_CLASS_$___NSStackBlock__", "__NSConcreteStackBlock",
     "-alias", "_OBJC_CLASS_$___NSMallocBlock__", "__NSConcreteMallocBlock",
     "-alias", "_OBJC_CLASS_$___NSAutoBlock__", "__NSConcreteAutoBlock",
@@ -89,7 +91,6 @@ cflags = [
     "-DHAVE_OBJC=1", "-DHAVE_UNWIND=1",
 ]
 ldflags = [
-    "-undefined", "dynamic_lookup",
     "-alias", "_OBJC_CLASS_$___NSStackBlock__", "__NSConcreteStackBlock",
     "-alias", "_OBJC_CLASS_$___NSMallocBlock__", "__NSConcreteMallocBlock",
     "-alias", "_OBJC_CLASS_$___NSAutoBlock__", "__NSConcreteAutoBlock",

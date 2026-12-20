@@ -2,10 +2,10 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # libsystem_pthread.dylib, built by rv from the pinned libpthread tree for both
-# targets: its identity, the lower libraries it links, and the pthread exports.
-# run.sh lists the checks.
+# targets: its identity, the lower libraries it links, the link subset check
+# and the pthread exports. run.sh lists the checks.
 name    = "libpthread"
 kind    = "script"
 run     = "bash run.sh"
 timeout = 1800
-expect  = "libpthread: 6 passed, 0 failed"
+expect  = "libpthread: 10 passed, 0 failed"

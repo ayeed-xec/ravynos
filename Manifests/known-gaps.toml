@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# Known link gaps read by `rv check-links` (ADR-110). Each entry lists symbols
+# a built dylib still imports that no declared link dependency exports, grouped
+# by the library that will export them. A check passes only when the remaining
+# undefined symbols equal its listed gaps; a symbol not listed here fails the
+# check, and a listed symbol that is no longer undefined fails it as stale.
+
+[[gap]]
+component = "libpthread"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_register_for_bulk_image_loads", "_getsectiondata",
+]
+
+[[gap]]
+component = "libmalloc"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "__NSGetEnviron", "___assert_rtn", "_abort", "_arc4random",
+    "_arc4random_buf", "_arc4random_uniform", "_backtrace", "_backtrace_image_offsets",
+    "_getenv", "_getprogname", "_isatty", "_printf",
+    "_sleep$NOCANCEL", "_strcat", "_strtol", "_strtoul",
+    "_strtoull", "_strtoull_l", "_sysctlbyname", "_thread_stack_pcs",
+    "_unsetenv", "_uuid_compare", "_uuid_copy", "_uuid_unparse",
+]
+
+[[gap]]
+component = "libmalloc"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "_NSVersionOfLinkTimeLibrary", "__dyld_get_image_header", "__dyld_get_image_slide",
+    "__dyld_is_memory_immutable", "_dyld_get_active_platform",
+    "_dyld_get_program_sdk_version_token", "_dyld_process_is_restricted",
+    "_dyld_program_sdk_at_least",
+]
+
+[[gap]]
+component = "libmalloc"
+target = "x86_64-ravynos"
+provider = "libclosure"
+symbols = [
+    "__Block_object_assign", "__Block_object_dispose", "__NSConcreteGlobalBlock",
+    "__NSConcreteStackBlock",
+]
+
+[[gap]]
+component = "libmalloc"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "__NSGetEnviron", "___assert_rtn", "_abort", "_arc4random",
+    "_arc4random_buf", "_arc4random_uniform", "_backtrace", "_backtrace_image_offsets",
+    "_getenv", "_getprogname", "_isatty", "_printf",
+    "_sleep$NOCANCEL", "_strcat", "_strtol", "_strtoul",
+    "_strtoull", "_strtoull_l", "_sysctlbyname", "_thread_stack_pcs",
+    "_unsetenv", "_uuid_compare", "_uuid_copy", "_uuid_unparse",
+]
+
+[[gap]]
+component = "libmalloc"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "_NSVersionOfLinkTimeLibrary", "__dyld_get_image_header", "__dyld_get_image_slide",
+    "__dyld_is_memory_immutable", "_dyld_get_active_platform",
+    "_dyld_get_program_sdk_version_token", "_dyld_process_is_restricted",
+    "_dyld_program_sdk_at_least",
+]
+
+[[gap]]
+component = "libmalloc"
+target = "arm64-ravynos"
+provider = "libclosure"
+symbols = [
+    "__Block_object_assign", "__Block_object_dispose", "__NSConcreteGlobalBlock",
+    "__NSConcreteStackBlock",
+]
+
+[[gap]]
+component = "libclosure"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "__os_assert_log", "__os_crash", "_abort",
+]
+
+[[gap]]
+component = "libclosure"
+target = "x86_64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_Resume",
+]
+
+[[gap]]
+component = "libclosure"
+target = "x86_64-ravynos"
+provider = "objc4"
+symbols = [
+    "_OBJC_CLASS_$_NSObject", "_OBJC_METACLASS_$_NSObject", "__objc_empty_cache",
+    "_objc_copyWeak", "_objc_destroyWeak", "_objc_release", "_objc_retain",
+]
+
+[[gap]]
+component = "libclosure"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "__os_assert_log", "__os_crash", "_abort",
+]
+
+[[gap]]
+component = "libclosure"
+target = "arm64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_Resume",
+]
+
+[[gap]]
+component = "libclosure"
+target = "arm64-ravynos"
+provider = "objc4"
+symbols = [
+    "_OBJC_CLASS_$_NSObject", "_OBJC_METACLASS_$_NSObject", "__objc_empty_cache",
+    "_objc_copyWeak", "_objc_destroyWeak", "_objc_release", "_objc_retain",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "___stderrp", "__availability_version_check", "_abort",
+    "_fclose", "_fflush", "_fopen", "_fprintf",
+    "_fread", "_fseek", "_ftell", "_rewind",
+    "_sscanf",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "x86_64-ravynos"
+provider = "Libm"
+symbols = [
+    "_fmaxl", "_logbl", "_scalbnl",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "_dlsym",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "x86_64-ravynos"
+provider = "libdispatch"
+symbols = [
+    "_dispatch_once_f",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "x86_64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_GetIP", "__Unwind_GetLanguageSpecificData", "__Unwind_GetRegionStart",
+    "__Unwind_SetGR", "__Unwind_SetIP",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "___stderrp", "__availability_version_check", "_abort",
+    "_fclose", "_fflush", "_fopen", "_fprintf",
+    "_fread", "_fseek", "_ftell", "_rewind",
+    "_sscanf", "_sysctlbyname",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "_dlsym",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "arm64-ravynos"
+provider = "libdispatch"
+symbols = [
+    "_dispatch_once_f",
+]
+
+[[gap]]
+component = "compiler-rt"
+target = "arm64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_GetIP", "__Unwind_GetLanguageSpecificData", "__Unwind_GetRegionStart",
+    "__Unwind_SetGR", "__Unwind_SetIP",
+]

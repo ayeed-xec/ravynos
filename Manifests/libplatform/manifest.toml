@@ -6,26 +6,27 @@
 # compiler generates calls to, atomic operations, timingsafe, cache control
 # and the _simple environment lookup — built from the pinned tree.
 #
-# Built: src/init.c, src/simple/{asl,log_simple,string_io}.c, src/os/{lock,
-# semaphore,alloc_once,security_config,script_config}.c, src/atomics/init.c,
-# and the three string/generic files strchr, memchr and memccpy (ADR-102).
-# lock.c reads <os/clock.h> from libdispatch-headers and needs the deprecation
-# and pointer-cast warnings off; string_io.c needs -D_FORTIFY_SOURCE=0.
+# Built from Apple's pinned libplatform-375.120.2 tree: src/init.c,
+# src/simple/*, src/os/{lock,semaphore,alloc_once,atomic,security_config,
+# script_config}.c, src/atomics/init.c and the per-target OSAtomic sources,
+# src/cachecontrol generic and per-architecture cache control,
+# src/setjmp generic and per-architecture setjmp/longjmp,
+# src/ucontext generic and per-architecture context switching,
+# src/string/generic/* (the tag ships no per-architecture string sources),
+# and src/timingsafe per architecture.
 #
-# Not built yet:
-# - src/os/resolver, vectorized string, cachecontrol and atomics .s: they wait
-#   on the arm64 assembly choices (ADR-97) and the commpage;
-# - src/atomics/arm64/OSAtomic.c: waits on ptrauth for arm64e.
-#
-# The subset is the dep-subset helper's first user (ADR-100): sources that need
-# only headers already staged (xnu-headers' mach and machine trees,
-# libsyscall-headers' _libkernel_init.h, Libc-headers, libpthread-headers,
-# libmalloc-headers, the component's own headers and AppleFeatures.h).
+# -Wno-availability: platform/string.h and include/os/security_config.h mark
+# declarations available on bridgeOS, a platform upstream clang does not
+# know (it ignores the attribute and warns), as libsyscall's gethostuuid.c
+# already does.
+# -Wno-int-conversion: OSAtomicFifo.h's commpage pointer is void * while
+# init.c's base is uintptr_t (the ptrauth macro is empty off arm64e), as
+# libsyscall's flags already allow for its mach wrappers.
 
 name    = "libplatform"
 layer   = "foundation"
 license = "APSL-2.0"
-state   = "incomplete"
+state   = "working"
 kind    = "dylib"
 
 source_root = "Libraries/libplatform"
@@ -44,6 +45,14 @@ sources = [
     "src/os/lock.c",
     "src/os/semaphore.c",
     "src/simple/getenv.c",
+    "src/cachecontrol/generic/cache.c",
+    "src/setjmp/generic/setjmperr.c",
+    "src/setjmp/generic/sigaction.c",
+    "src/setjmp/generic/sigtramp.c",
+    "src/ucontext/generic/getmcontext.c",
+    "src/ucontext/generic/makecontext.c",
+    "src/ucontext/generic/setcontext.c",
+    "src/ucontext/generic/swapcontext.c",
     "src/string/generic/bzero.c",
     "src/string/generic/ffsll.c",
     "src/string/generic/flsll.c",
@@ -70,6 +79,8 @@ current_version       = "375.120.2"
 compatibility_version = "1.0.0"
 umbrella              = "System"
 
+
+
 include_dirs = [
     "src",
     "src/os",
@@ -86,8 +97,18 @@ private_headers = true
 
 targets = ["x86_64-ravynos", "arm64-ravynos"]
 
-# The timingsafe routines are architecture-specific; each target lists its
-# file so the other's is not compiled (ADR-97).
+# Apple's build finds the x86_64 assembly macros outside the project; stage
+# them from the pinned xnu the way libsyscall and libpthread do.
+[[generate]]
+outputs = ["architecture/i386/asm_help.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/asm_help.h", "$out"]
+
+[[generate]]
+outputs = ["architecture/i386/reg_help.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/reg_help.h", "$out"]
+
 [exports]
 libs = ["libsystem_platform.dylib"]
 
@@ -106,20 +127,34 @@ internal = [
     "libSystem-headers",
     "dyld-headers",
     "libdispatch-headers",
+    "architecture",
     # Apple links these upward (libplatform <- libsyscall); ld64.lld drops an
     # -upward_library (GAP-66), so they are ordinary dependencies for now.
     "libsyscall",
 ]
 
-# -Wno-availability: platform/string.h and include/os/security_config.h mark
-# declarations available on bridgeOS, a platform upstream clang does not
-# know (it ignores the attribute and warns), as libsyscall's gethostuuid.c
-# already does.
-# -Wno-int-conversion: OSAtomicFifo.h's commpage pointer is void * while
-# init.c's base is uintptr_t (the ptrauth macro is empty off arm64e), as
-# libsyscall's flags already allow for its mach wrappers.
+# Per-target assembly, atomics and timingsafe sources (ADR-97).
 [flags.x86_64-ravynos]
-sources = ["src/timingsafe/x86_64/timingsafe.c"]
+sources = [
+    "src/atomics/x86_64/OSAtomic.s",
+    "src/atomics/x86_64/OSAtomicFifo.c",
+    "src/atomics/x86_64/pfz.s",
+    "src/cachecontrol/x86_64/cache.s",
+    "src/setjmp/x86_64/_setjmp.s",
+    "src/setjmp/x86_64/_sigtramp.s",
+    "src/setjmp/x86_64/setjmp.s",
+    "src/ucontext/x86_64/_ctx_start.s",
+    "src/ucontext/x86_64/_setcontext.s",
+    "src/ucontext/x86_64/getcontext.s",
+    "src/timingsafe/x86_64/timingsafe.c",
+]
+# xcodeconfig/libplatform.aliases: ld64.lld has no -alias_list, so the lock
+# type aliases are passed as -alias. __platform_bzero -> ___bzero is already
+# the real public wrapper from VARIANT_STATIC bzero.c (ADR-109).
+ldflags = [
+    "-alias", "__os_lock_type_spin", "__os_lock_type_eliding",
+    "-alias", "__os_lock_type_spin", "__os_lock_type_transactional",
+]
 cflags = [
     "-fno-builtin",
     "-Wall", "-Wmost", "-Werror",
@@ -129,7 +164,20 @@ cflags = [
 ]
 
 [flags.arm64-ravynos]
-sources = ["src/timingsafe/arm64/timingsafe.c"]
+sources = [
+    "src/atomics/arm64/OSAtomic.c",
+    "src/cachecontrol/arm64/cache.s",
+    "src/setjmp/arm64/setjmp.s",
+    "src/ucontext/arm64/_ctx_start.s",
+    "src/ucontext/arm64/_setcontext.s",
+    "src/ucontext/arm64/getcontext.s",
+    "src/ucontext/arm64/mcontext.c",
+    "src/timingsafe/arm64/timingsafe.c",
+]
+ldflags = [
+    "-alias", "__os_lock_type_spin", "__os_lock_type_eliding",
+    "-alias", "__os_lock_type_spin", "__os_lock_type_transactional",
+]
 cflags = [
     "-fno-builtin",
     "-Wall", "-Wmost", "-Werror",

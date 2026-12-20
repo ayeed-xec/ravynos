@@ -19,6 +19,9 @@
   fail with `Operation not permitted`. Fix the ownership (`chown`) instead of
   deleting the tree.
 
+## Background commands
+- Before finishing, stop the servers and background commands you started; long-lived work goes in a job or the preview.
+
 ## Reporting
 - Report a test, build or fix as passing only after running it in the same task, and
   quote the command with its real exit status. Otherwise write "Not verified:".

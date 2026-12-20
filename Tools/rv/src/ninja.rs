@@ -42,6 +42,7 @@ pub fn emit(
     source_dirs: &BTreeMap<String, PathBuf>,
     ar: &str,
 ) -> Result<Emitted, String> {
+    let gaps = crate::links::load_gaps(tree)?;
     let mut out = String::new();
     let mut links = Vec::new();
     out.push_str(&format!("target = {}\n", target.name));
@@ -167,12 +168,16 @@ pub fn emit(
             links.push((m.name.clone(), artifact.path.clone()));
         }
         artifact.flags = link_flags(m, manifests);
-        artifact.ldflags = m
+        let mut ldflags = m
             .flags
             .get(target.name)
-            .map(|f| shell_words(&f.ldflags))
-            .transpose()?
+            .map(|f| f.ldflags.clone())
             .unwrap_or_default();
+        for symbol in gaps.link_allowance(&m.name, target.name) {
+            ldflags.push(String::from("-U"));
+            ldflags.push(symbol);
+        }
+        artifact.ldflags = shell_words(&ldflags)?;
         let (_, lib_dirs) = dep_dirs(m, manifests);
         for dir in lib_dirs {
             artifact.flags.push(format!("-L {dir}"));
@@ -864,7 +869,7 @@ fn lib_output(m: &Manifest) -> String {
 /// The file a dylib links to: its first `exports.libs` entry, or Apple's
 /// `lib<name>.dylib` for a component whose name does not already start with
 /// `lib` (libdispatch stays libdispatch.dylib).
-fn dylib_name(m: &Manifest) -> String {
+pub(crate) fn dylib_name(m: &Manifest) -> String {
     match m.exports.libs.first() {
         Some(lib) => lib.clone(),
         None if m.name.starts_with("lib") => format!("{}.dylib", m.name),
@@ -2305,5 +2310,39 @@ mod tests {
         let mut exe = manifest(DYLIB);
         exe.kind = String::from("executable");
         assert_eq!(output_path(&exe, x86).as_deref(), Some("libhello/libhello"));
+    }
+
+    /// Known-gap symbols are the only ones the linker may leave undefined:
+    /// each symbol listed for this component and target becomes `-U <symbol>`,
+    /// and a gap listed for another target does not reach this link.
+    #[test]
+    fn known_gap_symbols_become_a_per_symbol_undefined_allowance() {
+        let tree = std::env::temp_dir().join(format!("rv-ninja-gaps-{}", std::process::id()));
+        fs::create_dir_all(tree.join("Manifests")).unwrap();
+        fs::write(
+            tree.join("Manifests/known-gaps.toml"),
+            "[[gap]]\ncomponent = \"libhello\"\ntarget = \"x86_64-ravynos\"\n\
+             provider = \"Libc\"\nsymbols = [\"_printf\", \"_abort\"]\n",
+        )
+        .unwrap();
+        let manifests = BTreeMap::from([(String::from("libhello"), manifest(DYLIB))]);
+        let run = |target: &str| {
+            emit(
+                &tree,
+                &manifests,
+                &[String::from("libhello")],
+                flags::target(target).unwrap(),
+                &BTreeMap::new(),
+                "llvm-ar",
+            )
+            .expect("emits")
+            .text
+        };
+        let x86 = run("x86_64-ravynos");
+        let arm = run("arm64-ravynos");
+        fs::remove_dir_all(&tree).ok();
+        assert!(x86.contains("-U _abort -U _printf"), "{x86}");
+        assert!(!x86.contains("dynamic_lookup"), "{x86}");
+        assert!(!arm.contains("-U _abort"), "{arm}");
     }
 }

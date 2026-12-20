@@ -10,7 +10,9 @@
 #      1.0.0, and LC_SUB_FRAMEWORK naming its umbrella, System;
 #   2. links libsystem_kernel, libsystem_platform, libsystem_pthread and
 #      libcorecrypto (the SHA-256 that xzone_malloc.c's bucketing keys use);
-#   3. exports the malloc entry points and the zone API.
+#   3. passes rv check-links: every undefined symbol is exported by a declared
+#      dependency or listed as a known gap (ADR-111);
+#   4. exports the malloc entry points and the zone API.
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
@@ -69,16 +71,67 @@ exports() {
     done
 }
 
+# export_list <spec> <arch> <dylib>: the dylib exports exactly the symbols the
+# spec lists for both targets plus its x86_64-only or arm64-only paragraph.
+expected_exports() {
+    local spec=$1 arch=$2 line pre mk rest tok i inbody=0 grp='' oldifs=''
+    local -A both=() only=()
+    local -a parts=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+            '## Gap'*) break ;;
+            '## '*)
+                inbody=1
+                if [[ $line == *'(both targets)'* ]]; then grp=both; fi
+                continue
+                ;;
+        esac
+        if [ "$inbody" = 0 ] || [ -z "$line" ]; then continue; fi
+        rest=$line
+        while [ -n "$rest" ]; do
+            if [[ $rest =~ ^(.*)x86_64\ only:(.*)$ ]]; then
+                pre=${BASH_REMATCH[1]} mk=x86_64 rest=${BASH_REMATCH[2]}
+            elif [[ $rest =~ ^(.*)arm64\ only:(.*)$ ]]; then
+                pre=${BASH_REMATCH[1]} mk=arm64 rest=${BASH_REMATCH[2]}
+            elif [[ $rest =~ ^(.*)Both\ targets:(.*)$ ]]; then
+                pre=${BASH_REMATCH[1]} mk=both rest=${BASH_REMATCH[2]}
+            else
+                pre=$rest; mk=''; rest=''
+            fi
+            oldifs=$IFS
+            IFS='`' read -r -a parts <<< "$pre"
+            IFS=$oldifs
+            for ((i = 1; i < ${#parts[@]}; i += 2)); do
+                tok=${parts[i]}
+                [[ $tok == _* ]] || continue
+                if [ "$grp" = both ]; then both[$tok]=1
+                elif [ "$grp" = "$arch" ]; then only[$tok]=1
+                fi
+            done
+            if [ -n "$mk" ]; then grp=$mk; fi
+        done
+    done < "$spec"
+    printf '%s\n' "${!both[@]}" "${!only[@]}" | sort -u
+}
+
+export_list() {
+    diff -u <(expected_exports "$1" "$2") <(llvm-nm -gUj "$3" | sort -u)
+}
+
 for arch in x86_64 arm64; do
     if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libmalloc >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
         echo "libmalloc: rv build -t $arch-ravynos failed" >&2
-        failed=$((failed + 3))
+        failed=$((failed + 5))
         continue
     fi
     dylib=$out/$arch-ravynos/libmalloc/libsystem_malloc.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_kernel, libsystem_platform, libsystem_pthread and libcorecrypto" links_lower "$dylib"
+    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
+        check-links -t "$arch-ravynos" libmalloc
+    check "$arch: export list matches Docs/spec/libsystem_malloc-exports.md" \
+        export_list "$root/Docs/spec/libsystem_malloc-exports.md" "$arch" "$dylib"
     check "$arch: allocator exports" exports "$dylib" \
         _malloc _free _calloc _realloc _malloc_size _posix_memalign \
         _malloc_default_zone _malloc_zone_malloc _malloc_zone_free \
