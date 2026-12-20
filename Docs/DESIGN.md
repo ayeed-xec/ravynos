@@ -93,6 +93,7 @@ copy and `Tools/ci/check-layout.sh` fails when the two disagree.
 ```
 ravynos/
 ├── Docs/                         DESIGN.md, STATUS.md, DECISIONS.md
+│   ├── design/apfs/              APFS research and design (clean-room, from Apple's reference)
 │   ├── design/archive/           superseded design and roadmap documents
 │   ├── design/w2d/               wave-2d boot lane notes, designs and critiques
 │   └── spec/                     clean-room behavioural notes
