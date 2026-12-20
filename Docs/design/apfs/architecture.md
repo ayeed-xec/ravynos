@@ -4,7 +4,7 @@
 # APFS for ravynOS: proposed architecture
 
 Status: proposal (research-apfs, 2026-12-20). The decision it rests on is the
-draft ADR in [adr-draft.md](adr-draft.md). Format facts are in
+ADR-117 in [Docs/DECISIONS.md](../../DECISIONS.md). Format facts are in
 [on-disk-format.md](on-disk-format.md), behaviour in [behaviour.md](behaviour.md),
 kernel interfaces in [xnu-integration.md](xnu-integration.md), crypto in
 [security.md](security.md), and observations from a real Mac in [probes.md](probes.md).
