@@ -17,6 +17,7 @@
 LICENSE
 Libraries/libhello/LICENSE
 Kernel/libcc_kext/LICENSE
+Kernel/libapfs/LICENSE
 # libplatform's tag ships no licence file, so the licence its headers name is
 # kept with its provenance (ADR-71).
 Manifests/libplatform/APPLE_LICENSE
