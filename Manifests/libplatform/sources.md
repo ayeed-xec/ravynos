@@ -42,7 +42,8 @@ Targets built: `x86_64-ravynos` and `arm64-ravynos` (ADR-97).
 | Source | Reason |
 |---|---|
 | `src/atomics/common/MKGetTimeBaseInfo.c` | Its entire body is `#if defined(i386) || defined(__arm__)`; it builds empty on both ravynOS targets (16-bit base-time helper for 32-bit systems) |
-| `src/atomics/i386/OSAtomic.s`, `src/atomics/i386/pfz.s`, `src/cachecontrol/i386/cache.s`, `src/cachecontrol/arm/cache.s`, `src/setjmp/arm/*`, `src/setjmp/i386/*`, `src/ucontext/i386/*` | 32-bit i386/arm architectures; ravynOS targets only x86_64 and arm64 (ADR-97) |
+| `src/atomics/i386/OSAtomic.s`, `src/atomics/i386/pfz.s`, `src/cachecontrol/i386/cache.s`, `src/cachecontrol/arm/cache.s` | 32-bit i386/arm architectures; ravynOS targets only x86_64 and arm64 (ADR-97) |
+| `src/setjmp/arm/_longjmp.s`, `src/setjmp/arm/_setjmp.s`, `src/setjmp/arm/longjmp.s`, `src/setjmp/arm/setjmp.s`, `src/setjmp/i386/_setjmp.s`, `src/setjmp/i386/_sigtramp.s`, `src/setjmp/i386/setjmp.s`, `src/ucontext/i386/_ctx_start.s`, `src/ucontext/i386/_setcontext.s`, `src/ucontext/i386/getcontext.s` | 32-bit i386/arm setjmp and i386 ucontext assembly; ravynOS targets only x86_64 and arm64 (ADR-97) |
 | `src/os/apt_private.c` | Contains only `#define NEED_STUB 1` placeholder `os_apt_msg_async_task_*_4swift` functions for configs without APT; not part of the macOS libSystem runtime surface (ADR-108) |
 | `src/exclavekit/lock.c` | ExclaveKit variant of `os/lock.c`; ExclaveKit is a separate SDK target (ADR-108) |
 | `src/string/{x86_64,arm64}` | Not present in Apple's published libplatform-375.120.2 tag; upstream ships only `src/string/generic/`, and no per-architecture `_platform_mem*`/`_platform_str*` sources are published (ADR-108) |
