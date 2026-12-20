@@ -1,0 +1,40 @@
+name: wave2-tools-dump
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: gates image
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/ci-image/gates.tar
+          key: ci-image-gates-X64-2bc234ac61808e4dec26c71e260610109bad10ada59684fe7c90c339f5d27926
+      - name: stage1 llvm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/toolchain/203bfd279b5a008d16c1aaecd300bbc0c9f1db67fa1d5e53d61d7b79b7368db3
+          key: stage1-llvm-X64-203bfd279b5a008d16c1aaecd300bbc0c9f1db67fa1d5e53d61d7b79b7368db3
+      - name: buildtools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/toolchain/7ee7763304851db19c1524ae43820850cdab90dde960f15c6ddf466ac05b15b1
+          key: stage1-buildtools-7ee7763304851db19c1524ae43820850cdab90dde960f15c6ddf466ac05b15b1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gates-image
+          path: ${{ runner.temp }}/ci-image/gates.tar
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage1-llvm
+          path: build/toolchain/203bfd279b5a008d16c1aaecd300bbc0c9f1db67fa1d5e53d61d7b79b7368db3
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage1-buildtools
+          path: build/toolchain/7ee7763304851db19c1524ae43820850cdab90dde960f15c6ddf466ac05b15b1
+          retention-days: 1
