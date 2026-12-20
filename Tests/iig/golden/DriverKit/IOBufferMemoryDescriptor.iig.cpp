@@ -26,6 +26,11 @@ kern_return_t IOBufferMemoryDescriptor::Dispatch(const IORPC rpc)
     return IOMemoryDescriptor::Dispatch(rpc);
 }
 
+kern_return_t IOBufferMemoryDescriptor::_Dispatch(IOBufferMemoryDescriptor *self, const IORPC rpc)
+{
+    return self->IOBufferMemoryDescriptor::Dispatch(rpc);
+}
+
 kern_return_t IOBufferMemoryDescriptor::MetaClass::Dispatch(const IORPC rpc)
 {
     return OSMetaClassBase::Dispatch(rpc);
@@ -45,6 +50,22 @@ kern_return_t IOBufferMemoryDescriptor::Create_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOBufferMemoryDescriptor::Create_Invoke(
+    const IORPC rpc,
+    kern_return_t (*func)(uint64_t, uint64_t, uint64_t, IOBufferMemoryDescriptor **))
+{
+    IOBufferMemoryDescriptor_Create_Msg *request = (typeof(request))rpc.message;
+    IOBufferMemoryDescriptor_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((uint64_t)request->content.__args[0], (uint64_t)request->content.__args[1],
+             (uint64_t)request->content.__args[2],
+             (IOBufferMemoryDescriptor **)request->content.__args[3]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOBufferMemoryDescriptor::SetLength_Invoke(const IORPC rpc)
 {
     IOBufferMemoryDescriptor_SetLength_Msg *request = (typeof(request))rpc.message;
@@ -56,9 +77,54 @@ kern_return_t IOBufferMemoryDescriptor::SetLength_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOBufferMemoryDescriptor::SetLength_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                                         kern_return_t (*func)(OSMetaClassBase *,
+                                                                               uint64_t))
+{
+    IOBufferMemoryDescriptor_SetLength_Msg *request = (typeof(request))rpc.message;
+    IOBufferMemoryDescriptor_SetLength_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (uint64_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOBufferMemoryDescriptor::SetLength(uint64_t length)
 {
     return SetLength_Impl(length);
+}
+
+kern_return_t IOBufferMemoryDescriptor::Create(uint64_t options, uint64_t capacity,
+                                               uint64_t alignment,
+                                               IOBufferMemoryDescriptor **memory)
+{
+    return Create_Impl(options, capacity, alignment, memory);
+}
+
+kern_return_t IOBufferMemoryDescriptor::SetLength(uint64_t length, OSDispatchMethod supermethod)
+{
+    IOBufferMemoryDescriptor_SetLength_Msg request = {};
+    IOBufferMemoryDescriptor_SetLength_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOBufferMemoryDescriptor_SetLength_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)length;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetLength_Impl(length);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) kern_return_t

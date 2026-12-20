@@ -503,19 +503,20 @@ fn be_uint(data: &[u8]) -> u64 {
         .fold(0u64, |acc, byte| (acc << 8) | *byte as u64)
 }
 
-fn read_length(data: &[u8], marker: usize, low: u8, pos: &mut usize) -> Result<usize, String> {
+fn read_length(data: &[u8], low: u8, pos: &mut usize) -> Result<usize, String> {
     if low != 0xf {
         return Ok(low as usize);
     }
-    if marker >= data.len() || data[marker] & 0xf0 != 0x10 {
+    let int_marker = *pos;
+    if int_marker >= data.len() || data[int_marker] & 0xf0 != 0x10 {
         return Err("plist: binary length is not an integer".to_string());
     }
-    let width = 1usize << (data[marker] & 0xf);
-    if width > 8 || marker + 1 + width > data.len() {
+    let width = 1usize << (data[int_marker] & 0xf);
+    if width > 8 || int_marker + 1 + width > data.len() {
         return Err("plist: binary length is truncated".to_string());
     }
-    *pos = marker + 1 + width;
-    let value = be_uint(&data[marker + 1..marker + 1 + width]);
+    *pos = int_marker + 1 + width;
+    let value = be_uint(&data[int_marker + 1..int_marker + 1 + width]);
     usize::try_from(value).map_err(|_| "plist: binary length is too large".to_string())
 }
 
@@ -610,7 +611,7 @@ fn parse_binary(data: &[u8]) -> Result<Plist, String> {
             0x30 => Ok(Plist::Date(String::new())),
             0x40 | 0x50 | 0x60 | 0x70 => {
                 let mut pos = marker + 1;
-                let length = read_length(data, marker, low, &mut pos)?;
+                let length = read_length(data, low, &mut pos)?;
                 let width = match tag {
                     0x40 => 1usize,
                     0x50 => 1usize,
@@ -657,7 +658,7 @@ fn parse_binary(data: &[u8]) -> Result<Plist, String> {
             }
             0xa0 | 0xb0 | 0xc0 => {
                 let mut pos = marker + 1;
-                let count = read_length(data, marker, low, &mut pos)?;
+                let count = read_length(data, low, &mut pos)?;
                 let mut items = Vec::with_capacity(count.min(1024));
                 let mut cursor = pos;
                 for _ in 0..count {
@@ -676,7 +677,7 @@ fn parse_binary(data: &[u8]) -> Result<Plist, String> {
             }
             0xd0 => {
                 let mut pos = marker + 1;
-                let count = read_length(data, marker, low, &mut pos)?;
+                let count = read_length(data, low, &mut pos)?;
                 let mut items = Vec::with_capacity(count.min(256));
                 let mut cursor = pos;
                 let mut key_refs = Vec::with_capacity(count.min(256));
@@ -813,6 +814,33 @@ mod tests {
             &[Plist::Integer(1), Plist::Bool(true)]
         );
         assert_eq!(value.get("Blob").unwrap().as_data(), Some(&[0u8, 0xff][..]));
+    }
+
+    #[test]
+    fn parses_binary_plist_long_strings() {
+        // Produced by python3 plistlib: a kernel __LINKINFO,__symbolsets shape
+        // where the strings are 15 bytes or longer (marker low nibble 0xf).
+        let data: [u8; 142] = [
+            0x62, 0x70, 0x6c, 0x69, 0x73, 0x74, 0x30, 0x30, 0xd2, 0x01, 0x02, 0x03, 0x02, 0x5b,
+            0x53, 0x79, 0x6d, 0x62, 0x6f, 0x6c, 0x73, 0x53, 0x65, 0x74, 0x73, 0x5f, 0x10, 0x15,
+            0x57, 0x65, 0x61, 0x6b, 0x52, 0x65, 0x66, 0x46, 0x61, 0x6c, 0x6c, 0x62, 0x61, 0x63,
+            0x6b, 0x53, 0x79, 0x6d, 0x62, 0x6f, 0x6c, 0xd2, 0x04, 0x05, 0x06, 0x07, 0x5f, 0x10,
+            0x12, 0x43, 0x46, 0x42, 0x75, 0x6e, 0x64, 0x6c, 0x65, 0x49, 0x64, 0x65, 0x6e, 0x74,
+            0x69, 0x66, 0x69, 0x65, 0x72, 0x55, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x5f, 0x10, 0x10,
+            0x63, 0x6f, 0x6d, 0x2e, 0x61, 0x70, 0x70, 0x6c, 0x65, 0x2e, 0x6b, 0x65, 0x72, 0x6e,
+            0x65, 0x6c, 0x10, 0x7b, 0x08, 0x0d, 0x19, 0x31, 0x36, 0x4b, 0x51, 0x64, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x66,
+        ];
+        let value = Plist::parse(&data).unwrap();
+        assert_eq!(
+            value.get_str("WeakRefFallbackSymbol"),
+            Some("WeakRefFallbackSymbol")
+        );
+        let sets = value.get("SymbolsSets").unwrap();
+        assert_eq!(sets.get_str("CFBundleIdentifier"), Some("com.apple.kernel"));
+        assert_eq!(sets.get_u64("Count"), Some(123));
     }
 
     #[test]

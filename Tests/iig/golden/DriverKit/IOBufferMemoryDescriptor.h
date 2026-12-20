@@ -102,17 +102,24 @@ struct IOBufferMemoryDescriptor_SetLength_Rpl {
                                 IOBufferMemoryDescriptor **memory);                                \
     virtual kern_return_t GetAddressRange(IOAddressSegment *range);                                \
     virtual kern_return_t SetLength(uint64_t length);                                              \
+    kern_return_t SetLength(uint64_t length, OSDispatchMethod supermethod);                        \
                                                                                                    \
   protected:
 
 #define IOBufferMemoryDescriptor_KernelMethods                                                     \
   public:                                                                                          \
-    kern_return_t Create_Impl(uint64_t options, uint64_t capacity, uint64_t alignment,             \
-                              IOBufferMemoryDescriptor **memory);                                  \
+    static kern_return_t Create_Impl(uint64_t options, uint64_t capacity, uint64_t alignment,      \
+                                     IOBufferMemoryDescriptor **memory);                           \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(uint64_t, uint64_t, uint64_t, IOBufferMemoryDescriptor **));         \
     kern_return_t SetLength_Impl(uint64_t length);                                                 \
     kern_return_t SetLength_Invoke(const IORPC rpc);                                               \
+    kern_return_t SetLength_Invoke(const IORPC rpc, OSMetaClassBase *target,                       \
+                                   kern_return_t (*func)(OSMetaClassBase *, uint64_t));            \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOBufferMemoryDescriptor *self, const IORPC rpc);               \
                                                                                                    \
   protected:
 

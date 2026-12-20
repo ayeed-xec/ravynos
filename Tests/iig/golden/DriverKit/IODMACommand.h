@@ -215,33 +215,60 @@ struct IODMACommand_PerformOperation_Rpl {
     virtual kern_return_t PrepareForDMA(uint64_t options, IOMemoryDescriptor *memory,              \
                                         uint64_t offset, uint64_t length, uint64_t *flags,         \
                                         uint32_t *segmentsCount, IOAddressSegment segments[32]);   \
+    kern_return_t PrepareForDMA(uint64_t options, IOMemoryDescriptor *memory, uint64_t offset,     \
+                                uint64_t length, uint64_t *flags, uint32_t *segmentsCount,         \
+                                IOAddressSegment segments[32], OSDispatchMethod supermethod);      \
     virtual kern_return_t CompleteDMA(uint64_t options);                                           \
+    kern_return_t CompleteDMA(uint64_t options, OSDispatchMethod supermethod);                     \
     virtual kern_return_t GetPreparation(uint64_t *offset, uint64_t *length,                       \
                                          IOMemoryDescriptor **memory);                             \
+    kern_return_t GetPreparation(uint64_t *offset, uint64_t *length, IOMemoryDescriptor **memory,  \
+                                 OSDispatchMethod supermethod);                                    \
     virtual kern_return_t PerformOperation(uint64_t options, uint64_t dmaOffset, uint64_t length,  \
                                            uint64_t dataOffset, IOMemoryDescriptor *data);         \
+    kern_return_t PerformOperation(uint64_t options, uint64_t dmaOffset, uint64_t length,          \
+                                   uint64_t dataOffset, IOMemoryDescriptor *data,                  \
+                                   OSDispatchMethod supermethod);                                  \
                                                                                                    \
   protected:
 
 #define IODMACommand_KernelMethods                                                                 \
   public:                                                                                          \
-    kern_return_t Create_Impl(IOService *device, uint64_t options,                                 \
-                              const IODMACommandSpecification *specification,                      \
-                              IODMACommand **command);                                             \
+    static kern_return_t Create_Impl(IOService *device, uint64_t options,                          \
+                                     const IODMACommandSpecification *specification,               \
+                                     IODMACommand **command);                                      \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(const IORPC rpc,                                                   \
+                                kern_return_t (*func)(IOService *, uint64_t,                       \
+                                                      const IODMACommandSpecification *,           \
+                                                      IODMACommand **));                           \
     kern_return_t PrepareForDMA_Impl(uint64_t options, IOMemoryDescriptor *memory,                 \
                                      uint64_t offset, uint64_t length, uint64_t *flags,            \
                                      uint32_t *segmentsCount, IOAddressSegment segments[32]);      \
     kern_return_t PrepareForDMA_Invoke(const IORPC rpc);                                           \
+    kern_return_t PrepareForDMA_Invoke(                                                            \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t, IOMemoryDescriptor *, uint64_t,         \
+                              uint64_t, uint64_t *, uint32_t *, IOAddressSegment *));              \
     kern_return_t CompleteDMA_Impl(uint64_t options);                                              \
     kern_return_t CompleteDMA_Invoke(const IORPC rpc);                                             \
+    kern_return_t CompleteDMA_Invoke(const IORPC rpc, OSMetaClassBase *target,                     \
+                                     kern_return_t (*func)(OSMetaClassBase *, uint64_t));          \
     kern_return_t GetPreparation_Impl(uint64_t *offset, uint64_t *length,                          \
                                       IOMemoryDescriptor **memory);                                \
     kern_return_t GetPreparation_Invoke(const IORPC rpc);                                          \
+    kern_return_t GetPreparation_Invoke(                                                           \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, uint64_t *, uint64_t *, IOMemoryDescriptor **));  \
     kern_return_t PerformOperation_Impl(uint64_t options, uint64_t dmaOffset, uint64_t length,     \
                                         uint64_t dataOffset, IOMemoryDescriptor *data);            \
     kern_return_t PerformOperation_Invoke(const IORPC rpc);                                        \
+    kern_return_t PerformOperation_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          kern_return_t (*func)(OSMetaClassBase *, uint64_t,       \
+                                                                uint64_t, uint64_t, uint64_t,      \
+                                                                IOMemoryDescriptor *));            \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IODMACommand *self, const IORPC rpc);                           \
                                                                                                    \
   protected:
 

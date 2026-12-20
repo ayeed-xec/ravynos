@@ -130,16 +130,27 @@ struct OSObject_CopyDispatchQueue_Rpl {
   public:                                                                                          \
     virtual kern_return_t SetDispatchQueue(const IODispatchQueueName name,                         \
                                            IODispatchQueue *queue);                                \
+    kern_return_t SetDispatchQueue(const IODispatchQueueName name, IODispatchQueue *queue,         \
+                                   OSDispatchMethod supermethod);                                  \
     virtual kern_return_t CopyDispatchQueue(const IODispatchQueueName name,                        \
                                             IODispatchQueue **queue);                              \
+    kern_return_t CopyDispatchQueue(const IODispatchQueueName name, IODispatchQueue **queue,       \
+                                    OSDispatchMethod supermethod);                                 \
                                                                                                    \
   protected:
 
 #define OSObject_KernelMethods                                                                     \
   public:                                                                                          \
     kern_return_t SetDispatchQueue_Impl(const IODispatchQueueName name, IODispatchQueue *queue);   \
+    kern_return_t SetDispatchQueue_Invoke(                                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const char *, IODispatchQueue *));                \
     kern_return_t CopyDispatchQueue_Impl(const IODispatchQueueName name, IODispatchQueue **queue); \
+    kern_return_t CopyDispatchQueue_Invoke(                                                        \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, const char *, IODispatchQueue **));               \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(OSObject *self, const IORPC rpc);                               \
                                                                                                    \
   protected:
 

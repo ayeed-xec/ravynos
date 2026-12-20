@@ -247,12 +247,15 @@ fn parse_symbol_sets(
                 ))
             })?
             .to_string();
-        let version =
-            parse_version_field(&version_str, &format!("symbol set {id} CFBundleVersion"))?;
-        let compat = parse_version_field(
-            &compat_str,
-            &format!("symbol set {id} OSBundleCompatibleVersion"),
-        )?;
+        let kernel_set_version = |value: &str, what: &str| {
+            version::parse(value).or_else(|| version::parse_kernel_version(value)).ok_or_else(|| {
+                fail(&format!(
+                    "symbol set {id} {what}: version '{value}' is not a valid OSKext or kernel version"
+                ))
+            })
+        };
+        let version = kernel_set_version(&version_str, "CFBundleVersion")?;
+        let compat = kernel_set_version(&compat_str, "OSBundleCompatibleVersion")?;
         let symbols = set_value
             .get("Symbols")
             .and_then(|value| value.as_array())

@@ -127,42 +127,50 @@ struct IOWorkGroup_InvalidateKernel_Rpl {
 #if KERNEL
 
 #define IOWorkGroup_Methods                                                                        \
+  public:                                                                                          \
     virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     static kern_return_t Create(OSString *name, IOUserClient *userClient,                          \
                                 IOWorkGroup **workgroup);                                          \
+    static kern_return_t Create_Call(OSString *name, IOUserClient *userClient,                     \
+                                     IOWorkGroup **workgroup);                                     \
     virtual kern_return_t SetWorkGroupPort(mach_port_t port);                                      \
+    kern_return_t SetWorkGroupPort(mach_port_t port, OSDispatchMethod supermethod);                \
     virtual size_t GetTokenSize();                                                                 \
     virtual kern_return_t Join(void *token);                                                       \
     virtual kern_return_t Leave(void *token);                                                      \
     virtual kern_return_t Invalidate();                                                            \
-    virtual kern_return_t InvalidateKernel(IOUserClient *client);
+    virtual kern_return_t InvalidateKernel(IOUserClient *client);                                  \
+    kern_return_t InvalidateKernel(IOUserClient *client, OSDispatchMethod supermethod);
 
 #define IOWorkGroup_KernelMethods                                                                  \
-    virtual kern_return_t Create_Impl(OSString *name, IOUserClient *userClient,                    \
-                                      IOWorkGroup **workgroup);                                    \
+  public:                                                                                          \
+    static kern_return_t Create_Impl(OSString *name, IOUserClient *userClient,                     \
+                                     IOWorkGroup **workgroup);                                     \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc, kern_return_t (*func)(OSString *, IOUserClient *, IOWorkGroup **));       \
     virtual kern_return_t SetWorkGroupPort_Impl(mach_port_t port);                                 \
     kern_return_t SetWorkGroupPort_Invoke(const IORPC rpc);                                        \
+    kern_return_t SetWorkGroupPort_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          kern_return_t (*func)(OSMetaClassBase *, mach_port_t));  \
     virtual kern_return_t InvalidateKernel_Impl(IOUserClient *client);                             \
-    kern_return_t InvalidateKernel_Invoke(const IORPC rpc);
+    kern_return_t InvalidateKernel_Invoke(const IORPC rpc);                                        \
+    kern_return_t InvalidateKernel_Invoke(                                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOUserClient *));                                 \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOWorkGroup *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct IOWorkGroup_IVars;
 
 class IOWorkGroup : public OSObject {
-    OSDeclareDefaultStructors(IOWorkGroup);
+    OSDeclareDefaultStructorsWithDispatch(IOWorkGroup);
 
   public:
     typedef OSObject super;
-
-    IOWorkGroup_Methods
-
-        IOWorkGroup_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push

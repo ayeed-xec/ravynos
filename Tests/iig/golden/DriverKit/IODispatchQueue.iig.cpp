@@ -28,6 +28,16 @@ OSDefineMetaClassAndStructors(IODispatchQueue, OSObject)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t IODispatchQueue::_Dispatch(IODispatchQueue *self, const IORPC rpc)
+{
+    return self->IODispatchQueue::Dispatch(rpc);
+}
+
+kern_return_t IODispatchQueue::MetaClass::Dispatch(const IORPC rpc)
+{
+    return OSMetaClassBase::Dispatch(rpc);
+}
+
 kern_return_t IODispatchQueue::Create_Invoke(const IORPC rpc)
 {
     IODispatchQueue_Create_Msg *request = (typeof(request))rpc.message;
@@ -36,6 +46,21 @@ kern_return_t IODispatchQueue::Create_Invoke(const IORPC rpc)
     kern_return_t result = Create_Impl(
         (const char *)request->content.__args[0], (uint64_t)request->content.__args[1],
         (uint64_t)request->content.__args[2], (IODispatchQueue **)request->content.__args[3]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
+kern_return_t IODispatchQueue::Create_Invoke(const IORPC rpc,
+                                             kern_return_t (*func)(const char *, uint64_t, uint64_t,
+                                                                   IODispatchQueue **))
+{
+    IODispatchQueue_Create_Msg *request = (typeof(request))rpc.message;
+    IODispatchQueue_Create_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result =
+        func((const char *)request->content.__args[0], (uint64_t)request->content.__args[1],
+             (uint64_t)request->content.__args[2], (IODispatchQueue **)request->content.__args[3]);
 
     reply->content.__result = result;
     return kIOReturnSuccess;
@@ -52,9 +77,52 @@ kern_return_t IODispatchQueue::SetPort_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IODispatchQueue::SetPort_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                              kern_return_t (*func)(OSMetaClassBase *, mach_port_t))
+{
+    IODispatchQueue_SetPort_Msg *request = (typeof(request))rpc.message;
+    IODispatchQueue_SetPort_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (mach_port_t)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IODispatchQueue::SetPort(mach_port_t port)
 {
     return SetPort_Impl(port);
+}
+
+kern_return_t IODispatchQueue::Create_Call(const IODispatchQueueName name, uint64_t options,
+                                           uint64_t priority, IODispatchQueue **queue)
+{
+    return Create_Impl(name, options, priority, queue);
+}
+
+kern_return_t IODispatchQueue::SetPort(mach_port_t port, OSDispatchMethod supermethod)
+{
+    IODispatchQueue_SetPort_Msg request = {};
+    IODispatchQueue_SetPort_Rpl reply = {};
+
+    request.content.__hdr.msgid = IODispatchQueue_SetPort_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)port;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return SetPort_Impl(port);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) bool IODispatchQueue::init()

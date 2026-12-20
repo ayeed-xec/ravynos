@@ -106,11 +106,17 @@ struct OSAction_CreateWithTypeName_Rpl {
 #if KERNEL
 
 #define OSAction_Methods                                                                           \
+  public:                                                                                          \
     static kern_return_t Create(OSObject *target, uint64_t targetmsgid, uint64_t msgid,            \
                                 size_t referenceSize, OSAction **action);                          \
+    static kern_return_t Create_Call(OSObject *target, uint64_t targetmsgid, uint64_t msgid,       \
+                                     size_t referenceSize, OSAction **action);                     \
     static kern_return_t CreateWithTypeName(OSObject *target, uint64_t targetmsgid,                \
                                             uint64_t msgid, size_t referenceSize,                  \
                                             OSString *typeName, OSAction **action);                \
+    static kern_return_t CreateWithTypeName_Call(OSObject *target, uint64_t targetmsgid,           \
+                                                 uint64_t msgid, size_t referenceSize,             \
+                                                 OSString *typeName, OSAction **action);           \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void *GetReference();                                                                  \
     virtual kern_return_t Cancel(OSActionCancelHandler handler);                                   \
@@ -118,35 +124,40 @@ struct OSAction_CreateWithTypeName_Rpl {
     virtual kern_return_t WillWait(OSActionWaitToken **token);                                     \
     virtual kern_return_t EndWait(OSActionWaitToken *token);                                       \
     virtual kern_return_t Wait(OSActionWaitToken *token, uint64_t options, uint64_t deadline);     \
-    virtual void Aborted();
+    virtual void Aborted();                                                                        \
+    void Aborted(OSDispatchMethod supermethod);
 
 #define OSAction_KernelMethods                                                                     \
-    virtual kern_return_t Create_Impl(OSObject *target, uint64_t targetmsgid, uint64_t msgid,      \
-                                      size_t referenceSize, OSAction **action);                    \
+  public:                                                                                          \
+    static kern_return_t Create_Impl(OSObject *target, uint64_t targetmsgid, uint64_t msgid,       \
+                                     size_t referenceSize, OSAction **action);                     \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
-    virtual kern_return_t CreateWithTypeName_Impl(OSObject *target, uint64_t targetmsgid,          \
-                                                  uint64_t msgid, size_t referenceSize,            \
-                                                  OSString *typeName, OSAction **action);          \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(OSObject *, uint64_t, uint64_t, size_t, OSAction **));               \
+    static kern_return_t CreateWithTypeName_Impl(OSObject *target, uint64_t targetmsgid,           \
+                                                 uint64_t msgid, size_t referenceSize,             \
+                                                 OSString *typeName, OSAction **action);           \
     kern_return_t CreateWithTypeName_Invoke(const IORPC rpc);                                      \
+    kern_return_t CreateWithTypeName_Invoke(                                                       \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(OSObject *, uint64_t, uint64_t, size_t, OSString *, OSAction **));   \
     virtual void Aborted_Impl();                                                                   \
-    kern_return_t Aborted_Invoke(const IORPC rpc);
+    kern_return_t Aborted_Invoke(const IORPC rpc);                                                 \
+    kern_return_t Aborted_Invoke(const IORPC rpc, OSMetaClassBase *target,                         \
+                                 void (*func)(OSMetaClassBase *));                                 \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(OSAction *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct OSAction_IVars;
 
 class OSAction : public OSObject {
-    OSDeclareDefaultStructors(OSAction);
+    OSDeclareDefaultStructorsWithDispatch(OSAction);
 
   public:
     typedef OSObject super;
-
-    OSAction_Methods
-
-        OSAction_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push

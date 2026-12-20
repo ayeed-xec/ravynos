@@ -196,34 +196,58 @@ struct IOExtensiblePaniclog_SetUsedLen_Rpl {
     static kern_return_t Create(OSData *uuid, OSString *data_id, uint32_t max_len,                 \
                                 uint32_t options, IOExtensiblePaniclog **out);                     \
     virtual kern_return_t SetActive();                                                             \
+    kern_return_t SetActive(OSDispatchMethod supermethod);                                         \
     virtual kern_return_t SetInactive();                                                           \
+    kern_return_t SetInactive(OSDispatchMethod supermethod);                                       \
     virtual kern_return_t InsertData(OSData *data);                                                \
+    kern_return_t InsertData(OSData *data, OSDispatchMethod supermethod);                          \
     virtual kern_return_t AppendData(OSData *data);                                                \
+    kern_return_t AppendData(OSData *data, OSDispatchMethod supermethod);                          \
     virtual kern_return_t CopyMemoryDescriptor(IOBufferMemoryDescriptor **mem);                    \
+    kern_return_t CopyMemoryDescriptor(IOBufferMemoryDescriptor **mem,                             \
+                                       OSDispatchMethod supermethod);                              \
     virtual kern_return_t ClaimBuffer(uint64_t *addr, uint64_t *len);                              \
     virtual kern_return_t YieldBuffer(uint32_t used_len);                                          \
     virtual kern_return_t SetUsedLen(uint32_t used_len);                                           \
+    kern_return_t SetUsedLen(uint32_t used_len, OSDispatchMethod supermethod);                     \
                                                                                                    \
   protected:
 
 #define IOExtensiblePaniclog_KernelMethods                                                         \
   public:                                                                                          \
-    kern_return_t Create_Impl(OSData *uuid, OSString *data_id, uint32_t max_len, uint32_t options, \
-                              IOExtensiblePaniclog **out);                                         \
+    static kern_return_t Create_Impl(OSData *uuid, OSString *data_id, uint32_t max_len,            \
+                                     uint32_t options, IOExtensiblePaniclog **out);                \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc,                                                                           \
+        kern_return_t (*func)(OSData *, OSString *, uint32_t, uint32_t, IOExtensiblePaniclog **)); \
     kern_return_t SetActive_Impl();                                                                \
     kern_return_t SetActive_Invoke(const IORPC rpc);                                               \
+    kern_return_t SetActive_Invoke(const IORPC rpc, OSMetaClassBase *target,                       \
+                                   kern_return_t (*func)(OSMetaClassBase *));                      \
     kern_return_t SetInactive_Impl();                                                              \
     kern_return_t SetInactive_Invoke(const IORPC rpc);                                             \
+    kern_return_t SetInactive_Invoke(const IORPC rpc, OSMetaClassBase *target,                     \
+                                     kern_return_t (*func)(OSMetaClassBase *));                    \
     kern_return_t InsertData_Impl(OSData *data);                                                   \
     kern_return_t InsertData_Invoke(const IORPC rpc);                                              \
+    kern_return_t InsertData_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *, OSData *));           \
     kern_return_t AppendData_Impl(OSData *data);                                                   \
     kern_return_t AppendData_Invoke(const IORPC rpc);                                              \
+    kern_return_t AppendData_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *, OSData *));           \
     kern_return_t CopyMemoryDescriptor_Impl(IOBufferMemoryDescriptor **mem);                       \
     kern_return_t CopyMemoryDescriptor_Invoke(const IORPC rpc);                                    \
+    kern_return_t CopyMemoryDescriptor_Invoke(                                                     \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOBufferMemoryDescriptor **));                    \
     kern_return_t SetUsedLen_Impl(uint32_t used_len);                                              \
     kern_return_t SetUsedLen_Invoke(const IORPC rpc);                                              \
+    kern_return_t SetUsedLen_Invoke(const IORPC rpc, OSMetaClassBase *target,                      \
+                                    kern_return_t (*func)(OSMetaClassBase *, uint32_t));           \
     virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOExtensiblePaniclog *self, const IORPC rpc);                   \
                                                                                                    \
   protected:
 

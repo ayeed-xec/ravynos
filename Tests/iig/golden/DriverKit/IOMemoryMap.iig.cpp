@@ -24,6 +24,11 @@ kern_return_t IOMemoryMap::Dispatch(const IORPC rpc)
     return OSObject::Dispatch(rpc);
 }
 
+kern_return_t IOMemoryMap::_Dispatch(IOMemoryMap *self, const IORPC rpc)
+{
+    return self->IOMemoryMap::Dispatch(rpc);
+}
+
 kern_return_t IOMemoryMap::MetaClass::Dispatch(const IORPC rpc)
 {
     return OSMetaClassBase::Dispatch(rpc);
@@ -40,9 +45,47 @@ kern_return_t IOMemoryMap::_CopyState_Invoke(const IORPC rpc)
     return kIOReturnSuccess;
 }
 
+kern_return_t IOMemoryMap::_CopyState_Invoke(const IORPC rpc, OSMetaClassBase *target,
+                                             kern_return_t (*func)(OSMetaClassBase *,
+                                                                   _IOMemoryMapPrivateState *))
+{
+    IOMemoryMap__CopyState_Msg *request = (typeof(request))rpc.message;
+    IOMemoryMap__CopyState_Rpl *reply = (typeof(reply))rpc.reply;
+
+    kern_return_t result = func(target, (_IOMemoryMapPrivateState *)request->content.__args[0]);
+
+    reply->content.__result = result;
+    return kIOReturnSuccess;
+}
+
 kern_return_t IOMemoryMap::_CopyState(_IOMemoryMapPrivateState *state)
 {
     return _CopyState_Impl(state);
+}
+
+kern_return_t IOMemoryMap::_CopyState(_IOMemoryMapPrivateState *state, OSDispatchMethod supermethod)
+{
+    IOMemoryMap__CopyState_Msg request = {};
+    IOMemoryMap__CopyState_Rpl reply = {};
+
+    request.content.__hdr.msgid = IOMemoryMap__CopyState_ID;
+    request.content.__args[0] = (uint64_t)(uintptr_t)state;
+
+    IORPC rpc = {};
+    rpc.message = (IORPCMessageMach *)&request;
+    rpc.reply = (IORPCMessageMach *)&reply;
+    rpc.sendSize = sizeof(request);
+    rpc.replySize = sizeof(reply);
+    rpc.kernelContent = &request.content.__hdr;
+
+    if (supermethod == nullptr) {
+        return _CopyState_Impl(state);
+    }
+    kern_return_t kr = supermethod(this, rpc);
+    if (kr != kIOReturnSuccess) {
+        return kr;
+    }
+    return (kern_return_t)reply.content.__result;
 }
 
 __attribute__((weak)) uint64_t IOMemoryMap::GetAddress()

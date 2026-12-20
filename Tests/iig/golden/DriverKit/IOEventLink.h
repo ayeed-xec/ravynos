@@ -136,11 +136,15 @@ struct IOEventLink_InvalidateKernel_Rpl {
 #if KERNEL
 
 #define IOEventLink_Methods                                                                        \
+  public:                                                                                          \
     virtual bool init() APPLE_KEXT_OVERRIDE;                                                       \
     virtual void free() APPLE_KEXT_OVERRIDE;                                                       \
     static kern_return_t Create(OSString *name, IOUserClient *userClient,                          \
                                 IOEventLink **eventLink);                                          \
+    static kern_return_t Create_Call(OSString *name, IOUserClient *userClient,                     \
+                                     IOEventLink **eventLink);                                     \
     virtual kern_return_t SetEventlinkPort(mach_port_t port);                                      \
+    kern_return_t SetEventlinkPort(mach_port_t port, OSDispatchMethod supermethod);                \
     virtual kern_return_t Signal();                                                                \
     virtual kern_return_t Wait(uint64_t *signalsConsumed);                                         \
     virtual kern_return_t SignalAndWait(uint64_t *signalsConsumed);                                \
@@ -153,33 +157,37 @@ struct IOEventLink_InvalidateKernel_Rpl {
     virtual kern_return_t Associate(uint64_t options);                                             \
     virtual kern_return_t Disassociate();                                                          \
     virtual kern_return_t Invalidate();                                                            \
-    virtual kern_return_t InvalidateKernel(IOUserClient *client);
+    virtual kern_return_t InvalidateKernel(IOUserClient *client);                                  \
+    kern_return_t InvalidateKernel(IOUserClient *client, OSDispatchMethod supermethod);
 
 #define IOEventLink_KernelMethods                                                                  \
-    virtual kern_return_t Create_Impl(OSString *name, IOUserClient *userClient,                    \
-                                      IOEventLink **eventLink);                                    \
+  public:                                                                                          \
+    static kern_return_t Create_Impl(OSString *name, IOUserClient *userClient,                     \
+                                     IOEventLink **eventLink);                                     \
     kern_return_t Create_Invoke(const IORPC rpc);                                                  \
+    kern_return_t Create_Invoke(                                                                   \
+        const IORPC rpc, kern_return_t (*func)(OSString *, IOUserClient *, IOEventLink **));       \
     virtual kern_return_t SetEventlinkPort_Impl(mach_port_t port);                                 \
     kern_return_t SetEventlinkPort_Invoke(const IORPC rpc);                                        \
+    kern_return_t SetEventlinkPort_Invoke(const IORPC rpc, OSMetaClassBase *target,                \
+                                          kern_return_t (*func)(OSMetaClassBase *, mach_port_t));  \
     virtual kern_return_t InvalidateKernel_Impl(IOUserClient *client);                             \
-    kern_return_t InvalidateKernel_Invoke(const IORPC rpc);
+    kern_return_t InvalidateKernel_Invoke(const IORPC rpc);                                        \
+    kern_return_t InvalidateKernel_Invoke(                                                         \
+        const IORPC rpc, OSMetaClassBase *target,                                                  \
+        kern_return_t (*func)(OSMetaClassBase *, IOUserClient *));                                 \
+    virtual kern_return_t Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;                           \
+    static kern_return_t _Dispatch(IOEventLink *self, const IORPC rpc);
 
 #include <libkern/c++/OSObject.h>
 
 struct IOEventLink_IVars;
 
 class IOEventLink : public OSObject {
-    OSDeclareDefaultStructors(IOEventLink);
+    OSDeclareDefaultStructorsWithDispatch(IOEventLink);
 
   public:
     typedef OSObject super;
-
-    IOEventLink_Methods
-
-        IOEventLink_KernelMethods
-
-        virtual kern_return_t
-        Dispatch(const IORPC rpc) APPLE_KEXT_OVERRIDE;
 
   public:
 #pragma clang diagnostic push
