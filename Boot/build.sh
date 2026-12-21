@@ -118,6 +118,8 @@ TK_IMAGE_PA=$(printf '0x%x' $((TK_IMAGE_BASE - TK_KERNEL_BASE)))
 M64_CFLAGS=(--target="$MACHO_TARGET"
 	-ffreestanding
 	-fno-builtin
+	-fno-stack-protector
+	-fno-stack-check
 	-mgeneral-regs-only
 	-O2
 	-Wall

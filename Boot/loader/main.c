@@ -906,8 +906,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_read_config(sfs);
     rv_set_command_line(loaded);
 
-    static const char paths[] = "\\ravynos\\kernel\0\\ravynos\\kernel.elf\0"
-                                "\\kernel.elf\0\\kernel";
+    static const char paths[] = "\\ravynos\\kernelcache\0\\ravynos\\kernel\0"
+                                "\\ravynos\\kernel.elf\0\\kernel.elf\0\\kernel";
     void *file = 0;
     const char *opened = 0;
     for (const char *p = paths; *p != 0; p += rv_strlen(p) + 1) {
