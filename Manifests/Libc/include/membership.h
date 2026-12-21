@@ -15,9 +15,9 @@
 
 __BEGIN_DECLS
 
-#define ID_TYPE_UID	1
-#define ID_TYPE_GID	2
-#define ID_TYPE_MAX	3
+#define ID_TYPE_UID 1
+#define ID_TYPE_GID 2
+#define ID_TYPE_MAX 3
 
 int mbr_uid_to_uuid(uid_t, uuid_t);
 int mbr_gid_to_uuid(gid_t, uuid_t);

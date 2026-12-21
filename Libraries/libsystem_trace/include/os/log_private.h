@@ -31,13 +31,12 @@ typedef struct os_log_pack_s *os_log_pack_t;
 
 __BEGIN_DECLS
 
-char *os_log_send_and_compose(uint64_t flags, const char **in_fmt, void *buf,
-                              size_t bufsize, os_log_t oslog, os_log_type_t type,
-                              const char *fmt, ...)
+char *os_log_send_and_compose(uint64_t flags, const char **in_fmt, void *buf, size_t bufsize,
+                              os_log_t oslog, os_log_type_t type, const char *fmt, ...)
     __attribute__((format(printf, 7, 8)));
 
-char *os_log_pack_send_and_compose(os_log_pack_t pack, os_log_t oslog,
-                                   os_log_type_t type, char *buf, size_t bufsize);
+char *os_log_pack_send_and_compose(os_log_pack_t pack, os_log_t oslog, os_log_type_t type,
+                                   char *buf, size_t bufsize);
 
 __END_DECLS
 

@@ -12,22 +12,22 @@
 #include <sys/cdefs.h>
 #include <sys/types.h>
 
-#define _PASSWORD_LEN	128
-#define _PASSWORD_EFMT1	'_'	/* extended encryption format */
+#define _PASSWORD_LEN 128
+#define _PASSWORD_EFMT1 '_' /* extended encryption format */
 
 __BEGIN_DECLS
 
 struct passwd {
-	char *pw_name;
-	char *pw_passwd;
-	uid_t pw_uid;
-	gid_t pw_gid;
-	time_t pw_change;
-	char *pw_class;
-	char *pw_gecos;
-	char *pw_dir;
-	char *pw_shell;
-	time_t pw_expire;
+    char *pw_name;
+    char *pw_passwd;
+    uid_t pw_uid;
+    gid_t pw_gid;
+    time_t pw_change;
+    char *pw_class;
+    char *pw_gecos;
+    char *pw_dir;
+    char *pw_shell;
+    time_t pw_expire;
 };
 
 struct passwd *getpwnam(const char *);

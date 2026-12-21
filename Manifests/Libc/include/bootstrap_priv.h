@@ -8,8 +8,8 @@
 #ifndef _BOOTSTRAP_PRIV_H_
 #define _BOOTSTRAP_PRIV_H_
 
-#include <sys/cdefs.h>
 #include <mach/mach_types.h>
+#include <sys/cdefs.h>
 
 #define BOOTSTRAP_NOT_PRIVILEGED 1100
 #define BOOTSTRAP_UNKNOWN_SERVICE 1101
