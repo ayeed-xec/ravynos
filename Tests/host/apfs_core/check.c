@@ -4,6 +4,7 @@
 #include <apfs/apfs.h>
 #include <apfs/fs.h>
 #include <apfs/hash.h>
+#include <apfs/lzvn.h>
 #include <apfs/omap.h>
 
 #include <stdio.h>
@@ -221,6 +222,23 @@ static void hash_tests(void)
     CHECK(apfs_crc32c("123456789", 9) == 0xe3069283u);
     CHECK(apfs_name_hash_utf8(NULL, 0, 0, &h1) == APFS_ERR_INVAL);
     CHECK(apfs_name_hash_utf8((const uint8_t *)"a", 1, 0, NULL) == APFS_ERR_INVAL);
+}
+
+static void lzvn_tests(void)
+{
+    static const uint8_t ok[] = {0xe3, 'a', 'b', 'c', 0x30, 3, 0x06, 0, 0, 0, 0, 0, 0, 0};
+    static const uint8_t far[] = {0xe1, 'a', 0x30, 2, 0x06, 0, 0, 0, 0, 0, 0, 0};
+    static const uint8_t noend[] = {0xe2, 'x', 'y'};
+    static const uint8_t lrg[] = {0xe1, 'z', 0xf0, 4, 0x06, 0, 0, 0, 0, 0, 0, 0};
+    uint8_t out[32];
+    size_t n = 0;
+
+    CHECK(apfs_lzvn_decode(ok, sizeof(ok), out, sizeof(out), &n) == APFS_ERR_OK && n == 12 &&
+          memcmp(out, "abcabcabcabc", 12) == 0);
+    CHECK(apfs_lzvn_decode(ok, sizeof(ok), out, 11, &n) == APFS_ERR_CORRUPT);
+    CHECK(apfs_lzvn_decode(far, sizeof(far), out, sizeof(out), &n) == APFS_ERR_CORRUPT);
+    CHECK(apfs_lzvn_decode(noend, sizeof(noend), out, sizeof(out), &n) == APFS_ERR_CORRUPT);
+    CHECK(apfs_lzvn_decode(lrg, sizeof(lrg), out, sizeof(out), &n) == APFS_ERR_CORRUPT);
 }
 
 static void nx_reject_tests(void)
@@ -510,6 +528,7 @@ int main(int argc, char **argv)
 {
     fletcher_tests();
     hash_tests();
+    lzvn_tests();
     nx_reject_tests();
     if (argc > 1)
         image_tests(argv[1]);

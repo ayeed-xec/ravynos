@@ -9,7 +9,7 @@
  * Compared in phase 0: the image SHA-256, the tree (paths and types), mode
  * bits, inode (CNID), file size and the SHA-256 of every file. Manifest
  * fields the phase 0 reader does not expose yet (uid, gid, nlink, flags,
- * times, xattrs, symlink targets) are named in the summary, never ignored
+ * times, xattr values, symlink targets) are named in the summary, never ignored
  * silently, and become compared as later phases add them. Exit 0: every
  * compared field matched. Exit 1: at least one difference. */
 
@@ -625,6 +625,7 @@ struct expect {
     const char *path;
     const char *type;
     const char *sha256;
+    const struct jval *xattrs;
     double mode;
     double inode;
     double size;
@@ -695,7 +696,7 @@ int main(int argc, char **argv)
     struct apfs_volume vol;
     struct tree tree;
     int rc, diffs = 0;
-    size_t files_checked = 0, sha_checked = 0;
+    size_t files_checked = 0, sha_checked = 0, xattrs_checked = 0;
 
     if (argc != 3) {
         fprintf(stderr, "usage: %s <manifest.json> <image.raw>\n", argv[0]);
@@ -800,6 +801,7 @@ int main(int argc, char **argv)
         expects[i].path = jstr(jget(e, "path"));
         expects[i].type = jstr(jget(e, "type"));
         expects[i].sha256 = jstr(jget(e, "sha256"));
+        expects[i].xattrs = jget(e, "xattrs");
         x = jget(e, "mode");
         if (x != NULL && x->type == J_NUM) {
             expects[i].mode = x->num;
@@ -866,6 +868,24 @@ int main(int argc, char **argv)
                            act->path, act->mode & 07777, exp->mode);
                     diffs++;
                 }
+                if (exp->xattrs != NULL && exp->xattrs->type == J_ARR) {
+                    size_t xi;
+
+                    for (xi = 0; xi < exp->xattrs->n; xi++) {
+                        const char *xn = jstr(exp->xattrs->kids[xi]);
+                        size_t xlen = 0;
+
+                        if (xn == NULL || apfs_volume_getxattr(&vol, act->id, xn, strlen(xn), NULL,
+                                                               0, &xlen) != APFS_ERR_OK) {
+                            printf("apfs_read: %s: %s: xattr %s not found\n", image_path, act->path,
+                                   xn ? xn : "(bad)");
+                            diffs++;
+                        }
+                        else {
+                            xattrs_checked++;
+                        }
+                    }
+                }
                 if (strcmp(exp->type, "file") == 0) {
                     files_checked++;
                     if (exp->has_size && (double)act->size != exp->size) {
@@ -896,9 +916,9 @@ int main(int argc, char **argv)
         }
     }
 
-    printf("apfs_read: %s: %zu entries (%zu files, %zu sha256), %d differences\n", image_path,
-           tree.n, files_checked, sha_checked, diffs);
-    printf("apfs_read: %s: not compared (reader lacks): uid gid nlink flags times xattrs "
+    printf("apfs_read: %s: %zu entries (%zu files, %zu sha256, %zu xattrs), %d differences\n",
+           image_path, tree.n, files_checked, sha_checked, xattrs_checked, diffs);
+    printf("apfs_read: %s: not compared (reader lacks): uid gid nlink flags times xattr values "
            "target\n",
            image_path);
     free(mtext);

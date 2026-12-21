@@ -7,6 +7,10 @@
 #include <apfs/host.h>
 #include <apfs/types.h>
 
+struct apfs_btree;
+
+typedef int (*apfs_btree_resolve)(const struct apfs_btree *tree, uint64_t oid, uint64_t *paddr);
+
 struct apfs_btree {
     struct apfs_host *host;
     uint32_t block_size;
@@ -20,6 +24,7 @@ struct apfs_btree {
     uint16_t root_level;
     int root_virtual;
     int fixed;
+    apfs_btree_resolve resolve;
 };
 
 struct apfs_btree_entry {
