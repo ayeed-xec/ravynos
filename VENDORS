@@ -453,6 +453,17 @@ license    = "Apache-2.0"
 provenance = "Manifests/libdispatch/PROVENANCE"
 
 [[vendor]]
+name       = "msun"
+path       = "Libraries/msun"
+upstream   = "https://github.com/freebsd/freebsd-src"
+tag        = "release/14.5.0"
+commit     = "4099b5c828800776fda3eccd6537ceed638a2a8b"
+tree       = "4f707144da81687a70290c947a4fedb8d49b8a36"
+license    = "BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause AND MIT AND SunPro AND LicenseRef-PublicDomain"
+provenance = "Manifests/msun/PROVENANCE"
+patches    = "Manifests/msun/patches"
+
+[[vendor]]
 name       = "compiler-rt"
 path       = "Libraries/compiler-rt"
 upstream   = "https://github.com/llvm/llvm-project"
