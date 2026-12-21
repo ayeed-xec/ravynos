@@ -343,7 +343,7 @@ plist_get() {
 # UNVERIFIED on 26.5: the diskutil info -plist keys APFSContainerReference
 # and APFSPhysicalStores.<n>.APFSPhysicalStore.
 image_container() {
-	local mnt=$1 attach_out=$2 container store root_container
+	local mnt=$1 attach_out=$2 container store root_container first found
 	container=$(diskutil info -plist "$mnt" | plist_get APFSContainerReference)
 	store=$(diskutil info -plist "$container" |
 		plist_get APFSPhysicalStores.0.APFSPhysicalStore)
@@ -366,7 +366,15 @@ image_container() {
 		return 1
 		;;
 	esac
-	if ! printf '%s\n' "$attach_out" | awk '{ print $1 }' | grep -qx "/dev/$store"; then
+	found=0
+	while read -r first _; do
+		if [ "$first" = "/dev/$store" ]; then
+			found=1
+		fi
+	done <<EOF
+$attach_out
+EOF
+	if [ "$found" -ne 1 ]; then
 		echo "make-corpus: $container is stored on $store, which this image's attach did not create; refusing" >&2
 		return 1
 	fi
