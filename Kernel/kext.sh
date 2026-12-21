@@ -14,6 +14,12 @@ kframework=
 src=
 plist=
 out=
+xnu_src=
+module=
+includes=()
+defines=()
+cflags=()
+private_first=0
 while [ "$#" -gt 0 ]; do
     case $1 in
         --arch) arch=${2:-}; shift 2 ;;
@@ -21,6 +27,12 @@ while [ "$#" -gt 0 ]; do
         --src) src=${2:-}; shift 2 ;;
         --plist) plist=${2:-}; shift 2 ;;
         --out) out=${2:-}; shift 2 ;;
+        --xnu-src) xnu_src=${2:-}; shift 2 ;;
+        --module) module=${2:-}; shift 2 ;;
+        --include) includes+=(-I"${2:-}"); shift 2 ;;
+        --define) defines+=(-D"${2:-}"); shift 2 ;;
+        --cflag) cflags+=("${2:-}"); shift 2 ;;
+        --private-first) private_first=1; shift ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -46,12 +58,27 @@ plist=$(cd "$(dirname "$plist")" && pwd -P)/$(basename "$plist")
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
+xnu_inc=()
+if [ -n "$xnu_src" ]; then
+    [ -d "$xnu_src/EXTERNAL_HEADERS" ] || { echo "error: $xnu_src is not a patched xnu source tree (EXTERNAL_HEADERS missing)" >&2; exit 1; }
+    xnu_src=$(cd "$xnu_src" && pwd -P)
+    xnu_inc=(-I"$xnu_src/EXTERNAL_HEADERS" -I"$root/Kernel/libcc_kext/include")
+fi
+# PrivateHeaders first lets a component's private headers win over a public
+# header of the same path (libpthread's kern_internal.h needs private
+# kern/kern_types.h); the default keeps the public Headers ahead.
+if [ "$private_first" = 1 ]; then
+    fw_inc=(-I"$kframework/PrivateHeaders" -I"$kframework/Headers")
+else
+    fw_inc=(-I"$kframework/Headers" -I"$kframework/PrivateHeaders")
+fi
 ld64_bin=$(bash Tools/toolchain/ld64.sh --print-bin)
 ld64_tool=$ld64_bin/ld64
 [ -x "$ld64_tool" ] || { echo "error: ld64 is missing at $ld64_tool" >&2; exit 1; }
 clang_res=$(clang -print-resource-dir)
 name=$(basename "$out")
 name=${name%.kext}
+module=${module:-$name}
 objdir=$out.obj
 mkdir -p "$objdir" "$out/Contents/MacOS"
 
@@ -75,8 +102,9 @@ for source in "$src"/*.c "$src"/*.cpp; do
         "${lang[@]}" -fno-builtin \
         -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE -D__MACHO__=1 \
         -Wno-framework-include-private-from-public \
-        -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
-        -I"$root/Kernel/xnu/EXTERNAL_HEADERS" -I"$src/include" \
+        "${fw_inc[@]}" \
+        "${xnu_inc[@]}" -I"$root/Kernel/xnu/EXTERNAL_HEADERS" -I"$src/include" \
+        "${includes[@]}" "${defines[@]}" "${cflags[@]}" \
         -isystem "$root/Frameworks/CoreFoundation" \
         -isystem "$clang_res/include" -Wall -Wextra -Werror \
         -c "$source" -o "$obj"
@@ -87,15 +115,15 @@ done
 kmod_info_c=$objdir/kmod_info.c
 printf '%s\n' \
     '#include <mach/kmod.h>' \
-    "extern kern_return_t ${name}_start(struct kmod_info *ki, void *data);" \
-    "extern kern_return_t ${name}_stop(struct kmod_info *ki, void *data);" \
-    "KMOD_EXPLICIT_DECL(org.ravynos.driver.$name, \"1.0.0\", ${name}_start, ${name}_stop);" \
+    "extern kern_return_t ${module}_start(struct kmod_info *ki, void *data);" \
+    "extern kern_return_t ${module}_stop(struct kmod_info *ki, void *data);" \
+    "KMOD_EXPLICIT_DECL(org.ravynos.driver.$name, \"1.0.0\", ${module}_start, ${module}_stop);" \
     >"$kmod_info_c"
 clang --target="$arch"-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
     -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \
     -Wno-framework-include-private-from-public \
-    -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
-    -I"$root/Kernel/xnu/EXTERNAL_HEADERS" \
+    "${fw_inc[@]}" \
+    "${xnu_inc[@]}" -I"$root/Kernel/xnu/EXTERNAL_HEADERS" \
     -isystem "$root/Frameworks/CoreFoundation" \
     -isystem "$clang_res/include" -Wall -Wextra -Werror \
     -c "$kmod_info_c" -o "$objdir/kmod_info.o"
@@ -105,8 +133,8 @@ for start in cplus_start cplus_stop; do
     clang --target="$arch"-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
         -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \
         -Wno-framework-include-private-from-public \
-        -I"$kframework/Headers" -I"$kframework/PrivateHeaders" \
-        -I"$root/Kernel/xnu/EXTERNAL_HEADERS" \
+        "${fw_inc[@]}" \
+        "${xnu_inc[@]}" -I"$root/Kernel/xnu/EXTERNAL_HEADERS" \
         -isystem "$root/Frameworks/CoreFoundation" \
         -isystem "$clang_res/include" -Wall -Wextra -Werror \
         -c "Kernel/xnu/libkern/kmod/$start.c" -o "$obj"

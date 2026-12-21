@@ -27,3 +27,6 @@ x86-bare-kernel-kalloc-type
 kalloc-type-empty-budget
 kext-vtable-exports
 kext-version-five-digit-major
+kec-ravyn-prefix
+iomedia-class-guard
+mockfs-memdev-base-64

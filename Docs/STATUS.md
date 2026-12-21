@@ -1067,10 +1067,18 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `kext-version-five-digit-major` (accept the 5-digit major of `12377.121.6` in
   `OSKextVersion.c`/`OSKextLibPrivate.h`). Table mapping uses a mapper-less
   `IOMemoryDescriptor` (`kIOMemoryMapperNone`) because `super::start()` has not set
-  the system mapper yet. Open: boot stops right after platform-expert start at the
-  GAP-39 panic `image4 interface not available` in `trust_cache_runtime_init`, so
-  no init process (T0) is reached yet; CPU start, IORTC time and arm64 are not
-  verified.
+  the system mapper yet. GAP-39 is closed (ADR-127): the boot collection also
+  carries `RavynImage4.kext` (Image4/AMFI interfaces and RVTC trust-cache
+  validation) and `RavynPthread.kext` (ADR-128), and rvpatch
+  `mockfs-memdev-base-64` fixes the mockfs pager base (ADR-130). With `rd=md0`
+  mockfs mounts the T0 RAMDisk as root, xnu loads `/sbin/launchd` and T0 exits
+  42 (`initproc failed to start ... exit status 42`); `Tests/boot/smoke-xnu.sh`
+  checks the chain in CI (the loader publishes the RAMDisk range rounded up to
+  whole pages, since `mdevadd` counts pages and mockfs otherwise truncates T0 to
+  4096 bytes; ADR-130). Open: CPU start, IORTC time and arm64 are not verified;
+  the static trust-cache handoff from `/chosen/memory-map` is not reached on
+  x86_64 (`SecureDTLookupEntry` returns -1 and x86_64 has no static trust
+  caches).
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.
@@ -1172,10 +1180,16 @@ arm64 real-kernel collection (plan step 11 MILESTONE 2) is not done.
 
 **S12 code signing and policy** — GAP-51: `CoreEntitlements` is a forwarder with no
 implementation. GAP-25: nothing parses or applies signatures; no
-`codesign` tool. GAP-39: XNU panics during boot unless an `img4_interface_t` and the AMFI
-trust-cache interface are registered before `trust_cache_runtime_init`
-(`osfmk/kern/startup.c:867`, `libkern/img4/interface.c`, `bsd/kern/kern_trustcache.c`);
-`TrustCache/API.h` is not in the tree.
+`codesign` tool. GAP-39 is closed by ADR-127: `Kernel/Extensions/RavynImage4`
+(`org.ravynos.kec.RavynImage4`, packed in the boot kernel collection) registers our own
+`img4_interface_t` (`i4if_version = 1`) and AMFI trust-cache interface before
+`trust_cache_runtime_init` (`osfmk/kern/startup.c:867`), as a Kernel External
+Component loaded by `InitIOKit` (rvpatch `kec-ravyn-prefix` accepts the
+`org.ravynos.kec.` prefix with `AppleKernelExternalComponent`). It validates every
+trust cache as an RVTC image signed by the ravynOS production key and refuses
+unsigned, unknown or malformed images (`Tests/host/ravyn-image4`). Left for later
+waves: AMFI code signing and entitlements of userland, IMG4/IM4P parsing, and an
+RVTC signing tool in CI.
 
 **S13–S18 runtime and services** — GAP-50: `Kernel/IOKitUser/stubs/` held stub
 functions, which the design forbids; `Kernel/IOKitUser/` was removed with WP0.0 and

@@ -170,10 +170,10 @@ esac
 . Tools/ci/testspec.sh
 mapfile -t manifests < <(git ls-files -- ':(glob)Tests/**/test.toml')
 names=$(testspec_names qemu "${manifests[@]}")
-# boot-t0 links T0 with the stage-1 Apple ld64 (Tools/toolchain/ld64.sh), and
-# neither this job nor the boot job builds or restores that cache entry; the
-# test fails by design without it. It is left out here, by name, until a step
-# before this one builds ld64; then this filter goes.
+# boot-t0 links T0 with the stage-1 Apple ld64 (Tools/toolchain/ld64.sh). This
+# loop runs before the xnu step builds that cache entry, so boot-t0 is left out
+# here by name: the xnu step runs Tests/boot/t0/run.sh itself once ld64 exists
+# and keeps the x86_64 image in build/gates/xnu-boot/t0/ for the boot job.
 names=$(printf '%s\n' "$names" | grep -vx 'boot-t0' || true)
 mapfile -t tests <<<"$names"
 [ -n "$names" ] || {
@@ -371,20 +371,50 @@ FACTS
         # Wave 2 lane C: a kernel collection carrying ACPIPlatform.kext and the
         # pseudo kexts, packed with the kernelcache built above. The boot job
         # boots the same collection with Tests/boot/smoke-acpiplatform.sh.
+        # Wave 2 lane D: RavynImage4.kext rides in the same collection and
+        # registers the Image4 and AMFI interfaces before the trust cache
+        # runtime starts; RavynPthread.kext registers the pthread function
+        # table before bsd_init calls pthread_init() (ADR-128).
         hdrs_run=$(mktemp -d "$out_base/xnu-hdrs.XXXXXX")
         RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
+        kframework="$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework"
+        xnu_src="$xnu_run/$arch-ravynos/xnu/src"
         kext_out=$boot_out/ACPIPlatform.kext
+        image4_out=$boot_out/RavynImage4.kext
+        pthread_out=$boot_out/RavynPthread.kext
         RV="$RV" bash Kernel/kext.sh --arch "$arch" \
-            --kernel-framework "$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
             --src Kernel/Extensions/ACPIPlatform/src \
             --plist Kernel/Extensions/ACPIPlatform/Info.plist \
             --out "$kext_out"
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Kernel/Extensions/RavynImage4/src \
+            --plist Kernel/Extensions/RavynImage4/Info.plist \
+            --out "$image4_out"
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Libraries/libpthread/kern \
+            --plist Kernel/Extensions/RavynPthread/Info.plist \
+            --module pthread \
+            --include Libraries/libpthread --include Libraries/libpthread/include \
+            --include Libraries/libpthread/private --private-first \
+            --define __PTHREAD_EXPOSE_INTERNALS__=1 --cflag -Wno-int-conversion \
+            --out "$pthread_out"
         pseudo=$(find "$xnu_run/$arch-ravynos/xnu/obj" -type d -path '*/config/System.kext/PlugIns' | head -n 1)
         [ -d "$pseudo" ] || {
             echo "error: xnu $arch wrote no pseudo kexts under $xnu_run/$arch-ravynos/xnu/obj" >&2
             exit 1
         }
-        "$KC" -o "$boot_out/boot.kc" --kernel "$boot_out/kernel" --pseudo "$pseudo" "$kext_out"
+        "$KC" -o "$boot_out/boot.kc" --kernel "$boot_out/kernel" --pseudo "$pseudo" \
+            "$kext_out" "$image4_out" "$pthread_out"
+        # Wave 2 lane D: T0 as the ramdisk root (/sbin/launchd, mockfs, md0).
+        # The xnu build above left ld64 in build/toolchain, which T0 links
+        # with; the boot job boots the x86_64 image with Tests/boot/smoke-xnu.sh.
+        BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
     fi
     step "iig: the DriverKit headers it generates compile for $arch (WP1.9)"
     RV="$RV" RV_EXPORT_HDRS="$xnu_run/$arch-ravynos/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh

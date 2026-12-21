@@ -366,6 +366,63 @@ struct rv_tree {
     int platform;
 };
 
+// A blank CHRP v2 NVRAM bank for /chosen/nvram-proxy-data. IONVRAM's CHRP
+// handler parses the bank header and the common and system partitions from it
+// (IONVRAMCHRPHandler.cpp:415), and without an image it would walk its
+// variable regions from a null base. xnu checks each header's checksum and
+// the adler32 over everything from the generation field to the bank's end.
+#define RV_NVRAM_BANK_SIZE 0x2000u
+#define RV_NVRAM_COMMON_SIZE 0x1000u
+static uint8_t rv_nvram_bank[RV_NVRAM_BANK_SIZE];
+
+static void rv_nvram_partition(uint8_t *p, uint16_t blocks, const char *name)
+{
+    uint16_t sum;
+    uint32_t i;
+    p[0] = 0x5a;
+    p[1] = 0;
+    p[2] = (uint8_t)blocks;
+    p[3] = (uint8_t)(blocks >> 8);
+    rv_memset(p + 4, 0, 12);
+    for (i = 0; name[i] != '\0' && i < 12; i++)
+        p[4 + i] = (uint8_t)name[i];
+    sum = p[0];
+    for (i = 2; i < 16; i++)
+        sum = (uint16_t)(sum + p[i]);
+    while (sum > 0xff)
+        sum = (uint16_t)((sum & 0xff) + (sum >> 8));
+    p[1] = (uint8_t)sum;
+}
+
+static uint32_t rv_adler32(const uint8_t *p, uint32_t length)
+{
+    uint32_t low = 1, high = 0, i;
+    for (i = 0; i < length; i++) {
+        low = (low + p[i]) % 65521u;
+        high = (high + low) % 65521u;
+    }
+    return (high << 16) | low;
+}
+
+static void rv_nvram_blank(void)
+{
+    const uint16_t bank_blocks = RV_NVRAM_BANK_SIZE / 16u;
+    const uint16_t common_blocks = (uint16_t)((16u + RV_NVRAM_COMMON_SIZE) / 16u);
+    const uint16_t system_blocks = (uint16_t)(bank_blocks - 2u - common_blocks);
+    uint32_t adler;
+
+    rv_memset(rv_nvram_bank, 0, sizeof(rv_nvram_bank));
+    rv_nvram_partition(rv_nvram_bank, 2u, "2nvram");
+    rv_nvram_partition(rv_nvram_bank + 0x20, common_blocks, "2common");
+    rv_nvram_partition(rv_nvram_bank + 0x20 + 16u + RV_NVRAM_COMMON_SIZE, system_blocks, "2system");
+    rv_nvram_bank[20] = 1; // generation
+    adler = rv_adler32(rv_nvram_bank + 20, RV_NVRAM_BANK_SIZE - 20);
+    rv_nvram_bank[16] = (uint8_t)adler;
+    rv_nvram_bank[17] = (uint8_t)(adler >> 8);
+    rv_nvram_bank[18] = (uint8_t)(adler >> 16);
+    rv_nvram_bank[19] = (uint8_t)(adler >> 24);
+}
+
 static int rv_tree_begin(struct rv_tree *tree)
 {
     rv_dt_init(&tree->dt, rv_dt_storage, sizeof(rv_dt_storage), RV_DT_MAX_NODES);
@@ -388,6 +445,16 @@ static int rv_tree_begin(struct rv_tree *tree)
 #endif
         return -1;
     if (rv_dt_string(&tree->dt, tree->chosen, "boot-args", rv_command_line) != 0)
+        return -1;
+    // NVRAM geometry and contents for IONVRAM's CHRP handler (IONVRAM.cpp:1304
+    // reads these from /chosen). Open Firmware Macs pass them from boot; the
+    // blank bank gives the handler an empty variable store.
+    rv_nvram_blank();
+    if (rv_dt_u32(&tree->dt, tree->chosen, "nvram-bank-size", RV_NVRAM_BANK_SIZE) != 0 ||
+        rv_dt_u32(&tree->dt, tree->chosen, "nvram-bank-count", 1u) != 0 ||
+        rv_dt_u32(&tree->dt, tree->chosen, "nvram-current-bank", 0u) != 0 ||
+        rv_dt_prop(&tree->dt, tree->chosen, "nvram-proxy-data", rv_nvram_bank,
+                   sizeof(rv_nvram_bank)) != 0)
         return -1;
     return 0;
 }
@@ -1143,7 +1210,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return EFI_LOAD_ERROR;
     }
     if (ramdisk_size != 0) {
-        const uint64_t ramdisk_range[2] = {plan.arena.ramdisk, ramdisk_size};
+        // xnu's mdevadd registers whole pages and mockfs reports that size, so
+        // hand it the padded region; the arena zero-fills the tail of the page.
+        const uint64_t ramdisk_range[2] = {plan.arena.ramdisk,
+                                           plan.arena.ramdisk_pages * EFI_PAGE_SIZE};
         if (rv_dt_set(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_range, sizeof(ramdisk_range)) !=
             0) {
             rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);
