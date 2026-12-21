@@ -263,10 +263,93 @@ pub fn load_all(tree: &Path) -> Result<BTreeMap<String, Manifest>, String> {
     let mut failures = Vec::new();
     collect(tree, tree, &mut found, &mut failures);
     if failures.is_empty() {
+        resolve_member_lists(tree, &mut found)?;
         return Ok(found);
     }
     let lines: Vec<String> = failures.iter().map(|f| format!("error: {f}")).collect();
     Err(lines.join("\n"))
+}
+
+/// Resolves the `requiredlibs` and `optionallibs` member lists a vendored
+/// component's source directory ships (the libSystem umbrella's, ADR-133): a
+/// Rust port of Apple's xcodescripts/linker_arguments.sh. Each line names one
+/// member dylib with `lib` and `.dylib` removed; a line may give alternatives
+/// (`system_sim_kernel system_kernel`) and the first one a manifest in the
+/// tree builds is used. A built member becomes a re-export and an internal
+/// dependency of the component, so rv builds it first and passes it
+/// `-reexport_library`. A line nothing builds yet is skipped; the
+/// component's spec lists it as absent.
+pub fn resolve_member_lists(
+    tree: &Path,
+    found: &mut BTreeMap<String, Manifest>,
+) -> Result<(), String> {
+    let mut providers: BTreeMap<String, String> = BTreeMap::new();
+    for (name, m) in found.iter() {
+        if m.kind != "dylib" {
+            continue;
+        }
+        let mut libs = m.exports.libs.clone();
+        if libs.is_empty() {
+            libs.push(crate::ninja::dylib_name(m));
+        }
+        for lib in libs {
+            let Some(short) = lib
+                .strip_prefix("lib")
+                .and_then(|s| s.strip_suffix(".dylib"))
+            else {
+                continue;
+            };
+            match providers.get(short) {
+                Some(other) if other != name => {
+                    return Err(format!(
+                        "error: E-DUP-LIB: {other} and {name} both export lib{short}.dylib"
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    providers.insert(short.to_string(), name.clone());
+                }
+            }
+        }
+    }
+    let names: Vec<String> = found.keys().cloned().collect();
+    for name in names {
+        if found[&name].kind != "dylib" {
+            continue;
+        }
+        let dir = tree.join(found[&name].source_dir());
+        let mut resolved: Vec<String> = Vec::new();
+        for list in ["requiredlibs", "optionallibs"] {
+            let Ok(text) = std::fs::read_to_string(dir.join(list)) else {
+                continue;
+            };
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let Some(provider) = line
+                    .split_whitespace()
+                    .find_map(|alt| providers.get(alt).cloned())
+                else {
+                    continue;
+                };
+                if !resolved.contains(&provider) {
+                    resolved.push(provider);
+                }
+            }
+        }
+        let m = found.get_mut(&name).unwrap();
+        for provider in resolved {
+            if !m.deps.internal.contains(&provider) {
+                m.deps.internal.push(provider.clone());
+            }
+            if !m.reexports.contains(&provider) {
+                m.reexports.push(provider);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn parse(text: &str) -> Result<Manifest, String> {
@@ -1114,6 +1197,59 @@ sources = []
         assert!(parse(&format!("{app}bundle_id = \"org.ravynos.core\"\n")).is_ok());
         let err = parse(&format!("{app}framework_version = \"B\"\n")).unwrap_err();
         assert!(err.contains("framework_version"), "{err}");
+    }
+
+    #[test]
+    fn member_lists_become_reexports_of_built_members_only() {
+        let root = std::env::temp_dir().join(format!("rv-members-{}", std::process::id()));
+        let sys = root.join("Libraries/libSystem");
+        std::fs::create_dir_all(&sys).unwrap();
+        std::fs::write(
+            sys.join("requiredlibs"),
+            "system_sim_kernel system_kernel\nsystem_c\nnot_built\n",
+        )
+        .unwrap();
+        std::fs::write(sys.join("optionallibs"), "# optional\nsystem_c\nlazy\n").unwrap();
+        let mk = |name: &str, lib: &str, source_root: &str| {
+            let text = format!(
+                "name = \"{name}\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = []\n\
+                 source_root = \"{source_root}\"\n[exports]\nlibs = [\"{lib}\"]\n"
+            );
+            parse(&text).unwrap()
+        };
+        let mut found = BTreeMap::new();
+        found.insert(
+            "libSystem".to_string(),
+            mk("libSystem", "libSystem.B.dylib", "Libraries/libSystem"),
+        );
+        found.insert(
+            "libsyscall".to_string(),
+            mk("libsyscall", "libsystem_kernel.dylib", "K"),
+        );
+        found.insert("Libc".to_string(), mk("Libc", "libsystem_c.dylib", "L"));
+        resolve_member_lists(&root, &mut found).unwrap();
+        let m = &found["libSystem"];
+        assert_eq!(m.reexports, vec!["libsyscall", "Libc"]);
+        assert_eq!(m.deps.internal, vec!["libsyscall", "Libc"]);
+    }
+
+    #[test]
+    fn two_components_exporting_one_lib_is_an_error() {
+        let root = std::env::temp_dir().join(format!("rv-duplib-{}", std::process::id()));
+        let mk = |name: &str| {
+            parse(&format!(
+                "name = \"{name}\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+                 state = \"working\"\nkind = \"dylib\"\nsources = []\n\
+                 [exports]\nlibs = [\"libdup.dylib\"]\n"
+            ))
+            .unwrap()
+        };
+        let mut found = BTreeMap::new();
+        found.insert("one".to_string(), mk("one"));
+        found.insert("two".to_string(), mk("two"));
+        let err = resolve_member_lists(&root, &mut found).unwrap_err();
+        assert!(err.contains("E-DUP-LIB"), "{err}");
     }
 
     #[test]
