@@ -2678,3 +2678,75 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
 - **Trade-off.** Closing a provider means removing its gap entries and
   updating the export spec and test in the same change; the list must never
   grow silently.
+
+### ADR-121 — libsystem_m.dylib is FreeBSD msun plus a clean-room Darwin layer, linked honestly
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Decision.** `libsystem_m.dylib` is built from FreeBSD msun (pinned at
+  `Libraries/msun`, `release/14.5.0`, commit
+  `4099b5c828800776fda3eccd6537ceed638a2a8b`, pristine) plus the clean-room
+  `Libraries/libsystem_m` layer (`fenv.c`, `darwin_math.c`, `darwin_complex.c`,
+  `darwin_extra.c`, `darwin_inline.c`). The only link dependency is
+  `libsystem_platform.dylib` (`_memset` on x86_64, `_bzero` on arm64); there is
+  no `-undefined dynamic_lookup`, and `rv check-links` passes for both targets
+  with no gaps. `Docs/spec/libsystem_m-exports.md` records 397 exports on
+  `x86_64-ravynos` and 376 on `arm64-ravynos`. Apple's `libsystem_m.tbd`
+  (macOS 26.5) lists 846 symbols for `x86_64-macos` and 444 for `arm64e-macos`;
+  every one that is not a SIMD vector (`__simd_*`, `__cos_*`/`__sin_*`),
+  matrix (`matrix_identity_*`, `__invert_*`), `_Float16` or `$fenv_access_off`
+  symbol is exported. Those four families are the documented Gap.
+- **Why.** FreeBSD msun is the same fdlibm/Sun lineage Apple's libm uses and is
+  already pinned in `VENDORS`; the clean-room layer supplies only the Darwin
+  entry points and fenv ABI msun does not build for a non-FreeBSD host.
+- **Licence.** msun carries BSD-2-Clause, BSD-3-Clause, BSD-4-Clause, MIT,
+  SunPro and public-domain notices. `Tools/ci/licence-policy.txt` gains
+  `allow SunPro` (the fdlibm "permission to use, copy, modify and distribute
+  is freely granted, provided this notice is preserved" licence); no
+  copyleft-licensed source is imported.
+- **Trade-off.** The SIMD and half-precision vector surface stays absent until
+  a caller needs it; the dylib also exports msun internals (`__kernel_*`,
+  `__ieee754_rem_pio2`, `__ItL_*`) that Apple hides — harmless to linkers but
+  not a stability contract.
+
+### ADR-122 — libsystem_m source selection per target and its exclusions
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Decision.** `Manifests/libsystem_m/manifest.toml` builds 252 C sources on
+  `x86_64-ravynos` and 197 on `arm64-ravynos`: all 231 `msun/src/*.c` (191
+  common, 40 long double on x86_64 only), `msun/bsdsrc/b_tgamma.c`, 15 of 18
+  `msun/ld80/*.c` on x86_64, and the 5 clean-room files. Excluded, with reason
+  in `Manifests/libsystem_m/sources.md` and in the manifest comments:
+  `ld128/`; `ld80/{b_expl,b_logl,e_powl}.c`; `bsdsrc/{b_exp,b_log}.c`;
+  `amd64/`, `i387/`, `arm/`, `aarch64/`, `powerpc/`, `riscv/`; `tests/`;
+  `man/`. `e_powl.c` is excluded because ld80 `powl` references
+  `__tlv_bootstrap` for thread-local errno; the clean-room `darwin_math.c`
+  supplies `powl` from `logl`/`expl`. No patch is applied to the pinned tree
+  (`Manifests/msun/patches/series` is empty); vendor metadata lives in
+  `Manifests/msun/{PROVENANCE,patches}` and `VENDORS` name `msun`.
+- **Why.** Both targets get the full C17 double/float math surface from one
+  vendor tree; long double is 80-bit only on x86_64 and IEEE double on arm64,
+  so the arm64 set is a strict subset.
+- **Trade-off.** A target that later wants quad-precision or the FreeBSD asm
+  paths must add the matching `ld128/` or architecture group and the headers
+  to ship.
+
+### ADR-123 — Libc declares libsystem_m, closing its four math and fenv gaps
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Decision.** `Manifests/Libc/manifest.toml` lists `libsystem_m` in
+  `deps.internal`; the two `Libc` gap blocks in `Manifests/known-gaps.toml`
+  (`_fegetenv`, `_fegetround`, `_fesetenv`, and `_fma` on x86_64) are removed.
+  `Tools/ci/layout.txt` and `Docs/DESIGN.md` §3.2 declare `Libraries/msun`
+  (vendor tree, metadata in `Manifests/msun`) and `Libraries/libsystem_m`
+  (clean-room layer). `Tests/userland/libsystem_m/run.sh` (`test.toml` name
+  `libsystem_m`) checks per target: identity and versions, the single declared
+  sibling, `rv check-links`, an exact export-list diff against the spec,
+  named core math/complex/fenv exports, and a syntax probe of the public math
+  headers (12 checks).
+- **Why.** Libc's `<math.h>`/`<fenv.h>` callers now resolve against a real
+  dylib; keeping the symbols as gaps would hide a broken link at boot.
+- **Trade-off.** Building Libc now builds libsystem_m first, adding its build
+  time to every Libc build.

@@ -272,14 +272,6 @@ symbols = [
 [[gap]]
 component = "Libc"
 target = "x86_64-ravynos"
-provider = "libsystem_m"
-symbols = [
-    "_fegetenv", "_fegetround", "_fesetenv", "_fma",
-]
-
-[[gap]]
-component = "Libc"
-target = "x86_64-ravynos"
 provider = "libsystem_notify"
 symbols = [
     "_notify_cancel", "_notify_check", "_notify_monitor_file", "_notify_post",
@@ -351,14 +343,6 @@ symbols = [
     "_freeifaddrs", "_getgrgid", "_getgrnam", "_getgroupcount", "_getgrouplist",
     "_getifaddrs", "_getpwnam", "_getpwuid", "_getpwuid_r", "_if_nametoindex",
     "_mbr_gid_to_uuid", "_mbr_uid_to_uuid", "_mbr_uuid_to_id",
-]
-
-[[gap]]
-component = "Libc"
-target = "arm64-ravynos"
-provider = "libsystem_m"
-symbols = [
-    "_fegetenv", "_fegetround", "_fesetenv",
 ]
 
 [[gap]]

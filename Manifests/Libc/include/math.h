@@ -37,11 +37,87 @@ __BEGIN_DECLS
 #define isnormal(x) __builtin_isnormal(x)
 #define signbit(x) __builtin_signbit(x)
 
-/* Classification helpers some BSD sources call directly. */
-#define __fpclassifyd(x) fpclassify(x)
-#define __fpclassifyf(x) fpclassify(x)
-#define __signbitd(x) signbit(x)
-#define __signbitf(x) signbit(x)
+/* Darwin's classification helpers are real entry points of libsystem_m. */
+extern int __fpclassifyd(double);
+extern int __fpclassifyf(float);
+extern int __fpclassifyl(long double);
+extern int __isnormald(double);
+extern int __isnormalf(float);
+extern int __isnormall(long double);
+extern int __isfinited(double);
+extern int __isfinitef(float);
+extern int __isfinitel(long double);
+extern int __isinfd(double);
+extern int __isinff(float);
+extern int __isinfl(long double);
+extern int __isnand(double);
+extern int __isnanf(float);
+extern int __isnanl(long double);
+extern int __signbitd(double);
+extern int __signbitf(float);
+extern int __signbitl(long double);
+
+/* Apple's inline classification spellings (<math.h> on macOS). */
+static __inline int __inline_isfinited(double __x)
+{
+    return (__builtin_isfinite(__x));
+}
+static __inline int __inline_isfinitef(float __x)
+{
+    return (__builtin_isfinite(__x));
+}
+static __inline int __inline_isfinitel(long double __x)
+{
+    return (__builtin_isfinite(__x));
+}
+static __inline int __inline_isinfd(double __x)
+{
+    return (__builtin_isinf(__x));
+}
+static __inline int __inline_isinff(float __x)
+{
+    return (__builtin_isinf(__x));
+}
+static __inline int __inline_isinfl(long double __x)
+{
+    return (__builtin_isinf(__x));
+}
+static __inline int __inline_isnand(double __x)
+{
+    return (__builtin_isnan(__x));
+}
+static __inline int __inline_isnanf(float __x)
+{
+    return (__builtin_isnan(__x));
+}
+static __inline int __inline_isnanl(long double __x)
+{
+    return (__builtin_isnan(__x));
+}
+static __inline int __inline_isnormald(double __x)
+{
+    return (__builtin_isnormal(__x));
+}
+static __inline int __inline_isnormalf(float __x)
+{
+    return (__builtin_isnormal(__x));
+}
+static __inline int __inline_isnormall(long double __x)
+{
+    return (__builtin_isnormal(__x));
+}
+static __inline int __inline_signbitd(double __x)
+{
+    return (__builtin_signbit(__x));
+}
+static __inline int __inline_signbitf(float __x)
+{
+    return (__builtin_signbit(__x));
+}
+static __inline int __inline_signbitl(long double __x)
+{
+    return (__builtin_signbit(__x));
+}
 
 double acos(double);
 float acosf(float);
@@ -174,6 +250,9 @@ long double tanl(long double);
 long double coshl(long double);
 long double sinhl(long double);
 long double tanhl(long double);
+long double acoshl(long double);
+long double asinhl(long double);
+long double atanhl(long double);
 long double expl(long double);
 long double exp2l(long double);
 long double expm1l(long double);
@@ -185,6 +264,10 @@ long double log10l(long double);
 long double log1pl(long double);
 long double log2l(long double);
 long double logbl(long double);
+long double erfl(long double);
+long double erfcl(long double);
+long double lgammal(long double);
+long double tgammal(long double);
 long double modfl(long double, long double *);
 long double scalbnl(long double, int);
 long double scalblnl(long double, long);
@@ -214,6 +297,55 @@ long double fdiml(long double, long double);
 long double fmaxl(long double, long double);
 long double fminl(long double, long double);
 long double fmal(long double, long double, long double);
+
+/* C23 / FreeBSD msun extras and Apple's double-width entry points. */
+double sinpi(double);
+float sinpif(float);
+long double sinpil(long double);
+double cospi(double);
+float cospif(float);
+long double cospil(long double);
+double tanpi(double);
+float tanpif(float);
+long double tanpil(long double);
+void sincos(double, double *, double *);
+void sincosf(float, float *, float *);
+void sincosl(long double, long double *, long double *);
+void sincospi(double, double *, double *);
+void sincospif(float, float *, float *);
+void sincospil(long double, long double *, long double *);
+double __sinpi(double);
+float __sinpif(float);
+double __cospi(double);
+float __cospif(float);
+double __tanpi(double);
+float __tanpif(float);
+void __sincos(double, double *, double *);
+void __sincosf(float, float *, float *);
+void __sincospi(double, double *, double *);
+void __sincospif(float, float *, float *);
+double __exp10(double);
+float __exp10f(float);
+int __math_errhandling(void);
+long double exp10l(long double);
+
+/* Error handling modes (C99 7.12.1); Darwin reports both modes. */
+#define MATH_ERRNO 1
+#define MATH_ERREXCEPT 2
+extern int __math_errhandling(void);
+#define math_errhandling (__math_errhandling())
+
+#define FP_ILOGBNAN 0x80000000
+#define FP_ILOGB0 FP_ILOGBNAN
+#define MAXFLOAT ((float)3.40282346638528860e+38)
+extern int signgam;
+
+#define isgreater(x, y) __builtin_isgreater((x), (y))
+#define isgreaterequal(x, y) __builtin_isgreaterequal((x), (y))
+#define isless(x, y) __builtin_isless((x), (y))
+#define islessequal(x, y) __builtin_islessequal((x), (y))
+#define islessgreater(x, y) __builtin_islessgreater((x), (y))
+#define isunordered(x, y) __builtin_isunordered((x), (y))
 
 __END_DECLS
 
