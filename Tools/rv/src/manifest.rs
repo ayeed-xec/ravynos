@@ -137,6 +137,10 @@ pub struct Manifest {
     /// COMPILER_FLAGS), added after the target's `cflags`.
     #[serde(default)]
     pub file_flags: Vec<FileFlags>,
+    /// Extra compilations of selected sources under different flags, one
+    /// object set per variant (Libc's $NOCANCEL, $INODE64 and $1050 symbols).
+    #[serde(default)]
+    pub variant: Vec<Variant>,
     /// Flags for every mig run of the component's `.defs` sources (Xcode's
     /// OTHER_MIGFLAGS), before its include path.
     #[serde(default)]
@@ -166,6 +170,21 @@ impl Manifest {
 pub struct FileFlags {
     pub files: Vec<String>,
     pub cflags: Vec<String>,
+}
+
+/// One variant compilation: `files` patterns are compiled again with
+/// `cflags` into their own object directory. `targets` limits the variant to
+/// the named build targets (empty means all).
+#[derive(Debug, Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Variant {
+    pub name: String,
+    #[serde(alias = "sources")]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub cflags: Vec<String>,
+    #[serde(default)]
+    pub targets: Vec<String>,
 }
 
 /// One generator step. `outputs` are written under the component's `gen/`
@@ -409,6 +428,44 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
         {
             return Err(format!(
                 "E-SCHEMA: file_flags word {word:?} is empty or holds a control character"
+            ));
+        }
+    }
+    let mut variant_names = BTreeMap::new();
+    for (i, variant) in m.variant.iter().enumerate() {
+        if variant.name.is_empty()
+            || !variant
+                .name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has a variant name {:?} that is not letters, digits, '_', '-' or '.'",
+                m.name, variant.name
+            ));
+        }
+        if variant_names.insert(&variant.name, i).is_some() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' has two variants named '{}'",
+                m.name, variant.name
+            ));
+        }
+        if variant.files.is_empty() {
+            return Err(format!(
+                "E-SCHEMA: component '{}' variant '{}' names no files",
+                m.name, variant.name
+            ));
+        }
+        if let Some(word) = variant
+            .files
+            .iter()
+            .chain(&variant.cflags)
+            .chain(&variant.targets)
+            .find(|w| w.is_empty() || w.chars().any(char::is_control))
+        {
+            return Err(format!(
+                "E-SCHEMA: component '{}' variant '{}' word {word:?} is empty or holds a control character",
+                m.name, variant.name
             ));
         }
     }

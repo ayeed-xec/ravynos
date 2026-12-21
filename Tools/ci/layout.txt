@@ -124,6 +124,7 @@ dir   SDK
 dir   Toolchain
 
 dir   Tools
+part  Tools/apfs
 part  Tools/ci
 part  Tools/fetch
 comp  Tools/iig
