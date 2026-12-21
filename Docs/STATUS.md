@@ -90,9 +90,8 @@ the criteria table at the end of this file, and each was re-scored at the final 
 commit (`73cf101e40`) before it counted as passed.
 
 Both arm64 and x86_64 are primary (ADR-19). No Darwin program has run (GAP-07), the
-x86_64 kernel links to `kernel.unstripped` with no undefined symbols but
-`Kernel/make.sh` still stops in `kextsymboltool` on IOKit import lists, arm64 does not
-link yet, and nothing above the kernel exists yet. Tiers T0–T5 are all open.
+x86_64 kernel links and `Kernel/make.sh` exits 0 with no undefined symbols, arm64 does
+not link yet, and nothing above the kernel exists yet. Tiers T0–T5 are all open.
 
 What exists, and whether it is a real implementation:
 
@@ -107,9 +106,9 @@ What exists, and whether it is a real implementation:
 - `Kernel/make.sh` — builds xnu with its own Makefiles under GNU make, with the
   stage-1 clang, byacc, mig, `config` and the build tools' FreeBSD sed and one true
   awk (ADR-60, ADR-69). The gates run it for x86_64 and arm64 and hold the number of
-  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; x86_64 links
-  `kernel.unstripped` with no undefined symbols (GAP-15 closed) but make stops in
-  `kextsymboltool` on IOKit import lists, and arm64 does not link yet. The hand-made
+  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; x86_64 links with no
+  undefined symbols and `Kernel/make.sh` exits 0 (GAP-15 closed), and arm64 does not
+  link yet. The hand-made
   plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`) is retired (ADR-62).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
@@ -441,9 +440,9 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1065 units, 0 failed) and links `kernel.unstripped` (the libcc_kext duplicate
-  symbols of GAP-15 are closed, though make still stops in `kextsymboltool`); boot is
-  not verified yet. `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
+  cleanly (1065 units, 0 failed) and links with `Kernel/make.sh` exit 0 (the libcc_kext
+  duplicate symbols of GAP-15 are closed); boot is not verified yet. `Boot/run-xnu.sh`
+  defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
 ## Gaps by subsystem
@@ -974,19 +973,16 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
   unit compiles (0 failed, 1065 units), and ld64 links `kernel.unstripped` with no
   duplicate symbols and 0 undefined symbols (`link-facts.txt`: `headers-pass ok`,
-  `NOUNDEFS`, 23065336 bytes, `.scratch/kernel/x86-20c`); make exits 2 after the link in
-  `kextsymboltool` on 136 unique exported names missing from the import lists (116 in
-  `check_all_exports`, 110 in `IOKit.symbolset`, 20 in `Private.symbolset`; all mangled
-  IOKit/ObjC methods, none from libcc_kext). The kernel PRNG
+  `NOUNDEFS`, 23141496 bytes, `.scratch/kernel/x86-check-2`); `Kernel/make.sh` then
+  strips it to `kernel` and exits 0. The kernel PRNG
   `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`; the
   duplicate symbols between xnu and libcc_kext are closed under the owner request below.
   The 182 kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved,
   and the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
   Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
   291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
-  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No final kernel image
-  yet (x86_64 links `kernel.unstripped` but make stops in `kextsymboltool`; arm64 stops
-  on the board and the same symbols).
+  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No final arm64 kernel
+  image yet (arm64 stops on the board and the same symbols).
 - GAP-15 Owner request Closed: `Kernel/libcc_kext` no longer exports any of the
   five strong names xnu defines, and no algorithm or mode changed. Using the
   library's kernel build defines (`KERNEL`/`__KERNEL__`, as in `src/cpu/probe.c`),
@@ -1010,12 +1006,10 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   symbols allowed), and the host suites pass (`libcc_kext_glue` 11,
   `libcc_kext_table` 59, `libcc_kext_table2` 136, `libcc_kext_registry` 68,
   `libcc_kext_des` 316, `libcc_kext_dispatch` 137, `libcc_kext_fips` 27;
-  `libcc_kext_coverage` every floor held). On a fresh `.scratch/kernel/x86-20c`,
-  `Kernel/make.sh x86_64` compiled 1065 units, 0 failed, and ld64 linked
-  `kernel.unstripped` (`NOUNDEFS`, 0 undefined symbols, 23065336 bytes) with no
-  duplicate-symbol errors; make's exit 2 now comes from `kextsymboltool` on 136 unique
-  exported names missing from the import lists (116 `check_all_exports`, 110
-  `IOKit.symbolset`, 20 `Private.symbolset`; none from libcc_kext), not from GAP-15.
+  `libcc_kext_coverage` every floor held). On a fresh `.scratch/kernel/x86-check-2`,
+  `Kernel/make.sh x86_64` compiled 1065 units, 0 failed, exited 0, and ld64 linked
+  `kernel.unstripped` (`NOUNDEFS`, 0 undefined symbols, 23141496 bytes) with no
+  duplicate-symbol errors.
 - GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
   to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
   concrete non-owned `_Impl` declarations, `MetaClass::Dispatch` for owned non-root
@@ -1092,8 +1086,8 @@ and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. Open: arm
 collection layout is refused with an E5 message; the vtable rules (plan step 10) are
 unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
 fixture tests with Apple ld64 `-kext` kexts and the L1 test-kernel boot (plan steps 6, 9)
-are not done; the real xnu link now produces `kernel.unstripped` (GAP-15 closed; make
-stops in `kextsymboltool`), so no real-kernel collection exists yet.
+are not done; the real xnu build now links and exits 0 (GAP-15 closed), so no real-kernel
+collection exists yet.
 `Tests/boot/smoke-kernelcache.sh` was not rerun here
 (no qemu-system-x86_64 or OVMF in this workspace).
 
