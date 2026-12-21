@@ -76,7 +76,7 @@ PLIST
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
-	--kernel "$BUILD/collection" \
+	--kernelcache "$BUILD/collection" \
 	--ovmf-dir "$OVMF_DIR" \
 	--output "$BUILD/esp-kernelcache.img"
 
@@ -98,6 +98,10 @@ if ((16#$image < 0x100000000)); then
 	exit 1
 fi
 
+grep -aq 'RVLOADER kernel \\ravynos\\kernelcache' "$BUILD/serial-kernelcache.log" || {
+	printf '%s\n' 'smoke-kernelcache: the loader did not open \ravynos\kernelcache' >&2
+	exit 1
+}
 grep -aq 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not report walking the collection's fileset" >&2
 	exit 1
