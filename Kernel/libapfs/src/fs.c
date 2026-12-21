@@ -11,6 +11,19 @@
 #define APFS_DECMPFS_CHUNK 65536u
 #define APFS_DECMPFS_MAX_CHUNK_IN (2u * APFS_DECMPFS_CHUNK)
 
+struct inode_slot {
+    uint64_t ino;
+    struct apfs_file_info info;
+    int valid;
+};
+
+struct apfs_inode_cache {
+    struct apfs_host *host;
+    uint64_t fs_oid;
+    uint64_t xid;
+    struct inode_slot slot[APFS_INODE_CACHE_SLOTS];
+};
+
 struct chunk_slot {
     uint64_t fs_oid;
     uint64_t xid;
@@ -190,6 +203,15 @@ int apfs_volume_open(struct apfs_host *host, const struct apfs_nx *nx, uint64_t 
             vol->chunks->slot[s].valid = 0;
     }
     vol->blocks = block_cache_new(host, APFS_DATA_CACHE_SLOTS, vol->block_size);
+    vol->inodes = host->alloc(sizeof(struct apfs_inode_cache));
+    if (vol->inodes != NULL) {
+        uint32_t s;
+        vol->inodes->host = host;
+        vol->inodes->fs_oid = vol->fs_oid;
+        vol->inodes->xid = vol->xid;
+        for (s = 0; s < APFS_INODE_CACHE_SLOTS; s++)
+            vol->inodes->slot[s].valid = 0;
+    }
     return APFS_ERR_OK;
 }
 
@@ -205,6 +227,10 @@ void apfs_volume_close(struct apfs_volume *vol)
     }
     block_cache_free(vol->blocks);
     vol->blocks = NULL;
+    if (vol->inodes != NULL) {
+        vol->inodes->host->free(vol->inodes, sizeof(struct apfs_inode_cache));
+        vol->inodes = NULL;
+    }
 }
 
 int apfs_volume_walk(const struct apfs_volume *vol,
@@ -1274,6 +1300,28 @@ static int decmpfs_read(const struct apfs_volume *vol, uint64_t ino, uint64_t si
     return rc;
 }
 
+static int stat_cached(const struct apfs_volume *vol, uint64_t ino, struct apfs_file_info *out)
+{
+    struct apfs_inode_cache *c = vol->inodes;
+    struct inode_slot *e;
+    int rc;
+
+    if (c == NULL || c->fs_oid != vol->fs_oid || c->xid != vol->xid)
+        return apfs_volume_stat(vol, ino, out);
+    e = &c->slot[ino % APFS_INODE_CACHE_SLOTS];
+    if (e->valid && e->ino == ino) {
+        *out = e->info;
+        return APFS_ERR_OK;
+    }
+    rc = apfs_volume_stat(vol, ino, out);
+    if (rc != APFS_ERR_OK)
+        return rc;
+    e->ino = ino;
+    e->info = *out;
+    e->valid = 1;
+    return APFS_ERR_OK;
+}
+
 int apfs_volume_read(const struct apfs_volume *vol, uint64_t file_id, uint64_t offset, void *buf,
                      size_t len, size_t *out_len)
 {
@@ -1285,7 +1333,7 @@ int apfs_volume_read(const struct apfs_volume *vol, uint64_t file_id, uint64_t o
     if (vol == NULL || vol->host == NULL || buf == NULL || out_len == NULL || file_id == 0)
         return APFS_ERR_INVAL;
     *out_len = 0;
-    rc = apfs_volume_stat(vol, file_id, &info);
+    rc = stat_cached(vol, file_id, &info);
     if (rc != APFS_ERR_OK)
         return rc;
     if (len == 0 || offset >= info.size)

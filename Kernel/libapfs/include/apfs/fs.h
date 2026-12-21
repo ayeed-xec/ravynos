@@ -13,9 +13,11 @@
 #define APFS_NODE_CACHE_SLOTS 32u
 #define APFS_DATA_CACHE_SLOTS 256u
 #define APFS_CHUNK_CACHE_SLOTS 32u
+#define APFS_INODE_CACHE_SLOTS 64u
 
 struct apfs_chunk_cache;
 struct apfs_block_cache;
+struct apfs_inode_cache;
 
 struct apfs_volume {
     struct apfs_host *host;
@@ -30,6 +32,7 @@ struct apfs_volume {
     struct apfs_btree tree;
     struct apfs_chunk_cache *chunks;
     struct apfs_block_cache *blocks;
+    struct apfs_inode_cache *inodes;
 };
 
 struct apfs_volume_entry {
