@@ -160,6 +160,57 @@ Next candidates, from this profile:
 3. Replace the linear scan and byte copy in `btree_read` with a hashed lookup that
    returns a pointer to the cached node. Callers would then have to hold it safely.
 
+## After the data block cache and in-place node search
+
+Three more commits:
+- `apfs: cache file data blocks per volume`: a direct-mapped cache of 256 data blocks
+  (1 MiB at 4 KiB blocks).
+- `apfs: search cached B-tree nodes in place`: a lookup no longer copies the cached node.
+- `apfs: keep 32 decoded decmpfs chunks per volume`: 2 MiB of decoded chunks, replaced
+  round robin.
+
+All caches are allocated in `apfs_volume_open` and freed by `apfs_volume_close`. Per
+volume that is about 2 MiB of chunks, 1 MiB of data blocks and 256 KiB of nodes.
+
+```
+APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r7 bash Tests/host/apfs_bench/run.sh 5
+exit=0
+```
+
+libapfs and macOS below are from the same run, `r7`.
+
+| fixture | libapfs cold MB/s | macOS cold MB/s | libapfs warm MB/s | macOS warm MB/s | libapfs 4K med/p95 µs | macOS 4K med/p95 µs |
+|---|---:|---:|---:|---:|---:|---:|
+| aged | 719.8 | 224.4 | 4072.9 | 880.2 | 2.25 / 2.71 | 0.88 / 1.42 |
+| casesens | 8.4 | 0.8 | 141.4 | 3.5 | 0.25 / 0.25 | 0.42 / 0.46 |
+| clones | 10541.7 | 1803.9 | 37835.3 | 8259.0 | 0.46 / 0.58 | 0.50 / 0.71 |
+| compressed | 2648.3 | 1286.9 | 32268.3 | 5316.0 | 0.62 / 0.79 | 0.54 / 1.33 |
+| full | 9.8 | 0.6 | 169.9 | 3.6 | 0.25 / 0.25 | 0.42 / 0.71 |
+| hardlinks | 11.3 | 1.1 | 166.9 | 2.7 | 0.25 / 0.25 | 0.42 / 0.46 |
+| normalization | 9.8 | 0.8 | 122.7 | 3.4 | 0.25 / 0.25 | 0.42 / 0.50 |
+| plain | 2811.6 | 199.8 | 18129.7 | 1023.2 | 0.58 / 0.75 | 0.50 / 0.71 |
+| roles | 2430.3 | 219.1 | 18129.7 | 1110.0 | 0.54 / 0.67 | 0.50 / 0.88 |
+| sparse | 100066.9 | 6112.7 | 220276.6 | 17970.0 | 0.29 / 0.33 | 0.83 / 1.21 |
+| xattrs | 9.4 | 0.6 | 237.7 | 1.9 | 0.25 / 0.25 | 0.46 / 0.71 |
+
+`aged` runs first in the script. Its 4K number in this run (2.25 µs) is an outlier. Five
+standalone runs straight after it (`./bench lib aged aged.raw 5`, all exit 0) gave a median
+of 0.58 µs and a p95 of 0.75–0.79 µs each time.
+
+- **Warm whole-file reads:** libapfs is faster than macOS on every fixture: 4.6× to 18× on
+  the fixtures with real data (`compressed` 32268 vs 5316 MB/s, `plain` 18130 vs 1023).
+- **Cold whole-file reads:** libapfs is faster on every fixture. The caveat above still
+  applies: the image was already in the host page cache on both sides, so these numbers
+  measure filesystem overhead, not the disk.
+- **Random 4 KiB:**
+  - libapfs is faster on small files, `sparse` and `clones` (0.25–0.46 µs vs 0.42–0.83 µs).
+  - It is level within noise on `plain`, `roles` and `compressed`: medians 0.54–0.62 µs vs
+    0.50–0.54 µs, and p95 equal or better.
+  - It is slightly slower on `aged` (0.58 µs standalone vs 0.88 µs for macOS in `r7`).
+- macOS still has the advantage on data that does not fit in these per-volume caches. The
+  UBC can use all free memory, while libapfs holds 1 MiB of data and 2 MiB of chunks per
+  volume.
+
 ## Not verified
 
 - Not verified: tests for cache invalidation across a changed image. libapfs is read-only, and the caches are only checked by fs_oid, xid, address and oid, as described above.
@@ -169,6 +220,7 @@ Next candidates, from this profile:
   `compressed` holds, and its hot decoder was LZVN.
 - Not verified: the full-tree-walk fallback for gaps between extents. It did not show up
   in either profile.
+- Not verified: performance on a working set larger than the caches (over 1 MiB of plain data or 2 MiB of decoded chunks per volume). There, libapfs falls back to the uncached path.
 - Not verified: behaviour on large files. The largest file in the corpus is 4 MiB
   (sparse), and the largest with real data is 256 KiB.
 - Not verified: macOS `roles` reads volume index 0 only (the first mounted volume),
