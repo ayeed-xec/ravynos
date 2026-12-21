@@ -2976,3 +2976,44 @@ version 1.0.0, umbrella `System`.
   symbols match the tbd, the other 659 are gaps.
 - **Rollback.** Remove `Libraries/libxpc`, `Manifests/libxpc`,
   `Tests/userland/libxpc` and `Docs/spec/libxpc*.md`, and the STATUS row.
+
+### ADR-135 — libSystem.B.dylib links honestly from the pinned tree and built members
+
+`libSystem.B.dylib` is built from the pinned `Libraries/libSystem`
+(`init.c`, `CompatibilityHacks.c`), install name `/usr/lib/libSystem.B.dylib`,
+current version 1356.0.0, compatibility version 1.0.0, umbrella `System`
+(ADR-133).
+
+- **Decision.** `rv` reads the component's `requiredlibs` and `optionallibs`
+  at manifest load (`resolve_member_lists`): each line lists alternatives, the
+  first that a built dylib manifest exports wins, two components exporting one
+  library are `E-DUP-LIB`, and every resolved member joins `deps.internal` and
+  `reexports` in file order. Unbuilt members are skipped; eleven required
+  members resolve today (Libc, libsyscall, libplatform, libpthread, libmalloc,
+  libclosure, libdispatch, compiler-rt, libcorecrypto, libsystem_m, libxpc)
+  and no optional member is built yet, so no weak re-export is emitted. The
+  link passes `-reexport_library` for each member, and install steps create the
+  compatibility symlinks under `usr/lib` (`libSystem.dylib`, then `libc`,
+  `libinfo`, `libm`, `libpthread`, `libdbm`, `libpoll`, `libdl`, `librpcsvc`,
+  `libproc`, `libgcc_s.1` to `libSystem.dylib`) and the `System.framework`
+  links (`Versions/Current`, `PrivateHeaders`, `Resources`, `System`,
+  `Versions/B/System`). The symlink rule makes the parent directory, and
+  `rv sdk` copies symlinks as symlinks. One local patch
+  (`Manifests/libSystem/patches/0001-init-guard-missing-members.patch`) guards
+  the calls to unbuilt members in `init.c` behind `RAVYN_HAVE_*` macros that
+  default to 0; the manifest sets `SYSTEM_VERSION_COMPAT_ENABLED=0` so the
+  libdyld version-compat block compiles out, and `dlsym`/`dlopen` in the
+  libkernel and libsystem tables are NULL-returning stubs until libdyld lands.
+- **Why.** Apple's `xcodescripts` are sed/awk/perl scripts that cannot run in
+  rv, and `-undefined dynamic_lookup` would hide missing members (ADR-90).
+  Guarding the absent calls keeps the link honest: every import resolves to a
+  member that is really built, which `rv check-links` and the link probe in
+  `Tests/userland/libSystem` check.
+- **Trade-off.** The umbrella's re-export set follows what is built, so
+  programs using an absent member (`dlopen`, `asl_*`, `notify_*`, sanitizer
+  hooks) still fail to link; `Docs/spec/libSystem-members.md` and the manifest
+  state `experimental` say so. Each member that lands removes its guard from
+  the patch series.
+- **Rollback.** Revert `Manifests/libSystem`, the rv member-list and symlink
+  changes, `Tests/userland/libSystem` and the STATUS row together; the pinned
+  `Libraries/libSystem` tree is untouched.

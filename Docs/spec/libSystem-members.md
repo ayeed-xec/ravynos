@@ -73,9 +73,15 @@ the manifest is written).
 1356, exports 27 symbols itself (`___crashreporter_info__`,
 `_libSystem_init_after_boot_tasks_4launchd`, `_mach_init_routine`, and the 24
 `R8289209$_*` interposing symbols on x86_64) and re-exports 38 libraries.
-It links against every built required member; deferred members (`libdyld`
-and every optional member) are left out and recorded in the manifest's
-provenance and ADR-130/132/133.
+It links against every built required member and re-exports it: eleven today
+(`Libc`, `libsyscall`, `libplatform`, `libpthread`, `libmalloc`, `libclosure`,
+`libdispatch`, `compiler-rt`, `libcorecrypto`, `libsystem_m`, `libxpc`).
+`rv` resolves `requiredlibs` and `optionallibs` itself (ADR-135); unbuilt
+members are skipped and the calls to them in `init.c` are guarded behind
+`RAVYN_HAVE_*` defaults of 0 by `Manifests/libSystem/patches` (the deferred
+members are recorded in ADR-130/132/133). It installs the compatibility
+symlinks (`libc.dylib` ... `libgcc_s.1.dylib`) and the `System.framework`
+links from the upstream `xcodescripts` as install steps.
 
 ## Gap closure
 
