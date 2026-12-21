@@ -8,4 +8,4 @@
   Libraries/libunwind, from the same commit the toolchain's LLVM 21.1.6 and
   compiler-rt are pinned to; the rest of the tree is not imported (ADR-128).
 * License: Apache-2.0 WITH LLVM-exception (LICENSE.TXT comes with libunwind)
-* Local patches: none
+* Local patches: Manifests/libunwind/patches
