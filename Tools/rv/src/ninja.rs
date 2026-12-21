@@ -81,7 +81,7 @@ pub fn emit(
         "rule mig\n  command = mig {arch}$migflags $includes -header $header -sheader $sheader -user $user -server $server $in\n\
          rule byacc\n  command = byacc -d -o $out $in\n\
          rule plist\n  command = cp $in $out\n\
-         rule symlink\n  command = ln -sfn $link $out\n\
+         rule symlink\n  command = mkdir -p $$(dirname $out) && ln -sfn $link $out\n\
          rule generate\n  command = $argv\n\
          rule unifdef\n  command = unifdef -x 2 $flags -o $out $in\n"
     ));
@@ -205,6 +205,9 @@ pub fn emit(
         let lib = if stages_lib(m) {
             let to = staged_lib(m);
             edges.push_str(&format!("build {to}: stage {}\n", artifact.path));
+            if m.install_name == "/usr/lib/libSystem.B.dylib" {
+                edges.push_str(&libsystem_layout(m, &to));
+            }
             Some(to)
         } else {
             None
@@ -905,6 +908,59 @@ fn is_stub(m: &Manifest) -> bool {
 }
 
 /// Where a producer's library is staged: `sysroot/<name>/usr/lib/<file>`.
+/// The compatibility layout Apple's `create_dylib_symlinks.sh` and
+/// `create_system_framework.sh` install beside libSystem.B.dylib (ADR-134):
+/// the unversioned `libSystem.dylib`, the BSD library names that resolve
+/// through it, and the System.framework version links. Each is a symlink in
+/// the component's part of the sysroot that waits for the staged dylib.
+fn libsystem_layout(m: &Manifest, lib: &str) -> String {
+    let file = lib.rsplit('/').next().unwrap_or(lib);
+    let mut out = String::new();
+    for (name, target) in [
+        ("libSystem.dylib", file),
+        ("libc.dylib", "libSystem.dylib"),
+        ("libinfo.dylib", "libSystem.dylib"),
+        ("libm.dylib", "libSystem.dylib"),
+        ("libpthread.dylib", "libSystem.dylib"),
+        ("libdbm.dylib", "libSystem.dylib"),
+        ("libpoll.dylib", "libSystem.dylib"),
+        ("libdl.dylib", "libSystem.dylib"),
+        ("librpcsvc.dylib", "libSystem.dylib"),
+        ("libproc.dylib", "libSystem.dylib"),
+        ("libgcc_s.1.dylib", "libSystem.dylib"),
+    ] {
+        let path = sysroot_path(&m.name, &format!("usr/lib/{name}"));
+        out.push_str(&format!(
+            "build {path}: symlink | {lib}\n  link = {target}\n"
+        ));
+    }
+    let fw = sysroot_path(&m.name, "System/Library/Frameworks/System.framework");
+    for (path, target) in [
+        (format!("{fw}/Versions/Current"), String::from("B")),
+        (
+            format!("{fw}/PrivateHeaders"),
+            String::from("Versions/Current/PrivateHeaders"),
+        ),
+        (
+            format!("{fw}/Resources"),
+            String::from("Versions/Current/Resources"),
+        ),
+        (
+            format!("{fw}/System"),
+            String::from("Versions/Current/System"),
+        ),
+        (
+            format!("{fw}/Versions/B/System"),
+            format!("../../../../../../usr/lib/{file}"),
+        ),
+    ] {
+        out.push_str(&format!(
+            "build {path}: symlink | {lib}\n  link = {target}\n"
+        ));
+    }
+    out
+}
+
 fn staged_lib(m: &Manifest) -> String {
     let output = lib_output(m);
     let file = output.rsplit('/').next().unwrap_or(&output);
@@ -2210,6 +2266,29 @@ mod tests {
 
     /// A component whose link would have nothing to link fails the build
     /// instead of leaving no artifact behind a green build.
+    #[test]
+    fn libsystem_stages_the_compatibility_symlinks_and_framework_links() {
+        let text = "name = \"libSystem\"\nlayer = \"foundation\"\nlicense = \"APSL-2.0\"\n\
+                    state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.c\"]\n\
+                    install_name = \"/usr/lib/libSystem.B.dylib\"\n\
+                    [exports]\nlibs = [\"libSystem.B.dylib\"]\n";
+        let ninja = build_ninja(&[manifest(text)], "x86_64-ravynos");
+        for want in [
+            "build sysroot/libSystem/usr/lib/libSystem.dylib: symlink | sysroot/libSystem/usr/lib/libSystem.B.dylib",
+            "link = libSystem.B.dylib",
+            "build sysroot/libSystem/usr/lib/libc.dylib: symlink | sysroot/libSystem/usr/lib/libSystem.B.dylib",
+            "link = libSystem.dylib",
+            "build sysroot/libSystem/System/Library/Frameworks/System.framework/Versions/Current: symlink",
+            "link = B",
+            "build sysroot/libSystem/System/Library/Frameworks/System.framework/Versions/B/System: symlink",
+            "link = ../../../../../../usr/lib/libSystem.B.dylib",
+        ] {
+            assert!(ninja.contains(want), "missing {want:?} in:\n{ninja}");
+        }
+        let plain = build_ninja(&[manifest(DYLIB)], "x86_64-ravynos");
+        assert!(!plain.contains("link = libSystem.dylib"), "{plain}");
+    }
+
     #[test]
     fn a_link_with_nothing_to_link_is_refused() {
         let dir = std::env::temp_dir().join(format!("rv-ninja-empty-{}", std::process::id()));
