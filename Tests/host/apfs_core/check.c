@@ -166,6 +166,18 @@ static void fletcher_tests(void)
     CHECK(apfs_fletcher64(tail, 4096) == 0x00000002fffffffcull);
     CHECK(apfs_fletcher64(pat, 4096) == ref_fletcher(pat, 4096) &&
           apfs_fletcher64(pat, 64) == ref_fletcher(pat, 64));
+    {
+        uint8_t *ones = malloc(65536);
+        if (ones != NULL) {
+            memset(ones, 0xff, 65536);
+            CHECK(apfs_fletcher64(ones, 65536) == ref_fletcher(ones, 65536));
+            for (i = 0; i < 65536; i++)
+                ones[i] = (uint8_t)(0xffu - ((i * 13u) & 0x3u));
+            CHECK(apfs_fletcher64(ones, 65536) == ref_fletcher(ones, 65536));
+            CHECK(apfs_fletcher64(ones, 16388) == ref_fletcher(ones, 16388));
+        }
+        free(ones);
+    }
     CHECK(apfs_fletcher64(NULL, 4096) == 0);
     CHECK(apfs_fletcher64(zero, 4) == 0);
     CHECK(apfs_fletcher64(zero, 8) == 0);
