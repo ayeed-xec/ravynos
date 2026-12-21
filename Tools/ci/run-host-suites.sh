@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# Run every Tests/host/libcc_kext*/ and Tests/host/apfs_core/ run.sh suite,
+# Run every Tests/host/libcc_kext*/, Tests/host/apfs_core/ and
+# Tests/host/apfs_read/ run.sh suite,
 # each in its own build directory, and fail if any suite fails. Used by the
 # corecrypto CI matrix.
 #
@@ -52,7 +53,8 @@ record()
 	printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$summary"
 }
 
-for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/; do
+for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/ \
+	"$root"/Tests/host/apfs_read/; do
 	name=$(basename "$suite")
 	[ -f "$suite/run.sh" ] || continue
 	if [ "$only" != "  " ]; then

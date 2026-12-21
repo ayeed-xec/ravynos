@@ -1158,8 +1158,11 @@ CF (about 10.11 era), launchd-842, NextBSD libxpc (BSD-2), an os_log reimplement
 (BSD-2), configd, mDNSResponder,
 notifyd. All need updating to current tags.
 
-**S19 filesystems** — GAP-27: hfs and msdosfs vendored, unbuilt; no APFS (planned as
-the Rust `apfs-core` crate). GAP-44: hfs was edited in place (BUG-28) and neither hfs
+**S19 filesystems** — GAP-27: hfs and msdosfs vendored, unbuilt. APFS is no longer
+the planned Rust `apfs-core` crate: ADR-117 made it a from-scratch, clean-room C
+implementation from Apple's public reference, in `Kernel/libapfs/` (phase 0
+read-only core merged; host suite `Tests/host/apfs_core/`; design set in
+`Docs/design/apfs/`; later phases in its `roadmap.md`). GAP-44: hfs was edited in place (BUG-28) and neither hfs
 nor msdosfs records its Apple release tag.
 
 **S22–S25 graphics and AppKit** — GAP-28: nothing exists yet. The old-tree seeds
