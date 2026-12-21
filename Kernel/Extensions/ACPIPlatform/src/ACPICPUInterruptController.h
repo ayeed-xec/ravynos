@@ -7,16 +7,15 @@
 typedef void (*ipi_handler_t)(void);
 #include <IOKit/IOCPU.h>
 
-class ACPICPUInterruptController : public IOCPUInterruptController
-{
-	OSDeclareDefaultStructors(ACPICPUInterruptController);
+class ACPICPUInterruptController : public IOCPUInterruptController {
+    OSDeclareDefaultStructors(ACPICPUInterruptController);
 
-	uint32_t _strays[256];
-	bool     _strayLogged[256];
+    uint32_t _strays[256];
+    bool _strayLogged[256];
 
-public:
-	virtual bool     init(void) override;
-	virtual IOReturn handleInterrupt(void *refCon, IOService *nub, int source) override;
+  public:
+    virtual bool init(void) override;
+    virtual IOReturn handleInterrupt(void *refCon, IOService *nub, int source) override;
 };
 
 #endif /* ACPICPU_INTERRUPT_CONTROLLER_H */
