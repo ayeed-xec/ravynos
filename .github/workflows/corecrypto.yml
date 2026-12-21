@@ -29,6 +29,12 @@ on:
       - "Tools/ci/bench-compare.sh"
       - "Tools/ci/bench-floor.sh"
       - "Tools/ci/run-host-suites.sh"
+      - "Kernel/libapfs/**"
+      - "Tests/host/apfs_core/**"
+      - "Tests/host/apfs_read/**"
+      - "Tests/fixtures/apfs/**"
+      - "Tools/apfs/**"
+      - ".github/workflows/apfs.yml"
       - "Tools/ci/freestanding/**"
       - ".github/workflows/corecrypto.yml"
   pull_request:
@@ -44,6 +50,12 @@ on:
       - "Tools/ci/bench-compare.sh"
       - "Tools/ci/bench-floor.sh"
       - "Tools/ci/run-host-suites.sh"
+      - "Kernel/libapfs/**"
+      - "Tests/host/apfs_core/**"
+      - "Tests/host/apfs_read/**"
+      - "Tests/fixtures/apfs/**"
+      - "Tools/apfs/**"
+      - ".github/workflows/apfs.yml"
       - "Tools/ci/freestanding/**"
       - ".github/workflows/corecrypto.yml"
   workflow_dispatch:
@@ -148,6 +160,31 @@ jobs:
         run: |
           set -euo pipefail
           bash Tools/ci/run-host-suites.sh
+
+      # APFS fuzzing, short run (Docs/design/apfs/test-plan.md): 60 s with
+      # ASan and UBSan on every push in the Linux clang lane. The nightly
+      # 24-hour run is apfs-nightly in apfs.yml.
+      - name: APFS fuzz smoke (60 s, ASan and UBSan)
+        if: matrix.name == 'linux-x86_64-clang'
+        run: |
+          set -euo pipefail
+          dir="$PWD/.scratch/apfs-fuzz-${GITHUB_SHA}"
+          mkdir -p "$dir/seed"
+          seed=""
+          for gz in Tests/fixtures/apfs/*.raw.gz; do
+            [ -f "$gz" ] || continue
+            gzip -dc "$gz" > "$dir/seed/seed.raw"
+            seed="$dir/seed/seed.raw"
+            break
+          done
+          RV_BUILD_DIR="$dir" FUZZ_SECONDS=60 APFS_IMAGE="$seed" \
+            bash Tests/host/apfs_core/fuzz.sh
+          # The smoke run counts only when libFuzzer guided it; fuzz.sh falls
+          # back to a single replay of the seeds without the fuzzer runtime.
+          if [ ! -x "$dir/fuzz" ]; then
+            echo "error: libFuzzer runtime is missing; the standalone fallback ran" >&2
+            exit 1
+          fi
 
       - name: Freestanding kernel archive link
         if: matrix.gates == '1'
