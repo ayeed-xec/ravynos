@@ -167,11 +167,116 @@ static int dropped(uint32_t cmd)
            cmd == LC_DYLD_INFO_ONLY || cmd == LC_DYLD_EXPORTS_TRIE;
 }
 
+static uint32_t kext_seg_count;
+static uint64_t kext_seg_vmaddr[16];
+static uint32_t kext_rebases[256];
+static uint32_t kext_nrebases;
+
+static int read_uleb(const uint8_t **pp, const uint8_t *end, uint64_t *out)
+{
+    uint64_t v = 0;
+    unsigned shift = 0;
+    while (*pp < end) {
+        uint8_t b = *(*pp)++;
+        if (shift >= 64 || (shift == 63 && (b & 0x7e)))
+            return -1;
+        v |= (uint64_t)(b & 0x7f) << shift;
+        if (!(b & 0x80)) {
+            *out = v;
+            return 0;
+        }
+        shift += 7;
+    }
+    return -1;
+}
+
+static void add_kext_rebase(uint64_t addr)
+{
+    if (kext_nrebases == sizeof(kext_rebases) / sizeof(kext_rebases[0]))
+        die("too many rebases for a kext member");
+    if (addr > UINT32_MAX)
+        die("rebase address outside the kext's 32-bit range");
+    kext_rebases[kext_nrebases++] = (uint32_t)addr;
+}
+
+// ld64.lld writes a pointer to a function inside the bundle as a dyld rebase
+// (the kernel adds the kext's slide to it). A kext member in a boot collection
+// carries the same fixups as local relocation entries instead, so the stream
+// of rebase addresses becomes an LC_DYSYMTAB local relocation table.
+static void read_kext_rebases(uint32_t off, uint32_t size)
+{
+    if (!range_ok(off, size))
+        die("dyld rebase info outside the file");
+    const uint8_t *p = img + off;
+    const uint8_t *end = p + size;
+    unsigned type = 0;
+    uint64_t addr = 0;
+    while (p < end) {
+        uint8_t op = *p++;
+        unsigned imm = op & 0xfu;
+        uint64_t v = 0, skip = 0;
+        switch (op & 0xf0u) {
+        case 0x00:
+            if (imm)
+                die("bad rebase opcode");
+            return;
+        case 0x10:
+            type = imm;
+            break;
+        case 0x20:
+            if (imm >= kext_seg_count)
+                die("rebase names a segment that is not there");
+            if (read_uleb(&p, end, &v) != 0)
+                die("truncated rebase opcode");
+            addr = kext_seg_vmaddr[imm] + v;
+            break;
+        case 0x30:
+            if (read_uleb(&p, end, &v) != 0)
+                die("truncated rebase opcode");
+            addr += v;
+            break;
+        case 0x40:
+            addr += (uint64_t)imm * 8;
+            break;
+        case 0x50:
+        case 0x60:
+        case 0x70:
+        case 0x80:
+            if (type != 1)
+                die("a kext member rebases only pointers");
+            if ((op & 0xf0u) == 0x70) {
+                if (read_uleb(&p, end, &v) != 0)
+                    die("truncated rebase opcode");
+                add_kext_rebase(addr);
+                addr += 8 + v;
+                break;
+            }
+            if ((op & 0xf0u) == 0x50) {
+                v = imm;
+            }
+            else if (read_uleb(&p, end, &v) != 0)
+                die("truncated rebase opcode");
+            if ((op & 0xf0u) == 0x80 && read_uleb(&p, end, &skip) != 0)
+                die("truncated rebase opcode");
+            for (uint64_t n = 0; n < v; n++) {
+                add_kext_rebase(addr);
+                addr += 8;
+                if ((op & 0xf0u) == 0x80)
+                    addr += skip;
+            }
+            break;
+        default:
+            die("unsupported rebase opcode");
+        }
+    }
+}
+
 // The kext member of a boot collection (design-kernel-collection.md 8): a
 // kext bundle, MH_KEXT_BUNDLE, with the static bundle's relocation tables
-// dropped. ld64.lld links a bundle as MH_BUNDLE with an empty LC_DYLD_INFO_ONLY
-// that the collection writer then rebuilds, so the bytes stay where they are
-// and only the header and load commands change.
+// rebuilt. ld64.lld links a bundle as MH_BUNDLE with an LC_DYLD_INFO_ONLY that
+// the collection writer cannot read; a rebase in it (a pointer to code in the
+// kext itself) becomes a local relocation entry appended to the file, and the
+// load commands are rewritten in place.
 static void make_kext(const char *out_path)
 {
     if (img_len < MACH_HEADER_SIZE || rd32(img) != MH_MAGIC_64)
@@ -205,6 +310,9 @@ static void make_kext(const char *out_path)
                 die("LC_SEGMENT_64 sections past the command");
             if (memcmp(lc + 8, "__PAGEZERO\0", 11) == 0)
                 die("a kext bundle has no __PAGEZERO");
+            if (kext_seg_count == sizeof(kext_seg_vmaddr) / sizeof(kext_seg_vmaddr[0]))
+                die("too many segments for a kext member");
+            kext_seg_vmaddr[kext_seg_count++] = rd64(lc + 24);
             check_sections(lc, nsects);
             if (memcmp(lc + 8, "__TEXT\0", 7) == 0) {
                 if (rd64(lc + 40) != 0)
@@ -241,8 +349,9 @@ static void make_kext(const char *out_path)
         else if (cmd == LC_DYLD_INFO || cmd == LC_DYLD_INFO_ONLY) {
             if (cmdsize < DYLD_INFO_CMD_SIZE)
                 die("short LC_DYLD_INFO");
-            if (rd32(lc + 12) || rd32(lc + 20) || rd32(lc + 28) || rd32(lc + 36))
-                die("the image needs dyld rebases or binds; a kext member is static");
+            if (rd32(lc + 20) || rd32(lc + 28) || rd32(lc + 36))
+                die("the image needs dyld binds; a kext member is static");
+            read_kext_rebases(rd32(lc + 8), rd32(lc + 12));
         }
         if (!dropped(cmd)) {
             kept++;
@@ -257,6 +366,8 @@ static void make_kext(const char *out_path)
     if (!cmds)
         die("out of memory");
     uint32_t new_size = 0;
+    uint32_t dysym_off = 0;
+    int have_dysym = 0;
     off = MACH_HEADER_SIZE;
     for (uint32_t i = 0; i < ncmds; i++) {
         const uint8_t *lc = img + off;
@@ -264,6 +375,10 @@ static void make_kext(const char *out_path)
         off += cmdsize;
         if (dropped(rd32(lc)))
             continue;
+        if (rd32(lc) == LC_DYSYMTAB) {
+            dysym_off = new_size;
+            have_dysym = 1;
+        }
         memcpy(cmds + new_size, lc, cmdsize);
         new_size += cmdsize;
     }
@@ -274,6 +389,23 @@ static void make_kext(const char *out_path)
     wr32(img + 16, kept);
     wr32(img + 20, new_size);
     wr32(img + 24, rd32(img + 24) & ~(MH_DYLDLINK | MH_PIE));
+
+    if (kext_nrebases > 0) {
+        if (!have_dysym)
+            die("a kext bundle with rebases has no LC_DYSYMTAB");
+        uint32_t table_off = (uint32_t)img_len;
+        img = realloc(img, img_len + (size_t)kext_nrebases * 8);
+        if (!img)
+            die("out of memory");
+        for (uint32_t r = 0; r < kext_nrebases; r++) {
+            uint8_t *rel = img + table_off + (size_t)r * 8;
+            wr32(rel, kext_rebases[r]);
+            wr32(rel + 4, 3u << 25);
+        }
+        wr32(img + MACH_HEADER_SIZE + dysym_off + 72, table_off);
+        wr32(img + MACH_HEADER_SIZE + dysym_off + 76, kext_nrebases);
+        img_len += (size_t)kext_nrebases * 8;
+    }
 
     FILE *out = fopen(out_path, "wb");
     if (!out || fwrite(img, 1, img_len, out) != img_len || fclose(out) != 0) {

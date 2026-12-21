@@ -11,6 +11,7 @@ BUILD=${BOOT_BUILD_DIR:?set BOOT_BUILD_DIR to the directory build.sh printed}
 LOADER="$BUILD/BOOTX64.EFI"
 KERNEL=""
 TEST_KERNEL=""
+KERNELCACHE=""
 RAMDISK=""
 OUTPUT=""
 SIZE=34
@@ -33,6 +34,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--test-kernel)
 		TEST_KERNEL="$2"
+		shift 2
+		;;
+	--kernelcache)
+		KERNELCACHE="$2"
 		shift 2
 		;;
 	--ramdisk)
@@ -74,8 +79,8 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-if [[ -z "$KERNEL" && -z "$TEST_KERNEL" ]]; then
-	echo "image.sh: need --kernel PATH or --test-kernel PATH" >&2
+if [[ -z "$KERNEL" && -z "$TEST_KERNEL" && -z "$KERNELCACHE" ]]; then
+	echo "image.sh: need --kernel PATH, --test-kernel PATH or --kernelcache PATH" >&2
 	exit 2
 fi
 if [[ -z "$OUTPUT" ]]; then
@@ -97,9 +102,20 @@ KERNEL_FILE="$KERNEL"
 if [[ -z "$KERNEL_FILE" ]]; then
 	KERNEL_FILE="$TEST_KERNEL"
 fi
-[[ -f "$KERNEL_FILE" ]]
+[[ -z "$KERNEL_FILE" || -f "$KERNEL_FILE" ]]
 
-ESP_FILES=("EFI/BOOT/$BOOT_NAME" "$LOADER" "KERNEL.ELF" "$KERNEL_FILE")
+ESP_FILES=("EFI/BOOT/$BOOT_NAME" "$LOADER")
+if [[ -n "$KERNEL_FILE" ]]; then
+	ESP_FILES+=("KERNEL.ELF" "$KERNEL_FILE")
+fi
+if [[ -n "$KERNELCACHE" ]]; then
+	# The loader opens \ravynos\kernelcache before the plain kernel paths.
+	[[ -f "$KERNELCACHE" ]] || {
+		echo "image.sh: --kernelcache $KERNELCACHE is not a file" >&2
+		exit 2
+	}
+	ESP_FILES+=("RAVYNOS/KERNELCACHE" "$KERNELCACHE")
+fi
 if [[ -n "$RAMDISK" ]]; then
 	[[ -f "$RAMDISK" ]] || {
 		echo "image.sh: no ramdisk at $RAMDISK" >&2

@@ -81,7 +81,7 @@ cp "$BUILD/cargo/debug/kernelcache" "$KC_BIN"
 	"$KDIR/testkernel-macho-a64" "$KDIR/testkext-macho-a64"
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTAA64.EFI" \
-	--kernel "$BUILD/collection-a64" \
+	--kernelcache "$BUILD/collection-a64" \
 	--aavmf-dir "$AAVMF_DIR" \
 	--boot-name BOOTAA64.EFI \
 	--output "$BUILD/esp-a64-collection.img"
@@ -89,6 +89,7 @@ bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64-collection.img" \
 	--log "$BUILD/serial-a64-collection.log" \
 	--aavmf "$AAVMF_CODE"
+grep -a 'RVLOADER kernel \\ravynos\\kernelcache' "$BUILD/serial-a64-collection.log"
 grep -a 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-a64-collection.log"
 grep -a 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-a64-collection.log"
 grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-collection.log"
