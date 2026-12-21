@@ -210,3 +210,179 @@ symbols = [
     "__Unwind_GetIP", "__Unwind_GetLanguageSpecificData", "__Unwind_GetRegionStart",
     "__Unwind_SetGR", "__Unwind_SetIP",
 ]
+
+# Libc -> libsystem_c.dylib (ADR-120). Every symbol is exported by the named
+# library on macOS 26.5 (libplatform 375.120.2, Libc 1752.120.2) and each
+# provider is out of scope for this change. _ffs and _flsl are libsystem_platform
+# exports in Apple's build but the published libplatform source compiles them
+# only for the simulator dyld variant (ffsll.c:60, flsll.c:60), and _index is
+# libsystem_c's re-export alias of __platform_strchr through -alias_list, which
+# ld64.lld lacks (ADR-106).
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
+    "__dyld_get_shared_cache_uuid", "__dyld_images_for_addresses",
+    "__dyld_stack_range", "__tlv_atexit", "__tlv_exit",
+    "_dladdr", "_dlopen", "_dyld_get_active_platform",
+    "_dyld_get_program_min_os_version", "_dyld_image_header_containing_address",
+    "_dyld_sdk_at_least", "_getsectiondata",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libdispatch"
+symbols = [
+    "_dispatch_get_global_queue", "_dispatch_group_async_f",
+    "_dispatch_group_create", "_dispatch_group_wait", "_dispatch_release",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_ffs", "_flsl", "_index",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libsystem_asl"
+symbols = [
+    "_asl_append", "_asl_get", "_asl_match", "_asl_new", "_asl_next",
+    "_asl_open", "_asl_release", "_asl_send", "_asl_set", "_asl_set_query",
+    "_syslog$DARWIN_EXTSN",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libsystem_info"
+symbols = [
+    "_freeifaddrs", "_getgrgid", "_getgrnam", "_getgroupcount", "_getgrouplist",
+    "_getifaddrs", "_getpwnam", "_getpwuid", "_getpwuid_r", "_if_nametoindex",
+    "_mbr_gid_to_uuid", "_mbr_uid_to_uuid", "_mbr_uuid_to_id",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libsystem_m"
+symbols = [
+    "_fegetenv", "_fegetround", "_fesetenv", "_fma",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libsystem_notify"
+symbols = [
+    "_notify_cancel", "_notify_check", "_notify_monitor_file", "_notify_post",
+    "_notify_register_check",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libsystem_trace"
+symbols = [
+    "__os_log_default", "_os_log_pack_send_and_compose",
+    "_os_log_send_and_compose",
+]
+
+[[gap]]
+component = "Libc"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_parent",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
+    "__dyld_get_shared_cache_uuid", "__dyld_images_for_addresses",
+    "__dyld_stack_range", "__tlv_atexit", "__tlv_exit",
+    "_dladdr", "_dlopen", "_dyld_get_active_platform",
+    "_dyld_get_program_min_os_version", "_dyld_image_header_containing_address",
+    "_dyld_sdk_at_least", "_getsectiondata",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libdispatch"
+symbols = [
+    "_dispatch_get_global_queue", "_dispatch_group_async_f",
+    "_dispatch_group_create", "_dispatch_group_wait", "_dispatch_release",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_ffs", "_flsl", "_index",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libsystem_asl"
+symbols = [
+    "_asl_append", "_asl_get", "_asl_match", "_asl_new", "_asl_next",
+    "_asl_open", "_asl_release", "_asl_send", "_asl_set", "_asl_set_query",
+    "_syslog$DARWIN_EXTSN",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libsystem_info"
+symbols = [
+    "_freeifaddrs", "_getgrgid", "_getgrnam", "_getgroupcount", "_getgrouplist",
+    "_getifaddrs", "_getpwnam", "_getpwuid", "_getpwuid_r", "_if_nametoindex",
+    "_mbr_gid_to_uuid", "_mbr_uid_to_uuid", "_mbr_uuid_to_id",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libsystem_m"
+symbols = [
+    "_fegetenv", "_fegetround", "_fesetenv",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libsystem_notify"
+symbols = [
+    "_notify_cancel", "_notify_check", "_notify_monitor_file", "_notify_post",
+    "_notify_register_check",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libsystem_trace"
+symbols = [
+    "__os_log_default", "_os_log_pack_send_and_compose",
+    "_os_log_send_and_compose",
+]
+
+[[gap]]
+component = "Libc"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_parent",
+]

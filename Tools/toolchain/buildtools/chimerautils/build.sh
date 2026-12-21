@@ -25,7 +25,7 @@ for f in "$out/sed" "$out/awk"; do
 done
 mkdir -p "$out" "$obj"
 
-printf '#define HAVE_STRLCPY 1\n#define HAVE_STRLCAT 1\n#define HAVE_STRTOQ 1\n#define HAVE_RPMATCH 1\n#define HAVE_FTS_OPEN 1\n' >"$obj/config-compat.h"
+printf '#include <features.h>\n#if !defined(__GLIBC__) || __GLIBC_PREREQ(2, 38)\n#define HAVE_STRLCPY 1\n#define HAVE_STRLCAT 1\n#endif\n#define HAVE_STRTOQ 1\n#define HAVE_RPMATCH 1\n#define HAVE_FTS_OPEN 1\n' >"$obj/config-compat.h"
 CC=(clang -O2 -g0 -fuse-ld=lld -D_GNU_SOURCE "-ffile-prefix-map=$src=/chimerautils" "-ffile-prefix-map=$obj=/chimerautils-obj" -I"$obj" -I"$src/include")
 compat=("$src"/src.compat/{err,strlfuncs,reallocf,strtonum}.c)
 

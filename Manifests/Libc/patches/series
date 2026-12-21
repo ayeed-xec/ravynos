@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The patch series the pinned Libc tree takes, applied in order (ADR-118).
+
+0001-assumes-includes.patch
+0002-arc4random-corecrypto-api.patch
+0003-debug-section-symbols-weak.patch
