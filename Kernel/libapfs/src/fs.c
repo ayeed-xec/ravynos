@@ -8,6 +8,20 @@
 #include <apfs/lzfse.h>
 #include <apfs/lzvn.h>
 
+#define APFS_DECMPFS_CHUNK 65536u
+#define APFS_DECMPFS_MAX_CHUNK_IN (2u * APFS_DECMPFS_CHUNK)
+
+struct apfs_chunk_cache {
+    struct apfs_host *host;
+    uint64_t fs_oid;
+    uint64_t xid;
+    uint64_t ino;
+    uint64_t index;
+    uint64_t len;
+    int valid;
+    uint8_t data[APFS_DECMPFS_CHUNK];
+};
+
 struct walk_ctx {
     struct apfs_volume *vol;
     int (*cb)(const struct apfs_volume_entry *e, void *arg);
@@ -157,6 +171,11 @@ int apfs_volume_open(struct apfs_host *host, const struct apfs_nx *nx, uint64_t 
     vol->tree.resolve = fs_resolve;
     apfs_btree_cache_init(&vol->omap.tree, APFS_NODE_CACHE_SLOTS, vol->xid);
     apfs_btree_cache_init(&vol->tree, APFS_NODE_CACHE_SLOTS, vol->xid);
+    vol->chunks = host->alloc(sizeof(struct apfs_chunk_cache));
+    if (vol->chunks != NULL) {
+        vol->chunks->host = host;
+        vol->chunks->valid = 0;
+    }
     return APFS_ERR_OK;
 }
 
@@ -166,6 +185,10 @@ void apfs_volume_close(struct apfs_volume *vol)
         return;
     apfs_btree_cache_free(&vol->omap.tree);
     apfs_btree_cache_free(&vol->tree);
+    if (vol->chunks != NULL) {
+        vol->chunks->host->free(vol->chunks, sizeof(struct apfs_chunk_cache));
+        vol->chunks = NULL;
+    }
 }
 
 int apfs_volume_walk(const struct apfs_volume *vol,
@@ -485,8 +508,6 @@ int apfs_volume_listdir(const struct apfs_volume *vol, uint64_t dir_id, apfs_dir
 #define APFS_UF_COMPRESSED 0x20u
 #define APFS_XATTR_DATA_STREAM 0x1u
 #define APFS_DECMPFS_MAGIC 0x636d7066u
-#define APFS_DECMPFS_CHUNK 65536u
-#define APFS_DECMPFS_MAX_CHUNK_IN (2u * APFS_DECMPFS_CHUNK)
 #define DECMPFS_NAME "com.apple.decmpfs"
 #define RSRC_NAME "com.apple.ResourceFork"
 
@@ -983,12 +1004,46 @@ static int rsrc_chunk_range(const struct apfs_volume *vol, const struct rsrc *r,
     return APFS_ERR_OK;
 }
 
+static uint8_t *chunk_hit(const struct apfs_volume *vol, uint64_t ino, uint64_t index, uint64_t len)
+{
+    const struct apfs_chunk_cache *c = vol->chunks;
+
+    if (c != NULL && c->valid && c->fs_oid == vol->fs_oid && c->xid == vol->xid && c->ino == ino &&
+        c->index == index && c->len == len)
+        return vol->chunks->data;
+    return NULL;
+}
+
+static uint8_t *chunk_target(const struct apfs_volume *vol, uint8_t *fallback)
+{
+    if (vol->chunks == NULL)
+        return fallback;
+    vol->chunks->valid = 0;
+    return vol->chunks->data;
+}
+
+static void chunk_keep(const struct apfs_volume *vol, uint64_t ino, uint64_t index, uint64_t len)
+{
+    struct apfs_chunk_cache *c = vol->chunks;
+
+    if (c == NULL)
+        return;
+    c->fs_oid = vol->fs_oid;
+    c->xid = vol->xid;
+    c->ino = ino;
+    c->index = index;
+    c->len = len;
+    c->valid = 1;
+}
+
 static int decmpfs_read(const struct apfs_volume *vol, uint64_t ino, uint64_t size, uint64_t offset,
                         uint8_t *dst, uint64_t n)
 {
     const struct apfs_host *host = vol->host;
     uint8_t *x;
     uint8_t *out;
+    uint8_t *out_used;
+    uint8_t *cached;
     uint8_t *in = NULL;
     void *scratch = NULL;
     uint32_t xl;
@@ -1013,6 +1068,7 @@ static int decmpfs_read(const struct apfs_volume *vol, uint64_t ino, uint64_t si
         }
     }
     out = host->alloc(APFS_DECMPFS_CHUNK);
+    out_used = out;
     if (out == NULL) {
         if (scratch != NULL)
             host->free(scratch, apfs_lzfse_scratch_size());
@@ -1030,12 +1086,18 @@ static int decmpfs_read(const struct apfs_volume *vol, uint64_t ino, uint64_t si
                 for (i = 0; i < size; i++)
                     out[i] = x[16 + i];
         }
+        else if ((cached = chunk_hit(vol, ino, 0, size)) != NULL) {
+            out_used = cached;
+        }
         else {
-            rc = decode_chunk(type, x + 16, xl - 16u, out, (size_t)size, scratch);
+            out_used = chunk_target(vol, out);
+            rc = decode_chunk(type, x + 16, xl - 16u, out_used, (size_t)size, scratch);
+            if (rc == APFS_ERR_OK && out_used != out)
+                chunk_keep(vol, ino, 0, size);
         }
         if (rc == APFS_ERR_OK)
             for (i = 0; i < n; i++)
-                dst[i] = out[offset + i];
+                dst[i] = out_used[offset + i];
     }
     else if (type == 4 || type == 8 || type == 12) {
         struct rsrc r;
@@ -1061,17 +1123,23 @@ static int decmpfs_read(const struct apfs_volume *vol, uint64_t ino, uint64_t si
 
             if (want > APFS_DECMPFS_CHUNK)
                 want = APFS_DECMPFS_CHUNK;
-            rc = rsrc_chunk_range(vol, &r, type, nch, i, &a, &len);
-            if (rc == APFS_ERR_OK)
-                rc = rsrc_bytes(vol, &r, a, len, in);
-            if (rc == APFS_ERR_OK)
-                rc = decode_chunk(type, in, (size_t)len, out, (size_t)want, scratch);
+            out_used = chunk_hit(vol, ino, i, want);
+            if (out_used == NULL) {
+                out_used = chunk_target(vol, out);
+                rc = rsrc_chunk_range(vol, &r, type, nch, i, &a, &len);
+                if (rc == APFS_ERR_OK)
+                    rc = rsrc_bytes(vol, &r, a, len, in);
+                if (rc == APFS_ERR_OK)
+                    rc = decode_chunk(type, in, (size_t)len, out_used, (size_t)want, scratch);
+                if (rc == APFS_ERR_OK && out_used != out)
+                    chunk_keep(vol, ino, i, want);
+            }
             if (rc != APFS_ERR_OK)
                 break;
             lo = i * APFS_DECMPFS_CHUNK;
             hi = lo + want;
             for (j = (offset > lo ? offset : lo); j < hi && j < offset + n; j++)
-                dst[j - offset] = out[j - lo];
+                dst[j - offset] = out_used[j - lo];
         }
         if (in != NULL)
             host->free(in, APFS_DECMPFS_MAX_CHUNK_IN);

@@ -12,6 +12,8 @@
 
 #define APFS_NODE_CACHE_SLOTS 32u
 
+struct apfs_chunk_cache;
+
 struct apfs_volume {
     struct apfs_host *host;
     uint32_t block_size;
@@ -23,6 +25,7 @@ struct apfs_volume {
     uint32_t incompat_flags;
     struct apfs_omap omap;
     struct apfs_btree tree;
+    struct apfs_chunk_cache *chunks;
 };
 
 struct apfs_volume_entry {
