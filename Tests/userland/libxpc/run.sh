@@ -133,7 +133,7 @@ export_list() {
 # headers_probe <arch> <build-dir>: syntax-checks the staged public xpc
 # headers for the target.
 headers_probe() {
-    local arch=$1 build=$2 sysroot=$2/sysroot dir probe=$out/probe.c
+    local arch=$1 sysroot=$2/sysroot dir probe=$out/probe.c
     local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks -std=gnu11)
     for dir in "$sysroot"/*; do
         [ -d "$dir/usr/include" ] && flags+=(-isystem "$dir/usr/include")
