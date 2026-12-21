@@ -472,3 +472,63 @@ commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
 tree       = "69afa9ec726e448b26e0258fcd5471b0eeff767d"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Manifests/compiler-rt/PROVENANCE"
+
+[[vendor]]
+name       = "libinfo"
+path       = "Libraries/libsystem_info"
+upstream   = "https://github.com/apple-oss-distributions/Libinfo"
+tag        = "Libinfo-600"
+commit     = "39b70c515baee5b609e7e91693edbd934b6845a1"
+tree       = "eefb9662fa97961daf259e09844a724c918b73cc"
+license    = "APSL-2.0"
+provenance = "Manifests/libsystem_info/PROVENANCE"
+
+[[vendor]]
+name       = "syslog"
+path       = "Libraries/libsystem_asl"
+upstream   = "https://github.com/apple-oss-distributions/syslog"
+tag        = "syslog-406"
+commit     = "69d8586e9a599c304e1b702a9c2830e2f78126d5"
+tree       = "c496b2d2c9c69b74822a0cb47d2c1e49ff3d9d10"
+license    = "APSL-2.0"
+provenance = "Manifests/libsystem_asl/PROVENANCE"
+
+[[vendor]]
+name       = "copyfile"
+path       = "Libraries/libcopyfile"
+upstream   = "https://github.com/apple-oss-distributions/copyfile"
+tag        = "copyfile-240"
+commit     = "9f91eb6ced021952278816cdc76ad68da8631ccb"
+tree       = "977aa3c236a9e9f697e78f670ebc63d259340825"
+license    = "APSL-2.0"
+provenance = "Manifests/libcopyfile/PROVENANCE"
+
+[[vendor]]
+name       = "removefile"
+path       = "Libraries/libremovefile"
+upstream   = "https://github.com/apple-oss-distributions/removefile"
+tag        = "removefile-85.100.6"
+commit     = "ff74f69107ce34faea8a8cfd831debd7de5f759d"
+tree       = "602e0b46580960dcbdb489cd9961299bb2c5f95b"
+license    = "APSL-2.0"
+provenance = "Manifests/libremovefile/PROVENANCE"
+
+[[vendor]]
+name       = "commoncrypto"
+path       = "Libraries/libcommonCrypto"
+upstream   = "https://github.com/apple-oss-distributions/CommonCrypto"
+tag        = "CommonCrypto-600035"
+commit     = "a0ac082c490b65585ade764511acfdbf1d97bc5e"
+tree       = "836cd8a7b75fc1282a66653158d40f0c78d6f6bd"
+license    = "APSL-2.0"
+provenance = "Manifests/libcommonCrypto/PROVENANCE"
+
+[[vendor]]
+name       = "libunwind"
+path       = "Libraries/libunwind"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+tree       = "a231c39d37e178fef1323d030da689f9020429a9"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Manifests/libunwind/PROVENANCE"

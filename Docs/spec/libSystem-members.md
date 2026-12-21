@@ -53,7 +53,7 @@ the manifest is written).
 
 | Member | Dylib | Apple project at `macos-265` | Licence | tbd exports x86_64/arm64 | Plan |
 |---|---|---|---|---|
-| keymgr | `libkeymgr.dylib` | `keymgr-31` (`ba95afb300e3791b74ada722b5e93f97d56b4890`) | APSL-2.0 | 11/11 | import (Apple publishes it) |
+| keymgr | `libkeymgr.dylib` | `keymgr-31` (`fef099f2f87bcdd4b472305e0061f313999e694e`); source is GPL-2.0 | GPL-2.0: rejected | 11/11 | defer: GPL source cannot be imported (ADR-130) |
 | quarantine | `libquarantine.dylib` | not published (not in `release.json`; repo not found) | — | 78/78 | defer (ADR-130) |
 | system_containermanager | `libsystem_containermanager.dylib` | not published (not in `release.json`; repo not found) | — | 400/400 | defer (ADR-130) |
 | system_darwindirectory | `libsystem_darwindirectory.dylib` | not published (not in `release.json`; repo not found) | — | 3/3 | defer (ADR-130) |
@@ -73,9 +73,9 @@ the manifest is written).
 1356, exports 27 symbols itself (`___crashreporter_info__`,
 `_libSystem_init_after_boot_tasks_4launchd`, `_mach_init_routine`, and the 24
 `R8289209$_*` interposing symbols on x86_64) and re-exports 38 libraries.
-It links against every built required member and the imported optional
-`keymgr`; deferred members (`libdyld` and the deferred optionals) are left
-out and recorded in the manifest's provenance and ADR-132/133.
+It links against every built required member; deferred members (`libdyld`
+and every optional member) are left out and recorded in the manifest's
+provenance and ADR-130/132/133.
 
 ## Gap closure
 
