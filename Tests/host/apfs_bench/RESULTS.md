@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # libapfs vs macOS APFS read benchmark
 
 Machine: Apple M3 Pro, macOS 26.3. Corpus: `Tests/fixtures/apfs/*.raw.gz`.

@@ -17,8 +17,21 @@ clang -std=gnu11 -O2 -g -Wall -Wextra -Werror -Wshadow \
 	"${units[@]}" "$root/Tests/host/apfs_bench/bench.c"
 
 attach() {
-	hdiutil attach -readonly -noverify -nobrowse -mountrandom "$dir/mnt" "$1" |
-		awk '/\/dev\/disk/ && $NF ~ /^\// && $NF !~ /^\/dev\// && !mnt { mnt=$NF } /\/dev\/disk/ && !d { d=$1 } END { print d, mnt }'
+	local d="" mnt="" first last line
+	while IFS= read -r line; do
+		read -r first _ <<<"$line"
+		case $first in
+		/dev/disk*) ;;
+		*) continue ;;
+		esac
+		[ -n "$d" ] || d=$first
+		last=${line##*[[:space:]]}
+		case $last in
+		/dev/*) ;;
+		/*) [ -n "$mnt" ] || mnt=$last ;;
+		esac
+	done < <(hdiutil attach -readonly -noverify -nobrowse -mountrandom "$dir/mnt" "$1")
+	printf '%s %s\n' "$d" "$mnt"
 }
 
 for gz in "$root"/Tests/fixtures/apfs/*.raw.gz; do
