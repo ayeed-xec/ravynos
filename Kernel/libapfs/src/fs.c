@@ -22,6 +22,11 @@ struct apfs_chunk_cache {
     uint8_t data[APFS_DECMPFS_CHUNK];
 };
 
+static size_t block_cache_bytes(uint32_t slots, uint32_t block_size);
+static void block_cache_free(struct apfs_block_cache *c);
+static struct apfs_block_cache *block_cache_new(struct apfs_host *host, uint32_t slots,
+                                                uint32_t block_size);
+
 struct walk_ctx {
     struct apfs_volume *vol;
     int (*cb)(const struct apfs_volume_entry *e, void *arg);
@@ -176,6 +181,7 @@ int apfs_volume_open(struct apfs_host *host, const struct apfs_nx *nx, uint64_t 
         vol->chunks->host = host;
         vol->chunks->valid = 0;
     }
+    vol->blocks = block_cache_new(host, APFS_DATA_CACHE_SLOTS, vol->block_size);
     return APFS_ERR_OK;
 }
 
@@ -189,6 +195,8 @@ void apfs_volume_close(struct apfs_volume *vol)
         vol->chunks->host->free(vol->chunks, sizeof(struct apfs_chunk_cache));
         vol->chunks = NULL;
     }
+    block_cache_free(vol->blocks);
+    vol->blocks = NULL;
 }
 
 int apfs_volume_walk(const struct apfs_volume *vol,
@@ -725,7 +733,73 @@ int apfs_volume_stat(const struct apfs_volume *vol, uint64_t ino, struct apfs_fi
     return APFS_ERR_OK;
 }
 
+struct apfs_block_cache {
+    struct apfs_host *host;
+    uint32_t block_size;
+    uint32_t slots;
+    uint64_t *tag;
+    uint8_t *data;
+};
+
+static size_t block_cache_bytes(uint32_t slots, uint32_t block_size)
+{
+    return sizeof(struct apfs_block_cache) + (size_t)slots * (sizeof(uint64_t) + block_size);
+}
+
+static struct apfs_block_cache *block_cache_new(struct apfs_host *host, uint32_t slots,
+                                                uint32_t block_size)
+{
+    struct apfs_block_cache *c = host->alloc(block_cache_bytes(slots, block_size));
+    uint32_t i;
+
+    if (c == NULL)
+        return NULL;
+    c->host = host;
+    c->block_size = block_size;
+    c->slots = slots;
+    c->tag = (uint64_t *)(void *)(c + 1);
+    c->data = (uint8_t *)(c->tag + slots);
+    for (i = 0; i < slots; i++)
+        c->tag[i] = 0;
+    return c;
+}
+
+static const uint8_t *block_get(const struct apfs_volume *vol, uint64_t pb, uint8_t *scratch,
+                                int *err)
+{
+    struct apfs_block_cache *c = vol->blocks;
+    uint8_t *slot;
+    uint32_t i;
+
+    if (c == NULL || c->block_size != vol->block_size) {
+        *err =
+            vol->host->read_blocks(vol->host->dev, pb, 1, scratch) != 0 ? APFS_ERR_IO : APFS_ERR_OK;
+        return scratch;
+    }
+    i = (uint32_t)(pb % c->slots);
+    slot = c->data + (size_t)i * c->block_size;
+    if (c->tag[i] == pb + 1) {
+        *err = APFS_ERR_OK;
+        return slot;
+    }
+    c->tag[i] = 0;
+    if (vol->host->read_blocks(vol->host->dev, pb, 1, slot) != 0) {
+        *err = APFS_ERR_IO;
+        return slot;
+    }
+    c->tag[i] = pb + 1;
+    *err = APFS_ERR_OK;
+    return slot;
+}
+
+static void block_cache_free(struct apfs_block_cache *c)
+{
+    if (c != NULL)
+        c->host->free(c, block_cache_bytes(c->slots, c->block_size));
+}
+
 struct read_ctx {
+    const struct apfs_volume *vol;
     const struct apfs_host *host;
     uint64_t stream_id;
     uint64_t start;
@@ -746,6 +820,7 @@ static int fs_read_entry(const struct apfs_volume_entry *e, void *arg)
     uint64_t seg_end;
     uint64_t pos;
     uint8_t *block;
+    const uint8_t *src;
     int err;
     int rc;
 
@@ -786,8 +861,8 @@ static int fs_read_entry(const struct apfs_volume_entry *e, void *arg)
             err = APFS_ERR_BOUNDS;
             break;
         }
-        rc = ctx->host->read_blocks(ctx->host->dev, pb, 1, block);
-        if (rc != 0) {
+        src = block_get(ctx->vol, pb, block, &rc);
+        if (rc != APFS_ERR_OK) {
             err = APFS_ERR_IO;
             break;
         }
@@ -797,7 +872,7 @@ static int fs_read_entry(const struct apfs_volume_entry *e, void *arg)
             chunk = (uint32_t)rem;
         d = ctx->dst + (size_t)(pos - ctx->start);
         for (j = 0; j < chunk; j++)
-            d[j] = block[in_blk + j];
+            d[j] = src[in_blk + j];
         pos += chunk;
     }
     ctx->host->free(block, ctx->block_size);
@@ -820,6 +895,7 @@ static int read_stream(const struct apfs_volume *vol, uint64_t stream_id, uint64
         return APFS_ERR_BOUNDS;
     for (i = 0; i < n; i++)
         dst[i] = 0;
+    ctx.vol = vol;
     ctx.host = vol->host;
     ctx.stream_id = stream_id;
     ctx.start = start;
