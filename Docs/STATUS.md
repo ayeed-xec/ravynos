@@ -1075,13 +1075,17 @@ writes the `__PrelinkInfoDictionary`/`_PrelinkKCID` plist; `kernelcache --check-
 `cargo test --locked --manifest-path Tools/kernelcache/Cargo.toml` passes 22 tests
 (zero-kext determinism, one-kext relocation/bind/prelink, build errors, planted-defect
 rejection, CLI build/check round trip, plist/Mach-O/sha256 readers, vtable rules 1-6)
-and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. Open: arm64
+and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. The loader opens
+`\ravynos\kernelcache` before `\ravynos\kernel` (`Boot/loader/main.c`), and
+`Boot/image.sh --kernelcache <file>` places a collection at `RAVYNOS/KERNELCACHE` on
+the ESP; `Tests/boot/smoke-kernelcache.sh` and `Tests/boot/smoke-arm64.sh` build their
+collections with `--kernelcache` and check `RVLOADER kernel \ravynos\kernelcache`. Both
+smokes pass here (x86_64 collection `RVLOADER image=0x0000000140000000
+handoff32=0x000000007d23c000`; arm64 collection boot and GOP mode). Open: arm64
 collection layout is refused with an E5 message; the vtable rules (plan step 10) are
 unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
-fixture tests with Apple ld64 `-kext` kexts and the L1 test-kernel boot (plan steps 6, 9)
-are not done; the real xnu link is still blocked by the libcc_kext mismatch above, so
-no real-kernel collection exists. `Tests/boot/smoke-kernelcache.sh` was not rerun here
-(no qemu-system-x86_64 or OVMF in this workspace).
+fixture tests with Apple ld64 `-kext` kexts, the L1 test-kernel kext-start boot (plan
+steps 6, 9) and the real-kernel collection (plan step 11 MILESTONE 2) are not done.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
