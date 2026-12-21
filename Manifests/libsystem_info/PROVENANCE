@@ -6,4 +6,4 @@
 * Upstream URL: https://github.com/apple-oss-distributions/Libinfo
 * Files vendored: the whole tree at the tag into Libraries/libsystem_info.
 * License: APSL-2.0
-* Local patches: none
+* Local patches: Manifests/libsystem_info/patches

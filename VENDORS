@@ -482,6 +482,7 @@ commit     = "39b70c515baee5b609e7e91693edbd934b6845a1"
 tree       = "a5dea2cd13f046b9b6d601e066c51a8215c0d161"
 license    = "APSL-2.0"
 provenance = "Manifests/libsystem_info/PROVENANCE"
+patches    = "Manifests/libsystem_info/patches"
 prune      = ["nis.subproj/getnetgrent.c"]
 
 [[vendor]]
@@ -493,6 +494,7 @@ commit     = "69d8586e9a599c304e1b702a9c2830e2f78126d5"
 tree       = "c496b2d2c9c69b74822a0cb47d2c1e49ff3d9d10"
 license    = "APSL-2.0"
 provenance = "Manifests/libsystem_asl/PROVENANCE"
+patches    = "Manifests/libsystem_asl/patches"
 
 [[vendor]]
 name       = "copyfile"
@@ -503,6 +505,7 @@ commit     = "9f91eb6ced021952278816cdc76ad68da8631ccb"
 tree       = "977aa3c236a9e9f697e78f670ebc63d259340825"
 license    = "APSL-2.0"
 provenance = "Manifests/libcopyfile/PROVENANCE"
+patches    = "Manifests/libcopyfile/patches"
 
 [[vendor]]
 name       = "removefile"
@@ -513,6 +516,7 @@ commit     = "ff74f69107ce34faea8a8cfd831debd7de5f759d"
 tree       = "602e0b46580960dcbdb489cd9961299bb2c5f95b"
 license    = "APSL-2.0"
 provenance = "Manifests/libremovefile/PROVENANCE"
+patches    = "Manifests/libremovefile/patches"
 
 [[vendor]]
 name       = "commoncrypto"
@@ -523,6 +527,7 @@ commit     = "a0ac082c490b65585ade764511acfdbf1d97bc5e"
 tree       = "4954360ed188141c7a1870e624cde1b73e8d9c70"
 license    = "APSL-2.0"
 provenance = "Manifests/libcommonCrypto/PROVENANCE"
+patches    = "Manifests/libcommonCrypto/patches"
 prune      = ["doc/CommonCrypto.txt"]
 
 [[vendor]]
@@ -534,3 +539,4 @@ commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
 tree       = "a231c39d37e178fef1323d030da689f9020429a9"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Manifests/libunwind/PROVENANCE"
+patches    = "Manifests/libunwind/patches"
