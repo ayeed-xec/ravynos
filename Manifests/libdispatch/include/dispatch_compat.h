@@ -30,71 +30,60 @@
 #if defined(__APPLE__) && !TARGET_OS_SIMULATOR
 
 #ifndef _PTHREAD_PRIORITY_SCHED_PRI_FLAG
-#define _PTHREAD_PRIORITY_SCHED_PRI_FLAG        0x20000000u
+#define _PTHREAD_PRIORITY_SCHED_PRI_FLAG 0x20000000u
 #endif
 #ifndef _PTHREAD_PRIORITY_EVENT_MANAGER_FLAG
-#define _PTHREAD_PRIORITY_EVENT_MANAGER_FLAG    0x02000000u
+#define _PTHREAD_PRIORITY_EVENT_MANAGER_FLAG 0x02000000u
 #endif
 #ifndef _PTHREAD_PRIORITY_VALID_QOS_CLASS_MASK
-#define _PTHREAD_PRIORITY_VALID_QOS_CLASS_MASK  0x00003f00u
+#define _PTHREAD_PRIORITY_VALID_QOS_CLASS_MASK 0x00003f00u
 #endif
 #ifndef _PTHREAD_PRIORITY_PRIORITY_MASK
-#define _PTHREAD_PRIORITY_PRIORITY_MASK         0x000000ffu
+#define _PTHREAD_PRIORITY_PRIORITY_MASK 0x000000ffu
 #endif
 #ifndef _PTHREAD_PRIORITY_PRIORITY_SHIFT
-#define _PTHREAD_PRIORITY_PRIORITY_SHIFT        0
+#define _PTHREAD_PRIORITY_PRIORITY_SHIFT 0
 #endif
 
-__attribute__((always_inline, const))
-static inline bool
-_pthread_priority_has_qos(unsigned long pp)
+__attribute__((always_inline, const)) static inline bool _pthread_priority_has_qos(unsigned long pp)
 {
-	return (pp & (_PTHREAD_PRIORITY_SCHED_PRI_FLAG |
-	    _PTHREAD_PRIORITY_EVENT_MANAGER_FLAG)) == 0 &&
-	    (pp & _PTHREAD_PRIORITY_VALID_QOS_CLASS_MASK) != 0;
+    return (pp & (_PTHREAD_PRIORITY_SCHED_PRI_FLAG | _PTHREAD_PRIORITY_EVENT_MANAGER_FLAG)) == 0 &&
+           (pp & _PTHREAD_PRIORITY_VALID_QOS_CLASS_MASK) != 0;
 }
 
-__attribute__((always_inline, const))
-static inline int
-_pthread_priority_relpri(unsigned long pp)
+__attribute__((always_inline, const)) static inline int _pthread_priority_relpri(unsigned long pp)
 {
-	if (_pthread_priority_has_qos(pp)) {
-		pp &= _PTHREAD_PRIORITY_PRIORITY_MASK;
-		pp >>= _PTHREAD_PRIORITY_PRIORITY_SHIFT;
-		return (int8_t)pp + 1;
-	}
-	return 0;
+    if (_pthread_priority_has_qos(pp)) {
+        pp &= _PTHREAD_PRIORITY_PRIORITY_MASK;
+        pp >>= _PTHREAD_PRIORITY_PRIORITY_SHIFT;
+        return (int8_t)pp + 1;
+    }
+    return 0;
 }
 
 struct work_interval_instance;
 
 struct work_interval_data {
-	uint64_t wid_external_wakeups;
-	uint64_t wid_total_wakeups;
-	uint64_t wid_cycles;
-	uint64_t wid_instructions;
-	uint64_t wid_user_time_mach;
-	uint64_t wid_system_time_mach;
+    uint64_t wid_external_wakeups;
+    uint64_t wid_total_wakeups;
+    uint64_t wid_cycles;
+    uint64_t wid_instructions;
+    uint64_t wid_user_time_mach;
+    uint64_t wid_system_time_mach;
 };
 
-struct work_interval_instance *work_interval_instance_alloc(
-    struct work_interval *wi);
+struct work_interval_instance *work_interval_instance_alloc(struct work_interval *wi);
 void work_interval_instance_free(struct work_interval_instance *wii);
 void work_interval_instance_clear(struct work_interval_instance *wii);
-void work_interval_instance_set_start(struct work_interval_instance *wii,
-    uint64_t start);
-void work_interval_instance_set_deadline(struct work_interval_instance *wii,
-    uint64_t deadline);
-void work_interval_instance_set_complexity(struct work_interval_instance *wii,
-    uint64_t complexity);
-void work_interval_instance_set_finish(struct work_interval_instance *wii,
-    uint64_t finish);
+void work_interval_instance_set_start(struct work_interval_instance *wii, uint64_t start);
+void work_interval_instance_set_deadline(struct work_interval_instance *wii, uint64_t deadline);
+void work_interval_instance_set_complexity(struct work_interval_instance *wii, uint64_t complexity);
+void work_interval_instance_set_finish(struct work_interval_instance *wii, uint64_t finish);
 int work_interval_instance_start(struct work_interval_instance *wii);
 int work_interval_instance_update(struct work_interval_instance *wii);
 int work_interval_instance_finish(struct work_interval_instance *wii);
-int work_interval_instance_get_telemetry_data(
-    struct work_interval_instance *wii, struct work_interval_data *data,
-    size_t size);
+int work_interval_instance_get_telemetry_data(struct work_interval_instance *wii,
+                                              struct work_interval_data *data, size_t size);
 
 #endif /* __APPLE__ && !TARGET_OS_SIMULATOR */
 
