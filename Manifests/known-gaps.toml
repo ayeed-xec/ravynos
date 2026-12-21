@@ -370,3 +370,63 @@ provider = "libxpc"
 symbols = [
     "_bootstrap_parent",
 ]
+
+[[gap]]
+component = "libdispatch"
+target = "x86_64-ravynos"
+provider = "libpthread"
+symbols = [
+    "_work_interval_instance_alloc", "_work_interval_instance_clear",
+    "_work_interval_instance_finish", "_work_interval_instance_free",
+    "_work_interval_instance_get_telemetry_data",
+    "_work_interval_instance_set_complexity",
+    "_work_interval_instance_set_deadline", "_work_interval_instance_set_finish",
+    "_work_interval_instance_set_start", "_work_interval_instance_start",
+    "_work_interval_instance_update",
+]
+
+[[gap]]
+component = "libdispatch"
+target = "x86_64-ravynos"
+provider = "libdispatch (block.cpp)"
+symbols = [
+    "__dispatch_block_create", "__dispatch_block_special_invoke",
+]
+
+[[gap]]
+component = "libdispatch"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_is_memory_immutable",
+]
+
+[[gap]]
+component = "libdispatch"
+target = "arm64-ravynos"
+provider = "libpthread"
+symbols = [
+    "_work_interval_instance_alloc", "_work_interval_instance_clear",
+    "_work_interval_instance_finish", "_work_interval_instance_free",
+    "_work_interval_instance_get_telemetry_data",
+    "_work_interval_instance_set_complexity",
+    "_work_interval_instance_set_deadline", "_work_interval_instance_set_finish",
+    "_work_interval_instance_set_start", "_work_interval_instance_start",
+    "_work_interval_instance_update",
+]
+
+[[gap]]
+component = "libdispatch"
+target = "arm64-ravynos"
+provider = "libdispatch (block.cpp)"
+symbols = [
+    "__dispatch_block_create", "__dispatch_block_special_invoke",
+]
+
+[[gap]]
+component = "libdispatch"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_is_memory_immutable",
+]

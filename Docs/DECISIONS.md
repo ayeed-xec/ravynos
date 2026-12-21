@@ -2750,3 +2750,73 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
   dylib; keeping the symbols as gaps would hide a broken link at boot.
 - **Trade-off.** Building Libc now builds libsystem_m first, adding its build
   time to every Libc build.
+
+### ADR-124 — libdispatch.dylib is Apple libdispatch's C members linked honestly
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Decision.** `libdispatch.dylib` is built from the pinned
+  `Libraries/libdispatch` tree (apple-oss-distributions/libdispatch
+  `1542.100.32`, commit `701f4d1a24ae9c6863901bbbb22624b7d1b87321`,
+  Apache-2.0) as `/usr/lib/system/libdispatch.dylib`, current version
+  `1542.100.32`, compatibility version `1.0.0`, umbrella `System`. It links
+  seven declared siblings — `libsystem_platform.dylib`,
+  `libsystem_pthread.dylib`, `libsystem_malloc.dylib`, `libsystem_c.dylib`,
+  `libsystem_kernel.dylib`, `libsystem_blocks.dylib` and
+  `libcompiler_rt.dylib` — with no `-undefined dynamic_lookup`.
+  `rv check-links` passes on both targets: every undefined symbol is
+  exported by a declared sibling or named in `Manifests/known-gaps.toml`.
+  `Docs/spec/libdispatch-exports.md` records 680 exports on `x86_64-ravynos`
+  and 682 on `arm64-ravynos` (two arm64-only host-time helpers).
+- **Why.** Grand Central Dispatch is the runtime Foundation and the rest of
+  user space require; the tag is the one Apple's macOS 26.5 source release
+  names, and the C build path (`USE_OBJC=0`) works without objc4.
+- **Trade-off.** The Objective-C and C++ members of Apple's target are not
+  part of this build (ADR-125), so their symbols and the newer libpthread
+  work-interval instance API remain documented gaps until objc4, libc++ and a
+  re-pinned libpthread land.
+
+### ADR-125 — libdispatch source selection, clean-room compat header and gaps
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Decision.** `Manifests/libdispatch/manifest.toml` follows the 32 build
+  files of the Xcode `libdispatch` target: 24 C sources, 3 mig `.defs` and 5
+  mig-generated C files (29 C compilations per target). Excluded, with reason
+  in `Manifests/libdispatch/sources.md`: `src/object.m`,
+  `src/client_callout.mm`, `src/data.m` (need objc4) and `src/block.cpp`
+  (needs libc++); `src/provider.d` is compiled out with
+  `-DDISPATCH_USE_DTRACE=0` as in Apple's build. The tree is not patched; two
+  clean-room headers under `Manifests/libdispatch/include/` are staged into
+  `gen/`: `dispatch_compat.h` (force-included; inline
+  `_pthread_priority_has_qos`/`_pthread_priority_relpri` helpers, the
+  `work_interval_data` struct and newer instance prototypes) and
+  `firehose_types_private.h` (forwards to the xnu-headers copy). `mig_server`
+  builds the server halves of `protocol.defs` and `firehose_reply.defs`;
+  `firehose.defs` is client-only. Missing work-interval instance (11),
+  block.cpp (2) and dyld (1) symbols are recorded per target in
+  `Manifests/known-gaps.toml` — 14 per target. The host toolchain manifest
+  `Tools/toolchain/libdispatch` is renamed `host-libdispatch` so rv component
+  names stay unique.
+- **Why.** One honest subset builds for both targets today and every absent
+  Apple symbol is visible in the gap list rather than hidden behind a dynamic
+  lookup.
+- **Trade-off.** Closing the ObjC and block gaps means building objc4 and
+  libc++ and deleting the matching gap entries and compat declarations in the
+  same change.
+
+### ADR-126 — rv's mig rule generates the server header with -sheader
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Decision.** `Tools/rv/src/ninja.rs` passes `-sheader $sheader` to mig for
+  every mig edge, with `$sheader` set to `/dev/null` where no server C output
+  is listed and to `xServer.h` beside `x.h` when one is; that server header is
+  an implicit output of the edge. The ninja unit tests pin the generated
+  command and variables.
+- **Why.** mig's server output includes `<xServer.h>`; without `-sheader` a
+  server-side mig build cannot compile and `firehose_replyServer.h` was never
+  produced, blocking libdispatch's `firehose_reply.defs` server half.
+- **Trade-off.** Every mig edge that lists a server C output now also owns
+  `xServer.h`; a manifest that wants a different server-header name cannot
+  express it yet.
