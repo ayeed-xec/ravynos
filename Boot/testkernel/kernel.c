@@ -1255,7 +1255,7 @@ void kmain(struct rv_boot_args *ba)
     // The kernel is built -mgeneral-regs-only, which also tells the assembler
     // there is no FP, so the block names the base architecture it needs.
     uint64_t fp;
-    __asm__ volatile(".arch armv8-a\n\tfmov d0, #1.0\n\tfmov %0, d0" : "=r"(fp));
+    __asm__ volatile(".arch armv8-a+fp\n\tfmov d0, #1.0\n\tfmov %0, d0" : "=r"(fp));
     if (fp != 0x3ff0000000000000ull)
         rv_panic("bootargs-fp-not-run", ba);
     rv_print(
