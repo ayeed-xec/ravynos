@@ -150,7 +150,7 @@ void probe(void)
     xpc_connection_t conn = xpc_connection_create_from_endpoint(NULL);
     xpc_endpoint_t ep = xpc_endpoint_create(conn);
     xpc_dictionary_set_string(dict, "k", xpc_string_create("v"));
-    xpc_dictionary_set_endpoint(dict, "ep", ep);
+    xpc_dictionary_set_value(dict, "ep", ep);
     xpc_connection_set_event_handler(conn, ^(xpc_object_t event) {
         (void)xpc_get_type(event);
         (void)xpc_copy_description(event);
