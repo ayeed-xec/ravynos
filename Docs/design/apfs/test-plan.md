@@ -43,7 +43,7 @@ is present.
 
 ### Corpus
 
-Made on a Mac running macOS 26.5 by an owner-run script,
+Made on a Mac (currently macOS 26.3; target 26.5) by an owner-run script,
 `Tools/apfs/make-corpus.sh`, using only `hdiutil`, `diskutil`, and standard
 commands. Each image is a raw UDIF-free file (`hdiutil create -layout NONE`
 then convert to `UDTO`) so our tools read it with no DMG parser. The flags

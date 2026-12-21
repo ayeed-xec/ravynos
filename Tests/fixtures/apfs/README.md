@@ -3,7 +3,7 @@
 
 # APFS corpus fixtures
 
-Real APFS images made by macOS 26.5, one per row of the corpus table in
+Real APFS images made by macOS 26.3 (build 25D125, arm64) on 2026-12-21, one per row of the corpus table in
 `Docs/design/apfs/test-plan.md`. Each image is checked in beside its manifest:
 
 ```
@@ -14,7 +14,7 @@ plain.fsck.txt          fsck_apfs -n output and exit status from the Mac
 
 ## How the images are made
 
-Only the owner runs the maker, on a Mac with macOS 26.5 (it needs raw disk
+Only the owner runs the maker, on a Mac (it needs raw disk
 access). It uses `hdiutil` and `diskutil` only and refuses to overwrite any
 existing file:
 
@@ -32,11 +32,22 @@ Tools/apfs/make-corpus.sh -o .scratch/apfs-corpus/2026-12-21-xattrs xattrs
 ```
 
 The script marks `hdiutil`/`diskutil` flags it could not confirm from a manual
-page as UNVERIFIED in its comments; confirm those on 26.5 and drop the mark
-once a run succeeds.
+page as UNVERIFIED in its comments; confirm those on the target release and
+drop the mark once a run succeeds.
 
-No image or manifest is invented here: until the owner has run the maker on
-26.5 this directory holds only this README, and `Tests/host/apfs_read/run.sh`
-prints `apfs_read: SKIP: no corpus fixtures` and exits 77 (not a pass).
+## This corpus
+
+Made on 2026-12-21 on macOS 26.3 (25D125, arm64) with
+`Tools/apfs/make-corpus.sh` at commit c9484ed9e5. The parity target is 26.5; remake the corpus
+on 26.5 when a Mac with that release is available. All eleven images passed
+`fsck_apfs -n` with exit 0 (see each `.fsck.txt`).
+
+`compressed` holds files `ditto --hfsCompression` stored as LZVN in the
+resource fork (decmpfs type 8): one multi-chunk file, one exactly 64 KiB and
+one mixing compressible and random chunks. `ditto` left the small files
+uncompressed, so inline decmpfs (types 1, 3, 7, 11) and the zlib and LZFSE
+resource-fork types (4, 12) have no image here; their decoders are checked
+against the system zlib and libcompression by `Tests/host/apfs_codec`.
+LZBITMAP (types 13, 14) is not supported by the reader.
 
 Cases `encrypted` and `snapshots` are not produced by the script yet.
