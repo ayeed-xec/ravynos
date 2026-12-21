@@ -215,6 +215,7 @@ commit     = "c23b51183e46e613375dc7639fb4bf11fbf59ba8"
 tree       = "356525d5c044705426652fb18beca10f65c4d415"
 license    = "APSL-2.0"
 provenance = "Manifests/libSystem/PROVENANCE"
+patches    = "Manifests/libSystem/patches"
 
 [[vendor]]
 name       = "libplatform"
