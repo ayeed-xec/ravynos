@@ -121,6 +121,8 @@ ravynos/
 │   ├── architecture/             architecture/arm/asm_help.h, ours (Docs/spec/architecture-arm-asm_help.md)
 │   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
 │   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
+│   ├── libsystem_m/              Darwin math entry points and fenv, ours (Docs/spec)
+│   ├── msun/                     FreeBSD msun, vendored for libsystem_m
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
 │   │                             (a project's installed headers are a component built
 │   │                             from its tree: Libc-headers, dyld-headers,

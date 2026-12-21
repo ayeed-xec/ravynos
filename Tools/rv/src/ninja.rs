@@ -78,7 +78,7 @@ pub fn emit(
         String::new()
     };
     out.push_str(&format!(
-        "rule mig\n  command = mig {arch}$migflags $includes -header $header -user $user -server $server $in\n\
+        "rule mig\n  command = mig {arch}$migflags $includes -header $header -sheader $sheader -user $user -server $server $in\n\
          rule byacc\n  command = byacc -d -o $out $in\n\
          rule plist\n  command = cp $in $out\n\
          rule symlink\n  command = ln -sfn $link $out\n\
@@ -466,19 +466,23 @@ fn compile_edges(
             .iter()
             .map(|o| esc(o))
             .collect::<Result<Vec<_>, _>>()?;
+        let mut implicit = vec![esc(header)?];
+        if *rule == "mig" && outputs.get(1).is_some() {
+            implicit.push(esc(&server_header(header))?);
+        }
         edges.push_str(&format!(
             "build {} | {}: {rule} {}\n",
             outs.join(" "),
-            esc(header)?,
+            implicit.join(" "),
             esc(input)?
         ));
         if *rule == "mig" {
-            let server = match outputs.get(1) {
-                Some(server) => value(server)?,
-                None => String::from("/dev/null"),
+            let (server, sheader) = match outputs.get(1) {
+                Some(server) => (value(server)?, value(&server_header(header))?),
+                None => (String::from("/dev/null"), String::from("/dev/null")),
             };
             edges.push_str(&format!(
-                "  header = {}\n  user = {}\n  server = {server}\n  migflags = {}\n  includes = {}\n",
+                "  header = {}\n  sheader = {sheader}\n  user = {}\n  server = {server}\n  migflags = {}\n  includes = {}\n",
                 value(header)?,
                 value(&outputs[0])?,
                 shell_words(&m.mig_flags)?,
@@ -997,6 +1001,14 @@ fn mig_includes(includes: &str) -> String {
         }
     }
     out.join(" ")
+}
+
+/// The server-side header mig writes beside `-header`: `x.h` becomes `xServer.h`.
+fn server_header(header: &str) -> String {
+    match header.strip_suffix(".h") {
+        Some(stem) => format!("{stem}Server.h"),
+        None => format!("{header}Server.h"),
+    }
 }
 
 /// Where a component stages the headers the system keeps to itself.
@@ -2098,7 +2110,7 @@ mod tests {
         let client = build_ninja(&[m.clone()], "arm64-ravynos");
         for line in [
             "build libhello/gen/notifyUser.c | libhello/gen/notify.h: mig ",
-            "  server = /dev/null\n  migflags = \n",
+            "  sheader = /dev/null\n  user = libhello/gen/notifyUser.c\n  server = /dev/null\n  migflags = \n",
         ] {
             assert!(client.contains(line), "missing {line:?} in {client}");
         }
@@ -2107,9 +2119,9 @@ mod tests {
         m.mig_flags = vec![String::from("-novouchers")];
         let ninja = build_ninja(&[m.clone()], "arm64-ravynos");
         for line in [
-            "build libhello/gen/notifyUser.c libhello/gen/notifyServer.c | libhello/gen/notify.h: mig ",
-            "command = mig -arch arm64 $migflags $includes -header $header",
-            "  migflags = -novouchers\n",
+            "build libhello/gen/notifyUser.c libhello/gen/notifyServer.c | libhello/gen/notify.h libhello/gen/notifyServer.h: mig ",
+            "command = mig -arch arm64 $migflags $includes -header $header -sheader $sheader",
+            "  sheader = libhello/gen/notifyServer.h\n  user = libhello/gen/notifyUser.c\n  server = libhello/gen/notifyServer.c\n  migflags = -novouchers\n",
             "build libhello/gen/notifyServer.c.o: cc libhello/gen/notifyServer.c || libhello/gen/notify.h libhello/gen/parse.h",
             "build libhello/gen/parse.c | libhello/gen/parse.h: byacc ",
             "build libhello/src_main.c.o: cc ",

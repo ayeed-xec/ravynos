@@ -46,6 +46,10 @@ allow BSD-4-Clause
 allow BSD-2-Clause-FreeBSD
 allow BSD-2-Clause-NetBSD
 allow MIT
+# The SunPro notice ("Permission to use, copy, modify, and distribute this
+# software is freely granted, provided that this notice is preserved") that
+# FreeBSD msun's fdlibm-derived sources carry (ADR-121).
+allow SunPro
 allow Apache-2.0
 allow Zlib
 allow ISC
