@@ -46,26 +46,26 @@ check() {
 }
 
 identity() {
-    local headers
-    headers=$(llvm-objdump --macho --private-headers "$1")
-    grep -A5 'cmd LC_ID_DYLIB' <<<"$headers" |
-        grep -q 'name /usr/lib/system/libsystem_c.dylib ' &&
+    local headers dylib_id umbrella
+    headers=$(llvm-objdump --macho --private-headers "$1") || return 1
+    dylib_id=$(grep -A5 'cmd LC_ID_DYLIB' <<<"$headers") &&
+        grep -q 'name /usr/lib/system/libsystem_c.dylib ' <<<"$dylib_id" &&
         grep -q 'current version 1752.120.2' <<<"$headers" &&
         grep -q 'compatibility version 1.0.0' <<<"$headers" &&
-        grep -A5 'cmd LC_SUB_FRAMEWORK' <<<"$headers" |
-        grep -q 'umbrella System '
+        umbrella=$(grep -A5 'cmd LC_SUB_FRAMEWORK' <<<"$headers") &&
+        grep -q 'umbrella System ' <<<"$umbrella"
 }
 
 links_lower() {
-    local headers
-    headers=$(llvm-objdump --macho --private-headers "$1")
+    local headers load
+    headers=$(llvm-objdump --macho --private-headers "$1") || return 1
     for lib in libsystem_kernel libsystem_platform libsystem_pthread \
         libsystem_malloc libsystem_blocks; do
-        grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers" |
-            grep -q "name /usr/lib/system/$lib.dylib "
+        load=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers") &&
+            grep -q "name /usr/lib/system/$lib.dylib " <<<"$load" || return 1
     done &&
-        grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers" |
-        grep -q 'name /usr/lib/libcorecrypto.dylib '
+        load=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers") &&
+        grep -q 'name /usr/lib/libcorecrypto.dylib ' <<<"$load"
 }
 
 exports() {
@@ -131,7 +131,7 @@ export_list() {
 # against the headers staged in that target's sysroot. Tests that need
 # AppleInternal's darwintest/atf frameworks or xpc headers are not in the tree.
 compile_only() {
-    local arch=$1 build=$2 sysroot=$2/sysroot dir
+    local arch=$1 sysroot=$2/sysroot dir
     local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks
         -DDARWINTEST -std=gnu11)
     for dir in "$sysroot"/*; do
