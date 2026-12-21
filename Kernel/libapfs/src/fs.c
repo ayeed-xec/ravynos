@@ -277,21 +277,27 @@ static int fs_key_cmp(const uint8_t *ek, uint32_t el, const void *target, uint32
     return 0;
 }
 
+#define FS_FOUND_INLINE 512u
+
 struct fs_found {
     uint8_t *key;
     uint8_t *val;
     uint32_t cap;
+    int heap;
     struct apfs_volume_entry e;
+    uint8_t kbuf[FS_FOUND_INLINE];
+    uint8_t vbuf[FS_FOUND_INLINE];
 };
 
 static void fs_found_free(const struct apfs_volume *vol, struct fs_found *f)
 {
-    if (f->key != NULL)
+    if (f->heap && f->key != NULL)
         vol->host->free(f->key, f->cap);
-    if (f->val != NULL)
+    if (f->heap && f->val != NULL)
         vol->host->free(f->val, f->cap);
     f->key = NULL;
     f->val = NULL;
+    f->heap = 0;
 }
 
 static int fs_find(const struct apfs_volume *vol, const struct fs_key *k, struct fs_found *f)
@@ -299,13 +305,10 @@ static int fs_find(const struct apfs_volume *vol, const struct fs_key *k, struct
     struct apfs_btree_match m;
     int rc;
 
-    f->cap = vol->tree.node_size;
-    f->key = vol->host->alloc(f->cap);
-    f->val = vol->host->alloc(f->cap);
-    if (f->key == NULL || f->val == NULL) {
-        fs_found_free(vol, f);
-        return APFS_ERR_NOMEM;
-    }
+    f->heap = 0;
+    f->cap = FS_FOUND_INLINE;
+    f->key = f->kbuf;
+    f->val = f->vbuf;
     m.key = f->key;
     m.key_cap = f->cap;
     m.key_len = 0;
@@ -313,6 +316,23 @@ static int fs_find(const struct apfs_volume *vol, const struct fs_key *k, struct
     m.val_cap = f->cap;
     m.val_len = 0;
     rc = apfs_btree_find_le(&vol->tree, fs_key_cmp, k, (uint32_t)sizeof(*k), &m);
+    if (rc == APFS_ERR_OVERFLOW) {
+        f->heap = 1;
+        f->cap = vol->tree.node_size;
+        f->key = vol->host->alloc(f->cap);
+        f->val = vol->host->alloc(f->cap);
+        if (f->key == NULL || f->val == NULL) {
+            fs_found_free(vol, f);
+            return APFS_ERR_NOMEM;
+        }
+        m.key = f->key;
+        m.key_cap = f->cap;
+        m.key_len = 0;
+        m.val = f->val;
+        m.val_cap = f->cap;
+        m.val_len = 0;
+        rc = apfs_btree_find_le(&vol->tree, fs_key_cmp, k, (uint32_t)sizeof(*k), &m);
+    }
     if (rc != APFS_ERR_OK) {
         fs_found_free(vol, f);
         return rc;
@@ -845,9 +865,12 @@ static int fs_read_entry(const struct apfs_volume_entry *e, void *arg)
     seg_end = logical + length < ctx->end ? logical + length : ctx->end;
     if (seg_start >= seg_end || paddr == 0)
         return 0;
-    block = ctx->host->alloc(ctx->block_size);
-    if (block == NULL)
-        return APFS_ERR_NOMEM;
+    block = NULL;
+    if (ctx->vol->blocks == NULL || ctx->vol->blocks->block_size != ctx->block_size) {
+        block = ctx->host->alloc(ctx->block_size);
+        if (block == NULL)
+            return APFS_ERR_NOMEM;
+    }
     err = APFS_ERR_OK;
     pos = seg_start;
     while (pos < seg_end) {
@@ -883,7 +906,8 @@ static int fs_read_entry(const struct apfs_volume_entry *e, void *arg)
             d[j] = src[in_blk + j];
         pos += chunk;
     }
-    ctx->host->free(block, ctx->block_size);
+    if (block != NULL)
+        ctx->host->free(block, ctx->block_size);
     if (err != APFS_ERR_OK) {
         ctx->err = err;
         return err;
