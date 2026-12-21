@@ -6,4 +6,4 @@
 * Upstream URL: https://github.com/apple-oss-distributions/copyfile
 * Files vendored: the whole tree at the tag into Libraries/libcopyfile.
 * License: APSL-2.0
-* Local patches: Manifests/libcopyfile/patches (when needed)
+* Local patches: none
