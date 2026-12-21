@@ -2951,3 +2951,28 @@ current version 1356, with the `System` umbrella.
 - **Trade-off.** The generated list tracks the built members instead of
   Apple's fixed 38; the spec lists the absent ones.
 - **Rollback.** Revert the manifest and the rv changes together.
+
+### ADR-134 — libxpc: clean-room XPC on Mach ports
+
+`libxpc.dylib` is built from the clean-room `Libraries/libxpc` (BSD-2-Clause)
+specified in `Docs/spec/libxpc.md`, install name
+`/usr/lib/system/libxpc.dylib`, current version 3102.120.13, compatibility
+version 1.0.0, umbrella `System`.
+
+- **Decision.** The object model, arrays and dictionaries, wire format and
+  connection layer are ours (ADR-131). Connections run on Mach ports
+  (`libsystem_kernel`), handlers on GCD queues (`libdispatch`), and the
+  serialized form is a documented little-endian format of our own, not
+  Apple's undocumented payload layout. `xpc_connection_create` with a name
+  returns NULL and the launchd named service, activity, session, service,
+  bundle and pipe families are left out; `Docs/spec/libxpc-exports.md` lists
+  them by family. Only `bootstrap_parent` is kept from the launchd bootstrap
+  protocol, because Libc's known gap names libxpc as its provider.
+- **Why.** Apple does not publish libxpc sources, and the clean-room spec is
+  the only way to build it without importing code we cannot ship. Our own
+  wire format is enough for ravynOS processes to talk XPC to each other.
+- **Trade-off.** Messages are not binary-compatible with Apple's libxpc, so
+  an Apple binary cannot exchange XPC messages with ours; the 139 exported
+  symbols match the tbd, the other 659 are gaps.
+- **Rollback.** Remove `Libraries/libxpc`, `Manifests/libxpc`,
+  `Tests/userland/libxpc` and `Docs/spec/libxpc*.md`, and the STATUS row.
