@@ -299,6 +299,7 @@ commit     = "f6245c30f907567887bd7b4e1639dc3f3edea4f7"
 tree       = "f7109c8a7beaa0665048e8d40f0971cd6d528f96"
 license    = "APSL-2.0"
 provenance = "Manifests/configd/PROVENANCE"
+patches    = "Manifests/configd/patches"
 
 [[vendor]]
 name       = "libnotify"
@@ -309,6 +310,7 @@ commit     = "227c145bcf26ec93e18304ba81306a3014d9bd56"
 tree       = "8499ed86dd0eea068473f0e6264fd02d7c3d8a7c"
 license    = "APSL-2.0"
 provenance = "Manifests/Libnotify/PROVENANCE"
+patches    = "Manifests/Libnotify/patches"
 
 [[vendor]]
 name       = "mdnsresponder"
@@ -319,6 +321,7 @@ commit     = "641cdf73ef46e1824895cbc44ad8ac7647da2479"
 tree       = "9354d66c9bdac53c65d6b475531e9b8e38a38b64"
 license    = "Apache-2.0"
 provenance = "Manifests/mDNSResponder/PROVENANCE"
+patches    = "Manifests/mDNSResponder/patches"
 
 [[vendor]]
 name       = "shell-cmds"
