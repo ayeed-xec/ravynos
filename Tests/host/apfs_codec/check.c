@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef APFS_CODEC_ZLIB
 #include <zlib.h>
+#endif
 
 #ifdef __APPLE__
 #include <compression.h>
@@ -76,6 +78,7 @@ static void fill(uint8_t *p, size_t n, int pat)
     }
 }
 
+#ifdef APFS_CODEC_ZLIB
 static void zlib_case(const uint8_t *in, size_t n, int pat, uint8_t *out)
 {
     static const int levels[] = {0, 1, 6, 9};
@@ -110,6 +113,8 @@ static void zlib_case(const uint8_t *in, size_t n, int pat, uint8_t *out)
         free(c);
     }
 }
+
+#endif
 
 #ifdef __APPLE__
 static void lzfse_case(const uint8_t *in, size_t n, int pat, uint8_t *out, void *scratch)
@@ -162,7 +167,9 @@ int main(void)
     for (si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         for (pat = 0; pat < 4; pat++) {
             fill(in, sizes[si], pat);
+#ifdef APFS_CODEC_ZLIB
             zlib_case(in, sizes[si], pat, out);
+#endif
 #ifdef __APPLE__
             lzfse_case(in, sizes[si], pat, out, scratch);
 #endif
@@ -182,11 +189,12 @@ int main(void)
     free(out);
     if (failed)
         return 1;
-#ifdef __APPLE__
+#if defined(__APPLE__) && defined(APFS_CODEC_ZLIB)
     printf("apfs_codec: all checks passed\n");
     return 0;
 #else
-    printf("apfs_codec: PARTIAL SKIP lzfse: libcompression is macOS-only\n");
+    printf("apfs_codec: PARTIAL SKIP: needs zlib headers and libcompression (macOS) for every "
+           "codec\n");
     return 77;
 #endif
 }

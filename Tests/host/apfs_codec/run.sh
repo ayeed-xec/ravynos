@@ -14,12 +14,18 @@ mkdir -p "$dir"
 library="$root/Kernel/libapfs"
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
-libs=(-lz)
+libs=()
+defs=()
+if printf '#include <zlib.h>\n' | clang -E -x c - >/dev/null 2>&1; then
+	libs+=(-lz)
+	defs+=(-DAPFS_CODEC_ZLIB)
+fi
 if [ "$(uname -s)" = Darwin ]; then
 	libs+=(-lcompression)
 fi
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
 	-I"$library/include" \
 	-o "$dir/check" \
-	"${units[@]}" "$root/Tests/host/apfs_codec/check.c" "${libs[@]}"
+	${defs[@]+"${defs[@]}"} \
+	"${units[@]}" "$root/Tests/host/apfs_codec/check.c" ${libs[@]+"${libs[@]}"}
 "$dir/check"
