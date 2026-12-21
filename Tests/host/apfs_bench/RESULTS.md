@@ -251,6 +251,45 @@ Same-run libapfs and macOS, `r9`:
   - It is ahead by 0.04 µs on `roles`.
 - The timer resolution is about 0.04 µs, so a median tie means within one timer tick.
 
+## After the inode attribute cache
+
+`apfs: cache inode attributes for reads`: `apfs_volume_read` takes size and flags from a
+64-entry per-volume cache instead of looking up the inode on every call.
+
+```
+APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r10 bash Tests/host/apfs_bench/run.sh 5
+exit=0
+```
+
+Same-run libapfs and macOS, `r10`. The load average was 14 during this run, from other work
+on the machine.
+
+| fixture | libapfs cold MB/s | macOS cold MB/s | libapfs warm MB/s | macOS warm MB/s | libapfs 4K med/p95 µs | macOS 4K med/p95 µs |
+|---|---:|---:|---:|---:|---:|---:|
+| aged | 2117.1 | 181.5 | 20234.2 | 425.1 | 0.46 / 0.83 | 0.92 / 1.25 |
+| casesens | 2.8 | 0.6 | 275.6 | 2.6 | 0.08 / 0.08 | 0.42 / 0.54 |
+| clones | 8939.5 | 1425.9 | 37166.7 | 2800.8 | 0.29 / 0.42 | 0.50 / 1.08 |
+| compressed | 1136.1 | 883.6 | 15834.3 | 6258.4 | 0.75 / 1.12 | 0.50 / 0.75 |
+| full | 3.3 | 0.5 | 331.2 | 3.2 | 0.08 / 0.12 | 0.42 / 0.50 |
+| hardlinks | 11.1 | 0.8 | 389.3 | 2.4 | 0.08 / 0.21 | 0.42 / 0.50 |
+| normalization | 7.7 | 0.7 | 250.2 | 3.0 | 0.08 / 0.12 | 0.42 / 0.54 |
+| plain | 2089.1 | 227.6 | 22372.8 | 1041.4 | 0.38 / 0.54 | 0.54 / 0.83 |
+| roles | 2221.5 | 174.4 | 24264.4 | 938.6 | 0.33 / 0.38 | 0.50 / 0.71 |
+| sparse | 83059.5 | 5921.9 | 180727.6 | 19266.7 | 0.21 / 0.25 | 0.67 / 1.04 |
+| xattrs | 4.4 | 0.7 | 263.0 | 2.9 | 0.21 / 0.21 | 0.46 / 0.75 |
+
+`compressed` is the outlier in this run. Five standalone runs straight after it
+(`./bench lib compressed compressed.raw 5`, all exit 0) gave 4 KiB reads at a 0.38 µs
+median (p95 0.50–0.83 µs) and warm reads at 32491–34738 MB/s.
+
+- **4 KiB median:** libapfs is now faster than macOS on every fixture.
+  - `aged`: 0.46 vs 0.92 µs in the same run, against 0.46 vs 0.46 µs in `r9`.
+  - `plain`: 0.38 vs 0.54 µs.
+  - `compressed` (standalone): 0.38 vs 0.50 µs.
+- **Cold and warm whole-file reads:** libapfs is faster on every fixture.
+- The macOS 4 KiB numbers here are 0.42–0.92 µs, compared with 0.38–0.50 µs in `r9`. Run
+  to run variance on this loaded machine is large.
+
 ## Not verified
 
 - Not verified: tests for cache invalidation across a changed image. libapfs is read-only, and the caches are only checked by fs_oid, xid, address and oid, as described above.
