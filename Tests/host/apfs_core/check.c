@@ -533,6 +533,16 @@ static void image_tests(const char *path)
     memset(&subl, 0, sizeof(subl));
     CHECK(apfs_volume_listdir(&vol, 0xdeadbeefull, list_cb, &subl) == APFS_ERR_OK);
     CHECK(subl.count == 0);
+    {
+        struct apfs_volume copy = vol;
+        uint8_t again[64];
+        size_t m = 0;
+        CHECK(vol.tree.cache != NULL && vol.omap.tree.cache != NULL);
+        CHECK(apfs_volume_read(&copy, hello_id, 0, again, sizeof(again), &m) == APFS_ERR_OK &&
+              m == 16 && memcmp(again, "hello apfs core\n", 16) == 0);
+    }
+    apfs_volume_close(&vol);
+    CHECK(vol.tree.cache == NULL && vol.omap.tree.cache == NULL);
     free(img);
 }
 

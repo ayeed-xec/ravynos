@@ -921,6 +921,7 @@ int main(int argc, char **argv)
     printf("apfs_read: %s: not compared (reader lacks): uid gid nlink flags times xattr values "
            "target\n",
            image_path);
+    apfs_volume_close(&vol);
     free(mtext);
     free(img);
     return diffs == 0 ? 0 : 1;

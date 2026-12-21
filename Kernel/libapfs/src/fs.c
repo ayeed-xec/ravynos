@@ -155,7 +155,17 @@ int apfs_volume_open(struct apfs_host *host, const struct apfs_nx *nx, uint64_t 
     vol->omap_oid = omap_oid;
     vol->root_tree_oid = root_tree_oid;
     vol->tree.resolve = fs_resolve;
+    apfs_btree_cache_init(&vol->omap.tree, APFS_NODE_CACHE_SLOTS, vol->xid);
+    apfs_btree_cache_init(&vol->tree, APFS_NODE_CACHE_SLOTS, vol->xid);
     return APFS_ERR_OK;
+}
+
+void apfs_volume_close(struct apfs_volume *vol)
+{
+    if (vol == NULL)
+        return;
+    apfs_btree_cache_free(&vol->omap.tree);
+    apfs_btree_cache_free(&vol->tree);
 }
 
 int apfs_volume_walk(const struct apfs_volume *vol,

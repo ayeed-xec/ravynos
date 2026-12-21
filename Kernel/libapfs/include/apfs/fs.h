@@ -10,6 +10,8 @@
 #include <apfs/omap.h>
 #include <apfs/types.h>
 
+#define APFS_NODE_CACHE_SLOTS 32u
+
 struct apfs_volume {
     struct apfs_host *host;
     uint32_t block_size;
@@ -62,6 +64,7 @@ int apfs_volume_listdir(const struct apfs_volume *vol, uint64_t dir_id, apfs_dir
 int apfs_volume_stat(const struct apfs_volume *vol, uint64_t ino, struct apfs_file_info *out);
 int apfs_volume_read(const struct apfs_volume *vol, uint64_t file_id, uint64_t offset, void *buf,
                      size_t len, size_t *out_len);
+void apfs_volume_close(struct apfs_volume *vol);
 int apfs_volume_getxattr(const struct apfs_volume *vol, uint64_t ino, const char *name,
                          size_t name_len, void *buf, size_t cap, size_t *len);
 

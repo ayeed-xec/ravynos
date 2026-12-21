@@ -155,6 +155,7 @@ static int lib_open(struct apfs_host *host, struct dev *dv, struct apfs_volume *
     static struct apfs_nx nx;
     int rc;
 
+    apfs_volume_close(vol);
     memset(&nx, 0, sizeof(nx));
     memset(vol, 0, sizeof(*vol));
     dv->block_size = 4096;
@@ -216,6 +217,7 @@ static int bench_lib(const char *fixture, const char *image, int reps)
     size_t big, k;
     int r;
 
+    memset(&vol, 0, sizeof(vol));
     dv.fd = open(image, O_RDONLY);
     if (dv.fd < 0 || fs == NULL)
         return 1;
@@ -260,6 +262,7 @@ static int bench_lib(const char *fixture, const char *image, int reps)
     report(fixture, "libapfs", "cold", bytes, &cr, &cc);
     report(fixture, "libapfs", "warm", bytes, &wr, &wc);
     report(fixture, "libapfs", "rand4k", (uint64_t)RANDOM_CALLS * 4096u, &rr, &rc);
+    apfs_volume_close(&vol);
     close(dv.fd);
     return 0;
 }

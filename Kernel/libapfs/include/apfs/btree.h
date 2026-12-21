@@ -8,6 +8,7 @@
 #include <apfs/types.h>
 
 struct apfs_btree;
+struct apfs_btree_cache;
 
 typedef int (*apfs_btree_resolve)(const struct apfs_btree *tree, uint64_t oid, uint64_t *paddr);
 
@@ -25,6 +26,7 @@ struct apfs_btree {
     int root_virtual;
     int fixed;
     apfs_btree_resolve resolve;
+    struct apfs_btree_cache *cache;
 };
 
 struct apfs_btree_entry {
@@ -54,5 +56,7 @@ int apfs_btree_open_at(struct apfs_host *host, uint32_t block_size, uint64_t roo
 int apfs_btree_find_le(const struct apfs_btree *tree, apfs_btree_cmp cmp, const void *target,
                        uint32_t target_len, struct apfs_btree_match *m);
 int apfs_btree_walk(const struct apfs_btree *tree, apfs_btree_walk_cb cb, void *arg);
+int apfs_btree_cache_init(struct apfs_btree *tree, uint32_t slots, uint64_t max_xid);
+void apfs_btree_cache_free(struct apfs_btree *tree);
 
 #endif

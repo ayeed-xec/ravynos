@@ -132,6 +132,7 @@ static void fuzz_volume(struct apfs_host *host, const struct apfs_nx *nx, const 
     apfs_volume_read(&vol, 2, 0, buf, sizeof(buf), &n);
     if (ino != 0 && ino != 2)
         apfs_volume_read(&vol, ino, 0, buf, sizeof(buf), &n);
+    apfs_volume_close(&vol);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
