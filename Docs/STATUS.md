@@ -1081,11 +1081,15 @@ and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. The loade
 the ESP; `Tests/boot/smoke-kernelcache.sh` and `Tests/boot/smoke-arm64.sh` build their
 collections with `--kernelcache` and check `RVLOADER kernel \ravynos\kernelcache`. Both
 smokes pass here (x86_64 collection `RVLOADER image=0x0000000140000000
-handoff32=0x000000007d23c000`; arm64 collection boot and GOP mode). Open: arm64
-collection layout is refused with an E5 message; the vtable rules (plan step 10) are
-unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
-fixture tests with Apple ld64 `-kext` kexts, the L1 test-kernel kext-start boot (plan
-steps 6, 9) and the real-kernel collection (plan step 11 MILESTONE 2) are not done.
+handoff32=0x000000007d23c000`; arm64 collection boot and GOP mode). On x86_64 the
+test kernel also starts the collection's kext member through its `_PrelinkKmodInfo`
+`start` and logs `RVTEST kc kext-start-ok` (L1); `mkkernel --kext` turns the
+ld64.lld dyld rebase on the kext's `kmod_info.start` pointer into an LC_DYSYMTAB
+local relocation entry the builder applies. Open: arm64 collection layout is refused
+with an E5 message and the arm64 test kernel does not start the kext member yet; the
+vtable rules (plan step 10) are unit-tested in `src/vtable.rs` but not wired into the
+build (needs C++ kext metadata); fixture tests with Apple ld64 `-kext` kexts (plan
+step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.

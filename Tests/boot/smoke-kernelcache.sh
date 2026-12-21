@@ -82,6 +82,7 @@ bash "$BOOT/image.sh" \
 
 bash "$BOOT/run.sh" \
 	--entry xnu \
+	--kernelcache \
 	--image "$BUILD/esp-kernelcache.img" \
 	--log "$BUILD/serial-kernelcache.log" \
 	--ovmf-dir "$OVMF_DIR" \
@@ -106,6 +107,10 @@ grep -aq 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || 
 	echo "smoke-kernelcache: the loader did not report walking the collection's fileset" >&2
 	exit 1
 }
+grep -aq 'RVTEST kc kext-start-ok' "$BUILD/serial-kernelcache.log" || {
+	echo "smoke-kernelcache: the test kernel did not start the kext" >&2
+	exit 1
+}
 grep -aq 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not find the kext beside the kernel" >&2
 	exit 1
@@ -116,6 +121,6 @@ grep -aqE 'RVLOADER kc hdr=0x[0-9a-f]+ members=0x00000002' "$BUILD/serial-kernel
 }
 
 bash "$BOOT/expect-probe.sh" "$BUILD/serial-kernelcache.log" smoke-kernelcache \
-	"revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci" x86_64-xnu
+	"revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci" x86_64-xnu-kc
 
 echo "smoke-kernelcache: collection booted ($placement)"

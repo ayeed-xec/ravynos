@@ -40,6 +40,12 @@ x86_64-xnu)
 RVTEST platform-ok
 RVTEST runtime-ok"
 	;;
+x86_64-xnu-kc)
+	handoff="RVTEST dt-ok x86_64
+RVTEST kc kext-start-ok
+RVTEST platform-ok
+RVTEST runtime-ok"
+	;;
 *)
 	echo "expect-probe.sh: unknown hand-off ${4}" >&2
 	exit 2

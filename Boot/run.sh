@@ -24,6 +24,9 @@ ENTRY=elf
 S3=""
 # --no-probe: run the machine and leave the serial log to the caller.
 PROBE=1
+# --kernelcache: the image holds a boot collection, whose test kernel also
+# starts its kext member and logs RVTEST kc kext-start-ok.
+KERNELCACHE=0
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -57,6 +60,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--no-probe)
 		PROBE=0
+		shift
+		;;
+	--kernelcache)
+		KERNELCACHE=1
 		shift
 		;;
 	*)
@@ -143,5 +150,7 @@ if [[ "$PROBE" == 0 ]]; then
 	exit 0
 fi
 
+HANDOFF="x86_64-$ENTRY"
+[[ "$ENTRY" == xnu && "$KERNELCACHE" == 1 ]] && HANDOFF="x86_64-xnu-kc"
 bash "$ROOT/expect-probe.sh" "$LOG" "run.sh (qemu status $STATUS)" \
-	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci "x86_64-$ENTRY"
+	revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci "$HANDOFF"

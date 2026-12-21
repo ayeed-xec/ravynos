@@ -421,6 +421,121 @@ static void rv_x86_64_platform(struct rv_boot_args *ba, const uint8_t *platform)
 }
 
 // boot_args fields whose value the loader must justify (Docs/BootArgs.md).
+#if defined(RV_KERNEL_VBASE) && defined(__x86_64__)
+static uint32_t rv_kc_le32(const uint8_t *p, uint64_t off)
+{
+    return (uint32_t)p[off] | ((uint32_t)p[off + 1] << 8) | ((uint32_t)p[off + 2] << 16) |
+           ((uint32_t)p[off + 3] << 24);
+}
+
+static uint64_t rv_kc_le64(const uint8_t *p, uint64_t off)
+{
+    uint64_t value = 0;
+    for (int i = 7; i >= 0; i--)
+        value = (value << 8) | p[off + (uint64_t)i];
+    return value;
+}
+
+static int rv_kc_starts(const uint8_t *p, uint64_t len, uint64_t at, const char *text)
+{
+    uint64_t i = 0;
+    while (text[i] != 0) {
+        if (at + i >= len || p[at + i] != (uint8_t)text[i])
+            return 0;
+        i++;
+    }
+    return 1;
+}
+
+static uint64_t rv_kc_find(const uint8_t *p, uint64_t len, uint64_t from, const char *text)
+{
+    uint64_t n = 0;
+    while (text[n] != 0)
+        n++;
+    for (uint64_t i = from; i + n <= len; i++) {
+        if (rv_kc_starts(p, len, i, text))
+            return i;
+    }
+    return ~(uint64_t)0;
+}
+
+// L1 (design-kernel-collection.md 10.1): follow the collection header, read
+// _PrelinkKmodInfo for org.ravynos.testkext from __PRELINK_INFO,__info, and
+// call its kmod_info.start from the kext's mapped code. The section, the
+// kmod_info and start are high-half addresses; start-macho.S maps the low
+// 4 GiB at RV_KERNEL_VBASE as well as at 0, so they are readable in place.
+static int rv_kc_start_testkext(struct rv_boot_args *ba, uint64_t hdr)
+{
+    const uint8_t *h = (const uint8_t *)(uintptr_t)hdr;
+    if (rv_kc_le32(h, 0) != 0xfeedfacfu)
+        return -1;
+    uint32_t ncmds = rv_kc_le32(h, 16);
+    uint32_t sizeofcmds = rv_kc_le32(h, 20);
+    const uint8_t *xml = 0;
+    uint64_t xml_len = 0;
+    uint64_t cmd = hdr + 32;
+    uint64_t end = cmd + sizeofcmds;
+    for (uint32_t i = 0; i < ncmds && cmd + 8 <= end; i++) {
+        const uint8_t *c = (const uint8_t *)(uintptr_t)cmd;
+        uint32_t type = rv_kc_le32(c, 0);
+        uint32_t size = rv_kc_le32(c, 4);
+        if (size < 8 || cmd + size > end)
+            return -1;
+        if (type == 0x19u && size >= 72 && rv_kc_starts(c, size, 8, "__PRELINK_INFO")) {
+            uint32_t nsects = rv_kc_le32(c, 64);
+            for (uint32_t s = 0; s < nsects && 72u + (s + 1) * 80u <= size; s++) {
+                const uint8_t *sec = c + 72 + s * 80u;
+                if (rv_kc_starts(sec, 80, 0, "__info")) {
+                    xml = (const uint8_t *)(uintptr_t)rv_kc_le64(sec, 32);
+                    xml_len = rv_kc_le64(sec, 40);
+                }
+            }
+        }
+        cmd += size;
+    }
+    if (xml == 0 || xml_len == 0)
+        return -1;
+    uint64_t arena = RV_KERNEL_VBASE + (uint64_t)ba->kaddr;
+    if ((uintptr_t)xml < arena || (uintptr_t)xml + xml_len > arena + ba->ksize)
+        return -1;
+    uint64_t id = rv_kc_find(xml, xml_len, 0, "<string>org.ravynos.testkext</string>");
+    if (id == ~(uint64_t)0)
+        return -1;
+    uint64_t key = rv_kc_find(xml, xml_len, id, "<key>_PrelinkKmodInfo</key>");
+    uint64_t next = rv_kc_find(xml, xml_len, id, "<key>CFBundleIdentifier</key>");
+    if (key == ~(uint64_t)0 || (next != ~(uint64_t)0 && next < key))
+        return -1;
+    uint64_t num = rv_kc_find(xml, xml_len, key, ">0x");
+    if (num == ~(uint64_t)0 || num + 19 > xml_len)
+        return -1;
+    uint64_t kmod = 0;
+    for (int k = 0; k < 16; k++) {
+        uint8_t ch = xml[num + 3 + (uint64_t)k];
+        uint64_t digit;
+        if (ch >= '0' && ch <= '9')
+            digit = ch - '0';
+        else if (ch >= 'a' && ch <= 'f')
+            digit = 10u + (ch - 'a');
+        else
+            return -1;
+        kmod = (kmod << 4) | digit;
+    }
+    if (kmod < arena || kmod + 196 > arena + ba->ksize)
+        return -1;
+    const uint8_t *km = (const uint8_t *)(uintptr_t)kmod;
+    if (!rv_kc_starts(km, 196, 16, "org.ravynos.testkext"))
+        return -1;
+    uint64_t start = rv_kc_le64(km, 180);
+    if (start < arena || start + 16 > arena + ba->ksize)
+        return -1;
+    int (*fn)(const void *, void *) = (int (*)(const void *, void *))(uintptr_t)start;
+    if (fn(km, 0) != 0x52564b43)
+        return -1;
+    rv_print("RVTEST kc kext-start-ok");
+    return 0;
+}
+#endif
+
 static void rv_x86_64_fields(struct rv_boot_args *ba)
 {
     if (ba->debugMode != 0 || ba->flags != 0)
@@ -433,11 +548,13 @@ static void rv_x86_64_fields(struct rv_boot_args *ba)
     // A kernel collection maps its header at K_end and names it here
     // (design-kernel-collection.md 8); a bare kernel has none.
     if (ba->KC_hdrs_vaddr != 0) {
-#if defined(RV_KERNEL_VBASE)
+#if defined(RV_KERNEL_VBASE) && defined(__x86_64__)
         uint64_t hdr = ba->KC_hdrs_vaddr;
         uint64_t kend = (uint64_t)ba->kaddr + ba->ksize;
         if ((hdr & 0xfff) != 0 || hdr < (uint64_t)ba->kaddr || hdr + 0x1000 > kend)
             rv_panic("bootargs-kc-hdrs-set", ba);
+        if (rv_kc_start_testkext(ba, hdr) != 0)
+            rv_panic("kc-testkext-start-failed", ba);
 #else
         rv_panic("bootargs-kc-hdrs-set", ba);
 #endif

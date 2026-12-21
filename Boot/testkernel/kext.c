@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 //
-// WP1.10: the kext member of a boot collection. Nothing maps or starts it; it
-// exists so a collection carries a member that is a kext bundle, next to the
-// kernel. Its kmod_info is the record the builder and xnu read a kext member
-// through (kmod.h, #pragma pack(4)).
+// WP1.10: the kext member of a boot collection, started by the test kernel
+// through _PrelinkKmodInfo (L1): kmod_info.start returns a magic value so the
+// kernel can tell its code ran, and its kmod_info is the record the builder
+// and xnu read a kext member through (kmod.h, #pragma pack(4)).
 #include <stdint.h>
 
 #pragma pack(push, 4)
@@ -25,6 +25,15 @@ struct rv_kmod_info {
 #pragma pack(pop)
 _Static_assert(sizeof(struct rv_kmod_info) == 196, "kmod_info layout");
 
+#define RV_TESTKEXT_START_OK 0x52564b43
+
+static int rv_testkext_start(struct rv_kmod_info *kmod, void *data)
+{
+    (void)kmod;
+    (void)data;
+    return RV_TESTKEXT_START_OK;
+}
+
 struct rv_kmod_info kmod_info = {
     .next = 0,
     .info_version = 1,
@@ -36,7 +45,7 @@ struct rv_kmod_info kmod_info = {
     .address = 0,
     .size = 0,
     .hdr_size = 0,
-    .start = 0,
+    .start = rv_testkext_start,
     .stop = 0,
 };
 
