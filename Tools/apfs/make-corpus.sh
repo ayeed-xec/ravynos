@@ -16,7 +16,7 @@
 # Flags marked UNVERIFIED were not confirmed from a manual page on the Mac
 # that runs this script. These were checked against `man hdiutil` and
 # `man diskutil` here (macOS 26.3): hdiutil create -fs APFS -layout NONE,
-# attach -imagekey diskimage-class=CRawDiskImage, convert -format UDTO (writes
+# attach of a .cdr-named raw image (the imagekey is not honoured), convert -format UDTO (writes
 # a raw .cdr), diskutil apfs addVolume <container> APFS <name> -role D
 # -nomount. Still to confirm on 26.5: the -fs spelling "Case-sensitive APFS",
 # ditto --hfsCompression, mkfile -n leaving a sparse extent on APFS, and
@@ -109,7 +109,7 @@ sha256_file() {
 
 first_field() {
 	local s=$1
-	s=${s%%$'\n'*}
+	s=${s%%[[:space:]]*}
 	printf '%s' "$s"
 }
 
@@ -223,15 +223,17 @@ case_insensitive_probe() {
 make_image() {
 	local c=$1 volname=$2 size=$3 fs=${4:-APFS} tmp="$work/$c.dmg"
 	hdiutil create -quiet -ov -volname "$volname" -fs "$fs" -size "${size}m" \
-		-layout NONE -format UDRW -o "$tmp"
+		-layout NONE -o "$tmp"
 	hdiutil convert "$tmp" -format UDTO -o "$work/$c" >/dev/null
 	mv "$work/$c.cdr" "$outdir/$c.raw"
+	printf '%s.raw\n' "$c"
 }
 
 attach_raw() {
-	local image=$outdir/$1
+	local link=$work/$1.cdr
+	[ -e "$link" ] || ln "$outdir/$1" "$link"
 	shift
-	hdiutil attach -noverify -imagekey diskimage-class=CRawDiskImage "$@" "$image"
+	hdiutil attach -noverify "$@" "$link"
 }
 
 fill_pattern() {
@@ -323,7 +325,12 @@ compressed_populate() {
 	local mnt=$1
 	printf 'compress me compress me compress me\n' >"$mnt/small.txt"
 	fill_pattern "$mnt/large.txt" 32768
+	fill_pattern "$mnt/edge.txt" 8192
+	fill_pattern "$mnt/mixed.bin" 20000
+	dd if=/dev/urandom bs=1024 count=96 2>/dev/null >>"$mnt/mixed.bin"
 	mkdir "$mnt/compressed"
+	ditto --hfsCompression "$mnt/edge.txt" "$mnt/compressed/edge.txt"
+	ditto --hfsCompression "$mnt/mixed.bin" "$mnt/compressed/mixed.bin"
 	# UNVERIFIED: --hfsCompression asks ditto to store files with decmpfs
 	# compression; the algorithms macOS picks for APFS are observed only.
 	ditto --hfsCompression "$mnt/small.txt" "$mnt/compressed/small.txt"
@@ -408,7 +415,8 @@ aged_populate() {
 	plain_populate "$mnt"
 	while [ $i -le 5 ]; do
 		printf 'gen %s\n' "$i" >"$mnt/generation.txt"
-		rm "$mnt/docs/f$i.txt"
+		printf 'churn %s\n' "$i" >"$mnt/docs/churn$i.txt"
+		rm "$mnt/docs/churn$i.txt"
 		i=$((i + 1))
 	done
 }
@@ -418,7 +426,7 @@ run_case() {
 	local c=$1 volname="apfs-$c" size fs=APFS image mount dev out ci status
 	case $c in
 	plain) size=64 ;;
-	roles) size=48 ;;
+	roles) size=1024 ;;
 	full) size=32 ;;
 	aged) size=64 ;;
 	*) size=32 ;;
