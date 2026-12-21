@@ -441,7 +441,9 @@ What exists, and whether it is a real implementation:
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
   cleanly (1065 units, 0 failed) and links with `Kernel/make.sh` exit 0 (the libcc_kext
-  duplicate symbols of GAP-15 are closed); boot is not verified yet. `Boot/run-xnu.sh`
+  duplicate symbols of GAP-15 are closed); `Tests/boot/smoke-xnu.sh` boots that kernel
+  under QEMU TCG on Skylake-Client to the version banner and the platform probe, not
+  past it yet. `Boot/run-xnu.sh`
   defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
@@ -1882,6 +1884,28 @@ each is W1 work and stays open in its own entry until then.
   that old-loader run was not repeated here), and
   `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
   (exit 0); the writer is in the WP1.10 tool entry below.
+- Bare x86_64 kernel boot (wave 2, lane A): two rvpatches let an `MH_EXECUTE` kernel
+  built by host clang reach the platform probe without a collection.
+  `x86-bare-kernel-kalloc-type` takes the KCGEN path of `kalloc_type_view_parse`
+  when the format is bare; `kalloc-type-empty-budget` guards the type zone budget
+  against the zero non-data views the `kalloc-type-host-clang` emulation produces
+  (every view is data-only because the emulated summary is 0).
+  Verified with LLVM 21.1.6 and the real libcc_kext (lane 0's fix, no scratch
+  archive) at `.scratch/wt-lanea/.scratch/kernel/x86-lanea-1`: `Kernel/make.sh x86_64`
+  printed `1065 units compiled, 0 failed, make exit 0`; `link-facts.txt` reports
+  `filetype MH_MAGIC_64  X86_64        ALL  0x00     EXECUTE` (`NOUNDEFS PIE`),
+  `unixthread 1`, `segment __HIB 0xffffff8000100000`,
+  `segment __TEXT 0xffffff8000200000`, `undefined 0` and
+  `version Darwin Kernel Version 12377.121.6`; `llvm-nm -u kernel` printed nothing.
+  `Tests/boot/smoke-xnu.sh` (QEMU TCG `Skylake-Client`, OVMF) printed
+  `Darwin Kernel Version 12377.121.6` and then panicked in `IOPanicPlatform::start`
+  with `Unable to find driver for this platform: "ACPI". @IOPlatformExpert.cpp:2365`
+  (exit 0). `Boot/mkfat/mkfat.c` caps an input file at the image size rather than
+  16 MiB so the 17.9 MB kernel fits on the ESP (`Tests/tools/run.sh` has a >16 MiB
+  mkfat case). The gates job checks those link facts and the build's failed count and
+  exit status for x86_64 and keeps the stripped kernel with `link-facts.txt` as the
+  `xnu-x86_64-kernel` artifact; the boot job downloads it and runs
+  `Tests/boot/smoke-xnu.sh`, so xnu is built once.
 - WP1.10, the tool side: the `kernelcache` builder writes the collection the loader
   above parses (`Tools/kernelcache/src/main.rs`, moved out of `rv` per ADR-84): the
   kernel is member one under

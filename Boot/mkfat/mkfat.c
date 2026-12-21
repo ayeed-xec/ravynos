@@ -31,8 +31,8 @@
 
 #define MIN_IMAGE_MB 1u
 #define MAX_IMAGE_MB 512u
-#define MAX_FILE_BYTES (16u * 1024u * 1024u)
 
+static uint64_t max_input;
 static uint8_t *image;
 static uint64_t image_size;
 static uint32_t bytes_per_cluster;
@@ -277,8 +277,8 @@ static uint32_t read_input(const char *path, uint8_t *buf)
     FILE *f = fopen(path, "rb");
     if (f == NULL)
         fail("cannot open", path);
-    size_t n = fread(buf, 1, MAX_FILE_BYTES, f);
-    if (ferror(f) || n == 0 || (n == MAX_FILE_BYTES && fgetc(f) != EOF))
+    size_t n = fread(buf, 1, (size_t)max_input, f);
+    if (ferror(f) || n == 0 || ((uint64_t)n == max_input && fgetc(f) != EOF))
         fail("too large, empty or unreadable:", path);
     fclose(f);
     return (uint32_t)n;
@@ -298,7 +298,8 @@ int main(int argc, char **argv)
     }
     image_size = (uint64_t)mb * 1024 * 1024;
     image = calloc(1, image_size);
-    uint8_t *buf = malloc(MAX_FILE_BYTES);
+    max_input = image_size;
+    uint8_t *buf = malloc((size_t)max_input);
     if (image == NULL || buf == NULL) {
         fprintf(stderr, "mkfat: out of memory\n");
         return 2;
