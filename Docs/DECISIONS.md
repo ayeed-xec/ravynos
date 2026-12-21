@@ -2820,3 +2820,132 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
 - **Trade-off.** Every mig edge that lists a server C output now also owns
   `xServer.h`; a manifest that wants a different server-header name cannot
   express it yet.
+
+### ADR-127 — libSystem member survey names one source and plan per member
+
+Every name in `Libraries/libSystem/{requiredlibs,optionallibs}` was surveyed
+against the macOS 26.5 release: `apple-oss-distributions/distribution-macOS`
+tag `macos-265` (commit `6c7b902fe262b730b15ec8713e00698ec4aee70b`)
+`release.json` for the source tag, `git ls-remote` on each
+`apple-oss-distributions/<project>.git` for existence, and the macOS 26.5 SDK
+`.tbd` for install name, versions and export count. The result is
+`Docs/spec/libSystem-members.md`.
+
+- **Decision.** Import at the release tag: `libsystem_info` (Libinfo-600),
+  `libsystem_asl` (syslog-406), `libsystem_notify` (Libnotify-348.120.4,
+  pinned in `Services/Libnotify`), `libsystem_dnssd`
+  (mDNSResponder-2881.120.11, pinned in `Services/mDNSResponder`),
+  `libsystem_configuration` (configd-1405.120.5, pinned in
+  `Services/configd`), `libcopyfile` (copyfile-240), `libremovefile`
+  (removefile-85.100.6), `libcommonCrypto` (CommonCrypto-600035) and the
+  optional `libkeymgr` (keymgr-31). Build from the pinned Libc tree:
+  `libsystem_collections` (`collections/`) and `libsystem_darwin`
+  (`libdarwin/`). Clean-room, spec first: `libcache`, `libmacho`,
+  `libsystem_trace`, `libxpc`, `libsystem_coreservices`,
+  `libsystem_sandbox`. Deferred: `libdyld` (ADR-132). Excluded:
+  `libsystem_sim_*` (ADR-129) and the unpublished optionals (ADR-130).
+- **Why.** The licence policy accepts every listed import (APSL-2.0,
+  Apache-2.0, BSD-3-Clause parts) and none carries GPL/LGPL; cctools cannot
+  be imported because of GNU as; the clean-room set has no published source
+  at the macOS 26.5 tag.
+- **Trade-off.** Six libraries are written rather than imported and start
+  with a recorded export subset rather than Apple's full tbd; each spec's
+  Gap section records the difference.
+- **Rollback.** Revert the manifest and spec commit for the member; no other
+  member depends on the survey file.
+
+### ADR-128 — libunwind comes from LLVM's libunwind, not Apple's tree
+
+Apple's `apple-oss-distributions/libunwind` repository exists, but it is not
+in the macOS 26.5 `release.json` and its newest tag is `libunwind-35.4`
+(older than macOS 26.5), so Apple publishes no libunwind at the 26.5 tag.
+
+- **Decision.** Build `libunwind.dylib` from the `libunwind` subtree of the
+  already pinned `llvm-project` (Apache-2.0 WITH LLVM-exception), exporting
+  the 43 names of the macOS 26.5 `libunwind.tbd` that the built sources
+  provide, with the `_Unwind_*` symbols compiler-rt and libclosure need.
+- **Why.** The licence is accepted, the tree is already pinned by VENDORS,
+  and it is the DWARF unwinder the pinned compiler-rt/libclosure are built
+  against.
+- **Trade-off.** Apple's private `libunwind` extensions (`unw_*` helpers)
+  that are not exported by the LLVM build are listed in the spec's Gap
+  section.
+- **Rollback.** Drop the manifest and test; nothing else changes.
+
+### ADR-129 — simulator libSystem members are excluded
+
+`libsystem_sim_kernel`, `libsystem_sim_platform` and
+`libsystem_sim_pthread` are simulator-only. They are absent from the macOS
+26.5 `release.json`, have no `apple-oss-distributions` repository, and the
+macOS 26.5 SDK carries no `.tbd` for them (HTTP 404).
+
+- **Decision.** Exclude all three from the build and from the
+  `libSystem.B.dylib` re-export list; they add no gap entries because host
+  libraries never import them.
+- **Rollback.** Restore the names in the umbrella list if a simulator target
+  is added later.
+
+### ADR-130 — optional libSystem members: keymgr imported, the rest deferred
+
+- **Decision.** `libkeymgr` (keymgr-31) is imported because Apple publishes
+  it and it is small. `libquarantine`, `libsystem_containermanager`,
+  `libsystem_darwindirectory`, `libsystem_eligibility`,
+  `libsystem_featureflags`, `libsystem_networkextension`,
+  `libsystem_sanitizers`, `libsystem_secinit`, `libsystem_symptoms` and
+  `libsystem_trial` are deferred: none is published at macOS 26.5 (no
+  `release.json` project, repository not found) and none is a provider in
+  `Manifests/known-gaps.toml` or is imported by any built library.
+- **Why.** Only members with published source or a recorded need are built.
+- **Trade-off.** The umbrella does not re-export these ten; a consumer that
+  imports one shows it as a check-links failure when that work starts.
+- **Rollback.** Remove the deferred-member note; no files change.
+
+### ADR-131 — clean-room libraries are spec first and BSD-2-Clause
+
+`libcache`, `libmacho`, `libsystem_trace`, `libxpc`,
+`libsystem_coreservices` and `libsystem_sandbox` have no published source at
+macOS 26.5.
+
+- **Decision.** Each gets a behaviour spec in `Docs/spec/<lib>.md` first,
+  written from the public headers and the macOS 26.5 `.tbd`, then a
+  BSD-2-Clause implementation in `Libraries/<lib>` with real behaviour, not
+  error-returning stubs. Each gets `Docs/spec/<lib>-exports.md` with the
+  built export list and a Gap section against the tbd.
+- **Why.** Matches the existing os/log.h and libsystem_c clean-room rule:
+  the specification is the contract and the test compares the built dylib
+  against the recorded list.
+- **Trade-off.** The first landing covers the API the other libSystem
+  members and Libc need plus the core object/behaviour surface; the Gap
+  section names the rest.
+- **Rollback.** Revert the library's spec, source, manifest and test.
+
+### ADR-132 — libdyld is deferred to the dyld work
+
+`libdyld` is built with dyld and is not part of this batch.
+
+- **Decision.** Do not build `libdyld.dylib`; keep the existing `dyld`
+  provider entries in `Manifests/known-gaps.toml` and leave `libdyld` out of
+  the umbrella's re-export list. The link test uses only Libc, libpthread,
+  libmalloc, libsystem_m, libdispatch, libsystem_blocks and
+  libsystem_trace, none of which needs a dyld export to link.
+- **Why.** dyld is a separate milestone with its own runtime contract.
+- **Rollback.** Build libdyld and add it to the umbrella's re-export list.
+
+### ADR-133 — libSystem.B.dylib re-exports the built members, generated by rv
+
+`libSystem.B.dylib` is built from `Libraries/libSystem` (`init.c`,
+`CompatibilityHacks.c`), install name `/usr/lib/libSystem.B.dylib`,
+current version 1356, with the `System` umbrella.
+
+- **Decision.** `rv` reads `requiredlibs` and `optionallibs` itself (a Rust
+  port of xcodescripts/linker_arguments.sh) and generates the
+  `-reexport_library` arguments for each target, marking optional libraries
+  weak; it also performs the symlink layout and `System.framework` install
+  of create_dylib_symlinks.sh and create_system_framework.sh as install
+  steps. Members that are built are re-exported; `libdyld` and the deferred
+  optional members are skipped and named in the umbrella's spec.
+- **Why.** The shell scripts use sed/awk/perl; rv must stay Rust-only and
+  know the per-target library names.
+- **Trade-off.** The generated list tracks the built members instead of
+  Apple's fixed 38; the spec lists the absent ones.
+- **Rollback.** Revert the manifest and the rv changes together.

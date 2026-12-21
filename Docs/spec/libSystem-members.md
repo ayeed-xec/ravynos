@@ -1,0 +1,101 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
+# libSystem members: survey and build plan
+
+Every name in `Libraries/libSystem/requiredlibs` and
+`Libraries/libSystem/optionallibs`, surveyed against Apple's macOS 26.5
+release (`apple-oss-distributions/distribution-macOS` tag `macos-265`,
+commit `6c7b902fe262b730b15ec8713e00698ec4aee70b`, peeled `83390100289cedfe669c31a96c94326d31afa1ed`;
+its `release.json` names the tag of every published project) and the macOS
+26.5 SDK's `.tbd` files (`MacOSX26.5.sdk/usr/lib`, commit recorded in
+ADR-127). Source availability was checked with `git ls-remote` on
+`apple-oss-distributions/<project>.git`; nothing is assumed.
+
+Starting point: 10 required members are already built and working on
+`x86_64-ravynos` and `arm64-ravynos` — `libcompiler_rt`, `libcorecrypto`,
+`libdispatch`, `libsystem_blocks` (libclosure), `libsystem_c` (Libc),
+`libsystem_kernel`, `libsystem_m`, `libsystem_malloc` (libmalloc),
+`libsystem_platform` (libplatform) and `libsystem_pthread` (libpthread).
+This survey covers the 21 remaining required names and the 11 optional ones.
+The export counts are the `.tbd` symbol counts for `x86_64-macos` and
+`arm64e-macos`; `current` is the `.tbd` `current-version` (blank where the
+tbd records none: the version comes from the pinned project's xcconfig when
+the manifest is written).
+
+## Required members
+
+| Member | Dylib | Apple project at `macos-265` | Licence | tbd exports x86_64/arm64 | Current gap symbols it provides | Plan |
+|---|---|---|---|---|---|---|
+| cache | `libcache.dylib` | not published (not in `release.json`; `apple-oss-distributions/Libcache` and `libcache` not found) | ours: BSD-2-Clause | 34/34 | — | clean-room, spec first (ADR-131) |
+| commonCrypto | `libcommonCrypto.dylib` | `CommonCrypto-600035` (`1b2b4e6ee15595f51e4c3368be9b9fcb6ccf3853` on GitHub) | APSL-2.0 | 245/245 | — | import |
+| copyfile | `libcopyfile.dylib` | `copyfile-240` (`46dd0694eadf491ac930d359a4d945da2aaa1954`) | APSL-2.0 | 11/11 | — | import |
+| dyld | `libdyld.dylib` | `dyld-1378` (`79fdd08288695d6dbbdac41f022a2851d20fa647`); pinned in `Libraries/dyld` | APSL-2.0 | 218/218 | 28 symbols imported by Libc (plus dyld entries of other libs) | defer to the dyld work; record as a gap (ADR-132) |
+| macho | `libmacho.dylib` | not published standalone; ships inside cctools, which cannot be imported (GPL GNU as) | ours: BSD-2-Clause | 90/90 | — | clean-room from a spec of its exports (ADR-131) |
+| removefile | `libremovefile.dylib` | `removefile-85.100.6` (`b1041f648fdff59cf0b97a3a1310c72ac5cb4602`) | APSL-2.0 | 14/14 | — | import |
+| system_asl | `libsystem_asl.dylib` | `syslog-406` (`4dd95e1a7351d6824f7fc83fb8e5dd64704ec52d`) | APSL-2.0 | 219/219 | 11 symbols for Libc (`asl_*`, `syslog`, `vsyslog`) | import |
+| system_collections | `libsystem_collections.dylib` | `Libc-1752.120.2` (`0ef5ecb01f25edd801d06d624fcc35740294c589`); source in pinned `Libraries/Libc/collections` | APSL-2.0 | 57/57 | — | build from the pinned Libc tree |
+| system_configuration | `libsystem_configuration.dylib` | `configd-1405.120.5` (`559924ee23764d232f741cf558b56d8d02a8c6ab`); pinned in `Services/configd` | APSL-2.0 | 36/36 | — | import from the pinned tree |
+| system_coreservices | `libsystem_coreservices.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 18/18 | — | clean-room, spec first (ADR-131) |
+| system_darwin | `libsystem_darwin.dylib` | `Libc-1752.120.2`; source in pinned `Libraries/Libc/libdarwin` | APSL-2.0 | 75/75 | — | build from the pinned Libc tree |
+| system_dnssd | `libsystem_dnssd.dylib` | `mDNSResponder-2881.120.11` (`c16f1a866d44a39570f4d738688ce14a228f44bf`); pinned in `Services/mDNSResponder` | Apache-2.0 (BSD-3-Clause parts) | 61/61 | — | import from the pinned tree |
+| system_info | `libsystem_info.dylib` | `Libinfo-600` (`123cdca31d05ad32c22c53947a83a11cd4f7d673`) | APSL-2.0 | 431/431 | 13 symbols for Libc (`getpwnam`, `getgrnam`, `getaddrinfo` helpers, `si_*`) | import at `Libinfo-600` (ADR-127) |
+| system_notify | `libsystem_notify.dylib` | `Libnotify-348.120.4` (`427506fb4568a64bf38348615426debc209b0362`); pinned in `Services/Libnotify` | APSL-2.0 (headers; tree `APPLE_LICENSE` is 1.1, both allowed) | 23/23 | 5 symbols for Libc (`notify_post`, `notify_register_*`, `notify_check`) | import from the pinned tree |
+| system_sandbox | `libsystem_sandbox.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 166/166 | — | clean-room, spec first (ADR-131) |
+| system_sim_kernel | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
+| system_sim_platform | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
+| system_sim_pthread | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
+| system_trace | `libsystem_trace.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 196/196 | 3 symbols for Libc (`__os_log_default`, `os_log_pack_send_and_compose`, `os_log_send_and_compose`) plus `os_assert_log`/`os_crash` used by libclosure | clean-room, extending `Libraries/libsystem_trace` (ADR-131) |
+| unwind | `libunwind.dylib` | `libunwind` repo exists but is not in `release.json`; its newest tag is `libunwind-35.4` (not a 26.5 tag) | LLVM: Apache-2.0 WITH LLVM-exception | 43/43 | 5 symbols for compiler-rt and 1 for libclosure (`_Unwind_*`) | build from the pinned llvm-project's libunwind (ADR-128) |
+| xpc | `libxpc.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 799/799 | 1 symbol for Libc (`_bootstrap_parent`) | clean-room, spec first, starting with what Libc and libdispatch need (ADR131) |
+
+## Optional members
+
+| Member | Dylib | Apple project at `macos-265` | Licence | tbd exports x86_64/arm64 | Plan |
+|---|---|---|---|---|
+| keymgr | `libkeymgr.dylib` | `keymgr-31` (`ba95afb300e3791b74ada722b5e93f97d56b4890`) | APSL-2.0 | 11/11 | import (Apple publishes it) |
+| quarantine | `libquarantine.dylib` | not published (not in `release.json`; repo not found) | — | 78/78 | defer (ADR-130) |
+| system_containermanager | `libsystem_containermanager.dylib` | not published (not in `release.json`; repo not found) | — | 400/400 | defer (ADR-130) |
+| system_darwindirectory | `libsystem_darwindirectory.dylib` | not published (not in `release.json`; repo not found) | — | 3/3 | defer (ADR-130) |
+| system_eligibility | `libsystem_eligibility.dylib` | not published (not in `release.json`; repo not found) | — | 16/16 | defer (ADR-130) |
+| system_featureflags | `libsystem_featureflags.dylib` | not published (not in `release.json`; repo not found) | — | 2/2 | defer (ADR-130) |
+| system_networkextension | `libsystem_networkextension.dylib` | not published (not in `release.json`; repo not found) | — | 181/181 | defer (ADR-130) |
+| system_sanitizers | `libsystem_sanitizers.dylib` | not published (not in `release.json`; repo not found) | — | 57/57 | defer (ADR-130) |
+| system_secinit | `libsystem_secinit.dylib` | not published (not in `release.json`; repo not found) | — | 5/5 | defer (ADR-130) |
+| system_symptoms | `libsystem_symptoms.dylib` | not published (not in `release.json`; repo not found) | — | 10/10 | defer (ADR-130) |
+| system_trial | `libsystem_trial.dylib` | not published (not in `release.json`; repo not found) | — | 3/3 | defer (ADR-130) |
+
+## Umbrella
+
+`/usr/lib/libSystem.B.dylib` is the `Libsystem-1356` project, pinned in
+`Libraries/libSystem` (`init.c`, `CompatibilityHacks.c`,
+`requiredlibs`, `optionallibs`). Its macOS 26.5 tbd names `current-version`
+1356, exports 27 symbols itself (`___crashreporter_info__`,
+`_libSystem_init_after_boot_tasks_4launchd`, `_mach_init_routine`, and the 24
+`R8289209$_*` interposing symbols on x86_64) and re-exports 38 libraries.
+It links against every built required member and the imported optional
+`keymgr`; deferred members (`libdyld` and the deferred optionals) are left
+out and recorded in the manifest's provenance and ADR-132/133.
+
+## Gap closure
+
+The current `Manifests/known-gaps.toml` (macOS 26.5) entries by provider,
+and what closes them:
+
+| Provider | Symbols | Closed by |
+|---|---|---|
+| `libsystem_asl` | 11 | building `libsystem_asl` and linking it into Libc |
+| `libsystem_info` | 13 | building `libsystem_info` and linking it into Libc |
+| `libsystem_notify` | 5 | building `libsystem_notify` and linking it into Libc |
+| `libsystem_trace` | 3 | implementing the three logging entry points in `libsystem_trace` |
+| `libxpc` | 1 | building `libxpc` (`_bootstrap_parent`) and linking it into Libc |
+| `libunwind` | 6 | building `libunwind`; compiler-rt and libclosure link it |
+| `dyld` | 23 | stays: deferred with libdyld (ADR-132) |
+| `objc4` | 7 | stays: `objc4` is the later Objective-C runtime work |
+| `Libc` | 37 | declared dependency on Libc for compiler-rt/libclosure/libmalloc, or upward link where the pair is circular |
+| `Libm` | 3 | libsystem_m already exports them; the stale entries drop when check-links reruns |
+| `libclosure` | 4 | `libmalloc` declares libclosure as an upward link |
+| `libdispatch` | 6 | `Libc` declares libdispatch as an upward link; compiler-rt drops its unused `dispatch_once_f` use or links it upward |
+| `libdispatch (block.cpp)` | 2 | remove the placeholder entry; the block.cpp gap is recorded in the libdispatch spec |
+| `libplatform` | 3 | build `_ffs`, `_flsl`, `_index` in libplatform from its pinned source |
+| `libpthread` | 11 | implement the `work_interval_instance_*` API in libpthread (or link it upward) |
