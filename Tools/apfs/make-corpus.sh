@@ -330,12 +330,53 @@ compressed_populate() {
 	ditto --hfsCompression "$mnt/large.txt" "$mnt/compressed/large.txt"
 }
 
+# plist_get <key path>: one value from a plist on stdin, or nothing.
+plist_get() {
+	plutil -extract "$1" raw -o - - 2>/dev/null || :
+}
+
+# image_container <mount> <attach output>: the APFS container of the volume
+# mounted at <mount>, printed as diskN, only if it is safe to add a volume to:
+# its physical store must be a device this image's hdiutil attach created, and
+# it must not be the container of /. Anything else is an error, so addVolume
+# can never touch a disk the script did not attach.
+# UNVERIFIED on 26.5: the diskutil info -plist keys APFSContainerReference
+# and APFSPhysicalStores.<n>.APFSPhysicalStore.
+image_container() {
+	local mnt=$1 attach_out=$2 container store root_container
+	container=$(diskutil info -plist "$mnt" | plist_get APFSContainerReference)
+	store=$(diskutil info -plist "$container" |
+		plist_get APFSPhysicalStores.0.APFSPhysicalStore)
+	root_container=$(diskutil info -plist / | plist_get APFSContainerReference)
+	case $container in
+	disk[0-9]*) ;;
+	*)
+		echo "make-corpus: no APFS container for $mnt" >&2
+		return 1
+		;;
+	esac
+	if [ "$container" = "$root_container" ]; then
+		echo "make-corpus: $mnt resolves to the boot container $container; refusing" >&2
+		return 1
+	fi
+	case $store in
+	disk[0-9]*) ;;
+	*)
+		echo "make-corpus: no physical store for $container" >&2
+		return 1
+		;;
+	esac
+	if ! printf '%s\n' "$attach_out" | awk '{ print $1 }' | grep -qx "/dev/$store"; then
+		echo "make-corpus: $container is stored on $store, which this image's attach did not create; refusing" >&2
+		return 1
+	fi
+	printf '%s\n' "$container"
+}
+
 roles_populate() {
-	local mnt=$1 attach_out=$2 dev
-	# UNVERIFIED: the last /dev entry hdiutil attach prints for a layout-NONE
-	# APFS image is the synthesized container that addVolume takes.
-	dev=$(printf '%s\n' "$attach_out" | grep -o '/dev/disk[0-9]*' | tail -1)
-	diskutil apfs addVolume "$dev" APFS ravynos-data -role D -nomount
+	local mnt=$1 attach_out=$2 container
+	container=$(image_container "$mnt" "$attach_out") || exit 1
+	diskutil apfs addVolume "$container" APFS ravynos-data -role D -nomount
 	plain_populate "$mnt"
 }
 
