@@ -66,7 +66,7 @@ for source in "$src"/*.c "$src"/*.cpp; do
     obj=$objdir/${base%.*}-${base##*.}.o
     if [[ $base == *.cpp ]]; then
         compiler=(clang++)
-        lang=(-nostdinc -nostdinc++ -std=gnu++17 -fno-rtti -fno-exceptions)
+        lang=(-nostdinc -nostdinc++ -std=gnu++17 -fno-rtti -fno-exceptions -fno-c++-static-destructors)
     else
         compiler=(clang)
         lang=(-nostdinc -std=gnu11)

@@ -3,12 +3,11 @@
 
 # ACPIPlatform.kext: the ACPI platform expert, ACPICPU/ACPICPUInterruptController
 # and ACPIRTC described in Docs/design/w2d/design-platform-kexts.md. The ACPI
-# table reader and CMOS calendar exist and pass their host suite
-# (Tests/host/acpi-tables); the IOKit classes that call them are not written
-# yet, so state stays incomplete and rv does not build it.
+# table reader and CMOS calendar have their host suite (Tests/host/acpi-tables);
+# the kext is built with Kernel/kext.sh.
 name    = "ACPIPlatform"
 layer   = "kernel"
 license = "BSD-2-Clause"
-state   = "incomplete"
+state   = "working"
 kind    = "kext"
-sources = []
+sources = ["src/**.c", "src/**.cpp", "src/**.h", "include/**.h"]
