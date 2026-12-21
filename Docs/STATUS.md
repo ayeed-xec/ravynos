@@ -1114,12 +1114,9 @@ local relocation entry the builder applies. Open: arm64 collection layout is ref
 with an E5 message and the arm64 test kernel does not start the kext member yet; the
 vtable rules (plan step 10) are unit-tested in `src/vtable.rs` but not wired into the
 build (needs C++ kext metadata); fixture tests with Apple ld64 `-kext` kexts (plan
-<<<<<<< HEAD
-step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done.
-=======
-step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done; the real
-xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection exists yet.
->>>>>>> origin/darwin-clean
+step 6) are not done; the real xnu build now links and exits 0 (GAP-15 closed), and a
+real-kernel x86_64 collection carrying `ACPIPlatform.kext` packs and boots (S06). The
+arm64 real-kernel collection (plan step 11 MILESTONE 2) is not done.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
