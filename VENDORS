@@ -482,6 +482,7 @@ commit     = "39b70c515baee5b609e7e91693edbd934b6845a1"
 tree       = "eefb9662fa97961daf259e09844a724c918b73cc"
 license    = "APSL-2.0"
 provenance = "Manifests/libsystem_info/PROVENANCE"
+prune      = ["nis.subproj/getnetgrent.c"]
 
 [[vendor]]
 name       = "syslog"
@@ -522,6 +523,7 @@ commit     = "a0ac082c490b65585ade764511acfdbf1d97bc5e"
 tree       = "836cd8a7b75fc1282a66653158d40f0c78d6f6bd"
 license    = "APSL-2.0"
 provenance = "Manifests/libcommonCrypto/PROVENANCE"
+prune      = ["doc/CommonCrypto.txt"]
 
 [[vendor]]
 name       = "libunwind"
