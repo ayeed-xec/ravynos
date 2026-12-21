@@ -52,7 +52,10 @@
 #define HAVE_STRING_H 1
 #define HAVE_STRINGIZE 1
 #define HAVE_STRERROR 1
+#include <features.h>
+#if !defined(__GLIBC__) || __GLIBC_PREREQ(2, 38)
 #define HAVE_STRLCPY 1
+#endif
 #define HAVE_STRSEP 1
 #define HAVE_STRTOL 1
 #define HAVE_STRTOLL 1

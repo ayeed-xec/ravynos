@@ -2617,3 +2617,64 @@ host-tool gate exemption. Their Python and `cc` drivers stay out of the tree;
 the probes move into native C tools built on `Kernel/libapfs` (`apfs.util`
 and the `Tests/host/apfs_core` suite), which the gates already accept.
 
+
+### ADR-118 — `rv xcode survey` reads Xcode project files without xcodebuild
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+
+- **Decision.** `rv xcode survey <project.pbxproj> <target> [--platform <name>]
+  [--arch <name>]` parses OpenStep-style `project.pbxproj` files (quoted
+  strings, comments, object references), reports the target's build phases,
+  shell phases, sources, dependencies and build configurations, and evaluates
+  an xcconfig with its `#include`s and conditional assignments (`[arch=...]`,
+  `[sdk=...]`) to emit `BUILD_ARCHIVES`, `BUILD_VARIANTS` and the
+  `VARIANT_*_INCLUDE` / `VARIANT_*_MACROS` lists as JSON. The parser is
+  read-only and never runs `xcodebuild`.
+- **Why.** Libc's archive groups, per-file flags and variant matrix exist only
+  in `Libraries/Libc/Libc.xcodeproj` and `xcodescripts/variants.xcconfig`, and
+  Apple's build cannot run on Linux; its output is recorded in
+  `Manifests/Libc/sources.md`.
+- **Trade-off.** The parser covers the project syntax Apple's files use; an
+  unhandled construct fails with an error instead of being guessed. The JSON
+  is a survey aid, not a manifest generator.
+
+### ADR-119 — Libc compiles its archives straight into libsystem_c.dylib, with manifest variants
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+
+- **Decision.** `rv` compiles the twelve Apple static archives' sources
+  directly into `libsystem_c.dylib` (no intermediate archive step). Variant
+  recompiles are manifest `[[variant]]` entries with `name`, `files` globs,
+  `cflags` and optional `targets`; each match builds under
+  `<component>/variants/<name>/` with those flags. Libc uses CANCELABLE (13),
+  DARWINEXTSN (5), INODE32 (12, `x86_64-ravynos` only) and PRE1050 (1,
+  `x86_64-ravynos` only); variants with no sources on a target have no entry.
+- **Why.** The `$NOCANCEL`, `$DARWIN_EXTSN`, `$INODE64` and `$1050` symbols
+  belong in the same dylib, and the manifest needed no new link step. A
+  variant that matches no source, or matches a file no compile rule builds,
+  is rejected as `E-SCHEMA`.
+- **Trade-off.** Each variant costs a second compile per matching source and
+  its objects keep the same `$`-suffixed symbol names; a new archive group or
+  variant must be added to the manifest and `Manifests/Libc/sources.md`
+  together.
+
+### ADR-120 — libsystem_c's undefined imports are an explicit known-gap list
+
+**Accepted (2026-12-20, by the owner in the session that wrote it).**
+
+- **Decision.** `libsystem_c.dylib` links only `libsystem_kernel`,
+  `libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`,
+  `libsystem_blocks` and `libcorecrypto`, with no `-undefined dynamic_lookup`.
+  Every undefined symbol is either exported by a declared dependency or named
+  per target in `Manifests/known-gaps.toml` with its provider; `rv check-links`
+  fails on an unlisted import or a stale entry.
+  `Docs/spec/libsystem_c-exports.md` records 1347 exports on `x86_64` and 1308
+  on `arm64`; the 22 `libsystem_platform` string/memory re-exports and
+  `__atexit_receipt` (whose source has no definition at Libc-1752.120.2) are
+  documented gaps.
+- **Why.** dyld, libdispatch, libsystem_asl and libsystem_info are not built
+  yet; the explicit list keeps the dylib building now and makes each gap
+  visible and removable when its provider lands.
+- **Trade-off.** Closing a provider means removing its gap entries and
+  updating the export spec and test in the same change; the list must never
+  grow silently.

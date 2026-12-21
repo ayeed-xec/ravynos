@@ -256,6 +256,7 @@ commit     = "4e34d0559e3a1b081afeb8604d9e204a1f31321d"
 tree       = "ece5bf04fd86adf79df3452e161a2f8765176ad2"
 license    = "APSL-2.0"
 provenance = "Manifests/Libc/PROVENANCE"
+patches    = "Manifests/Libc/patches"
 
 [[vendor]]
 name       = "iokituser"
