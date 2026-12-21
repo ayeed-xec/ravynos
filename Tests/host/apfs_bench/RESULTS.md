@@ -90,7 +90,7 @@ fs tree) and re-verifies each node's Fletcher-64 checksum. Key comparison and se
 inside nodes cost almost nothing. A 4 KiB read of a 128 KiB file is about 4 node fetches.
 Each fetch is one `pread` plus one 4 KiB checksum, which is where the 18 µs goes.
 
-## Optimisations, ranked by measured cost
+## Optimisations, ranked by measured cost (before; all three are now done)
 
 1. **Cache verified B-tree nodes (omap and fs tree) by physical address and xid.**
    Re-reading and re-checksumming nodes takes about 97% of plain-file time
@@ -106,8 +106,63 @@ Each fetch is one `pread` plus one 4 KiB checksum, which is where the 18 µs goe
    per-word byte swap on little-endian hosts. This is still worth doing after (1), because
    cold opens and cache misses verify every node.
 
+## After the three optimisations
+
+Three commits on top of the run above: a faster `apfs_fletcher64` (64-bit accumulators,
+one reduction per 4096 words), a per-volume cache of 32 verified nodes for both the omap
+tree and the fs tree, and a per-volume cache of the last decoded 64 KiB decmpfs chunk.
+Both caches are allocated in `apfs_volume_open` through the host callbacks and freed by
+the new `apfs_volume_close`.
+
+```
+APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r5 bash Tests/host/apfs_bench/run.sh 5
+exit=0
+```
+
+Before is run `r4`, after is run `r5`. The macOS columns are from `r5`.
+
+| fixture | libapfs cold MB/s before → after | libapfs warm MB/s before → after | libapfs 4K med/p95 µs before → after | macOS warm MB/s | macOS 4K med/p95 µs |
+|---|---:|---:|---:|---:|---:|
+| aged | 198.5 → 913.6 | 259.6 → 1671.9 | 22.25/35.54 → 4.58/5.38 | 627.2 | 0.62/0.92 |
+| casesens | 2.2 → 7.5 | 6.8 → 51.8 | 5.79/6.58 → 0.79/0.88 | 3.2 | 0.46/0.54 |
+| clones | 3189.7 → 6080.6 | 4637.7 → 7320.7 | 7.04/7.79 → 1.42/1.62 | 3555.6 | 0.92/1.42 |
+| compressed | 1170.4 → 2543.6 | 1289.5 → 2746.5 | 18.21/22.58 → 1.75/2.00 | 4944.3 | 0.75/1.08 |
+| full | 2.5 → 9.0 | 8.1 → 55.6 | 6.25/6.46 → 0.83/0.88 | 3.5 | 0.42/0.54 |
+| hardlinks | 2.7 → 10.7 | 7.5 → 57.9 | 6.17/6.46 → 0.75/0.79 | 2.4 | 0.46/0.62 |
+| normalization | 2.5 → 10.2 | 6.2 → 48.2 | 6.21/6.62 → 0.75/0.92 | 2.7 | 0.46/0.62 |
+| plain | 488.1 → 2747.9 | 658.8 → 5031.2 | 18.00/19.58 → 1.71/1.96 | 817.7 | 0.67/0.96 |
+| roles | 444.7 → 2165.1 | 664.7 → 4500.1 | 18.50/21.88 → 1.75/2.04 | 707.3 | 0.50/0.92 |
+| sparse | 30131.0 → 78832.2 | 58022.5 → 139431.0 | 6.00/6.92 → 0.42/0.50 | 15070.0 | 0.83/1.21 |
+| xattrs | 2.7 → 8.3 | 11.2 → 80.5 | 6.38/7.92 → 0.75/0.83 | 1.8 | 0.75/0.92 |
+
+- Random 4 KiB reads on 128–256 KiB files went from 18–22 µs to 1.7–1.8 µs, about 10×
+  faster (`aged`: 22 → 4.6 µs). macOS is still faster here at 0.5–0.75 µs, so libapfs is
+  now 2–3.5× slower instead of 20–40×.
+- Warm whole-file reads now beat macOS on every fixture except `compressed`
+  (2747 vs 4944 MB/s). The same caveat applies as before: both sides read an image that is
+  already in the host page cache.
+- The macOS numbers moved between runs (`compressed` warm was 7176 MB/s in `r4` and
+  4944 MB/s in `r5`), so treat differences under about 1.5× as noise.
+
+Profile after (`sample`, same commands as above on `r5`, all exit 0). Top of stack:
+
+- plain: `pread` 851, `btree_read` 268 (cache scan and copy), `node_entry` 58,
+  `fs_key_cmp` 50. `apfs_fletcher64` is no longer in the list.
+- compressed: `pread` 1354, `apfs_lzvn_decode` 753, `btree_read` 414.
+
+LZVN is still hot because random 4 KiB reads across the 256 KiB `/large.txt` hit the
+one-chunk cache about a quarter of the time. Each cold pass decodes every chunk once.
+
+Next candidates, from this profile:
+1. Data-block reads (`pread`) are now the top cost. A small cache of data blocks, or
+   coalescing them, is the next step.
+2. Cache more than one decoded chunk per volume, for example a few chunks with LRU.
+3. Replace the linear scan and byte copy in `btree_read` with a hashed lookup that
+   returns a pointer to the cached node. Callers would then have to hold it safely.
+
 ## Not verified
 
+- Not verified: tests for cache invalidation across a changed image. libapfs is read-only, and the caches are only checked by fs_oid, xid, address and oid, as described above.
 - Not verified: cold-disk numbers on either side. No `sudo purge` was run, and the images
   were in the host page cache.
 - Not verified: LZFSE and zlib decoder cost. The profile only exercised the files
