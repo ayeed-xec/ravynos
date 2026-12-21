@@ -1017,7 +1017,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     }
     rv_tsc_plan(gST, &fw.tsc);
     tree_ok = tree_ok && rv_tree_x86_64(&tree, &fw) == 0;
-    static const uint32_t ramdisk_zero[2] = {0, 0};
+    // xnu reads RAMDisk as two uintptr_t: base and size (IOKitBSDInit.cpp).
+    static const uint64_t ramdisk_zero[2] = {0, 0};
     if (tree_ok && ramdisk_size != 0 &&
         rv_dt_prop(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_zero, sizeof(ramdisk_zero)) != 0)
         tree_ok = 0;
@@ -1142,7 +1143,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         return EFI_LOAD_ERROR;
     }
     if (ramdisk_size != 0) {
-        const uint32_t ramdisk_range[2] = {(uint32_t)plan.arena.ramdisk, (uint32_t)ramdisk_size};
+        const uint64_t ramdisk_range[2] = {plan.arena.ramdisk, ramdisk_size};
         if (rv_dt_set(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_range, sizeof(ramdisk_range)) !=
             0) {
             rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);

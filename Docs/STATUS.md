@@ -1054,7 +1054,23 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   it with the stage-1 Apple ld64 `-kext`, and `Tests/kexts/probe/` proves it end to end
   (`kext-probe: 6 passed, 0 failed`): the bundle is `MH_KEXT_BUNDLE`, and the only
   undefined symbols are `_kprintf` and the kmod entry points. `ACPIPlatformExpert`,
-  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are not written yet.
+  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are written under
+  `Kernel/Extensions/ACPIPlatform/` and built by `Kernel/kext.sh`;
+  `Tests/host/acpi-tables/run.sh` passes 48 tests. A kernel collection packed by
+  `Tools/kernelcache` from the x86_64 kernel, the pseudo kexts and
+  `ACPIPlatform.kext` boots under QEMU: the loader maps the collection, xnu loads
+  the kexts, and `ACPIPlatform` logs `RSDP 0x... rev 2, MADT cpus=1 ioapics=1,
+  FADT boot_arch=0x... century=...` and `1 CPUs (MADT type 0 enabled)`.
+  `Tests/boot/smoke-acpiplatform.sh` checks this in the boot CI job, and
+  `Tools/ci/gates.sh` builds the kext and packs `boot.kc`. Two xnu rvpatches were
+  added: `kext-vtable-exports` (platform kext symbols in `Private.exports`) and
+  `kext-version-five-digit-major` (accept the 5-digit major of `12377.121.6` in
+  `OSKextVersion.c`/`OSKextLibPrivate.h`). Table mapping uses a mapper-less
+  `IOMemoryDescriptor` (`kIOMemoryMapperNone`) because `super::start()` has not set
+  the system mapper yet. Open: boot stops right after platform-expert start at the
+  GAP-39 panic `image4 interface not available` in `trust_cache_runtime_init`, so
+  no init process (T0) is reached yet; CPU start, IORTC time and arm64 are not
+  verified.
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.

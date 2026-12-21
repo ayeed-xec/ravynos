@@ -362,6 +362,23 @@ FACTS
         mkdir -p "$boot_out"
         cp "$image" "$boot_out/kernel"
         cp "$facts" "$boot_out/link-facts.txt"
+        # Wave 2 lane C: a kernel collection carrying ACPIPlatform.kext and the
+        # pseudo kexts, packed with the kernelcache built above. The boot job
+        # boots the same collection with Tests/boot/smoke-acpiplatform.sh.
+        hdrs_run=$(mktemp -d "$out_base/xnu-hdrs.XXXXXX")
+        RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
+        kext_out=$boot_out/ACPIPlatform.kext
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework" \
+            --src Kernel/Extensions/ACPIPlatform/src \
+            --plist Kernel/Extensions/ACPIPlatform/Info.plist \
+            --out "$kext_out"
+        pseudo=$(find "$xnu_run/$arch-ravynos/xnu/obj" -type d -path '*/config/System.kext/PlugIns' | head -n 1)
+        [ -d "$pseudo" ] || {
+            echo "error: xnu $arch wrote no pseudo kexts under $xnu_run/$arch-ravynos/xnu/obj" >&2
+            exit 1
+        }
+        "$KC" -o "$boot_out/boot.kc" --kernel "$boot_out/kernel" --pseudo "$pseudo" "$kext_out"
     fi
     step "iig: the DriverKit headers it generates compile for $arch (WP1.9)"
     RV="$RV" RV_EXPORT_HDRS="$xnu_run/$arch-ravynos/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh

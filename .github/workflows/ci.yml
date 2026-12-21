@@ -206,14 +206,16 @@ jobs:
         env:
           LLVM: build/toolchain/${{ needs.llvm.outputs.key }}
           XNU_KERNEL: build/xnu-boot/kernel
+          XNU_KERNELCACHE: build/xnu-boot/boot.kc
         run: |
-          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL ravynos-gates bash -eu -c '
+          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE ravynos-gates bash -eu -c '
             PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
             Tests/boot/smoke-kernelcache.sh
             Tests/boot/smoke-xnu-handoff.sh
             Tests/boot/smoke-xnu.sh
+            Tests/boot/smoke-acpiplatform.sh
             Tests/boot/smoke-arm64.sh
             Tests/boot/smoke-riscv64.sh
           '
