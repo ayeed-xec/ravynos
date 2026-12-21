@@ -138,6 +138,12 @@ test_mkfat() {
 	expect_fail "mkfat rejects too-small FAT16" "$WORK/mkfat" "$d/x.img" 1 kernel "$d/small"
 	expect_fail "mkfat rejects empty file" "$WORK/mkfat" "$d/x.img" 16 kernel /dev/null
 	expect_fail "mkfat rejects missing file" "$WORK/mkfat" "$d/x.img" 16 kernel "$d/none"
+
+	# A linked xnu kernel is larger than the old 16 MiB per-file cap.
+	head -c 17825792 /dev/zero >"$d/k17"
+	printf 'K17M' | dd of="$d/k17" bs=1 seek=17000000 conv=notrunc status=none 2>/dev/null
+	expect_ok "mkfat accepts a file over 16 MiB" "$WORK/mkfat" "$d/k17.img" 32 kernel "$d/k17"
+	if LC_ALL=C grep -aq 'K17M' "$d/k17.img"; then ok; else bad "mkfat kept over-16-MiB file contents"; fi
 }
 
 test_elf2pe() {

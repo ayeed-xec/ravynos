@@ -65,7 +65,7 @@ Tests/fixtures/mig/golden/trivialUser.c
 # Made by Tools/apfs/make-corpus.sh on a Mac and compared byte for byte by
 # Tests/host/apfs_read: gzip images, the manifests the script writes, and the
 # fsck_apfs output it records. A header would change what the script wrote;
-# the images are binary (ADR-121).
+# the images are binary (ADR-127).
 Tests/fixtures/apfs/aged.fsck.txt
 Tests/fixtures/apfs/aged.raw.gz
 Tests/fixtures/apfs/aged.raw.manifest.json

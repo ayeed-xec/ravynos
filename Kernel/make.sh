@@ -291,6 +291,11 @@ kernel=$(find "$obj" -maxdepth 2 -name 'kernel*.unstripped' ! -name '*.noctf' -p
         done
         "$nm_tool" -u "$kernel" >"$run/$target/undefined.txt"
         printf 'undefined %s\n' "$(wc -l <"$run/$target/undefined.txt")"
+        image=${kernel%.unstripped}
+        if [ ! -f "$image" ]; then image=$kernel; fi
+        banner=$(LC_ALL=C grep -am1 -oE 'Darwin Kernel Version [0-9]+\.[0-9]+\.[0-9]+' "$image" || true)
+        banner=${banner%%$'\n'*}
+        printf 'version %s\n' "${banner:-none}"
     else
         printf 'kernel none\n'
     fi

@@ -441,7 +441,9 @@ What exists, and whether it is a real implementation:
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
   cleanly (1065 units, 0 failed) and links with `Kernel/make.sh` exit 0 (the libcc_kext
-  duplicate symbols of GAP-15 are closed); boot is not verified yet. `Boot/run-xnu.sh`
+  duplicate symbols of GAP-15 are closed); `Tests/boot/smoke-xnu.sh` boots that kernel
+  under QEMU TCG on Skylake-Client to the version banner and the platform probe, not
+  past it yet. `Boot/run-xnu.sh`
   defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
@@ -1082,14 +1084,22 @@ writes the `__PrelinkInfoDictionary`/`_PrelinkKCID` plist; `kernelcache --check-
 `cargo test --locked --manifest-path Tools/kernelcache/Cargo.toml` passes 22 tests
 (zero-kext determinism, one-kext relocation/bind/prelink, build errors, planted-defect
 rejection, CLI build/check round trip, plist/Mach-O/sha256 readers, vtable rules 1-6)
-and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. Open: arm64
-collection layout is refused with an E5 message; the vtable rules (plan step 10) are
-unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
-fixture tests with Apple ld64 `-kext` kexts and the L1 test-kernel boot (plan steps 6, 9)
-are not done; the real xnu build now links and exits 0 (GAP-15 closed), so no real-kernel
-collection exists yet.
-`Tests/boot/smoke-kernelcache.sh` was not rerun here
-(no qemu-system-x86_64 or OVMF in this workspace).
+and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. The loader opens
+`\ravynos\kernelcache` before `\ravynos\kernel` (`Boot/loader/main.c`), and
+`Boot/image.sh --kernelcache <file>` places a collection at `RAVYNOS/KERNELCACHE` on
+the ESP; `Tests/boot/smoke-kernelcache.sh` and `Tests/boot/smoke-arm64.sh` build their
+collections with `--kernelcache` and check `RVLOADER kernel \ravynos\kernelcache`. Both
+smokes pass here (x86_64 collection `RVLOADER image=0x0000000140000000
+handoff32=0x000000007d23c000`; arm64 collection boot and GOP mode). On x86_64 the
+test kernel also starts the collection's kext member through its `_PrelinkKmodInfo`
+`start` and logs `RVTEST kc kext-start-ok` (L1); `mkkernel --kext` turns the
+ld64.lld dyld rebase on the kext's `kmod_info.start` pointer into an LC_DYSYMTAB
+local relocation entry the builder applies. Open: arm64 collection layout is refused
+with an E5 message and the arm64 test kernel does not start the kext member yet; the
+vtable rules (plan step 10) are unit-tested in `src/vtable.rs` but not wired into the
+build (needs C++ kext metadata); fixture tests with Apple ld64 `-kext` kexts (plan
+step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done; the real
+xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection exists yet.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
@@ -1882,6 +1892,28 @@ each is W1 work and stays open in its own entry until then.
   that old-loader run was not repeated here), and
   `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
   (exit 0); the writer is in the WP1.10 tool entry below.
+- Bare x86_64 kernel boot (wave 2, lane A): two rvpatches let an `MH_EXECUTE` kernel
+  built by host clang reach the platform probe without a collection.
+  `x86-bare-kernel-kalloc-type` takes the KCGEN path of `kalloc_type_view_parse`
+  when the format is bare; `kalloc-type-empty-budget` guards the type zone budget
+  against the zero non-data views the `kalloc-type-host-clang` emulation produces
+  (every view is data-only because the emulated summary is 0).
+  Verified with LLVM 21.1.6 and the real libcc_kext (lane 0's fix, no scratch
+  archive) at `.scratch/wt-lanea/.scratch/kernel/x86-lanea-1`: `Kernel/make.sh x86_64`
+  printed `1065 units compiled, 0 failed, make exit 0`; `link-facts.txt` reports
+  `filetype MH_MAGIC_64  X86_64        ALL  0x00     EXECUTE` (`NOUNDEFS PIE`),
+  `unixthread 1`, `segment __HIB 0xffffff8000100000`,
+  `segment __TEXT 0xffffff8000200000`, `undefined 0` and
+  `version Darwin Kernel Version 12377.121.6`; `llvm-nm -u kernel` printed nothing.
+  `Tests/boot/smoke-xnu.sh` (QEMU TCG `Skylake-Client`, OVMF) printed
+  `Darwin Kernel Version 12377.121.6` and then panicked in `IOPanicPlatform::start`
+  with `Unable to find driver for this platform: "ACPI". @IOPlatformExpert.cpp:2365`
+  (exit 0). `Boot/mkfat/mkfat.c` caps an input file at the image size rather than
+  16 MiB so the 17.9 MB kernel fits on the ESP (`Tests/tools/run.sh` has a >16 MiB
+  mkfat case). The gates job checks those link facts and the build's failed count and
+  exit status for x86_64 and keeps the stripped kernel with `link-facts.txt` as the
+  `xnu-x86_64-kernel` artifact; the boot job downloads it and runs
+  `Tests/boot/smoke-xnu.sh`, so xnu is built once.
 - WP1.10, the tool side: the `kernelcache` builder writes the collection the loader
   above parses (`Tools/kernelcache/src/main.rs`, moved out of `rv` per ADR-84): the
   kernel is member one under
@@ -2079,7 +2111,7 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/compiler-rt | foundation | llvmorg-21.1.6 (compiler-rt/lib/builtins) | 435 | builds for both targets as `libcompiler_rt.dylib` (ADR-105), `rv test compiler-rt` | 1 (imported 2026-12-17) |
 | Libraries/AvailabilityVersions | foundation | AvailabilityVersions-157.2 | 19 | headers generated and staged; table extended to macOS 26.5 by 3 patches (ADR-94) | 1 (imported 2026-12-17, ADR-91) |
 | Libraries/CarbonHeaders | foundation | CarbonHeaders-18.1 | 12 | MacTypes.h and 3 more staged (ADR-96) | 1 (imported 2026-12-17) |
-| Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged; library not built (ADR-96) | 1 (imported 2026-12-17) |
+| Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged (ADR-96); library built as `libdispatch.dylib` from its C members (ADR-124, ADR-125), `rv test libdispatch` | 1 (imported 2026-12-17) |
 | Kernel/Extensions/IOUSBFamily | kernel | IOUSBFamily-560.4.2 | 331 | IOKit.framework usb headers staged; kext not built (ADR-96) | 1 (imported 2026-12-17) |
 | Kernel/Extensions/IOFireWireFamily | kernel | IOFireWireFamily-492 | 189 | IOKit.framework firewire headers staged; kext not built (ADR-96) | 1 (imported 2026-12-17) |
 | Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
@@ -2131,7 +2163,9 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 31 C sources plus the DTrace provider header (`Manifests/libmalloc/sources.md`), linked to libcorecrypto's SHA-256 (ADR-103); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (36 gaps each: Libc 24, dyld 8, libclosure 4, ADR-113); 118/118 exports match `Docs/spec/libsystem_malloc-exports.md`; `rv test libmalloc` 10 checks |
 | 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches (`Manifests/libclosure/sources.md`; ADR-104); links libsystem_platform, libsystem_malloc and libcompiler_rt; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (12 gaps each, ADR-114); 37/37 exports match `Docs/spec/libsystem_blocks-exports.md`; `rv test libclosure` 10 checks |
 | 2 | `compiler-rt` → `libcompiler_rt.dylib` | builds for both targets from the pinned LLVM 21.1.6 builtins (`Manifests/compiler-rt/sources.md`; ADR-105); links libpthread, libsyscall and libmalloc; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (23/21 gaps, ADR-115); 158/145 exports match `Docs/spec/libcompiler_rt-exports.md`; `rv test compiler-rt` 10 checks |
-| 2 | Libc → `libsystem_c.dylib` | builds for both targets from 564 sources plus `x86_64/gen/mcount.s` and 31 variant sources (`Manifests/Libc/sources.md`; ADR-119), `libc-features.h` generated by `rv libc-features` (no Perl); links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks and libcorecrypto; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (known-gap list in `Manifests/known-gaps.toml`, ADR-120); 1347/1308 exports match `Docs/spec/libsystem_c-exports.md` (22 libsystem_platform re-exports and `__atexit_receipt` listed as gaps); `rv test libsystem_c` 12 checks |
+| 2 | Libc → `libsystem_c.dylib` | builds for both targets from 564 sources plus `x86_64/gen/mcount.s` and 31 variant sources (`Manifests/Libc/sources.md`; ADR-119), `libc-features.h` generated by `rv libc-features` (no Perl); links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks, libcorecrypto and libsystem_m; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (known-gap list in `Manifests/known-gaps.toml`, ADR-120; the four libsystem_m gaps are closed, ADR-123); 1347/1308 exports match `Docs/spec/libsystem_c-exports.md` (22 libsystem_platform re-exports and `__atexit_receipt` listed as gaps); `rv test libsystem_c` 12 checks |
+| 2 | `libsystem_m` → `libsystem_m.dylib` | working: builds for both targets from FreeBSD msun `release/14.5.0` (`Libraries/msun`, pinned) and the clean-room Darwin layer `Libraries/libsystem_m` (`Manifests/libsystem_m/sources.md`; ADR-121, ADR-122): 252 C sources on x86_64, 197 on arm64; links only `libsystem_platform.dylib` (`_memset`/`_bzero`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets with no gaps; 397/376 exports match `Docs/spec/libsystem_m-exports.md` (Apple's SIMD vector, matrix, `_Float16` and `$fenv_access_off` families listed as Gap, ADR-121); `rv test libsystem_m` 12 checks |
+| 2 | `libdispatch` → `libdispatch.dylib` | working: builds for both targets from apple-oss-distributions/libdispatch `1542.100.32` (`Libraries/libdispatch`, pinned; `Manifests/libdispatch/sources.md`; ADR-124, ADR-125), 24 C sources plus 5 mig-generated C files; links 7 siblings (`libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`, `libsystem_kernel`, `libsystem_blocks`, `libcompiler_rt`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (14 gaps each: libpthread work-interval 11, block.cpp 2, dyld 1, ADR-125); 680/682 exports match `Docs/spec/libdispatch-exports.md`; `rv test libdispatch` 12 checks |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |

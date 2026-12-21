@@ -247,7 +247,7 @@ const OWN_HEADER_LINES: usize = 2;
 /// A file we own outside a component, judged by the rule of ADR-37 that
 /// `Tools/ci/check-spdx.sh` applies too. Both read the first `HEADER_BYTES`
 /// bytes and refuse a NUL there unless the file is exempt by name, which is
-/// how a binary test fixture is admitted (ADR-121); the header lies in the
+/// how a binary test fixture is admitted (ADR-127); the header lies in the
 /// first two lines, which must end within those bytes, and is judged by the
 /// policy. An exempt file
 /// may go without a header, but one it has is judged all the same, and without
