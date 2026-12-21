@@ -145,6 +145,7 @@ ravynos/
 ├── SDK/                          generates MacOSX.sdk (headers and .tbd) from Frameworks/
 ├── Toolchain/                    the shipped compiler: LLVM, ld64, mig, iig, codesign
 ├── Tools/                        the build harness
+│   ├── apfs/                     the owner-run APFS corpus maker
 │   ├── ci/                       the gates
 │   ├── rv/                       the build orchestrator
 │   ├── kernelcache/              the boot collection builder (ADR-84)

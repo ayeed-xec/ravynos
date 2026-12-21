@@ -44,10 +44,14 @@ is present.
 ### Corpus
 
 Made on a Mac running macOS 26.5 by an owner-run script,
-`Tools/apfs/make-corpus.sh` (proposed), using only `hdiutil`, `diskutil`, and
-standard commands. Each image is a raw UDIF-free file (`hdiutil create -layout NONE`
-or convert to `UDTO`) so our tools read it with no DMG parser. UNVERIFIED-memory:
-exact `hdiutil` flags must be checked with `man hdiutil` on 26.5 before scripting.
+`Tools/apfs/make-corpus.sh`, using only `hdiutil`, `diskutil`, and standard
+commands. Each image is a raw UDIF-free file (`hdiutil create -layout NONE`
+then convert to `UDTO`) so our tools read it with no DMG parser. The flags
+were checked against `man hdiutil` and `man diskutil` on macOS 26.3; anything
+not confirmed there is marked UNVERIFIED in the script. `encrypted` and
+`snapshots` are not made by it yet: both need tools whose behavior on a disk
+image is still unconfirmed (test-plan `probes.md`), and the reader has no
+keybag or snapshot path before phase 5.
 
 | Image | How made | Exercises |
 |---|---|---|
@@ -67,13 +71,60 @@ exact `hdiutil` flags must be checked with `man hdiutil` on 26.5 before scriptin
 
 ### Expected manifest
 
-After populating, still on the Mac, the script walks the mounted volume and writes
-`<image>.manifest.json`: for every path, the `stat -f` fields (mode, uid, gid,
-size, nlink, flags, inode, birth/mod/change times to nanoseconds), `ls -lO` flags,
-`xattr -lx` names and value SHA-256, file SHA-256 (`shasum -a 256`), and link
-targets. It also records `diskutil apfs list -plist` and `fsck_apfs -n` output.
-Then it detaches, and `shasum` of the image goes in the manifest so a corrupt
-download fails early.
+After populating, still on the Mac, the script walks the mounted volume
+read-only and writes `<image>.manifest.json` next to the image (`<case>.raw`,
+with a gzip copy `<case>.raw.gz` and the `fsck_apfs -n` output in
+`<case>.fsck.txt`). The manifest is JSON, schema
+`apfs-corpus-manifest/1`, written by `Tools/apfs/make-corpus.sh`:
+
+```json
+{
+  "schema": "apfs-corpus-manifest/1",
+  "case": "plain",
+  "image": "plain.raw",
+  "image_size": 67108864,
+  "image_sha256": "<hex of the uncompressed raw image>",
+  "volume_index": 0,
+  "volume": {"name": "apfs-plain", "case_insensitive": true},
+  "made_on": {"product_version": "26.5", "build_version": "...", "arch": "arm64"},
+  "entries": [
+    {"path": "docs", "type": "dir", "mode": 493, "inode": 1234, "size": 64,
+     "uid": 501, "gid": 20, "nlink": 2, "flags": 0,
+     "birth_ns": 1700000000.123456789, "mtime_ns": "...", "ctime_ns": "...",
+     "xattrs": ["com.ravynos.test.small"]},
+    {"path": "docs/f1.txt", "type": "file", "mode": 420, "inode": 1235,
+     "size": 8, "uid": 501, "gid": 20, "nlink": 1, "flags": 0,
+     "birth_ns": "...", "mtime_ns": "...", "ctime_ns": "...",
+     "sha256": "<hex of file contents>"},
+    {"path": "link", "type": "symlink", "target": "docs/f1.txt"}
+  ]
+}
+```
+
+- `type` is `file`, `dir` or `symlink`. `path` is relative to the volume
+  root, with no leading `/`, parents before children, byte-sorted per
+  directory. Names are whatever the volume stores (NFC/NFD as returned).
+- `mode` is the permission bits in decimal (`stat -f %Lp`, read as octal);
+  `inode` is `st_ino` (the CNID of the directory entry); `size`, `uid`,
+  `gid`, `nlink`, `flags`, `birth_ns`, `mtime_ns`, `ctime_ns` are the
+  `stat -f` fields; times carry nanoseconds with a decimal point.
+- `sha256` is present for every `file` (including empty ones);
+  `symlink` entries carry only `target`; `xattrs` lists the attribute names
+  (`xattr`), and is absent when there are none.
+- `volume_index` selects `nx_fs_oid[volume_index]` for an image with more
+  than one volume (`roles`).
+- `image_sha256` is over the uncompressed raw image, so a truncated or
+  corrupt download fails before parsing. The gzip copy is not named in the
+  manifest.
+
+Fields the phase 0 reader does not expose yet (`uid`, `gid`, `nlink`,
+`flags`, the three times, `xattrs`, `target`) stay in the manifest; the
+`apfs_read` suite names them in its summary as not compared and compares the
+rest. They become compared fields as each phase adds the API.
+
+The script marks every `hdiutil`/`diskutil` flag it could not confirm from a
+manual page as UNVERIFIED in its source, and refuses to overwrite an existing
+file.
 
 ### Check
 
@@ -159,6 +210,12 @@ A test device wraps it and logs every write and every flush/barrier in order.
 - Pass: no sanitizer report, no hang over a time bound, and every rejected input
   returns an error code (no `panic` in the kext build path). Short runs (minutes) on
   each push; long runs nightly. Crashers become fixtures in `Tests/host/apfs_fuzz/`.
+  Wired today: `Tests/host/apfs_core/fuzz.sh` runs 60 s with ASan and UBSan in the
+  `linux-x86_64-clang` lane of `.github/workflows/corecrypto.yml` on each push that
+  touches APFS paths, and `.github/workflows/apfs.yml` runs eight 3-hour chunks
+  nightly (24 runner-hours), keeping `crash-*`, `leak-*` and `timeout-*` files as
+  artifacts. Both fail if the libFuzzer runtime is missing instead of counting the
+  standalone seed replay as a fuzz run.
 - Negative fixtures from published data-hiding research (sources.md:
   Göbel; DFRWS 2025 survey) check that our fsck flags hidden or inconsistent data.
 

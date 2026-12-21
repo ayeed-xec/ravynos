@@ -35,6 +35,8 @@ first user is libsyscall (`os/os_log_coprocessor.c` through xnu's
 5. `os_log_with_type(log, type, format, ...)` requires a constant format string,
    places it in the section `__TEXT,__os_log`, checks the arguments against it as
    printf does, and calls `_os_log_internal(&__dso_handle, log, type, format, ...)`.
+   `__dso_handle` is declared as `struct mach_header`, the type the linker
+   alias and libplatform's `log_simple_private_impl.h` give it.
    It must not be a tail call, so the caller's frame identifies where the message
    came from. `os_log`, `os_log_info`, `os_log_debug`, `os_log_error` and
    `os_log_fault` are `os_log_with_type` with the matching type. (O1)
@@ -52,6 +54,15 @@ first user is libsyscall (`os/os_log_coprocessor.c` through xnu's
 `Tests/userland/sdk-headers` compiles a probe that uses every macro and function of
 behaviour 4 and 5 with `-Werror`, checks the type values of behaviour 1 with
 `_Static_assert`, and that the format string lands in `__TEXT,__os_log`.
+
+## Private compose entry point
+
+`os/log_private.h` declares the entry point libc's `os_assumes()` uses for a
+fatal message composed with `os_log` macros: `os_log_send_and_compose(flags,
+in_fmt, buf, bufsize, oslog, type, format, ...)`. With `OS_LOG_F_COMPOSE` (0x2)
+it formats into `buf` and returns it; with `OS_LOG_F_SEND` (0x1) it also hands
+the message to the log system. It returns a C string owned by the caller's
+buffer. The header is part of `Libraries/libsystem_trace/include/os/`.
 
 ## Open points
 

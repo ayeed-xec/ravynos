@@ -5,21 +5,26 @@
 # Builds the Libc component for x86_64 and arm64 and, for each, checks that
 # libsystem_c.dylib:
 #
-#   1. has Apple's identity: LC_ID_DYLIB /usr/lib/system/libsystem_c.dylib,
-#      current version 1752.120.2, compatibility version 1.0.0, and
-#      LC_SUB_FRAMEWORK naming its umbrella, System;
-#   2. imports only symbols the sibling libsystem_* libraries export
-#      (libsystem_kernel, libsystem_platform, libsystem_pthread,
-#      libsystem_malloc, libsystem_blocks);
-#   3. exports the fixed list of string and wide-string functions the
-#      manifest's source subset defines (ADR-106).
+#   1. has install name /usr/lib/system/libsystem_c.dylib, version 1752.120.2,
+#      umbrella System;
+#   2. links the declared siblings (libsystem_kernel, libsystem_platform,
+#      libsystem_pthread, libsystem_malloc, libsystem_blocks) and libcorecrypto;
+#   3. passes rv check-links: every undefined symbol is exported by a declared
+#      dependency or named in the known-gap list;
+#   4. exports exactly the symbols in Docs/spec/libsystem_c-exports.md for both
+#      targets and the target's own paragraph;
+#   5. exports the named core C library entry points;
+#   6. compiles, without linking, Libc's self-contained test programs.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR (default: the generated build/) and
-# deletes nothing (AGENTS.md).
+# Builds into a new directory under tests/ in RV_BUILD_DIR and deletes nothing
+# (AGENTS.md).
 
 set -euo pipefail
 
+if [ -z "${RV:-}" ]; then
+    echo "libsystem_c: RV is not set (run through rv test)" >&2
+    exit 1
+fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
 tests="${RV_BUILD_DIR:-$root/build}/tests"
@@ -40,32 +45,29 @@ check() {
     fi
 }
 
-# identity <dylib>
 identity() {
-    local headers
-    headers=$(llvm-objdump --macho --private-headers "$1")
-    grep -A5 'cmd LC_ID_DYLIB' <<<"$headers" | grep -q 'name /usr/lib/system/libsystem_c.dylib ' &&
-        grep -A5 'cmd LC_ID_DYLIB' <<<"$headers" | grep -q 'current version 1752.120.2' &&
-        grep -A5 'cmd LC_ID_DYLIB' <<<"$headers" | grep -q 'compatibility version 1.0.0' &&
-        grep -A3 'cmd LC_SUB_FRAMEWORK' <<<"$headers" | grep -q 'umbrella System '
+    local headers dylib_id umbrella
+    headers=$(llvm-objdump --macho --private-headers "$1") || return 1
+    dylib_id=$(grep -A5 'cmd LC_ID_DYLIB' <<<"$headers") &&
+        grep -q 'name /usr/lib/system/libsystem_c.dylib ' <<<"$dylib_id" &&
+        grep -q 'current version 1752.120.2' <<<"$headers" &&
+        grep -q 'compatibility version 1.0.0' <<<"$headers" &&
+        umbrella=$(grep -A5 'cmd LC_SUB_FRAMEWORK' <<<"$headers") &&
+        grep -q 'umbrella System ' <<<"$umbrella"
 }
 
-# imports_only_siblings <dylib> <sibling>...
-imports_only_siblings() {
-    local dylib=$1 exported symbol rc=0
-    shift
-    exported=$(for lib in "$@"; do llvm-nm -gUj "$lib"; done | sort -u)
-    while read -r symbol; do
-        [ -n "$symbol" ] || continue
-        if ! grep -qxF -- "$symbol" <<<"$exported"; then
-            echo "unresolved: $symbol"
-            rc=1
-        fi
-    done < <(llvm-nm -u "$dylib")
-    return $rc
+links_lower() {
+    local headers load
+    headers=$(llvm-objdump --macho --private-headers "$1") || return 1
+    for lib in libsystem_kernel libsystem_platform libsystem_pthread \
+        libsystem_malloc libsystem_blocks; do
+        load=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers") &&
+            grep -q "name /usr/lib/system/$lib.dylib " <<<"$load" || return 1
+    done &&
+        load=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers") &&
+        grep -q 'name /usr/lib/libcorecrypto.dylib ' <<<"$load"
 }
 
-# exports <dylib> <symbol>...
 exports() {
     local dylib=$1 defined symbol
     shift
@@ -78,26 +80,99 @@ exports() {
     done
 }
 
+# expected_exports <spec> <arch>: the symbols the spec lists for both targets
+# plus the arch's own paragraph.
+expected_exports() {
+    local spec=$1 arch=$2 line pre mk rest tok i inbody=0 grp='' oldifs=''
+    local -A both=() only=()
+    local -a parts=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+            '## Gap'*) break ;;
+            '## '*)
+                inbody=1
+                if [[ $line == *'(both targets)'* ]]; then grp=both; fi
+                continue
+                ;;
+        esac
+        if [ "$inbody" = 0 ] || [ -z "$line" ]; then continue; fi
+        rest=$line
+        while [ -n "$rest" ]; do
+            if [[ $rest =~ ^(.*)x86_64\ only:(.*)$ ]]; then
+                pre=${BASH_REMATCH[1]} mk=x86_64 rest=${BASH_REMATCH[2]}
+            elif [[ $rest =~ ^(.*)arm64\ only:(.*)$ ]]; then
+                pre=${BASH_REMATCH[1]} mk=arm64 rest=${BASH_REMATCH[2]}
+            elif [[ $rest =~ ^(.*)Both\ targets:(.*)$ ]]; then
+                pre=${BASH_REMATCH[1]} mk=both rest=${BASH_REMATCH[2]}
+            else
+                pre=$rest; mk=''; rest=''
+            fi
+            oldifs=$IFS
+            IFS='`' read -r -a parts <<< "$pre"
+            IFS=$oldifs
+            for ((i = 1; i < ${#parts[@]}; i += 2)); do
+                tok=${parts[i]}
+                [[ $tok == _* || $tok == \$* || $tok == mcount ]] || continue
+                if [ "$grp" = both ]; then both[$tok]=1
+                elif [ "$grp" = "$arch" ]; then only[$tok]=1
+                fi
+            done
+            if [ -n "$mk" ]; then grp=$mk; fi
+        done
+    done < "$spec"
+    printf '%s\n' "${!both[@]}" "${!only[@]}" | sort -u
+}
+
+export_list() {
+    diff -u <(expected_exports "$1" "$2") <(llvm-nm -gUj "$3" | sort -u)
+}
+
+# compile_only <arch> <build-dir>: syntax-checks the self-contained Libc tests
+# against the headers staged in that target's sysroot. Tests that need
+# AppleInternal's darwintest/atf frameworks or xpc headers are not in the tree.
+compile_only() {
+    local arch=$1 sysroot=$2/sysroot dir
+    local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks
+        -DDARWINTEST -std=gnu11)
+    for dir in "$sysroot"/*; do
+        [ -d "$dir/usr/include" ] && flags+=(-isystem "$dir/usr/include")
+        [ -d "$dir/usr/local/include" ] && flags+=(-isystem "$dir/usr/local/include")
+    done
+    [ -d "$sysroot/xnu-headers/System/Library/Frameworks" ] &&
+        flags+=(-iframework "$sysroot/xnu-headers/System/Library/Frameworks")
+    [ -d "$sysroot/xnu-headers/System/Library/Frameworks/System.framework/PrivateHeaders" ] &&
+        flags+=(-isystem "$sysroot/xnu-headers/System/Library/Frameworks/System.framework/PrivateHeaders")
+
+    local file
+    for file in tests/fortify_source/fortify_source.c tests/regex/testregex.c \
+        tests/subsystem_test_helper.c tests/thread_stack_pcs_helper.c; do
+        clang "${flags[@]}" -fsyntax-only "$root/Libraries/Libc/$file" || {
+            echo "compile-only failed: $file"
+            return 1
+        }
+    done
+}
+
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" \
-            Libc libplatform libpthread libmalloc libclosure libsyscall >"$out/$arch.log" 2>&1; then
+    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" Libc >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
         echo "libsystem_c: rv build -t $arch-ravynos failed" >&2
-        failed=$((failed + 3))
+        failed=$((failed + 6))
         continue
     fi
     dylib=$out/$arch-ravynos/Libc/libsystem_c.dylib
     check "$arch: identity" identity "$dylib"
-    check "$arch: imports only sibling exports" imports_only_siblings "$dylib" \
-        "$out/$arch-ravynos/libsyscall/libsystem_kernel.dylib" \
-        "$out/$arch-ravynos/libplatform/libsystem_platform.dylib" \
-        "$out/$arch-ravynos/libpthread/libsystem_pthread.dylib" \
-        "$out/$arch-ravynos/libmalloc/libsystem_malloc.dylib" \
-        "$out/$arch-ravynos/libclosure/libsystem_blocks.dylib"
-    check "$arch: string exports" exports "$dylib" \
-        _memmem _rindex _stpcpy _stpncpy _strcat _strcspn _strdup \
-        _strncat _strndup _strnstr _strpbrk _strsep _strspn _strtok _strtok_r \
-        _swab _timingsafe_bcmp _wcscmp _wcslen _wmemcpy _wmemmove
+    check "$arch: links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks and libcorecrypto" \
+        links_lower "$dylib"
+    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
+        check-links -t "$arch-ravynos" Libc
+    check "$arch: export list matches Docs/spec/libsystem_c-exports.md" \
+        export_list "$root/Docs/spec/libsystem_c-exports.md" "$arch" "$dylib"
+    check "$arch: core exports" exports "$dylib" \
+        _printf _strcat _strdup _qsort _arc4random _fopen _fork _regexec \
+        _wcscoll _opendir
+    check "$arch: compile-only Libc tests" compile_only "$arch" "$out/$arch-ravynos"
 done
 
 echo "libsystem_c: $passed passed, $failed failed"
+[ "$failed" -eq 0 ]

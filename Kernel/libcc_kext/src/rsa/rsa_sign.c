@@ -8,6 +8,7 @@
  * m^d mod n otherwise. Everything is stack storage; no allocation, no I/O.
  */
 
+#include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccrsa_sign.h>
 #include <corecrypto/ccsha.h>
 
@@ -26,7 +27,7 @@ static const uint8_t digest_info_sha1[] = {
 
 static int rsa_digest_supported(const struct ccdigest_info *di)
 {
-    return di == ccsha256_di() || di == ccsha1_di() ? 0 : -1;
+    return di == ccsha256_di() || di == cckeckext_sha1_di() ? 0 : -1;
 }
 
 static int rsa_digest_prefix(const struct ccdigest_info *di, const uint8_t **prefix,
@@ -37,7 +38,7 @@ static int rsa_digest_prefix(const struct ccdigest_info *di, const uint8_t **pre
         *prefix_len = sizeof(digest_info_sha256);
         return 0;
     }
-    if (di == ccsha1_di()) {
+    if (di == cckeckext_sha1_di()) {
         *prefix = digest_info_sha1;
         *prefix_len = sizeof(digest_info_sha1);
         return 0;

@@ -11,6 +11,7 @@
 #include <corecrypto/ccasn1.h>
 
 #include <corecrypto/cc.h>
+#include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccsha1.h>
 #include <corecrypto/ccsha2.h>
 
@@ -216,7 +217,7 @@ const struct ccdigest_info *ccdigest_oid_lookup(const uint8_t *oid, size_t len)
         return NULL;
     }
     if (oid_matches(oid, len, CCASN1_OID_SHA1, CCASN1_OID_SHA1_LEN)) {
-        return ccsha1_di();
+        return cckeckext_sha1_di();
     }
     if (oid_matches(oid, len, CCASN1_OID_SHA256, CCASN1_OID_SHA256_LEN)) {
         return ccsha256_di();

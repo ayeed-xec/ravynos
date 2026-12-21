@@ -53,8 +53,11 @@ bool os_log_type_enabled(os_log_t log, os_log_type_t type);
 #define os_log_info_enabled(log) os_log_type_enabled(log, OS_LOG_TYPE_INFO)
 #define os_log_debug_enabled(log) os_log_type_enabled(log, OS_LOG_TYPE_DEBUG)
 
-/* 5: the entry point every message macro ends in. */
-extern void *__dso_handle;
+/* 5: the entry point every message macro ends in. The linker's __dso_handle
+ * alias names the image's mach header on Darwin (libplatform's
+ * log_simple_private_impl.h declares the same type). */
+struct mach_header;
+extern struct mach_header __dso_handle;
 void _os_log_internal(void *dso, os_log_t log, os_log_type_t type, const char *message, ...)
     __osloglike(4, 5);
 

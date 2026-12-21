@@ -295,11 +295,12 @@ fn compile_edges(
         ));
     }
     let gen = format!("{comp}/gen");
-    // (object, rule, input, the source's name for `file_flags`)
-    let mut compiles: Vec<(String, &'static str, String, &str)> = Vec::new();
+    // (object, rule, input, the source's name for `file_flags`, variant flags)
+    let mut compiles: Vec<(String, &'static str, String, String, Option<String>)> = Vec::new();
     // (rule, outputs, implicit header output, input)
     let mut generators: Vec<(&'static str, Vec<String>, String, String)> = Vec::new();
-    for src in srcs {
+    for src in &srcs {
+        let src = src.as_str();
         let Some(lang) = language(src) else {
             // Headers are listed for the include scan and compile through
             // their includers.
@@ -321,7 +322,8 @@ fn compile_edges(
                     format!("{comp}/{}.o", src.replace('/', "_")),
                     rule,
                     input,
-                    src.as_str(),
+                    src.to_string(),
+                    None,
                 ));
             }
             Lang::Mig => {
@@ -332,13 +334,13 @@ fn compile_edges(
                     sides.push(format!("{gen}/{stem}Server.c"));
                 }
                 for c in &sides {
-                    compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
+                    compiles.push((format!("{c}.o"), "cc", c.clone(), String::new(), None));
                 }
                 generators.push(("mig", sides, format!("{gen}/{stem}.h"), input));
             }
             Lang::Byacc => {
                 let c = format!("{gen}/{stem}.c");
-                compiles.push((format!("{c}.o"), "cc", c.clone(), ""));
+                compiles.push((format!("{c}.o"), "cc", c.clone(), String::new(), None));
                 generators.push(("byacc", vec![c], format!("{gen}/{stem}.h"), input));
             }
             Lang::NotBuilt(stage, what) => {
@@ -348,10 +350,56 @@ fn compile_edges(
             }
         }
     }
+    for variant in &m.variant {
+        if !variant.targets.is_empty() && !variant.targets.iter().any(|t| t == target.name) {
+            continue;
+        }
+        let mut matched = false;
+        let mut seen = BTreeSet::new();
+        let variant_flags = shell_words(&variant.cflags)?;
+        // Apple's variant archives compile their own include-filtered source
+        // list, so a variant may also name a file the normal archives never
+        // compile (Libc's sys/getgroups.c is only in the $DARWIN_EXTSN one).
+        let mut pool: Vec<String> = srcs.iter().map(|s| s.to_string()).collect();
+        for file in files {
+            if !pool.contains(file) && language(file).is_some() {
+                pool.push(file.clone());
+            }
+        }
+        for src in &pool {
+            if !variant.files.iter().any(|p| source_glob(p, src)) || !seen.insert(src.as_str()) {
+                continue;
+            }
+            matched = true;
+            let Some(Lang::Compile(rule)) = language(src) else {
+                return Err(format!(
+                    "error: E-SCHEMA: {comp}: variant '{}' matches {src}, which no compile rule builds",
+                    variant.name
+                ));
+            };
+            compiles.push((
+                format!(
+                    "{comp}/variants/{}/{}.o",
+                    variant.name,
+                    src.replace('/', "_")
+                ),
+                rule,
+                from_build(&src_dir.join(src)),
+                src.to_string(),
+                Some(variant_flags.clone()),
+            ));
+        }
+        if !matched {
+            return Err(format!(
+                "error: E-SCHEMA: {comp}: variant '{}' matches no source for {}",
+                variant.name, target.name
+            ));
+        }
+    }
     // A `generate` step's source output is compiled like a mig or byacc one.
     for path in generated {
         if let Some(Lang::Compile(rule)) = language(path) {
-            compiles.push((format!("{path}.o"), rule, path.clone(), ""));
+            compiles.push((format!("{path}.o"), rule, path.clone(), String::new(), None));
         }
     }
     let mut includes = include_flags(manifests, m, src_dir);
@@ -465,7 +513,7 @@ fn compile_edges(
         .unwrap_or_default();
     let mut objs = Vec::new();
     let mut used = vec![false; m.file_flags.len()];
-    for (obj, rule, input, name) in compiles {
+    for (obj, rule, input, name, variant_flags) in compiles {
         edges.push_str(&format!(
             "build {}: {rule} {}{order_only}\n  includes = {includes}\n",
             esc(&obj)?,
@@ -473,12 +521,20 @@ fn compile_edges(
         ));
         let mut flags = cflags.clone();
         for (group, used) in m.file_flags.iter().zip(&mut used) {
-            if !name.is_empty() && group.files.iter().any(|p| glob(p, name)) {
+            if !name.is_empty() && group.files.iter().any(|p| glob(p, &name)) {
                 *used = true;
                 if !flags.is_empty() {
                     flags.push(' ');
                 }
                 flags.push_str(&shell_words(&group.cflags)?);
+            }
+        }
+        if let Some(extra) = variant_flags {
+            if !extra.is_empty() {
+                if !flags.is_empty() {
+                    flags.push(' ');
+                }
+                flags.push_str(&extra);
             }
         }
         if !flags.is_empty() {
@@ -1016,6 +1072,14 @@ fn walk_files(root: &Path, dir: &Path, files: &mut Vec<String>) {
             files.push(rel.display().to_string());
         }
     }
+}
+
+fn source_glob(pattern: &str, path: &str) -> bool {
+    glob(pattern, path)
+        || (!pattern.contains('/')
+            && Path::new(path)
+                .file_name()
+                .is_some_and(|name| glob(pattern, &name.to_string_lossy())))
 }
 
 fn glob(pattern: &str, path: &str) -> bool {
@@ -2344,5 +2408,43 @@ mod tests {
         assert!(x86.contains("-U _abort -U _printf"), "{x86}");
         assert!(!x86.contains("dynamic_lookup"), "{x86}");
         assert!(!arm.contains("-U _abort"), "{arm}");
+    }
+
+    #[test]
+    fn a_variant_compiles_the_matching_source_again_with_its_flags() {
+        let text = with(
+            DYLIB,
+            "kind = \"dylib\"\n[[variant]]\nname = \"EXTRA\"\nfiles = [\"main.c\"]\n\
+             cflags = [\"-DEXTRA=1\", \"-DOTHER=2\"]\n",
+        );
+        let ninja = build_ninja(&[manifest(&text)], "x86_64-ravynos");
+        assert!(
+            ninja.contains("build libhello/variants/EXTRA/src_main.c.o: cc "),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains("  cflags = -DEXTRA=1 -DOTHER=2\n"),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains("libhello/variants/EXTRA/src_main.c.o"),
+            "{ninja}"
+        );
+    }
+
+    #[test]
+    fn a_target_scoped_variant_is_skipped_on_other_targets() {
+        let text = with(
+            DYLIB,
+            "kind = \"dylib\"\n[[variant]]\nname = \"X86ONLY\"\nfiles = [\"main.c\"]\n\
+             targets = [\"x86_64-ravynos\"]\ncflags = [\"-DX86=1\"]\n",
+        );
+        let x86 = build_ninja(&[manifest(&text)], "x86_64-ravynos");
+        let arm = build_ninja(&[manifest(&text)], "arm64-ravynos");
+        assert!(
+            x86.contains("libhello/variants/X86ONLY/src_main.c.o"),
+            "{x86}"
+        );
+        assert!(!arm.contains("libhello/variants/X86ONLY"), "{arm}");
     }
 }

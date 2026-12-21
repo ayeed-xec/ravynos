@@ -13,6 +13,7 @@
 #include "../cpu/cc_cpu.h"
 #include <corecrypto/ccaes.h>
 #include <corecrypto/ccmem.h>
+#include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccpad_compat.h>
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -481,15 +482,27 @@ const struct ccmode_ecb *ccaes_ecb_decrypt_mode(void)
     return &ecb_decrypt_mode;
 }
 
-const struct ccmode_cbc *ccaes_cbc_encrypt_mode(void)
+const struct ccmode_cbc *cckeckext_aes_cbc_encrypt_mode(void)
 {
     return &cbc_encrypt_mode;
 }
 
-const struct ccmode_cbc *ccaes_cbc_decrypt_mode(void)
+const struct ccmode_cbc *cckeckext_aes_cbc_decrypt_mode(void)
 {
     return &cbc_decrypt_mode;
 }
+
+#if !defined(KERNEL) && !defined(__KERNEL__)
+const struct ccmode_cbc *ccaes_cbc_encrypt_mode(void)
+{
+    return cckeckext_aes_cbc_encrypt_mode();
+}
+
+const struct ccmode_cbc *ccaes_cbc_decrypt_mode(void)
+{
+    return cckeckext_aes_cbc_decrypt_mode();
+}
+#endif
 
 const struct ccmode_ctr *ccaes_ctr_crypt_mode(void)
 {

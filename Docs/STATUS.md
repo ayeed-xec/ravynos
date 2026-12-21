@@ -90,8 +90,8 @@ the criteria table at the end of this file, and each was re-scored at the final 
 commit (`73cf101e40`) before it counted as passed.
 
 Both arm64 and x86_64 are primary (ADR-19). No Darwin program has run (GAP-07), the
-kernel does not link (GAP-15), and nothing above the kernel exists yet. Tiers T0–T5 are
-all open.
+x86_64 kernel links and `Kernel/make.sh` exits 0 with no undefined symbols, arm64 does
+not link yet, and nothing above the kernel exists yet. Tiers T0–T5 are all open.
 
 What exists, and whether it is a real implementation:
 
@@ -106,9 +106,10 @@ What exists, and whether it is a real implementation:
 - `Kernel/make.sh` — builds xnu with its own Makefiles under GNU make, with the
   stage-1 clang, byacc, mig, `config` and the build tools' FreeBSD sed and one true
   awk (ADR-60, ADR-69). The gates run it for x86_64 and arm64 and hold the number of
-  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; nothing links yet
-  (GAP-15). The hand-made plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`)
-  is retired (ADR-62).
+  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; x86_64 links with no
+  undefined symbols and `Kernel/make.sh` exits 0 (GAP-15 closed), and arm64 does not
+  link yet. The hand-made
+  plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`) is retired (ADR-62).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
   hand-off; the XNU hand-off proper (device tree, `Revision` 1, arm64) is W1 work
@@ -439,8 +440,11 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1065 units, 0 failed); boot is not verified yet because the x86_64 link stops
-  on the libcc_kext duplicate symbols (GAP-15). `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
+  cleanly (1065 units, 0 failed) and links with `Kernel/make.sh` exit 0 (the libcc_kext
+  duplicate symbols of GAP-15 are closed); `Tests/boot/smoke-xnu.sh` boots that kernel
+  under QEMU TCG on Skylake-Client to the version banner and the platform probe, not
+  past it yet. `Boot/run-xnu.sh`
+  defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
 ## Gaps by subsystem
@@ -969,40 +973,45 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
   1065, arm64 1023; the 3 extra units are mockfs, selected through `FILESYS_BASE` and
   fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
-  unit compiles (0 failed, 1065 units) and the link has no undefined symbols left (the
-  kernel PRNG `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`);
-  it stops on duplicate symbols between xnu and libcc_kext (see the owner request below).
+  unit compiles (0 failed, 1065 units), and ld64 links `kernel.unstripped` with no
+  duplicate symbols and 0 undefined symbols (`link-facts.txt`: `headers-pass ok`,
+  `NOUNDEFS`, 23162512 bytes, `.scratch/kernel/x86-lane0-3`); `Kernel/make.sh` then
+  strips it to `kernel` and exits 0. The kernel PRNG
+  `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`; the
+  duplicate symbols between xnu and libcc_kext are closed under the owner request below.
   The 182 kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved,
   and the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
   Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
   291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
-  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No kernel image yet
-  (x86_64 stops on the libcc_kext symbol mismatch, arm64 on the board and the same
-  symbols).
-- GAP-15 Owner request (open), libcc_kext link interface. On `173983959b`, run
-  `RV="$PWD/.scratch/cargo/x86_64-unknown-linux-musl/release/rv" Kernel/make.sh x86_64
-  .scratch/kernel/x86-7` compiled 1065 units, 0 failed, and made ld64 fail with exit 2
-  on 4 duplicate strong symbols (`link-facts.txt`: `headers-pass ok`, `kernel none`):
-  `duplicate symbol '_cc_rand_generate' in: .../xnu/obj/RELEASE_X86_64/libkern/RELEASE/corecrypto_rand.o`
-  and `.../libcc_kext/libcc_kext.a(src_glue_kernel_glue.c.o)`;
-  `duplicate symbol '_ccdes_key_set_odd_parity' in: .../xnu/obj/RELEASE_X86_64/bsd/RELEASE/ccrypto.o`
-  and `.../libcc_kext/libcc_kext.a(src_modes_des.c.o)`;
-  `duplicate symbol '_ccaes_cbc_encrypt_mode'` and `duplicate symbol '_ccaes_cbc_decrypt_mode'`
-  in `.../bsd/RELEASE/ccrypto.o` and `.../libcc_kext/libcc_kext.a(src_modes_ecb_cbc_ctr.c.o)`;
-  `ld: 4 duplicate symbols for architecture x86_64`.
-  The first is a signature mismatch: xnu declares and defines
-  `int cc_rand_generate(void *out, size_t outlen)` (`Kernel/xnu/libkern/libkern/crypto/rand.h`,
-  `Kernel/xnu/libkern/crypto/corecrypto_rand.c`) returning 0 or -1, and callers check
-  the error (`osfmk/vm/vm_compressor_backing_store.c:276,279`, `random_buf`); libcc_kext
-  declares `void cc_rand_generate(void *out, size_t len)` (`include/corecrypto/ccglue.h`)
-  and aborts on failure (`src/glue/kernel_glue.c:182`). The other three are
-  same-signature duplicates of xnu's wrappers in `Kernel/xnu/bsd/nfs/gss/ccrypto.c`
-  against libcc_kext's `src/modes/des.c` and `src/modes/ecb_cbc_ctr.c`. A fourth
-  same-signature duplicate, `ccsha1_di`, is defined by xnu's `ccrypto.o` and
-  libcc_kext's `src/digest/sha1.c.o`; that archive member is not pulled in this link
-  because xnu's definition satisfies the reference. `Kernel/libcc_kext` is the owner's
-  and is not edited here; Step 1 stops on this mismatch, so no kernel image, boot job or
-  raised link floor yet.
+  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No final arm64 kernel
+  image yet (arm64 stops on the board and the same symbols).
+- GAP-15 Owner request Closed: `Kernel/libcc_kext` no longer exports any of the
+  five strong names xnu defines, and no algorithm or mode changed. Using the
+  library's kernel build defines (`KERNEL`/`__KERNEL__`, as in `src/cpu/probe.c`),
+  the four mode and digest implementations take internal `cckeckext_` names
+  (`cckeckext_sha1_di`, `cckeckext_des_key_set_odd_parity`,
+  `cckeckext_aes_cbc_encrypt_mode`, `cckeckext_aes_cbc_decrypt_mode`); the
+  public `ccsha1_di`, `ccdes_key_set_odd_parity`, `ccaes_cbc_encrypt_mode` and
+  `ccaes_cbc_decrypt_mode` are kept only in non-kernel builds by
+  `#if !defined(KERNEL) && !defined(__KERNEL__)` guards as thin wrappers.
+  `g_crypto_funcs.c`, `cryptodispatch.c`, `cc_fips.c` and the digest callers
+  use the internal names, so xnu's `bsd/nfs/gss/ccrypto.c` wrappers reach
+  libcc_kext through the non-NULL table fields `cckeckext_crypto_functions()`
+  fills. `cc_rand_generate` is neither declared nor defined in the kernel
+  build (xnu's `int cc_rand_generate(void *, size_t)` owns the name); host and
+  userland builds keep it and `stack_guard.c` still calls it.
+  `Tools/ci/check-freestanding-link.sh` now compares the linked archive's
+  defined globals against `Tools/ci/xnu-corecrypto-symbols.txt` (the five
+  names, naming xnu's owners) and prints each offender and its object.
+  `check-corecrypto-contract.sh` passes (0 of 103 units diverge),
+  `check-freestanding-link.sh` passes (103 units, ld -r ok, 5 undefined
+  symbols allowed), and the host suites pass (`libcc_kext_glue` 11,
+  `libcc_kext_table` 59, `libcc_kext_table2` 136, `libcc_kext_registry` 68,
+  `libcc_kext_des` 316, `libcc_kext_dispatch` 137, `libcc_kext_fips` 27;
+  `libcc_kext_coverage` every floor held). On a fresh `.scratch/kernel/x86-lane0-3`,
+  `Kernel/make.sh x86_64` compiled 1065 units, 0 failed, exited 0, and ld64 linked
+  `kernel.unstripped` (`NOUNDEFS`, 0 undefined symbols, 23162512 bytes) with no
+  duplicate-symbol errors.
 - GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
   to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
   concrete non-owned `_Impl` declarations, `MetaClass::Dispatch` for owned non-root
@@ -1013,8 +1022,8 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `cckeckext_kprng_funcs` (`struct cckprng_funcs` of <corecrypto/cckprng.h>) in
   `Kernel/libcc_kext/src/rand/kprng.c`, which xnu registers from
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
-  The x86_64 link run at `173983959b` no longer reports it undefined; linking now
-  stops on the duplicate symbols in the GAP-15 owner request instead.
+  The x86_64 link run at `173983959b` no longer reports it undefined; the duplicate
+  symbols it stopped on next are closed under the GAP-15 owner request above.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
 - GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
@@ -1089,7 +1098,8 @@ local relocation entry the builder applies. Open: arm64 collection layout is ref
 with an E5 message and the arm64 test kernel does not start the kext member yet; the
 vtable rules (plan step 10) are unit-tested in `src/vtable.rs` but not wired into the
 build (needs C++ kext metadata); fixture tests with Apple ld64 `-kext` kexts (plan
-step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done.
+step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done; the real
+xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection exists yet.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
@@ -1158,8 +1168,11 @@ CF (about 10.11 era), launchd-842, NextBSD libxpc (BSD-2), an os_log reimplement
 (BSD-2), configd, mDNSResponder,
 notifyd. All need updating to current tags.
 
-**S19 filesystems** — GAP-27: hfs and msdosfs vendored, unbuilt; no APFS (planned as
-the Rust `apfs-core` crate). GAP-44: hfs was edited in place (BUG-28) and neither hfs
+**S19 filesystems** — GAP-27: hfs and msdosfs vendored, unbuilt. APFS is no longer
+the planned Rust `apfs-core` crate: ADR-117 made it a from-scratch, clean-room C
+implementation from Apple's public reference, in `Kernel/libapfs/` (phase 0
+read-only core merged; host suite `Tests/host/apfs_core/`; design set in
+`Docs/design/apfs/`; later phases in its `roadmap.md`). GAP-44: hfs was edited in place (BUG-28) and neither hfs
 nor msdosfs records its Apple release tag.
 
 **S22–S25 graphics and AppKit** — GAP-28: nothing exists yet. The old-tree seeds
@@ -1814,7 +1827,7 @@ each is W1 work and stays open in its own entry until then.
   `configure`'s `unifdef` copies and doconf's MASTER selection, the syscall and
   libsyscall generators, `version.c`, and the compile and link edges — each is a
   stub module today, so `rv build xnu` still reports `274 step(s)` and
-  `links nothing` (GAP-15).
+  `links nothing` (the plan's link edges are still stubs).
 - `Tools/xnuhook/src/configure.rs` (WP1.5, `do_build_setup`): plans
   `bsd/sys/make_posix_availability.sh <out>/bsd/sys/_posix_availability.h`, the
   one generator in `bsd/sys/Makefile:353` that hard-codes its POSIX values and
@@ -1852,7 +1865,7 @@ each is W1 work and stays open in its own entry until then.
   headers had been seeded before the array-cast and kernel-typedef generator fixes and
   were stale — with the current generator the mismatch class is zero. Still open: iokit
   and libsa are not green, and iokit's 0 is with `iokit_cpo=94` of ~95 units (libsa
-  compiles one; nothing links on either arch, GAP-15 stays open). The two
+  compiles one; x86_64 now links `kernel.unstripped`, arm64 still does not link). The two
   `IOUserServer.cpp` REPLY-method errors from the 2026-12-14 run are fixed in the
   generator: the kernel-side dispatch form of a REPLY method now returns `kern_return_t`
   when the source spells `void` (`IOUserServer.cpp:1712`), and the `CreateAction<M>`
@@ -1879,6 +1892,28 @@ each is W1 work and stays open in its own entry until then.
   that old-loader run was not repeated here), and
   `Tests/boot/smoke.sh` and `Tests/boot/smoke-macho.sh` still boot their kernels
   (exit 0); the writer is in the WP1.10 tool entry below.
+- Bare x86_64 kernel boot (wave 2, lane A): two rvpatches let an `MH_EXECUTE` kernel
+  built by host clang reach the platform probe without a collection.
+  `x86-bare-kernel-kalloc-type` takes the KCGEN path of `kalloc_type_view_parse`
+  when the format is bare; `kalloc-type-empty-budget` guards the type zone budget
+  against the zero non-data views the `kalloc-type-host-clang` emulation produces
+  (every view is data-only because the emulated summary is 0).
+  Verified with LLVM 21.1.6 and the real libcc_kext (lane 0's fix, no scratch
+  archive) at `.scratch/wt-lanea/.scratch/kernel/x86-lanea-1`: `Kernel/make.sh x86_64`
+  printed `1065 units compiled, 0 failed, make exit 0`; `link-facts.txt` reports
+  `filetype MH_MAGIC_64  X86_64        ALL  0x00     EXECUTE` (`NOUNDEFS PIE`),
+  `unixthread 1`, `segment __HIB 0xffffff8000100000`,
+  `segment __TEXT 0xffffff8000200000`, `undefined 0` and
+  `version Darwin Kernel Version 12377.121.6`; `llvm-nm -u kernel` printed nothing.
+  `Tests/boot/smoke-xnu.sh` (QEMU TCG `Skylake-Client`, OVMF) printed
+  `Darwin Kernel Version 12377.121.6` and then panicked in `IOPanicPlatform::start`
+  with `Unable to find driver for this platform: "ACPI". @IOPlatformExpert.cpp:2365`
+  (exit 0). `Boot/mkfat/mkfat.c` caps an input file at the image size rather than
+  16 MiB so the 17.9 MB kernel fits on the ESP (`Tests/tools/run.sh` has a >16 MiB
+  mkfat case). The gates job checks those link facts and the build's failed count and
+  exit status for x86_64 and keeps the stripped kernel with `link-facts.txt` as the
+  `xnu-x86_64-kernel` artifact; the boot job downloads it and runs
+  `Tests/boot/smoke-xnu.sh`, so xnu is built once.
 - WP1.10, the tool side: the `kernelcache` builder writes the collection the loader
   above parses (`Tools/kernelcache/src/main.rs`, moved out of `rv` per ADR-84): the
   kernel is member one under
@@ -2128,7 +2163,7 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 31 C sources plus the DTrace provider header (`Manifests/libmalloc/sources.md`), linked to libcorecrypto's SHA-256 (ADR-103); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (36 gaps each: Libc 24, dyld 8, libclosure 4, ADR-113); 118/118 exports match `Docs/spec/libsystem_malloc-exports.md`; `rv test libmalloc` 10 checks |
 | 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches (`Manifests/libclosure/sources.md`; ADR-104); links libsystem_platform, libsystem_malloc and libcompiler_rt; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (12 gaps each, ADR-114); 37/37 exports match `Docs/spec/libsystem_blocks-exports.md`; `rv test libclosure` 10 checks |
 | 2 | `compiler-rt` → `libcompiler_rt.dylib` | builds for both targets from the pinned LLVM 21.1.6 builtins (`Manifests/compiler-rt/sources.md`; ADR-105); links libpthread, libsyscall and libmalloc; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (23/21 gaps, ADR-115); 158/145 exports match `Docs/spec/libcompiler_rt-exports.md`; `rv test compiler-rt` 10 checks |
-| 2 | Libc → `libsystem_c.dylib` | builds for both targets from the string subset (22 exports), `libc-features.h` generated by `rv libc-features` (no Perl), imports only sibling libsystem_* exports, `rv test libsystem_c` 6 checks (ADR-106); stdio, stdlib and locale wait on libsystem_kernel and dyld |
+| 2 | Libc → `libsystem_c.dylib` | builds for both targets from 564 sources plus `x86_64/gen/mcount.s` and 31 variant sources (`Manifests/Libc/sources.md`; ADR-119), `libc-features.h` generated by `rv libc-features` (no Perl); links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks and libcorecrypto; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (known-gap list in `Manifests/known-gaps.toml`, ADR-120); 1347/1308 exports match `Docs/spec/libsystem_c-exports.md` (22 libsystem_platform re-exports and `__atexit_receipt` listed as gaps); `rv test libsystem_c` 12 checks |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |

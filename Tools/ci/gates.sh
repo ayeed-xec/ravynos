@@ -311,6 +311,64 @@ while read -r arch floor; do
         exit 1
     }
     [ "$units" -eq "$floor" ] || echo "notice: xnu $arch is above its floor $floor; raise it in Tools/ci/xnu-compile-floor.txt"
+    IFS=, read -r _ failed_units exit_part _ <<<"$result"
+    case $failed_units in
+    " 0 failed") ;;
+    *)
+        echo "error: xnu $arch compiled with failures: $result" >&2
+        exit 1
+        ;;
+    esac
+    # Only x86_64 links today. arm64 compiles with no failures but cannot link
+    # until our board library replaces the closed one (lane E); its link is
+    # required here once that lands.
+    case $exit_part in
+    *" exit 0") ;;
+    *)
+        if [ "$arch" = x86_64 ]; then
+            echo "error: xnu $arch build exited non-zero: $result" >&2
+            exit 1
+        fi
+        echo "notice: xnu $arch does not link yet (board library, lane E): $result"
+        ;;
+    esac
+    if [ "$arch" = x86_64 ]; then
+        # Wave 2 lane A: the linked x86_64 image must be what the loader and
+        # Boot/run-xnu.sh place on the machine, with nothing undefined and the
+        # xnu version banner string in it. The boot job boots the same file, so
+        # it is kept with link-facts.txt for the artifact upload.
+        facts="$xnu_run/$arch-ravynos/link-facts.txt"
+        [ -f "$facts" ] || {
+            echo "error: xnu $arch wrote no link facts at $facts" >&2
+            exit 1
+        }
+        while IFS= read -r pattern; do
+            grep -Eq -- "$pattern" "$facts" || {
+                echo "error: xnu $arch link facts ($facts) lack /$pattern/" >&2
+                exit 1
+            }
+        done <<'FACTS'
+^headers-pass ok$
+^kernel .+$
+^size [0-9]+$
+^filetype MH_MAGIC_64[[:space:]]+X86_64[[:space:]]+ALL[[:space:]]+0x00[[:space:]]+EXECUTE([[:space:]]|$)
+^unixthread 1$
+^segment __HIB 0xffffff8000100000$
+^segment __TEXT 0xffffff8000200000$
+^undefined 0$
+^version Darwin Kernel Version 12377\.121\.6$
+FACTS
+        unstripped=""
+        while read -r key value; do
+            if [ "$key" = kernel ]; then unstripped=$value; fi
+        done <"$facts"
+        image=$(dirname "$unstripped")/kernel
+        [ -f "$image" ] || image=$unstripped
+        boot_out=$out_base/xnu-boot
+        mkdir -p "$boot_out"
+        cp "$image" "$boot_out/kernel"
+        cp "$facts" "$boot_out/link-facts.txt"
+    fi
     step "iig: the DriverKit headers it generates compile for $arch (WP1.9)"
     RV="$RV" RV_EXPORT_HDRS="$xnu_run/$arch-ravynos/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh
 done <Tools/ci/xnu-compile-floor.txt

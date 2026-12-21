@@ -9,6 +9,7 @@
  * recovered bytes before that comparison.
  */
 
+#include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccrsa.h>
 #include <corecrypto/ccsha.h>
 
@@ -106,7 +107,7 @@ int ccrsa_verify_pkcs1v15(const struct ccrsa_pub_ctx *ctx, const struct ccdigest
         prefix = digest_info_sha256;
         prefix_len = sizeof(digest_info_sha256);
     }
-    else if (di == ccsha1_di()) {
+    else if (di == cckeckext_sha1_di()) {
         prefix = digest_info_sha1;
         prefix_len = sizeof(digest_info_sha1);
     }

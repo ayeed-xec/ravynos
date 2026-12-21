@@ -23,6 +23,7 @@ mod sdkfw;
 mod syscalls;
 mod testrun;
 mod vendors;
+mod xcode;
 mod xcrun;
 
 use std::collections::BTreeMap;
@@ -61,6 +62,7 @@ usage: rv vendors check | import <name> --tag <tag>
 usage: rv audit [license|size] [-t <target>]
 usage: rv codesign [--verify] [--identifier <id>] <mach-o>...
 usage: rv symbolicate   (not built yet: exit 3, E-NOT-BUILT)
+usage: rv xcode survey <project.pbxproj> <target> [--platform <name>] [--arch <name>]
 usage: rv stage <from> <to>   (internal: run by ninja's stage edges)";
 
 fn help() -> ! {
@@ -251,6 +253,13 @@ fn main() {
     // (Tools/rv/src/libc_features.rs).
     if cmd_arg == "libc-features" {
         report(libc_features::run(&args));
+        return;
+    }
+
+    // Apple's Xcode project and xcconfig files, read for the source survey
+    // (Tools/rv/src/xcode.rs).
+    if cmd_arg == "xcode" {
+        report(xcode::run(&args));
         return;
     }
 
