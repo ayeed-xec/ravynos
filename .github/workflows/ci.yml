@@ -167,10 +167,17 @@ jobs:
           fi
           exit "$rc"
 
+      - name: Keep the linked x86_64 kernel for the boot job
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-x86_64-kernel
+          path: build/gates/xnu-boot/
+          if-no-files-found: error
+
   boot:
     name: boot smokes in the pinned image (QEMU TCG)
-    needs: llvm
-    if: ${{ !cancelled() && needs.llvm.result == 'success' }}
+    needs: [llvm, gates]
+    if: ${{ !cancelled() && needs.llvm.result == 'success' && needs.gates.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -189,16 +196,24 @@ jobs:
           key: stage1-llvm-${{ runner.arch }}-${{ needs.llvm.outputs.key }}
           fail-on-cache-miss: true
 
+      - name: The linked x86_64 kernel the gates job built and checked
+        uses: actions/download-artifact@v4
+        with:
+          name: xnu-x86_64-kernel
+          path: build/xnu-boot
+
       - name: x86_64, Mach-O, arm64 (EL1 and EL2) and riscv64 smokes
         env:
           LLVM: build/toolchain/${{ needs.llvm.outputs.key }}
+          XNU_KERNEL: build/xnu-boot/kernel
         run: |
-          docker run --rm -v "$PWD:/src" -w /src -e LLVM ravynos-gates bash -eu -c '
+          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL ravynos-gates bash -eu -c '
             PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
             Tests/boot/smoke-kernelcache.sh
             Tests/boot/smoke-xnu-handoff.sh
+            Tests/boot/smoke-xnu.sh
             Tests/boot/smoke-arm64.sh
             Tests/boot/smoke-riscv64.sh
           '

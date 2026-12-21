@@ -76,12 +76,13 @@ PLIST
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
-	--kernel "$BUILD/collection" \
+	--kernelcache "$BUILD/collection" \
 	--ovmf-dir "$OVMF_DIR" \
 	--output "$BUILD/esp-kernelcache.img"
 
 bash "$BOOT/run.sh" \
 	--entry xnu \
+	--kernelcache \
 	--image "$BUILD/esp-kernelcache.img" \
 	--log "$BUILD/serial-kernelcache.log" \
 	--ovmf-dir "$OVMF_DIR" \
@@ -98,8 +99,16 @@ if ((16#$image < 0x100000000)); then
 	exit 1
 fi
 
+grep -aq 'RVLOADER kernel \\ravynos\\kernelcache' "$BUILD/serial-kernelcache.log" || {
+	printf '%s\n' 'smoke-kernelcache: the loader did not open \ravynos\kernelcache' >&2
+	exit 1
+}
 grep -aq 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not report walking the collection's fileset" >&2
+	exit 1
+}
+grep -aq 'RVTEST kc kext-start-ok' "$BUILD/serial-kernelcache.log" || {
+	echo "smoke-kernelcache: the test kernel did not start the kext" >&2
 	exit 1
 }
 grep -aq 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || {
@@ -112,6 +121,6 @@ grep -aqE 'RVLOADER kc hdr=0x[0-9a-f]+ members=0x00000002' "$BUILD/serial-kernel
 }
 
 bash "$BOOT/expect-probe.sh" "$BUILD/serial-kernelcache.log" smoke-kernelcache \
-	"revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci" x86_64-xnu
+	"revision-version-efimode-mmap-kaddr-ksize-physmem-bootmem-pci" x86_64-xnu-kc
 
 echo "smoke-kernelcache: collection booted ($placement)"
