@@ -973,7 +973,7 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
   unit compiles (0 failed, 1065 units), and ld64 links `kernel.unstripped` with no
   duplicate symbols and 0 undefined symbols (`link-facts.txt`: `headers-pass ok`,
-  `NOUNDEFS`, 23141496 bytes, `.scratch/kernel/x86-check-2`); `Kernel/make.sh` then
+  `NOUNDEFS`, 23162512 bytes, `.scratch/kernel/x86-lane0-3`); `Kernel/make.sh` then
   strips it to `kernel` and exits 0. The kernel PRNG
   `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`; the
   duplicate symbols between xnu and libcc_kext are closed under the owner request below.
@@ -1006,9 +1006,9 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   symbols allowed), and the host suites pass (`libcc_kext_glue` 11,
   `libcc_kext_table` 59, `libcc_kext_table2` 136, `libcc_kext_registry` 68,
   `libcc_kext_des` 316, `libcc_kext_dispatch` 137, `libcc_kext_fips` 27;
-  `libcc_kext_coverage` every floor held). On a fresh `.scratch/kernel/x86-check-2`,
+  `libcc_kext_coverage` every floor held). On a fresh `.scratch/kernel/x86-lane0-3`,
   `Kernel/make.sh x86_64` compiled 1065 units, 0 failed, exited 0, and ld64 linked
-  `kernel.unstripped` (`NOUNDEFS`, 0 undefined symbols, 23141496 bytes) with no
+  `kernel.unstripped` (`NOUNDEFS`, 0 undefined symbols, 23162512 bytes) with no
   duplicate-symbol errors.
 - GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
   to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
