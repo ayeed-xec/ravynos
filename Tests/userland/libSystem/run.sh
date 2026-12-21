@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# Builds the libSystem umbrella for x86_64 and arm64 and, for each, checks that
+# libSystem.B.dylib:
+#
+#   1. has install name /usr/lib/libSystem.B.dylib, version 1356.0.0,
+#      compatibility version 1.0.0 and umbrella System (MH_DYLIB);
+#   2. re-exports exactly the eleven built members of
+#      Libraries/libSystem/requiredlibs and loads no other dylib;
+#   3. passes rv check-links: every undefined symbol is exported by a
+#      re-exported member;
+#   4. installs the compatibility symlinks (libSystem.dylib, libc.dylib ...
+#      libgcc_s.1.dylib) and the System.framework links;
+#   5. a dylib linked only with -lSystem through the staged sysroot resolves
+#      one symbol from each re-exported member;
+#   6. syntax-checks the public System/rv_system.h header.
+#
+# Each rv invocation writes into a fresh directory under
+# ${RV_BUILD_DIR:-$root/build}/tests (AGENTS.md).
+
+set -euo pipefail
+
+if [ -z "${RV:-}" ]; then
+    echo "libSystem: RV is not set (run through rv test)" >&2
+    exit 1
+fi
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+root=$(cd "$here/../../.." && pwd -P)
+tests="${RV_BUILD_DIR:-$root/build}/tests"
+mkdir -p "$tests"
+out=$(mktemp -d "$tests/libSystem.XXXXXX")
+
+passed=0
+failed=0
+check() {
+    local what=$1
+    shift
+    if "$@" >"$out/check.log" 2>&1; then
+        passed=$((passed + 1))
+    else
+        failed=$((failed + 1))
+        echo "FAIL: $what" >&2
+        head -n 20 "$out/check.log" >&2
+    fi
+}
+
+identity() {
+    local headers dylib_id umbrella
+    headers=$(llvm-objdump --macho --private-headers "$1") || return 1
+    dylib_id=$(grep -A5 'cmd LC_ID_DYLIB' <<<"$headers") &&
+        grep -q 'name /usr/lib/libSystem.B.dylib ' <<<"$dylib_id" &&
+        grep -q 'current version 1356.0.0' <<<"$headers" &&
+        grep -q 'compatibility version 1.0.0' <<<"$headers" &&
+        umbrella=$(grep -A5 'cmd LC_SUB_FRAMEWORK' <<<"$headers") &&
+        grep -q 'umbrella System ' <<<"$umbrella"
+}
+
+# expected_reexports: the install names of the built members, sorted.
+expected_reexports() {
+    cat <<'EOF' | LC_ALL=C sort
+/usr/lib/libcorecrypto.dylib
+/usr/lib/system/libcompiler_rt.dylib
+/usr/lib/system/libdispatch.dylib
+/usr/lib/system/libsystem_blocks.dylib
+/usr/lib/system/libsystem_c.dylib
+/usr/lib/system/libsystem_kernel.dylib
+/usr/lib/system/libsystem_m.dylib
+/usr/lib/system/libsystem_malloc.dylib
+/usr/lib/system/libsystem_platform.dylib
+/usr/lib/system/libsystem_pthread.dylib
+/usr/lib/system/libxpc.dylib
+EOF
+}
+
+reexports() {
+    local headers loads got
+    headers=$(llvm-objdump --macho --private-headers "$1") || return 1
+    loads=$(grep -c 'cmd LC_LOAD_DYLIB' <<<"$headers" || true)
+    if [ "$loads" -ne 0 ]; then
+        echo "LC_LOAD_DYLIB count: $loads"
+        return 1
+    fi
+    got=$(grep -A3 'cmd LC_REEXPORT_DYLIB' <<<"$headers" |
+        sed -n 's/^[[:space:]]*name \([^ ]*\) (offset.*/\1/p' | LC_ALL=C sort)
+    [ "$got" = "$(expected_reexports)" ] || {
+        diff <(expected_reexports) <(printf '%s\n' "$got")
+        return 1
+    }
+}
+
+layout() {
+    local build=$1 lib=$1/sysroot/libSystem/usr/lib
+    local fw=$1/sysroot/libSystem/System/Library/Frameworks/System.framework name
+    [ "$(readlink "$lib/libSystem.dylib")" = libSystem.B.dylib ] || {
+        echo "libSystem.dylib: $(readlink "$lib/libSystem.dylib" || true)"
+        return 1
+    }
+    for name in libc libinfo libm libpthread libdbm libpoll libdl \
+        librpcsvc libproc libgcc_s.1; do
+        [ "$(readlink "$lib/$name.dylib")" = libSystem.dylib ] || {
+            echo "$name.dylib: $(readlink "$lib/$name.dylib" || true)"
+            return 1
+        }
+    done
+    [ "$(readlink "$fw/Versions/Current")" = B ] || return 1
+    [ "$(readlink "$fw/PrivateHeaders")" = Versions/Current/PrivateHeaders ] || return 1
+    [ "$(readlink "$fw/Resources")" = Versions/Current/Resources ] || return 1
+    [ "$(readlink "$fw/System")" = Versions/Current/System ] || return 1
+    [ "$(readlink "$fw/Versions/B/System")" = ../../../../../../usr/lib/libSystem.B.dylib ] || return 1
+}
+
+# link_probe <arch> <build>: compiles a dylib that takes the address of one
+# symbol from each re-exported member and links it against -lSystem only,
+# through the staged compatibility symlink.
+link_probe() {
+    local arch=$1 build=$2 sysroot=$2/sysroot
+    local src=$out/probe-$arch.c obj=$out/probe-$arch.o dylib=$out/probe-$arch.dylib
+    cat > "$src" <<'EOF'
+typedef void (*raw_fn)(void);
+extern int fork(void);
+extern unsigned long mach_absolute_time(void);
+extern void os_unfair_lock_lock(void *);
+extern int pthread_create(void *, const void *, void *(*)(void *), void *);
+extern void *malloc(unsigned long);
+extern void *_Block_copy(const void *);
+extern void dispatch_async_f(void *, void *, void (*)(void *));
+extern unsigned long long __udivti3(unsigned long long, unsigned long long,
+    unsigned long long, unsigned long long);
+extern const void *ccaes_cbc_encrypt_mode(void);
+extern double sin(double);
+extern void *xpc_dictionary_create(const void *, const void *const *, unsigned long);
+
+__attribute__((used)) static raw_fn const probe_table[] = {
+    (raw_fn)fork,
+    (raw_fn)mach_absolute_time,
+    (raw_fn)os_unfair_lock_lock,
+    (raw_fn)pthread_create,
+    (raw_fn)malloc,
+    (raw_fn)_Block_copy,
+    (raw_fn)dispatch_async_f,
+    (raw_fn)__udivti3,
+    (raw_fn)ccaes_cbc_encrypt_mode,
+    (raw_fn)sin,
+    (raw_fn)xpc_dictionary_create,
+};
+EOF
+    local -a libdirs=()
+    local d s syms
+    for d in "$sysroot"/*/usr/lib; do
+        libdirs+=(-L"$d")
+    done
+    clang --target="$arch-ravynos-macosx27.2" -ffreestanding -nostdlibinc \
+        -isysroot "$sysroot" -c "$src" -o "$obj" || return 1
+    ld64.lld -arch "$arch" -platform_version macos 27.2 27.2 -fixup_chains \
+        -dylib -o "$dylib" "$obj" "${libdirs[@]}" -lSystem || return 1
+    local load
+    load=$(llvm-objdump --macho --private-headers "$dylib") || return 1
+    load=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$load" || true)
+    grep -q 'name /usr/lib/libSystem.B.dylib ' <<<"$load" || {
+        echo "probe does not load /usr/lib/libSystem.B.dylib"
+        return 1
+    }
+    syms=$(llvm-nm -m "$dylib") || return 1
+    for s in _fork _mach_absolute_time _os_unfair_lock_lock _pthread_create \
+        _malloc __Block_copy _dispatch_async_f ___udivti3 \
+        _ccaes_cbc_encrypt_mode _sin _xpc_dictionary_create; do
+        grep -q "(undefined) external $s (from lib" <<<"$syms" || {
+            echo "probe symbol $s is not bound to a library"
+            llvm-nm -m "$dylib" | grep "$s" || true
+            return 1
+        }
+    done
+}
+
+header_probe() {
+    local arch=$1 probe=$out/header-$1.c
+    cat > "$probe" <<'EOF'
+#include <System/rv_system.h>
+double probe(double x)
+{
+    char *p = malloc(16);
+    free(p);
+    return sin(x) + cos(x) + sqrt(fabs(floor(x))) + strlen("probe");
+}
+EOF
+    clang --target="$arch-ravynos-macosx27.2" -ffreestanding -nostdlibinc \
+        -isystem "$root/Manifests/libSystem/include" -fsyntax-only "$probe"
+}
+
+for arch in x86_64 arm64; do
+    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libSystem >"$out/$arch.log" 2>&1; then
+        tail -n 20 "$out/$arch.log" >&2
+        echo "libSystem: rv build -t $arch-ravynos failed" >&2
+        failed=$((failed + 6))
+        continue
+    fi
+    dylib=$out/$arch-ravynos/libSystem/libSystem.B.dylib
+    check "$arch: identity" identity "$dylib"
+    check "$arch: re-exports the eleven built members" reexports "$dylib"
+    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
+        check-links -t "$arch-ravynos" libSystem
+    check "$arch: compatibility symlinks and framework links" layout "$out/$arch-ravynos"
+    check "$arch: link probe through -lSystem" link_probe "$arch" "$out/$arch-ravynos"
+    check "$arch: public System header probe" header_probe "$arch"
+done
+
+echo "libSystem: $passed passed, $failed failed"
+[ "$failed" -eq 0 ]
