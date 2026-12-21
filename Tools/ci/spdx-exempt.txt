@@ -61,3 +61,41 @@ Tests/fixtures/mig/golden/keywordsUser.c
 Tests/fixtures/mig/golden/trivial.h
 Tests/fixtures/mig/golden/trivialServer.c
 Tests/fixtures/mig/golden/trivialUser.c
+
+# Made by Tools/apfs/make-corpus.sh on a Mac and compared byte for byte by
+# Tests/host/apfs_read: gzip images, the manifests the script writes, and the
+# fsck_apfs output it records. A header would change what the script wrote;
+# the images are binary (ADR-121).
+Tests/fixtures/apfs/aged.fsck.txt
+Tests/fixtures/apfs/aged.raw.gz
+Tests/fixtures/apfs/aged.raw.manifest.json
+Tests/fixtures/apfs/casesens.fsck.txt
+Tests/fixtures/apfs/casesens.raw.gz
+Tests/fixtures/apfs/casesens.raw.manifest.json
+Tests/fixtures/apfs/clones.fsck.txt
+Tests/fixtures/apfs/clones.raw.gz
+Tests/fixtures/apfs/clones.raw.manifest.json
+Tests/fixtures/apfs/compressed.fsck.txt
+Tests/fixtures/apfs/compressed.raw.gz
+Tests/fixtures/apfs/compressed.raw.manifest.json
+Tests/fixtures/apfs/full.fsck.txt
+Tests/fixtures/apfs/full.raw.gz
+Tests/fixtures/apfs/full.raw.manifest.json
+Tests/fixtures/apfs/hardlinks.fsck.txt
+Tests/fixtures/apfs/hardlinks.raw.gz
+Tests/fixtures/apfs/hardlinks.raw.manifest.json
+Tests/fixtures/apfs/normalization.fsck.txt
+Tests/fixtures/apfs/normalization.raw.gz
+Tests/fixtures/apfs/normalization.raw.manifest.json
+Tests/fixtures/apfs/plain.fsck.txt
+Tests/fixtures/apfs/plain.raw.gz
+Tests/fixtures/apfs/plain.raw.manifest.json
+Tests/fixtures/apfs/roles.fsck.txt
+Tests/fixtures/apfs/roles.raw.gz
+Tests/fixtures/apfs/roles.raw.manifest.json
+Tests/fixtures/apfs/sparse.fsck.txt
+Tests/fixtures/apfs/sparse.raw.gz
+Tests/fixtures/apfs/sparse.raw.manifest.json
+Tests/fixtures/apfs/xattrs.fsck.txt
+Tests/fixtures/apfs/xattrs.raw.gz
+Tests/fixtures/apfs/xattrs.raw.manifest.json

@@ -426,7 +426,7 @@ run_case() {
 	local c=$1 volname="apfs-$c" size fs=APFS image mount dev out ci status
 	case $c in
 	plain) size=64 ;;
-	roles) size=1024 ;;
+	roles) size=576 ;;
 	full) size=32 ;;
 	aged) size=64 ;;
 	*) size=32 ;;

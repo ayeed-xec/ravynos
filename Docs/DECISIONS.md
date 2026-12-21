@@ -2678,3 +2678,25 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
 - **Trade-off.** Closing a provider means removing its gap entries and
   updating the export spec and test in the same change; the list must never
   grow silently.
+
+### ADR-121 — Named binary test fixtures may go without an SPDX header
+
+**Proposed (2026-12-21).** Amends ADR-37.
+
+- **Decision.** A file listed by name in `Tools/ci/spdx-exempt.txt` may hold a
+  NUL byte in its first 8192 bytes; it is then accepted as binary and is not
+  read for a header or a licence text. A NUL in any file that is not listed is
+  still refused. `Tools/ci/check-spdx.sh` and `rv audit license`
+  (`license::judge_owned`) apply the same rule. The first such entries are the
+  APFS corpus in `Tests/fixtures/apfs/`: the `.raw.gz` images, and beside them
+  the `.raw.manifest.json` and `.fsck.txt` files `Tools/apfs/make-corpus.sh`
+  writes, compared byte for byte by `Tests/host/apfs_read` as ADR-37 allows
+  for mig's golden output.
+- **Why.** The APFS test plan (`Docs/design/apfs/test-plan.md`) puts small
+  compressed images in `Tests/fixtures/apfs/`, and ADR-37 refused every binary
+  file we own, so the two could not both hold. A gzip image cannot carry a
+  comment, and JSON has no comment syntax.
+- **Trade-off.** A listed binary file is not scanned for licence text, so each
+  entry must be one the owner made with a tool in this tree and reviewed for
+  what it holds; the list stays one file per line, never a pattern. Images of
+  1 MiB or more still do not go in git (test plan, "Corpus").

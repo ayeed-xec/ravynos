@@ -1,5 +1,5 @@
 ** Checking the container superblock.
-   Checking the checkpoint with transaction ID 6.
+   Checking the checkpoint with transaction ID 7.
 ** Checking the space manager.
 ** Checking the space manager free queue trees.
 ** Checking the object map.
@@ -12,7 +12,7 @@
 ** Checking the fsroot tree.
 ** Checking the extent ref tree.
 ** Verifying volume object map space.
-** The volume /dev/rdisk7s1 with UUID D6DECBC1-EDE7-448E-80A9-709D51C0A9B8 appears to be OK.
+** The volume /dev/rdisk7s1 with UUID 9D504C24-1CD3-4A46-9772-5FED239AE79C appears to be OK.
 ** Checking volume /dev/rdisk7s2.
 ** Checking the APFS volume superblock.
    The volume ravynos-data was formatted by storagekitd (2632.80.1.0.1) and last modified by .
@@ -22,7 +22,7 @@
 ** Checking the fsroot tree.
 ** Checking the extent ref tree.
 ** Verifying volume object map space.
-** The volume /dev/rdisk7s2 with UUID B18CC0CA-058E-473B-B071-62E9C88273AF appears to be OK.
+** The volume /dev/rdisk7s2 with UUID 21A4DEDC-5D16-4BEB-A8C0-5A1E2210F7CE appears to be OK.
 ** Verifying allocated space.
 ** The container /dev/disk6 appears to be OK.
 fsck_apfs exit 0
