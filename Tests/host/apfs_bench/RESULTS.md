@@ -211,6 +211,46 @@ of 0.58 µs and a p95 of 0.75–0.79 µs each time.
   UBC can use all free memory, while libapfs holds 1 MiB of data and 2 MiB of chunks per
   volume.
 
+## After removing read-path allocations
+
+Two more changes:
+- `apfs: avoid heap allocations on the read path`: B-tree matches go into 512-byte buffers
+  inside `struct fs_found`, and there is no bounce block when the data block cache is
+  present.
+- The bench now spins the CPU for 300 ms before it measures, in both the libapfs and the
+  macOS runs. Before this, whichever fixture ran first (`aged`) was measured while the
+  clock was still ramping up.
+
+```
+APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r9 bash Tests/host/apfs_bench/run.sh 5
+exit=0
+```
+
+Same-run libapfs and macOS, `r9`:
+
+| fixture | libapfs cold MB/s | macOS cold MB/s | libapfs warm MB/s | macOS warm MB/s | libapfs 4K med/p95 µs | macOS 4K med/p95 µs |
+|---|---:|---:|---:|---:|---:|---:|
+| aged | 2557.9 | 253.3 | 18788.9 | 1113.8 | 0.46 / 0.58 | 0.46 / 0.62 |
+| casesens | 8.6 | 0.9 | 218.0 | 4.2 | 0.12 / 0.17 | 0.38 / 0.42 |
+| clones | 10938.6 | 1845.8 | 41045.2 | 8017.0 | 0.33 / 0.42 | 0.46 / 0.67 |
+| compressed | 2766.7 | 1112.8 | 36074.0 | 7811.7 | 0.46 / 0.58 | 0.46 / 0.67 |
+| full | 11.1 | 0.7 | 314.2 | 4.4 | 0.12 / 0.12 | 0.38 / 0.42 |
+| hardlinks | 12.8 | 1.0 | 292.0 | 2.9 | 0.12 / 0.12 | 0.38 / 0.42 |
+| normalization | 10.8 | 0.8 | 216.8 | 3.4 | 0.12 / 0.17 | 0.38 / 0.50 |
+| plain | 2441.6 | 275.0 | 19118.5 | 1279.2 | 0.46 / 0.62 | 0.46 / 0.67 |
+| roles | 2235.7 | 175.5 | 19594.5 | 1164.5 | 0.46 / 0.50 | 0.50 / 0.67 |
+| sparse | 93470.9 | 8849.2 | 208422.6 | 28143.1 | 0.21 / 0.25 | 0.50 / 0.67 |
+| xattrs | 8.3 | 0.9 | 293.8 | 3.3 | 0.12 / 0.17 | 0.38 / 0.42 |
+
+- **Cold and warm whole-file reads:** libapfs is faster on every fixture. For `aged` it is
+  10× cold (2558 vs 253 MB/s) and 17× warm (18789 vs 1114 MB/s).
+- **Random 4 KiB:**
+  - libapfs is faster at the median on 7 fixtures.
+  - It ties on `aged`, `plain` and `compressed` (0.46 µs each), where libapfs has the lower
+    p95 (0.58/0.62/0.58 µs vs 0.62/0.67/0.67 µs).
+  - It is ahead by 0.04 µs on `roles`.
+- The timer resolution is about 0.04 µs, so a median tie means within one timer tick.
+
 ## Not verified
 
 - Not verified: tests for cache invalidation across a changed image. libapfs is read-only, and the caches are only checked by fs_oid, xid, address and oid, as described above.

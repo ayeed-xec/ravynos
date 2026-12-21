@@ -355,8 +355,18 @@ static int bench_os(const char *fixture, const char *mnt, int reps, const char *
     return 0;
 }
 
+static void warm_cpu(void)
+{
+    double end = now_us() + 300000.0;
+    volatile uint64_t x = 0;
+
+    while (now_us() < end)
+        x = x + 1;
+}
+
 int main(int argc, char **argv)
 {
+    warm_cpu();
     if (argc == 5 && strcmp(argv[1], "lib") == 0)
         return bench_lib(argv[2], argv[3], atoi(argv[4]));
     if (argc == 6 && strcmp(argv[1], "os") == 0)
