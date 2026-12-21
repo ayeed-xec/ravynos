@@ -127,7 +127,23 @@ ravynos/
 │   │                             libclosure-headers, libmalloc-headers,
 │   │                             libplatform-headers, libpthread-headers, objc4-headers,
 │   │                             libSystem-headers)
-│   ├── libsystem_trace/          os/log.h, ours (Docs/spec); the library comes later
+│   ├── libsystem_trace/          os/log.h and the clean-room logger, ours (Docs/spec/libsystem_trace.md)
+│   ├── libcache/                 clean-room cache library, ours (Docs/spec/libcache.md)
+│   ├── libcommonCrypto/          Apple's CommonCrypto, vendored
+│   ├── libcopyfile/              Apple's copyfile, vendored
+│   ├── libmacho/                 clean-room libmacho, ours (Docs/spec/libmacho.md)
+│   ├── libremovefile/            Apple's removefile, vendored
+│   ├── libsystem_asl/            Apple's syslog, vendored for libsystem_asl
+│   ├── libsystem_collections/    our component folder; sources in Libc/collections
+│   ├── libsystem_configuration/  our component folder; configd is in Services/configd
+│   ├── libsystem_coreservices/   clean-room coreservices library, ours (Docs/spec/libsystem_coreservices.md)
+│   ├── libsystem_darwin/         our component folder; sources in Libc/libdarwin
+│   ├── libsystem_dnssd/          our component folder; mDNSResponder is in Services/mDNSResponder
+│   ├── libsystem_info/           Apple's Libinfo, vendored
+│   ├── libsystem_notify/         our component folder; Libnotify is in Services/Libnotify
+│   ├── libsystem_sandbox/        clean-room sandbox library, ours (Docs/spec/libsystem_sandbox.md)
+│   ├── libunwind/                LLVM libunwind, vendored
+│   ├── libxpc/                   clean-room XPC library, ours (Docs/spec/libxpc.md)
 │   ├── AppleFeatures/            AppleFeatures/AppleFeatures.h, ours (Docs/spec)
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C

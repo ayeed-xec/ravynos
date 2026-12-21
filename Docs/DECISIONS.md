@@ -2885,10 +2885,12 @@ macOS 26.5 SDK carries no `.tbd` for them (HTTP 404).
 - **Rollback.** Restore the names in the umbrella list if a simulator target
   is added later.
 
-### ADR-130 — optional libSystem members: keymgr imported, the rest deferred
+### ADR-130 — optional libSystem members: all deferred
 
-- **Decision.** `libkeymgr` (keymgr-31) is imported because Apple publishes
-  it and it is small. `libquarantine`, `libsystem_containermanager`,
+- **Decision.** `libkeymgr` (keymgr-31) is deferred too: although Apple
+  publishes it, its source (`keymgr.c` and `COPYING`) is GPL-2.0, which the
+  licence policy rejects everywhere; it is not needed by any other member.
+  `libquarantine`, `libsystem_containermanager`,
   `libsystem_darwindirectory`, `libsystem_eligibility`,
   `libsystem_featureflags`, `libsystem_networkextension`,
   `libsystem_sanitizers`, `libsystem_secinit`, `libsystem_symptoms` and
