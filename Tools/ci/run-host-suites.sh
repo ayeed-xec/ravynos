@@ -12,6 +12,8 @@
 #   <name>: SKIP: <reason>            the whole suite did not run
 #   <name>: PARTIAL SKIP <leg>: <r>   one leg of a suite did not run
 #
+# A suite may exit 77 after printing a marker; that is not a failure here.
+#
 # A log that talks about skipping without either marker fails the run: a skip
 # nobody can account for is the thing this harness exists to stop.
 #
@@ -77,6 +79,13 @@ for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/; do
 		RV_BUILD_DIR="$out/$name" bash "$suite/run.sh" >"$log" 2>&1
 	fi
 	status=$?
+	# 77 is a suite saying a leg could not run here (rv test counts it as a
+	# skip); its marker below decides whether that was partial or whole.
+	said_skip=0
+	if [ "$status" -eq 77 ]; then
+		said_skip=1
+		status=0
+	fi
 	if [ "$status" -ne 0 ]; then
 		echo "run-host-suites: $name FAILED (exit $status), tail of $log:" >&2
 		tail -20 "$log" >&2
@@ -117,6 +126,13 @@ for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/; do
 		reason=${reason//$'\n'/;}
 		echo "run-host-suites: PARTIAL $name: $reason"
 		record "$name" partial "$reason"
+		continue
+	fi
+	if [ "$said_skip" -eq 1 ]; then
+		echo "run-host-suites: $name FAILED: it exited 77 (skip) without a SKIP or PARTIAL SKIP marker" >&2
+		failed=$((failed + 1))
+		failed_names="$failed_names $name"
+		record "$name" fail "exit 77 without a marker"
 		continue
 	fi
 	passed=$((passed + 1))
