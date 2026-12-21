@@ -139,7 +139,14 @@ const struct ccdigest_info ccsha1_ltc_di = {
     .initial_state = sha1_iv,
 };
 
-const struct ccdigest_info *ccsha1_di(void)
+const struct ccdigest_info *cckeckext_sha1_di(void)
 {
     return &ccsha1_ltc_di;
 }
+
+#if !defined(KERNEL) && !defined(__KERNEL__)
+const struct ccdigest_info *ccsha1_di(void)
+{
+    return cckeckext_sha1_di();
+}
+#endif

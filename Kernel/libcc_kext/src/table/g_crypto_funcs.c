@@ -99,7 +99,7 @@ static int gcf_des_key_is_weak(void *key, unsigned long length)
 
 static void gcf_des_key_set_odd_parity(void *key, unsigned long length)
 {
-    ccdes_key_set_odd_parity(key, (size_t)length);
+    cckeckext_des_key_set_odd_parity(key, (size_t)length);
 }
 
 /* ---- RSA ---------------------------------------------------------------- */
@@ -116,7 +116,7 @@ struct gcf_oid {
 };
 
 static const struct gcf_oid gcf_oids[] = {
-    {CC_DIGEST_OID_SHA1, ccsha1_di},
+    {CC_DIGEST_OID_SHA1, cckeckext_sha1_di},
     {CC_DIGEST_OID_SHA256, ccsha256_di},
 };
 
@@ -182,7 +182,7 @@ crypto_functions_t cckeckext_crypto_functions(void)
             .ccdigest_fn = gcf_digest,
             /* digest implementations */
             .ccmd5_di = ccmd5_di(),
-            .ccsha1_di = ccsha1_di(),
+            .ccsha1_di = cckeckext_sha1_di(),
             .ccsha256_di = ccsha256_di(),
             .ccsha384_di = ccsha384_di(),
             .ccsha512_di = ccsha512_di(),
@@ -196,8 +196,8 @@ crypto_functions_t cckeckext_crypto_functions(void)
             /* AES, ecb, cbc, ctr, xts and gcm */
             .ccaes_ecb_encrypt = ccaes_ecb_encrypt_mode(),
             .ccaes_ecb_decrypt = ccaes_ecb_decrypt_mode(),
-            .ccaes_cbc_encrypt = ccaes_cbc_encrypt_mode(),
-            .ccaes_cbc_decrypt = ccaes_cbc_decrypt_mode(),
+            .ccaes_cbc_encrypt = cckeckext_aes_cbc_encrypt_mode(),
+            .ccaes_cbc_decrypt = cckeckext_aes_cbc_decrypt_mode(),
             .ccaes_ctr_crypt = ccaes_ctr_crypt_mode(),
             .ccaes_xts_encrypt = ccaes_xts_encrypt_mode(),
             .ccaes_xts_decrypt = ccaes_xts_decrypt_mode(),

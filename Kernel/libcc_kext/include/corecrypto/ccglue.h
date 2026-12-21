@@ -24,8 +24,10 @@
 /* One hardware random draw. False means the source is absent or failed. */
 bool cc_rdrand(uint64_t *rand);
 
+#if !defined(KERNEL) && !defined(__KERNEL__)
 /* Fill `out` from the hardware source; aborts when no source answers. */
 void cc_rand_generate(void *out, size_t len);
+#endif
 
 /* "x86_64", "arm64" or "unknown". */
 const char *cc_current_arch(void);

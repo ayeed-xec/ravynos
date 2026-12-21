@@ -11,6 +11,7 @@
 
 #include <corecrypto/ccdes.h>
 #include <corecrypto/ccmem.h>
+#include <corecrypto/ccmode_compat.h>
 
 static uint64_t load_be64(const unsigned char *p)
 {
@@ -425,7 +426,7 @@ int ccdes_key_is_weak(const void *key, size_t key_len)
     return 0;
 }
 
-void ccdes_key_set_odd_parity(void *key, size_t key_len)
+void cckeckext_des_key_set_odd_parity(void *key, size_t key_len)
 {
     unsigned char *p = (unsigned char *)key;
 
@@ -439,3 +440,10 @@ void ccdes_key_set_odd_parity(void *key, size_t key_len)
         p[i] = (unsigned char)(b | (ones & 1u ? 0u : 1u));
     }
 }
+
+#if !defined(KERNEL) && !defined(__KERNEL__)
+void ccdes_key_set_odd_parity(void *key, size_t key_len)
+{
+    cckeckext_des_key_set_odd_parity(key, key_len);
+}
+#endif

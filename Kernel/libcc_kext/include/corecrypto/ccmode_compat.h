@@ -13,6 +13,7 @@
 
 #include <stddef.h>
 
+struct ccdigest_info;
 struct ccmode_ecb;
 struct ccmode_cbc;
 struct ccmode_gcm;
@@ -37,6 +38,17 @@ const struct ccmode_cbc *cctdes_cbc_decrypt_mode(void);
  */
 const struct ccmode_cbc *ccdes3_cbc_encrypt_mode(void);
 const struct ccmode_cbc *ccdes3_cbc_decrypt_mode(void);
+
+/*
+ * Internal implementations behind the mode and digest names the kernel's
+ * `bsd/nfs/gss/ccrypto.c` defines itself. The kernel build exports only these
+ * `cckeckext_` names; non-kernel builds also export the public accessors as
+ * thin wrappers so host and userland callers keep their surface.
+ */
+const struct ccdigest_info *cckeckext_sha1_di(void);
+void cckeckext_des_key_set_odd_parity(void *key, size_t key_len);
+const struct ccmode_cbc *cckeckext_aes_cbc_encrypt_mode(void);
+const struct ccmode_cbc *cckeckext_aes_cbc_decrypt_mode(void);
 
 /*
  * GCM helpers shaped like Apple's: init_with_iv sets the key and a 96-bit IV

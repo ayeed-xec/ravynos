@@ -90,8 +90,8 @@ the criteria table at the end of this file, and each was re-scored at the final 
 commit (`73cf101e40`) before it counted as passed.
 
 Both arm64 and x86_64 are primary (ADR-19). No Darwin program has run (GAP-07), the
-kernel does not link (GAP-15), and nothing above the kernel exists yet. Tiers T0–T5 are
-all open.
+x86_64 kernel links and `Kernel/make.sh` exits 0 with no undefined symbols, arm64 does
+not link yet, and nothing above the kernel exists yet. Tiers T0–T5 are all open.
 
 What exists, and whether it is a real implementation:
 
@@ -106,9 +106,10 @@ What exists, and whether it is a real implementation:
 - `Kernel/make.sh` — builds xnu with its own Makefiles under GNU make, with the
   stage-1 clang, byacc, mig, `config` and the build tools' FreeBSD sed and one true
   awk (ADR-60, ADR-69). The gates run it for x86_64 and arm64 and hold the number of
-  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; nothing links yet
-  (GAP-15). The hand-made plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`)
-  is retired (ADR-62).
+  translation units compiled to `Tools/ci/xnu-compile-floor.txt`; x86_64 links with no
+  undefined symbols and `Kernel/make.sh` exits 0 (GAP-15 closed), and arm64 does not
+  link yet. The hand-made
+  plan (`Tools/xnuhook`, rv's `make`, `configure`, `hdrs`) is retired (ADR-62).
 - `Boot/loader/` — real UEFI code that boots ELF test kernels on three architectures
   and a high-half `LC_UNIXTHREAD` Mach-O test kernel on x86_64 with the 32-bit
   hand-off; the XNU hand-off proper (device tree, `Revision` 1, arm64) is W1 work
@@ -439,8 +440,9 @@ What exists, and whether it is a real implementation:
 - **BUG-35** Open (kernel lane): stock `tsc_init` panics under TCG with Skylake-Client
   (no CPUID 15H); the `x86-cpu-vendor` rvpatch now reads `/efi/platform` TSCFrequency
   and FSBFrequency and accepts AMD (ADR-82). It applies and the x86_64 tree compiles
-  cleanly (1065 units, 0 failed); boot is not verified yet because the x86_64 link stops
-  on the libcc_kext duplicate symbols (GAP-15). `Boot/run-xnu.sh` defaults to Skylake-Client for that reason;
+  cleanly (1065 units, 0 failed) and links with `Kernel/make.sh` exit 0 (the libcc_kext
+  duplicate symbols of GAP-15 are closed); boot is not verified yet. `Boot/run-xnu.sh`
+  defaults to Skylake-Client for that reason;
   `--cpu Penryn` boots stock `tsc_init` with a time base at the wrong rate.
 
 ## Gaps by subsystem
@@ -969,40 +971,45 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   apple-libdispatch-1542.100.32 and libcc_kext, BUILD_LTO=0. Every unit compiles (x86_64
   1065, arm64 1023; the 3 extra units are mockfs, selected through `FILESYS_BASE` and
   fixed for host clang by the `mockfs-in-filesys-base` rvpatch series). x86_64: every
-  unit compiles (0 failed, 1065 units) and the link has no undefined symbols left (the
-  kernel PRNG `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`);
-  it stops on duplicate symbols between xnu and libcc_kext (see the owner request below).
+  unit compiles (0 failed, 1065 units), and ld64 links `kernel.unstripped` with no
+  duplicate symbols and 0 undefined symbols (`link-facts.txt`: `headers-pass ok`,
+  `NOUNDEFS`, 23162512 bytes, `.scratch/kernel/x86-lane0-3`); `Kernel/make.sh` then
+  strips it to `kernel` and exits 0. The kernel PRNG
+  `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`; the
+  duplicate symbols between xnu and libcc_kext are closed under the owner request below.
   The 182 kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved,
   and the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
   Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
   291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
-  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No kernel image yet
-  (x86_64 stops on the libcc_kext symbol mismatch, arm64 on the board and the same
-  symbols).
-- GAP-15 Owner request (open), libcc_kext link interface. On `173983959b`, run
-  `RV="$PWD/.scratch/cargo/x86_64-unknown-linux-musl/release/rv" Kernel/make.sh x86_64
-  .scratch/kernel/x86-7` compiled 1065 units, 0 failed, and made ld64 fail with exit 2
-  on 4 duplicate strong symbols (`link-facts.txt`: `headers-pass ok`, `kernel none`):
-  `duplicate symbol '_cc_rand_generate' in: .../xnu/obj/RELEASE_X86_64/libkern/RELEASE/corecrypto_rand.o`
-  and `.../libcc_kext/libcc_kext.a(src_glue_kernel_glue.c.o)`;
-  `duplicate symbol '_ccdes_key_set_odd_parity' in: .../xnu/obj/RELEASE_X86_64/bsd/RELEASE/ccrypto.o`
-  and `.../libcc_kext/libcc_kext.a(src_modes_des.c.o)`;
-  `duplicate symbol '_ccaes_cbc_encrypt_mode'` and `duplicate symbol '_ccaes_cbc_decrypt_mode'`
-  in `.../bsd/RELEASE/ccrypto.o` and `.../libcc_kext/libcc_kext.a(src_modes_ecb_cbc_ctr.c.o)`;
-  `ld: 4 duplicate symbols for architecture x86_64`.
-  The first is a signature mismatch: xnu declares and defines
-  `int cc_rand_generate(void *out, size_t outlen)` (`Kernel/xnu/libkern/libkern/crypto/rand.h`,
-  `Kernel/xnu/libkern/crypto/corecrypto_rand.c`) returning 0 or -1, and callers check
-  the error (`osfmk/vm/vm_compressor_backing_store.c:276,279`, `random_buf`); libcc_kext
-  declares `void cc_rand_generate(void *out, size_t len)` (`include/corecrypto/ccglue.h`)
-  and aborts on failure (`src/glue/kernel_glue.c:182`). The other three are
-  same-signature duplicates of xnu's wrappers in `Kernel/xnu/bsd/nfs/gss/ccrypto.c`
-  against libcc_kext's `src/modes/des.c` and `src/modes/ecb_cbc_ctr.c`. A fourth
-  same-signature duplicate, `ccsha1_di`, is defined by xnu's `ccrypto.o` and
-  libcc_kext's `src/digest/sha1.c.o`; that archive member is not pulled in this link
-  because xnu's definition satisfies the reference. `Kernel/libcc_kext` is the owner's
-  and is not edited here; Step 1 stops on this mismatch, so no kernel image, boot job or
-  raised link floor yet.
+  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No final arm64 kernel
+  image yet (arm64 stops on the board and the same symbols).
+- GAP-15 Owner request Closed: `Kernel/libcc_kext` no longer exports any of the
+  five strong names xnu defines, and no algorithm or mode changed. Using the
+  library's kernel build defines (`KERNEL`/`__KERNEL__`, as in `src/cpu/probe.c`),
+  the four mode and digest implementations take internal `cckeckext_` names
+  (`cckeckext_sha1_di`, `cckeckext_des_key_set_odd_parity`,
+  `cckeckext_aes_cbc_encrypt_mode`, `cckeckext_aes_cbc_decrypt_mode`); the
+  public `ccsha1_di`, `ccdes_key_set_odd_parity`, `ccaes_cbc_encrypt_mode` and
+  `ccaes_cbc_decrypt_mode` are kept only in non-kernel builds by
+  `#if !defined(KERNEL) && !defined(__KERNEL__)` guards as thin wrappers.
+  `g_crypto_funcs.c`, `cryptodispatch.c`, `cc_fips.c` and the digest callers
+  use the internal names, so xnu's `bsd/nfs/gss/ccrypto.c` wrappers reach
+  libcc_kext through the non-NULL table fields `cckeckext_crypto_functions()`
+  fills. `cc_rand_generate` is neither declared nor defined in the kernel
+  build (xnu's `int cc_rand_generate(void *, size_t)` owns the name); host and
+  userland builds keep it and `stack_guard.c` still calls it.
+  `Tools/ci/check-freestanding-link.sh` now compares the linked archive's
+  defined globals against `Tools/ci/xnu-corecrypto-symbols.txt` (the five
+  names, naming xnu's owners) and prints each offender and its object.
+  `check-corecrypto-contract.sh` passes (0 of 103 units diverge),
+  `check-freestanding-link.sh` passes (103 units, ld -r ok, 5 undefined
+  symbols allowed), and the host suites pass (`libcc_kext_glue` 11,
+  `libcc_kext_table` 59, `libcc_kext_table2` 136, `libcc_kext_registry` 68,
+  `libcc_kext_des` 316, `libcc_kext_dispatch` 137, `libcc_kext_fips` 27;
+  `libcc_kext_coverage` every floor held). On a fresh `.scratch/kernel/x86-lane0-3`,
+  `Kernel/make.sh x86_64` compiled 1065 units, 0 failed, exited 0, and ld64 linked
+  `kernel.unstripped` (`NOUNDEFS`, 0 undefined symbols, 23162512 bytes) with no
+  duplicate-symbol errors.
 - GAP-iig-kernel Closed: Tools/iig now emits the kernel half the DriverKit classes need
   to link: array-argument calls, `_Impl` defaults and public wrappers for owned classes,
   concrete non-owned `_Impl` declarations, `MetaClass::Dispatch` for owned non-root
@@ -1013,8 +1020,8 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `cckeckext_kprng_funcs` (`struct cckprng_funcs` of <corecrypto/cckprng.h>) in
   `Kernel/libcc_kext/src/rand/kprng.c`, which xnu registers from
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration).
-  The x86_64 link run at `173983959b` no longer reports it undefined; linking now
-  stops on the duplicate symbols in the GAP-15 owner request instead.
+  The x86_64 link run at `173983959b` no longer reports it undefined; the duplicate
+  symbols it stopped on next are closed under the GAP-15 owner request above.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
 - GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
@@ -1079,8 +1086,9 @@ and `cargo clippy --locked ... --all-targets -- -D warnings` is clean. Open: arm
 collection layout is refused with an E5 message; the vtable rules (plan step 10) are
 unit-tested in `src/vtable.rs` but not wired into the build (needs C++ kext metadata);
 fixture tests with Apple ld64 `-kext` kexts and the L1 test-kernel boot (plan steps 6, 9)
-are not done; the real xnu link is still blocked by the libcc_kext mismatch above, so
-no real-kernel collection exists. `Tests/boot/smoke-kernelcache.sh` was not rerun here
+are not done; the real xnu build now links and exits 0 (GAP-15 closed), so no real-kernel
+collection exists yet.
+`Tests/boot/smoke-kernelcache.sh` was not rerun here
 (no qemu-system-x86_64 or OVMF in this workspace).
 
 **S10 native drivers**
@@ -1806,7 +1814,7 @@ each is W1 work and stays open in its own entry until then.
   `configure`'s `unifdef` copies and doconf's MASTER selection, the syscall and
   libsyscall generators, `version.c`, and the compile and link edges — each is a
   stub module today, so `rv build xnu` still reports `274 step(s)` and
-  `links nothing` (GAP-15).
+  `links nothing` (the plan's link edges are still stubs).
 - `Tools/xnuhook/src/configure.rs` (WP1.5, `do_build_setup`): plans
   `bsd/sys/make_posix_availability.sh <out>/bsd/sys/_posix_availability.h`, the
   one generator in `bsd/sys/Makefile:353` that hard-codes its POSIX values and
@@ -1844,7 +1852,7 @@ each is W1 work and stays open in its own entry until then.
   headers had been seeded before the array-cast and kernel-typedef generator fixes and
   were stale — with the current generator the mismatch class is zero. Still open: iokit
   and libsa are not green, and iokit's 0 is with `iokit_cpo=94` of ~95 units (libsa
-  compiles one; nothing links on either arch, GAP-15 stays open). The two
+  compiles one; x86_64 now links `kernel.unstripped`, arm64 still does not link). The two
   `IOUserServer.cpp` REPLY-method errors from the 2026-12-14 run are fixed in the
   generator: the kernel-side dispatch form of a REPLY method now returns `kern_return_t`
   when the source spells `void` (`IOUserServer.cpp:1712`), and the `CreateAction<M>`

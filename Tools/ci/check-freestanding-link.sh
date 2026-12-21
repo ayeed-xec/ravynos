@@ -14,6 +14,10 @@
 # target sees instead of a hosted <string.h>/<stdlib.h>; they declare, they do
 # not implement, and a call to anything they declare is caught above.
 #
+# The archive must also export none of the names XNU defines itself in
+# Tools/ci/xnu-corecrypto-symbols.txt; a global definition that collides with
+# one of XNU's strong definitions fails the link with duplicate symbols.
+#
 # Environment: CC (default clang), LD (default ld), RV_BUILD_DIR (a fresh
 # directory; the run never writes outside it).
 set -euo pipefail
@@ -24,6 +28,7 @@ ld=${LD:-ld}
 library=$root/Kernel/libcc_kext
 shim=$root/Tools/ci/freestanding/include
 allow=$root/Tools/ci/freestanding-symbols.txt
+xnu_symbols=$root/Tools/ci/xnu-corecrypto-symbols.txt
 
 if ! command -v "$cc" >/dev/null 2>&1; then
 	echo "error: $cc is required for the freestanding link gate." >&2
@@ -83,6 +88,30 @@ if [ -n "$unexpected" ]; then
 		for obj in "$dir"/obj/*.o; do
 			if nm -u "$obj" 2>/dev/null | awk 'NF { s = $NF; sub(/^_/, "", s); print s }' | grep -qx "$sym"; then
 				echo "    from ${obj#"$dir"/obj/}" >&2
+			fi
+		done
+	done
+	exit 1
+fi
+
+# A kernel archive definition with one of XNU's own names is a duplicate at
+# link time; report each offending name and the object that defines it.
+if [ ! -f "$xnu_symbols" ]; then
+	echo "error: $xnu_symbols is required for the freestanding link gate." >&2
+	exit 1
+fi
+defined=$dir/defined.txt
+forbidden=$dir/xnu-symbols.txt
+nm --defined-only -g "$dir/libcc_kext.o" | awk 'NF { s = $NF; sub(/^_/, "", s); print s }' | LC_ALL=C sort -u >"$defined"
+sed -e 's/#.*//' "$xnu_symbols" | awk 'NF { s = $1; sub(/^_/, "", s); print s }' | LC_ALL=C sort -u >"$forbidden"
+collisions=$(LC_ALL=C comm -12 "$defined" "$forbidden")
+if [ -n "$collisions" ]; then
+	echo "check-freestanding-link: archive exports names XNU defines:" >&2
+	for sym in $collisions; do
+		echo "  $sym" >&2
+		for obj in "$dir"/obj/*.o; do
+			if nm --defined-only -g "$obj" 2>/dev/null | awk 'NF { s = $NF; sub(/^_/, "", s); print s }' | grep -qx "$sym"; then
+				echo "    defined in ${obj#"$dir"/obj/}" >&2
 			fi
 		done
 	done

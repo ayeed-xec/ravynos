@@ -17,6 +17,7 @@
 #include <corecrypto/ccdigest.h>
 #include <corecrypto/cchmac.h>
 #include <corecrypto/ccmd5.h>
+#include <corecrypto/ccmode_compat.h>
 #include <corecrypto/ccsha.h>
 #include <corecrypto/cryptodispatch.h>
 
@@ -26,7 +27,7 @@ static const struct ccdigest_info *cck_di_for_alg(crypto_digest_alg_t alg)
     case CRYPTO_DIGEST_ALG_MD5:
         return ccmd5_di();
     case CRYPTO_DIGEST_ALG_SHA1:
-        return ccsha1_di();
+        return cckeckext_sha1_di();
     case CRYPTO_DIGEST_ALG_SHA256:
         return ccsha256_di();
     case CRYPTO_DIGEST_ALG_SHA384:
