@@ -11,15 +11,20 @@
 #define APFS_DECMPFS_CHUNK 65536u
 #define APFS_DECMPFS_MAX_CHUNK_IN (2u * APFS_DECMPFS_CHUNK)
 
-struct apfs_chunk_cache {
-    struct apfs_host *host;
+struct chunk_slot {
     uint64_t fs_oid;
     uint64_t xid;
     uint64_t ino;
     uint64_t index;
     uint64_t len;
     int valid;
-    uint8_t data[APFS_DECMPFS_CHUNK];
+};
+
+struct apfs_chunk_cache {
+    struct apfs_host *host;
+    uint32_t next;
+    struct chunk_slot slot[APFS_CHUNK_CACHE_SLOTS];
+    uint8_t data[APFS_CHUNK_CACHE_SLOTS][APFS_DECMPFS_CHUNK];
 };
 
 static size_t block_cache_bytes(uint32_t slots, uint32_t block_size);
@@ -178,8 +183,11 @@ int apfs_volume_open(struct apfs_host *host, const struct apfs_nx *nx, uint64_t 
     apfs_btree_cache_init(&vol->tree, APFS_NODE_CACHE_SLOTS, vol->xid);
     vol->chunks = host->alloc(sizeof(struct apfs_chunk_cache));
     if (vol->chunks != NULL) {
+        uint32_t s;
         vol->chunks->host = host;
-        vol->chunks->valid = 0;
+        vol->chunks->next = 0;
+        for (s = 0; s < APFS_CHUNK_CACHE_SLOTS; s++)
+            vol->chunks->slot[s].valid = 0;
     }
     vol->blocks = block_cache_new(host, APFS_DATA_CACHE_SLOTS, vol->block_size);
     return APFS_ERR_OK;
@@ -1082,34 +1090,46 @@ static int rsrc_chunk_range(const struct apfs_volume *vol, const struct rsrc *r,
 
 static uint8_t *chunk_hit(const struct apfs_volume *vol, uint64_t ino, uint64_t index, uint64_t len)
 {
-    const struct apfs_chunk_cache *c = vol->chunks;
+    struct apfs_chunk_cache *c = vol->chunks;
+    uint32_t s;
 
-    if (c != NULL && c->valid && c->fs_oid == vol->fs_oid && c->xid == vol->xid && c->ino == ino &&
-        c->index == index && c->len == len)
-        return vol->chunks->data;
+    if (c == NULL)
+        return NULL;
+    for (s = 0; s < APFS_CHUNK_CACHE_SLOTS; s++) {
+        const struct chunk_slot *e = &c->slot[s];
+        if (e->valid && e->fs_oid == vol->fs_oid && e->xid == vol->xid && e->ino == ino &&
+            e->index == index && e->len == len)
+            return c->data[s];
+    }
     return NULL;
 }
 
 static uint8_t *chunk_target(const struct apfs_volume *vol, uint8_t *fallback)
 {
-    if (vol->chunks == NULL)
+    struct apfs_chunk_cache *c = vol->chunks;
+
+    if (c == NULL)
         return fallback;
-    vol->chunks->valid = 0;
-    return vol->chunks->data;
+    c->slot[c->next].valid = 0;
+    return c->data[c->next];
 }
 
 static void chunk_keep(const struct apfs_volume *vol, uint64_t ino, uint64_t index, uint64_t len)
 {
     struct apfs_chunk_cache *c = vol->chunks;
 
+    struct chunk_slot *e;
+
     if (c == NULL)
         return;
-    c->fs_oid = vol->fs_oid;
-    c->xid = vol->xid;
-    c->ino = ino;
-    c->index = index;
-    c->len = len;
-    c->valid = 1;
+    e = &c->slot[c->next];
+    e->fs_oid = vol->fs_oid;
+    e->xid = vol->xid;
+    e->ino = ino;
+    e->index = index;
+    e->len = len;
+    e->valid = 1;
+    c->next = (c->next + 1) % APFS_CHUNK_CACHE_SLOTS;
 }
 
 static int decmpfs_read(const struct apfs_volume *vol, uint64_t ino, uint64_t size, uint64_t offset,

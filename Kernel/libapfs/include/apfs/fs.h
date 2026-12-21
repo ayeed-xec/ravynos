@@ -12,6 +12,7 @@
 
 #define APFS_NODE_CACHE_SLOTS 32u
 #define APFS_DATA_CACHE_SLOTS 256u
+#define APFS_CHUNK_CACHE_SLOTS 32u
 
 struct apfs_chunk_cache;
 struct apfs_block_cache;
