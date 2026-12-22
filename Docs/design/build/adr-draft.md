@@ -10,11 +10,14 @@ Renumber if another pull request lands first.
 
 ---
 
-### ADR-132 — Imported Darwin projects are built from their own project files; rv verifies the result
+### ADR-132 — Every platform is built natively from upstream's own project files, with no restated builds
 
 **Proposed (2026-12-22). Not accepted; needs the owner, and the trial of
 `Docs/design/build/recommendation.md` section 4 for the second decision.**
 
+- **Requirement (owner, 2026-12-22).** Native builds for all platforms,
+  without hand work: no person restates a project's sources, flags or script
+  steps, for any platform, on any update.
 - **Decision 1 (no trial needed).** A build is keyed by component, SDK,
   architecture list and variant, and uses Apple's roots (`SRCROOT`, `OBJROOT`,
   `SYMROOT`, `DSTROOT`) and Apple's three passes: `installhdrs`, then
@@ -26,10 +29,15 @@ Renumber if another pull request lands first.
 - **Decision 2 (after the trial passes).** A component that ships an
   `.xcodeproj` is built by Swift Build (swiftlang/swift-build, Apache-2.0)
   from a PIF that `rv xcode pif` writes from that project file, against our
-  own platform, SDK and toolchain definition folders. The manifest keeps
-  `name`, `layer`, `license`, `[deps]`, `[exports]` and known gaps; it stops
-  repeating sources and flags. `rv` manifests stay the product build for a
-  component until its native build passes the same checks.
+  own platform, SDK and toolchain definition folders; a component whose
+  upstream ships a Makefile is built by it, each one named as ADR-60 requires.
+  Swift Build is the build system and `rv` is not: what survives of `rv` is
+  the PIF writer, the verifier and an `xcrun` shim. A manifest keeps only
+  what no project file holds (`name`, `layer`, `license`, `[exports]`, known
+  gaps, and `[deps]` where the project files declare none). `rv` manifests
+  keep building a component only until its native build passes the same
+  checks. iOS and watchOS are added as SDK definitions, with no change to any
+  project.
 - **Decision 3.** ADR-50's freeze of `Tools/rv` is lifted for exactly: the
   build key, the roots layout, the three-pass order, DSTROOT-based checks,
   `rv xcode pif` and `rv xcode drift`.
@@ -50,9 +58,10 @@ Renumber if another pull request lands first.
   carry patches. `xcodebuild -dumpPIF` is closed, so the PIF writer is ours to
   maintain against a format Apple can change.
 
-*Rejected:* (1) an importer that generates full `rv` manifests as the goal: it
-re-implements Xcode's setting evaluation and tool option tables, a second
-copy of a build system; it is kept as the fallback if the trial fails.
+*Rejected:* (1) an importer that generates full `rv` manifests: it
+re-implements Xcode's setting evaluation and tool option tables by hand, so
+it does not meet the requirement; if the trial fails, Swift Build is patched
+instead.
 (2) Hand-written manifests for all 750 targets across three platforms. (3)
 darwinbuild: BSD-licensed but dead since 2021, ends at OS X 10.8 plists, and
 calls closed `xcodebuild`. (4) Adopting Swift Build before the trial: its

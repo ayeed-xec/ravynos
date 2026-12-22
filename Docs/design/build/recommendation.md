@@ -8,19 +8,60 @@ and says what happens to `rv`. The evidence is in
 [swift-build.md](swift-build.md), [closed-pieces.md](closed-pieces.md),
 [apple-bi-flow.md](apple-bi-flow.md) and [multi-platform.md](multi-platform.md).
 
-## 1. The recommendation in five lines
+## 1. The requirement and the recommendation
 
-1. Keep `rv` manifests as the product build until a native build of the same
-   component passes the same checks.
-2. Write one front end, `rv xcode`, that reads `.xcodeproj` and `.xcconfig`
-   files. It already exists as a survey (ADR-118).
-3. Give that front end two outputs: a **PIF** for Swift Build (the native
-   path) and a **drift report** against the manifest (useful today).
-4. Run the trial in section 4 before spending more than the PIF writer on the
-   native path. It did not run in this session; the blocker is recorded there.
-5. Adopt the build key (component, SDK, architectures, variant) and the
-   three-pass order now, in `rv`, because both are needed whichever engine
-   builds.
+**Owner requirement (2026-12-22):** native builds for all platforms, without
+hand work. Read here as: no person restates a project's sources, flags or
+script steps, for any platform, on any update.
+
+Measured against that:
+
+| Option | Meets it? | Why |
+|---|---|---|
+| A. Swift Build from Apple's own project files | Yes | The project file is the input; a new platform is a new SDK definition |
+| B. Importer to `rv` manifests | No | Our evaluator and flag tables are a hand-made copy of Xcode's; 300 shell phases are ported by hand |
+| C. Hand-written manifests | No | All of it is hand work |
+
+So the recommendation is option A as the build system, and `rv` stops being
+one:
+
+1. Swift Build builds every component that ships an `.xcodeproj`. A component
+   whose upstream ships a Makefile is built by that Makefile with Apple's
+   `RC_*` environment, which is also what Apple does (xnu, ADR-60).
+2. One workspace PIF holds all projects, so Swift Build orders targets across
+   them. The three passes are three invocations: `installhdrs`, `installapi`,
+   `install`.
+3. Three small tools remain, none a build system: the PIF writer, the
+   verifier (the Mach-O, dependency-honesty and export checks, run over a
+   `DSTROOT`) and an `xcrun` shim. Whether they stay in the `rv` crate or are
+   split out is an open question (section 7).
+4. The trial in section 4 is the gate. It did not run in this session.
+5. If the trial fails, the fallback under this requirement is to **patch
+   Swift Build** and offer the patches upstream, not to fall back to the
+   importer: the importer does not meet the requirement. Section 5 keeps the
+   importer's reader specification because the PIF writer and the drift check
+   share it.
+
+### Hand work that remains, stated plainly
+
+"Without hand work" holds per project, per platform and per update. It does
+not make these go away:
+
+| Remaining work | How often | Size |
+|---|---|---|
+| PIF writer | Once | about 1,000 lines |
+| Platform, SDK and toolchain definition folders | Once per platform | about 10 small files |
+| Missing tools: `dtrace -h`, a permissive `lex`, `tapi` parity, `PlatformSupport.xcconfig` | Once per tool | [closed-pieces.md](closed-pieces.md) section 3 |
+| Shims for tools Apple's scripts call (`xcrun`, `plutil`...) | Once per tool | small |
+| Patches where an Apple project cannot build outside Apple (an internal header, an internal SDK library) | Per case, in the component's `patches/` series (ADR-49) | unknown until built |
+| First-party components with no project file | Once per component | **Open:** a hand-written PIF, or a `Package.swift` (SwiftPM writes PIFs for Swift Build in the open source; not tested for dylibs with install names) |
+| Targets needing closed tools (`actool`, `ibtool`) | Until an open tool exists | cannot be native |
+| Each platform still needs its own kernel and hardware support | - | outside the build system |
+
+The patches row is the honest limit: Apple's projects assume Apple's internal
+SDK. Where ours lacks something they include, a person must decide what to do.
+That is a porting decision, not build description, and it is recorded as a
+patch or a known gap, never as a restated build.
 
 ## 2. The three options
 
@@ -70,7 +111,10 @@ applied to 750 targets. It is the fallback, not the goal.
 
 ## 3. What happens to `rv`
 
-`rv` stays, with a narrower job as the native path grows:
+Under the requirement of section 1, `rv` is not the build system at the end
+state. Its checks and its project reader survive as tools; the list below says
+which parts those are. During the move, `rv` manifests keep building each
+component until its native build passes the same checks:
 
 - **Stays in every case:** the Mach-O assertions after each link (S02), the
   dependency-honesty check (ADR-112, ADR-115), the export specs (ADR-116),
@@ -239,7 +283,8 @@ The proof of concept already holds: a 25-line parser reproduced
 | 5 | Three-pass order: `installhdrs`, `installapi` stubs, `install` | 4 |
 | 6 | Run the trial | 8 GB free; a built SDK |
 | 7 | If it passes: `rv xcode pif`, definition folders, engine in CI; move libSystem members first | 6 |
-| 8 | If it fails on something only a Swift Build fork fixes: finish the importer (section 5) instead | 6 |
+| 8 | If it fails: patch Swift Build and offer the patch upstream; the importer does not meet the requirement | 6 |
+| 9 | Survey the manifests with no `.xcodeproj`: upstream Makefile, or first-party needing a project description | - |
 
 Steps 2-5 are useful under every outcome.
 
@@ -248,6 +293,7 @@ Steps 2-5 are useful under every outcome.
 - Add an SDK definition per platform and run the same projects with that SDK
   ([multi-platform.md](multi-platform.md) section 6).
 - arm64e and watchOS need Apple ld64 as the linker and one compiler-rt patch.
+- No project is touched: the requirement of section 1 holds across platforms.
 - Under option A this is mostly data. Under option B the importer's evaluator
   carries it. Under option C every manifest is rewritten. This difference is
   the strongest argument for A.
@@ -264,5 +310,10 @@ Steps 2-5 are useful under every outcome.
    `ravynos` kept as the display name?
 6. Which arm64e position do we take: build it (needs ld64 everywhere) or stay
    arm64-only (ADR-19)?
-7. PIF fields that Xcode writes and the public document omits: how many matter
+7. Do the PIF writer and the verifier stay in the `rv` crate or become
+   separate tools? And what describes first-party components that have no
+   project file: hand-written PIFs or `Package.swift`?
+8. How many cross-project dependencies do Apple's project files declare?
+   If few, the workspace PIF needs an order from elsewhere (`[deps]`).
+9. PIF fields that Xcode writes and the public document omits: how many matter
    for library targets?
