@@ -162,6 +162,20 @@ ADR-12 assumed and is tracked in `Docs/design/LIBCC_KEXT.md` §12.
 `.tbd` files from it are not copied or derived from. Our headers are written by us; our
 stubs are generated from our libraries.
 
+**Amended (2026-12-22): names may be checked.** The SDK has one allowed use: a check that
+a developer runs on a Mac, against the SDK installed there, to find names that Apple's
+libraries have and ours lack, such as the symbols a `.tbd` lists and our library does not
+export. Only the names that differ, and how many, are recorded. No build, test or CI job
+reads the SDK, no `.tbd` is copied here, and a copy of the SDK from anywhere else is not
+used. A name says only that something exists: its declaration and behaviour still come
+from the sources `Docs/spec/TEMPLATE.md` allows. `rv parity --sdk` already does this for
+framework class names.
+
+*Rejected:* keeping the full ban (for a library whose source Apple does not publish, no
+other allowed source gives the complete list, and the first milestone asks for the
+comparison); writing a library's surface from its `.tbd` (that is deriving, which this
+entry still forbids).
+
 ### ADR-14 — Foreign drivers and GPL code
 
 **Accepted.** FreeBSD and Linux drivers run natively in our kernel or in a user-space
