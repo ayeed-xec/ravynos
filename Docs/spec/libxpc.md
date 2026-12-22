@@ -8,7 +8,7 @@ object model and containers, their serialization, and message-passing
 connections over Mach ports. Apple does not publish libxpc's source, so the
 surface follows the public headers and the export list of Apple's
 `libxpc.tbd` (macOS 26.5), while every mechanism here (the wire format, the
-connection protocol, the object layout) is ours. ADR-131 and ADR-134 record
+connection protocol, the object layout) is ours. ADR-136 and ADR-134 record
 the decision; `Docs/spec/libxpc-exports.md` records the subset this library
 implements and the gap against the tbd.
 

@@ -6,7 +6,7 @@
 Origin: clean-room `Libraries/libxpc` (BSD-2-Clause, this tree). There is no
 pinned upstream tree and no `Vendor/` copy; Apple does not publish libxpc's
 sources, so the behaviour is specified first in `Docs/spec/libxpc.md`
-(ADR-131) and implemented from that spec (ADR-134). The manifest builds six C
+(ADR-136) and implemented from that spec (ADR-134). The manifest builds six C
 files into `libxpc.dylib` on both targets:
 
 - `src/object.c`: the object header, type globals, reference counting,

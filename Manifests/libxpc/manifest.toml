@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # libxpc.dylib: the XPC library of libSystem. Apple does not publish libxpc,
-# so it is ours, written from Docs/spec/libxpc.md (ADR-06, ADR-131). It
+# so it is ours, written from Docs/spec/libxpc.md (ADR-06, ADR-136). It
 # implements the object model, containers, serialization and anonymous
 # connections over Mach ports; the exported subset and the gap are recorded in
 # Docs/spec/libxpc-exports.md.

@@ -4,7 +4,7 @@
 # libxpc exports
 
 Expected symbol list for `libxpc.dylib` from the clean-room library in
-`Libraries/libxpc` (Docs/spec/libxpc.md, ADR-131). The list was recorded from
+`Libraries/libxpc` (Docs/spec/libxpc.md, ADR-136). The list was recorded from
 the built dylib with `llvm-nm -gUj` and is the contract the component test
 enforces; Mach-O names carry a leading underscore. The built dylib has
 **139** exports on `x86_64-ravynos` and **139** on `arm64-ravynos` (measured

@@ -27,27 +27,27 @@ the manifest is written).
 
 | Member | Dylib | Apple project at `macos-265` | Licence | tbd exports x86_64/arm64 | Current gap symbols it provides | Plan |
 |---|---|---|---|---|---|---|
-| cache | `libcache.dylib` | not published (not in `release.json`; `apple-oss-distributions/Libcache` and `libcache` not found) | ours: BSD-2-Clause | 34/34 | — | clean-room, spec first (ADR-131) |
+| cache | `libcache.dylib` | not published (not in `release.json`; `apple-oss-distributions/Libcache` and `libcache` not found) | ours: BSD-2-Clause | 34/34 | — | clean-room, spec first (ADR-136) |
 | commonCrypto | `libcommonCrypto.dylib` | `CommonCrypto-600035` (`1b2b4e6ee15595f51e4c3368be9b9fcb6ccf3853` on GitHub) | APSL-2.0 | 245/245 | — | import |
 | copyfile | `libcopyfile.dylib` | `copyfile-240` (`46dd0694eadf491ac930d359a4d945da2aaa1954`) | APSL-2.0 | 11/11 | — | import |
 | dyld | `libdyld.dylib` | `dyld-1378` (`79fdd08288695d6dbbdac41f022a2851d20fa647`); pinned in `Libraries/dyld` | APSL-2.0 | 218/218 | 28 symbols imported by Libc (plus dyld entries of other libs) | defer to the dyld work; record as a gap (ADR-132) |
-| macho | `libmacho.dylib` | not published standalone; ships inside cctools, which cannot be imported (GPL GNU as) | ours: BSD-2-Clause | 90/90 | — | clean-room from a spec of its exports (ADR-131) |
+| macho | `libmacho.dylib` | not published standalone; ships inside cctools, which cannot be imported (GPL GNU as) | ours: BSD-2-Clause | 90/90 | — | clean-room from a spec of its exports (ADR-136) |
 | removefile | `libremovefile.dylib` | `removefile-85.100.6` (`b1041f648fdff59cf0b97a3a1310c72ac5cb4602`) | APSL-2.0 | 14/14 | — | import |
 | system_asl | `libsystem_asl.dylib` | `syslog-406` (`4dd95e1a7351d6824f7fc83fb8e5dd64704ec52d`) | APSL-2.0 | 219/219 | 11 symbols for Libc (`asl_*`, `syslog`, `vsyslog`) | import |
 | system_collections | `libsystem_collections.dylib` | `Libc-1752.120.2` (`0ef5ecb01f25edd801d06d624fcc35740294c589`); source in pinned `Libraries/Libc/collections` | APSL-2.0 | 57/57 | — | build from the pinned Libc tree |
 | system_configuration | `libsystem_configuration.dylib` | `configd-1405.120.5` (`559924ee23764d232f741cf558b56d8d02a8c6ab`); pinned in `Services/configd` | APSL-2.0 | 36/36 | — | import from the pinned tree |
-| system_coreservices | `libsystem_coreservices.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 18/18 | — | clean-room, spec first (ADR-131) |
+| system_coreservices | `libsystem_coreservices.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 18/18 | — | clean-room, spec first (ADR-136) |
 | system_darwin | `libsystem_darwin.dylib` | `Libc-1752.120.2`; source in pinned `Libraries/Libc/libdarwin` | APSL-2.0 | 75/75 | — | build from the pinned Libc tree |
 | system_dnssd | `libsystem_dnssd.dylib` | `mDNSResponder-2881.120.11` (`c16f1a866d44a39570f4d738688ce14a228f44bf`); pinned in `Services/mDNSResponder` | Apache-2.0 (BSD-3-Clause parts) | 61/61 | — | import from the pinned tree |
 | system_info | `libsystem_info.dylib` | `Libinfo-600` (`123cdca31d05ad32c22c53947a83a11cd4f7d673`) | APSL-2.0 | 431/431 | 13 symbols for Libc (`getpwnam`, `getgrnam`, `getaddrinfo` helpers, `si_*`) | import at `Libinfo-600` (ADR-127) |
 | system_notify | `libsystem_notify.dylib` | `Libnotify-348.120.4` (`427506fb4568a64bf38348615426debc209b0362`); pinned in `Services/Libnotify` | APSL-2.0 (headers; tree `APPLE_LICENSE` is 1.1, both allowed) | 23/23 | 5 symbols for Libc (`notify_post`, `notify_register_*`, `notify_check`) | import from the pinned tree |
-| system_sandbox | `libsystem_sandbox.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 166/166 | — | clean-room, spec first (ADR-131) |
+| system_sandbox | `libsystem_sandbox.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 166/166 | — | clean-room, spec first (ADR-136) |
 | system_sim_kernel | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
 | system_sim_platform | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
 | system_sim_pthread | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
-| system_trace | `libsystem_trace.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 196/196 | 3 symbols for Libc (`__os_log_default`, `os_log_pack_send_and_compose`, `os_log_send_and_compose`) plus `os_assert_log`/`os_crash` used by libclosure | clean-room, extending `Libraries/libsystem_trace` (ADR-131) |
+| system_trace | `libsystem_trace.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 196/196 | 3 symbols for Libc (`__os_log_default`, `os_log_pack_send_and_compose`, `os_log_send_and_compose`) plus `os_assert_log`/`os_crash` used by libclosure | clean-room, extending `Libraries/libsystem_trace` (ADR-136) |
 | unwind | `libunwind.dylib` | `libunwind` repo exists but is not in `release.json`; its newest tag is `libunwind-35.4` (not a 26.5 tag) | LLVM: Apache-2.0 WITH LLVM-exception | 43/43 | 5 symbols for compiler-rt and 1 for libclosure (`_Unwind_*`) | build from the pinned llvm-project's libunwind (ADR-128) |
-| xpc | `libxpc.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 799/799 | 1 symbol for Libc (`_bootstrap_parent`) | clean-room, spec first, starting with what Libc and libdispatch need (ADR131) |
+| xpc | `libxpc.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 799/799 | 1 symbol for Libc (`_bootstrap_parent`) | clean-room, spec first, starting with what Libc and libdispatch need (ADR-136) |
 
 ## Optional members
 
