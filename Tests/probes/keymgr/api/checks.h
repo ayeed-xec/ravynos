@@ -18,6 +18,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 enum {
@@ -221,9 +222,17 @@ static void spawn(struct helper *h, int key)
     must(pthread_detach(thread) == 0, "pthread_detach");
 }
 
+static long now_ms(void)
+{
+    struct timespec now;
+    must(clock_gettime(CLOCK_MONOTONIC, &now) == 0, "clock_gettime");
+    return (long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
 static int reached(struct helper *h, int state, int ms)
 {
-    for (int i = 0; i < ms && atomic_load(&h->state) < state; i++)
+    long deadline = now_ms() + ms;
+    while (atomic_load(&h->state) < state && now_ms() < deadline)
         usleep(1000);
     return atomic_load(&h->state) >= state;
 }
@@ -702,8 +711,8 @@ static void run(const char *check, void (*fn)(int), int arg, int needs, int list
     size_t start;
     size_t used = 0;
     int status = 0;
-    int waited = 0;
     int killed = 0;
+    long deadline;
 
     snprintf(line, LINE, "%s ", check);
     if ((have & needs) != needs) {
@@ -728,6 +737,7 @@ static void run(const char *check, void (*fn)(int), int arg, int needs, int list
     }
     close(fds[1]);
     must(fcntl(fds[0], F_SETFL, O_NONBLOCK) == 0, "fcntl");
+    deadline = now_ms() + LIMIT_MS;
     for (;;) {
         ssize_t n = read(fds[0], line + start + used, TEXT - used);
         if (n > 0) {
@@ -737,9 +747,8 @@ static void run(const char *check, void (*fn)(int), int arg, int needs, int list
         }
         else if (n == 0)
             break;
-        else if ((errno == EAGAIN || errno == EINTR) && waited < LIMIT_MS) {
+        else if ((errno == EAGAIN || errno == EINTR) && now_ms() < deadline) {
             usleep(2000);
-            waited += 2;
             continue;
         }
         kill(pid, SIGKILL);
