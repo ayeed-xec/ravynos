@@ -931,7 +931,9 @@ without AVX-512 takes, and `poly1305_blocks_avx512` and `poly1305_blocks_ifma`
 in `src/modes/poly1305.c` join the named exclusions, behind
 `cc_cpu_has(CC_CPU_AVX512F)` and `cc_cpu_has(CC_CPU_AVX512IFMA)`. The floors do
 not change. The suites' own runs do not set the variable, so the AVX-512 kernels
-are still tested on the runners that have them.
+are still tested on the runners that have them. The counters are updated
+atomically (`-fprofile-update=atomic`): the kprng suite runs threads, and lost
+updates made gcov report edges as taken that never ran.
 
 ### ADR-42 — The application runtime is tiered: Apple's permissive releases under, our clean-room frameworks over
 

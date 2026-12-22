@@ -76,7 +76,7 @@ fi
 # The vendored headers are on the path after ours, the order the kernel uses:
 # the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h. The fault
 # seam compiles the FIPS failure branches in; a library build never sets it.
-cc=("$cover_cc" -O0 -g --coverage -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
+cc=("$cover_cc" -O0 -g --coverage -fprofile-update=atomic -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
 	-I"$library/src" -I"$library/src/modes"
 	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
 # clang records a source path relative to the directory it ran in when the two
