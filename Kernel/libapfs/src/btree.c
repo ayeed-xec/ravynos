@@ -87,6 +87,20 @@ static int node_entry(const struct apfs_btree *tree, const struct node_view *v, 
     return APFS_ERR_OK;
 }
 
+static int children_virtual(const struct apfs_btree *tree)
+{
+    return !(tree->flags & APFS_BTREE_PHYSICAL) && tree->resolve != NULL;
+}
+
+static int child_paddr(const struct apfs_btree *tree, uint64_t oid, uint64_t *paddr)
+{
+    if (!children_virtual(tree)) {
+        *paddr = oid;
+        return APFS_ERR_OK;
+    }
+    return tree->resolve(tree, oid, paddr);
+}
+
 static int node_setup(const struct apfs_btree *tree, const uint8_t *buf, uint64_t paddr,
                       int want_root, uint16_t want_level, int check_level, struct node_view *v)
 {
@@ -105,7 +119,10 @@ static int node_setup(const struct apfs_btree *tree, const uint8_t *buf, uint64_
     int err;
 
     want_oid = want_root ? tree->root_oid : paddr;
-    want_storage = (want_root && tree->root_virtual) ? APFS_OBJ_VIRTUAL : APFS_OBJ_PHYSICAL;
+    if (want_root)
+        want_storage = tree->root_virtual ? APFS_OBJ_VIRTUAL : APFS_OBJ_PHYSICAL;
+    else
+        want_storage = children_virtual(tree) ? APFS_OBJ_VIRTUAL : APFS_OBJ_PHYSICAL;
     if (apfs_le64(buf + 8) != want_oid)
         return APFS_ERR_TYPE;
     type = apfs_le32(buf + 24);
@@ -164,16 +181,110 @@ static int node_setup(const struct apfs_btree *tree, const uint8_t *buf, uint64_
     return APFS_ERR_OK;
 }
 
-static int btree_read(const struct apfs_btree *tree, uint64_t paddr, uint8_t *buf)
+struct btree_cache_slot {
+    uint64_t paddr;
+    uint64_t oid;
+    uint64_t xid;
+    int used;
+};
+
+struct apfs_btree_cache {
+    struct apfs_host *host;
+    uint32_t slots;
+    uint32_t next;
+    uint32_t node_size;
+    uint64_t max_xid;
+    struct btree_cache_slot *slot;
+    uint8_t *data;
+};
+
+static size_t btree_cache_bytes(uint32_t slots, uint32_t node_size)
 {
+    return sizeof(struct apfs_btree_cache) + (size_t)slots * sizeof(struct btree_cache_slot) +
+           (size_t)slots * node_size;
+}
+
+int apfs_btree_cache_init(struct apfs_btree *tree, uint32_t slots, uint64_t max_xid)
+{
+    struct apfs_btree_cache *c;
+    uint32_t i;
+
+    if (tree == NULL || tree->host == NULL || tree->node_size == 0 || slots == 0 || slots > 1024 ||
+        tree->cache != NULL)
+        return APFS_ERR_INVAL;
+    c = tree->host->alloc(btree_cache_bytes(slots, tree->node_size));
+    if (c == NULL)
+        return APFS_ERR_NOMEM;
+    c->host = tree->host;
+    c->slots = slots;
+    c->next = 0;
+    c->node_size = tree->node_size;
+    c->max_xid = max_xid;
+    c->slot = (struct btree_cache_slot *)(void *)(c + 1);
+    c->data = (uint8_t *)(c->slot + slots);
+    for (i = 0; i < slots; i++)
+        c->slot[i].used = 0;
+    tree->cache = c;
+    return APFS_ERR_OK;
+}
+
+void apfs_btree_cache_free(struct apfs_btree *tree)
+{
+    struct apfs_btree_cache *c;
+
+    if (tree == NULL || tree->cache == NULL)
+        return;
+    c = tree->cache;
+    tree->cache = NULL;
+    c->host->free(c, btree_cache_bytes(c->slots, c->node_size));
+}
+
+static const uint8_t *btree_cached(const struct apfs_btree *tree, uint64_t paddr, uint64_t oid)
+{
+    const struct apfs_btree_cache *c = tree->cache;
+    uint32_t i;
+
+    if (c == NULL || c->node_size != tree->node_size)
+        return NULL;
+    for (i = 0; i < c->slots; i++)
+        if (c->slot[i].used && c->slot[i].paddr == paddr && c->slot[i].oid == oid &&
+            c->slot[i].xid <= c->max_xid)
+            return c->data + (size_t)i * c->node_size;
+    return NULL;
+}
+
+static int btree_read(const struct apfs_btree *tree, uint64_t paddr, uint64_t oid, uint8_t *buf)
+{
+    struct apfs_btree_cache *c = tree->cache;
+    const uint8_t *hit;
+    uint64_t xid;
+    uint32_t i;
     int rc;
 
     if (paddr == 0 || paddr > UINT64_MAX / tree->block_size)
         return APFS_ERR_BOUNDS;
+    hit = btree_cached(tree, paddr, oid);
+    if (hit != NULL) {
+        copy_bytes(buf, hit, tree->node_size);
+        return APFS_ERR_OK;
+    }
     rc = tree->host->read_blocks(tree->host->dev, paddr, tree->node_size / tree->block_size, buf);
     if (rc != 0)
         return APFS_ERR_IO;
-    return apfs_obj_verify(buf, tree->node_size);
+    rc = apfs_obj_verify(buf, tree->node_size);
+    if (rc != APFS_ERR_OK || c == NULL || c->node_size != tree->node_size)
+        return rc;
+    xid = apfs_le64(buf + 16);
+    if (apfs_le64(buf + 8) != oid || xid > c->max_xid)
+        return rc;
+    i = c->next;
+    c->next = (c->next + 1) % c->slots;
+    c->slot[i].paddr = paddr;
+    c->slot[i].oid = oid;
+    c->slot[i].xid = xid;
+    c->slot[i].used = 1;
+    copy_bytes(c->data + (size_t)i * c->node_size, buf, c->node_size);
+    return APFS_ERR_OK;
 }
 
 int apfs_btree_open(struct apfs_host *host, uint32_t block_size, uint64_t root_oid,
@@ -258,6 +369,8 @@ int apfs_btree_open_at(struct apfs_host *host, uint32_t block_size, uint64_t roo
         return APFS_ERR_BOUNDS;
     }
     tree->host = host;
+    tree->resolve = NULL;
+    tree->cache = NULL;
     tree->block_size = block_size;
     tree->node_size = node_size;
     tree->key_size = key_size;
@@ -285,7 +398,9 @@ int apfs_btree_find_le(const struct apfs_btree *tree, apfs_btree_cmp cmp, const 
                        uint32_t target_len, struct apfs_btree_match *m)
 {
     uint8_t *buf;
+    const uint8_t *node;
     uint64_t paddr;
+    uint64_t oid;
     uint16_t level;
     int is_root;
     uint32_t depth;
@@ -310,15 +425,22 @@ int apfs_btree_find_le(const struct apfs_btree *tree, apfs_btree_cmp cmp, const 
     if (buf == NULL)
         return APFS_ERR_NOMEM;
     paddr = tree->root_paddr;
+    oid = paddr;
     level = tree->root_level;
     is_root = 1;
     depth = 0;
     err = APFS_ERR_NOTFOUND;
     for (;;) {
-        err = btree_read(tree, paddr, buf);
-        if (err != APFS_ERR_OK)
-            break;
-        err = node_setup(tree, buf, paddr, is_root, level, 1, &v);
+        node = NULL;
+        if (paddr != 0 && paddr <= UINT64_MAX / tree->block_size)
+            node = btree_cached(tree, paddr, is_root ? tree->root_oid : oid);
+        if (node == NULL) {
+            err = btree_read(tree, paddr, is_root ? tree->root_oid : oid, buf);
+            if (err != APFS_ERR_OK)
+                break;
+            node = buf;
+        }
+        err = node_setup(tree, node, oid, is_root, level, 1, &v);
         if (err != APFS_ERR_OK)
             break;
         lo = 0;
@@ -375,7 +497,10 @@ int apfs_btree_find_le(const struct apfs_btree *tree, apfs_btree_cmp cmp, const 
             err = APFS_ERR_CORRUPT;
             break;
         }
-        paddr = apfs_le64(val);
+        oid = apfs_le64(val);
+        err = child_paddr(tree, oid, &paddr);
+        if (err != APFS_ERR_OK)
+            break;
         if (paddr == 0 || paddr > UINT64_MAX / tree->block_size) {
             err = APFS_ERR_BOUNDS;
             break;
@@ -391,8 +516,8 @@ int apfs_btree_find_le(const struct apfs_btree *tree, apfs_btree_cmp cmp, const 
     return err;
 }
 
-static int walk_node(const struct apfs_btree *tree, uint64_t paddr, int is_root, uint16_t level,
-                     apfs_btree_walk_cb cb, void *arg, uint32_t depth)
+static int walk_node(const struct apfs_btree *tree, uint64_t oid, uint64_t paddr, int is_root,
+                     uint16_t level, apfs_btree_walk_cb cb, void *arg, uint32_t depth)
 {
     uint8_t *buf;
     struct node_view v;
@@ -404,9 +529,9 @@ static int walk_node(const struct apfs_btree *tree, uint64_t paddr, int is_root,
     buf = tree->host->alloc(tree->node_size);
     if (buf == NULL)
         return APFS_ERR_NOMEM;
-    err = btree_read(tree, paddr, buf);
+    err = btree_read(tree, paddr, is_root ? tree->root_oid : oid, buf);
     if (err == APFS_ERR_OK)
-        err = node_setup(tree, buf, paddr, is_root, level, 1, &v);
+        err = node_setup(tree, buf, oid, is_root, level, 1, &v);
     if (err == APFS_ERR_OK) {
         for (i = 0; i < v.nkeys; i++) {
             const uint8_t *k;
@@ -430,12 +555,16 @@ static int walk_node(const struct apfs_btree *tree, uint64_t paddr, int is_root,
             }
             else {
                 uint64_t child;
+                uint64_t child_pa;
                 if (vl < 8) {
                     err = APFS_ERR_CORRUPT;
                     break;
                 }
                 child = apfs_le64(val);
-                if (child == 0 || child > UINT64_MAX / tree->block_size) {
+                err = child_paddr(tree, child, &child_pa);
+                if (err != APFS_ERR_OK)
+                    break;
+                if (child_pa == 0 || child_pa > UINT64_MAX / tree->block_size) {
                     err = APFS_ERR_BOUNDS;
                     break;
                 }
@@ -443,7 +572,8 @@ static int walk_node(const struct apfs_btree *tree, uint64_t paddr, int is_root,
                     err = APFS_ERR_CORRUPT;
                     break;
                 }
-                err = walk_node(tree, child, 0, (uint16_t)(level - 1), cb, arg, depth + 1);
+                err =
+                    walk_node(tree, child, child_pa, 0, (uint16_t)(level - 1), cb, arg, depth + 1);
                 if (err != APFS_ERR_OK)
                     break;
             }
@@ -460,5 +590,5 @@ int apfs_btree_walk(const struct apfs_btree *tree, apfs_btree_walk_cb cb, void *
     if (tree->root_oid == 0 || tree->root_paddr == 0 || tree->block_size == 0 ||
         tree->node_size == 0)
         return APFS_ERR_INVAL;
-    return walk_node(tree, tree->root_paddr, 1, tree->root_level, cb, arg, 0);
+    return walk_node(tree, tree->root_paddr, tree->root_paddr, 1, tree->root_level, cb, arg, 0);
 }
