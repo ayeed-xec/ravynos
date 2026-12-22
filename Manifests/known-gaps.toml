@@ -733,3 +733,72 @@ provider = "libunwind"
 symbols = [
     "__Unwind_Resume",
 ]
+
+# libsystem_darwin leaves undefined the dyld image-slide and section-data calls
+# ctl.c uses to locate its subcommand section, Libc's bootstrap error text,
+# libsystem_trace's basesystem storage check and libxpc's plist importer
+# (ADR-143).
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_slide", "_getsectdatafromheader_64",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "libsystem_trace"
+symbols = [
+    "__os_trace_basesystem_storage_available",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_slide", "_getsectdatafromheader_64",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "libsystem_trace"
+symbols = [
+    "__os_trace_basesystem_storage_available",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist",
+]

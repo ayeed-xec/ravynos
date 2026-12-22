@@ -92,10 +92,10 @@ comp  Libraries/libcopyfile
 new   Libraries/libmacho
 comp  Libraries/libremovefile
 comp  Libraries/libsystem_asl
-new   Libraries/libsystem_collections
+comp  Libraries/libsystem_collections
 new   Libraries/libsystem_configuration
 new   Libraries/libsystem_coreservices
-new   Libraries/libsystem_darwin
+comp  Libraries/libsystem_darwin
 new   Libraries/libsystem_dnssd
 comp  Libraries/libsystem_info
 comp  Libraries/libsystem_notify

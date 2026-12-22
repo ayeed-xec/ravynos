@@ -3282,3 +3282,43 @@ include their `.in.c` templates) for both targets and stages the public
   libSystem umbrella re-exports the member once it lists it.
 - **Rollback.** Revert the manifest, clean-room header, spec/exports/test
   files and STATUS/members rows together; the pinned tree is untouched.
+
+### ADR-143 — libsystem_darwin builds from the pinned Libc libdarwin
+
+`libsystem_darwin` is the `os_variant_*`, boot-argument, `*_np` service,
+Mach-message and directory-stat helper library from the pinned Libc tree
+(`Libraries/Libc/libdarwin`, APSL-2.0, ADR-127). The manifest compiles
+twelve of the tree's translation units for both targets and stages the
+headers they include from the pinned trees.
+
+- **APFS directory stats dropped.** `dirstat.c` defines `HAS_APFS` and
+  includes `<apfs/apfs_fsctl.h>`, which no published source provides (the
+  same gap as ADR-137 for libremovefile). Local Libc patch `0004` drops the
+  include and `HAS_APFS`; the fallback directory-stat path that every
+  non-APFS filesystem takes remains. The APFS passthrough stays a gap.
+- **Clean-room headers.** `mach-o/ldsyms.h` declares `_mh_execute_header`;
+  `os/transaction_private.h` and `bsm/libbsm.h` are empty because the tree
+  ships neither and libdarwin does not call them; a force-included
+  `darwin_internal_prefix.h` sets `OS_CRASH_ENABLE_EXPERIMENTAL_LIBTRACE`,
+  includes `<mach/kern_return.h>` for `os/assumes.h` and declares
+  `_os_xbs_chrooted`. Clean-room `mach-o/getsect.h` gains the
+  `getsectdatafromheader_64` prototype `ctl.c` calls.
+- **Dependencies.** Links libplatform, libclosure, Libc, libsyscall,
+  libpthread, libmalloc, libdispatch, libxpc, libunwind, libsystem_trace
+  and libcompiler_rt.
+- **Gaps.** Five per target in `Manifests/known-gaps.toml`: dyld
+  `__dyld_get_image_slide`, `_getsectdatafromheader_64`; Libc
+  `_bootstrap_strerror`; libsystem_trace
+  `__os_trace_basesystem_storage_available`; libxpc `_xpc_create_from_plist`.
+- **Exports.** 75 symbols on both targets, matching
+  `Docs/spec/libsystem_darwin-exports.md`. Install name
+  `/usr/lib/system/libsystem_darwin.dylib`, version 1.0.0 (assumed; the
+  members table lists 75/75 and no library version is published).
+- **Open.** The subcommand-table entry point cannot resolve its own image
+  slide without dyld's gap symbols, and the variant predicates stay tables
+  over a plist until an installer ships one. The libsystem_notify and
+  libsystem_info entries whose provider is libsystem_darwin can move to a
+  real dependency once those manifests are next touched.
+- **Rollback.** Revert the manifest, clean-room headers, Libc patch `0004`
+  and its `series` line, spec/exports/sources/test files, gap entries and
+  STATUS/members rows together; the pinned tree is untouched.

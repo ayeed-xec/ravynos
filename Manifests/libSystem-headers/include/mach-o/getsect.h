@@ -13,4 +13,9 @@
 uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname, const char *sectname,
                         unsigned long *size);
 
+/* The 64-bit Mach-O form os/linker_set.h calls on LP64 targets (Apple's
+ * dyld API; cctools is not vendored, so the prototype is declared here). */
+uint8_t *getsectdatafromheader_64(const struct mach_header_64 *mhp, const char *segname,
+                                  const char *sectname, uint64_t *size);
+
 #endif
