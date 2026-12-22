@@ -17,7 +17,6 @@
 
 /* mac_policy.h names these types without including their headers. */
 #include <mach/mach_types.h>
-#include <security/mac_policy.h>
 #include <sys/codesign.h>
 #include <sys/errno.h>
 #include <sys/event.h>
@@ -27,6 +26,9 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/vnode.h>
+
+// After the headers above (a separate block, so include sorting keeps it last).
+#include <security/mac_policy.h>
 
 #include "RavynImage4Internal.h"
 
