@@ -98,6 +98,56 @@ SDK. Where ours lacks something they include, a person must decide what to do.
 That is a porting decision, not build description, and it is recorded as a
 patch or a known gap, never as a restated build.
 
+## 1a. Build hosts
+
+**Owner requirement (2026-12-22):** the build must run on Linux, FreeBSD,
+Windows and macOS hosts, and on ravynOS itself.
+
+Swift Build is the only one of the engines considered that upstream already
+runs on all of the first four. Its host enum lists `macOS`, `windows`,
+`linux`, `freebsd` and `openbsd` (`SWB/Sources/SWBUtil/ProcessInfo.swift`
+lines 186-197), and its pull-request CI builds and tests on Linux, Windows and
+FreeBSD (`SWB/.github/workflows/pull_request.yml`: `windows_build_command`,
+`enable_freebsd_checks: true`). "All builds are cross-compilation builds"
+(`platform-support.md`), which is the property a five-host build needs.
+
+| Host | Engine | What stands in the way |
+|---|---|---|
+| Linux | Runs; upstream CI | The trial (section 4) |
+| FreeBSD | Runs; upstream CI | Same as Linux. A Swift toolchain for FreeBSD is needed to build the engine |
+| macOS | Runs; its home | Nothing from Xcode may be used, so it must be started with our developer directory, never Xcode's (`XCODE_ONLY_EXTRA_PLATFORM_FOLDERS`) |
+| Windows | Runs; upstream CI | The engine is not the problem; Apple's projects are. See below |
+| ravynOS | **Not yet possible** | Needs a Swift toolchain and runtime running on ravynOS. It then behaves as the macOS host does |
+
+What is host-dependent, and so must be designed host-neutral now:
+
+1. **Shell-script phases.** Swift Build runs them as `/bin/sh -c <script>`
+   (`ShellScriptTaskProducer.swift` line 194), and Apple's about 300 phases are
+   `sh`, `bash` and `perl` that call `sed`, `awk`, `unifdef`, `xcrun`, `plutil`
+   and `install`. On Windows there is no `/bin/sh`. The build therefore ships
+   its own userland as host tools: a permissive `sh` and the BSD utilities the
+   tree already builds (`Tools/toolchain/chimerautils`, `bmake`), compiled for
+   each host. On Windows that userland is the hard part and is **unproven**.
+2. **xnu.** Its Makefiles need GNU make and `csh` (ADR-60). Available on four
+   hosts; on Windows only inside a POSIX layer.
+3. **File systems.** Apple's trees assume case-sensitive names and symbolic
+   links (framework `Versions/Current`). macOS volumes are case-insensitive by
+   default and Windows needs symlink privilege. The build directory must be on
+   a case-sensitive volume, checked at start.
+4. **Tools as host programs.** Everything in the toolchain folder
+   ([closed-pieces.md](closed-pieces.md) section 2.4) is built per host. LLVM
+   is portable to all five. `mig`, `unifdef`, `byacc`, the PIF writer and the
+   verifier are ours and must stay free of host-only APIs; Rust and C both
+   reach all five.
+5. **Paths.** No absolute host path in any definition file; roots are passed
+   in, as Apple's `SRCROOT`/`DSTROOT` already are.
+
+Order of hosts: Linux first (CI is there), then macOS and FreeBSD (near-free
+once Linux works), then ravynOS self-hosting when Swift runs on it, then
+Windows last because of items 1 and 2. `rv` manifests and PureDarwin's CMake
+do not change this picture: both would need the same host userland for
+Apple's scripts.
+
 ## 2. The three options
 
 | | A. Swift Build | B. xcodeproj importer to `rv` manifests | C. Hand-written `rv` manifests (today) |
@@ -343,7 +393,10 @@ Steps 2-5 are useful under every outcome.
    `ravynos` kept as the display name?
 6. Which arm64e position do we take: build it (needs ld64 everywhere) or stay
    arm64-only (ADR-19)?
-7. Do the PIF writer and the verifier stay in the `rv` crate or become
+7. Windows host: which permissive `sh` and utilities run Apple's shell
+   phases there, and is running xnu's Makefiles on Windows a goal at all?
+8. ravynOS self-hosting needs Swift on ravynOS: when is that planned?
+9. Do the PIF writer and the verifier stay in the `rv` crate or become
    separate tools? And what describes first-party components that have no
    project file: hand-written PIFs or `Package.swift`?
 8. How many cross-project dependencies do Apple's project files declare?

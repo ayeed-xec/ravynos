@@ -18,6 +18,9 @@ Renumber if another pull request lands first.
 - **Requirement (owner, 2026-12-22).** Native builds for all platforms,
   without hand work and without hand-written manifests: no person restates a project's sources, flags or script
   steps, for any platform, on any update.
+- **Hosts (owner, 2026-12-22).** The build runs on Linux, FreeBSD, Windows
+  and macOS, and on ravynOS itself. Host order and the host-neutral rules are
+  in `recommendation.md` section 1a; Windows and ravynOS are not yet proven.
 - **Decision 1 (no trial needed).** A build is keyed by component, SDK,
   architecture list and variant, and uses Apple's roots (`SRCROOT`, `OBJROOT`,
   `SYMROOT`, `DSTROOT`) and Apple's three passes: `installhdrs`, then
