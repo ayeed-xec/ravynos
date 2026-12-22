@@ -23,61 +23,59 @@ typedef struct section rv_section;
 #define RV_LC_SEGMENT LC_SEGMENT
 #endif
 
-static const rv_segment *
-segment_named(const rv_mach_header *mh, const char *want)
+static const rv_segment *segment_named(const rv_mach_header *mh, const char *want)
 {
-	const char *p = (const char *)mh + sizeof(*mh);
-	const char *end = p + mh->sizeofcmds;
-	uint32_t left = mh->ncmds;
+    const char *p = (const char *)mh + sizeof(*mh);
+    const char *end = p + mh->sizeofcmds;
+    uint32_t left = mh->ncmds;
 
-	while (left-- > 0 && (size_t)(end - p) >= sizeof(struct load_command)) {
-		const struct load_command *lc = (const struct load_command *)p;
+    while (left-- > 0 && (size_t)(end - p) >= sizeof(struct load_command)) {
+        const struct load_command *lc = (const struct load_command *)p;
 
-		if (lc->cmdsize < sizeof(*lc) || lc->cmdsize > (uintptr_t)(end - p))
-			return NULL;
-		if (lc->cmd == RV_LC_SEGMENT && lc->cmdsize >= sizeof(rv_segment)) {
-			const rv_segment *seg = (const rv_segment *)lc;
+        if (lc->cmdsize < sizeof(*lc) || lc->cmdsize > (uintptr_t)(end - p))
+            return NULL;
+        if (lc->cmd == RV_LC_SEGMENT && lc->cmdsize >= sizeof(rv_segment)) {
+            const rv_segment *seg = (const rv_segment *)lc;
 
-			if (strncmp(seg->segname, want, sizeof(seg->segname)) == 0)
-				return seg;
-		}
-		p += lc->cmdsize;
-	}
-	return NULL;
+            if (strncmp(seg->segname, want, sizeof(seg->segname)) == 0)
+                return seg;
+        }
+        p += lc->cmdsize;
+    }
+    return NULL;
 }
 
-uint8_t *
-getsectiondata(const rv_mach_header *mhp, const char *segname, const char *sectname,
-               unsigned long *size)
+uint8_t *getsectiondata(const rv_mach_header *mhp, const char *segname, const char *sectname,
+                        unsigned long *size)
 {
-	const rv_mach_header *mh = (const rv_mach_header *)mhp;
-	const rv_segment *text, *seg;
-	const rv_section *sect;
-	uintptr_t slide;
-	uint32_t i;
+    const rv_mach_header *mh = (const rv_mach_header *)mhp;
+    const rv_segment *text, *seg;
+    const rv_section *sect;
+    uintptr_t slide;
+    uint32_t i;
 
-	if (size != NULL)
-		*size = 0;
-	if (mhp == NULL || segname == NULL || sectname == NULL || mh->magic != RV_MH_MAGIC)
-		return NULL;
+    if (size != NULL)
+        *size = 0;
+    if (mhp == NULL || segname == NULL || sectname == NULL || mh->magic != RV_MH_MAGIC)
+        return NULL;
 
-	text = segment_named(mh, "__TEXT");
-	slide = (uintptr_t)mh - (text != NULL ? (uintptr_t)text->vmaddr : 0);
+    text = segment_named(mh, "__TEXT");
+    slide = (uintptr_t)mh - (text != NULL ? (uintptr_t)text->vmaddr : 0);
 
-	seg = segment_named(mh, segname);
-	if (seg == NULL || seg->nsects == 0)
-		return NULL;
-	if (seg->nsects > ((uintptr_t)seg->cmdsize - sizeof(*seg)) / sizeof(*sect))
-		return NULL;
+    seg = segment_named(mh, segname);
+    if (seg == NULL || seg->nsects == 0)
+        return NULL;
+    if (seg->nsects > ((uintptr_t)seg->cmdsize - sizeof(*seg)) / sizeof(*sect))
+        return NULL;
 
-	sect = (const rv_section *)((const char *)seg + sizeof(*seg));
-	for (i = 0; i < seg->nsects; i++) {
-		if (strncmp(sect[i].sectname, sectname, sizeof(sect[i].sectname)) == 0 &&
-		    strncmp(sect[i].segname, segname, sizeof(sect[i].segname)) == 0) {
-			if (size != NULL)
-				*size = (unsigned long)sect[i].size;
-			return (uint8_t *)(sect[i].addr + slide);
-		}
-	}
-	return NULL;
+    sect = (const rv_section *)((const char *)seg + sizeof(*seg));
+    for (i = 0; i < seg->nsects; i++) {
+        if (strncmp(sect[i].sectname, sectname, sizeof(sect[i].sectname)) == 0 &&
+            strncmp(sect[i].segname, segname, sizeof(sect[i].segname)) == 0) {
+            if (size != NULL)
+                *size = (unsigned long)sect[i].size;
+            return (uint8_t *)(sect[i].addr + slide);
+        }
+    }
+    return NULL;
 }

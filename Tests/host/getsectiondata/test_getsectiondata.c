@@ -32,8 +32,7 @@ static void set_name(char field[16], const char *name)
 }
 
 static struct segment_command_64 *add_segment(char *base, uint32_t *ncmds, uint32_t *sizeofcmds,
-                                              const char *segname, uint64_t vmaddr,
-                                              uint32_t nsects)
+                                              const char *segname, uint64_t vmaddr, uint32_t nsects)
 {
     struct segment_command_64 *seg =
         (struct segment_command_64 *)(base + sizeof(struct mach_header_64) + *sizeofcmds);
@@ -111,8 +110,7 @@ static void test_found_sections(void)
     CHECK(getsectiondata(mh, "__OS_LOG", "__os_log_redirect", &size) ==
           (uint8_t *)image + (0x04003000 - 0x04000000));
     CHECK(size == 0x18);
-    CHECK(getsectiondata(mh, "__TEXT", "__text", &size) ==
-          (uint8_t *)image + 0x100);
+    CHECK(getsectiondata(mh, "__TEXT", "__text", &size) == (uint8_t *)image + 0x100);
     CHECK(size == 0x40);
     free(image);
 }
@@ -192,8 +190,7 @@ static char *build_malformed(uint32_t ncmds, uint32_t sizeofcmds, int64_t seg_cm
 {
     size_t total = sizeof(struct mach_header_64) + sizeof(struct segment_command_64);
 
-    if (seg_cmdsize > (int64_t)sizeof(struct segment_command_64) &&
-        (size_t)seg_cmdsize < 0x1000)
+    if (seg_cmdsize > (int64_t)sizeof(struct segment_command_64) && (size_t)seg_cmdsize < 0x1000)
         total = sizeof(struct mach_header_64) + (size_t)seg_cmdsize;
     char *image = calloc(1, total);
     struct mach_header_64 *mh = (struct mach_header_64 *)image;
