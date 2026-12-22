@@ -153,18 +153,17 @@ static int rv_read_into(void *file, void *dst, uint64_t size)
 // RVTC v1 holds at most 4096 entries: 64 + 4096 * 32 + 64 bytes.
 #define RV_TRUST_CACHE_MAX_BYTES 131200u
 
-// Fills the trust cache region at dst: the offsets table, then the image read
-// straight from the file, which it closes.
-static int rv_read_trust_cache(void *file, void *dst, uint64_t size)
+// The image is read whole as soon as the file is open, so the handle is closed
+// on every path, and copied into the arena once it is laid out.
+static uint8_t rv_trust_cache_image[RV_TRUST_CACHE_MAX_BYTES];
+
+// Fills the trust cache region at dst: the offsets table, then the image.
+static void rv_place_trust_cache(void *dst, uint64_t size)
 {
     uint32_t *offsets = dst;
     offsets[0] = 1;
     offsets[1] = RV_TRUST_CACHE_OFFSETS_BYTES;
-    int status = rv_read_into(file, (uint8_t *)dst + RV_TRUST_CACHE_OFFSETS_BYTES, size);
-    ((struct efi_file_protocol *)file)->close(file);
-    if (status != 0)
-        rv_fail("trust-cache-read", EFI_LOAD_ERROR);
-    return status;
+    rv_memcpy((uint8_t *)dst + RV_TRUST_CACHE_OFFSETS_BYTES, rv_trust_cache_image, size);
 }
 
 static const char rv_default_command_line[] = "rvynos w1-harness debug=0x14e";
@@ -579,17 +578,19 @@ static const char *rv_table_alias(const char *guid)
 static int rv_tree_x86_64(struct rv_tree *tree, const struct rv_firmware *fw)
 {
     struct rv_dt *dt = &tree->dt;
-    static const uint32_t no_range[2] = {0, 0};
 
     if (rv_dt_prop(dt, tree->chosen, "random-seed", fw->seed, RV_RANDOM_SEED_LENGTH) != 0)
         return -1;
     // /chosen/memory-map: one property per range of loader memory, {physical
-    // address, length}. The device tree's own range is filled in once the
-    // arena is laid out. A later stage adds RAMDisk, Driver-<address> and
-    // kernel-collection ranges here the same way.
+    // address, length}: RAMDisk and TrustCache are filled in once the arena is
+    // laid out. There is no DeviceTree entry (ADR-161): IODeviceTreeAlloc reads
+    // it as two vm_offset_t (iokit/Kernel/IODeviceTreeSupport.cpp:124) but
+    // accepts only an 8-byte property (:189-192), so on x86_64 it took
+    // {paddr | size << 32, the next property's bytes} and ml_static_mfree freed
+    // live kernel memory. Without the entry xnu keeps the flattened tree, which
+    // load_static_trust_cache reads; the tree's arena pages are never reused.
     tree->memory_map = rv_dt_node(dt, tree->chosen, "memory-map");
-    if (tree->memory_map < 0 ||
-        rv_dt_prop(dt, tree->memory_map, "DeviceTree", no_range, sizeof(no_range)) != 0)
+    if (tree->memory_map < 0)
         return -1;
 
     int efi = rv_dt_node(dt, tree->root, "efi");
@@ -1052,9 +1053,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     // with the kernel. The loader does not judge it; RavynImage4 checks its
     // signature when xnu's load_static_trust_cache() hands it over, and a
     // refused one stops the boot there.
-    void *trust_cache_file = 0;
     uint64_t trust_cache_size = 0;
+    int have_trust_cache = 0;
 #if defined(__x86_64__)
+    void *trust_cache_file = 0;
     static const char trust_cache_path[] = "\\ravynos\\trustcache.img";
     if (rv_open_file(sfs, trust_cache_path, &trust_cache_file) == 0) {
         if (rv_file_size(trust_cache_file, &trust_cache_size) != 0 || trust_cache_size == 0 ||
@@ -1063,6 +1065,13 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
             rv_fail("trust-cache-size", EFI_BAD_BUFFER_SIZE);
             return EFI_LOAD_ERROR;
         }
+        int tc_status = rv_read_into(trust_cache_file, rv_trust_cache_image, trust_cache_size);
+        ((struct efi_file_protocol *)trust_cache_file)->close(trust_cache_file);
+        if (tc_status != 0) {
+            rv_fail("trust-cache-read", EFI_LOAD_ERROR);
+            return EFI_LOAD_ERROR;
+        }
+        have_trust_cache = 1;
         rv_serial_puts("RVLOADER trust cache ");
         rv_serial_puts(trust_cache_path);
         rv_put(" size=", trust_cache_size);
@@ -1209,10 +1218,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
                 return EFI_LOAD_ERROR;
             }
         }
-        if (trust_cache_file &&
-            rv_read_trust_cache(trust_cache_file, rv_at(&plan, plan.arena.trust_cache),
-                                trust_cache_size) != 0)
-            return EFI_LOAD_ERROR;
+        if (have_trust_cache)
+            rv_place_trust_cache(rv_at(&plan, plan.arena.trust_cache), trust_cache_size);
     }
 #endif
     if (!plan.staged) {
@@ -1250,10 +1257,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
                 return EFI_LOAD_ERROR;
             }
         }
-        if (trust_cache_file &&
-            rv_read_trust_cache(trust_cache_file, (void *)(uintptr_t)plan.arena.trust_cache,
-                                trust_cache_size) != 0)
-            return EFI_LOAD_ERROR;
+        if (have_trust_cache)
+            rv_place_trust_cache((void *)(uintptr_t)plan.arena.trust_cache, trust_cache_size);
     }
 
     struct rv_boot_args *ba = rv_at(&plan, plan.arena.boot_args);
@@ -1266,11 +1271,6 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
 #endif
     ba->deviceTreeLength = tree_size;
 #if defined(__x86_64__)
-    const uint32_t tree_range[2] = {(uint32_t)plan.arena.device_tree, tree_size};
-    if (rv_dt_set(&tree.dt, tree.memory_map, "DeviceTree", tree_range, sizeof(tree_range)) != 0) {
-        rv_fail("device-tree-range", EFI_BAD_BUFFER_SIZE);
-        return EFI_LOAD_ERROR;
-    }
     if (ramdisk_size != 0) {
         // xnu's mdevadd registers whole pages and mockfs reports that size, so
         // hand it the padded region; the arena zero-fills the tail of the page.

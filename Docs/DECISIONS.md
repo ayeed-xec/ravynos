@@ -3964,7 +3964,7 @@ macOS 26.5.
   section names the rest.
 - **Rollback.** Revert the library's spec, source, manifest and test.
 
-### ADR-161 — The x86_64 static trust cache: loader handoff, IODeviceTree read and a per-build signing key
+### ADR-161 — The x86_64 static trust cache: loader handoff, no DeviceTree free and a per-build signing key
 
 **Proposed (2026-12-22, lane B; for the owner to accept).**
 
@@ -3988,12 +3988,17 @@ macOS 26.5.
      `/chosen/memory-map` `TrustCache` = `{u64 paddr, u64 length}`
      (`DTTrustCacheRange`, `bsd/sys/trust_caches.h:60-72`) with the exact length.
      The loader does not judge the image.
-  2. *xnu.* rvpatch `trustcache-static-x86-registry` (series after
-     `trustcache-runtime`): only on x86_64 and only when the flattened lookup
-     fails, the range is read from the `IODeviceTree` plane's copy with the
-     `IOBSDRegistryEntry*` calls bsd already uses (`bsd/kern/netboot.c`); the
-     size check, bounds checks and `loadModule` run unchanged and a refused
-     static module still panics. `Kernel/xnu` stays pristine.
+  2. *No `DeviceTree` entry.* The loader stops publishing `/chosen/memory-map`
+     `DeviceTree` on x86_64. That entry was also wrong: xnu reads it as two
+     `vm_offset_t` but accepts only an 8-byte property
+     (`iokit/Kernel/IODeviceTreeSupport.cpp:124,189-192`), so the loader's
+     `{u32, u32}` became `{paddr | size << 32, next property's bytes}` and
+     `IODTFreeLoaderInfo` (`:257`) made `ml_static_mfree` free live kernel memory
+     (intermittent panics in `IODeviceTreeAlloc`, present since ADR-130's
+     handoff). Without it `freeDT` is false, the flattened tree stays
+     initialized, and the stock `SecureDTLookupEntry` in
+     `load_static_trust_cache` finds the range. No xnu change; an rvpatch that
+     read the range from the `IODeviceTree` plane was dropped.
   3. *Keys.* RavynImage4 validates against a key ring
      (`rv_tc_validate_keys`): key id 1 is the pinned production key; key id 2
      is a key `Tools/rvtc` (ours, BSD-2-Clause, built from RavynImage4's own
@@ -4034,16 +4039,20 @@ macOS 26.5.
   must be below `segLOWEST` after the device tree,
   `osfmk/arm64/arm_vm_init.c:1313-1347`); CI never holds the production seed, so
   CI images are signed with build keys only.
-- **Alternatives.** Dropping `/chosen/memory-map` `DeviceTree` so xnu keeps the
-  flattened tree (no xnu change, but the tree's pages are never returned and
-  IOKit keeps pointers into loader memory; it changes BUG-05's handoff for every
-  boot); moving `load_static_trust_cache()` before `PE_init_iokit` (RavynImage4
+- **Alternatives.** Publishing `DeviceTree` as `{u64, u64}`: xnu refuses that
+  size and keeps the tree anyway, so it only adds an entry nobody reads; an
+  rvpatch reading the `u32` pair so the tree is freed (saves a few pages, costs
+  an xnu change and leaves `load_static_trust_cache` without the flattened
+  tree); an rvpatch reading `TrustCache` from the `IODeviceTree` plane (the
+  first version of this ADR; not needed once the tree is kept); moving `load_static_trust_cache()` before `PE_init_iokit` (RavynImage4
   registers inside `PE_init_iokit`, so the interfaces would not exist yet);
   committing a CI signing seed (a published private key signs anything for
   every build); signing in the kernel lane with the production key in a CI
   secret (the owner holds that key; a later wave can add it as the key id 1
   path, which `rvtc --seed` already implements); checking T0 by name or path
   instead of cdhash (not what a trust cache vouches for).
-- **Fate.** The rvpatch goes when ravynOS boots x86_64 with a locked-down tree or
-  reads the range before `IODeviceTreeAlloc`; the MAC policy grows into the
-  userland code signing of S12.
+- **Cost.** The device tree's arena pages (three in the smoke) stay in use for
+  the whole boot; IOKit references the tree in place.
+- **Fate.** The MAC policy grows into the userland code signing of S12; the
+  tree's pages can be returned once an rvpatch or a later loader frees them
+  with a range xnu reads correctly.

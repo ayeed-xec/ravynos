@@ -68,9 +68,24 @@ what ravynOS now hands over (ADR-161). [V] = verified by reading the cited sourc
   which clears `DTInitialized` (`device_tree.c:236-245`), and frees the tree's pages.
 - `load_static_trust_cache` runs after that (`startup.c:802` before `:870`), so the
   flattened lookup fails with -1 although the loader published the node. This is
-  the line the S06/S12 notes quoted. It is not the property missing: there was no
-  `TrustCache` property either, and stock xnu says so in a comment, "x86_64 devices
-  aren't expected to have trust caches" (`kern_trustcache.c:1200`).
+  the line the S06/S12 notes quoted. There was no `TrustCache` property either,
+  and stock xnu says so in a comment, "x86_64 devices aren't expected to have
+  trust caches" (`kern_trustcache.c:1200`).
+- The free itself was broken [V]. `dtMap` is `vm_offset_t *`
+  (`IODeviceTreeSupport.cpp:124`) but only an 8-byte property is accepted
+  (`:189-192`), so the loader's `{u32 paddr, u32 size}` was read as
+  `dtMap[0] = paddr | size << 32` and `dtMap[1]` = the next 8 bytes of the flattened
+  tree (the following property's name). `IODTFreeLoaderInfo` (`:257`, `:360-376`)
+  then handed `ml_static_mfree` a nonsense range, which freed and unmapped live
+  kernel memory when it happened to be mapped. That was the intermittent panic in
+  `IODeviceTreeAlloc` (`kfree_type_impl_internal`, `pmap_pv_remove ... null
+  pv_list`, `OSSymbolPool::findSymbol`) the lane saw in about 1 boot in 4 once the
+  `TrustCache` property moved the bytes; it predates the lane.
+- Fix (ADR-161): the loader publishes no `DeviceTree` entry. `foundDTNode` and
+  `freeDT` are then false, IOKit references the tree in place, the flattened tree
+  stays initialized, and `load_static_trust_cache`'s stock `SecureDTLookupEntry`
+  finds `/chosen/memory-map` `TrustCache`. The tree's arena pages are never given
+  back, which costs a few pages. No xnu change is needed.
 - arm64 [V]: the tree is set up in `pexpert/arm/pe_init.c:432,468`; with SPTM or
   KTRR/CTRR it is locked down, `freeDT` is false, and the flattened tree stays
   readable for the whole boot. `arm_vm_init.c:1313-1347` also reads
@@ -141,15 +156,9 @@ what ravynOS now hands over (ADR-161). [V] = verified by reading the cited sourc
   (`osfmk/i386/i386_vm_init.c:588-617`, loader.md §1); it is not freed with the
   device tree, so the cache stays mapped for the boot, as RavynImage4 reads it in
   place. The loader does not judge the image: the kernel does.
-- xnu (rvpatch `trustcache-static-x86-registry`, series after
-  `trustcache-runtime`). On x86_64 only, when the flattened lookup fails,
-  `load_static_trust_cache` reads `/chosen/memory-map` `TrustCache` from the
-  `IODeviceTree` plane through `IOBSDRegistryEntryForDeviceTree` /
-  `IOBSDRegistryEntryGetData` / `IOBSDRegistryEntryRelease`
-  (`iokit/bsddev/IOKitBSDInit.cpp:1069-1098`, the calls `bsd/kern/netboot.c` uses),
-  prints `reading chosen/memory-map from the IODeviceTree plane`, and continues
-  with the stock size check, bounds checks and `loadModule`. `Kernel/xnu` stays
-  pristine.
+- xnu: unchanged. With no `DeviceTree` entry the stock flattened lookup works
+  (§2). An earlier version of this lane read the range from the `IODeviceTree`
+  plane in an rvpatch; it was dropped once the free was found to be the bug.
 - RavynImage4. `loadModule` validates the image against its key ring
   (`rv_tc_validate_keys`) and prints `RavynImage4: static trust cache loaded: ...`
   or `RavynImage4: static trust cache refused: <reason>`; a refusal returns
@@ -165,7 +174,7 @@ what ravynOS now hands over (ADR-161). [V] = verified by reading the cited sourc
 ## 5. Evidence
 
 See ADR-161 and the lane's report for the quoted serial lines. The boot smokes:
-`Tests/boot/smoke-xnu.sh` (the cache loads through the registry path, T0's cdhash
+`Tests/boot/smoke-xnu.sh` (the cache loads through the stock lookup, T0's cdhash
 is found in it, T0 exits 42) and `Tests/boot/smoke-xnu-trustcache.sh` (a cache
 with one entry byte changed is refused and xnu panics; a T0 signed outside the
 cache and an unsigned T0 are refused at exec and never run).

@@ -1079,10 +1079,13 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   (ADR-161, `Docs/design/w2d/static-trustcache.md`): the `-1` was
   `IODeviceTreeAlloc` releasing the flattened tree during `PE_init_iokit`
   (`SecureDTIsLockedDown()` is false on x86_64), before
-  `load_static_trust_cache()`. The loader publishes `/chosen/memory-map`
-  `TrustCache` `{u64 paddr, u64 length}` over `{num_caches = 1, offsets[0] = 8}`
-  and a signed RVTC image, rvpatch `trustcache-static-x86-registry` reads that
-  range from the `IODeviceTree` plane, RavynImage4 loads it as module 0 and finds
+  `load_static_trust_cache()`, and that free misread the loader's `{u32, u32}`
+  `DeviceTree` entry as two `vm_offset_t` and freed live kernel memory (random
+  `IODeviceTreeAlloc` panics). The loader no longer publishes `DeviceTree`, so
+  xnu keeps the tree; it publishes `/chosen/memory-map` `TrustCache`
+  `{u64 paddr, u64 length}` over `{num_caches = 1, offsets[0] = 8}` and a signed
+  RVTC image, the stock lookup finds it (no xnu change), RavynImage4 loads it as
+  module 0 and finds
   T0's cdhash in it at exec; `Tests/boot/smoke-xnu.sh` and
   `Tests/boot/smoke-xnu-trustcache.sh` (a tampered cache, a T0 outside it and an
   unsigned T0 are refused) check this in CI. Open: CPU start, IORTC time and arm64 are not

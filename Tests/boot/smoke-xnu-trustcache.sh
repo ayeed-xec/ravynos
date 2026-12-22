@@ -90,6 +90,10 @@ boot() {
 		fi
 		prev=$line
 	done
+	if grep -aqE 'IODeviceTreeAlloc|ml_static_mfree' "$out/serial.txt"; then
+		echo "smoke-xnu-trustcache: $name: xnu faulted freeing the device tree" >&2
+		exit 1
+	fi
 	if grep -aq 'exit status 42' "$out/serial.txt"; then
 		echo "smoke-xnu-trustcache: $name: T0 ran and exited 42" >&2
 		exit 1

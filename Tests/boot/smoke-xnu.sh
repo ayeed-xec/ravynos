@@ -81,7 +81,6 @@ for want in 'RVLOADER trust cache range paddr=0x[0-9a-f]+ length=0x[0-9a-f]+ mod
 	'Darwin Kernel Version 12377\.121\.6' \
 	'RavynImage4: Image4 and AMFI trust cache interfaces registered' \
 	'ACPIPlatform: RSDP 0x[0-9a-f]+ rev [0-9]+, MADT cpus=1' \
-	'reading chosen/memory-map from the IODeviceTree plane' \
 	'attempting to load 1 external trust cache modules' \
 	'RavynImage4: static trust cache loaded: 1 entries, key id 2, uuid [0-9a-f]{32}' \
 	'loaded external trust cache module: 0' \
@@ -96,8 +95,8 @@ for want in 'RVLOADER trust cache range paddr=0x[0-9a-f]+ length=0x[0-9a-f]+ mod
 	prev=$line
 done
 
-if grep -aq 'unable to find chosen/memory-map' "$OUT/serial.txt"; then
-	echo "smoke-xnu: xnu did not find /chosen/memory-map for the static trust cache" >&2
+if grep -aqE 'unable to find chosen/memory-map|IODeviceTreeAlloc|ml_static_mfree' "$OUT/serial.txt"; then
+	echo "smoke-xnu: xnu did not find /chosen/memory-map, or faulted freeing the device tree" >&2
 	exit 1
 fi
 
