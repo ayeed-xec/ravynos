@@ -3128,3 +3128,34 @@ ravynOS yet.
 - **Rollback.** Revert the manifest, sources/spec/test files, the patch
   series entry and the `bootstrap_priv.h` flags together; the pinned tree is
   untouched.
+
+### ADR-139 — libsystem_trace is a real dylib on libplatform's simple transport
+
+`libsystem_trace` was headers only (`os/log.h`, `os/log_private.h`). It is
+now a dylib built from clean-room `Libraries/libsystem_trace/src/trace.c`,
+written from `Docs/spec/os-log.md` and the new `Docs/spec/libsystem_trace.md`
+(ADR-136: spec first). It is the first member of the clean-room set Apple
+does not publish.
+
+- **Sink.** Messages are formatted with `vsnprintf` and sent with
+  `_os_log_simple_shim(type, subsystem, message)`, libsystem_platform's
+  exported simple ASL transport (`Libraries/libplatform/src/simple/log_simple.c`),
+  the same path Apple's syslog shim uses. No stubs: when no log socket
+  listens the platform transport fails quietly, as `syslog` does.
+- **Scope.** The 9 symbols the headers declare are exported
+  (`Docs/spec/libsystem_trace-exports.md`): `_os_log_default`,
+  `os_log_create`, `os_log_type_enabled`, `_os_log_internal`,
+  `os_log_send_and_compose`, `os_log_pack_send_and_compose`,
+  `os_log_shim_enabled` and `os_log_with_args_4syslog`. `os/log_private.h`
+  now declares the two shim functions libsystem_asl calls, specified from
+  the pinned callers (`asl.c`, `syslog.c`) and xnu's `os_log_with_args`.
+- **Shim rule.** `os_log_shim_enabled(addr)` is `addr != NULL`: ravynOS has no
+  pre-unified-logging binaries to keep on the ASL daemon path. `%@` is not a
+  supported conversion; the pinned trees use C conversions.
+- **Version.** Current and compatibility version `1.0.0` is ours because
+  Apple's number is not in an allowed source.
+- **Open.** `os_activity`, `os_signpost` and `os_trace` are not built, and
+  there is no log store or logd. Apple's 196-symbol interface is a subset
+  here.
+- **Rollback.** Revert the manifest, `src/trace.c`, the spec/exports/test
+  files and the `log_private.h` declarations together.
