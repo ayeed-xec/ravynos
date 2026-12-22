@@ -26,7 +26,6 @@ XPC_EXPORT extern const struct _xpc_type_s _xpc_type_dictionary;
 XPC_EXPORT extern const struct _xpc_type_s _xpc_type_endpoint;
 XPC_EXPORT extern const struct _xpc_type_s _xpc_type_connection;
 XPC_EXPORT extern const struct _xpc_type_s _xpc_type_error;
-XPC_EXPORT extern const struct _xpc_type_s _xpc_type_pointer;
 
 #define XPC_TYPE_NULL (&_xpc_type_null)
 #define XPC_TYPE_BOOL (&_xpc_type_bool)
@@ -42,7 +41,6 @@ XPC_EXPORT extern const struct _xpc_type_s _xpc_type_pointer;
 #define XPC_TYPE_ENDPOINT (&_xpc_type_endpoint)
 #define XPC_TYPE_CONNECTION (&_xpc_type_connection)
 #define XPC_TYPE_ERROR (&_xpc_type_error)
-#define XPC_TYPE_POINTER (&_xpc_type_pointer)
 
 XPC_EXPORT extern const char *const _xpc_error_key_description;
 #define XPC_ERROR_KEY_DESCRIPTION _xpc_error_key_description
@@ -63,8 +61,6 @@ XPC_EXPORT size_t xpc_hash(xpc_object_t object);
 XPC_EXPORT bool xpc_equal(xpc_object_t object1, xpc_object_t object2);
 XPC_EXPORT xpc_object_t xpc_copy(xpc_object_t object);
 XPC_EXPORT char *xpc_copy_description(xpc_object_t object);
-XPC_EXPORT char *xpc_copy_clean_description(xpc_object_t object);
-XPC_EXPORT char *xpc_copy_short_description(xpc_object_t object);
 
 XPC_EXPORT xpc_object_t xpc_null_create(void);
 XPC_EXPORT xpc_object_t xpc_bool_create(bool value);
@@ -82,9 +78,7 @@ XPC_EXPORT xpc_object_t xpc_data_create(const void *bytes, size_t length);
 XPC_EXPORT const void *xpc_data_get_bytes_ptr(xpc_object_t xdata);
 XPC_EXPORT size_t xpc_data_get_bytes(xpc_object_t xdata, void *buffer, size_t length);
 XPC_EXPORT size_t xpc_data_get_length(xpc_object_t xdata);
-XPC_EXPORT size_t xpc_data_get_inline_max(void);
 XPC_EXPORT xpc_object_t xpc_string_create(const char *string);
-XPC_EXPORT xpc_object_t xpc_string_create_no_copy(const char *string);
 XPC_EXPORT xpc_object_t xpc_string_create_with_format(const char *fmt, ...)
     __attribute__((format(printf, 1, 2)));
 XPC_EXPORT xpc_object_t xpc_string_create_with_format_and_arguments(const char *fmt, va_list args);
@@ -92,11 +86,8 @@ XPC_EXPORT size_t xpc_string_get_length(xpc_object_t xstring);
 XPC_EXPORT const char *xpc_string_get_string_ptr(xpc_object_t xstring);
 XPC_EXPORT xpc_object_t xpc_uuid_create(const uint8_t uuid[16]);
 XPC_EXPORT const uint8_t *xpc_uuid_get_bytes(xpc_object_t xuuid);
-XPC_EXPORT xpc_object_t xpc_pointer_create(uintptr_t pointer);
-XPC_EXPORT uintptr_t xpc_pointer_get_value(xpc_object_t xpointer);
 
 typedef bool (^xpc_array_applier_t)(size_t index, xpc_object_t value);
-typedef bool (*xpc_array_applier_f)(size_t index, xpc_object_t value, void *context);
 
 XPC_EXPORT xpc_object_t xpc_array_create(const xpc_object_t *objects, size_t count);
 XPC_EXPORT xpc_object_t xpc_array_create_empty(void);
@@ -105,7 +96,6 @@ XPC_EXPORT xpc_object_t xpc_array_get_value(xpc_object_t xarray, size_t index);
 XPC_EXPORT void xpc_array_append_value(xpc_object_t xarray, xpc_object_t value);
 XPC_EXPORT void xpc_array_set_value(xpc_object_t xarray, size_t index, xpc_object_t value);
 XPC_EXPORT bool xpc_array_apply(xpc_object_t xarray, xpc_array_applier_t applier);
-XPC_EXPORT bool xpc_array_apply_f(xpc_object_t xarray, void *context, xpc_array_applier_f applier);
 XPC_EXPORT void xpc_array_set_bool(xpc_object_t xarray, size_t index, bool value);
 XPC_EXPORT void xpc_array_set_int64(xpc_object_t xarray, size_t index, int64_t value);
 XPC_EXPORT void xpc_array_set_uint64(xpc_object_t xarray, size_t index, uint64_t value);
@@ -115,7 +105,6 @@ XPC_EXPORT void xpc_array_set_data(xpc_object_t xarray, size_t index, const void
                                    size_t length);
 XPC_EXPORT void xpc_array_set_string(xpc_object_t xarray, size_t index, const char *string);
 XPC_EXPORT void xpc_array_set_uuid(xpc_object_t xarray, size_t index, const uint8_t uuid[16]);
-XPC_EXPORT void xpc_array_set_pointer(xpc_object_t xarray, size_t index, uintptr_t value);
 XPC_EXPORT bool xpc_array_get_bool(xpc_object_t xarray, size_t index);
 XPC_EXPORT int64_t xpc_array_get_int64(xpc_object_t xarray, size_t index);
 XPC_EXPORT uint64_t xpc_array_get_uint64(xpc_object_t xarray, size_t index);
@@ -124,23 +113,18 @@ XPC_EXPORT int64_t xpc_array_get_date(xpc_object_t xarray, size_t index);
 XPC_EXPORT const void *xpc_array_get_data(xpc_object_t xarray, size_t index, size_t *length);
 XPC_EXPORT const char *xpc_array_get_string(xpc_object_t xarray, size_t index);
 XPC_EXPORT const uint8_t *xpc_array_get_uuid(xpc_object_t xarray, size_t index);
-XPC_EXPORT uintptr_t xpc_array_get_pointer(xpc_object_t xarray, size_t index);
 XPC_EXPORT xpc_object_t xpc_array_get_array(xpc_object_t xarray, size_t index);
 XPC_EXPORT xpc_object_t xpc_array_get_dictionary(xpc_object_t xarray, size_t index);
 
 typedef bool (^xpc_dictionary_applier_t)(const char *key, xpc_object_t value);
-typedef bool (*xpc_dictionary_applier_f)(const char *key, xpc_object_t value, void *context);
 
 XPC_EXPORT xpc_object_t xpc_dictionary_create(const char *const *keys, const xpc_object_t *values,
                                               size_t count);
 XPC_EXPORT xpc_object_t xpc_dictionary_create_reply(xpc_object_t original);
-XPC_EXPORT void xpc_dictionary_send_reply(xpc_object_t reply);
 XPC_EXPORT size_t xpc_dictionary_get_count(xpc_object_t xdict);
 XPC_EXPORT xpc_object_t xpc_dictionary_get_value(xpc_object_t xdict, const char *key);
 XPC_EXPORT void xpc_dictionary_set_value(xpc_object_t xdict, const char *key, xpc_object_t value);
 XPC_EXPORT bool xpc_dictionary_apply(xpc_object_t xdict, xpc_dictionary_applier_t applier);
-XPC_EXPORT bool xpc_dictionary_apply_f(xpc_object_t xdict, void *context,
-                                       xpc_dictionary_applier_f applier);
 XPC_EXPORT void xpc_dictionary_set_bool(xpc_object_t xdict, const char *key, bool value);
 XPC_EXPORT void xpc_dictionary_set_int64(xpc_object_t xdict, const char *key, int64_t value);
 XPC_EXPORT void xpc_dictionary_set_uint64(xpc_object_t xdict, const char *key, uint64_t value);
@@ -151,7 +135,6 @@ XPC_EXPORT void xpc_dictionary_set_data(xpc_object_t xdict, const char *key, con
 XPC_EXPORT void xpc_dictionary_set_string(xpc_object_t xdict, const char *key, const char *string);
 XPC_EXPORT void xpc_dictionary_set_uuid(xpc_object_t xdict, const char *key,
                                         const uint8_t uuid[16]);
-XPC_EXPORT void xpc_dictionary_set_pointer(xpc_object_t xdict, const char *key, uintptr_t value);
 XPC_EXPORT void xpc_dictionary_set_connection(xpc_object_t xdict, const char *key,
                                               xpc_connection_t connection);
 XPC_EXPORT bool xpc_dictionary_get_bool(xpc_object_t xdict, const char *key);
@@ -162,10 +145,8 @@ XPC_EXPORT int64_t xpc_dictionary_get_date(xpc_object_t xdict, const char *key);
 XPC_EXPORT const void *xpc_dictionary_get_data(xpc_object_t xdict, const char *key, size_t *length);
 XPC_EXPORT const char *xpc_dictionary_get_string(xpc_object_t xdict, const char *key);
 XPC_EXPORT const uint8_t *xpc_dictionary_get_uuid(xpc_object_t xdict, const char *key);
-XPC_EXPORT uintptr_t xpc_dictionary_get_pointer(xpc_object_t xdict, const char *key);
 XPC_EXPORT xpc_object_t xpc_dictionary_get_array(xpc_object_t xdict, const char *key);
 XPC_EXPORT xpc_object_t xpc_dictionary_get_dictionary(xpc_object_t xdict, const char *key);
-XPC_EXPORT xpc_connection_t xpc_dictionary_get_connection(xpc_object_t xdict, const char *key);
 XPC_EXPORT xpc_connection_t xpc_dictionary_get_remote_connection(xpc_object_t xdict);
 
 XPC_END_DECLS

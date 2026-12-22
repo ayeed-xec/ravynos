@@ -932,6 +932,12 @@ void xpc_connection_cancel(xpc_connection_t connection)
 
 void xpc_connection_send_message(xpc_connection_t connection, xpc_object_t message)
 {
+    struct _xpc_object_s *dict = message;
+
+    if (dict != NULL && dict->type == &_xpc_type_dictionary && dict->reply_connection != NULL) {
+        xpc_connection_send_internal(dict->reply_connection, message, dict->reply_message_id, 0);
+        return;
+    }
     xpc_connection_send_internal(connection, message, 0, 0);
 }
 

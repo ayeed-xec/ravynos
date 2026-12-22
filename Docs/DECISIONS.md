@@ -2842,8 +2842,10 @@ against the macOS 26.5 release: `apple-oss-distributions/distribution-macOS`
 tag `macos-265` (commit `6c7b902fe262b730b15ec8713e00698ec4aee70b`)
 `release.json` for the source tag, `git ls-remote` on each
 `apple-oss-distributions/<project>.git` for existence, and the macOS 26.5 SDK
-`.tbd` for install name, versions and export count. The result is
-`Docs/spec/libSystem-members.md`.
+`.tbd` for export symbol names and counts only. Install names and versions
+come from the pinned project's xcconfig, or are `pending-probe` for a library
+with no published source until the probe in `Tests/probes/libsystem/members`
+has been run on the owner's Mac. The result is `Docs/spec/libSystem-members.md`.
 
 **Amended (2026-12-22, ADR-13).** The `.tbd` reading above is a symbol-name
 comparison only, made with SDK commit
@@ -2980,9 +2982,10 @@ current version 1356, with the `System` umbrella.
 ### ADR-134 — libxpc: clean-room XPC on Mach ports
 
 `libxpc.dylib` is built from the clean-room `Libraries/libxpc` (BSD-2-Clause)
-specified in `Docs/spec/libxpc.md`, install name
-`/usr/lib/system/libxpc.dylib`, current version 3102.120.13, compatibility
-version 1.0.0, umbrella `System`.
+specified in `Docs/spec/libxpc.md`. Install name
+`/usr/lib/system/libxpc.dylib`; current/compatibility version and install
+identity are `pending-probe` (libxpc has no published source; R8 of
+`Tests/probes/REQUESTS.md`); umbrella `System`.
 
 - **Decision.** The object model, arrays and dictionaries, wire format and
   connection layer are ours (ADR-136). Connections run on Mach ports
@@ -2997,11 +3000,18 @@ version 1.0.0, umbrella `System`.
   the only way to build it without importing code we cannot ship. Our own
   wire format is enough for ravynOS processes to talk XPC to each other.
 - **Trade-off.** Messages are not binary-compatible with Apple's libxpc, so
-  an Apple binary cannot exchange XPC messages with ours; the 138 exported
+  an Apple binary cannot exchange XPC messages with ours; the 123 exported
   symbols are among those recorded by the ADR-13 name comparison (amended
-  2026-12-22) and the other 660 are gaps. Behaviour is specified only from
-  the sources `Docs/spec/TEMPLATE.md` allows; 33 exported names still lack
-  such a source and are listed in `Docs/spec/libxpc.md` Open points.
+  2026-12-22) and the other 675 are gaps. Behaviour is specified only from
+  the sources `Docs/spec/TEMPLATE.md` allows. 15 exported names had no
+  allowed source (`_xpc_type_pointer`, the `_f` appliers, the pointer and
+  inline/description helpers, `xpc_dictionary_get_connection`,
+  `xpc_dictionary_send_reply` and `xpc_string_create_no_copy`); they were
+  removed from the export list and are listed under Gap in
+  `Docs/spec/libxpc-exports.md`, together with `xpc_endpoint_compare`. The
+  type and error tokens that remain are sourced from Apple's public XPC
+  documentation pages for the `XPC_TYPE_*` and `XPC_ERROR_*` macros
+  (D5 in `Docs/spec/libxpc.md`).
 - **Rollback.** Remove `Libraries/libxpc`, `Manifests/libxpc`,
   `Tests/userland/libxpc` and `Docs/spec/libxpc*.md`, and the STATUS row.
 

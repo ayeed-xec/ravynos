@@ -149,21 +149,6 @@ bool xpc_array_apply(xpc_object_t xarray, xpc_array_applier_t applier)
     return true;
 }
 
-bool xpc_array_apply_f(xpc_object_t xarray, void *context, xpc_array_applier_f applier)
-{
-    struct _xpc_object_s *array = xarray;
-
-    if (array == NULL || array->type != &_xpc_type_array || applier == NULL) {
-        return false;
-    }
-    for (size_t i = 0; i < array->u.array.count; i++) {
-        if (!applier(i, array->u.array.items[i], context)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 void xpc_array_set_bool(xpc_object_t xarray, size_t index, bool value)
 {
     xpc_object_t object = xpc_bool_create(value);
@@ -303,23 +288,6 @@ const uint8_t *xpc_array_get_uuid(xpc_object_t xarray, size_t index)
     return xpc_uuid_get_bytes(object);
 }
 
-void xpc_array_set_pointer(xpc_object_t xarray, size_t index, uintptr_t value)
-{
-    xpc_object_t object = xpc_pointer_create(value);
-    xpc_array_set_value(xarray, index, object);
-    xpc_release(object);
-}
-
-uintptr_t xpc_array_get_pointer(xpc_object_t xarray, size_t index)
-{
-    xpc_object_t object = xpc_array_get_value(xarray, index);
-
-    if (object == NULL || xpc_get_type(object) != XPC_TYPE_POINTER) {
-        return 0;
-    }
-    return xpc_pointer_get_value(object);
-}
-
 xpc_object_t xpc_array_get_array(xpc_object_t xarray, size_t index)
 {
     xpc_object_t object = xpc_array_get_value(xarray, index);
@@ -426,21 +394,6 @@ bool xpc_dictionary_apply(xpc_object_t xdict, xpc_dictionary_applier_t applier)
     return true;
 }
 
-bool xpc_dictionary_apply_f(xpc_object_t xdict, void *context, xpc_dictionary_applier_f applier)
-{
-    struct _xpc_object_s *dict = xdict;
-
-    if (dict == NULL || dict->type != &_xpc_type_dictionary || applier == NULL) {
-        return false;
-    }
-    for (size_t i = 0; i < dict->u.dict.count; i++) {
-        if (!applier(dict->u.dict.entries[i].key, dict->u.dict.entries[i].value, context)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 xpc_object_t xpc_dictionary_create_reply(xpc_object_t original)
 {
     struct _xpc_object_s *request = original;
@@ -457,17 +410,6 @@ xpc_object_t xpc_dictionary_create_reply(xpc_object_t original)
     reply->reply_connection = xpc_retain(request->reply_connection);
     reply->reply_message_id = request->reply_message_id;
     return reply;
-}
-
-void xpc_dictionary_send_reply(xpc_object_t reply)
-{
-    struct _xpc_object_s *dict = reply;
-
-    if (dict == NULL || dict->type != &_xpc_type_dictionary || dict->reply_connection == NULL) {
-        return;
-    }
-    xpc_connection_send_internal(dict->reply_connection, reply, dict->reply_message_id, 0);
-    xpc_release(reply);
 }
 
 xpc_connection_t xpc_dictionary_get_remote_connection(xpc_object_t xdict)
@@ -632,23 +574,6 @@ const uint8_t *xpc_dictionary_get_uuid(xpc_object_t xdict, const char *key)
     return xpc_uuid_get_bytes(object);
 }
 
-void xpc_dictionary_set_pointer(xpc_object_t xdict, const char *key, uintptr_t value)
-{
-    xpc_object_t object = xpc_pointer_create(value);
-    xpc_dictionary_set_value(xdict, key, object);
-    xpc_release(object);
-}
-
-uintptr_t xpc_dictionary_get_pointer(xpc_object_t xdict, const char *key)
-{
-    xpc_object_t object = xpc_dictionary_get_value(xdict, key);
-
-    if (object == NULL || xpc_get_type(object) != XPC_TYPE_POINTER) {
-        return 0;
-    }
-    return xpc_pointer_get_value(object);
-}
-
 xpc_object_t xpc_dictionary_get_array(xpc_object_t xdict, const char *key)
 {
     xpc_object_t object = xpc_dictionary_get_value(xdict, key);
@@ -666,11 +591,4 @@ xpc_object_t xpc_dictionary_get_dictionary(xpc_object_t xdict, const char *key)
 void xpc_dictionary_set_connection(xpc_object_t xdict, const char *key, xpc_connection_t connection)
 {
     xpc_dictionary_set_value(xdict, key, connection);
-}
-
-xpc_connection_t xpc_dictionary_get_connection(xpc_object_t xdict, const char *key)
-{
-    xpc_object_t object = xpc_dictionary_get_value(xdict, key);
-
-    return object != NULL && xpc_get_type(object) == XPC_TYPE_CONNECTION ? object : NULL;
 }

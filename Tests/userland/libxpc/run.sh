@@ -198,7 +198,6 @@ for arch in x86_64 arm64; do
         _xpc_dictionary_apply _xpc_dictionary_set_string \
         _xpc_dictionary_get_string _xpc_dictionary_set_int64 \
         _xpc_dictionary_get_int64 _xpc_dictionary_create_reply \
-        _xpc_dictionary_send_reply \
         _xpc_connection_create_from_endpoint _xpc_connection_resume \
         _xpc_connection_suspend _xpc_connection_activate \
         _xpc_connection_cancel _xpc_connection_send_message \

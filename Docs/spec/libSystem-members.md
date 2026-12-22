@@ -27,9 +27,11 @@ Starting point: 10 required members are already built and working on
 `libsystem_platform` (libplatform) and `libsystem_pthread` (libpthread).
 This survey covers the 21 remaining required names and the 11 optional ones.
 The export counts are the `.tbd` symbol counts for `x86_64-macos` and
-`arm64e-macos`; `current` is the `.tbd` `current-version` (blank where the
-tbd records none: the version comes from the pinned project's xcconfig when
-the manifest is written).
+`arm64e-macos`, to be rerun under ADR-13 as amended (2026-12-22). The table
+lists export sets only. Install names and current/compatibility versions
+come from the pinned project's xcconfig when the project is published; for
+every library with no published source they are `pending-probe` until the
+probe in R8 of `Tests/probes/REQUESTS.md` has been run on the owner's Mac.
 
 ## Required members
 
@@ -54,8 +56,8 @@ the manifest is written).
 | system_sim_platform | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
 | system_sim_pthread | — | simulator only; not in `release.json`; absent from the macOS 26.5 SDK tbd (HTTP 404) | — | — | — | excluded (ADR-129) |
 | system_trace | `libsystem_trace.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 196/196 | 3 symbols for Libc (`__os_log_default`, `os_log_pack_send_and_compose`, `os_log_send_and_compose`) plus `os_assert_log`/`os_crash` used by libclosure | clean-room, extending `Libraries/libsystem_trace` (ADR-136) |
-| unwind | `libunwind.dylib` | `libunwind` repo exists but is not in `release.json`; its newest tag is `libunwind-35.4` (not a 26.5 tag) | LLVM: Apache-2.0 WITH LLVM-exception | 42/43 | 5 symbols for compiler-rt and 1 for libclosure (`_Unwind_*`) | built from the pinned llvm-project's libunwind (ADR-128): 42 exports match `Docs/spec/libunwind-exports.md`, `rv test libunwind`; the 43rd name is an Apple private extension not in the sources (Gap) |
-| xpc | `libxpc.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 799/799 | 1 symbol for Libc (`_bootstrap_parent`) | clean-room, spec first, starting with what Libc and libdispatch need (ADR-136) |
+| unwind | `libunwind.dylib` | `libunwind` repo exists but is not in `release.json`; its newest tag is `libunwind-35.4` (not a 26.5 tag) | LLVM: Apache-2.0 WITH LLVM-exception | 43/43 | 5 symbols for compiler-rt and 1 for libclosure (`_Unwind_*`) | built from the pinned llvm-project's libunwind (ADR-128): 42 exports match `Docs/spec/libunwind-exports.md`, `rv test libunwind`; the 43rd name is an Apple private extension not in the sources (Gap) |
+| xpc | `libxpc.dylib` | not published (not in `release.json`; repo not found) | ours: BSD-2-Clause | 798/798 (install name and version `pending-probe`) | 1 symbol for Libc (`_bootstrap_parent`) | clean-room, spec first, starting with what Libc and libdispatch need (ADR-136, ADR-134) |
 
 ## Optional members
 

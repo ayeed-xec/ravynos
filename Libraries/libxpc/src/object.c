@@ -20,7 +20,6 @@ XPC_EXPORT const struct _xpc_type_s _xpc_type_dictionary = {"dictionary"};
 XPC_EXPORT const struct _xpc_type_s _xpc_type_endpoint = {"endpoint"};
 XPC_EXPORT const struct _xpc_type_s _xpc_type_connection = {"connection"};
 XPC_EXPORT const struct _xpc_type_s _xpc_type_error = {"error"};
-XPC_EXPORT const struct _xpc_type_s _xpc_type_pointer = {"pointer"};
 
 struct _xpc_object_s *xpc_object_alloc(xpc_type_t type)
 {
@@ -193,9 +192,6 @@ size_t xpc_hash(xpc_object_t object)
     else if (o->type == XPC_TYPE_UUID) {
         hash = hash_mix(hash, o->u.uuid, sizeof(o->u.uuid));
     }
-    else if (o->type == XPC_TYPE_POINTER) {
-        hash = hash_mix(hash, &o->u.pointer, sizeof(o->u.pointer));
-    }
     else if (o->type == XPC_TYPE_ARRAY) {
         for (size_t i = 0; i < o->u.array.count; i++) {
             uint64_t item = (uint64_t)xpc_hash(o->u.array.items[i]);
@@ -251,9 +247,6 @@ bool xpc_equal(xpc_object_t object1, xpc_object_t object2)
     }
     if (a->type == XPC_TYPE_DATE) {
         return a->u.date == b->u.date;
-    }
-    if (a->type == XPC_TYPE_POINTER) {
-        return a->u.pointer == b->u.pointer;
     }
     if (a->type == XPC_TYPE_ERROR) {
         return strcmp(a->u.error_desc, b->u.error_desc) == 0;
@@ -385,8 +378,7 @@ static void buffer_appendf(struct xpc_buffer *buffer, const char *fmt, ...)
     va_end(args);
 }
 
-static void describe_object(struct xpc_buffer *buffer, xpc_object_t object, bool clean,
-                            bool short_form)
+static void describe_object(struct xpc_buffer *buffer, xpc_object_t object)
 {
     struct _xpc_object_s *o = object;
 
@@ -420,39 +412,23 @@ static void describe_object(struct xpc_buffer *buffer, xpc_object_t object, bool
         }
     }
     else if (o->type == XPC_TYPE_STRING) {
-        if (clean) {
-            buffer_appendf(buffer, "<xpc: string: <private>>");
-        }
-        else {
-            buffer_appendf(buffer, "<xpc: string: '%.*s'>", (int)o->u.string.len, o->u.string.ptr);
-        }
+        buffer_appendf(buffer, "<xpc: string: '%.*s'>", (int)o->u.string.len, o->u.string.ptr);
     }
     else if (o->type == XPC_TYPE_DATA) {
-        buffer_appendf(buffer, "<xpc: data: { length = %zu", o->u.data.len);
-        if (!clean) {
-            size_t shown = o->u.data.len < 64 ? o->u.data.len : 64;
-            buffer_appendf(buffer, ", bytes = 0x");
-            for (size_t i = 0; i < shown; i++) {
-                buffer_appendf(buffer, "%02x", o->u.data.bytes[i]);
-            }
+        size_t shown = o->u.data.len < 64 ? o->u.data.len : 64;
+        buffer_appendf(buffer, "<xpc: data: { length = %zu, bytes = 0x", o->u.data.len);
+        for (size_t i = 0; i < shown; i++) {
+            buffer_appendf(buffer, "%02x", o->u.data.bytes[i]);
         }
         buffer_appendf(buffer, " }>");
     }
     else if (o->type == XPC_TYPE_UUID) {
-        if (clean) {
-            buffer_appendf(buffer, "<xpc: uuid: <private>>");
-        }
-        else {
-            const uint8_t *u = o->u.uuid;
-            buffer_appendf(buffer,
-                           "<xpc: uuid: %02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-"
-                           "%02x%02x%02x%02x%02x%02x>",
-                           u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11],
-                           u[12], u[13], u[14], u[15]);
-        }
-    }
-    else if (o->type == XPC_TYPE_POINTER) {
-        buffer_appendf(buffer, "<xpc: pointer: 0x%llx>", (unsigned long long)o->u.pointer);
+        const uint8_t *u = o->u.uuid;
+        buffer_appendf(buffer,
+                       "<xpc: uuid: %02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-"
+                       "%02x%02x%02x%02x%02x%02x>",
+                       u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11],
+                       u[12], u[13], u[14], u[15]);
     }
     else if (o->type == XPC_TYPE_ENDPOINT) {
         buffer_appendf(buffer, "<xpc: endpoint: 0x%x>", o->u.endpoint.port);
@@ -464,43 +440,33 @@ static void describe_object(struct xpc_buffer *buffer, xpc_object_t object, bool
         buffer_appendf(buffer, "<xpc: error: %s>", o->u.error_desc ? o->u.error_desc : "");
     }
     else if (o->type == XPC_TYPE_ARRAY) {
-        if (short_form) {
-            buffer_appendf(buffer, "<xpc: array: %zu values>", o->u.array.count);
-        }
-        else {
-            buffer_appendf(buffer, "<xpc: array: [");
-            for (size_t i = 0; i < o->u.array.count; i++) {
-                if (i > 0) {
-                    buffer_appendf(buffer, ", ");
-                }
-                describe_object(buffer, o->u.array.items[i], clean, short_form);
+        buffer_appendf(buffer, "<xpc: array: [");
+        for (size_t i = 0; i < o->u.array.count; i++) {
+            if (i > 0) {
+                buffer_appendf(buffer, ", ");
             }
-            buffer_appendf(buffer, "]>");
+            describe_object(buffer, o->u.array.items[i]);
         }
+        buffer_appendf(buffer, "]>");
     }
     else if (o->type == XPC_TYPE_DICTIONARY) {
-        if (short_form) {
-            buffer_appendf(buffer, "<xpc: dictionary: %zu entries>", o->u.dict.count);
+        buffer_appendf(buffer, "<xpc: dictionary: {");
+        for (size_t i = 0; i < o->u.dict.count; i++) {
+            buffer_appendf(buffer, "%s%s = ", i > 0 ? ", " : " ", o->u.dict.entries[i].key);
+            describe_object(buffer, o->u.dict.entries[i].value);
         }
-        else {
-            buffer_appendf(buffer, "<xpc: dictionary: {");
-            for (size_t i = 0; i < o->u.dict.count; i++) {
-                buffer_appendf(buffer, "%s%s = ", i > 0 ? ", " : " ", o->u.dict.entries[i].key);
-                describe_object(buffer, o->u.dict.entries[i].value, clean, short_form);
-            }
-            buffer_appendf(buffer, "%s}>", o->u.dict.count > 0 ? " " : "");
-        }
+        buffer_appendf(buffer, "%s}>", o->u.dict.count > 0 ? " " : "");
     }
     else {
         buffer_appendf(buffer, "<xpc: %s>", xpc_type_get_name(o->type));
     }
 }
 
-static char *copy_description(xpc_object_t object, bool clean, bool short_form)
+static char *copy_description(xpc_object_t object)
 {
     struct xpc_buffer buffer = {0};
 
-    describe_object(&buffer, object, clean, short_form);
+    describe_object(&buffer, object);
     if (buffer.data == NULL) {
         return xpc_strdup("");
     }
@@ -509,15 +475,5 @@ static char *copy_description(xpc_object_t object, bool clean, bool short_form)
 
 char *xpc_copy_description(xpc_object_t object)
 {
-    return copy_description(object, false, false);
-}
-
-char *xpc_copy_clean_description(xpc_object_t object)
-{
-    return copy_description(object, true, false);
-}
-
-char *xpc_copy_short_description(xpc_object_t object)
-{
-    return copy_description(object, false, true);
+    return copy_description(object);
 }

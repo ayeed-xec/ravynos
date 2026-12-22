@@ -10,9 +10,9 @@ sources, so the behaviour is specified first in `Docs/spec/libxpc.md`
 files into `libxpc.dylib` on both targets:
 
 - `src/object.c`: the object header, type globals, reference counting,
-  hashing, equality, copy and the description forms.
-- `src/primitives.c`: null, bool, int64, uint64, double, date, data, string,
-  uuid and pointer creation and accessors.
+  hashing, equality, copy and the description.
+- `src/primitives.c`: null, bool, int64, uint64, double, date, data, string
+  and uuid creation and accessors.
 - `src/container.c`: arrays and dictionaries, their typed accessors, apply,
   replies and remote connections.
 - `src/serialize.c`: the little-endian wire format and the endpoint port
@@ -28,8 +28,11 @@ public headers are `include/xpc/base.h`, `include/xpc/xpc.h`,
 sysroot as `<xpc/*.h>`. Internal helpers are built with hidden visibility so
 the dylib exports only its public symbols.
 
-Exports: 138 per target, measured with `llvm-nm -gUj` and enforced against
+Exports: 123 per target, measured with `llvm-nm -gUj` and enforced against
 `Docs/spec/libxpc-exports.md`. Apple's `libxpc.tbd` (macOS 26.5) records 798
-symbols per target; the 660 not implemented (activities, sessions, services,
-bundles, pipes, file transfer, named/Mach services, private helpers and the
-launchd ABI) are listed by family under Gap in that exports document.
+symbols per target, to be rerun under ADR-13 as amended (2026-12-22); the
+675 not implemented (activities, sessions, services, bundles, pipes, file
+transfer, named/Mach services, private helpers, the launchd ABI and the
+undocumented helpers removed in ADR-134) are listed by family under Gap in
+that exports document. The install name and versions are `pending-probe`
+(R8 of `Tests/probes/REQUESTS.md`).

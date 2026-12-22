@@ -28,11 +28,12 @@ The implementation lives in `Libraries/libxpc` and is BSD-2-Clause.
 | D4 | Apple's public XPC documentation, XPC, https://developer.apple.com/documentation/xpc |
 | O1 | Apple's published launchd, `liblaunch/protocol_jobmgr.defs` (apple-oss-distributions/launchd): the bootstrap protocol's subsystem and routine numbers |
 | N1 | ADR-13 as amended (2026-12-22): symbol names recorded by the SDK name comparison, names only |
+| D5 | Apple's public XPC documentation pages for the type and error macros (for example https://developer.apple.com/documentation/xpc/xpc_type_array-c.macro and https://developer.apple.com/documentation/xpc/xpc_error_connection_invalid-c.macro): what the values of `_xpc_type_*` and `_xpc_error_*` mean |
 
 ## Scope
 
 Implemented: the value types (null, boolean, int64, uint64, double, date,
-data, string, uuid, pointer), arrays and dictionaries, deep equality, hashing,
+data, string, uuid), arrays and dictionaries, deep equality, hashing,
 copying and description strings, the XPC error objects, endpoints, anonymous
 listener connections with endpoints and client connections built from them,
 asynchronous and synchronous request/reply, event handlers on a dispatch queue,
@@ -55,7 +56,7 @@ three error objects) use an immortal reference count and are never freed.
 
 `xpc_get_type` returns the type, and `xpc_type_get_name` its name: `null`,
 `boolean`, `int64`, `uint64`, `double`, `date`, `data`, `string`, `uuid`,
-`array`, `dictionary`, `endpoint`, `connection`, `error`, `pointer`. The
+`array`, `dictionary`, `endpoint`, `connection`, `error`. The
 exported type tokens are the `_xpc_type_*` globals behind the `XPC_TYPE_*`
 macros. `xpc_get_type(NULL)` returns NULL.
 
@@ -70,12 +71,8 @@ nothing.
   converts it.
 - `xpc_data_create(bytes, length)` copies the bytes. `xpc_data_get_bytes`
   copies at most `length` bytes into `buffer` and returns the number copied.
-- `xpc_string_create` copies; `xpc_string_create_no_copy` takes ownership of a
-  malloc'd C string and frees it when the object is released. Strings are
-  always NUL-terminated.
+- `xpc_string_create` copies a C string. Strings are always NUL-terminated.
 - `xpc_uuid_create` copies 16 bytes; `xpc_uuid_get_bytes` returns them.
-- `xpc_pointer_create` stores a `uintptr_t`. Pointers are meaningful only in
-  the creating process; they serialize as their numeric value.
 
 ### Equality, hash, copy, description
 
@@ -95,9 +92,7 @@ immutable objects.
 `<xpc: array: [a, b]>`, dictionaries as `<xpc: dictionary: { key = value }>`,
 data as `<xpc: data: { length = N, bytes = 0x... }>` (at most 64 bytes shown
 in the description), dates as `YYYY-MM-DD HH:MM:SS +0000`, UUIDs in dashed
-hex and errors as `<xpc: error: message>`. `xpc_copy_clean_description`
-redacts string contents, data bytes and UUIDs as `<private>`;
-`xpc_copy_short_description` prints counts for arrays and dictionaries.
+hex and errors as `<xpc: error: message>`.
 
 ### Errors
 
@@ -113,24 +108,25 @@ message. Their serialized form stores the message as a tagged error value.
 Arrays grow as needed. `xpc_array_set_value` beyond the end fills the gap
 with null objects; setting NULL stores a null object.
 `xpc_array_append_value` retains the value. `xpc_array_get_value` returns a
-borrowed reference. `xpc_array_apply` / `xpc_array_apply_f` call back with
-each index and value in order and stop early when the callback returns false.
+borrowed reference. `xpc_array_apply` calls back with
+each index and value in order and stops early when the callback returns false.
 
 Dictionaries keep insertion order; keys are copied. `xpc_dictionary_set_value`
 replaces an existing value or appends a new entry; setting NULL removes the
 entry and compacts the remaining entries. `xpc_dictionary_get_value` returns
-a borrowed reference. `xpc_dictionary_apply` / `xpc_dictionary_apply_f`
-iterate in insertion order with the same early-stop rule. Typed setters build
+a borrowed reference. `xpc_dictionary_apply`
+iterates in insertion order with the same early-stop rule. Typed setters build
 the value object and store it; typed getters check the type and return zero
 or NULL otherwise. `xpc_dictionary_set_connection` stores a connection object
 (connections are local-only and are not serializable).
 
 `xpc_dictionary_create_reply(original)` returns a new dictionary bound to the
 connection and message id that delivered `original`, or NULL if `original`
-did not ask for a reply. `xpc_dictionary_send_reply(reply)` serializes and
-sends it on that connection with the stored message id and then releases
-`reply` (the dictionary is consumed). `xpc_dictionary_get_remote_connection`
-returns the borrowed connection that sent the message.
+did not ask for a reply. Passing that dictionary to
+`xpc_connection_send_message(connection, reply)` serializes it and sends it
+on the bound connection with the stored message id; the caller keeps its
+reference and releases it. `xpc_dictionary_get_remote_connection` returns the
+borrowed connection that sent the message.
 
 ## Wire format
 
@@ -149,9 +145,9 @@ Messages are carried in a single Mach message. The payload is a
 
 Integers in the tagged value are little-endian. Tags: 0 null, 1 bool, 2
 int64, 3 uint64, 4 double (IEEE bits), 5 date, 6 string (u32 length + bytes),
-7 data (u32 length + bytes), 8 uuid (16 bytes), 9 pointer (u64), 10 array
-(u32 count + values), 11 dictionary (u32 count + key string + value), 12
-endpoint (u32 index into the port list), 13 error (string). Nesting is
+7 data (u32 length + bytes), 8 uuid (16 bytes), 9 array
+(u32 count + values), 10 dictionary (u32 count + key string + value), 11
+endpoint (u32 index into the port list), 12 error (string). Nesting is
 limited to 64 levels; a value that cannot be encoded (a connection, a
 malformed length) fails the send rather than sending a partial message.
 
@@ -193,8 +189,8 @@ On the client side the receive thread matches `message_id` against pending
 reply handlers; an unmatched message goes to the connection's event handler.
 `xpc_connection_send_message_with_reply` registers a handler and reply queue
 and sends with the reply flag; `..._with_reply_sync` waits on a dispatch
-semaphore. A reply sent with `xpc_dictionary_create_reply` and
-`xpc_dictionary_send_reply` goes directly to the peer's inbox send right.
+semaphore. A reply dictionary from `xpc_dictionary_create_reply`, sent with
+`xpc_connection_send_message`, goes directly to the peer's inbox send right.
 When a pending reply's connection is cancelled, its handler (or the sync
 caller) receives `XPC_ERROR_CONNECTION_INVALID`.
 
@@ -254,20 +250,17 @@ probe of the public headers with blocks. `rv test libxpc` runs it.
 
 ## Open points
 
-Of the 138 exports, 104 are documented on D1–D4 and `bootstrap_parent` comes
-from O1 (N1 gives their names only). The other 33 have no allowed source for
-their behaviour: `_xpc_error_connection_interrupted`,
-`_xpc_error_connection_invalid`, `_xpc_error_key_description`,
-`_xpc_error_termination_imminent`, `_xpc_type_array`, `_xpc_type_bool`,
-`_xpc_type_connection`, `_xpc_type_data`, `_xpc_type_date`,
-`_xpc_type_dictionary`, `_xpc_type_double`, `_xpc_type_endpoint`,
-`_xpc_type_error`, `_xpc_type_int64`, `_xpc_type_null`,
-`_xpc_type_pointer`, `_xpc_type_string`, `_xpc_type_uint64`,
-`_xpc_type_uuid`, `xpc_array_apply_f`, `xpc_array_get_pointer`,
-`xpc_array_set_pointer`, `xpc_copy_clean_description`,
-`xpc_copy_short_description`, `xpc_data_get_inline_max`,
-`xpc_dictionary_apply_f`, `xpc_dictionary_get_connection`,
-`xpc_dictionary_get_pointer`, `xpc_dictionary_send_reply`,
-`xpc_dictionary_set_pointer`, `xpc_pointer_create`, `xpc_pointer_get_value`
-and `xpc_string_create_no_copy`. They are to be removed or given an allowed
-source; until then they are exported and listed in the Gap.
+Of the 123 exports, 104 are documented on D1–D4, 18 type and error tokens
+(`_xpc_error_*` and `_xpc_type_*` except `_xpc_type_pointer`) are sourced
+from Apple's public XPC documentation pages for the corresponding
+`XPC_TYPE_*` and `XPC_ERROR_*` macros (D5; N1 gives the symbol names), and
+`bootstrap_parent` comes from O1. Every export therefore has an allowed
+source. 15 names with no allowed source (`_xpc_type_pointer`,
+`xpc_array_apply_f`, `xpc_array_get_pointer`, `xpc_array_set_pointer`,
+`xpc_copy_clean_description`, `xpc_copy_short_description`,
+`xpc_data_get_inline_max`, `xpc_dictionary_apply_f`,
+`xpc_dictionary_get_connection`, `xpc_dictionary_get_pointer`,
+`xpc_dictionary_send_reply`, `xpc_dictionary_set_pointer`,
+`xpc_pointer_create`, `xpc_pointer_get_value`, `xpc_string_create_no_copy`)
+were removed from the export list and are listed under Gap in
+`Docs/spec/libxpc-exports.md` with `xpc_endpoint_compare`.

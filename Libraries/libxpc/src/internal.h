@@ -33,7 +33,6 @@ union xpc_payload {
     uint64_t u64;
     double dbl;
     int64_t date;
-    uintptr_t pointer;
     uint8_t uuid[16];
     struct {
         char *ptr;
@@ -77,6 +76,7 @@ void *xpc_alloc(size_t size);
 void *xpc_calloc(size_t count, size_t size);
 char *xpc_strdup(const char *string);
 char *xpc_strndup(const char *string, size_t length);
+xpc_object_t xpc_string_create_owned(char *string);
 
 void xpc_connection_dispose(xpc_object_t object);
 void xpc_connection_send_internal(xpc_connection_t connection, xpc_object_t message,

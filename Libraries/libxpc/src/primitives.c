@@ -189,11 +189,6 @@ size_t xpc_data_get_length(xpc_object_t xdata)
     return object->u.data.len;
 }
 
-size_t xpc_data_get_inline_max(void)
-{
-    return 0;
-}
-
 xpc_object_t xpc_string_create(const char *string)
 {
     struct _xpc_object_s *object;
@@ -217,20 +212,19 @@ xpc_object_t xpc_string_create(const char *string)
     return object;
 }
 
-xpc_object_t xpc_string_create_no_copy(const char *string)
+xpc_object_t xpc_string_create_owned(char *string)
 {
     struct _xpc_object_s *object;
-    char *storage = (char *)string;
 
-    if (storage == NULL) {
+    if (string == NULL) {
         return NULL;
     }
     object = xpc_object_alloc(&_xpc_type_string);
     if (object == NULL) {
         return NULL;
     }
-    object->u.string.ptr = storage;
-    object->u.string.len = strlen(storage);
+    object->u.string.ptr = string;
+    object->u.string.len = strlen(string);
     object->u.string.owned = 1;
     return object;
 }
@@ -256,7 +250,7 @@ xpc_object_t xpc_string_create_with_format_and_arguments(const char *fmt, va_lis
         return NULL;
     }
     vsnprintf(buffer, (size_t)length + 1, fmt, args);
-    object = xpc_string_create_no_copy(buffer);
+    object = xpc_string_create_owned(buffer);
     if (object == NULL) {
         free(buffer);
     }
@@ -318,22 +312,3 @@ const uint8_t *xpc_uuid_get_bytes(xpc_object_t xuuid)
     return object->u.uuid;
 }
 
-xpc_object_t xpc_pointer_create(uintptr_t pointer)
-{
-    struct _xpc_object_s *object = xpc_object_alloc(&_xpc_type_pointer);
-
-    if (object != NULL) {
-        object->u.pointer = pointer;
-    }
-    return object;
-}
-
-uintptr_t xpc_pointer_get_value(xpc_object_t xpointer)
-{
-    struct _xpc_object_s *object = xpointer;
-
-    if (object == NULL || object->type != &_xpc_type_pointer) {
-        return 0;
-    }
-    return object->u.pointer;
-}

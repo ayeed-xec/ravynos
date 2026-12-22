@@ -17,11 +17,10 @@ enum xpc_tag {
     XPC_TAG_STRING = 6,
     XPC_TAG_DATA = 7,
     XPC_TAG_UUID = 8,
-    XPC_TAG_POINTER = 9,
-    XPC_TAG_ARRAY = 10,
-    XPC_TAG_DICTIONARY = 11,
-    XPC_TAG_ENDPOINT = 12,
-    XPC_TAG_ERROR = 13,
+    XPC_TAG_ARRAY = 9,
+    XPC_TAG_DICTIONARY = 10,
+    XPC_TAG_ENDPOINT = 11,
+    XPC_TAG_ERROR = 12,
 };
 
 struct xpc_writer {
@@ -164,10 +163,6 @@ static void encode_object(struct xpc_writer *writer, xpc_object_t object, int de
     else if (o->type == &_xpc_type_uuid) {
         writer_u8(writer, XPC_TAG_UUID);
         writer_bytes(writer, o->u.uuid, sizeof(o->u.uuid));
-    }
-    else if (o->type == &_xpc_type_pointer) {
-        writer_u8(writer, XPC_TAG_POINTER);
-        writer_u64(writer, (uint64_t)o->u.pointer);
     }
     else if (o->type == &_xpc_type_array) {
         writer_u8(writer, XPC_TAG_ARRAY);
@@ -327,7 +322,7 @@ static xpc_object_t decode_tagged(struct xpc_reader *reader, uint8_t tag, int de
         if (bytes == NULL) {
             return NULL;
         }
-        return xpc_string_create_no_copy(xpc_strndup((const char *)bytes, length));
+        return xpc_string_create_owned(xpc_strndup((const char *)bytes, length));
     }
     case XPC_TAG_DATA: {
         uint32_t length = reader_u32(reader);
@@ -344,8 +339,6 @@ static xpc_object_t decode_tagged(struct xpc_reader *reader, uint8_t tag, int de
         }
         return xpc_uuid_create(bytes);
     }
-    case XPC_TAG_POINTER:
-        return xpc_pointer_create((uintptr_t)reader_u64(reader));
     case XPC_TAG_ARRAY: {
         uint32_t count = reader_u32(reader);
         xpc_object_t array = xpc_array_create_empty();
