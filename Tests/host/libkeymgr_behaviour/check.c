@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,6 +16,8 @@
 enum { WANTED = 128 };
 
 static char text[65536];
+static char failures[8192];
+static size_t failures_used;
 static char *wanted[WANTED];
 static char matched[WANTED];
 static int wanted_count;
@@ -27,6 +30,19 @@ static void must(int ok, const char *what)
         printf("setup-failed %s\n", what);
         exit(1);
     }
+}
+
+__attribute__((format(printf, 1, 2))) static void fail(const char *fmt, ...)
+{
+    va_list ap;
+
+    failed++;
+    if (failures_used >= sizeof(failures))
+        return;
+    va_start(ap, fmt);
+    failures_used +=
+        (size_t)vsnprintf(failures + failures_used, sizeof(failures) - failures_used, fmt, ap);
+    va_end(ap);
 }
 
 void *keymgr_globals(size_t size, void (*init)(void *))
@@ -61,15 +77,12 @@ static void checks_emit(const char *line)
             passed++;
             printf("ok %.*s (claims %.*s)\n", (int)name, line, claims, wanted[i]);
         }
-        else {
-            failed++;
-            printf("FAIL %.*s (claims %.*s)\n  wanted: %s\n  got:    %s\n", (int)name, line, claims,
-                   wanted[i], want, line);
-        }
+        else
+            fail("FAIL %.*s (claims %.*s)\n  wanted: %s\n  got:    %s\n", (int)name, line, claims,
+                 wanted[i], want, line);
         return;
     }
-    failed++;
-    printf("FAIL no expected line for: %s\n", line);
+    fail("FAIL no expected line for: %s\n", line);
 }
 
 #include "../../probes/keymgr/api/checks.h"
@@ -117,10 +130,9 @@ int main(int argc, char **argv)
     bind_names(found);
     run_checks();
     for (int i = 0; i < wanted_count; i++)
-        if (!matched[i]) {
-            failed++;
-            printf("FAIL no line printed for: %s\n", wanted[i]);
-        }
+        if (!matched[i])
+            fail("FAIL no line printed for: %s\n", wanted[i]);
+    fputs(failures, stdout);
     printf("libkeymgr_behaviour%s: %d passed, %d failed\n", argv[2], passed, failed);
     return failed != 0;
 }
