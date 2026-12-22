@@ -3256,3 +3256,29 @@ manifest builds the target's 14 C files, the two `aslcommon` C files and
 - **Rollback.** Revert the manifest, patches, clean-room headers it needs,
   sources/spec/exports/test files, gap entries and STATUS/members rows
   together; the pinned tree is untouched.
+
+### ADR-142 — libsystem_collections builds from the pinned Libc collections
+
+`libsystem_collections` is the `os_map_*` and `os_set_*` family from the
+pinned Libc tree (`Libraries/Libc/collections`, APSL-2.0, ADR-127). The
+manifest compiles Apple's `collections_map.c` and `collections_set.c` (which
+include their `.in.c` templates) for both targets and stages the public
+`os/collections*.h` headers.
+
+- **Missing private header.** The public headers include
+  `os/base_private.h`, which the tree does not ship and libplatform does not
+  stage. A clean-room `Manifests/libsystem_collections/include/os/base_private.h`
+  defines only `os_likely` and `os_unlikely`; the collections sources use no
+  other macro from it.
+- **Dependencies.** Links libsystem_platform (for `os_map_str_hash` and
+  `os_map_str_key_equals`), libsystem_blocks (for `foreach` callbacks),
+  libsystem_c, libsystem_kernel, libsystem_pthread, libsystem_malloc and
+  libcompiler_rt. `rv check-links` passes on both targets; no gap entries.
+- **Exports.** 57 symbols on both targets, matching
+  `Docs/spec/libsystem_collections-exports.md`. Install name
+  `/usr/lib/system/libsystem_collections.dylib`, version 1.0.0 (the tree's
+  own tag has no library version; members table lists 57/57).
+- **Open.** The Libc copy of these collections stays in libsystem_c; the
+  libSystem umbrella re-exports the member once it lists it.
+- **Rollback.** Revert the manifest, clean-room header, spec/exports/test
+  files and STATUS/members rows together; the pinned tree is untouched.
