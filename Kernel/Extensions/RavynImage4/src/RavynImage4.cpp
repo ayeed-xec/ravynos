@@ -4,7 +4,8 @@
 // RavynImage4.kext: started with the platform expert in the boot kernel
 // collection, before xnu initialises its trust cache runtime
 // (osfmk/kern/startup.c). Its start registers the Image4 and AMFI interfaces
-// xnu requires to be in place before late-const is applied.
+// xnu requires to be in place before late-const is applied, and the MAC
+// policy that checks code signatures against the trust caches (ADR-161).
 
 #include <IOKit/IOLib.h>
 #include <IOKit/IOService.h>
@@ -18,7 +19,10 @@ static void RavynImage4Register(void)
 {
     if (rv_image4_registered)
         return;
-    rv_image4_register();
+    // A policy that did not register would leave signed code unchecked
+    // against the trust caches; stop rather than boot that way.
+    if (rv_image4_register() != 0)
+        panic("RavynImage4: the trust cache code signature policy did not register");
     rv_image4_registered = true;
     IOLog("RavynImage4: Image4 and AMFI trust cache interfaces registered\n");
 }
