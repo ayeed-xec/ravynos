@@ -4056,3 +4056,73 @@ macOS 26.5.
 - **Fate.** The MAC policy grows into the userland code signing of S12; the
   tree's pages can be returned once an rvpatch or a later loader frees them
   with a range xnu reads correctly.
+### ADR-162 — arm64 builds xnu's RVVIRT machine config from rvpatches
+
+**Proposed (2026-12-22, Wave 2 lane A).**
+
+- **Decision.** `Kernel/make.sh arm64` builds `MACHINE_CONFIGS=RVVIRT`, a board
+  added to xnu only by the `arm64-rvvirt` rvpatch series
+  (`Manifests/xnu/patches/arm64-rvvirt`): the machine in `MakeInc.def`
+  (`-march=armv8.5a -mbranch-protection=bti`), `pexpert/arm64/RVVIRT.h` and its
+  `board_config.h` block (no monitor, GICv3, PL011, 16K pages), a
+  `SOC_IS_RVVIRT` doconf symbol that selects the published classic pmap and
+  arm64 assembly (`config_pmap_ppl nos_arm_asm nos_arm_pmap`) and no
+  `amcc_rorgn` (`nos_arm_rorgn`), and the minimal source fixes those published
+  paths need to compile without `XNU_MONITOR` (patches 0004-0008). `Kernel/xnu`
+  stays byte-identical to the pin. VMAPPLE is no longer built.
+- **Why.** design-arm64-board.md D-1..D-5: VMAPPLE's link force-loads Apple's
+  closed `libVMAPPLE` archive and its SPTM pmap needs Apple's closed monitor;
+  the classic pmap is in the published tree and runs on QEMU `virt`.
+- **Trade-off.** The classic pmap is a less-travelled path in xnu-12377; every
+  fix it needs is one more rvpatch to carry on a re-pin.
+
+### ADR-163 — the arm64 kernel is plain arm64 with BTI, not arm64e
+
+**Proposed (2026-12-22, Wave 2 lane A).**
+
+- **Decision.** RVVIRT builds with `-arch arm64` (ADR-11); every object the
+  kernel links (xnu, `libfirehose_kernel`, the KernelSupport archive,
+  `libcc_kext`) is compiled `-mbranch-protection=bti`. The kernel is
+  `MH_EXECUTE`, `CPU_TYPE_ARM64`, subtype `ALL`. `Manifests/libcc_kext/manifest.toml`
+  drops `-arch arm64e` for arm64 and adds BTI (the owner's `Kernel/libcc_kext`
+  sources are untouched).
+- **Why.** arm64e needs PAC keys programmed by a monitor or by the board, the
+  kernel collection would need authenticated chained fixups (ADR-85 defers
+  chains) and ld64 refuses to mix arm64e archives into an arm64 link. The
+  RVVIRT board maps kernel text guarded, and `-mkernel` emits no landing pads.
+- **Trade-off.** No pointer authentication on arm64 until a PAC-capable board
+  exists; the Wave 2 brief's "MH_EXECUTE arm64e" is not met as worded.
+
+### ADR-164 — arm64 builds the DEVELOPMENT kernel only
+
+**Proposed (2026-12-22, Wave 2 lane A).**
+
+- **Decision.** `Kernel/make.sh arm64` passes `KERNEL_CONFIGS=DEVELOPMENT`;
+  x86_64 keeps RELEASE. The DEVELOPMENT-only IOKit test services compile through
+  the `development-iokit-tests` rvpatch series (the generated header is copied
+  where the unit includes it; three `IMPL()` definitions are written out, as
+  `DriverKit/OSObject.iig` recommends).
+- **Why.** The arm64 RELEASE kernel refuses to exec a static `MH_EXECUTE`
+  (`bsd/kern/mach_loader.c`), which is how T0 runs as init (design D-6).
+- **Trade-off.** arm64 carries DEVELOPMENT's assertions and test code; a RELEASE
+  arm64 kernel waits for a dyld-linked init.
+
+### ADR-165 — the RVVIRT board library is staged as a KDK by Kernel/make.sh
+
+**Proposed (2026-12-22, Wave 2 lane A).**
+
+- **Decision.** `Manifests/xnu/KernelSupport/RVVIRT` (BSD-2-Clause) holds the
+  headers and the `libRVVIRT.os.<CONFIG>.a` archive xnu's makefiles take from
+  `$(KDKROOT)/System/Library/KernelSupport`; `Kernel/make.sh` stages the
+  headers into `<run>/arm64-ravynos/kdk` before the xnu build and builds the
+  archive after `exporthdrs`. Each symbol is written from its public call
+  site (README.md there lists contract and behaviour); no Kernel Debug Kit
+  content is used. The Apple-SoC-only KPIs of `Private.arm64.exports`
+  (DART/SART/UAT/NVMe descriptors, `IOUnifiedAddressTranslator`) move by
+  rvpatch to `Private.arm64.AppleSoC.exports`, exported by every board but
+  RVVIRT.
+- **Why.** The kernel link names its board archive by `KDKROOT`; supplying the
+  same contract from our tree keeps xnu's makefiles unpatched there. Exporting
+  KPIs of hardware RVVIRT lacks would only be satisfiable by fake definitions.
+- **Trade-off.** Kexts written for Apple SoCs that import those KPIs do not
+  load on RVVIRT (none are in the boot set).

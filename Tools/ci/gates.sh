@@ -324,19 +324,50 @@ while read -r arch floor; do
         exit 1
         ;;
     esac
-    # Only x86_64 links today. arm64 compiles with no failures but cannot link
-    # until our board library replaces the closed one (lane E); its link is
-    # required here once that lands.
+    # Both kernels must link: x86_64, and arm64 as the RVVIRT board with our
+    # board library (Manifests/xnu/KernelSupport/RVVIRT) in place of Apple's
+    # closed one.
     case $exit_part in
     *" exit 0") ;;
     *)
-        if [ "$arch" = x86_64 ]; then
-            echo "error: xnu $arch build exited non-zero: $result" >&2
-            exit 1
-        fi
-        echo "notice: xnu $arch does not link yet (board library, lane E): $result"
+        echo "error: xnu $arch build exited non-zero: $result" >&2
+        exit 1
         ;;
     esac
+    if [ "$arch" = arm64 ]; then
+        # Wave 2 lane A: the arm64 image is a plain arm64 (ADR-11) static
+        # kernel with nothing undefined and the version banner in it; the boot
+        # job packs the same file into the arm64 kernel collection.
+        facts="$xnu_run/$arch-ravynos/link-facts.txt"
+        [ -f "$facts" ] || {
+            echo "error: xnu $arch wrote no link facts at $facts" >&2
+            exit 1
+        }
+        while IFS= read -r pattern; do
+            grep -Eq -- "$pattern" "$facts" || {
+                echo "error: xnu $arch link facts ($facts) lack /$pattern/" >&2
+                exit 1
+            }
+        done <<'FACTS'
+^headers-pass ok$
+^kernel .+$
+^size [0-9]+$
+^filetype MH_MAGIC_64[[:space:]]+ARM64[[:space:]]+ALL[[:space:]]+0x00[[:space:]]+EXECUTE([[:space:]]|$)
+^segment __TEXT 0xfffffe0007004000$
+^undefined 0$
+^version Darwin Kernel Version 12377\.121\.6$
+FACTS
+        unstripped=""
+        while read -r key value; do
+            if [ "$key" = kernel ]; then unstripped=$value; fi
+        done <"$facts"
+        image=$(dirname "$unstripped")/$(basename "$unstripped" .unstripped)
+        [ -f "$image" ] || image=$unstripped
+        boot_out=$out_base/xnu-boot-arm64
+        mkdir -p "$boot_out"
+        cp "$image" "$boot_out/kernel"
+        cp "$facts" "$boot_out/link-facts.txt"
+    fi
     if [ "$arch" = x86_64 ]; then
         # Wave 2 lane A: the linked x86_64 image must be what the loader and
         # Boot/run-xnu.sh place on the machine, with nothing undefined and the

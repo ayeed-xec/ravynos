@@ -90,8 +90,8 @@ the criteria table at the end of this file, and each was re-scored at the final 
 commit (`73cf101e40`) before it counted as passed.
 
 Both arm64 and x86_64 are primary (ADR-19). No Darwin program has run (GAP-07), the
-x86_64 kernel links and `Kernel/make.sh` exits 0 with no undefined symbols, arm64 does
-not link yet, and nothing above the kernel exists yet. Tiers T0–T5 are all open.
+x86_64 and arm64 (RVVIRT, Wave 2 lane A) kernels link and `Kernel/make.sh` exits 0
+with no undefined symbols, and nothing above the kernel exists yet. Tiers T0–T5 are all open.
 
 What exists, and whether it is a real implementation:
 
@@ -980,11 +980,16 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   `cckeckext_kprng_funcs`, GAP-kprng, is supplied by PR #20 at `173983959b`; the
   duplicate symbols between xnu and libcc_kext are closed under the owner request below.
   The 182 kernel-side DriverKit methods and 2 compiler-rt profile functions are resolved,
-  and the 18 generated DriverKit headers compile in kernel mode. arm64: the link stops on
-  Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never used); without it
-  291 board symbols, 22 symbols of closed IOKit classes, 133 iig methods and 13 corecrypto
-  symbols (libcc_kext built arm64, kernel arm64e) are undefined. No final arm64 kernel
-  image yet (arm64 stops on the board and the same symbols).
+  and the 18 generated DriverKit headers compile in kernel mode. arm64 (Wave 2 lane A): the
+  VMAPPLE link stopped on Apple's closed board archive `libVMAPPLE.os.RELEASE.a` (never
+  used). The kernel is now the RVVIRT board (ADR-162..165): the classic pmap and arm64
+  assembly compiled from the published tree supply what the archive held, the
+  Apple-SoC/monitor-only KPIs are not exported on RVVIRT, and
+  `Manifests/xnu/KernelSupport/RVVIRT` supplies the remaining 8 board functions and the
+  `APPLY_TUNABLES` macro. With the plain arm64 link (ADR-163) none of the 133 iig
+  methods or 22 closed IOKit class symbols the VMAPPLE link listed is undefined any
+  more (the `IOUnifiedAddressTranslator` ones are among the KPIs not exported). `Kernel/make.sh arm64` exits 0, `llvm-nm -u` prints nothing, and the image
+  is `MH_EXECUTE ARM64 ALL` (see S07).
 - GAP-15 Owner request Closed: `Kernel/libcc_kext` no longer exports any of the
   five strong names xnu defines, and no algorithm or mode changed. Using the
   library's kernel build defines (`KERNEL`/`__KERNEL__`, as in `src/cpu/probe.c`),
@@ -1026,8 +1031,14 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   symbols it stopped on next are closed under the GAP-15 owner request above.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
-- GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
-  ignores the archive.
+- GAP-libcc-arm64e Closed by ADR-163 (Wave 2 lane A), pending the owner's agreement:
+  the arm64 kernel is plain arm64, and `Manifests/libcc_kext/manifest.toml` builds the
+  arm64 archive `-mbranch-protection=bti` instead of `-arch arm64e` (`Kernel/libcc_kext`
+  is unchanged). Before, the RVVIRT link printed
+  `ld: warning: ignoring file .../libcc_kext/libcc_kext.a, building for macOS-arm64 but
+  attempting to link with file built for macOS-arm64e` and left 16 corecrypto symbols
+  (`_cc_clear`, `_cchmac*`, `_ccdrbg_*`, `_ccsha256_di`, `_cckeckext_*`, ...)
+  undefined. If the owner keeps arm64e, the arm64 kernel cannot link it.
 - GAP-trustcache: no trust cache load/query provider (AMFI interface); xnu's
   trust_cache_runtime_init() panics at boot without Image4 and AMFI interfaces. The
   runtime setup and the per-type load policy are ours (patch trustcache-runtime).
@@ -1096,8 +1107,13 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   own platform expert, per S06.
 - GAP-53 No PCIe ECAM support; configuration space is reached only through port I/O.
 
-**S07 arm64 platform** — GAP-19: no RVVIRT board; `Kernel/port/arm64/` to be deleted
-(BUG-07, BUG-16).
+**S07 arm64 platform** — GAP-19 (Wave 2 lane A, partly closed): the RVVIRT board exists
+as the `arm64-rvvirt` rvpatch series plus `Manifests/xnu/KernelSupport/RVVIRT`
+(ADR-162..165); `Kernel/make.sh arm64` links a DEVELOPMENT `MH_EXECUTE ARM64 ALL`
+kernel with nothing undefined, required by `Tools/ci/gates.sh`. Open: the arm64
+kernel-collection layout (`Tools/kernelcache`, E5), the loader's FDT-to-Apple
+device tree, RVVirtPlatform/GICv3/PL031 kexts and the arm64 boot to T0.
+`Kernel/port/arm64/` to be deleted (BUG-07, BUG-16).
 
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
 (BUG-15).
