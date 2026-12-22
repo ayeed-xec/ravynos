@@ -2185,6 +2185,9 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libsystem_dnssd` → `libsystem_dnssd.dylib` | working: builds for both targets from the pinned mDNSResponder-2881.120.11 tree (`Services/mDNSResponder/mDNSShared`, Apache-2.0; `Manifests/libsystem_dnssd/sources.md`; ADR-147), 4 sources, `-DMDNS_NO_STRICT=1`; links Libc, libsyscall, libpthread, libmalloc, libdispatch, libsystem_trace, libsystem_asl, libplatform, libclosure and libcompiler_rt; `rv check-links` passes on both targets, no gaps; 76 exports match `Docs/spec/libsystem_dnssd-exports.md` (61 API/SPI + 15 internal TLV helpers); `rv test libsystem_dnssd` 10 checks; needs a running mDNSResponder |
 | 2 | `libcommonCrypto` → `libcommonCrypto.dylib` | blocked (owner request below): the pinned `Libraries/libcommonCrypto` (`CommonCrypto-600035`, APSL-2.0; ADR-146) needs 10 corecrypto headers that `Manifests/libcorecrypto` (`Kernel/libcc_kext/include/corecrypto`) does not provide, and the 35 headers it does provide do not declare Apple's corecrypto entry points |
 | 2 | `libmacho` → `libmacho.dylib` | working (clean-room subset): BSD-2-Clause code in `Libraries/libmacho` (`src/arch.c`, `src/swap.c`, `src/sect.c`; `Manifests/libmacho/sources.md`; ADR-148), headers from `Manifests/libmacho-headers` and staged `mach-o/getsect.h`/`mach-o/reloc.h`; links Libc for `_NSGetMachExecuteHeader`; `rv check-links` passes on both targets, no gaps; 72/90 exports match `Docs/spec/libmacho-exports.md` (21 arch/section + 51 `swap_*`; 18 names not declared in open-source headers, listed in ADR-148); `rv test libmacho` 10 checks |
+| 2 | `libcache` → `libcache.dylib` | blocked (owner request below): no published source or declaration in the pinned trees; the 34 export names from the ADR-13 Mac comparison are not recorded in the repository, and no open-source caller in the tree names any symbol |
+| 2 | `libsystem_coreservices` → `libsystem_coreservices.dylib` | blocked (owner request below): no published source or declaration in the pinned trees; the 18 export names from the ADR-13 Mac comparison are not recorded in the repository |
+| 2 | `libsystem_sandbox` → `libsystem_sandbox.dylib` | blocked (owner request below): the pinned xnu has no sandbox implementation or system calls (only `tests/vfs/sandbox_*`), and no `<sandbox.h>` exists in the pinned trees; only caller names (`sandbox_init`, `sandbox_free_error`, `sandbox_check`, `sandbox_check_by_audit_token`) are visible |
 | 2 | `libSystem.B.dylib` umbrella | experimental (partial member set): builds for both targets from the pinned `Libraries/libSystem` (`init.c`, `CompatibilityHacks.c`; one patch, `Manifests/libSystem/patches`; ADR-133, ADR-135); rv reads `requiredlibs`/`optionallibs` itself and re-exports the 22 built required members (`libcompiler_rt`, `libcopyfile`, `libcorecrypto`, `libdispatch`, `libremovefile`, `libsystem_asl`, `libsystem_blocks`, `libsystem_c`, `libsystem_collections`, `libsystem_configuration`, `libsystem_darwin`, `libsystem_dnssd`, `libsystem_info`, `libsystem_kernel`, `libsystem_m`, `libsystem_malloc`, `libsystem_notify`, `libsystem_platform`, `libsystem_pthread`, `libsystem_trace`, `libunwind`, `libxpc`), skipping unbuilt members; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (2026-12-22: x86_64 60 undefined, arm64 36 undefined, all exported by those members); installs the `libSystem.dylib`/`libc.dylib` … `libgcc_s.1.dylib` symlinks and the `System.framework` links; `rv test libSystem` (12 checks: identity, re-exports, `check-links`, layout, link probe through `-lSystem`, `System/rv_system.h` probe) |
 | 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
@@ -2228,6 +2231,29 @@ Separately from corecrypto, the trial build also needs `<AssertMacros.h>`
 (`Libraries/CarbonHeaders/AssertMacros.h`) and `<CommonNumerics/CommonNumerics.h>`
 (`Libraries/libcommonCrypto/include/Private/CommonNumerics.h`) on its include
 path.
+
+### Clean-room members owner request: recorded export names (2026-12-22)
+
+`libcache`, `libsystem_coreservices` and `libsystem_sandbox` (ADR-136) have no
+published source and no declaration or caller in any pinned tree that gives
+their export names (`libcache`: no caller anywhere in `Kernel/xnu`, `Libraries`,
+`Services` or `Commands`; `libsystem_coreservices`: the same;
+`libsystem_sandbox`: only call sites in `Services/Libnotify` and `Services/configd`
+and `objc4`/`dyld` name `sandbox_init`, `sandbox_free_error`, `sandbox_check`
+and `sandbox_check_by_audit_token`, and the pinned xnu has no sandbox system
+call to implement them against).
+
+To write their specs from allowed sources (ADR-13, ADR-136), we need one of:
+
+- the name lists recorded by the owner's Mac comparison for each dylib
+  (34, 18 and 166 names), saved into the repository (a text file per
+  library, plain symbol names only, no `.tbd` content), so the spec and the
+  Gap section can name them; or
+- for `libsystem_sandbox`, an open-source release or pinned source that
+  declares `<sandbox.h>` and the sandbox system call it uses.
+
+Until then no real implementation can be written without inventing API names
+or guessing kernel interfaces, which the rules forbid.
 
 ### What the first step proved
 
