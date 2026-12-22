@@ -16,19 +16,21 @@
 # entry points, test labels), one per line with its reason
 # (Tools/ci/bti-exempt.txt); '#' starts a comment.
 #
-# Needs llvm-nm and llvm-objdump on PATH.
+# Needs llvm-nm and llvm-objdump on PATH. Plain bash: no sed or awk
+# (Tools/ci/check-host-tools.sh).
 set -euo pipefail
 
-exempt=/dev/null
+declare -A skip=()
 if [[ "${1:-}" == --exempt ]]; then
-	exempt=$2
+	while read -r name _; do
+		[[ -z "$name" || "$name" == \#* ]] || skip[$name]=1
+	done <"$2"
 	shift 2
 fi
 [[ $# -gt 0 ]] || {
 	echo "usage: check-bti.sh [--exempt LIST] FILE..." >&2
 	exit 2
 }
-skip=$(awk '!/^#/ && NF > 0 { print $1 }' "$exempt")
 
 status=0
 for file in "$@"; do
@@ -36,36 +38,46 @@ for file in "$@"; do
 		echo "check-bti: no file $file" >&2
 		exit 2
 	}
-	# External symbols in executable sections, by name (-m prints the
-	# section; __TEXT_EXEC,__text in a kernel, __TEXT,__text elsewhere).
-	globals=$(llvm-nm -m --defined-only "$file" |
-		awk '/\(__TEXT(_EXEC)?,__text\) external / { print $NF }' | sort -u)
-	count=$(grep -c . <<<"$globals" || true)
-	# The first instruction after each symbol's label in the disassembly.
-	firsts=$(llvm-objdump -d --no-show-raw-insn --no-leading-addr "$file" | awk '
-		/^<.*>:$/ { name = substr($0, 2, length($0) - 3); want = 1; next }
-		/^_.*:$/ { name = substr($0, 1, length($0) - 1); want = 1; next }
-		want && NF > 0 && $0 !~ /:$/ {
-			sub(/^[ \t]+/, "")
-			gsub(/\t/, " ")
-			print name "\t" $0
-			want = 0
-		}')
-	bad=$(awk -F '\t' '
-		FILENAME == ARGV[1] { if ($0 != "") skip[$0] = 1; next }
-		FILENAME == ARGV[2] { if ($0 != "" && !($0 in skip)) want[$0] = 1; next }
-		($1 in want) && !seen[$1]++ {
-			insn = $2
-			if (insn !~ /^(bti[ \t]+(c|jc)|pacibsp|paciasp)([ \t]|$)/)
-				print $1 ": " insn
-		}' <(printf '%s\n' "$skip") <(printf '%s\n' "$globals") <(printf '%s\n' "$firsts"))
-	if [[ -n "$bad" ]]; then
-		n=$(grep -c . <<<"$bad")
-		echo "check-bti: $file: $n of $count global functions start without a landing pad:" >&2
-		printf '%s\n' "$bad" | sed 's/^/  /' >&2
+	# External symbols in executable sections (-m prints the section:
+	# __TEXT_EXEC,__text in a kernel, __TEXT,__text elsewhere).
+	declare -A seen=() want=()
+	count=0 exempt=0
+	while read -r line; do
+		[[ "$line" =~ \(__TEXT(_EXEC)?,__text\)\ external\ ([^ ]+)$ ]] || continue
+		name=${BASH_REMATCH[2]}
+		[[ -z "${seen[$name]:-}" ]] || continue
+		seen[$name]=1
+		count=$((count + 1))
+		if [[ -n "${skip[$name]:-}" ]]; then
+			exempt=$((exempt + 1))
+		else
+			want[$name]=1
+		fi
+	done < <(llvm-nm -m --defined-only "$file")
+	# The first instruction after each wanted symbol's label.
+	bad=()
+	label=""
+	while IFS= read -r line; do
+		if [[ "$line" =~ ^\<(.+)\>:$ ]]; then
+			label=${BASH_REMATCH[1]}
+			continue
+		fi
+		[[ -n "$label" && "$line" =~ [^[:space:]] ]] || continue
+		name=$label
+		label=""
+		[[ "${want[$name]:-}" == 1 ]] || continue
+		want[$name]=2 # checked
+		insn=${line#"${line%%[![:space:]]*}"}
+		insn=${insn//$'\t'/ }
+		[[ "$insn" =~ ^(bti\ +(c|jc)|pacibsp|paciasp)(\ |$) ]] || bad+=("$name: $insn")
+	done < <(llvm-objdump -d --no-show-raw-insn --no-leading-addr "$file")
+	unset seen want
+	if [[ ${#bad[@]} -gt 0 ]]; then
+		echo "check-bti: $file: ${#bad[@]} of $count global functions start without a landing pad:" >&2
+		printf '  %s\n' "${bad[@]}" >&2
 		status=1
 	else
-		echo "check-bti: $file: $count global functions, all start with a landing pad"
+		echo "check-bti: $file: $count global functions, $exempt exempt, the rest start with a landing pad"
 	fi
 done
 exit "$status"
