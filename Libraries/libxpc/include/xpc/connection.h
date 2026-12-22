@@ -14,7 +14,14 @@ typedef void (^xpc_handler_t)(xpc_object_t event);
 typedef void (*xpc_finalizer_t)(void *value);
 typedef void (^xpc_connection_handler_t)(xpc_connection_t connection);
 
+/* Named Mach service creation is a known gap in libxpc
+ * (Docs/spec/libxpc-exports.md); the flag value is ravynOS's own. */
+#define XPC_CONNECTION_MACH_SERVICE_PRIVILEGED (1ull << 0)
+
 XPC_EXPORT xpc_connection_t xpc_connection_create(const char *name, dispatch_queue_t targetq);
+XPC_EXPORT xpc_connection_t xpc_connection_create_mach_service(const char *name,
+                                                               dispatch_queue_t targetq,
+                                                               uint64_t flags);
 XPC_EXPORT xpc_connection_t xpc_connection_create_from_endpoint(xpc_endpoint_t endpoint);
 XPC_EXPORT const char *xpc_connection_get_name(xpc_connection_t connection);
 XPC_EXPORT pid_t xpc_connection_get_pid(xpc_connection_t connection);

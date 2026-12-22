@@ -20,6 +20,8 @@ XPC_EXPORT const struct _xpc_type_s _xpc_type_dictionary = {"dictionary"};
 XPC_EXPORT const struct _xpc_type_s _xpc_type_endpoint = {"endpoint"};
 XPC_EXPORT const struct _xpc_type_s _xpc_type_connection = {"connection"};
 XPC_EXPORT const struct _xpc_type_s _xpc_type_error = {"error"};
+XPC_EXPORT const struct _xpc_type_s _xpc_type_fd = {"file port"};
+XPC_EXPORT const struct _xpc_type_s _xpc_type_shmem = {"shared memory"};
 
 struct _xpc_object_s *xpc_object_alloc(xpc_type_t type)
 {

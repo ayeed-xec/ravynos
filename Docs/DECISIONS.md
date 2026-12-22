@@ -3211,3 +3211,48 @@ eight subprojects it carries for both targets.
 - **Rollback.** Revert the manifest, include headers, patches, sources/spec/
   exports/test files, gap entries and STATUS/members rows together; the
   pinned tree is untouched.
+
+### ADR-141 — libsystem_asl builds from pinned syslog-406 with two local patches
+
+`libsystem_asl` is the ASL logging library and `syslog(3)` from the pinned
+`syslog-406` tree in `Libraries/libsystem_asl` (APSL-2.0, ADR-127). The
+manifest builds the target's 14 C files, the two `aslcommon` C files and
+`asl_ipc.defs` (MIG client side, `mig` tool) for both targets, with no
+`-undefined dynamic_lookup`.
+
+- **Headers.** The tree expects system and private headers ravynOS does not
+  have. The manifest stages `notify.h`/`notify_keys.h` (pinned Libnotify),
+  `membership.h`, `membershipPriv.h`, `pwd.h` and `servers/bootstrap.h`
+  (clean-room `Manifests/Libc/include`), `bootstrap_priv.h` (clean-room),
+  `os/variant_private.h` and `os/assumes.h` (pinned Libc),
+  `os/lock_private.h` (pinned libplatform),
+  `configuration_profile.h` (pinned Libinfo) and `xpc/private.h`
+  (clean-room, from `Manifests/libsystem_info/include`).
+- **os_activity dropped.** `asl.c` includes `<os/activity.h>` and calls
+  `os_activity_get_identifier` for the optional ASL_KEY_OS_ACTIVITY_ID key.
+  The tree's libplatform has no activity implementation, so patch `0001`
+  drops the include, the field and the option block.
+- **Match list return.** `asl_msg_list_match` returned the count `n` when it
+  reached the caller's limit instead of the matched list `out` it builds and
+  returns at the end; patch `0002` fixes the stop condition to return `out`.
+- **Dependencies.** Links libsystem_platform, libsystem_pthread,
+  libsystem_malloc, libsystem_c, libsystem_kernel, libsystem_notify,
+  libsystem_trace, libsystem_info, libxpc, libdispatch, libsystem_blocks and
+  libcompiler_rt.
+- **Gaps.** Imports not provided by a built sibling are in
+  `Manifests/known-gaps.toml` under `libsystem_asl` (9 per target): libxpc
+  `_xpc_connection_create_mach_service`, `_xpc_pipe_create`,
+  `_xpc_pipe_invalidate`, `_xpc_pipe_routine`; libsystem_info
+  `_configuration_profile_copy_property_list`; libsystem_darwin
+  `_os_variant_is_basesystem`; Libc `_bootstrap_look_up2`, `_fls`;
+  libunwind `__Unwind_Resume`.
+- **Exports.** 256 symbols on both targets, matching
+  `Docs/spec/libsystem_asl-exports.md`. Current version `406.0.0` from the
+  syslog-406 tag; compatibility version `1.0.0`. Install name
+  `/usr/lib/system/libsystem_asl.dylib`.
+- **Open.** There is no aslmanager or notifyd to receive messages over the
+  privileged pipe, and the libxpc/libsystem_configuration/libsystem_darwin
+  gaps stay open until those members build.
+- **Rollback.** Revert the manifest, patches, clean-room headers it needs,
+  sources/spec/exports/test files, gap entries and STATUS/members rows
+  together; the pinned tree is untouched.

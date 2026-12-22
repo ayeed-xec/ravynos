@@ -250,7 +250,8 @@ probe of the public headers with blocks. `rv test libxpc` runs it.
 
 ## Open points
 
-Of the 123 exports, 104 are documented on D1–D4, 18 type and error tokens
+Of the 125 exports (123 plus `_xpc_type_fd` and `_xpc_type_shmem` for
+libsystem_asl), 104 are documented on D1–D4, 20 type and error tokens
 (`_xpc_error_*` and `_xpc_type_*` except `_xpc_type_pointer`) are sourced
 from Apple's public XPC documentation pages for the corresponding
 `XPC_TYPE_*` and `XPC_ERROR_*` macros (D5; N1 gives the symbol names), and

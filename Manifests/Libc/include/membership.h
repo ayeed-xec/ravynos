@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 The ravynOS Authors */
 /*
  * Clean-room <membership.h>: the user and group membership lookup API as
- * documented on macOS. The functions are exported by libsystem_info, not built
- * yet (Docs/spec/libsystem_c-headers.md).
+ * documented on macOS. The functions are exported by libsystem_info
+ * (Docs/spec/libsystem_c-headers.md, Docs/spec/libsystem_info-exports.md).
  */
 
 #ifndef _MEMBERSHIP_H_
@@ -21,8 +21,8 @@ __BEGIN_DECLS
 
 int mbr_uid_to_uuid(uid_t, uuid_t);
 int mbr_gid_to_uuid(gid_t, uuid_t);
-int mbr_uuid_to_id(const uuid_t, uid_t *, int *);
-int mbr_check_membership(const uuid_t, gid_t, int *);
+int mbr_uuid_to_id(const uuid_t, id_t *, int *);
+int mbr_check_membership(const uuid_t, const uuid_t, int *);
 int mbr_check_service_membership(const uuid_t, const char *, int *);
 
 __END_DECLS

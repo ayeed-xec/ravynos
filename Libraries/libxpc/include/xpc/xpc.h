@@ -26,6 +26,8 @@ XPC_EXPORT extern const struct _xpc_type_s _xpc_type_dictionary;
 XPC_EXPORT extern const struct _xpc_type_s _xpc_type_endpoint;
 XPC_EXPORT extern const struct _xpc_type_s _xpc_type_connection;
 XPC_EXPORT extern const struct _xpc_type_s _xpc_type_error;
+XPC_EXPORT extern const struct _xpc_type_s _xpc_type_fd;
+XPC_EXPORT extern const struct _xpc_type_s _xpc_type_shmem;
 
 #define XPC_TYPE_NULL (&_xpc_type_null)
 #define XPC_TYPE_BOOL (&_xpc_type_bool)
@@ -41,6 +43,8 @@ XPC_EXPORT extern const struct _xpc_type_s _xpc_type_error;
 #define XPC_TYPE_ENDPOINT (&_xpc_type_endpoint)
 #define XPC_TYPE_CONNECTION (&_xpc_type_connection)
 #define XPC_TYPE_ERROR (&_xpc_type_error)
+#define XPC_TYPE_FD (&_xpc_type_fd)
+#define XPC_TYPE_SHMEM (&_xpc_type_shmem)
 
 XPC_EXPORT extern const char *const _xpc_error_key_description;
 #define XPC_ERROR_KEY_DESCRIPTION _xpc_error_key_description

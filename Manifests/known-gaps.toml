@@ -644,3 +644,92 @@ provider = "libxpc"
 symbols = [
     "_xpc_create_from_plist"
 ]
+
+# libsystem_asl leaves undefined what the members that will provide the
+# symbols do not export yet (ADR-141): libxpc's Mach-service creation and the
+# privileged pipe routine the messagetracer shim uses, libsystem_info's
+# configuration-profile reader, libsystem_darwin's internal-security check and
+# Libc's bootstrap lookups and bit-scan helpers; libunwind provides the
+# personality-resume path the exception tables reference.
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service", "_xpc_pipe_create",
+    "_xpc_pipe_invalidate", "_xpc_pipe_routine",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libsystem_info"
+symbols = [
+    "_configuration_profile_copy_property_list",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_is_basesystem",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_look_up2", "_fls",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_Resume",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service", "_xpc_pipe_create",
+    "_xpc_pipe_invalidate", "_xpc_pipe_routine",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libsystem_info"
+symbols = [
+    "_configuration_profile_copy_property_list",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_is_basesystem",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_look_up2", "_fls",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_Resume",
+]
