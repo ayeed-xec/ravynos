@@ -388,14 +388,6 @@ symbols = [
 [[gap]]
 component = "libdispatch"
 target = "x86_64-ravynos"
-provider = "libdispatch (block.cpp)"
-symbols = [
-    "__dispatch_block_create", "__dispatch_block_special_invoke",
-]
-
-[[gap]]
-component = "libdispatch"
-target = "x86_64-ravynos"
 provider = "dyld"
 symbols = [
     "__dyld_is_memory_immutable",
@@ -418,15 +410,39 @@ symbols = [
 [[gap]]
 component = "libdispatch"
 target = "arm64-ravynos"
-provider = "libdispatch (block.cpp)"
-symbols = [
-    "__dispatch_block_create", "__dispatch_block_special_invoke",
-]
-
-[[gap]]
-component = "libdispatch"
-target = "arm64-ravynos"
 provider = "dyld"
 symbols = [
     "__dyld_is_memory_immutable",
+]
+
+[[gap]]
+component = "libdyld"
+target = "x86_64-ravynos"
+provider = "launchd"
+symbols = [
+    "_vproc_swap_integer",
+]
+
+[[gap]]
+component = "libdyld"
+target = "arm64-ravynos"
+provider = "launchd"
+symbols = [
+    "_vproc_swap_integer",
+]
+
+[[gap]]
+component = "dyld"
+target = "x86_64-ravynos"
+provider = "launchd"
+symbols = [
+    "_vproc_swap_integer",
+]
+
+[[gap]]
+component = "dyld"
+target = "arm64-ravynos"
+provider = "launchd"
+symbols = [
+    "_vproc_swap_integer",
 ]

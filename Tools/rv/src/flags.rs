@@ -160,6 +160,12 @@ impl Target {
     /// The link command for a component of `kind`, or None when no linker in
     /// the table produces that kind for this target (ADR-04 picks the linker).
     pub fn link(&self, kind: &str) -> Option<String> {
+        self.link_with(kind, false)
+    }
+
+    /// As `link`, but `apple` selects Apple's ld64 where ld64.lld lacks an
+    /// option the link needs (`-upward_library`, GAP-66 / ADR-133).
+    pub fn link_with(&self, kind: &str, apple: bool) -> Option<String> {
         // The per-dep `-L` of S01 is in `$link_flags`.
         let tail = "$link_flags $ldflags $in -o $out";
         match self.format {
@@ -167,8 +173,9 @@ impl Target {
                 // Chained fixups are what Apple's linker emits for this
                 // deployment target, and binding through them needs no
                 // dyld_stub_binder from a libSystem that does not exist yet.
+                let tool = if apple { "ld64" } else { "ld64.lld" };
                 let ld = format!(
-                    "ld64.lld -arch {} -platform_version macos {DEPLOYMENT} {DEPLOYMENT} -fixup_chains",
+                    "{tool} -arch {} -platform_version macos {DEPLOYMENT} {DEPLOYMENT} -fixup_chains",
                     self.arch
                 );
                 let testkernel = self.name.ends_with("-testkernel");
@@ -178,6 +185,14 @@ impl Target {
                     "dylib" | "framework" if !testkernel => {
                         Some(format!("{ld} -dylib -install_name $install_name {tail}"))
                     }
+                    // ld64.lld 21.1.6 prints "not yet implemented" for
+                    // -dylinker and writes MH_EXECUTE (GAP-66), so the
+                    // dynamic linker uses Apple's ld64 (ADR-133).
+                    "dynamic-linker" if !testkernel => Some(format!(
+                        "ld64 -arch {} -platform_version macos {DEPLOYMENT} {DEPLOYMENT} -fixup_chains \
+                         -dylinker -dylinker_install_name $install_name -e __dyld_start {tail}",
+                        self.arch
+                    )),
                     "bundle" | "plugin" | "xpc-service" | "dext" if !testkernel => {
                         Some(format!("{ld} -bundle {tail}"))
                     }

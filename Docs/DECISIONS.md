@@ -2857,3 +2857,121 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
   entry must be one the owner made with a tool in this tree and reviewed for
   what it holds; the list stays one file per line, never a pattern. Images of
   1 MiB or more still do not go in git (test plan, "Corpus").
+
+### ADR-132 — libc++ and libc++abi static build inputs (libc++ Phase 1)
+
+**Accepted (2026-12-22, by the owner in the session that wrote it).**
+
+- **Decision.** `Libraries/libcxx` and `Libraries/libcxxabi` are imported from
+  `llvmorg-21.1.6` (commit `a832a5222e`), the compiler-rt pin. The vendored
+  `Libraries/libcxx` tree also carries the 138 headers of `libc/shared`,
+  `libc/hdr`, `libc/include` and `libc/src/__support` at the same commit under
+  `Libraries/libcxx/src/libc/`, because `src/charconv.cpp` reaches them through
+  `shared/fp_bits.h` and `shared/str_to_float.h`. `Manifests/libcxx` compiles
+  the library sources as C++23 (upstream `libcxx/CMakeLists.txt` sets
+  `CXX_STANDARD 23`; `<expected>` is empty below C++23), `-Os`,
+  `-fno-exceptions -fno-rtti`. `Manifests/libcxxabi` compiles with
+  `-fno-exceptions` but keeps RTTI because upstream `private_typeinfo.cpp`
+  uses `dynamic_cast`/`typeid`. The clean-room C17 math headers
+  (`math.h`, `fenv.h`, `complex.h`, `tgmath.h`) are staged to
+  `sysroot/libsystem_m-headers/usr/include` by the header-only
+  `Manifests/libsystem_m-headers` component (`install.txt` with `gen:` rows),
+  so every C and C++ consumer gets them through `-isystem` without linking
+  `libsystem_c.dylib`. Libc keeps no install list of its own. rv orders a
+  component's C++ include dirs, then the clang resource include, before the
+  dependency C headers, with `-nostdinc++` (`Tools/rv/src/ninja.rs`,
+  `clang_builtin_include` in `main.rs`). `src/filesystem/operations.cpp` is
+  excluded: on `__APPLE__` it needs `<copyfile.h>`, which no component here
+  publishes.
+- **Why.** Upstream libc++ cannot compile `charconv.cpp` without LLVM libc's
+  shared headers, and dyld/libdyld compile as C++20 without the standard
+  library; vendoring the same-commit header subset keeps the pinned licence
+  and avoids writing a second float charconv.
+- **Trade-off.** `libc++.a` lacks `<filesystem>`'s operations unit until a
+  Libcopyfile header and implementation exist (recorded as a gap; dyld and
+  libdyld do not use `<filesystem>`). libc++abi is built with RTTI enabled, so
+  `libc++abi.a` is not usable from `-fno-rtti` code that links the parts of
+  `private_typeinfo.cpp`; static links of libc++ alone do not pull it in.
+  Alternatives considered: clean-room float charconv (needs a spec first and
+  duplicates LLVM's correctly-rounded code); building the full LLVM libc
+  (out of scope for dyld and libc++).
+
+### ADR-133 — Apple ld64 for `-dylinker` and upward links; `.tbd` contracts become Mach-O stub dylibs
+
+**Accepted (2026-12-22, by the owner in the session that wrote it).**
+
+- **Decision.** `rv` links a component of kind `dynamic-linker`, and any
+  component with `deps.upward`, with Apple's ld64 957.1 (`Tools/toolchain/ld64`),
+  not ld64.lld 21.1.6. `Target::link_with` in `Tools/rv/src/flags.rs` picks
+  `ld64` for those two cases, and `needs_unbuilt_ld64` in `Tools/rv/src/main.rs`
+  stops at `E-NOT-BUILT S02` when `ld64` is not on `PATH`. ld64.lld 21.1.6
+  accepts `-dylinker` and `-upward_library` but drops them: `-dylinker` writes
+  MH_EXECUTE without LC_ID_DYLINKER, and the upward library is not recorded
+  (GAP-66). Probed with the stage-1 ld64 on x86_64: `-dylinker`,
+  `-dylinker_install_name <name>` (space form), `-e __dyld_start`,
+  `-fixup_chains`, `-upward_library <file>`, `-data_const` and `-no_inits` are
+  accepted; `-dirty_data_list,<file>`, `-section_order,<...>` and the comma
+  form `-dylinker_install_name,<name>` are not options this ld64 knows, so
+  dyld and libdyld leave the shared-cache layout hints out.
+- **Stub dylibs.** The stage-1 Apple ld64 is built without `TAPI_SUPPORT` (no
+  libtapi in the tree, and ld64.lld 21.1.6 cannot read text stubs either), so
+  it cannot read a `.tbd` file. A component's hand-written `.tbd` (`stub =` in
+  its manifest) stays the readable contract; `rv stub <arch> <in.tbd> <out>`
+  (`macho::stub_dylib` in `Tools/rv/src/macho.rs`) writes from it a Mach-O
+  `MH_DYLIB_STUB` carrying the install name, versions, exports (in the
+  symbol table and an export trie, `LC_DYLD_INFO_ONLY`, which ld64.lld
+  requires on arm64) and LC_BUILD_VERSION (one `ret` per symbol in `__text`; it is never loaded at
+  run time). Ninja stages it at `sysroot/<name>/usr/lib/<stem>.stub.dylib`
+  and passes that file to `-upward_library`.
+- **Why.** Without these options the loader cannot be a dynamic linker and
+  libdyld cannot name the libsystem_* dylibs that load before it. GAP-66 is
+  closed: `Tests/rv/upward-link` links on x86_64 and arm64 with
+  LC_LOAD_UPWARD_DYLIB when Apple ld64 is on `PATH` and asserts the
+  `E-NOT-BUILT S02` refusal when it is not.
+- **Trade-off.** The stub is generated from a second copy of the export list
+  held in the `.tbd`; a mismatch is caught by `rv check-links` and by the
+  relink of the dependent, not by the linker reading the real dylib. A future
+  libtapi would let ld64 read `.tbd` directly and retire `rv stub`. ADR-101's
+  ordinary links for libplatform and libpthread can move back to `deps.upward`
+  as each dependent gets a stub.
+
+### ADR-134 — dyld and libdyld link a static lower-half closure; libc_dyld is a curated Libc subset
+
+**Accepted (2026-12-22, by the owner in the session that wrote it).**
+
+- **Decision.** `/usr/lib/dyld` (MH_DYLINKER, `-dylinker`, Apple ld64 per ADR-133)
+  and `/usr/lib/system/libdyld.dylib` (which keeps its upward links per ADR-133)
+  link the in-tree static lower half: `libmach_o`, `libcxx`/`libcxxabi`
+  (ADR-132), `libc_dyld`, `libsystem_m_static`, `libpthread_static`,
+  `libpthread_dyld`, `libsyscall_static`, `libplatform_dyld`,
+  `libmalloc_static`, `libclosure_static`, `libcorecrypto_static`,
+  `compiler-rt_static`, `libCrashReporterClient`, `libamfi` and
+  `libsystem_sandbox`. `Manifests/libc_dyld` compiles a curated subset of the
+  pinned Libc `VARIANT_DYLD` sources with `VARIANT_STATIC`, `_fbsd_compat_.h`
+  and no libsystem_trace (Libc patches 0004–0007); `ldexp(double)` lives in
+  `Libraries/libsystem_m/ldexp.c` so the static math archive does not pull the
+  full Darwin math set. `Manifests/dyld` patches add the static link glue
+  (`dyld/dyldStaticGlue.cpp`, `libdyld/ThreadLocalVariables.cpp` plus
+  `threadLocalHelpers.s`) in `dyld-static-glue`, and drop `glue.c`'s fallback
+  `fprintf`, `__stdoutp`/`__stderrp` and Block runtime symbols in
+  `dyld-static-libc-fallbacks` because the real archives now supply them.
+- **Why.** dyld is the program that maps dylibs, so it cannot load a shared
+  `libSystem` to start; static linking the real pinned sources avoids both a
+  bootstrap cycle and `-undefined dynamic_lookup`. Every symbol the link needs
+  comes from a pinned or specified source under the allowed licences.
+- **Trade-off.** The subset is not all of Libc: each new reachable Libc or
+  math file must be added to the manifest (or get a spec and BSD-2-Clause
+  implementation first), and per-file flags such as
+  `-UVARIANT_DARWINEXTSN -DLIBC_ALIAS_FDOPEN` are needed when dyld calls a
+  plain symbol. Alternatives considered: building the full 564-file Libc
+  (pulls libsystem_trace and untriaged sources, much slower to bring up);
+  linking `libsystem_c.dylib` upward from dyld (impossible: dyld loads it);
+  stub or dynamic-lookup links (forbidden by the project rules).
+- **Delivery and risks.** Phase 1: static archives and the `libc_dyld` closure,
+  proven first on x86_64 then arm64. Phase 2: link `dyld` and `libdyld.dylib`
+  for both architectures. Phase 3: `rv` tests, layout, link and licence gates,
+  then ADR/STATUS updates. Riskiest assumption: the static closure closes
+  without libsystem_trace or an upward dylib dependency; the `dyld` link is the
+  proof. Rollback: both components stay `state = "experimental"` and nothing
+  else depends on them, so reverting the branch restores the tree without a
+  migration step.

@@ -29,6 +29,8 @@ license = "APSL-2.0"
 state   = "working"
 kind    = "dylib"
 
+stub    = "libsystem_platform.tbd"
+
 source_root = "Libraries/libplatform"
 
 sources = [

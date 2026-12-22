@@ -405,11 +405,12 @@ impl Project {
         order
     }
 
-    fn sources(&self, target_id: &str) -> Vec<Json> {
+    fn sources(&self, target_id: &str, platform: &str) -> Vec<Json> {
         let Some(target) = self.obj(target_id) else {
             return Vec::new();
         };
         let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
         for phase_id in array(target, "buildPhases").iter().filter_map(id_of) {
             let Some(phase) = self.obj(phase_id) else {
                 continue;
@@ -436,14 +437,115 @@ impl Project {
                     .filter_map(Value::str)
                     .collect::<Vec<_>>()
                     .join(",");
+                let path = self.file_path(file_ref);
+                seen.insert(path.clone());
                 out.push(json!({
-                    "path": self.file_path(file_ref),
+                    "path": path,
                     "file_ref": file_ref,
                     "compiler_flags": flags,
                     "attributes": attributes,
                 }));
             }
         }
+        for (path, file_ref) in self.synchronized_sources(target_id, platform) {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            out.push(json!({
+                "path": path,
+                "file_ref": file_ref,
+                "compiler_flags": "",
+                "attributes": "",
+            }));
+        }
+        out
+    }
+
+    /// Sources that reach a target through an Xcode 16 synchronized root
+    /// group: every source file of a group the target lists, plus the files a
+    /// membership exception set assigns to the target.
+    fn synchronized_sources(&self, target_id: &str, platform: &str) -> Vec<(String, String)> {
+        let Some(target) = self.obj(target_id) else {
+            return Vec::new();
+        };
+        let want = filter_platform(platform);
+        let mut out = Vec::new();
+        let mut attached = BTreeSet::new();
+        for group_id in array(target, "fileSystemSynchronizedGroups")
+            .iter()
+            .filter_map(id_of)
+        {
+            attached.insert(group_id.to_string());
+        }
+        for (gid, group) in &self.objects {
+            if text(group, "isa") != Some("PBXFileSystemSynchronizedRootGroup") {
+                continue;
+            }
+            let group_path = text(group, "path").unwrap_or("");
+            let bases = {
+                let mut v = Vec::new();
+                for exc_id in array(group, "exceptions").iter().filter_map(id_of) {
+                    let Some(exc) = self.obj(exc_id) else {
+                        continue;
+                    };
+                    let isa = text(exc, "isa").unwrap_or("");
+                    let mine = match isa {
+                        "PBXFileSystemSynchronizedBuildFileExceptionSet" => {
+                            field(exc, "target").and_then(id_of) == Some(target_id)
+                        }
+                        "PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet" => {
+                            match field(exc, "buildPhase").and_then(id_of) {
+                                Some(phase) => {
+                                    array(target, "buildPhases")
+                                        .iter()
+                                        .filter_map(id_of)
+                                        .any(|p| p == phase)
+                                        && self.obj(phase).and_then(|v| text(v, "isa"))
+                                            == Some("PBXSourcesBuildPhase")
+                                }
+                                None => false,
+                            }
+                        }
+                        _ => false,
+                    };
+                    if mine {
+                        v.push(exc);
+                    }
+                }
+                v
+            };
+            if attached.contains(gid) {
+                let dir = self.root.join(group_path);
+                for rel in walk_sources(&dir, Path::new("")) {
+                    if !platform_allowed(&bases, &rel, want) {
+                        continue;
+                    }
+                    out.push((
+                        join_path(Path::new(group_path), &rel),
+                        format!("synchronized:{gid}:{rel}"),
+                    ));
+                }
+                continue;
+            }
+            for exc in &bases {
+                for entry in array(exc, "membershipExceptions")
+                    .iter()
+                    .filter_map(Value::str)
+                {
+                    if !is_source(entry) {
+                        continue;
+                    }
+                    if !platform_allowed(&bases, entry, want) {
+                        continue;
+                    }
+                    out.push((
+                        join_path(Path::new(group_path), entry),
+                        format!("synchronized:{gid}:{entry}"),
+                    ));
+                }
+            }
+        }
+        out.sort();
         out
     }
 
@@ -514,6 +616,71 @@ impl Project {
         }
         out
     }
+}
+
+fn is_source(path: &str) -> bool {
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    matches!(
+        ext,
+        "c" | "cc" | "cpp" | "cxx" | "c++" | "m" | "mm" | "s" | "S"
+    )
+}
+
+fn filter_platform(platform: &str) -> &str {
+    match platform {
+        "macosx" => "macos",
+        "iphoneos" => "ios",
+        "appletvos" => "tvos",
+        "xros" => "xros",
+        "watchos" => "watchos",
+        "driverkit" => "driverkit",
+        other => other,
+    }
+}
+
+fn walk_sources(dir: &Path, rel: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let here = rel.join(name.as_ref());
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(walk_sources(&path, &here));
+        } else if is_source(&here.to_string_lossy()) {
+            out.push(here.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    out.sort();
+    out
+}
+
+fn platform_allowed(exceptions: &[&Value], rel: &str, platform: &str) -> bool {
+    for exc in exceptions {
+        let Some(filters) = field(exc, "platformFiltersByRelativePath").and_then(Value::dict)
+        else {
+            continue;
+        };
+        if let Some(list) = filters.get(rel) {
+            let allowed = list
+                .array()
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(Value::str)
+                .any(|f| f == platform);
+            return allowed;
+        }
+    }
+    true
 }
 
 fn join_path(base: &Path, path: &str) -> String {
@@ -732,7 +899,10 @@ fn survey(project: &Project, target: &str, ctx: &Context) -> Result<Json, String
         "shell_phases".into(),
         Json::Array(project.shell_phases(&target_id)),
     );
-    target_json.insert("sources".into(), Json::Array(project.sources(&target_id)));
+    target_json.insert(
+        "sources".into(),
+        Json::Array(project.sources(&target_id, &ctx.platform)),
+    );
     target_json.insert(
         "dependencies".into(),
         Json::Array(
@@ -753,7 +923,7 @@ fn survey(project: &Project, target: &str, ctx: &Context) -> Result<Json, String
     for id in &closure {
         archive_targets.push(json!({
             "name": project.target_name(id),
-            "sources": project.sources(id),
+            "sources": project.sources(id, &ctx.platform),
             "shell_phases": project.shell_phases(id),
             "product_reference": project.obj(id)
                 .and_then(|v| field(v, "productReference"))
@@ -905,6 +1075,49 @@ mod tests {
         assert_eq!(xc.words("A", &mac), vec!["one"]);
         assert!(xc.words("A", &driver).is_empty());
         assert_eq!(xc.words("A_other", &mac), vec!["two"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn synchronized_groups_follow_platform_filters_and_exceptions() {
+        let dir = std::env::temp_dir().join(format!("rv-xcode-sync-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("extra")).unwrap();
+        for f in [
+            "src/a.cpp",
+            "src/skip.cpp",
+            "src/x.cpp",
+            "src/a.h",
+            "extra/y.cpp",
+            "extra/y.h",
+        ] {
+            std::fs::write(dir.join(f), "").unwrap();
+        }
+        let text = r#"{
+    objects = {
+        T = {isa = PBXNativeTarget; buildPhases = (S); fileSystemSynchronizedGroups = (G); };
+        S = {isa = PBXSourcesBuildPhase; files = (); };
+        G = {isa = PBXFileSystemSynchronizedRootGroup; path = src; exceptions = (E, X); };
+        E = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (x.cpp); platformFiltersByRelativePath = { skip.cpp = (ios); }; target = T; };
+        X = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (other.cpp); target = OTHER; };
+        O = {isa = PBXFileSystemSynchronizedRootGroup; path = extra; exceptions = (Y); };
+        Y = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (y.cpp, y.h); target = T; };
+    };
+    rootObject = R;
+}"#;
+        let root = parse_pbxproj(text).unwrap();
+        let objects = objects(&root).unwrap();
+        let project = Project {
+            root: dir.clone(),
+            objects: objects.clone(),
+            paths: BTreeMap::new(),
+        };
+        let srcs: Vec<String> = project
+            .sources("T", "macosx")
+            .iter()
+            .map(|s| s["path"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(srcs, vec!["extra/y.cpp", "src/a.cpp", "src/x.cpp"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 

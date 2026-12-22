@@ -48,7 +48,7 @@ for arch in x86_64 arm64; do
         outcomes+=("$arch linked upward")
         ;;
     3)
-        if ! grep -q '^error: E-NOT-BUILT S02: liblo links libup upward.*(GAP-66)$' <<<"$out"; then
+        if ! grep -Eq '^error: E-NOT-BUILT S02: Apple ld64 .* is not built yet; liblo \(kind dylib\) links with it$' <<<"$out"; then
             echo "upward-link: $arch-ravynos stopped at E-NOT-BUILT for another reason" >&2
             exit 1
         fi

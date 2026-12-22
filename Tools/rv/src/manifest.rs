@@ -10,6 +10,7 @@ pub const BUNDLE_KINDS: &[&str] = &["app", "xpc-service", "dext", "plugin", "bun
 pub const KINDS: &[&str] = &[
     "static-lib",
     "dylib",
+    "dynamic-linker",
     "framework",
     "executable",
     "app",
@@ -119,6 +120,11 @@ pub struct Manifest {
     /// each copied or run through unifdef first (`install.rs` has the format).
     #[serde(default)]
     pub install_list: String,
+    /// A hand-written text `.tbd` stub in the component directory that
+    /// dependents link against (S03) before the dylib exists, for upward
+    /// links (ADR-38, ADR-133).
+    #[serde(default)]
+    pub stub: String,
     /// Files a command writes before anything is compiled: a generated header
     /// or source that no built-in rule (mig, byacc) produces.
     #[serde(default)]
@@ -404,6 +410,7 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     }
     check_rel(&m.source_root, "source_root")?;
     check_rel(&m.install_list, "install_list")?;
+    check_rel(&m.stub, "stub")?;
     for dir in &m.include_dirs {
         if dir.is_empty() || dir.chars().any(char::is_control) {
             return Err(format!(

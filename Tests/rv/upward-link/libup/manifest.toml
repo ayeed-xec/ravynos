@@ -7,6 +7,7 @@ license = "BSD-2-Clause"
 state   = "working"
 kind    = "dylib"
 sources = ["up.c"]
+stub    = "libup.tbd"
 install_name = "/usr/lib/system/libup.dylib"
 
 deps.internal = ["liblo"]

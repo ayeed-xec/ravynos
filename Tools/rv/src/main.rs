@@ -226,6 +226,17 @@ fn main() {
         return;
     }
 
+    // ninja's `stub` edges run this: a hand-written TBD contract becomes the
+    // Mach-O stub dylib Apple's ld64 reads without TAPI support
+    // (Tools/rv/src/macho.rs, ADR-133).
+    if cmd_arg == "stub" {
+        match args.as_slice() {
+            [arch, from, to] => report(stub_lib(arch, from, std::path::Path::new(to))),
+            _ => usage(),
+        }
+        return;
+    }
+
     // ninja's `strip` edges run this: a header without the blocks its install
     // list's `strip` line names (Tools/rv/src/install.rs).
     if cmd_arg == "strip" {
@@ -703,13 +714,6 @@ fn build(
             m.name, m.kind
         ));
     }
-    if let Some(m) = links_upward(manifests, &order, table) {
-        return Err(format!(
-            "error: E-NOT-BUILT S02: {} links {} upward; ld64.lld drops an -upward_library (GAP-66)",
-            m.name,
-            m.deps.upward.join(", ")
-        ));
-    }
     let build_dir = build_root(tree).join(target);
     // Every compile names the sysroot, which a build whose components stage
     // nothing would otherwise never create.
@@ -723,6 +727,9 @@ fn build(
     }
     let ar = archiver();
     ninja::set_build_dir(&build_dir, tree);
+    if let Some(dir) = clang_builtin_include() {
+        ninja::set_clang_include(dir);
+    }
     let mut emitted = ninja::emit(tree, manifests, &order, table, &source_dirs, &ar)?;
     let rv = std::env::current_exe().map_err(|e| format!("error: locate rv: {e}"))?;
     let rv_path = rv.display().to_string();
@@ -755,29 +762,11 @@ fn needs_unbuilt_ld64<'a>(
     }
     order.iter().map(|name| &manifests[name]).find(|m| {
         !(m.state == "incomplete" && m.sources.is_empty())
-            && target
+            && (target
                 .link(&m.kind)
                 .is_some_and(|link| link.split_whitespace().next() == Some("ld64"))
+                || (target.format == flags::Format::MachO && !m.deps.upward.is_empty()))
     })
-}
-
-/// The first selected component that links a `deps.upward` library on a
-/// Mach-O target. ld64.lld warns that `-upward_library` is "not yet
-/// implemented" and drops the library, so the dylib it writes either fails on
-/// the symbols it uses or lacks the LC_LOAD_UPWARD_DYLIB the manifest asks
-/// for (GAP-66).
-fn links_upward<'a>(
-    manifests: &'a BTreeMap<String, manifest::Manifest>,
-    order: &[String],
-    target: &flags::Target,
-) -> Option<&'a manifest::Manifest> {
-    if target.format != flags::Format::MachO {
-        return None;
-    }
-    order
-        .iter()
-        .map(|name| &manifests[name])
-        .find(|m| !m.deps.upward.is_empty())
 }
 
 /// The patched copy a component builds from when its `source_root` lies in a
@@ -847,6 +836,7 @@ fn check_links(
             cpu,
             filetype,
             build_version: m.kind != "kext" && m.layer != "kernel",
+            dylinker: m.kind == "dynamic-linker",
         };
         macho::check(&build_dir.join(path), &expect)?;
         println!("mach-o ok: {path} (MH_{filetype}, {cpu})");
@@ -883,6 +873,21 @@ fn archiver() -> String {
         }
     }
     "llvm-ar".to_string()
+}
+
+/// The clang on PATH's own include directory (its builtin headers: stddef.h,
+/// stdarg.h, intrinsics). None when clang cannot be run, as in a unit test.
+fn clang_builtin_include() -> Option<String> {
+    let out = std::process::Command::new("clang")
+        .arg("-print-resource-dir")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let dir = String::from_utf8(out.stdout).ok()?;
+    let dir = dir.trim();
+    (!dir.is_empty()).then(|| format!("{dir}/include"))
 }
 
 fn run_ninja(build_dir: &std::path::Path) -> Result<(), String> {
@@ -1106,6 +1111,23 @@ fn stage(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
     let temp = to.with_file_name(format!(".{name}.rv-stage-{}", std::process::id()));
     std::fs::write(&temp, &bytes).map_err(|e| failed(&temp, e))?;
     std::fs::set_permissions(&temp, mode).map_err(|e| failed(&temp, e))?;
+    std::fs::rename(&temp, to).map_err(|e| failed(to, e))
+}
+
+fn stub_lib(arch: &str, from: &str, to: &std::path::Path) -> Result<(), String> {
+    let failed =
+        |path: &std::path::Path, e: std::io::Error| format!("error: stub {}: {e}", path.display());
+    let text = std::fs::read_to_string(from).map_err(|e| format!("error: stub {from}: {e}"))?;
+    let bytes = macho::stub_dylib(&text, arch)?;
+    if std::fs::read(to).is_ok_and(|old| old == bytes) {
+        return Ok(());
+    }
+    let name = to
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = to.with_file_name(format!(".{name}.rv-stub-{}", std::process::id()));
+    std::fs::write(&temp, &bytes).map_err(|e| failed(&temp, e))?;
     std::fs::rename(&temp, to).map_err(|e| failed(to, e))
 }
 
@@ -1588,16 +1610,28 @@ mod tests {
     }
 
     #[test]
-    fn an_upward_link_is_not_built_by_ld64_lld() {
+    fn an_upward_link_needs_apple_ld64() {
         let mut m = tree(&[("lo", "", &[]), ("up", "", &["lo"])]);
+        for (name, manifest) in m.iter_mut() {
+            manifest.kind = String::from("dylib");
+            manifest.source_root = String::from("Libraries");
+            manifest.targets = vec![String::from("x86_64-ravynos")];
+            let _ = name;
+        }
         m.get_mut("lo").unwrap().deps.upward = vec![String::from("up")];
         let order = [String::from("lo"), String::from("up")];
         let x86 = flags::target("x86_64-ravynos").unwrap();
-        let hit = links_upward(&m, &order, x86).map(|m| m.name.as_str());
+        let empty = std::ffi::OsStr::new("");
+        let hit = needs_unbuilt_ld64(&m, &order, x86, empty).map(|m| m.name.as_str());
         assert_eq!(hit, Some("lo"));
-        assert!(links_upward(&m, &order[1..], x86).is_none());
+        assert!(needs_unbuilt_ld64(&m, &order[1..], x86, empty).is_none());
         let host = flags::target("host").unwrap();
-        assert!(links_upward(&m, &order, host).is_none());
+        assert!(needs_unbuilt_ld64(&m, &order, host, empty).is_none());
+        assert!(x86.link_with("dylib", true).unwrap().starts_with("ld64 "));
+        assert!(x86
+            .link_with("dylib", false)
+            .unwrap()
+            .starts_with("ld64.lld "));
     }
 
     #[test]
