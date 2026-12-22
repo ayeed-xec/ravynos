@@ -6,7 +6,7 @@
 This spec covers the small part of launchd's private `<vproc_priv.h>` that
 dyld includes: the `vproc_gsk_t` keys and `vproc_swap_integer()`. The library
 that implements it (`liblaunch`) is not part of ravynOS yet, so the function
-is a known link gap for dyld and libdyld, recorded in
+is a known link gap for libdyld only, recorded in
 `Manifests/known-gaps.toml` with provider `launchd` (ADR-110, ADR-111).
 
 ## Sources
@@ -38,12 +38,17 @@ initialiser and answers false.
 
 ## Open points
 
-- `liblaunch` (launchd's vproc client) is not built yet. dyld and libdyld
-  link with `_vproc_swap_integer` left undefined as a known gap; calling
+- `liblaunch` (launchd's vproc client) is not built yet. libdyld links with
+  `_vproc_swap_integer` left undefined as a known gap; calling
   `isLaunchdOwned()` needs liblaunch loaded before it can succeed.
+- dyld itself has no `_vproc_swap_integer` gap. `LibSystemHelpers.cpp` is
+  built into libdyld only; dyld calls `libSystemHelpers.isLaunchdOwned()`
+  through the helper pointer that libSystem fills in at run time, so the
+  dyld link never references `_vproc_swap_integer` (ADR-134).
 
 ## Probes
 
 - The component tests for libdyld and dyld assert through `rv check-links`
-  that `_vproc_swap_integer` is the only undefined symbol and that it is
-  listed under provider `launchd`.
+  that `_vproc_swap_integer` is the only undefined symbol of libdyld, that it
+  is listed under provider `launchd`, and that dyld has no undefined symbols
+  and no gap.

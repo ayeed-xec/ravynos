@@ -981,7 +981,7 @@ fn is_stub(m: &Manifest) -> bool {
 /// Where a producer's library is staged: `sysroot/<name><install_path>/<file>`,
 /// under `usr/lib` unless the manifest names an `install_path` (Apple's
 /// `/usr/lib/system/` for libSystem pieces).
-fn staged_lib(m: &Manifest) -> String {
+pub(crate) fn staged_lib(m: &Manifest) -> String {
     let output = lib_output(m);
     let file = output.rsplit('/').next().unwrap_or(&output);
     let dir = if m.install_path.is_empty() {

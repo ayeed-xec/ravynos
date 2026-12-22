@@ -430,19 +430,3 @@ provider = "launchd"
 symbols = [
     "_vproc_swap_integer",
 ]
-
-[[gap]]
-component = "dyld"
-target = "x86_64-ravynos"
-provider = "launchd"
-symbols = [
-    "_vproc_swap_integer",
-]
-
-[[gap]]
-component = "dyld"
-target = "arm64-ravynos"
-provider = "launchd"
-symbols = [
-    "_vproc_swap_integer",
-]
