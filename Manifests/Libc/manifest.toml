@@ -647,7 +647,7 @@ internal = [
     "libmalloc",
     "libclosure",
     "libcorecrypto",
-    "libsystem_trace",
+    "libsystem_trace-headers",
     "AppleFeatures",
 ]
 

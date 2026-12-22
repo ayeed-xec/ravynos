@@ -30,7 +30,7 @@ shim uses.
 ## Behavior
 
 1. **Log objects.** `struct os_log_s` is `{ char *subsystem; char *category; }`,
-   opaque outside the library (`os/log.h` behaviour 2). `_os_log_default` is a
+   opaque outside the library (`os/log.h` behaviour 2). `_os_log_default` (Mach-O `__os_log_default`) is a
    global object with both fields NULL. `os_log_create(subsystem, category)`
    allocates and copies both strings (NULL stays NULL) and returns the object;
    it returns `OS_LOG_DISABLED` (NULL) if allocation fails. Objects live for
@@ -72,9 +72,10 @@ shim uses.
 
 ## Exports
 
-`Docs/spec/libsystem_trace-exports.md` lists the 9 exported symbols
-(`_os_log_default` and the 8 functions); internal helpers are `static`.
-The Manifest links `libplatform` and `Libc` only; no gaps are expected.
+`Docs/spec/libsystem_trace-exports.md` lists the 8 exported symbols
+(`__os_log_default` and the 7 functions); internal helpers are `static`.
+The Manifest links `libplatform`, `libmalloc`, Libc, `libpthread`, `libsyscall`
+and `compiler-rt`; no gaps are expected.
 
 ## Open points
 

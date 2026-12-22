@@ -3140,10 +3140,13 @@ does not publish.
 - **Sink.** Messages are formatted with `vsnprintf` and sent with
   `_os_log_simple_shim(type, subsystem, message)`, libsystem_platform's
   exported simple ASL transport (`Libraries/libplatform/src/simple/log_simple.c`),
-  the same path Apple's syslog shim uses. No stubs: when no log socket
+  the same path Apple's syslog shim uses. The headers are staged by
+  `libsystem_trace-headers`, so libsyscall, Libc and the others that log can
+  include them without depending on the dylib (no cycle). No stubs: when no log socket
   listens the platform transport fails quietly, as `syslog` does.
-- **Scope.** The 9 symbols the headers declare are exported
-  (`Docs/spec/libsystem_trace-exports.md`): `_os_log_default`,
+- **Scope.** The 8 symbols the headers declare are exported
+  (`Docs/spec/libsystem_trace-exports.md`): `__os_log_default` (`_os_log_default`
+  in C),
   `os_log_create`, `os_log_type_enabled`, `_os_log_internal`,
   `os_log_send_and_compose`, `os_log_pack_send_and_compose`,
   `os_log_shim_enabled` and `os_log_with_args_4syslog`. `os/log_private.h`
