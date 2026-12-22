@@ -145,6 +145,28 @@ static int rv_read_into(void *file, void *dst, uint64_t size)
     return 0;
 }
 
+// The static trust cache region xnu's load_static_trust_cache() reads
+// (bsd/kern/kern_trustcache.c): a trust_cache_offsets_t, {uint32_t num_caches,
+// uint32_t offsets[num_caches]} packed (bsd/sys/trust_caches.h), then the
+// modules. The loader carries one module, the RVTC image, right after it.
+#define RV_TRUST_CACHE_OFFSETS_BYTES 8u
+// RVTC v1 holds at most 4096 entries: 64 + 4096 * 32 + 64 bytes.
+#define RV_TRUST_CACHE_MAX_BYTES 131200u
+
+// Fills the trust cache region at dst: the offsets table, then the image read
+// straight from the file, which it closes.
+static int rv_read_trust_cache(void *file, void *dst, uint64_t size)
+{
+    uint32_t *offsets = dst;
+    offsets[0] = 1;
+    offsets[1] = RV_TRUST_CACHE_OFFSETS_BYTES;
+    int status = rv_read_into(file, (uint8_t *)dst + RV_TRUST_CACHE_OFFSETS_BYTES, size);
+    ((struct efi_file_protocol *)file)->close(file);
+    if (status != 0)
+        rv_fail("trust-cache-read", EFI_LOAD_ERROR);
+    return status;
+}
+
 static const char rv_default_command_line[] = "rvynos w1-harness debug=0x14e";
 
 // The command line the kernel boots with: the firmware's LoadOptions when it
@@ -1026,6 +1048,28 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     }
 #endif
 
+    // An optional static trust cache (ADR-161): a signed RVTC image built
+    // with the kernel. The loader does not judge it; RavynImage4 checks its
+    // signature when xnu's load_static_trust_cache() hands it over, and a
+    // refused one stops the boot there.
+    void *trust_cache_file = 0;
+    uint64_t trust_cache_size = 0;
+#if defined(__x86_64__)
+    static const char trust_cache_path[] = "\\ravynos\\trustcache.img";
+    if (rv_open_file(sfs, trust_cache_path, &trust_cache_file) == 0) {
+        if (rv_file_size(trust_cache_file, &trust_cache_size) != 0 || trust_cache_size == 0 ||
+            trust_cache_size > RV_TRUST_CACHE_MAX_BYTES) {
+            ((struct efi_file_protocol *)trust_cache_file)->close(trust_cache_file);
+            rv_fail("trust-cache-size", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
+        rv_serial_puts("RVLOADER trust cache ");
+        rv_serial_puts(trust_cache_path);
+        rv_put(" size=", trust_cache_size);
+        rv_serial_puts("\n");
+    }
+#endif
+
     static struct rv_plan plan;
     rv_memset(&plan, 0, sizeof(plan));
     if (rv_parse_any(data, size, &plan.image) != 0) {
@@ -1089,6 +1133,13 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     if (tree_ok && ramdisk_size != 0 &&
         rv_dt_prop(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_zero, sizeof(ramdisk_zero)) != 0)
         tree_ok = 0;
+    // load_static_trust_cache() reads TrustCache as a DTTrustCacheRange,
+    // {vm_offset_t paddr, size_t length} (bsd/sys/trust_caches.h).
+    static const uint64_t trust_cache_zero[2] = {0, 0};
+    if (tree_ok && trust_cache_size != 0 &&
+        rv_dt_prop(&tree.dt, tree.memory_map, "TrustCache", trust_cache_zero,
+                   sizeof(trust_cache_zero)) != 0)
+        tree_ok = 0;
 #else
     tree_ok = tree_ok && rv_dt_string(&tree.dt, tree.chosen, "firmware-vendor", "ravynOS") == 0;
 #endif
@@ -1115,8 +1166,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         runtime_pages = rv_runtime_pages(&snap) + RV_RUNTIME_SLACK_PAGES;
 #endif
     uint64_t map_bytes = snap.size + RV_MAP_SLACK_DESCRIPTORS * snap.descriptor_size;
-    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, ramdisk_size, runtime_pages,
-                        &plan.arena) != 0) {
+    uint64_t trust_cache_bytes =
+        trust_cache_size != 0 ? RV_TRUST_CACHE_OFFSETS_BYTES + trust_cache_size : 0;
+    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, ramdisk_size, trust_cache_bytes,
+                        runtime_pages, &plan.arena) != 0) {
         gBS->free_pool(snap.buf);
         rv_fail("arena", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;
@@ -1126,6 +1179,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_put(" memory-map=", plan.arena.memory_map);
     rv_put(" ramdisk=", plan.arena.ramdisk);
     rv_put(" ramdisk-pages=", plan.arena.ramdisk_pages);
+    rv_put(" trust-cache=", plan.arena.trust_cache);
     rv_put(" runtime=", plan.arena.runtime);
     rv_put(" end=", plan.arena.end);
     rv_serial_puts("\n");
@@ -1155,6 +1209,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
                 return EFI_LOAD_ERROR;
             }
         }
+        if (trust_cache_file &&
+            rv_read_trust_cache(trust_cache_file, rv_at(&plan, plan.arena.trust_cache),
+                                trust_cache_size) != 0)
+            return EFI_LOAD_ERROR;
     }
 #endif
     if (!plan.staged) {
@@ -1192,6 +1250,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
                 return EFI_LOAD_ERROR;
             }
         }
+        if (trust_cache_file &&
+            rv_read_trust_cache(trust_cache_file, (void *)(uintptr_t)plan.arena.trust_cache,
+                                trust_cache_size) != 0)
+            return EFI_LOAD_ERROR;
     }
 
     struct rv_boot_args *ba = rv_at(&plan, plan.arena.boot_args);
@@ -1219,6 +1281,19 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
             rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);
             return EFI_LOAD_ERROR;
         }
+    }
+    if (trust_cache_size != 0) {
+        // The exact length: xnu hands the module everything from its offset to
+        // the end of the range, and RVTC refuses trailing bytes.
+        const uint64_t trust_cache_range[2] = {plan.arena.trust_cache, trust_cache_bytes};
+        if (rv_dt_set(&tree.dt, tree.memory_map, "TrustCache", trust_cache_range,
+                      sizeof(trust_cache_range)) != 0) {
+            rv_fail("trust-cache-range", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
+        rv_put("RVLOADER trust cache range paddr=", plan.arena.trust_cache);
+        rv_put(" length=", trust_cache_bytes);
+        rv_serial_puts(" modules=1\n");
     }
 #endif
 

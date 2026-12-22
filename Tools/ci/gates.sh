@@ -86,10 +86,10 @@ step "lint the CI and boot scripts"
 step "byacc's skeleton survives a three-argument realloc macro (S02)"
 Tests/toolchain/byacc-realloc/run.sh
 
-for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh; do
+for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tools/rvtc/*.sh Tests/host/rvtc/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh
+shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tools/rvtc/*.sh Tests/host/rvtc/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh
 
 step "host-tool, SPDX, format, layout and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -384,6 +384,44 @@ FACTS
         RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
         kframework="$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework"
         xnu_src="$xnu_run/$arch-ravynos/xnu/src"
+        # Wave 2 lane B (ADR-161): T0 as the ramdisk root (/sbin/launchd,
+        # mockfs, md0), built first because the static trust cache names it.
+        # The xnu build above left ld64 in build/toolchain, which T0 links
+        # with. A copy is ad-hoc signed (4 KiB pages for x86_64) and its cdhash
+        # goes into an RVTC image that Tools/rvtc signs with a key generated
+        # for this build; RavynImage4 below is compiled with that key's public
+        # half, and the private half is never written. A second copy signed
+        # under another identifier has a cdhash in no cache, and a copy of the
+        # cache with one entry byte flipped must be refused; the boot job boots
+        # all three with Tests/boot/smoke-xnu.sh and smoke-xnu-trustcache.sh.
+        BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
+        tc_run=$(mktemp -d "$out_base/trustcache.XXXXXX")
+        Tools/rvtc/build.sh --out "$tc_run/rvtc"
+        cp "$boot_out/t0/t0-x86_64" "$tc_run/launchd"
+        "$RV" codesign --identifier org.ravynos.t0 "$tc_run/launchd"
+        cdhash=$("$RV" codesign --cdhash "$tc_run/launchd")
+        cp "$boot_out/t0/t0-x86_64" "$tc_run/launchd-unknown"
+        "$RV" codesign --identifier org.ravynos.t0.unknown "$tc_run/launchd-unknown"
+        unknown_cdhash=$("$RV" codesign --cdhash "$tc_run/launchd-unknown")
+        mkdir "$tc_run/key"
+        "$tc_run/rvtc" build --out "$tc_run/trustcache.img" \
+            --key-header "$tc_run/key/rv_tc_build_key.h" --cdhash "$cdhash"
+        "$tc_run/rvtc" verify "$tc_run/trustcache.img" --key-header "$tc_run/key/rv_tc_build_key.h"
+        cp "$tc_run/trustcache.img" "$tc_run/trustcache-tampered.img"
+        # Byte 84 is the first entry's hash type, 2 (SHA-256); 1 (SHA-1) is a
+        # well-formed entry, so only the signature can catch the change.
+        printf '\001' | dd of="$tc_run/trustcache-tampered.img" bs=1 seek=84 conv=notrunc status=none
+        if "$tc_run/rvtc" verify "$tc_run/trustcache-tampered.img" \
+            --key-header "$tc_run/key/rv_tc_build_key.h"; then
+            echo "error: rvtc accepted a trust cache with a flipped entry byte" >&2
+            exit 1
+        fi
+        printf '%s\n' "$cdhash" >"$tc_run/launchd.cdhash"
+        printf '%s\n' "$unknown_cdhash" >"$tc_run/launchd-unknown.cdhash"
+        for f in launchd launchd.cdhash launchd-unknown launchd-unknown.cdhash \
+            trustcache.img trustcache-tampered.img; do
+            cp "$tc_run/$f" "$boot_out/$f"
+        done
         kext_out=$boot_out/ACPIPlatform.kext
         image4_out=$boot_out/RavynImage4.kext
         pthread_out=$boot_out/RavynPthread.kext
@@ -398,6 +436,7 @@ FACTS
             --xnu-src "$xnu_src" \
             --src Kernel/Extensions/RavynImage4/src \
             --plist Kernel/Extensions/RavynImage4/Info.plist \
+            --include "$tc_run/key" --define RV_TC_HAVE_BUILD_KEY=1 \
             --out "$image4_out"
         RV="$RV" bash Kernel/kext.sh --arch "$arch" \
             --kernel-framework "$kframework" \
@@ -416,10 +455,6 @@ FACTS
         }
         "$KC" -o "$boot_out/boot.kc" --kernel "$boot_out/kernel" --pseudo "$pseudo" \
             "$kext_out" "$image4_out" "$pthread_out"
-        # Wave 2 lane D: T0 as the ramdisk root (/sbin/launchd, mockfs, md0).
-        # The xnu build above left ld64 in build/toolchain, which T0 links
-        # with; the boot job boots the x86_64 image with Tests/boot/smoke-xnu.sh.
-        BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
     fi
     step "iig: the DriverKit headers it generates compile for $arch (WP1.9)"
     RV="$RV" RV_EXPORT_HDRS="$xnu_run/$arch-ravynos/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh

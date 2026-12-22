@@ -207,15 +207,17 @@ jobs:
           LLVM: build/toolchain/${{ needs.llvm.outputs.key }}
           XNU_KERNEL: build/xnu-boot/kernel
           XNU_KERNELCACHE: build/xnu-boot/boot.kc
-          XNU_RAMDISK: build/xnu-boot/t0/t0-x86_64
+          XNU_RAMDISK: build/xnu-boot/launchd
+          XNU_TRUSTCACHE: build/xnu-boot/trustcache.img
         run: |
-          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE -e XNU_RAMDISK ravynos-gates bash -eu -c '
+          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE -e XNU_RAMDISK -e XNU_TRUSTCACHE ravynos-gates bash -eu -c '
             PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
             Tests/boot/smoke-kernelcache.sh
             Tests/boot/smoke-xnu-handoff.sh
             Tests/boot/smoke-xnu.sh
+            Tests/boot/smoke-xnu-trustcache.sh
             Tests/boot/smoke-acpiplatform.sh
             Tests/boot/smoke-arm64.sh
             Tests/boot/smoke-riscv64.sh
