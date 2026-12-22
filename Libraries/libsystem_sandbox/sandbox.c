@@ -6,11 +6,10 @@
  */
 #include <sandbox/private.h>
 
-int
-sandbox_check(int pid, const char *operation, enum sandbox_filter_type type, ...)
+int sandbox_check(int pid, const char *operation, enum sandbox_filter_type type, ...)
 {
-	(void)pid;
-	(void)operation;
-	(void)type;
-	return 0;
+    (void)pid;
+    (void)operation;
+    (void)type;
+    return 0;
 }

@@ -10,20 +10,17 @@
 const char *__crashreporter_info__;
 const char *__crashreporter_info2__;
 
-void
-CRSetCrashLogMessage(const char *msg)
+void CRSetCrashLogMessage(const char *msg)
 {
-	__crashreporter_info__ = msg;
+    __crashreporter_info__ = msg;
 }
 
-void
-CRSetCrashLogMessage2(const char *msg)
+void CRSetCrashLogMessage2(const char *msg)
 {
-	__crashreporter_info2__ = msg;
+    __crashreporter_info2__ = msg;
 }
 
-const char *
-CRGetCrashLogMessage(void)
+const char *CRGetCrashLogMessage(void)
 {
-	return __crashreporter_info__;
+    return __crashreporter_info__;
 }

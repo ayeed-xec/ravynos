@@ -125,7 +125,9 @@ ravynos/
 │   │                             from these trees too: libmach_o, libdyld, libc_dyld
 │   │                             from Libc, libplatform_dyld, libpthread_dyld,
 │   │                             libsyscall_static, libcorecrypto_static,
-│   │                             libclosure_static and compiler-rt_static)
+│   │                             libclosure_static, libmalloc_static,
+│   │                             libpthread_static, libsystem_m_static and
+│   │                             compiler-rt_static)
 │   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
 │   ├── AppleFeatures/            AppleFeatures.h, ours (Docs/spec/AppleFeatures.md)
 │   ├── architecture/             architecture/arm/asm_help.h, ours (Docs/spec/architecture-arm-asm_help.md)

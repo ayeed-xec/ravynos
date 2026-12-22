@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cc -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
+clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion \
     -I include -I ../../../Libraries/libamfi/include \
     -Dissetugid=test_issetugid -Dcsops=test_csops \
     -include stub_decl.h \

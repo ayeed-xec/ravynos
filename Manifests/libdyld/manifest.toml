@@ -70,6 +70,19 @@ outputs = ["CrashReporterClient.h"]
 tool    = "rv"
 argv    = ["stage", "$tree/Libraries/libCrashReporterClient/include/CrashReporterClient.h", "$out"]
 
+# getsectiondata() is clean-room (Docs/spec/getsectiondata.md): dyld has no
+# source for it, and nothing in libdyld references it, so it is compiled into
+# the dylib itself rather than archived where the linker would not pull it.
+[[generate]]
+outputs = ["getsectiondata.c"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libdyld/getsectiondata.c", "$out"]
+
+[[generate]]
+outputs = ["mach-o/getsect.h"]
+tool    = "rv"
+argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]
+
 [[file_flags]]
 files  = ["**.cpp"]
 cflags = ["-std=c++20", "-fno-exceptions", "-fno-rtti"]

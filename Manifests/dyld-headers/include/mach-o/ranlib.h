@@ -9,11 +9,11 @@
 #ifndef _MACH_O_RANLIB_H_
 #define _MACH_O_RANLIB_H_
 
-#define SYMDEF           "__.SYMDEF"
-#define SYMDEF_SORTED    "__.SYMDEF SORTED"
-#define SYMDEF_64        "__.SYMDEF_64"
+#define SYMDEF "__.SYMDEF"
+#define SYMDEF_SORTED "__.SYMDEF SORTED"
+#define SYMDEF_64 "__.SYMDEF_64"
 #define SYMDEF_64_SORTED "__.SYMDEF_64 SORTED"
 
-#define RANLIBMAG        "__.SYMDEF"
+#define RANLIBMAG "__.SYMDEF"
 
 #endif /* _MACH_O_RANLIB_H_ */

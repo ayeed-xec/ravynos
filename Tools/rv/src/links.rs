@@ -494,11 +494,11 @@ symbols = []
         let text = std::fs::read_to_string(&path).expect("known-gaps.toml is tracked");
         let g = GapFile::parse(&text, KNOWN_GAPS_PATH).expect("repository gap list is valid");
         let expected = g.expected("libmalloc", "x86_64-ravynos");
-        assert_eq!(expected.len(), 3);
+        assert_eq!(expected.len(), 2);
         assert!(expected["Libc"].contains("_abort"));
-        assert!(expected["dyld"].contains("_NSVersionOfLinkTimeLibrary"));
+        assert!(!expected.contains_key("dyld"));
         assert!(expected["libclosure"].contains("__Block_object_assign"));
-        assert_eq!(g.expected("libpthread", "arm64-ravynos")["dyld"].len(), 2);
+        assert!(g.expected("libpthread", "arm64-ravynos").is_empty());
         assert!(g.expected("libpthread", "x86_64-ravynos").is_empty());
     }
 }
