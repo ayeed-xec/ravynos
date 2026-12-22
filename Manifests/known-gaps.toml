@@ -802,3 +802,23 @@ provider = "libxpc"
 symbols = [
     "_xpc_create_from_plist",
 ]
+
+
+# libcopyfile calls libxpc's sandbox predicate, which libxpc does not export yet
+# (ADR-144).
+
+[[gap]]
+component = "libcopyfile"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "__xpc_runtime_is_app_sandboxed",
+]
+
+[[gap]]
+component = "libcopyfile"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "__xpc_runtime_is_app_sandboxed",
+]

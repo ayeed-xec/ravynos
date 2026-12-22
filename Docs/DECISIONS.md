@@ -3322,3 +3322,39 @@ headers they include from the pinned trees.
 - **Rollback.** Revert the manifest, clean-room headers, Libc patch `0004`
   and its `series` line, spec/exports/sources/test files, gap entries and
   STATUS/members rows together; the pinned tree is untouched.
+
+### ADR-144 — libcopyfile builds from the pinned copyfile-240 tree
+
+`libcopyfile` is Apple's `copyfile(3)` library from the pinned copyfile-240
+tree (`Libraries/libcopyfile`, APSL-2.0). The manifest compiles `copyfile.c`
+and `xattr_flags.c` for both targets.
+
+- **No quarantine.** libquarantine is not part of ravynOS and Apple does not
+  publish the `qtn_file_*` flag values (`QTN_FLAG_DO_NOT_TRANSLOCATE` is
+  only third-party sourced). Local patch `0001` adds
+  `!defined(COPYFILE_NO_QUARANTINE)` to the source's `#if !TARGET_OS_IPHONE`
+  guard, selecting the fallback copyfile.c already carries (`qtn_file_t`
+  as `void *`, stubs returning NULL/-1). No constants were guessed.
+- **Headers.** Clean-room `Kernel/sys/decmpfs.h` is the userspace subset
+  (`DECMPFS_MAGIC 0x636d7066`, `DECMPFS_XATTR_NAME`, packed
+  `decmpfs_disk_header`) because the pinned xnu header pulls in kernel-only
+  headers; staged xnu `System/sys/fsctl.h` and `content_protection.h`
+  require `-DPRIVATE`; the shared clean-room `xpc/private.h` declares
+  `_xpc_runtime_is_app_sandboxed`; `-include stdbool.h` supplies `bool`
+  and `-fblocks` the `dispatch_once` block in `xattr_flags.c`.
+- **Dependencies.** Links libplatform, libclosure, Libc, libsyscall,
+  libpthread, libmalloc, libdispatch, libxpc, libsystem_info,
+  libsystem_asl and libcompiler_rt.
+- **Gap.** One per target in `Manifests/known-gaps.toml`: libxpc
+  `__xpc_runtime_is_app_sandboxed`.
+- **Exports.** 11 symbols on both targets (`copyfile(3)` and the
+  `xattr_flags(3)` helpers), matching `Docs/spec/libcopyfile-exports.md`.
+  Install name `/usr/lib/system/libcopyfile.dylib`, version 240.0.0
+  (from the copyfile-240 tag).
+- **Open.** Quarantine xattrs are copied as plain xattrs (the fallback path
+  never interprets them); APFS-specific clone and decmpfs paths are reached
+  at run time only when the volume and xattrs support them, and the library
+  has not been run on the target OS yet.
+- **Rollback.** Revert the manifest, clean-room header, patch and `series`,
+  spec/exports/sources/test files, gap entries, STATUS/members rows and the
+  `private.h` declaration together; the pinned tree is untouched.

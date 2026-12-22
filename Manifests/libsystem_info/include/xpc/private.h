@@ -12,6 +12,7 @@
 #define _XPC_PRIVATE_H_
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <sys/cdefs.h>
 #include <stddef.h>
@@ -29,6 +30,8 @@ typedef void *xpc_pipe_t;
 xpc_pipe_t xpc_pipe_create(const char *name, uint64_t flags);
 int xpc_pipe_routine(xpc_pipe_t pipe, xpc_object_t message, xpc_object_t *reply);
 void xpc_pipe_invalidate(xpc_pipe_t pipe);
+
+bool _xpc_runtime_is_app_sandboxed(void);
 
 __END_DECLS
 

@@ -39,7 +39,7 @@ probe in R8 of `Tests/probes/REQUESTS.md` has been run on the owner's Mac.
 |---|---|---|---|---|---|---|
 | cache | `libcache.dylib` | not published (not in `release.json`; `apple-oss-distributions/Libcache` and `libcache` not found) | ours: BSD-2-Clause | 34/34 | — | clean-room, spec first (ADR-136) |
 | commonCrypto | `libcommonCrypto.dylib` | `CommonCrypto-600035` (`1b2b4e6ee15595f51e4c3368be9b9fcb6ccf3853` on GitHub) | APSL-2.0 | 245/245 | — | import |
-| copyfile | `libcopyfile.dylib` | `copyfile-240` (`46dd0694eadf491ac930d359a4d945da2aaa1954`) | APSL-2.0 | 11/11 | — | import |
+| copyfile | `libcopyfile.dylib` | `copyfile-240` (`46dd0694eadf491ac930d359a4d945da2aaa1954`) | APSL-2.0 | 11/11 | — | built from the pinned tree (ADR-144): 11/11 exports match `Docs/spec/libcopyfile-exports.md`, patch `0001` selects the no-quarantine fallback, clean-room decmpfs header, 1 gap per target (libxpc) |
 | dyld | `libdyld.dylib` | `dyld-1378` (`79fdd08288695d6dbbdac41f022a2851d20fa647`); pinned in `Libraries/dyld` | APSL-2.0 | 218/218 | 28 symbols imported by Libc (plus dyld entries of other libs) | defer to the dyld work; record as a gap (ADR-132) |
 | macho | `libmacho.dylib` | not published standalone; ships inside cctools, which cannot be imported (GPL GNU as) | ours: BSD-2-Clause | 90/90 | — | clean-room from a spec of its exports (ADR-136) |
 | removefile | `libremovefile.dylib` | `removefile-85.100.6` (`b1041f648fdff59cf0b97a3a1310c72ac5cb4602`) | APSL-2.0 | 14/14 | — | import |
