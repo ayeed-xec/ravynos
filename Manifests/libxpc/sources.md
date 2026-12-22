@@ -28,8 +28,8 @@ public headers are `include/xpc/base.h`, `include/xpc/xpc.h`,
 sysroot as `<xpc/*.h>`. Internal helpers are built with hidden visibility so
 the dylib exports only its public symbols.
 
-Exports: 139 per target, measured with `llvm-nm -gUj` and enforced against
-`Docs/spec/libxpc-exports.md`. Apple's `libxpc.tbd` (macOS 26.5) lists 798
-symbols per target; the 659 not implemented (activities, sessions, services,
+Exports: 138 per target, measured with `llvm-nm -gUj` and enforced against
+`Docs/spec/libxpc-exports.md`. Apple's `libxpc.tbd` (macOS 26.5) records 798
+symbols per target; the 660 not implemented (activities, sessions, services,
 bundles, pipes, file transfer, named/Mach services, private helpers and the
 launchd ABI) are listed by family under Gap in that exports document.

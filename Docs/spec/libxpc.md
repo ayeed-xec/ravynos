@@ -6,13 +6,28 @@
 This spec is the clean-room definition of `libxpc.dylib` on ravynOS: the XPC
 object model and containers, their serialization, and message-passing
 connections over Mach ports. Apple does not publish libxpc's source, so the
-surface follows the public headers and the export list of Apple's
-`libxpc.tbd` (macOS 26.5), while every mechanism here (the wire format, the
-connection protocol, the object layout) is ours. ADR-136 and ADR-134 record
-the decision; `Docs/spec/libxpc-exports.md` records the subset this library
-implements and the gap against the tbd.
+behaviour here is specified from Apple's public XPC documentation and
+Apple's published launchd protocol definitions; the exported symbol names
+were checked by a name comparison under ADR-13 as amended (2026-12-22), and
+names with no allowed source for their behaviour are recorded under Open
+points and in the Gap of `Docs/spec/libxpc-exports.md`. Every mechanism here
+(the wire format, the connection protocol, the object layout) is ours.
+ADR-136 and ADR-134 record the decision; `Docs/spec/libxpc-exports.md`
+records the subset this library implements and the gap against Apple's
+exports.
 
 The implementation lives in `Libraries/libxpc` and is BSD-2-Clause.
+
+## Sources
+
+| Id | Source |
+|---|---|
+| D1 | Apple's public XPC documentation, XPC objects, https://developer.apple.com/documentation/xpc/xpc-objects |
+| D2 | Apple's public XPC documentation, XPC connections, https://developer.apple.com/documentation/xpc/xpc-connections |
+| D3 | Apple's public XPC documentation, Utilities, https://developer.apple.com/documentation/xpc/utilities |
+| D4 | Apple's public XPC documentation, XPC, https://developer.apple.com/documentation/xpc |
+| O1 | Apple's published launchd, `liblaunch/protocol_jobmgr.defs` (apple-oss-distributions/launchd): the bootstrap protocol's subsystem and routine numbers |
+| N1 | ADR-13 as amended (2026-12-22): symbol names recorded by the SDK name comparison, names only |
 
 ## Scope
 
@@ -157,9 +172,8 @@ A connection is an object of type `connection` over its own receive right.
   receive thread and releases queued events. A non-NULL name returns NULL
   because named service lookup needs launchd (Gap).
 - `xpc_endpoint_create(listener)` returns an endpoint object holding another
-  send right to the listener's port. `xpc_endpoint_compare` compares the port
-  names (valid within one task). Endpoints survive serialization: the port
-  right is passed in the Mach message.
+  send right to the listener's port. Endpoints survive serialization: the
+  port right is passed in the Mach message.
 - `xpc_connection_create_from_endpoint(endpoint)` creates a client
   connection with its own receive port and a send right to the listener as
   its peer port. It starts suspended.
@@ -237,3 +251,23 @@ invoked without that mutex held.
 identity, the declared sibling links, `rv check-links`, the exact export
 list from `Docs/spec/libxpc-exports.md`, a set of core exports, and a syntax
 probe of the public headers with blocks. `rv test libxpc` runs it.
+
+## Open points
+
+Of the 138 exports, 104 are documented on D1–D4 and `bootstrap_parent` comes
+from O1 (N1 gives their names only). The other 33 have no allowed source for
+their behaviour: `_xpc_error_connection_interrupted`,
+`_xpc_error_connection_invalid`, `_xpc_error_key_description`,
+`_xpc_error_termination_imminent`, `_xpc_type_array`, `_xpc_type_bool`,
+`_xpc_type_connection`, `_xpc_type_data`, `_xpc_type_date`,
+`_xpc_type_dictionary`, `_xpc_type_double`, `_xpc_type_endpoint`,
+`_xpc_type_error`, `_xpc_type_int64`, `_xpc_type_null`,
+`_xpc_type_pointer`, `_xpc_type_string`, `_xpc_type_uint64`,
+`_xpc_type_uuid`, `xpc_array_apply_f`, `xpc_array_get_pointer`,
+`xpc_array_set_pointer`, `xpc_copy_clean_description`,
+`xpc_copy_short_description`, `xpc_data_get_inline_max`,
+`xpc_dictionary_apply_f`, `xpc_dictionary_get_connection`,
+`xpc_dictionary_get_pointer`, `xpc_dictionary_send_reply`,
+`xpc_dictionary_set_pointer`, `xpc_pointer_create`, `xpc_pointer_get_value`
+and `xpc_string_create_no_copy`. They are to be removed or given an allowed
+source; until then they are exported and listed in the Gap.

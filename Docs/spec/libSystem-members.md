@@ -8,9 +8,17 @@ Every name in `Libraries/libSystem/requiredlibs` and
 release (`apple-oss-distributions/distribution-macOS` tag `macos-265`,
 commit `6c7b902fe262b730b15ec8713e00698ec4aee70b`, peeled `83390100289cedfe669c31a96c94326d31afa1ed`;
 its `release.json` names the tag of every published project) and the macOS
-26.5 SDK's `.tbd` files (`MacOSX26.5.sdk/usr/lib`, commit recorded in
-ADR-127). Source availability was checked with `git ls-remote` on
+26.5 SDK at commit `9b0606ba21a1c2778f6a08919028e26cd0371eb2` (macOS 26.5,
+python3.11, arm64), read as a symbol-name comparison only. Every export count
+in this file that comes from those `.tbd` files is **to be rerun under ADR-13**
+as amended (2026-12-22): only names and counts may be taken from the SDK, and
+declarations and behaviour come from the sources `Docs/spec/TEMPLATE.md`
+allows. Source availability was checked with `git ls-remote` on
 `apple-oss-distributions/<project>.git`; nothing is assumed.
+
+Which member dylibs a process actually loads, and the run-time versions they report, is
+`pending-probe` `libsystem/members:member-loaded` and `libsystem/members:member-version`
+(R8 in `Tests/probes/REQUESTS.md`); the table lists export sets, not the loaded set.
 
 Starting point: 10 required members are already built and working on
 `x86_64-ravynos` and `arm64-ravynos` — `libcompiler_rt`, `libcorecrypto`,

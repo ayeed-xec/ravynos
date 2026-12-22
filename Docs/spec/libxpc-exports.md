@@ -7,12 +7,15 @@ Expected symbol list for `libxpc.dylib` from the clean-room library in
 `Libraries/libxpc` (Docs/spec/libxpc.md, ADR-136). The list was recorded from
 the built dylib with `llvm-nm -gUj` and is the contract the component test
 enforces; Mach-O names carry a leading underscore. The built dylib has
-**139** exports on `x86_64-ravynos` and **139** on `arm64-ravynos` (measured
-with `llvm-nm -gUj`); both targets export the same 139 symbols. Apple's
+**138** exports on `x86_64-ravynos` and **138** on `arm64-ravynos` (measured
+with `llvm-nm -gUj`); both targets export the same 138 symbols. Apple's
 `libxpc.tbd` (macOS 26.5) installs the same library at
 `/usr/lib/system/libxpc.dylib`, current version 3102.120.13, compatibility
-version 1.0.0, under umbrella `System`; it lists **798** symbols for each of
-its targets, and all 139 here are among them.
+version 1.0.0, under umbrella `System`; it records **798** symbols for each
+of its targets, and all 138 here are among them. Those name and count facts
+come from the symbol-name comparison ADR-13 allows as amended (2026-12-22)
+and are to be rerun on the owner's Mac; the behaviour specified in
+`Docs/spec/libxpc.md` comes only from its listed Sources.
 
 The dylib imports 41 undefined symbols per target, all supplied by declared
 sibling libraries: the eight `LC_LOAD_DYLIB` entries are
@@ -73,7 +76,7 @@ Both targets:
   `_xpc_dictionary_set_pointer`, `_xpc_dictionary_set_string`,
   `_xpc_dictionary_set_uint64`, `_xpc_dictionary_set_uuid`,
   `_xpc_dictionary_set_value`, `_xpc_double_create`, `_xpc_double_get_value`,
-  `_xpc_endpoint_compare`, `_xpc_endpoint_create`, `_xpc_equal`,
+  `_xpc_endpoint_create`, `_xpc_equal`,
   `_xpc_get_type`, `_xpc_hash`, `_xpc_int64_create`, `_xpc_int64_get_value`,
   `_xpc_main`, `_xpc_null_create`, `_xpc_pointer_create`,
   `_xpc_pointer_get_value`, `_xpc_release`, `_xpc_retain`,
@@ -86,8 +89,16 @@ Both targets:
 ## Gap
 
 Apple's `libxpc.tbd` (macOS 26.5) lists 798 symbols on every target; this
-dylib does not export 659 of them, in these families:
+dylib does not export 660 of them, in these families:
 
+- `xpc_endpoint_compare`: absent from Apple's public XPC documentation, so
+  with no allowed source for what it does it is not specified or exported.
+- 33 exported names with no allowed source for their behaviour (listed in
+  Open points of `Docs/spec/libxpc.md`): the type and error constants
+  (`_xpc_type_*`, `_xpc_error_*`), the `_f` callbacks, the pointer and
+  inline/description helpers, and `xpc_dictionary_get_connection`/
+  `xpc_dictionary_send_reply`. They are to be removed or given an allowed
+  source.
 - launchd and bootstrap protocol helpers carried in Apple's libxpc (136
   `launch_*`, `launchd_*`, `bootstrap_*`, `os_transaction_*`, `vproc_*` and
   `reboot*` entries, plus 49 `_vproc*`/`_launch*`/`_spawn*`/`amfi*` private

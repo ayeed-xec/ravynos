@@ -181,3 +181,11 @@ status.
   check on arm64 (`translated=0`). Open for x86_64: `page-size` needs a run with
   `translated=0` on an Intel Mac; the Rosetta section shows 4096, as the spec says, but
   does not settle it.
+
+### R8 libsystem/members: which libSystem members a process loads
+- Needed by: the libSystem umbrella and its member plan (`Docs/spec/libSystem-members.md`);
+  the loaded set decides which member dylibs the umbrella must provide and in what order.
+- Spec: `Docs/spec/libSystem-members.md`
+- Probe: `Tests/probes/libsystem/members`
+- Asks: `image-count`, `image`, `member-loaded`, `member-version`.
+- State: open

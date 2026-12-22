@@ -203,7 +203,7 @@ for arch in x86_64 arm64; do
         _xpc_connection_get_name _xpc_connection_set_context \
         _xpc_connection_get_context _xpc_connection_set_finalizer_f \
         _xpc_connection_copy_invalidation_reason \
-        _xpc_endpoint_create _xpc_endpoint_compare _xpc_main
+        _xpc_endpoint_create _xpc_main
     check "$arch: public xpc headers probe" headers_probe "$arch" "$out/$arch-ravynos"
 done
 

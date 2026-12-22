@@ -2845,14 +2845,21 @@ tag `macos-265` (commit `6c7b902fe262b730b15ec8713e00698ec4aee70b`)
 `.tbd` for install name, versions and export count. The result is
 `Docs/spec/libSystem-members.md`.
 
+**Amended (2026-12-22, ADR-13).** The `.tbd` reading above is a symbol-name
+comparison only, made with SDK commit
+`9b0606ba21a1c2778f6a08919028e26cd0371eb2` (macOS 26.5, python3.11, arm64),
+and is to be rerun on the owner's Mac under ADR-13; no declaration or
+behaviour is taken from the SDK.
+
 - **Decision.** Import at the release tag: `libsystem_info` (Libinfo-600),
   `libsystem_asl` (syslog-406), `libsystem_notify` (Libnotify-348.120.4,
   pinned in `Services/Libnotify`), `libsystem_dnssd`
   (mDNSResponder-2881.120.11, pinned in `Services/mDNSResponder`),
   `libsystem_configuration` (configd-1405.120.5, pinned in
   `Services/configd`), `libcopyfile` (copyfile-240), `libremovefile`
-  (removefile-85.100.6), `libcommonCrypto` (CommonCrypto-600035) and the
-  optional `libkeymgr` (keymgr-31). Build from the pinned Libc tree:
+  (removefile-85.100.6) and `libcommonCrypto` (CommonCrypto-600035). The
+  optional `libkeymgr` (keymgr-31) is not imported: its source is GPL-2.0
+  (ADR-17, ADR-130). Build from the pinned Libc tree:
   `libsystem_collections` (`collections/`) and `libsystem_darwin`
   (`libdarwin/`). Clean-room, spec first: `libcache`, `libmacho`,
   `libsystem_trace`, `libxpc`, `libsystem_coreservices`,
@@ -2990,8 +2997,11 @@ version 1.0.0, umbrella `System`.
   the only way to build it without importing code we cannot ship. Our own
   wire format is enough for ravynOS processes to talk XPC to each other.
 - **Trade-off.** Messages are not binary-compatible with Apple's libxpc, so
-  an Apple binary cannot exchange XPC messages with ours; the 139 exported
-  symbols match the tbd, the other 659 are gaps.
+  an Apple binary cannot exchange XPC messages with ours; the 138 exported
+  symbols are among those recorded by the ADR-13 name comparison (amended
+  2026-12-22) and the other 660 are gaps. Behaviour is specified only from
+  the sources `Docs/spec/TEMPLATE.md` allows; 33 exported names still lack
+  such a source and are listed in `Docs/spec/libxpc.md` Open points.
 - **Rollback.** Remove `Libraries/libxpc`, `Manifests/libxpc`,
   `Tests/userland/libxpc` and `Docs/spec/libxpc*.md`, and the STATUS row.
 
@@ -3046,7 +3056,8 @@ macOS 26.5.
   written from the public headers and the macOS 26.5 `.tbd`, then a
   BSD-2-Clause implementation in `Libraries/<lib>` with real behaviour, not
   error-returning stubs. Each gets `Docs/spec/<lib>-exports.md` with the
-  built export list and a Gap section against the tbd.
+  built export list and a Gap section against the names recorded by the
+  ADR-13 name comparison (amended 2026-12-22).
 - **Why.** Matches the existing os/log.h and libsystem_c clean-room rule:
   the specification is the contract and the test compares the built dylib
   against the recorded list.

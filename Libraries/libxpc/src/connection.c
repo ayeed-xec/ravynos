@@ -700,18 +700,6 @@ xpc_endpoint_t xpc_endpoint_create(xpc_connection_t connection)
     return endpoint;
 }
 
-bool xpc_endpoint_compare(xpc_endpoint_t endpoint_a, xpc_endpoint_t endpoint_b)
-{
-    struct _xpc_object_s *a = endpoint_a;
-    struct _xpc_object_s *b = endpoint_b;
-
-    if (a == NULL || b == NULL || a->type != &_xpc_type_endpoint ||
-        b->type != &_xpc_type_endpoint) {
-        return false;
-    }
-    return a->u.endpoint.port == b->u.endpoint.port;
-}
-
 const char *xpc_connection_get_name(xpc_connection_t connection)
 {
     struct xpc_connection_state *state = connection_state(connection);
