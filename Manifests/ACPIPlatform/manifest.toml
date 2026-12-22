@@ -3,11 +3,13 @@
 
 # ACPIPlatform.kext: the ACPI platform expert, ACPICPU/ACPICPUInterruptController
 # and ACPIRTC described in Docs/design/w2d/design-platform-kexts.md. The ACPI
-# table reader and CMOS calendar have their host suite (Tests/host/acpi-tables);
-# the kext is built with Kernel/kext.sh.
+# table reader and CMOS calendar have their host suite (Tests/host/acpi-tables).
+# Kernel/kext.sh builds the kext in the gates' xnu step, against the
+# Kernel.framework Kernel/make.sh installs; rv does not build kexts, so
+# state stays incomplete and sources empty, as for xnu (ADR-69).
 name    = "ACPIPlatform"
 layer   = "kernel"
 license = "BSD-2-Clause"
-state   = "working"
+state   = "incomplete"
 kind    = "kext"
-sources = ["src/**.c", "src/**.cpp", "src/**.h", "include/**.h"]
+sources = []

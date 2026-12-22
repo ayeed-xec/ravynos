@@ -3,10 +3,13 @@
 
 # RavynImage4.kext: the Image4 and AMFI interfaces and the ravynOS trust cache
 # validator (ADR-127). The parser and Ed25519 verifier have their host suite
-# (Tests/host/ravyn-image4); the kext is built with Kernel/kext.sh.
+# (Tests/host/ravyn-image4).
+# Kernel/kext.sh builds the kext in the gates' xnu step, against the
+# Kernel.framework Kernel/make.sh installs; rv does not build kexts, so
+# state stays incomplete and sources empty, as for xnu (ADR-69).
 name    = "RavynImage4"
 layer   = "kernel"
 license = "BSD-2-Clause"
-state   = "working"
+state   = "incomplete"
 kind    = "kext"
-sources = ["src/**.c", "src/**.cpp", "src/**.h", "include/**.h"]
+sources = []
