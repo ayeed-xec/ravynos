@@ -115,7 +115,7 @@ layout() {
 # symbol from each re-exported member and links it against -lSystem only,
 # through the staged compatibility symlink.
 link_probe() {
-    local arch=$1 build=$2 sysroot=$2/sysroot
+    local arch=$1 sysroot=$2/sysroot
     local src=$out/probe-$arch.c obj=$out/probe-$arch.o dylib=$out/probe-$arch.dylib
     cat > "$src" <<'EOF'
 typedef void (*raw_fn)(void);
