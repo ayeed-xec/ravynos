@@ -338,8 +338,9 @@ The library and its two tests were added after this spec and its probe (ADR-136)
   and content need a further probe that reads it, with the owner's agreement, before
   we can export more than the name.
 - Names we did not think to ask for. `dlsym` answers for the 25 names of S1, S2 and
-  S3; an export under any other name stays unseen. Listing a library's exports is not
-  an allowed source here.
+  S3; an export under any other name stays unseen. The brief for this work rules out
+  listing the library's exports. The names-only check against a Mac's SDK that ADR-13
+  allows since 2026-12-22 could close this point, if the owner runs it.
 - Out of memory. What macOS does when keymgr cannot allocate is not observable from a
   probe; design point 5 is our choice.
 - The return registers. Whether `_keymgr_unlock_processwide_ptr` and
