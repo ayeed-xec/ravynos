@@ -246,8 +246,10 @@ const OWN_HEADER_LINES: usize = 2;
 
 /// A file we own outside a component, judged by the rule of ADR-37 that
 /// `Tools/ci/check-spdx.sh` applies too. Both read the first `HEADER_BYTES`
-/// bytes and refuse a NUL there; the header lies in the first two lines, which
-/// must end within those bytes, and is judged by the policy. An exempt file
+/// bytes and refuse a NUL there unless the file is exempt by name, which is
+/// how a binary test fixture is admitted (ADR-131); the header lies in the
+/// first two lines, which must end within those bytes, and is judged by the
+/// policy. An exempt file
 /// may go without a header, but one it has is judged all the same, and without
 /// one its first lines must not be a prohibited licence text.
 pub(crate) fn judge_owned(path: &Path, exempt: bool) -> Result<(), String> {
@@ -258,7 +260,11 @@ pub(crate) fn judge_owned(path: &Path, exempt: bool) -> Result<(), String> {
     let longer = buf.len() as u64 > HEADER_BYTES;
     buf.truncate(HEADER_BYTES as usize);
     if buf.contains(&0) {
-        return Err(format!("a NUL byte in the first {HEADER_BYTES} bytes"));
+        return if exempt {
+            Ok(())
+        } else {
+            Err(format!("a NUL byte in the first {HEADER_BYTES} bytes"))
+        };
     }
     let text = String::from_utf8_lossy(&buf);
     if longer && text.matches('\n').count() < OWN_HEADER_LINES {
@@ -591,6 +597,17 @@ fn wildcard(pat: &str, s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nul_byte_passes_only_for_a_named_exemption() {
+        let path = std::env::temp_dir().join(format!("rv-license-nul-{}", std::process::id()));
+        std::fs::write(&path, [0x1f, 0x8b, 0x08, 0x00, 0x00]).unwrap();
+        let owned = judge_owned(&path, false);
+        let exempt = judge_owned(&path, true);
+        std::fs::remove_file(&path).unwrap();
+        assert!(owned.unwrap_err().contains("NUL"));
+        assert_eq!(exempt, Ok(()));
+    }
 
     #[test]
     fn a_line_identifier_is_read_after_the_tag() {

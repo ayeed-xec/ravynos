@@ -1203,7 +1203,13 @@ notifyd. All need updating to current tags.
 the planned Rust `apfs-core` crate: ADR-117 made it a from-scratch, clean-room C
 implementation from Apple's public reference, in `Kernel/libapfs/` (phase 0
 read-only core merged; host suite `Tests/host/apfs_core/`; design set in
-`Docs/design/apfs/`; later phases in its `roadmap.md`). GAP-44: hfs was edited in place (BUG-28) and neither hfs
+`Docs/design/apfs/`; later phases in its `roadmap.md`). GAP-72 Open:
+`Tests/host/apfs_codec`, which checks the decmpfs decoders against the system zlib
+and libcompression, runs in full only on a Mac by hand. The gates image has no zlib
+headers and Linux has no libcompression, so CI reports it as skipped (exit 77), and
+the macOS lane of `corecrypto.yml` does not run it. Follow-up: run it in that lane,
+and add `zlib1g-dev` to `Tools/ci/Containerfile` so the zlib cases run on Linux.
+GAP-44: hfs was edited in place (BUG-28) and neither hfs
 nor msdosfs records its Apple release tag.
 
 **S22–S25 graphics and AppKit** — GAP-28: nothing exists yet. The old-tree seeds
@@ -2433,10 +2439,12 @@ next.
 
 - GAP-71. The milestone asks for each library's exported symbols to be compared with
   the macOS 26 SDK's `.tbd` files. ADR-13 keeps Apple's SDK out of the repository and
-  out of the build, and no SDK is on the machine this work runs on. The comparison can
-  be a tool that takes an SDK path as an argument and is run on a Mac, with only its
-  result (symbol names missing and extra) recorded here; nothing from the SDK would be
-  copied. Not started, and the owner has to agree that this reading fits ADR-13.
+  out of the build. Since 2026-12-22 it allows a check run on a Mac, against the SDK
+  installed there, that records only the names that differ. Still open: the tool, which
+  takes the SDK path as an argument and is not started; and a rerun with it of the
+  comparisons in `Docs/spec/libsystem_c-exports.md` and
+  `Docs/spec/libsystem_m-exports.md`, because no record says which copy of the SDK they
+  used.
 - (Superseded: libsyscall now builds through rv, see the libsystem_kernel entry.)
   libsyscall was not built yet, but its sources were compiled by hand as a trial on
   2026-12-17: the 150 C and assembly files of its two targets (the list is read from

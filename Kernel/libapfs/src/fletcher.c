@@ -5,16 +5,20 @@
 #include <apfs/fletcher.h>
 
 #define FLETCHER_MOD 0xffffffffull
+#define FLETCHER_RUN 4096u
 
 static uint64_t fletcher_sum(const uint8_t *data, size_t len, uint32_t *a_out, uint32_t *b_out)
 {
     uint64_t a = 0;
     uint64_t b = 0;
-    for (size_t i = 0; i + 4 <= len; i += 4) {
-        uint32_t w = apfs_le32(data + i);
-        a += w;
+    size_t i = 0;
+    while (i + 4 <= len) {
+        size_t end = len - i > FLETCHER_RUN * 4 ? i + FLETCHER_RUN * 4 : len;
+        for (; i + 4 <= end; i += 4) {
+            a += apfs_le32(data + i);
+            b += a;
+        }
         a %= FLETCHER_MOD;
-        b += a;
         b %= FLETCHER_MOD;
     }
     *a_out = (uint32_t)a;

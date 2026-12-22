@@ -3,6 +3,9 @@
 
 #include <apfs/apfs.h>
 #include <apfs/fs.h>
+#include <apfs/inflate.h>
+#include <apfs/lzfse.h>
+#include <apfs/lzvn.h>
 #include <apfs/omap.h>
 
 #include <stddef.h>
@@ -129,6 +132,7 @@ static void fuzz_volume(struct apfs_host *host, const struct apfs_nx *nx, const 
     apfs_volume_read(&vol, 2, 0, buf, sizeof(buf), &n);
     if (ino != 0 && ino != 2)
         apfs_volume_read(&vol, ino, 0, buf, sizeof(buf), &n);
+    apfs_volume_close(&vol);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -147,6 +151,18 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     if (data == NULL || size == 0)
         return 0;
+    {
+        static uint8_t out[65536];
+        static uint64_t scratch[8192];
+        size_t got;
+        size_t used;
+
+        if (apfs_lzfse_scratch_size() <= sizeof(scratch))
+            apfs_lzfse_decode(data, size, out, sizeof(out), &got, scratch);
+        apfs_lzvn_decode(data, size, out, sizeof(out), &got);
+        apfs_zlib_decode(data, size, out, sizeof(out), &got);
+        apfs_inflate_raw(data, size, out, sizeof(out), &got, &used);
+    }
     if (size >= 32)
         apfs_obj_verify(data, size < FUZZ_BLOCK ? (size & ~(size_t)3u) : FUZZ_BLOCK);
     memset(&host, 0, sizeof(host));
