@@ -2975,3 +2975,46 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
   proof. Rollback: both components stay `state = "experimental"` and nothing
   else depends on them, so reverting the branch restores the tree without a
   migration step.
+
+### ADR-135 — `sandbox_check` answers "allowed" because ravynOS has no sandbox
+
+**Accepted (2026-12-22, by the owner in the session that wrote it).**
+
+- **Decision.** `Libraries/libsystem_sandbox/sandbox.c` keeps returning 0
+  (allowed) without querying the kernel. This is the true answer on ravynOS
+  today, not a placeholder, because the pinned kernel (`Kernel/xnu`) has no
+  sandbox policy: syscall 381 `__mac_syscall` exists in
+  `Kernel/xnu/bsd/kern/syscalls.master` and `Kernel/xnu/security/mac_base.c`,
+  but nothing under `Kernel/xnu/security` registers a `com.apple.security.sandbox`
+  policy, and Apple's sandbox.kext is not published. With no policy attached,
+  every process is unsandboxed and no operation can be blocked by a sandbox.
+- **Callers.** dyld's `SyscallDelegate::sandboxBlocked` calls `sandbox_check`
+  with `file-read-data`, `file-read-metadata`, `file-map-executable` (path
+  filters) and `syscall-unix` (syscall-number filter), each tested `> 0`
+  (`Libraries/dyld/dyld/DyldDelegates.cpp:992-1031`). Five result uses only
+  choose an error message after the kernel already returned `EPERM`: open in
+  `openFileReadOnly` and `mapFileReadOnly`
+  (`DyldDelegates.cpp:684-685, 722-723`), stat in `mapFileReadOnly` and
+  `Loader.cpp:1128-1131, 1516-1517`, and mmap in `Loader.cpp:1704-1707`
+  (sandbox vs code signing). The sixth changes behaviour: a positive answer
+  disables kernel page-in linking in `DyldProcessConfig.cpp:538-541` and
+  `DyldProcessConfig.cpp:1351` and `Loader.cpp:2129`. Returning 0 therefore
+  keeps page-in linking enabled and reports `EPERM` without blaming a sandbox.
+- **Why not query now.** `__mac_syscall` is published, but the sandbox
+  policy's private call numbers and argument layout (what
+  `sandbox_check(pid, operation, filter, ...)` passes to
+  `com.apple.security.sandbox`) are not in any published source, and the
+  project rules forbid writing them from Apple's SDK or guessing an ABI.
+  Calling `__mac_syscall` with an invented request would be a fake query,
+  not a real check.
+- **What must change when ravynOS gets a sandbox.** Add a MAC policy (or
+  syscall) that answers the query for the four operations and both filters,
+  publish its request ABI in a `Docs/spec` entry, and replace
+  `sandbox_check` with a call through `__mac_syscall` (syscall 381) or the new
+  syscall. It must return `> 0` when denied, `0` when allowed, and fail closed
+  (`> 0`) when the query itself fails, so dyld disables page-in linking and
+  never treats an unanswerable query as permission. Add a host test with a
+  stub kernel that covers allowed, denied and failing queries for each of the
+  six callers, and update `Docs/spec/sandbox-private.md` and
+  `Libraries/libsystem_sandbox/include/sandbox/private.h`. Until then
+  `libsystem_sandbox` stays a static-only component that dyld links.

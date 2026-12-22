@@ -24,10 +24,26 @@ here: the implementation ignores the filter.
 
 `sandbox_check(pid, operation, type, ...)` returns a positive number when the
 sandbox blocks the operation and zero (or a negative value) when it allows it
-(D2). ravynOS has no sandbox syscalls and no policy store, so a check cannot
-block anything: `sandbox_check` reads and returns 0. The extra arguments the
-`SANDBOX_FILTER_PATH` and `SANDBOX_FILTER_SYSCALL_NUMBER` filters pass are not
-read.
+(D2). ravynOS has no sandbox policy (ADR-135), so a check cannot block
+anything: `sandbox_check` returns 0 without reading the extra arguments the
+`SANDBOX_FILTER_PATH` and `SANDBOX_FILTER_SYSCALL_NUMBER` filters pass.
+
+What each dyld caller does with the answer:
+
+| Caller | Operation | Effect of a positive answer |
+| --- | --- | --- |
+| `sandboxBlockedOpen` | `file-read-data` | chooses the "blocked by sandbox" message after an `EPERM` open (`DyldDelegates.cpp:684-685, 722-723`) |
+| `sandboxBlockedStat` | `file-read-metadata` | chooses the "blocked by sandbox" message after an `EPERM` stat (`DyldDelegates.cpp:706-707`, `Loader.cpp:1128-1131, 1516-1517`) |
+| `sandboxBlockedMmap` | `file-map-executable` | chooses sandbox vs code-signing message after an `EPERM` mmap (`Loader.cpp:1704-1707`) |
+| `sandboxBlockedSyscall` | `syscall-unix` | only called by `sandboxBlockedPageInLinking` |
+| `sandboxBlockedPageInLinking` | `syscall-unix` for `SYS_map_with_linking_np` | disables kernel page-in linking (`DyldProcessConfig.cpp:538-541, 1351`, `Loader.cpp:2129`) |
+
+The first four are diagnostics only, after the kernel already refused the call;
+the last is the only one that changes dyld's behaviour. On ravynOS `EPERM`
+cannot come from a sandbox, so the answer is 0 and the diagnostics name the
+syscall or code signing instead (ADR-135). When a sandbox policy exists, this
+must become a real query through the kernel's published interface and fail
+closed (`> 0`) if the query fails.
 
 ## State and formats
 
@@ -50,6 +66,7 @@ int sandbox_check(int pid, const char *operation, enum sandbox_filter_type type,
 ## Open points
 
 - When ravynOS gains a sandbox, this returns that service's answer instead of
-  always allowing.
+  always allowing (ADR-135 lists the kernel interface and the fail-closed
+  contract).
 - Apple's libsystem_sandbox is not open source; the header is a clean-room
   model of the calls dyld makes.
