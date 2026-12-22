@@ -18,6 +18,14 @@ Apple's SDK headers, or Apple's binary, apart from calling its exports from the 
 probe [`Tests/probes/keymgr/api`](../../Tests/probes/keymgr/api/main.c), request R8 in
 [REQUESTS.md](../../Tests/probes/REQUESTS.md).
 
+The target is parity with macOS 26, in behaviour and in design. Behaviour: for every
+check of the probe our library prints the line macOS 26 prints, and a difference is a
+defect in our library. Design: we build it as macOS builds a member of libSystem,
+wherever a source or a check shows how: the names, the install name, the
+`os_alloc_once` slot reserved for keymgr (claim 25), and set-up on first use with no
+initializer. What only Apple's source could show stays our own choice, and "Design"
+says which parts those are.
+
 The probe has not run yet. A claim about what macOS 26 does at run time is
 `pending-probe` and names the check line that settles it; until then its text is what
 we expect to see, not what was seen. Names are C names; the exported symbol has one
@@ -35,6 +43,7 @@ more leading underscore.
 | S6 | LLVM, tag `llvmorg-21.1.6` (Apache-2.0 WITH LLVM-exception), `libunwind/src/UnwindLevel1-gcc-ext.c:282-288`: "Mac OS X before 10.6 used keymgr to track known FDEs" |
 | S7 | `Libraries/libSystem/alloc_once_private.h:50`: `OS_ALLOC_ONCE_KEY_LIBKEYMGR` is slot 9 |
 | S8 | `Libraries/libSystem/optionallibs:1`: `keymgr` |
+| S9 | `Libraries/libplatform/private/os/alloc_once_impl.h:48-76`: `_os_alloc_once_table[]` has one `{ once, ptr }` pair per slot; `os_alloc_once(slot, size, init)` returns the slot's block, zero-filled when first handed out, and `once` reads `~0l` from then on. `Libraries/libpthread/src/inline_internal.h:245-246` and `Libraries/Libc/stdlib/FreeBSD/atexit.c:102-103`: two members of libSystem keeping their globals in their slot |
 | G1 | `GPL-observed` (ADR-117): what the author of this spec remembers of Apple's keymgr source. Nothing was read. No claim rests on G1; "GPL-observed recollections" below lists each one with the check that tests it |
 
 ## Behavior
@@ -47,9 +56,9 @@ The seven questions this spec has to settle, and the claims that answer them:
 | 2. What each process-wide call returns and does to the lock; how `_2` differs | 4-9, 13, 14 |
 | 3. Locking a key twice, unlocking or setting a key the caller does not hold | 10-12 |
 | 4. Per-thread data: default, separation, thread exit | 15-20 |
-| 5. The two start-up functions called early, twice, late or never | 21-23 |
+| 5. The two start-up functions called early, twice, late or never | 21-23, 25 |
 | 6. What a child sees after `fork` | 24 |
-| 7. Our own design | "Design" below |
+| 7. Our own design | 25 and "Design" below |
 
 A check line prints the content of the return register after each call as `…-ret=`.
 For a function that returns nothing that content is left over from the call and means
@@ -80,7 +89,9 @@ nothing; a value outside ±4096 prints as `wide`.
    under `key` and returns with the key locked by the calling thread: a call for the
    same key from another thread waits until the key is released. (S5:142,165-166 for
    Mac OS X up to 10.5; pending-probe `pw-key-4660`: `locks=1 reread-same=1`,
-   `pw-excludes`: `other-blocked=1 other-got-after-unlock=1`)
+   `pw-excludes`: `other-blocked=1 other-got-after-unlock=1`; `pw-contended`, where
+   eight threads each add 2000 times to counters they reach only through four keys:
+   `total-exact=1`)
 5. A key that was never set holds NULL: the first call returns NULL and still takes
    the lock. No key holds a pointer when a process starts. (S5:297-304; pending-probe
    `pw-key-4660`: `fresh-null=1 locks=1`, `pw-scan`: `pw-preset=none`)
@@ -146,7 +157,8 @@ nothing; a value outside ±4096 prints as `wide`.
     `td-stored=0-400`; `td-key-0`, `td-key-302`, `td-key-minus-1`, `td-key-int-min`,
     `td-key-int-max`: the fields of `td-key-4660`)
 18. Threads do not see each other's pointers. (pending-probe `td-separate`:
-    `other-reread-same=1 main-kept=1`)
+    `other-reread-same=1 main-kept=1`; `pw-contended`, whose eight threads each set
+    and read back their own pointer under the same four keys: `td-own=1`)
 19. When a thread exits, keymgr does not free or call through the pointers it stored,
     and a thread started afterwards reads NULL. (No source; pending-probe
     `td-exit-<key>` for up to ten keys: `joined=1 next-thread-default-null=1
@@ -190,6 +202,19 @@ nothing; a value outside ±4096 prints as `wide`.
     child=returned parent-still-holds=1`; `fork-held-by-other`:
     `child-other-key-kept=1 child-get=blocked`)
 
+### First use
+
+25. keymgr keeps its process state in the `os_alloc_once` slot reserved for it, slot 9,
+    and fills the slot on the first call of either kind: in a process that has not
+    called keymgr the slot is untouched, and after the first call it is set up and
+    points at a block. (S7 for the slot, S9 for what a slot is, S3 for no initializer
+    being called; pending-probe `dlsym-_os_alloc_once_table`: `found=1`;
+    `once-slot-pw-first`: `start-once=0 start-ptr-null=1 after-pw-once=done
+    after-pw-ptr-null=0`; `once-slot-td-first`: `start-once=0 start-ptr-null=1
+    after-td-once=done after-td-ptr-null=0`. `start-once=done` would mean that the slot
+    is filled while the process starts; `after-pw-once=0` that macOS 26 does not use
+    the slot, and then neither do we.)
+
 ## State and formats
 
 A process-wide key is free, or held by one thread a counted number of times. The table
@@ -208,11 +233,14 @@ is used here: to keymgr a key is an opaque `int`.
 
 ## Design
 
-These are ravynOS's own choices. None comes from Apple's implementation.
+Point 3 is macOS's own way, taken from S7, S9 and claim 25. The other points are
+ravynOS's choices, because only Apple's source could show how it does them; what they
+have to produce is fixed by claims 1 to 24, line for line (point 9). Nothing here comes
+from Apple's keymgr source.
 
 1. **Where keys are kept.** A process-wide key is a record: the key, its pointer, the
    thread that holds it and how many times. Records hang off a fixed array of 64 list
-   heads, picked by the key modulo 64. A record is added the first time a key is
+   heads in the library's globals (point 3), picked by the key modulo 64. A record is added the first time a key is
    locked or set, is published with one atomic compare-and-swap on its list head, and
    is never moved or freed. Looking a key up is a walk along one list without taking
    any lock. Known callers use a handful of keys (S5 uses one), so the lists stay
@@ -226,13 +254,17 @@ These are ravynOS's own choices. None comes from Apple's implementation.
    using a locked one in a `fork` child, are left to the pthread implementation;
    with our own holder and count every row of the table above has one answer, the
    same on Darwin and on the Linux test host.
-3. **First use.** There is no initializer and no constructor. The array of list heads
-   is zero-filled static storage, which is already the valid empty state, so the first
-   call from any thread, before `main` or after, finds or adds its record with the
-   compare-and-swap of point 1. Two threads that add the same key at once both build a
-   record; the one that loses the swap discards its own and uses the winner's.
-4. **Per-thread data.** One pthread key, created by `pthread_once` on the first
-   per-thread call, holds each thread's table of (key, pointer) pairs. The table grows
+3. **Globals and first use.** The library has no static data. Its globals, the 64 list
+   heads and the pthread key of point 4, are the block of `os_alloc_once` slot 9
+   (`OS_ALLOC_ONCE_KEY_LIBKEYMGR`, S7), which every call asks `os_alloc_once` for, the
+   way libpthread and Libc keep theirs (S9). There is no initializer and no constructor
+   (S3): the first call from any thread, before `main` or after, has the block
+   allocated zero-filled and the pthread key created, once, under the slot's own
+   `_os_once`. Zero-filled list heads are already the valid empty state. Two threads
+   that add the same key at once both build a record; the one that loses the
+   compare-and-swap of point 1 discards its own and uses the winner's.
+4. **Per-thread data.** One pthread key, created in the one-time set-up of point 3,
+   holds each thread's table of (key, pointer) pairs. The table grows
    by one pair the first time its thread sets a key. When the thread exits, the
    pthread key's destructor frees the table and nothing else (claim 19).
 5. **Out of memory.** A record or table that cannot be allocated ends the process with
@@ -243,13 +275,22 @@ These are ravynOS's own choices. None comes from Apple's implementation.
    keys it held; a key another thread held stays locked (claim 24).
 7. **No installed header.** Callers declare the functions themselves: libSystem
    (S3:73), the start-up code (S4:158) and LLVM (S5:141-142) all do, and nothing in
-   our tree calls keymgr. The library's one header is private to its two source files
-   and its test.
-8. **Source layout.** `keymgr_core.c` holds points 1 to 6 and uses only pthreads, C11
-   atomics and the C library. `keymgr_darwin.c` holds the exported names of claim 2 and
-   nothing else. Both build unchanged on Linux, where the host test runs them.
-9. **`os_alloc_once`.** Slot 9 (S7) stays reserved and unused: static storage is
-   enough, and `os_alloc_once` does not exist on the test host.
+   our tree calls keymgr. The library's one header, `globals.h`, is private: it
+   declares the one function of the Darwin layer.
+8. **Source layout.** `keymgr.c` is the whole library except point 3's one call. It
+   uses only pthreads, C11 atomics and the C library, and asks for its globals through
+   `keymgr_globals(size, init)`. `globals_darwin.c` is the Darwin layer: that one
+   function, which returns the block of slot 9. `os_alloc_once` does not exist on the
+   Linux test host, so the host test builds `keymgr.c` unchanged with its own
+   `keymgr_globals`, a block allocated once under a mutex.
+9. **Parity.** The probe's checks are in
+   [`checks.h`](../../Tests/probes/keymgr/api/checks.h), apart from the look-ups by
+   name and the reads of slot 9, which only macOS can answer. The host test compiles
+   that file against our code, so our library answers the questions macOS 26 was
+   asked, and it compares each line with the expected one. Until the results file is
+   in the tree the expected lines are the ones claims 4 to 24 predict; afterwards they
+   are the results file's own. A check on which our line differs from macOS 26's is a
+   defect in the library.
 
 ## GPL-observed recollections
 
@@ -269,9 +310,11 @@ the code until its check lines are in a results file.
 
 The library and its two tests are added after this spec and its probe:
 
-- `Tests/host/libkeymgr_behaviour` builds `Libraries/libkeymgr` with the host compiler
-  and checks claims 4 to 8, 10 to 12, 15 to 20 and 24 against our code, with several
-  threads, once plainly and once under ThreadSanitizer. Each check names its claim.
+- `Tests/host/libkeymgr_behaviour` builds `Libraries/libkeymgr/keymgr.c` with the host
+  compiler and runs the probe's checks against it (design point 9), each in its own
+  process with its own threads, once plainly and once under ThreadSanitizer. Its
+  `expected.txt` gives, for each check line, the claims the line tests and the line
+  itself.
 - `Tests/userland/libkeymgr` checks claim 2 on both targets: the built dylib's
   identity, the libraries it links, `rv check-links`, and an exact match of its
   exports against `Docs/spec/libkeymgr-exports.md`.
@@ -297,4 +340,11 @@ The library and its two tests are added after this spec and its probe:
 - The return registers. Whether `_keymgr_unlock_processwide_ptr` and
   `_keymgr_set_per_thread_data` return a value is read from the `…-ret=` fields: a
   result shows as the same small number on every line, leftover content as varying or
-  `wide` values.
+  `wide` values. The host test calls our functions that return nothing through
+  wrappers that return 0, so its lines read `…-ret=0`. If macOS 26 shows leftover
+  content in such a field, that field is the one thing the comparison of design point 9
+  leaves out, and this spec will name each one.
+- Slot 9 off Darwin. `once-slot-pw-first` and `once-slot-td-first` read
+  `_os_alloc_once_table`, which exists only where our dylib runs. Until ravynOS can run
+  a dylib, claim 25 is checked for our library by its link to `_os_alloc_once` and
+  `_os_alloc_once_table` alone (`Tests/userland/libkeymgr`).
