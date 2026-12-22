@@ -30,3 +30,5 @@ kext-version-five-digit-major
 kec-ravyn-prefix
 iomedia-class-guard
 mockfs-memdev-base-64
+development-iokit-tests
+arm64-rvvirt
