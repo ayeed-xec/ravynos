@@ -31,7 +31,7 @@ under their provider so the link stays honest.
 | `membershipPriv.h` | private extensions of membership API | `mbr_user_name_to_uuid`, `mbr_group_name_to_uuid`, `mbr_uuid_to_id_with_gid`, `mbr_check_membership_by_id`, `mbr_set_uid`/`mbr_get_uid`, `mbr_set_gid`/`mbr_get_gid` | included by `posix1e/acl_translate.c` |
 | `resolv.h` | `resolver(5)`, `res_init(3)` | `struct __res_state`, `_res`, `res_init`, `res_query`, `res_search`, `res_mkquery`, `res_send`, `dn_comp`, `dn_expand` | `net/FreeBSD/nsap_addr.c` (includes it without calling into it) |
 | `servers/bootstrap.h` | launchd `bootstrap(3)` | `name_t`, `bootstrap_port`, `bootstrap_check_in*`, `bootstrap_look_up*`, `bootstrap_register`, `bootstrap_subset`, `bootstrap_parent`, `bootstrap_create_server` | `gen/FreeBSD/daemon.c` |
-| `bootstrap_priv.h` | `bootstrap_strerror(3)` | `BOOTSTRAP_NOT_PRIVILEGED` .. `BOOTSTRAP_NO_CHILDREN` (1100-1105), `bootstrap_strerror` | `libdarwin/internal.h` |
+| `bootstrap_priv.h` | `bootstrap_strerror(3)`, launchd `bootstrap_priv.h` | `BOOTSTRAP_PER_PID_SERVICE` .. `BOOTSTRAP_FORCE_LOCAL` lookup flags (1 << 0 .. 1 << 4), `BOOTSTRAP_NOT_PRIVILEGED` .. `BOOTSTRAP_NO_CHILDREN` (1100-1105), `bootstrap_strerror` | `libdarwin/internal.h` |
 
 `os/log_private.h` is the one private header that belongs to a component this
 tree owns: it is added to `Libraries/libsystem_trace/include/os/` and recorded

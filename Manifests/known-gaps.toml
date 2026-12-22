@@ -482,3 +482,81 @@ provider = "libpthread"
 symbols = [
     "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
 ]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
+    "__dyld_get_shared_cache_uuid", "__dyld_is_memory_immutable",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "libsystem_collections"
+symbols = [
+    "_os_map_64_init",
+    "_os_set_32_ptr_delete", "_os_set_32_ptr_find", "_os_set_32_ptr_foreach",
+    "_os_set_32_ptr_init", "_os_set_32_ptr_insert", "_os_set_64_ptr_delete",
+    "_os_set_64_ptr_find", "_os_set_64_ptr_foreach", "_os_set_64_ptr_init",
+    "_os_set_64_ptr_insert", "_os_set_str_ptr_delete",
+    "_os_set_str_ptr_find", "_os_set_str_ptr_foreach", "_os_set_str_ptr_init",
+    "_os_set_str_ptr_insert",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_has_internal_diagnostics",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_look_up2",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
+    "__dyld_get_shared_cache_uuid", "__dyld_is_memory_immutable",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "libsystem_collections"
+symbols = [
+    "_os_map_64_init",
+    "_os_set_32_ptr_delete", "_os_set_32_ptr_find", "_os_set_32_ptr_foreach",
+    "_os_set_32_ptr_init", "_os_set_32_ptr_insert", "_os_set_64_ptr_delete",
+    "_os_set_64_ptr_find", "_os_set_64_ptr_foreach", "_os_set_64_ptr_init",
+    "_os_set_64_ptr_insert", "_os_set_str_ptr_delete",
+    "_os_set_str_ptr_find", "_os_set_str_ptr_foreach", "_os_set_str_ptr_init",
+    "_os_set_str_ptr_insert",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_has_internal_diagnostics",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_look_up2",
+]

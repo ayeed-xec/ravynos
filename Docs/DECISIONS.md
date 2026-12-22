@@ -3095,3 +3095,36 @@ macOS 26.5.
   adds the path back with a local header and tests.
 - **Rollback.** Remove the patch from the series and the manifest note; the
   pinned tree is untouched.
+
+### ADR-138 — libsystem_notify uses public XPC and drops notifyd-only paths
+
+`Services/Libnotify` (pinned, APSL-2.0, `Libnotify-348.120.4`) is built by
+`Manifests/libsystem_notify/manifest.toml` as
+`/usr/lib/system/libsystem_notify.dylib`. Three upstream pieces do not fit
+ravynOS yet.
+
+- **XPC SPIs.** `libnotify.c` and `notify_client.c` include `<xpc/private.h>`
+  and call `xpc_event_publisher_fire_noboost`,
+  `xpc_get_service_identifier_for_token`, `xpc_copy_entitlement_for_token`
+  and `XPC_BOOL_TRUE`. Our libxpc exports only the documented interface
+  (`Docs/spec/libxpc-exports.md` lists the event publisher as a gap), and
+  there is no entitlement provider. `Manifests/Libnotify/patches/0001` swaps
+  in `<xpc/xpc.h>`, makes the XPC event publisher registration return
+  `NOTIFY_STATUS_FAILED` and the entitlement check return false, and reads
+  booleans with `xpc_get_type`/`xpc_bool_get_value`.
+- **DTrace probes.** rv does not run dtrace, so the manifest stages
+  `notify_probes.h` with the `NOTIFY_*` probes and `*_ENABLED()` macros
+  defined as no-ops. `notify_probes.d` stays in the pinned tree.
+- **bootstrap_priv.h.** libnotify calls `bootstrap_look_up2` with
+  `BOOTSTRAP_PRIVILEGED_SERVER`; the clean-room `bootstrap_priv.h` gains the
+  lookup flag bits from the published liblaunch `bootstrap_priv.h` and
+  includes `<servers/bootstrap.h>`.
+- **Gap.** notifyd is not built, so the client's requests fail with
+  `NOTIFY_STATUS_FAILED` until a notifyd member exists; the XPC event
+  publisher path is unavailable. The daemon-side `_notify_lib_*` symbols
+  remain exported for that later member. `notify.h` and `notify_keys.h` are
+  staged by Libc (and libsystem_asl), not exported here, because Libc
+  includes `<notify_keys.h>` and a dependency on this dylib would be a cycle.
+- **Rollback.** Revert the manifest, sources/spec/test files, the patch
+  series entry and the `bootstrap_priv.h` flags together; the pinned tree is
+  untouched.
