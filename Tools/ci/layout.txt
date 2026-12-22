@@ -74,6 +74,7 @@ comp  Libraries/libclosure
 comp  Libraries/compiler-rt
 comp  Libraries/libdispatch
 comp  Libraries/libsystem_m
+comp  Libraries/libkeymgr
 comp  Libraries/msun
 comp  Libraries/libmalloc
 comp  Libraries/libplatform

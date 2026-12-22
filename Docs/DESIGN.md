@@ -120,6 +120,7 @@ ravynos/
 │   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
 │   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
 │   ├── libsystem_m/              Darwin math entry points and fenv, ours (Docs/spec)
+│   ├── libkeymgr/                keymgr, ours, clean-room (Docs/spec/keymgr.md)
 │   ├── msun/                     FreeBSD msun, vendored for libsystem_m
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
 │   │                             (a project's installed headers are a component built

@@ -78,7 +78,8 @@ nothing; a value outside ±4096 prints as `wide`.
    pending-probe `dlsym-<name>` for all 25 names, in the arm64 section and in the
    x86_64 section: `found=1 image=/usr/lib/system/libkeymgr.dylib` for an export,
    `found=0` otherwise.) We export exactly the names a section shows as found in that
-   image; `Docs/spec/libkeymgr-exports.md` is the list.
+   image; [libkeymgr-exports.md](libkeymgr-exports.md) is the list, and names the
+   ones not built yet.
 3. `__keymgr_global` is data, not a function. (S1: its place among data symbols;
    pending-probe `dlsym-__keymgr_global`: `prot=` without `x`.) Its size and content
    are not in any source; see "Open points".
@@ -240,11 +241,12 @@ from Apple's keymgr source.
 
 1. **Where keys are kept.** A process-wide key is a record: the key, its pointer, the
    thread that holds it and how many times. Records hang off a fixed array of 64 list
-   heads in the library's globals (point 3), picked by the key modulo 64. A record is added the first time a key is
-   locked or set, is published with one atomic compare-and-swap on its list head, and
-   is never moved or freed. Looking a key up is a walk along one list without taking
-   any lock. Known callers use a handful of keys (S5 uses one), so the lists stay
-   short; 64 heads keep a program with hundreds of keys from walking them all.
+   heads in the library's globals (point 3), picked by the key modulo 64. A record is
+   added the first time a key is locked or set, is published with one atomic
+   compare-and-swap on its list head, and is never moved or freed. Looking a key up is
+   a walk along one list without taking any lock. Known callers use a handful of keys
+   (S5 uses one), so the lists stay short; 64 heads keep a program with hundreds of
+   keys from walking them all.
 2. **The lock.** Each record has its own pthread mutex and condition variable. The
    mutex is held only while the holder and count are read or changed, never between
    two keymgr calls; a thread that has to wait for a key sleeps on that key's
@@ -264,9 +266,9 @@ from Apple's keymgr source.
    that add the same key at once both build a record; the one that loses the
    compare-and-swap of point 1 discards its own and uses the winner's.
 4. **Per-thread data.** One pthread key, created in the one-time set-up of point 3,
-   holds each thread's table of (key, pointer) pairs. The table grows
-   by one pair the first time its thread sets a key. When the thread exits, the
-   pthread key's destructor frees the table and nothing else (claim 19).
+   holds each thread's table of (key, pointer) pairs. The table grows by one pair the
+   first time its thread sets a key. When the thread exits, the pthread key's
+   destructor frees the table and nothing else (claim 19).
 5. **Out of memory.** A record or table that cannot be allocated ends the process with
    `abort`. Returning without the lock would break the exclusion callers rely on, and
    claim 13 knows of no error result to return instead.
@@ -308,23 +310,26 @@ the code until its check lines are in a results file.
 
 ## Tests
 
-The library and its two tests are added after this spec and its probe:
+The library and its two tests were added after this spec and its probe (ADR-136):
 
 - `Tests/host/libkeymgr_behaviour` builds `Libraries/libkeymgr/keymgr.c` with the host
   compiler and runs the probe's checks against it (design point 9), each in its own
   process with its own threads, once plainly and once under ThreadSanitizer. Its
   `expected.txt` gives, for each check line, the claims the line tests and the line
   itself.
-- `Tests/userland/libkeymgr` checks claim 2 on both targets: the built dylib's
-  identity, the libraries it links, `rv check-links`, and an exact match of its
-  exports against `Docs/spec/libkeymgr-exports.md`.
+- `Tests/userland/libkeymgr` checks claim 2 and design point 3 on both targets: the
+  built dylib's identity, the libraries it links, `rv check-links`, its imports of
+  `_os_alloc_once` and `_os_alloc_once_table`, and an exact match of its exports
+  against [libkeymgr-exports.md](libkeymgr-exports.md).
 - The probe becomes a ravynOS test that compares each line with the results file once
   ravynOS can run a dylib; today nothing can, because there is no dyld.
 
 ## Open points
 
 - The probe has not run. Every claim marked `pending-probe` waits for the results
-  file, and `libkeymgr.dylib` stays `experimental` until they are settled.
+  file, and `libkeymgr.dylib` stays `experimental` until they are settled. The five
+  functions that are built follow claims 4 to 8, 10 to 13, 15 to 20 and 24 as
+  expectations; the four names that are not built wait for claims 3, 9, 21 and 22.
 - x86_64. On Apple silicon `run.sh` runs the x86_64 probe under Rosetta, and a Rosetta
   line does not settle an x86_64 claim (REQUESTS.md). The x86_64 halves of claims 1 to
   24 need a run with `translated=0` on an Intel Mac with macOS 26.
@@ -346,5 +351,6 @@ The library and its two tests are added after this spec and its probe:
   leaves out, and this spec will name each one.
 - Slot 9 off Darwin. `once-slot-pw-first` and `once-slot-td-first` read
   `_os_alloc_once_table`, which exists only where our dylib runs. Until ravynOS can run
-  a dylib, claim 25 is checked for our library by its link to `_os_alloc_once` and
-  `_os_alloc_once_table` alone (`Tests/userland/libkeymgr`).
+  a dylib, claim 25 is checked for our library only by its imports of `_os_alloc_once`
+  and `_os_alloc_once_table` (`Tests/userland/libkeymgr`); `globals_darwin.c` is
+  linked but run by no test.
