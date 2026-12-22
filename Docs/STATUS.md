@@ -985,11 +985,23 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   used). The kernel is now the RVVIRT board (ADR-162..165): the classic pmap and arm64
   assembly compiled from the published tree supply what the archive held, the
   Apple-SoC/monitor-only KPIs are not exported on RVVIRT, and
-  `Manifests/xnu/KernelSupport/RVVIRT` supplies the remaining 8 board functions and the
-  `APPLY_TUNABLES` macro. With the plain arm64 link (ADR-163) none of the 133 iig
-  methods or 22 closed IOKit class symbols the VMAPPLE link listed is undefined any
-  more (the `IOUnifiedAddressTranslator` ones are among the KPIs not exported). `Kernel/make.sh arm64` exits 0, `llvm-nm -u` prints nothing, and the image
-  is `MH_EXECUTE ARM64 ALL` (see S07).
+  `Manifests/xnu/KernelSupport/RVVIRT` supplies 8 board functions and the
+  `APPLY_TUNABLES` macro. Accounting of first-link.md Appendix B against the
+  rv-08 link (`llvm-nm --defined-only`; the appendix's code block parses to 290
+  distinct names, its heading says 291): 222 are defined in the kernel, 218 from
+  xnu's published sources and 4 from the board archive (`ml_device_is_prod_fused`,
+  `ml_enable_monitor`, `pmap_cs_configuration`,
+  `pmap_has_iofilter_protected_write`; the archive's other 4 are not in the
+  appendix); 68 are no longer referenced by RVVIRT: 6 `rorgn_*`, 30
+  DART/SART/UAT/NVMe names, 14 IOMMU pmap calls (`pmap_iommu_*`,
+  `pmap_*_iommu_*`) and 18 PAC/JOP, SME and monitor helpers (`ml_*_jop_*`,
+  `pmap_sign_user_ptr`, `machine_thread_*sme*`, `bootstrap_instructions`, ...). The 19 `IOUnifiedAddressTranslator` class symbols are
+  not compiled on RVVIRT: they belong to the KPIs RVVIRT does not export
+  (ADR-165), not to anything we wrote. With the plain arm64 link (ADR-163) none of
+  the 133 iig methods or 3 `OSAction_IOUserClient_KernelCompletion` symbols is
+  undefined any more. xnu's `check_all_exports` no longer checks the 65 moved KPIs
+  on the Apple boards (ADR-165). `Kernel/make.sh arm64` exits 0, `llvm-nm -u` prints
+  nothing, and the image is `MH_EXECUTE ARM64 ALL` (see S07).
 - GAP-15 Owner request Closed: `Kernel/libcc_kext` no longer exports any of the
   five strong names xnu defines, and no algorithm or mode changed. Using the
   library's kernel build defines (`KERNEL`/`__KERNEL__`, as in `src/cpu/probe.c`),

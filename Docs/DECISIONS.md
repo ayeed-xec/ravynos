@@ -105,7 +105,8 @@ tree with its upstream tag.
 PL011, generic timer, PSCI, 16K pages. Changes from VMAPPLE: built for the `arm64` ABI,
 not `arm64e`, with Apple pointer authentication off; the paravirtual PAC hypercalls
 removed; the read-only-region (`rorgn_*`) functions, whose Apple sources are not
-published, provided by our code; the classic (non-SPTM) pmap selected through XNU's
+published, provided by our code (superseded by design-arm64-board.md D-4 and ADR-162:
+RVVIRT compiles no `amcc_rorgn`, `nos_arm_rorgn`, so nothing references them); the classic (non-SPTM) pmap selected through XNU's
 configuration; our code in place of Apple's closed board library. QEMU runs it with
 `-cpu max`, which provides the 16K translation granule.
 
@@ -4104,6 +4105,13 @@ macOS 26.5.
   `DriverKit/OSObject.iig` recommends).
 - **Why.** The arm64 RELEASE kernel refuses to exec a static `MH_EXECUTE`
   (`bsd/kern/mach_loader.c`), which is how T0 runs as init (design D-6).
+- **Overrides.** design-arm64-board.md S1, S5 and §4.4 ask for RELEASE and
+  DEVELOPMENT both to compile and link, D-6 only choosing DEVELOPMENT to boot.
+  This ADR overrides that: RELEASE arm64 is not built, so nothing shows it still
+  compiles or links. The reason is cost, not a known failure: every arm64 kernel
+  build is a full 1081-unit build, and only DEVELOPMENT can boot T0. Building
+  RELEASE again is one `KERNEL_CONFIGS` entry in `Kernel/make.sh` plus a second
+  link-facts check in the gates.
 - **Trade-off.** arm64 carries DEVELOPMENT's assertions and test code; a RELEASE
   arm64 kernel waits for a dyld-linked init.
 
@@ -4125,4 +4133,52 @@ macOS 26.5.
   same contract from our tree keeps xnu's makefiles unpatched there. Exporting
   KPIs of hardware RVVIRT lacks would only be satisfiable by fake definitions.
 - **Trade-off.** Kexts written for Apple SoCs that import those KPIs do not
-  load on RVVIRT (none are in the boot set).
+  load on RVVIRT (none are in the boot set). xnu's `check_all_exports`
+  (`config/Makefile`) reads only `<set>.exports` and `<set>.<arch>.exports`, so
+  on the Apple boards it no longer checks the 65 moved KPIs (16 IOMMU, 49 SoC)
+  against the kernel's symbols; they are still exported there.
+
+### ADR-166 — the loader places the arm64 kernel at VA - 0xfffffe0000000000 + 0x60000000
+
+**Proposed (2026-12-22, Wave 2 lane A).**
+
+- **Decision.** `Boot/loader` maps each arm64 kernel segment to physical
+  address `vmaddr - 0xfffffe0000000000 + 0x60000000` (`rv_arm64_phys`,
+  `kernelimg.h`), so the RVVIRT kernel's `__TEXT` (0xfffffe0007004000) lands at
+  0x67004000; addresses below 0xfffffe0000000000 or reaching 4 GiB are refused.
+  The arena after the image reaches at least 32 MiB above the kernel's lowest
+  page and ends on a 16 KiB page, and `topOfKernelData` is its end.
+- **Why.** design-arm64-board.md D-8 needs VA ≡ PA mod 32 MiB for xnu's
+  bootstrap mapping; AAVMF on QEMU `virt` keeps its own code and data around
+  0x44000000-0x48000000, which the earlier base (0x40000000) overlapped
+  (`RVLOADER ERR alloc-copy 0x800000000000000e`). `arm_vm_physmap_init`
+  (ARM_LARGE_MEMORY) asserts that the slid physical aperture ends within
+  `physBase + memSize`; each of its two runs is moved up to 32 MiB to keep
+  block alignment, which fits only when the gap from the kernel to
+  `topOfKernelData` is at least 32 MiB, and `arm_vm_physmap_slide` asserts
+  16 KiB alignment.
+- **Trade-off.** Up to 32 MiB above the arena is reserved and unused, and
+  the kernel needs RAM from 0x60000000 (QEMU `-m 2G` or more).
+
+### ADR-167 — the arm64 device tree is built from the firmware's FDT
+
+**Proposed (2026-12-22, Wave 2 lane A).**
+
+- **Decision.** On arm64 the loader reads the flattened device tree AAVMF
+  publishes (EFI configuration table `b1b621d5-f19c-41a5-830b-d9152c69aae0`;
+  QEMU runs with `acpi=off`) with a bounded reader (`fdt.c`) and builds the
+  RVVIRT Apple device tree from it (`adt-arm64.c`, design-arm64-board.md S3):
+  root `ravynos,rvvirt`, `/chosen` RAM range, a 256-byte `random-seed`
+  (4 x SHA512_DIGEST_LENGTH, what arm64 `prng_random.c` asks for) and
+  `debug-enabled` (set when the boot arguments carry `debug=`), `/cpus/cpu0`,
+  `/arm-io` with `gic` (GICv3, not `"master"`), `uart0` (PL011), `rtc`
+  (PL031) and `psci`, `/defaults` and `/product`, and the
+  `/chosen/memory-map` `DeviceTree` and `RAMDisk` entries in whole pages.
+  Without an FDT the loader keeps the `ravynos,vm` tree the boot test kernels
+  use. `Tests/boot/fdt-adt.sh` checks it against QEMU's own DTB.
+- **Why.** Addresses and interrupt numbers come from the machine, not from
+  constants; `interrupt-controller = "master"` would select the AIC path in
+  `pe_identify_machine.c`; fewer than 256 seed bytes is a panic
+  (`bootseed_init_bootloader`).
+- **Trade-off.** Boots need `acpi=off`; an ACPI-only firmware gets no RVVIRT
+  tree.
