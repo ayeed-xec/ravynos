@@ -560,3 +560,87 @@ provider = "libxpc"
 symbols = [
     "_bootstrap_look_up2",
 ]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "_dlclose", "_dlerror", "_dlopen", "_dlsym"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_ffs", "_index"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libsystem_dnssd"
+symbols = [
+    "_DNSServiceCreateConnection", "_DNSServiceProcessResult",
+    "_DNSServiceQueryRecord", "_DNSServiceRefDeallocate",
+    "_DNSServiceRefSockFD"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_allows_internal_security_policies"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "_dlclose", "_dlerror", "_dlopen", "_dlsym"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_ffs", "_index"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libsystem_dnssd"
+symbols = [
+    "_DNSServiceCreateConnection", "_DNSServiceProcessResult",
+    "_DNSServiceQueryRecord", "_DNSServiceRefDeallocate",
+    "_DNSServiceRefSockFD"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_allows_internal_security_policies"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist"
+]

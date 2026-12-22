@@ -3162,3 +3162,52 @@ does not publish.
   here.
 - **Rollback.** Revert the manifest, `src/trace.c`, the spec/exports/test
   files and the `log_private.h` declarations together.
+
+### ADR-140 — libsystem_info builds from pinned Libinfo with aligned NIS types
+
+`libsystem_info` is the next libSystem member to build from its Apple
+published sources: the pinned `Libinfo-600` tree in
+`Libraries/libsystem_info` (APSL-2.0, ADR-127). The manifest builds all
+eight subprojects it carries for both targets.
+
+- **Headers.** The tree expects system headers ravynOS does not have:
+  `<arpa/nameser.h>`, `<rpc/rpc.h>`, `<rpcsvc/yp*.h>`, `<rpcsvc/yppasswd.h>`
+  and `<xpc/private.h>`. The manifest stages the tree's own `rpc.subproj` and
+  `nis.subproj` headers, and adds clean-room headers under
+  `Manifests/libsystem_info/include` written from what the pinned sources use
+  and the DNS/RPC standards: `arpa/nameser.h`, `nameser.h`, `xpc/private.h`
+  (`xpc_create_from_plist`, a gap in libxpc), `rpcsvc/yp.h`,
+  `rpcsvc/yp_types.h` and `rpcsvc/yppasswd.h`.
+- **Modules off.** `ds_module.c`, `darwin_directory.c` and `muser_module.c`
+  compile empty because DirectoryService, DarwinDirectory and MUSimpleQuery
+  are not in the tree (ADR-130). Patch `0001` guards the private platform
+  header includes in `darwin_directory_enabled.h` when that module is off.
+  Patch `0002` adds the standard includes `configuration_profile.c` needs.
+- **mDNS attribute.** `lookup.subproj/mdns_module.c` includes `<dns.h>` and
+  `<dns_util.h>` (private Libinfo headers not in the published tree) only to
+  pass `kDNSServiceAttrAllowFailover` to
+  `DNSServiceQueryRecordWithAttribute`. The pinned mDNSResponder client stub
+  has no failover-policy attribute to send, so patch `0003` uses the public
+  `DNSServiceQueryRecord` call the source already carries as its fallback.
+- **NIS types.** The `nis.subproj` XDR encoders were written against the
+  system `<rpcsvc/yp_prot.h>`, not the FreeBSD copy kept in the tree: they
+  read `ypresp_*.stat`/`val`/`key`, `ypmaplist.map`/`next`, `ypbind_resp_u`, a
+  character-array `ypbind_binding`, and call `xdr_keydat`/`xdr_valdat`.
+  Patch `0004` aligns the struct and prototype names and drops the duplicate
+  `struct dom_binding` that `ypinternal.h` defines. The wire layout is the
+  same as the XDR encoders always expected (status, then val/key; map, then
+  next; 4 address bytes, then 2 port bytes).
+- **Gaps.** Imports not provided by a built sibling are recorded under
+  `component = "libsystem_info"` in `Manifests/known-gaps.toml`: dyld `dl*`,
+  libplatform `_ffs`/`_index`, libsystem_dnssd, libsystem_configuration,
+  libsystem_darwin `os_variant_allows_internal_security_policies`, and libxpc
+  `xpc_create_from_plist`.
+- **Version.** Current version `600.0.0` from the Libinfo-600 tag, as ours;
+  compatibility version `1.0.0`. Install name
+  `/usr/lib/system/libsystem_info.dylib`.
+- **Open.** DirectoryService, DarwinDirectory and MUSimpleQuery lookups are
+  absent; NIS calls fail until ONC RPC is built; mDNS lookups need
+  libsystem_dnssd and libsystem_configuration.
+- **Rollback.** Revert the manifest, include headers, patches, sources/spec/
+  exports/test files, gap entries and STATUS/members rows together; the
+  pinned tree is untouched.
