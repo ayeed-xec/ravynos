@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
 # libunwind sources
 
 `Libraries/libunwind` is the `libunwind` subtree of the pinned `llvm-project`
