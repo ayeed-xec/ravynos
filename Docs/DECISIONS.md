@@ -3075,3 +3075,23 @@ macOS 26.5.
   members and Libc need plus the core object/behaviour surface; the Gap
   section names the rest.
 - **Rollback.** Revert the library's spec, source, manifest and test.
+
+### ADR-137 — libremovefile drops the APFS purgeable ioctl path
+
+`removefile_tree_walker.c` includes `<apfs/apfs_fsctl.h>` and calls
+`fsctl(path, APFSIOC_MARK_PURGEABLE, &APFS_CLEAR_PURGEABLE, 0)` when
+`REMOVEFILE_CLEAR_PURGEABLE` is set.
+
+- **Gap.** No published Apple open-source tree defines `apfs_fsctl.h`,
+  `APFSIOC_MARK_PURGEABLE` or `APFS_CLEAR_PURGEABLE`; APFS is not in the
+  pinned sources and ADR-13 forbids taking the header from an SDK.
+- **Decision.** `Manifests/libremovefile/patches/0001-drop-apfs-purgeable-path.patch`
+  removes the include and both `REMOVEFILE_CLEAR_PURGEABLE` branches. The
+  upstream code discards the `fsctl` result and continues to unlink, so the
+  fallback removes the files; only clearing an APFS purgeable mark before
+  removal is lost.
+- **Consequences.** `REMOVEFILE_CLEAR_PURGEABLE` is accepted but a no-op on
+  ravynOS. No ioctl number or structure is guessed; a real APFS implementation
+  adds the path back with a local header and tests.
+- **Rollback.** Remove the patch from the series and the manifest note; the
+  pinned tree is untouched.
