@@ -41,7 +41,7 @@ probe in R8 of `Tests/probes/REQUESTS.md` has been run on the owner's Mac.
 | commonCrypto | `libcommonCrypto.dylib` | `CommonCrypto-600035` (`1b2b4e6ee15595f51e4c3368be9b9fcb6ccf3853` on GitHub) | APSL-2.0 | 245/245 | — | import |
 | copyfile | `libcopyfile.dylib` | `copyfile-240` (`46dd0694eadf491ac930d359a4d945da2aaa1954`) | APSL-2.0 | 11/11 | — | built from the pinned tree (ADR-144): 11/11 exports match `Docs/spec/libcopyfile-exports.md`, patch `0001` selects the no-quarantine fallback, clean-room decmpfs header, 1 gap per target (libxpc) |
 | dyld | `libdyld.dylib` | `dyld-1378` (`79fdd08288695d6dbbdac41f022a2851d20fa647`); pinned in `Libraries/dyld` | APSL-2.0 | 218/218 | 28 symbols imported by Libc (plus dyld entries of other libs) | defer to the dyld work; record as a gap (ADR-132) |
-| macho | `libmacho.dylib` | not published standalone; ships inside cctools, which cannot be imported (GPL GNU as) | ours: BSD-2-Clause | 90/90 | — | clean-room from a spec of its exports (ADR-136) |
+| macho | `libmacho.dylib` | not published standalone; ships inside cctools, which cannot be imported (GPL GNU as) | ours: BSD-2-Clause | 90/90 | — | clean-room subset built (ADR-136, ADR-148): 72 exports match `Docs/spec/libmacho-exports.md` (21 arch/section + 51 `swap_*`), `rv test libmacho`; 18 names not declared in open-source headers still open |
 | removefile | `libremovefile.dylib` | `removefile-85.100.6` (`b1041f648fdff59cf0b97a3a1310c72ac5cb4602`) | APSL-2.0 | 14/14 | — | import |
 | system_asl | `libsystem_asl.dylib` | `syslog-406` (`4dd95e1a7351d6824f7fc83fb8e5dd64704ec52d`) | APSL-2.0 | 219/219 | 11 symbols for Libc (`asl_*`, `syslog`, `vsyslog`) | built import (ADR-141): 2 local patches, 256/256 exports match `Docs/spec/libsystem_asl-exports.md`, 9 imports in `Manifests/known-gaps.toml` |
 | system_collections | `libsystem_collections.dylib` | `Libc-1752.120.2` (`0ef5ecb01f25edd801d06d624fcc35740294c589`); source in pinned `Libraries/Libc/collections` | APSL-2.0 | 57/57 | — | built from the pinned Libc tree (ADR-142): 57/57 exports match `Docs/spec/libsystem_collections-exports.md`, clean-room `os/base_private.h`, no gaps |
@@ -92,6 +92,10 @@ members are skipped and the calls to them in `init.c` are guarded behind
 members are recorded in ADR-130/132/133). It installs the compatibility
 symlinks (`libc.dylib` ... `libgcc_s.1.dylib`) and the `System.framework`
 links from the upstream `xcodescripts` as install steps.
+
+Umbrella policy: it is now allowed. Once every member it re-exports builds, build
+the umbrella the way Apple's libSystem project does, linked honestly: no
+`-undefined dynamic_lookup`, and `rv check-links` passing for both targets.
 
 ## Gap closure
 

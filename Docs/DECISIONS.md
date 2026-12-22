@@ -3435,3 +3435,31 @@ Apache-2.0 with BSD-3-Clause parts): `dnssd_clientstub.c`,
 - **Rollback.** Revert the manifest, spec/exports/sources/test files,
   layout line and STATUS/members rows together; the pinned tree is
   untouched.
+
+### ADR-148 — libmacho is clean-room: architecture table, Mach-O swaps, section lookup
+
+`libmacho` is not published standalone (it ships inside cctools, whose tree
+we cannot import because of its GPL GNU as). `libmacho.dylib` is therefore
+our own BSD-2-Clause code in `Libraries/libmacho`: `src/arch.c`,
+`src/swap.c` and `src/sect.c`, about 600 lines.
+
+- **Sources.** Names and signatures come from Apple's open-source cctools
+  headers `include/mach-o/{arch.h,getsect.h,swap.h}`; behaviour was checked
+  against Apple's open-source cctools `libmacho` reference copy and callers
+  in the pinned xnu tree. No `.tbd` file or downloaded SDK copy was used
+  (ADR-13).
+- **Dependencies.** Headers from `Manifests/libmacho-headers`,
+  `xnu-headers`, `dyld-headers`, `Libc-headers`; `mach-o/getsect.h` is
+  staged from `Manifests/libSystem-headers` (rewritten to the full API) and
+  `mach-o/reloc.h` from the pinned xnu `EXTERNAL_HEADERS`. Links Libc for
+  `_NSGetMachExecuteHeader()`; `rv check-links` reports no gaps on either
+  target.
+- **Exports.** 72 names on both targets (21 architecture/section functions
+  and 51 `swap_*` helpers), matching `Docs/spec/libmacho-exports.md`.
+- **Gaps.** The member table counts 90 exports from the SDK comparison; the
+  18 further names are not declared in the open-source headers and are not
+  recorded. `swap_ranlib` and a 64-bit `NXFindBestFatArch_64` are not
+  provided. Section lookup is not yet exercised at runtime on the target.
+- **Rollback.** Revert `Libraries/libmacho`, `Manifests/libmacho`,
+  `Manifests/libmacho-headers`, `Tests/userland/libmacho`, the spec/exports/
+  sources files, the layout and STATUS/members/known-gaps lines together.

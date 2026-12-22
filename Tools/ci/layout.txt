@@ -89,7 +89,8 @@ comp  Libraries/libsystem_trace-headers
 new   Libraries/libcache
 comp  Libraries/libcommonCrypto
 comp  Libraries/libcopyfile
-new   Libraries/libmacho
+comp  Libraries/libmacho
+comp  Libraries/libmacho-headers
 comp  Libraries/libremovefile
 comp  Libraries/libsystem_asl
 comp  Libraries/libsystem_collections

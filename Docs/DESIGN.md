@@ -126,7 +126,8 @@ ravynos/
 │   │                             from its tree: Libc-headers, dyld-headers,
 │   │                             libclosure-headers, libmalloc-headers,
 │   │                             libplatform-headers, libpthread-headers, objc4-headers,
-│   │                             libSystem-headers, libsystem_trace-headers)
+│   │                             libSystem-headers, libsystem_trace-headers,
+│   │                             libmacho-headers)
 │   ├── libsystem_trace/          os/log.h and the clean-room logger, ours (Docs/spec/libsystem_trace.md)
 │   ├── libcache/                 clean-room cache library, ours (Docs/spec/libcache.md)
 │   ├── libcommonCrypto/          Apple's CommonCrypto, vendored
