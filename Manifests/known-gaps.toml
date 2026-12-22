@@ -430,3 +430,55 @@ provider = "dyld"
 symbols = [
     "__dyld_is_memory_immutable",
 ]
+
+[[gap]]
+component = "libunwind"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "___stack_chk_fail", "___stack_chk_guard", "___stderrp",
+    "_abort", "_fflush", "_fprintf", "_getenv", "_snprintf",
+]
+
+[[gap]]
+component = "libunwind"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_find_unwind_sections", "__dyld_register_func_for_remove_image",
+    "_dladdr",
+]
+
+[[gap]]
+component = "libunwind"
+target = "x86_64-ravynos"
+provider = "libpthread"
+symbols = [
+    "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
+]
+
+[[gap]]
+component = "libunwind"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "___stack_chk_fail", "___stack_chk_guard", "___stderrp",
+    "_abort", "_fflush", "_fprintf", "_getenv", "_snprintf",
+]
+
+[[gap]]
+component = "libunwind"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_find_unwind_sections", "__dyld_register_func_for_remove_image",
+    "_dladdr",
+]
+
+[[gap]]
+component = "libunwind"
+target = "arm64-ravynos"
+provider = "libpthread"
+symbols = [
+    "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
+]
