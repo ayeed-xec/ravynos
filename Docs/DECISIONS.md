@@ -3963,3 +3963,87 @@ macOS 26.5.
   members and Libc need plus the core object/behaviour surface; the Gap
   section names the rest.
 - **Rollback.** Revert the library's spec, source, manifest and test.
+
+### ADR-161 — The x86_64 static trust cache: loader handoff, IODeviceTree read and a per-build signing key
+
+**Proposed (2026-12-22, lane B; for the owner to accept).**
+
+- **Context.** ADR-127 left `load_static_trust_cache()`
+  (`Kernel/xnu/bsd/kern/kern_trustcache.c:1166-1302`) unreached on x86_64: it
+  printed `unable to find chosen/memory-map in the device tree: -1`. The cause
+  (`Docs/design/w2d/static-trustcache.md` §2): `PE_init_iokit` →
+  `IODeviceTreeAlloc` copies the flattened device tree into the `IODeviceTree`
+  plane and, because `SecureDTIsLockedDown()` is false without SPTM/KTRR/CTRR,
+  releases it with `SecureDTInit(NULL, 0)`
+  (`iokit/Kernel/IODeviceTreeSupport.cpp:189-194,256`;
+  `pexpert/gen/device_tree.c:236-268,452-459`) before `startup.c:870` runs the
+  lookup. The loader published no `TrustCache` range either, no tool signed RVTC
+  images in CI (ADR-127 left that open), the production key's private half is not
+  in the tree, and `rv codesign` hashed 16 KiB pages, which x86_64 xnu refuses
+  (`bsd/kern/ubc_subr.c:369-371`).
+- **Decision.**
+  1. *Handoff.* On x86_64 the loader reads `\ravynos\trustcache.img` (an RVTC
+     image, at most 131200 bytes), places `trust_cache_offsets_t {1, {8}}` and
+     the image in an arena part after the RAM disk, and publishes
+     `/chosen/memory-map` `TrustCache` = `{u64 paddr, u64 length}`
+     (`DTTrustCacheRange`, `bsd/sys/trust_caches.h:60-72`) with the exact length.
+     The loader does not judge the image.
+  2. *xnu.* rvpatch `trustcache-static-x86-registry` (series after
+     `trustcache-runtime`): only on x86_64 and only when the flattened lookup
+     fails, the range is read from the `IODeviceTree` plane's copy with the
+     `IOBSDRegistryEntry*` calls bsd already uses (`bsd/kern/netboot.c`); the
+     size check, bounds checks and `loadModule` run unchanged and a refused
+     static module still panics. `Kernel/xnu` stays pristine.
+  3. *Keys.* RavynImage4 validates against a key ring
+     (`rv_tc_validate_keys`): key id 1 is the pinned production key; key id 2
+     is a key `Tools/rvtc` (ours, BSD-2-Clause, built from RavynImage4's own
+     SHA-512/Ed25519/RVTC sources) generates for one build. `rvtc` signs the
+     static cache with it and writes only its public half, which that build's
+     RavynImage4 is compiled with (`RV_TC_HAVE_BUILD_KEY`); the seed is never
+     written. A build without the header accepts the production key only.
+     `rvtc build --seed <file>` signs with the production key (key id 1), and
+     refuses a seed whose public key is not the pinned one.
+  4. *T0 through the cache.* `rv codesign` hashes 4 KiB pages for x86_64
+     (16 KiB otherwise), writes the 48-byte v0x20100 CodeDirectory header
+     (it wrote 44, so xnu read the identifier as `scatterOffset` and refused
+     the signature, `unable to create a validated cs_blob object: 85`), and
+     `--cdhash` prints the cdhash. The gates sign a copy
+     of T0, put its cdhash in the cache, and RavynImage4 registers a MAC
+     policy whose `mpo_vnode_check_signature` (called from `ubc_cs_blob_add`,
+     `ubc_subr.c:4864`) marks a cdhash in a static cache `CS_PLATFORM_BINARY`,
+     accepts one in a loaded cache, and refuses (`EPERM`) one in no cache. As
+     x86_64 xnu ignores that refusal without process-wide enforcement
+     (`bsd/kern/mach_loader.c:1771-1779`), the policy also answers
+     `mpo_cred_label_update_execve`, which runs once the image is loaded and
+     whose error fails the exec (`bsd/kern/kern_exec.c:7642-7668,8599-8606`): it
+     refuses an image with no accepted signature (unsigned or refused) or whose
+     cdhash is in no trust cache. A policy that fails to register stops the
+     boot.
+- **Enforced now.** The static cache must be an RVTC image signed by the
+  production key or this build's key; a changed byte, an unknown key, a
+  malformed image or trailing bytes are refused and the boot panics. An
+  executable that is unsigned, or whose cdhash is in no trust cache, does not
+  run.
+  `Tests/boot/smoke-xnu.sh` (T0's cdhash found in the static cache, exit status
+  42) and `Tests/boot/smoke-xnu-trustcache.sh` (tampered cache, T0 outside the
+  cache, unsigned T0) check it in the boot job; `Tests/host/rvtc` and
+  `Tests/host/ravyn-image4` cover the signer and the key ring.
+- **Not enforced yet.** Only the main image of an exec is checked: pages are not
+  validated at fault time, dylibs and mapped code are not checked, entitlements
+  are not read (AMFI's work, S12); arm64 publishes no `TrustCache` (it
+  must be below `segLOWEST` after the device tree,
+  `osfmk/arm64/arm_vm_init.c:1313-1347`); CI never holds the production seed, so
+  CI images are signed with build keys only.
+- **Alternatives.** Dropping `/chosen/memory-map` `DeviceTree` so xnu keeps the
+  flattened tree (no xnu change, but the tree's pages are never returned and
+  IOKit keeps pointers into loader memory; it changes BUG-05's handoff for every
+  boot); moving `load_static_trust_cache()` before `PE_init_iokit` (RavynImage4
+  registers inside `PE_init_iokit`, so the interfaces would not exist yet);
+  committing a CI signing seed (a published private key signs anything for
+  every build); signing in the kernel lane with the production key in a CI
+  secret (the owner holds that key; a later wave can add it as the key id 1
+  path, which `rvtc --seed` already implements); checking T0 by name or path
+  instead of cdhash (not what a trust cache vouches for).
+- **Fate.** The rvpatch goes when ravynOS boots x86_64 with a locked-down tree or
+  reads the range before `IODeviceTreeAlloc`; the MAC policy grows into the
+  userland code signing of S12.
