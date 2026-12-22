@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# Tools/rvtc signs a trust cache with a build key and its refusals (ADR-161).
+name = "rvtc"
+kind = "script"
+run = "bash run.sh"
+expect = "rvtc: 19 passed, 0 failed"

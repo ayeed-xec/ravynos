@@ -185,6 +185,7 @@ ravynos/
 │   ├── ci/                       the gates
 │   ├── rv/                       the build orchestrator
 │   ├── kernelcache/              the boot collection builder (ADR-84)
+│   ├── rvtc/                     the build-time trust cache signer (ADR-161)
 │   ├── mig/  iig/                generators (mig's build is in Manifests/mig)
 │   ├── xnu-setup/                the host tools xnu's build runs: setsegname,
 │   │                             kextsymboltool, installfile, newvers, plutil
