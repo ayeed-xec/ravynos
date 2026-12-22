@@ -35,10 +35,20 @@ The script marks `hdiutil`/`diskutil` flags it could not confirm from a manual
 page as UNVERIFIED in its comments; confirm those on the target release and
 drop the mark once a run succeeds.
 
+## Licence
+
+Every file in this directory is BSD-2-Clause, Copyright (c) 2026 The ravynOS
+Authors: the `.raw.gz` images, the `.raw.manifest.json` manifests and the
+`.fsck.txt` outputs. They are our own test data; `make-corpus.sh` writes the
+files inside the images. The images and their companion files cannot carry an
+SPDX header, so `Tools/ci/spdx-exempt.txt` names each one (ADR-131).
+
 ## This corpus
 
 Made on 2026-12-21 on macOS 26.3 (25D125, arm64) with
-`Tools/apfs/make-corpus.sh` at commit c9484ed9e5. The parity target is 26.5; remake the corpus
+`Tools/apfs/make-corpus.sh` at commit c9484ed9e5, except `roles`, which was
+remade the same day with the script at commit 37709a051b (576 MiB image instead
+of 1024 MiB). The parity target is 26.5; remake the corpus
 on 26.5 when a Mac with that release is available. All eleven images passed
 `fsck_apfs -n` with exit 0 (see each `.fsck.txt`).
 

@@ -1172,7 +1172,13 @@ notifyd. All need updating to current tags.
 the planned Rust `apfs-core` crate: ADR-117 made it a from-scratch, clean-room C
 implementation from Apple's public reference, in `Kernel/libapfs/` (phase 0
 read-only core merged; host suite `Tests/host/apfs_core/`; design set in
-`Docs/design/apfs/`; later phases in its `roadmap.md`). GAP-44: hfs was edited in place (BUG-28) and neither hfs
+`Docs/design/apfs/`; later phases in its `roadmap.md`). GAP-72 Open:
+`Tests/host/apfs_codec`, which checks the decmpfs decoders against the system zlib
+and libcompression, runs in full only on a Mac by hand. The gates image has no zlib
+headers and Linux has no libcompression, so CI reports it as skipped (exit 77), and
+the macOS lane of `corecrypto.yml` does not run it. Follow-up: run it in that lane,
+and add `zlib1g-dev` to `Tools/ci/Containerfile` so the zlib cases run on Linux.
+GAP-44: hfs was edited in place (BUG-28) and neither hfs
 nor msdosfs records its Apple release tag.
 
 **S22–S25 graphics and AppKit** — GAP-28: nothing exists yet. The old-tree seeds

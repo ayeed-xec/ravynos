@@ -80,7 +80,7 @@ vendored() {
 
 # judge <file> <exempt 0|1>: the rule of judge_owned in license.rs. Both read
 # the first $header_bytes bytes and refuse a NUL there unless the file is
-# exempt by name (ADR-127); `read -d '' -n` stops
+# exempt by name (ADR-131); `read -d '' -n` stops
 # at a NUL, so a short read that did not reach the end of the file found one.
 judge() {
 	local file=$1 is_exempt=$2 head='' rest l1 l2 text i longer=0
