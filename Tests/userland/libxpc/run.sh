@@ -68,7 +68,13 @@ links_siblings() {
         /usr/lib/system/libsystem_malloc.dylib \
         /usr/lib/system/libsystem_platform.dylib \
         /usr/lib/system/libsystem_pthread.dylib)
-    got=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers" | awk '$1 == "name" { print $2 }' | sort)
+    got=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers" |
+        while IFS= read -r line; do
+            read -r key name _ <<<"$line" || continue
+            if [ "$key" = name ]; then
+                printf '%s\n' "$name"
+            fi
+        done | sort)
     [ "$got" = "$want" ]
 }
 

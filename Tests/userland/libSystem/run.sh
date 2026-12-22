@@ -83,7 +83,11 @@ reexports() {
         return 1
     fi
     got=$(grep -A3 'cmd LC_REEXPORT_DYLIB' <<<"$headers" |
-        sed -n 's/^[[:space:]]*name \([^ ]*\) (offset.*/\1/p' | LC_ALL=C sort)
+        while IFS= read -r line; do
+            if [[ $line =~ ^[[:space:]]*name[[:space:]]+([^[:space:]]+)[[:space:]]+\(offset ]]; then
+                printf '%s\n' "${BASH_REMATCH[1]}"
+            fi
+        done | LC_ALL=C sort)
     [ "$got" = "$(expected_reexports)" ] || {
         diff <(expected_reexports) <(printf '%s\n' "$got")
         return 1
