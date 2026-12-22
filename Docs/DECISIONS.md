@@ -2985,7 +2985,7 @@ specified in `Docs/spec/libxpc.md`, install name
 version 1.0.0, umbrella `System`.
 
 - **Decision.** The object model, arrays and dictionaries, wire format and
-  connection layer are ours (ADR-131). Connections run on Mach ports
+  connection layer are ours (ADR-136). Connections run on Mach ports
   (`libsystem_kernel`), handlers on GCD queues (`libdispatch`), and the
   serialized form is a documented little-endian format of our own, not
   Apple's undocumented payload layout. `xpc_connection_create` with a name
@@ -3053,7 +3053,7 @@ current version 1356.0.0, compatibility version 1.0.0, umbrella `System`
 macOS 26.5.
 
 - **Decision.** Each gets a behaviour spec in `Docs/spec/<lib>.md` first,
-  written from the public headers and the macOS 26.5 `.tbd`, then a
+  written from the sources Docs/spec/TEMPLATE.md allows, then a
   BSD-2-Clause implementation in `Libraries/<lib>` with real behaviour, not
   error-returning stubs. Each gets `Docs/spec/<lib>-exports.md` with the
   built export list and a Gap section against the names recorded by the
