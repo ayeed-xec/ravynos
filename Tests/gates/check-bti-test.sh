@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/check-bti-test.XXXXXX")
-cc=(clang --target=arm64-apple-macos14 -c -x assembler)
+cc=(clang --target=arm64-ravynos-macosx14 -c -x assembler)
 
 "${cc[@]}" -o "$work/good.o" - <<'S'
 .text
