@@ -915,10 +915,23 @@ and prints both:
   measurement beats it. Lowering it is a change to this gate's contract, not a
   test adjustment.
 
-No branches are excluded beyond the two named kernels above; the per-file
+No branches are excluded beyond the named kernels; the per-file
 untaken counts are printed (top 10) so the next tests target the files that
 need them, security-relevant paths first (tag/MAC verification, length and
 bounds checks, DRBG limits, signature rejection).
+
+**Amended (2026-12-22): the gate measures one feature set on x86_64.** The
+premise that the hosted x86_64 runners have no AVX-512 no longer holds; they are
+a mix. The corecrypto jobs of 2026-12-21 and 2026-12-22 ran on AMD EPYC 7763,
+which has none, and on EPYC 9V74, EPYC 9V45, Xeon 8573C and Xeon 6975P-C, which
+have it. The CPU chose the kernels, so one commit could land on either side of
+the 98% floor. On x86_64 the gate now adds `avx512f,avx512ifma,vaes` to
+`CC_CPU_DISABLE` for every pass, so each machine takes the paths a machine
+without AVX-512 takes, and `poly1305_blocks_avx512` and `poly1305_blocks_ifma`
+in `src/modes/poly1305.c` join the named exclusions, behind
+`cc_cpu_has(CC_CPU_AVX512F)` and `cc_cpu_has(CC_CPU_AVX512IFMA)`. The floors do
+not change. The suites' own runs do not set the variable, so the AVX-512 kernels
+are still tested on the runners that have them.
 
 ### ADR-42 — The application runtime is tiered: Apple's permissive releases under, our clean-room frameworks over
 
