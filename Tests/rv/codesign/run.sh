@@ -69,6 +69,7 @@ fi
 
 expect_ok "sign" "$RV" codesign "$dir/small"
 expect_contains "sign reports one page" "1 code page(s)"
+expect_contains "an x86_64 image is hashed in 4 KiB pages" "of 4096 bytes"
 expect_ok "verify" "$RV" codesign --verify "$dir/small"
 expect_contains "verify names the identifier" 'identifier "small"'
 
@@ -76,13 +77,20 @@ expect_fail "sign --verify together is refused" "$RV" codesign --identifier com.
 
 expect_ok "fixture 2" "$mkmacho" "$dir/big" 0x9000
 expect_ok "sign multi-page" "$RV" codesign --identifier com.ravyn.big "$dir/big"
-expect_contains "sign reports three pages" "3 code page(s)"
+expect_contains "sign reports nine pages" "9 code page(s)"
 expect_ok "verify multi-page" "$RV" codesign --verify "$dir/big"
-expect_contains "verify reports three pages" "3 code page(s)"
+expect_contains "verify reports nine pages" "9 code page(s)"
+expect_ok "cdhash" "$RV" codesign --cdhash "$dir/big"
+cdhash=$out
+if [[ $cdhash =~ ^[0-9a-f]{40}$ ]]; then ok; else bad "cdhash is not 40 hex digits: $cdhash"; fi
+expect_ok "verify" "$RV" codesign --verify "$dir/big"
+expect_contains "verify names the same cdhash" "cdhash $cdhash"
+expect_fail "--cdhash with --verify is refused" "$RV" codesign --cdhash --verify "$dir/big"
 
 expect_ok "tamper" "$mkmacho" tamper "$dir/big" 64
 expect_fail "verify refuses a tampered page" "$RV" codesign --verify "$dir/big"
 expect_contains "verify says the page does not match" "the file is tampered"
+expect_fail "cdhash refuses a tampered file" "$RV" codesign --cdhash "$dir/big"
 
 expect_fail "an ELF is refused" "$RV" codesign "$mkmacho"
 expect_contains "the refusal names the format" "not a 64-bit Mach-O"
