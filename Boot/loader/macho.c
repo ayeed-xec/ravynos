@@ -46,11 +46,10 @@ static int macho_phys(uint64_t vaddr, uint64_t size, uint64_t *paddr)
     // the whole image must also lie below 4 GB.
     return rv_kernel_slide(vaddr, size, RV_KERNEL_BASE_X86_64, paddr);
 #elif defined(__aarch64__)
-    // PA = VA - 0xfffffe0000000000 (MakeInc.def's ARM64_LINK_ADDR sits at
-    // 0xfffffe0007004000, so the mach header lands at 0x7004000). The loader
-    // still reports kaddr and ksize in 32-bit fields, so the image stays below
-    // 4 GB.
-    return rv_kernel_slide(vaddr, size, RV_KERNEL_BASE_ARM64, paddr);
+    // PA = VA - 0xfffffe0000000000 + 0x60000000 (kernelimg.h): MakeInc.def's
+    // ARM64_LINK_ADDR 0xfffffe0007004000 lands at 0x67004000, in QEMU virt's
+    // RAM and congruent with the VA modulo 32 MiB. The image stays below 4 GB.
+    return rv_arm64_phys(vaddr, size, paddr);
 #else
     // riscv64 has no rule yet (WP1.2): the other arches' bases would load the
     // kernel at the wrong physical address.

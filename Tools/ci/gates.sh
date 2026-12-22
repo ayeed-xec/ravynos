@@ -116,6 +116,10 @@ bash Tests/gates/bench-compare-test.sh
 step "bench-floor: a ratio under its stored floor twice must fail"
 bash Tests/gates/bench-floor-test.sh
 
+step "check-bti: a global arm64 function without a landing pad must fail"
+bash Tests/gates/check-bti-test.sh
+
+
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
 
@@ -143,6 +147,9 @@ Tests/boot/handoff-units.sh
 # so the rv builds below update build/<arch>-ravynos as ninja does, and the
 # checks read build.ninja there.
 out_base=${RV_BUILD_DIR:-$ROOT/build}/gates
+
+step "boot loader: the qemu virt fdt becomes the rvvirt apple device tree"
+BOOT_BUILD_DIR="$out_base" bash Tests/boot/fdt-adt.sh
 mkdir -p "$out_base"
 cargo_out=$(mktemp -d "$out_base/run.XXXXXX")
 
@@ -363,6 +370,10 @@ FACTS
         done <"$facts"
         image=$(dirname "$unstripped")/$(basename "$unstripped" .unstripped)
         [ -f "$image" ] || image=$unstripped
+        # design-arm64-board.md D-7: RVVIRT enforces BTI, so every global
+        # function must start with a landing pad. Every arm64 kext the boot
+        # collection carries goes through the same check when it is built.
+        Tools/ci/check-bti.sh --exempt Tools/ci/bti-exempt.txt "$unstripped"
         boot_out=$out_base/xnu-boot-arm64
         mkdir -p "$boot_out"
         cp "$image" "$boot_out/kernel"
