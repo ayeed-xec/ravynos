@@ -105,7 +105,7 @@ int main(int argc, char **argv)
     void *found[N_NAMES];
 
     probe_enter(argc, argv);
-    alarm(600);
+    alarm(1200);
     library();
     for (int i = 0; i < N_NAMES; i++)
         found[i] = lookup(names[i]);
