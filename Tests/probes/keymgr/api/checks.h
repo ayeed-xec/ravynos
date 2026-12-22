@@ -300,6 +300,7 @@ static void pw_excludes(int key)
 static atomic_int race_start;
 static atomic_int race_wrong;
 static long race_counts[RACE_KEYS];
+static char race_tokens[RACERS];
 
 static void *racer(void *arg)
 {
@@ -329,7 +330,7 @@ static void pw_contended(int unused)
 
     (void)unused;
     for (int i = 0; i < RACERS; i++)
-        must(pthread_create(&threads[i], NULL, racer, &threads[i]) == 0, "pthread_create");
+        must(pthread_create(&threads[i], NULL, racer, &race_tokens[i]) == 0, "pthread_create");
     atomic_store(&race_start, 1);
     for (int i = 0; i < RACERS; i++)
         must(pthread_join(threads[i], NULL) == 0, "pthread_join");
