@@ -791,6 +791,36 @@ test_vendored_licence_gate() {
 		ok "vendored licence gate refuses to write an expectation holding GPL"
 	fi
 
+	# A third-party tree under Libraries, Frameworks or Services must be pinned
+	# in VENDORS, even when its own licence is accepted; GNU text in one fails
+	# too.
+	p=$(copy_of "$d" vlic-unpinned-library)
+	mkdir -p "$p/Libraries/third/src"
+	printf '/* SPDX-License-Identifier: MIT */\n/* Copyright 2020 Someone Else */\nint t(void);\n' \
+		>"$p/Libraries/third/src/t.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" \
+		"vendored licence gate catches an unpinned tree under Libraries" \
+		"Libraries/third/src/t.c: third-party tree Libraries/third is not pinned in VENDORS"
+	p=$(copy_of "$d" vlic-unpinned-gnu)
+	mkdir -p "$p/Frameworks/third" "$p/Services/third"
+	printf 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991\n' \
+		>"$p/Frameworks/third/COPYING"
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */\n/* Copyright (c) 2026 The ravynOS Authors */\nint s;\n' \
+		>"$p/Services/third/s.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" \
+		"vendored licence gate catches GNU text in an unpinned tree" \
+		Frameworks/third/COPYING
+	p=$(copy_of "$d" vlic-unpinned-service)
+	mkdir -p "$p/Services/third"
+	printf '/* SPDX-License-Identifier: MIT */\n/* Copyright 2020 Someone Else */\nint s;\n' \
+		>"$p/Services/third/s.c"
+	commit_all "$p"
+	expect_caught "$p/$gate" \
+		"vendored licence gate catches an unpinned tree under Services" \
+		"Services/third/s.c: third-party tree Services/third is not pinned in VENDORS"
+
 	# The header is read to the end of the line and the tag in any case, as rv
 	# reads it; a narrower reader recorded these as MIT or never saw the file.
 	local hdr n=0
