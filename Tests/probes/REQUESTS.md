@@ -181,3 +181,27 @@ status.
   check on arm64 (`translated=0`). Open for x86_64: `page-size` needs a run with
   `translated=0` on an Intel Mac; the Rosetta section shows 4096, as the spec says, but
   does not settle it.
+
+The next request is about a libSystem member, not a system call. Apple's keymgr source
+is GPL, so ravynOS writes its own from the names in Apple's open-source order files and
+from what this probe sees (ADR-48, ADR-117). The probe calls keymgr only in child
+processes with a time limit: a check that blocks or ends in a signal prints
+`outcome=timeout` or `outcome=signal:<name>(<number>)`, and that is its answer.
+
+### R8 keymgr/api: the names libkeymgr exports on macOS 26 and what each does
+- Needed by: S13 libSystem, `libkeymgr.dylib`. Executables built for the oldest macOS
+  targets call `__keymgr_dwarf2_register_sections` before `main` (Csu-88 `crt.c:198`).
+- Spec: `Docs/spec/keymgr.md`
+- Probe: `Tests/probes/keymgr/api`
+- Asks: `library`; `dlsym-<name>` for each of 25 names; `pw-key-4660`, `pw-key-0`,
+  `pw-key-302`, `pw-key-minus-1`, `pw-key-int-min`, `pw-key-int-max`, `pw-scan`,
+  `pw-excludes`, `pw-relock`, `pw-relock-set`, `pw-unlock-unheld`, `pw-unlock-others`,
+  `pw-set-unlocked`, `pw-set-others`; `pw-2-value`, `pw-2-key-<label>` for the same six
+  keys, `pw-2-relock`, `pw-2-null-out`; `pw-lock-count`, `pw-lockmode-0` to
+  `pw-lockmode-3`; `td-scan`, `td-key-<label>` for the six keys, `td-separate`,
+  `td-exit-<key>` for up to ten keys, `cross-pw-first`, `cross-td-first`,
+  `td-while-pw-held`; `dwarf2-first`, `dwarf2-late`, `initializer-first`,
+  `initializer-late`, `init-keymgr-first`, `init-keymgr-late`; `fork-held-by-other`,
+  `fork-held-by-self`. A check whose function `dlsym` did not find prints
+  `skipped=missing-symbol`.
+- State: open
