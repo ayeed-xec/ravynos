@@ -822,3 +822,22 @@ provider = "libxpc"
 symbols = [
     "__xpc_runtime_is_app_sandboxed",
 ]
+
+# libsystem_configuration (client) creates its mach service through libxpc,
+# which does not export the call yet (ADR-145).
+
+[[gap]]
+component = "libsystem_configuration"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service",
+]
+
+[[gap]]
+component = "libsystem_configuration"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service",
+]

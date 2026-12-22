@@ -3358,3 +3358,80 @@ and `xattr_flags.c` for both targets.
 - **Rollback.** Revert the manifest, clean-room header, patch and `series`,
   spec/exports/sources/test files, gap entries, STATUS/members rows and the
   `private.h` declaration together; the pinned tree is untouched.
+
+### ADR-145 — libsystem_configuration builds the client half from pinned configd
+
+`libsystem_configuration` ships the client source of Apple's
+libSystemConfiguration from the pinned configd-1405.120.5 tree
+(`Services/configd/libSystemConfiguration/libSystemConfiguration_client.c`,
+APSL-2.0): the NetworkInformation XPC client and the `_libSC_info_fork_*`
+atfork callbacks.
+
+- **Scope.** The server source needs the full SystemConfiguration.fproj
+  header set and CoreFoundation and its functions are `__private_extern__`
+  (hidden), so it is not built. The `DNSConfiguration/`,
+  `NetworkInformation/` and `ConfigAgentInformation/` groups are empty in
+  this tag, so 33 of the table's 36 macOS exports have no source in the
+  pinned tree (export-subset gap, as ADR-127 allows for recorded subsets).
+- **Headers.** Empty clean-room `vproc.h`/`vproc_priv.h` (included, no
+  vproc call is made; Apple publishes none) and the shared clean-room
+  `xpc/private.h`.
+- **Dependencies and gap.** Links libxpc, libdispatch, libsystem_trace,
+  Libc, libsyscall, libpthread, libmalloc, libclosure and libcompiler_rt;
+  one gap per target in `Manifests/known-gaps.toml`: libxpc
+  `_xpc_connection_create_mach_service`.
+- **Exports.** 3 symbols on both targets (`_libSC_info_fork_child`,
+  `_libSC_info_fork_parent`, `_libSC_info_fork_prepare`), matching
+  `Docs/spec/libsystem_configuration-exports.md`. Install name
+  `/usr/lib/system/libsystem_configuration.dylib`, version 1405.120.5
+  (from the tag).
+- **Open.** No configd or NetworkInformation server runs yet, so the client
+  cannot reach its service; hidden client/server functions are linked out
+  of the export table exactly as on macOS.
+- **Rollback.** Revert the manifest, clean-room headers, spec/exports/
+  sources/test files, gap entries, layout line and STATUS/members rows
+  together; the pinned tree is untouched.
+
+### ADR-146 — libcommonCrypto is blocked on corecrypto private headers
+
+The pinned CommonCrypto-600035 library (`Libraries/libcommonCrypto/lib/*.c`)
+includes corecrypto private headers that the pinned `Kernel/libcc_kext`
+triple does not ship: `ccz.h`, `cc_priv.h`, `ccmode_factory.h`,
+`ccec_priv.h` and the other internal headers the symmetric/EC/RSA bridges
+use. A search of the tree finds none of them, and `Kernel/libcc_kext` is a
+protected tree that may not be edited. The library is therefore not built
+in this branch; a prototype manifest exists only under `.scratch/wip/` and
+is not committed. The options are (a) patch the CommonCrypto bridges onto
+the 86 public headers `Kernel/libcc_kext/include/corecrypto` provides, or
+(b) pin a corecrypto release that matches CommonCrypto-600035 by a separate
+decision. Until then `libcommonCrypto.dylib` stays an import gap.
+
+### ADR-147 — libsystem_dnssd builds the DNS-SD client from pinned mDNSResponder
+
+`libsystem_dnssd` is the DNS-SD client library from the pinned
+mDNSResponder-2881.120.11 tree (`Services/mDNSResponder/mDNSShared`,
+Apache-2.0 with BSD-3-Clause parts): `dnssd_clientstub.c`,
+`dnssd_clientlib.c`, `dnssd_ipc.c` and `dnssd_errstring.c`.
+
+- **Strict allocator off.** `-DMDNS_NO_STRICT=1` selects the source's own
+  non-macOS path (plain malloc); the strict path includes
+  `mDNSMacOSX/secure_coding/strict.h`, which the pinned tree does not ship.
+- **Headers and dependencies.** Headers come from the tree (`mDNSShared`,
+  `mDNSCore`). Dependencies add CoreFoundation-headers and
+  CarbonHeaders-headers (`mdns_strict.h` includes CoreFoundation, whose
+  `libkern/OSTypes.h` needs `MacTypes.h`) and libsystem_trace-headers
+  (`os/log.h`). Links Libc, libsyscall, libpthread, libmalloc, libdispatch,
+  libsystem_trace, libsystem_asl (for `_syslog$DARWIN_EXTSN`), libplatform,
+  libclosure and libcompiler_rt.
+- **Gaps.** None: `rv check-links` reports every undefined symbol resolved.
+- **Exports.** 76 symbols on both targets: the 61 `dns_sd.h`/SPI names the
+  member table counts plus 15 non-static IPC TLV helpers from
+  `dnssd_ipc.c` that Apple's export list hides, matching
+  `Docs/spec/libsystem_dnssd-exports.md`. Install name
+  `/usr/lib/system/libsystem_dnssd.dylib`, version 2881.120.11.
+- **Open.** No mDNSResponder daemon runs yet, so every call fails at the
+  IPC connect until mDNSResponder is built; the library has not been run on
+  the target OS.
+- **Rollback.** Revert the manifest, spec/exports/sources/test files,
+  layout line and STATUS/members rows together; the pinned tree is
+  untouched.

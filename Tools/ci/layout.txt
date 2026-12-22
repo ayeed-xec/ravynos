@@ -93,10 +93,10 @@ new   Libraries/libmacho
 comp  Libraries/libremovefile
 comp  Libraries/libsystem_asl
 comp  Libraries/libsystem_collections
-new   Libraries/libsystem_configuration
+comp  Libraries/libsystem_configuration
 new   Libraries/libsystem_coreservices
 comp  Libraries/libsystem_darwin
-new   Libraries/libsystem_dnssd
+comp  Libraries/libsystem_dnssd
 comp  Libraries/libsystem_info
 comp  Libraries/libsystem_notify
 new   Libraries/libsystem_sandbox
