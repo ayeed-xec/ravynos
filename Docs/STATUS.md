@@ -2402,10 +2402,12 @@ next.
 
 - GAP-71. The milestone asks for each library's exported symbols to be compared with
   the macOS 26 SDK's `.tbd` files. ADR-13 keeps Apple's SDK out of the repository and
-  out of the build, and no SDK is on the machine this work runs on. The comparison can
-  be a tool that takes an SDK path as an argument and is run on a Mac, with only its
-  result (symbol names missing and extra) recorded here; nothing from the SDK would be
-  copied. Not started, and the owner has to agree that this reading fits ADR-13.
+  out of the build. Since 2026-12-22 it allows a check run on a Mac, against the SDK
+  installed there, that records only the names that differ. Still open: the tool, which
+  takes the SDK path as an argument and is not started; and a rerun with it of the
+  comparisons in `Docs/spec/libsystem_c-exports.md` and
+  `Docs/spec/libsystem_m-exports.md`, because no record says which copy of the SDK they
+  used.
 - (Superseded: libsyscall now builds through rv, see the libsystem_kernel entry.)
   libsyscall was not built yet, but its sources were compiled by hand as a trial on
   2026-12-17: the 150 C and assembly files of its two targets (the list is read from

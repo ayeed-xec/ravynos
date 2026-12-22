@@ -11,7 +11,8 @@ One paragraph: what behavior this spec covers and which subsystem in
 Every source this spec relies on. Allowed: Apple's public documentation and headers,
 Apple's open-source code, third-party applications' own binaries (for what they import),
 and probe runs on Apple hardware. Not allowed: anything derived from Apple's compiled
-code.
+code. Symbol names found missing by the SDK check of ADR-13 may be listed, but what they
+do needs one of the sources above.
 
 | Id | Source |
 |---|---|
