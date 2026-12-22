@@ -95,6 +95,7 @@ ravynos/
 ├── Docs/                         DESIGN.md, STATUS.md, DECISIONS.md
 │   ├── design/apfs/              APFS research and design (clean-room, from Apple's reference)
 │   ├── design/archive/           superseded design and roadmap documents
+│   ├── design/build/             native build research: Swift Build, Apple's build flow, multi-platform
 │   ├── design/w2d/               wave-2d boot lane notes, designs and critiques
 │   └── spec/                     clean-room behavioural notes
 ├── Kernel/

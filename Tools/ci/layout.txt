@@ -34,6 +34,7 @@ dir   Docs
 dir   Docs/design
 part  Docs/design/apfs
 part  Docs/design/archive
+part  Docs/design/build
 part  Docs/design/w2d
 part  Docs/spec
 
