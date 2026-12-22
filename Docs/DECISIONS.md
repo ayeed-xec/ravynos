@@ -2834,3 +2834,26 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
 - **Trade-off.** Every mig edge that lists a server C output now also owns
   `xServer.h`; a manifest that wants a different server-header name cannot
   express it yet.
+
+### ADR-131 — Named binary test fixtures may go without an SPDX header
+
+**Accepted (2026-12-22, by the owner).** Amends ADR-37.
+
+- **Decision.** A file listed by name in `Tools/ci/spdx-exempt.txt` may hold a
+  NUL byte in its first 8192 bytes; it is then accepted as binary and is not
+  read for a header or a licence text. A NUL in any file that is not listed is
+  still refused. `Tools/ci/check-spdx.sh` and `rv audit license`
+  (`license::judge_owned`) apply the same rule. The first such entries are the
+  APFS corpus in `Tests/fixtures/apfs/`: the `.raw.gz` images, and beside them
+  the `.raw.manifest.json` and `.fsck.txt` files `Tools/apfs/make-corpus.sh`
+  writes, compared byte for byte by `Tests/host/apfs_read` as ADR-37 allows
+  for mig's golden output. `Tests/fixtures/apfs/README.md` states the one
+  licence of the whole corpus, BSD-2-Clause, and where it came from.
+- **Why.** The APFS test plan (`Docs/design/apfs/test-plan.md`) puts small
+  compressed images in `Tests/fixtures/apfs/`, and ADR-37 refused every binary
+  file we own, so the two could not both hold. A gzip image cannot carry a
+  comment, and JSON has no comment syntax.
+- **Trade-off.** A listed binary file is not scanned for licence text, so each
+  entry must be one the owner made with a tool in this tree and reviewed for
+  what it holds; the list stays one file per line, never a pattern. Images of
+  1 MiB or more still do not go in git (test plan, "Corpus").

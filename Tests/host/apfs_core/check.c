@@ -4,6 +4,7 @@
 #include <apfs/apfs.h>
 #include <apfs/fs.h>
 #include <apfs/hash.h>
+#include <apfs/lzvn.h>
 #include <apfs/omap.h>
 
 #include <stdio.h>
@@ -165,6 +166,18 @@ static void fletcher_tests(void)
     CHECK(apfs_fletcher64(tail, 4096) == 0x00000002fffffffcull);
     CHECK(apfs_fletcher64(pat, 4096) == ref_fletcher(pat, 4096) &&
           apfs_fletcher64(pat, 64) == ref_fletcher(pat, 64));
+    {
+        uint8_t *ones = malloc(65536);
+        if (ones != NULL) {
+            memset(ones, 0xff, 65536);
+            CHECK(apfs_fletcher64(ones, 65536) == ref_fletcher(ones, 65536));
+            for (i = 0; i < 65536; i++)
+                ones[i] = (uint8_t)(0xffu - ((i * 13u) & 0x3u));
+            CHECK(apfs_fletcher64(ones, 65536) == ref_fletcher(ones, 65536));
+            CHECK(apfs_fletcher64(ones, 16388) == ref_fletcher(ones, 16388));
+        }
+        free(ones);
+    }
     CHECK(apfs_fletcher64(NULL, 4096) == 0);
     CHECK(apfs_fletcher64(zero, 4) == 0);
     CHECK(apfs_fletcher64(zero, 8) == 0);
@@ -221,6 +234,23 @@ static void hash_tests(void)
     CHECK(apfs_crc32c("123456789", 9) == 0xe3069283u);
     CHECK(apfs_name_hash_utf8(NULL, 0, 0, &h1) == APFS_ERR_INVAL);
     CHECK(apfs_name_hash_utf8((const uint8_t *)"a", 1, 0, NULL) == APFS_ERR_INVAL);
+}
+
+static void lzvn_tests(void)
+{
+    static const uint8_t ok[] = {0xe3, 'a', 'b', 'c', 0x30, 3, 0x06, 0, 0, 0, 0, 0, 0, 0};
+    static const uint8_t far[] = {0xe1, 'a', 0x30, 2, 0x06, 0, 0, 0, 0, 0, 0, 0};
+    static const uint8_t noend[] = {0xe2, 'x', 'y'};
+    static const uint8_t lrg[] = {0xe1, 'z', 0xf0, 4, 0x06, 0, 0, 0, 0, 0, 0, 0};
+    uint8_t out[32];
+    size_t n = 0;
+
+    CHECK(apfs_lzvn_decode(ok, sizeof(ok), out, sizeof(out), &n) == APFS_ERR_OK && n == 12 &&
+          memcmp(out, "abcabcabcabc", 12) == 0);
+    CHECK(apfs_lzvn_decode(ok, sizeof(ok), out, 11, &n) == APFS_ERR_CORRUPT);
+    CHECK(apfs_lzvn_decode(far, sizeof(far), out, sizeof(out), &n) == APFS_ERR_CORRUPT);
+    CHECK(apfs_lzvn_decode(noend, sizeof(noend), out, sizeof(out), &n) == APFS_ERR_CORRUPT);
+    CHECK(apfs_lzvn_decode(lrg, sizeof(lrg), out, sizeof(out), &n) == APFS_ERR_CORRUPT);
 }
 
 static void nx_reject_tests(void)
@@ -503,6 +533,16 @@ static void image_tests(const char *path)
     memset(&subl, 0, sizeof(subl));
     CHECK(apfs_volume_listdir(&vol, 0xdeadbeefull, list_cb, &subl) == APFS_ERR_OK);
     CHECK(subl.count == 0);
+    {
+        struct apfs_volume copy = vol;
+        uint8_t again[64];
+        size_t m = 0;
+        CHECK(vol.tree.cache != NULL && vol.omap.tree.cache != NULL);
+        CHECK(apfs_volume_read(&copy, hello_id, 0, again, sizeof(again), &m) == APFS_ERR_OK &&
+              m == 16 && memcmp(again, "hello apfs core\n", 16) == 0);
+    }
+    apfs_volume_close(&vol);
+    CHECK(vol.tree.cache == NULL && vol.omap.tree.cache == NULL);
     free(img);
 }
 
@@ -510,6 +550,7 @@ int main(int argc, char **argv)
 {
     fletcher_tests();
     hash_tests();
+    lzvn_tests();
     nx_reject_tests();
     if (argc > 1)
         image_tests(argv[1]);
