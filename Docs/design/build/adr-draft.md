@@ -16,7 +16,7 @@ Renumber if another pull request lands first.
 `Docs/design/build/recommendation.md` section 4 for the second decision.**
 
 - **Requirement (owner, 2026-12-22).** Native builds for all platforms,
-  without hand work: no person restates a project's sources, flags or script
+  without hand work and without hand-written manifests: no person restates a project's sources, flags or script
   steps, for any platform, on any update.
 - **Decision 1 (no trial needed).** A build is keyed by component, SDK,
   architecture list and variant, and uses Apple's roots (`SRCROOT`, `OBJROOT`,
@@ -32,12 +32,13 @@ Renumber if another pull request lands first.
   own platform, SDK and toolchain definition folders; a component whose
   upstream ships a Makefile is built by it, each one named as ADR-60 requires.
   Swift Build is the build system and `rv` is not: what survives of `rv` is
-  the PIF writer, the verifier and an `xcrun` shim. A manifest keeps only
-  what no project file holds (`name`, `layer`, `license`, `[exports]`, known
-  gaps, and `[deps]` where the project files declare none). `rv` manifests
-  keep building a component only until its native build passes the same
-  checks. iOS and watchOS are added as SDK definitions, with no change to any
-  project.
+  the PIF writer, the verifier and an `xcrun` shim. There are no hand-written
+  manifests at the end state: every fact a manifest holds comes from
+  upstream's project files, from a generated file, or from a baseline the
+  verifier records (`recommendation.md` section 1). A component's manifest
+  builds it only until its native build passes the same checks, and is then
+  deleted. iOS and watchOS are added as SDK definitions, with no change to
+  any project.
 - **Decision 3.** ADR-50's freeze of `Tools/rv` is lifted for exactly: the
   build key, the roots layout, the three-pass order, DSTROOT-based checks,
   `rv xcode pif` and `rv xcode drift`.

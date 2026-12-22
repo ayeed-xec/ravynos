@@ -42,6 +42,41 @@ one:
    importer's reader specification because the PIF writer and the drift check
    share it.
 
+### No hand-written manifests
+
+The owner's clarification: the end state has no hand-written manifests. So
+`Manifests/` goes, and every fact a manifest holds today needs another source
+that is either upstream's own file, generated, or a recorded baseline that a
+tool writes and a person only reviews.
+
+| Manifest fact today | Source at the end state | Hand-written? |
+|---|---|---|
+| `sources`, `cflags`, `include_dirs`, `install_name`, versions | Upstream's `.xcodeproj` and xcconfigs, read by Swift Build | No |
+| `name`, `kind`, `targets` | The project's targets and `SUPPORTED_PLATFORMS` | No |
+| `[deps]` and build order | Not needed for order once `installhdrs` and `installapi` run first: after headers and stubs exist, `install` can run in any order (that is why Apple has those passes). Target dependencies inside a project come from the project file | No |
+| Dependency honesty | The verifier compares each product's load commands and imports with the link line the project itself gave, and with the stubs | No |
+| `[exports]`, export specs (ADR-116) | The `.tbd` that `installapi` generates, compared with the built dylib (`TAPI_VERIFY_MODE`) | No |
+| `license` | The component's `LICENSE` or `APPLE_LICENSE` file, already required beside the tree (ADR-49) | No |
+| `layer` | The directory the component sits in | No |
+| `[[generate]]` steps, header installs | The project's own shell-script and headers phases | No |
+| Known gaps | A baseline file the verifier writes; CI fails when a build's gaps differ from it. Reviewed, not authored | Recorded |
+| Upstream version pins (`VENDORS`) | Generated from Apple's published release list (`distribution-macOS/release.json`) for the pinned macOS version | Generated |
+| Local changes to upstream | `patches/` series (ADR-49). These are porting decisions, not build description | Yes, by nature |
+
+What this does not cover, counted from the tree: of 68 manifests, 18 point at
+a source directory with an `.xcodeproj`. The other 50 are of four kinds, and
+each needs its own answer before `Manifests/` can be empty:
+
+| Kind | Examples | Answer |
+|---|---|---|
+| A second manifest for a project that has an `.xcodeproj` elsewhere in its tree, or a `-headers` split | `libpthread-headers`, `libsyscall` (inside xnu), `libplatform` | Disappears: it is a target or the `installhdrs` action of the real project |
+| Upstream ships a Makefile | `xnu`, `AvailabilityVersions` | Run the Makefile with the `RC_*` environment, each named as ADR-60 requires |
+| First-party code | `libhello`, `libapfs`, `ACPIPlatform`, our Rust tools | It is our software, so it needs a project description that we write once. Proposed: a real project file per component (a PIF or a `Package.swift`), kept beside the code, not in `Manifests/` |
+| Upstream ships neither, or a build we cannot run | `compiler-rt` builtins (CMake), CoreFoundation, frameworks we assemble from several sources | **Open.** Each needs a decision; this is where a hand-made description is hardest to avoid |
+
+The 18 and 50 are a count by source directory and need a proper survey
+(section 6, step 9); the split between the four kinds is not yet counted.
+
 ### Hand work that remains, stated plainly
 
 "Without hand work" holds per project, per platform and per update. It does
@@ -113,8 +148,8 @@ applied to 750 targets. It is the fallback, not the goal.
 
 Under the requirement of section 1, `rv` is not the build system at the end
 state. Its checks and its project reader survive as tools; the list below says
-which parts those are. During the move, `rv` manifests keep building each
-component until its native build passes the same checks:
+which parts those are. During the move, a component's manifest keeps building
+it until its native build passes the same checks, and is then deleted:
 
 - **Stays in every case:** the Mach-O assertions after each link (S02), the
   dependency-honesty check (ADR-112, ADR-115), the export specs (ADR-116),
@@ -125,10 +160,8 @@ component until its native build passes the same checks:
   and it needs no Swift Build.
 - **New:** `rv xcode pif` and `rv xcode drift`; the orchestration of the three
   passes and of train order from `[deps]`.
-- **Shrinks over time:** `sources`, `cflags` and `include_dirs` in manifests of
-  components that build natively. The manifest keeps `name`, `layer`,
-  `license`, `[deps]`, `[exports]` and the known-gap lists: the facts Apple's
-  project file does not hold.
+- **Goes:** `Manifests/`, one component at a time, as section 1's table gives
+  each of its facts another source.
 - **Never moves:** xnu (ADR-60), Rust crates, our own first-party components
   that have no `.xcodeproj`.
 
