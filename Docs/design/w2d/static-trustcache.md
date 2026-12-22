@@ -101,8 +101,10 @@ what ravynOS now hands over (ADR-161). [V] = verified by reading the cited sourc
   (`mpo_cred_check_label_update_execve`, `kern_exec.c:7546`) and returns an error
   from `mpo_cred_label_update_execve`, which runs after `load_machfile`
   (`exec_handle_sugid`, `kern_exec.c:2354,7642-7668`): xnu sets `ip_mac_return` and
-  fails the exec (`kern_exec.c:8599-8606`); for pid 1 that is the panic
-  `Process 1 exec of ... failed`.
+  fails the exec (`kern_exec.c:8599-8606`) with the exit reason
+  `OS_REASON_EXEC`/`EXEC_EXIT_REASON_SECURITY_POLICY`; for pid 1 that is the
+  panic `unexpected SIGKILL of launchd with reason -- namespace 9 code 0x8`
+  (`bsd/kern/kern_sig.c:2088`, observed).
 - Page size [V]. `cs_validate_codedirectory` accepts a `pageSize` of 12 (4 KiB) or
   the kernel's `PAGE_SHIFT` only (`ubc_subr.c:369-371`); x86_64's is 12, so a
   16 KiB-page CodeDirectory (what `rv codesign` wrote before) is refused there.

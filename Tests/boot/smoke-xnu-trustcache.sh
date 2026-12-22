@@ -12,9 +12,10 @@
 #   unknown   XNU_RAMDISK_UNKNOWN is T0 signed under another identifier, so its
 #             cdhash (XNU_CDHASH_UNKNOWN, a file) is in no trust cache. The good
 #             cache loads, RavynImage4's code signature policy refuses the
-#             signature and then the exec, and xnu panics because
-#             /sbin/launchd did not start; T0 never runs, so the log never
-#             shows "exit status 42".
+#             signature and then the exec; xnu kills pid 1 with the exec
+#             reason "security policy" (namespace 9 = OS_REASON_EXEC, code 8 =
+#             EXEC_EXIT_REASON_SECURITY_POLICY, bsd/sys/reason.h) and
+#             panics; T0 never runs, so the log never shows "exit status 42".
 #   unsigned  XNU_RAMDISK_UNSIGNED is T0 as linked, with no code signature.
 #             It never reaches the signature check; the exec check refuses it.
 set -euo pipefail
@@ -102,19 +103,19 @@ boot tampered "$RAMDISK" "$TAMPERED" 'failed to load static trust cache module: 
 	'unable to load trust cache module: 0 \(TCReturn: 0x03 \| 0x06 \| 9\)' \
 	'panic.*failed to load static trust cache module: 0'
 
-boot unknown "$UNKNOWN" "$TRUSTCACHE" 'Process 1 exec of' \
+boot unknown "$UNKNOWN" "$TRUSTCACHE" 'unexpected SIGKILL of launchd' \
 	'RavynImage4: static trust cache loaded: 1 entries, key id 2' \
 	'loaded external trust cache module: 0' \
 	'BSD root: md0' \
 	"RavynImage4: cdhash $UNKNOWN_CDHASH is in no trust cache: refused" \
 	'RavynImage4: exec of launchd refused: no accepted code signature' \
-	'panic.*Process 1 exec of .* failed, errno 1'
+	'panic.*unexpected SIGKILL of launchd .*namespace 9 code 0x8'
 
-boot unsigned "$UNSIGNED" "$TRUSTCACHE" 'Process 1 exec of' \
+boot unsigned "$UNSIGNED" "$TRUSTCACHE" 'unexpected SIGKILL of launchd' \
 	'RavynImage4: static trust cache loaded: 1 entries, key id 2' \
 	'BSD root: md0' \
 	'RavynImage4: exec of launchd refused: no accepted code signature' \
-	'panic.*Process 1 exec of .* failed, errno 1'
+	'panic.*unexpected SIGKILL of launchd .*namespace 9 code 0x8'
 if grep -aq 'RavynImage4: cdhash' "$BUILD/unsigned/serial.txt"; then
 	echo "smoke-xnu-trustcache: unsigned: an unsigned T0 reached the signature check" >&2
 	exit 1
