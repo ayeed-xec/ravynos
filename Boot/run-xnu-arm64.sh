@@ -24,7 +24,9 @@ KERNEL=""
 RAMDISK=""
 OUT=""
 LOADER=""
-BOOT_ARGS="debug=0x14e serial=3 -v keepsyms=1"
+# -noprogress: the machine has no framebuffer, and with a 0x0 display
+# pe_init.c's progress-indicator placement asserts (*delta >= 0) on DEVELOPMENT.
+BOOT_ARGS="debug=0x14e serial=3 -v keepsyms=1 -noprogress"
 CPU=max
 MEM=2G
 SMP=1

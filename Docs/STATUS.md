@@ -1122,9 +1122,17 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
 **S07 arm64 platform** — GAP-19 (Wave 2 lane A, partly closed): the RVVIRT board exists
 as the `arm64-rvvirt` rvpatch series plus `Manifests/xnu/KernelSupport/RVVIRT`
 (ADR-162..165); `Kernel/make.sh arm64` links a DEVELOPMENT `MH_EXECUTE ARM64 ALL`
-kernel with nothing undefined, required by `Tools/ci/gates.sh`. Open: the arm64
-kernel-collection layout (`Tools/kernelcache`, E5), the loader's FDT-to-Apple
-device tree, RVVirtPlatform/GICv3/PL031 kexts and the arm64 boot to T0.
+kernel with nothing undefined, required by `Tools/ci/gates.sh`; every global
+function starts with a BTI landing pad (`Tools/ci/check-bti.sh`, in the gates).
+The loader builds the RVVIRT Apple device tree from AAVMF's FDT (ADR-166,
+ADR-167; `Tests/boot/fdt-adt.sh`), and `Boot/run-xnu-arm64.sh` boots the plain
+kernel on `qemu-system-aarch64 -M virt` with AAVMF to the "Darwin Kernel
+Version 12377.121.6" banner, through VM, zone, kalloc_type (rvpatch
+`kalloc-type-empty-iterators`) and IOKit start (IONVRAM), then panics
+"image4 interface not available @kern_trustcache.c:584": RavynImage4 has to
+ride in an arm64 kernel collection. Open: the arm64 kernel-collection layout
+(`Tools/kernelcache`, E5), arm64 builds of RavynImage4/RavynPthread,
+RVVirtPlatform/GICv3/PL031 kexts and the arm64 boot to T0.
 `Kernel/port/arm64/` to be deleted (BUG-07, BUG-16).
 
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
