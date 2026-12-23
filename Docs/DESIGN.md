@@ -119,8 +119,9 @@ ravynos/
 │   ├── libcxx/  libcxxabi/       LLVM's libc++ and libc++abi, vendored
 │   ├── libamfi/                  libamfi.h, the AMFI query dyld makes, ours
 │   │                             (Docs/spec/libamfi.md)
-│   ├── libsystem_sandbox/        sandbox/private.h, the sandbox_check query
-│   │                             dyld makes, ours (Docs/spec/sandbox-private.md)
+│   ├── libsystem_sandbox/        clean-room sandbox library, ours (Docs/spec/libsystem_sandbox.md),
+│   │                             and sandbox/private.h, the sandbox_check query
+│   │                             dyld makes (Docs/spec/sandbox-private.md)
 │   ├── libCrashReporterClient/   CrashReporterClient.h and its C stub
 │   │                             (Docs/spec/crash-reporter-client.md)
 │   │                             (the static variants dyld and libdyld link build
@@ -128,8 +129,8 @@ ravynos/
 │   │                             from Libc, libplatform_dyld, libpthread_dyld,
 │   │                             libsyscall_static, libcorecrypto_static,
 │   │                             libclosure_static, libmalloc_static,
-│   │                             libpthread_static, libsystem_m_static and
-│   │                             compiler-rt_static)
+│   │                             libpthread_static, libsystem_m_static,
+│   │                             libsystem_sandbox_static and compiler-rt_static)
 │   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
 │   ├── AppleFeatures/            AppleFeatures.h, ours (Docs/spec/AppleFeatures.md)
 │   ├── architecture/             architecture/arm/asm_help.h, ours (Docs/spec/architecture-arm-asm_help.md)
@@ -160,10 +161,8 @@ ravynos/
 │   ├── libsystem_dnssd/          our component folder; mDNSResponder is in Services/mDNSResponder
 │   ├── libsystem_info/           Apple's Libinfo, vendored
 │   ├── libsystem_notify/         our component folder; Libnotify is in Services/Libnotify
-│   ├── libsystem_sandbox/        clean-room sandbox library, ours (Docs/spec/libsystem_sandbox.md)
 │   ├── libunwind/                LLVM libunwind, vendored
 │   ├── libxpc/                   clean-room XPC library, ours (Docs/spec/libxpc.md)
-│   ├── AppleFeatures/            AppleFeatures/AppleFeatures.h, ours (Docs/spec)
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C
