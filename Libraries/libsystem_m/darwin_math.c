@@ -171,13 +171,6 @@ int __signbitd(double d)
     return (u.bits.sign);
 }
 
-/* FreeBSD's libc supplies ldexp(double); on Darwin it is part of
- * libsystem_m (ldexpf/ldexpl come from msun's s_scalbnf.c/s_scalbnl.c). */
-double ldexp(double x, int n)
-{
-    return (scalbn(x, n));
-}
-
 /*
  * 80-bit powl without FreeBSD's ld80/e_powl.c: that file keeps its scratch
  * state in _Thread_local variables, which on Darwin needs dyld's

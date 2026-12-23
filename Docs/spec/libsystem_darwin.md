@@ -23,10 +23,10 @@ Structure:
   helpers (fd passing, error messages, sized allocation); **mach.c** and
   **exception.c** format Mach ports and messages for assertions;
   **dirstat.c** reports directory statistics (APFS passthrough dropped by
-  patch `0004`, fallback path kept).
+  patch `0008`, fallback path kept).
 
 Build: twelve sources from the pinned tree, one Libc patch
-(`Manifests/Libc/patches/0004-libdarwin-drop-apfs-dirstat.patch`) and a small
+(`Manifests/Libc/patches/0008-libdarwin-drop-apfs-dirstat.patch`) and a small
 clean-room include set (`Manifests/libsystem_darwin/include`). No
 `-undefined dynamic_lookup`. It links libplatform, libclosure, Libc,
 libsyscall, libpthread, libmalloc, libdispatch, libxpc, libunwind,

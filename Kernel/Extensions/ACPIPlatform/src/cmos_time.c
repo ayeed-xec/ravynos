@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Copyright (c) 2026 The ravynOS Authors */
 
-#include "cmos_time.h"
+#include "../include/cmos_time.h"
 
 #define CMOS_STATUS_B 0x0Bu
 #define CMOS_STATUS_B_BINARY 0x04u

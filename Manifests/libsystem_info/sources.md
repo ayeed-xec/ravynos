@@ -4,14 +4,14 @@
 # libsystem_info sources
 
 `Libraries/libsystem_info` is Apple's pinned `Libinfo-600` tree (APSL-2.0;
-provenance in `Manifests/libsystem_info/PROVENANCE` and ADR-127). The
+provenance in `Manifests/libsystem_info/PROVENANCE` and ADR-152). The
 manifest builds the eight subprojects the tree carries: `Libinfo`,
 `dns.subproj`, `gen.subproj`, `lookup.subproj`, `membership.subproj`,
 `nis.subproj`, `rpc.subproj` and `util.subproj`.
 
 `ds_module.c` (DirectoryService), `darwin_directory.c` (DarwinDirectory)
 and `muser_module.c` (MUSimpleQuery) are guarded by their framework macros
-and compile empty: those private frameworks are not in the tree (ADR-130).
+and compile empty: those private frameworks are not in the tree (ADR-155).
 
 Public functions in the tree are marked `LIBINFO_EXPORT`, so the build uses
 `-fvisibility=hidden`. Flags: `-Os -fno-builtin -fno-common -DINET6=1
@@ -37,7 +37,7 @@ Headers staged by `[[generate]]` rules (nothing copied out of the tree):
 Local patches are in `Manifests/libsystem_info/patches` (series applied to the
 build copy; the pinned tree is untouched):
 
-- `0001-guard-private-platform-headers.patch` (ADR-130): guards the
+- `0001-guard-private-platform-headers.patch` (ADR-155): guards the
   `<os/feature_private.h>` and `<os/variant_private.h>` includes in
   `Libinfo/darwin_directory_enabled.h` with `DARWIN_DIRECTORY_AVAILABLE`.
 - `0002-add-configuration-profile-includes.patch`: adds `<fcntl.h>`, `<stdio.h>`,

@@ -4,7 +4,7 @@
 # libxpc exports
 
 Expected symbol list for `libxpc.dylib` from the clean-room library in
-`Libraries/libxpc` (Docs/spec/libxpc.md, ADR-136). The list was recorded from
+`Libraries/libxpc` (Docs/spec/libxpc.md, ADR-160). The list was recorded from
 the built dylib with `llvm-nm -gUj` and is the contract the component test
 enforces; Mach-O names carry a leading underscore. The built dylib has
 **125** exports on `x86_64-ravynos` and **125** on `arm64-ravynos` (measured
@@ -36,7 +36,8 @@ Both targets:
   `__xpc_type_array`, `__xpc_type_bool`, `__xpc_type_connection`,
   `__xpc_type_data`, `__xpc_type_date`, `__xpc_type_dictionary`,
   `__xpc_type_double`, `__xpc_type_endpoint`, `__xpc_type_error`,
-  `__xpc_type_int64`, `__xpc_type_null`,
+  `__xpc_type_fd`, `__xpc_type_int64`, `__xpc_type_null`,
+  `__xpc_type_shmem`,
   `__xpc_type_string`, `__xpc_type_uint64`, `__xpc_type_uuid`,
   `_bootstrap_parent`, `_xpc_array_append_value`, `_xpc_array_apply`,
   `_xpc_array_create`, `_xpc_array_create_empty`,
@@ -85,8 +86,8 @@ Both targets:
   `_xpc_string_create`,
   `_xpc_string_create_with_format`,
   `_xpc_string_create_with_format_and_arguments`, `_xpc_string_get_length`,
-  `_xpc_string_get_string_ptr`, `_xpc_type_fd`, `_xpc_type_get_name`,
-  `_xpc_type_shmem`, `_xpc_uint64_create`,
+  `_xpc_string_get_string_ptr`, `_xpc_type_get_name`,
+  `_xpc_uint64_create`,
   `_xpc_uint64_get_value`, `_xpc_uuid_create`, `_xpc_uuid_get_bytes`
 
 ## Gap
@@ -98,7 +99,7 @@ below total 675 because they were made when `_xpc_type_fd` and
 gaps):
 
 - `xpc_endpoint_compare` and 15 further names with no allowed source for
-  their behaviour, removed from the export list in ADR-134:
+  their behaviour, removed from the export list in ADR-158:
   `_xpc_type_pointer`, `xpc_array_apply_f`, `xpc_array_get_pointer`,
   `xpc_array_set_pointer`, `xpc_copy_clean_description`,
   `xpc_copy_short_description`, `xpc_data_get_inline_max`,

@@ -5,7 +5,7 @@
 
 `libsystem_trace.dylib` implements the `<os/log.h>` interface of
 `Docs/spec/os-log.md` and its private `os/log_private.h` entry points for
-ravynOS. Apple does not publish its source (ADR-136), so the implementation is
+ravynOS. Apple does not publish its source (ADR-160), so the implementation is
 ours: `Libraries/libsystem_trace/src/trace.c`, written from `os-log.md` and
 this spec (ADR-139). It is not a stub: messages are formatted and handed to
 libsystem_platform's simple ASL transport, the path Apple's own `syslog`

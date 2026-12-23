@@ -3,7 +3,7 @@
  * Copyright (c) 2026 The ravynOS Authors
  *
  * libsystem_trace: the unified logging library, written from
- * Docs/spec/libsystem_trace.md and Docs/spec/os-log.md (ADR-136, ADR-139).
+ * Docs/spec/libsystem_trace.md and Docs/spec/os-log.md (ADR-160, ADR-139).
  * Messages are formatted here and handed to libsystem_platform's simple ASL
  * transport (_os_log_simple_shim, Libraries/libplatform/src/simple/log_simple.c).
  */

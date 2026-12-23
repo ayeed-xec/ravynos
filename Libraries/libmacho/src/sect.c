@@ -285,8 +285,13 @@ uint8_t *getsectdata(const char *segname, const char *sectname, uint64_t *size)
     return getsectdatafromheader_64(mhp, segname, sectname, size);
 }
 
+#ifdef __LP64__
+uint8_t *getsectiondata(const struct mach_header_64 *mhp, const char *segname, const char *sectname,
+                        unsigned long *size)
+#else
 uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname, const char *sectname,
                         unsigned long *size)
+#endif
 {
     if (mhp == NULL)
         return NULL;
@@ -300,7 +305,8 @@ uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname, cons
     }
     else {
         uint32_t n = 0;
-        uint8_t *p = getsectdatafromheader(mhp, segname, sectname, &n);
+        uint8_t *p =
+            getsectdatafromheader((const struct mach_header *)mhp, segname, sectname, &n);
         if (size != NULL)
             *size = (unsigned long)n;
         return p;

@@ -3,10 +3,10 @@
 
 # libsystem_info.dylib: Apple's name, user, group, interface and RPC lookup
 # library, built from the pinned Libinfo-600 tree in Libraries/libsystem_info
-# (APSL-2.0, Manifests/libsystem_info/PROVENANCE; import plan ADR-127).
+# (APSL-2.0, Manifests/libsystem_info/PROVENANCE; import plan ADR-152).
 # Only the public headers and the libplatform/libxpc APIs it calls are used;
 # the ds_module, darwin_directory and muser modules stay off (no private
-# frameworks in the tree: ADR-130).
+# frameworks in the tree: ADR-155).
 name    = "libsystem_info"
 layer   = "foundation"
 license = "APSL-2.0"

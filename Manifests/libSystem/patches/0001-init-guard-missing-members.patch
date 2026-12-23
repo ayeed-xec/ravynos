@@ -4,7 +4,7 @@
 # (dyld, libsystem_sanitizers, libsystem_trace, libsystem_darwin,
 # libsystem_asl, libsystem_notify, libsystem_info, libcorecrypto atfork) and
 # includes their private headers; guard each call behind a RAVYN_HAVE_*
-# default of 0 so the umbrella links only what is built (ADR-135).
+# default of 0 so the umbrella links only what is built (ADR-159).
 diff --git a/init.c b/init.c
 --- a/init.c
 +++ b/init.c
@@ -36,7 +36,7 @@ diff --git a/init.c b/init.c
  #endif
  
 +/*
-+ * ravynOS: members of the umbrella that are not built yet (ADR-135).
++ * ravynOS: members of the umbrella that are not built yet (ADR-159).
 + * Each RAVYN_HAVE_* defaults to 0, so the hook of an absent member compiles
 + * to nothing and the umbrella has no undefined import for it; the manifest
 + * sets a name to 1 as that member lands. libdyld supplies dlsym and dlopen;

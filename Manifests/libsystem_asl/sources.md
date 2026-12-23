@@ -4,7 +4,7 @@
 # libsystem_asl sources
 
 `Libraries/libsystem_asl` is Apple's pinned `syslog-406` tree (APSL-2.0;
-provenance in `Manifests/libsystem_asl/PROVENANCE` and ADR-127). The
+provenance in `Manifests/libsystem_asl/PROVENANCE` and ADR-152). The
 manifest builds the `libsystem_asl` target's 14 C files plus
 `aslcommon/asl_common.c`, `aslcommon/asl_memory.c` and the MIG interface
 `aslcommon/asl_ipc.defs` (client side, generated with `mig`).

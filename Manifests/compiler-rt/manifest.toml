@@ -198,6 +198,8 @@ internal = [
     "libsyscall",
     "libmalloc",
     "AppleFeatures",
+    # compiler-rt calls dlsym; libdyld exports it (ADR-133).
+    "libdyld",
 ]
 
 [flags.x86_64-ravynos]

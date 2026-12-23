@@ -592,6 +592,7 @@ sources = [
     "darwin/compatibility_hacks.c",
 ]
 
+stub                  = "libsystem_c.tbd"
 install_name          = "/usr/lib/system/libsystem_c.dylib"
 current_version       = "1752.120.2"
 compatibility_version = "1.0.0"
@@ -632,6 +633,7 @@ internal = [
     "AvailabilityVersions",
     "TargetConditionals",
     "Libc-headers",
+    "libsystem_m-headers",
     "libpthread-headers",
     "libsyscall-headers",
     "libmalloc-headers",
@@ -650,6 +652,8 @@ internal = [
     "libsystem_trace-headers",
     "libsystem_coreservices-headers",
     "AppleFeatures",
+    # libdyld links libsystem_c upward (ADR-133).
+    "libdyld",
 ]
 
 [flags.x86_64-ravynos]
@@ -824,26 +828,6 @@ argv    = ["stage", "$tree/Manifests/Libc/include/pwd.h", "$out"]
 outputs = ["grp.h"]
 tool    = "rv"
 argv    = ["stage", "$tree/Manifests/Libc/include/grp.h", "$out"]
-
-[[generate]]
-outputs = ["math.h"]
-tool    = "rv"
-argv    = ["stage", "$tree/Manifests/Libc/include/math.h", "$out"]
-
-[[generate]]
-outputs = ["fenv.h"]
-tool    = "rv"
-argv    = ["stage", "$tree/Manifests/Libc/include/fenv.h", "$out"]
-
-[[generate]]
-outputs = ["complex.h"]
-tool    = "rv"
-argv    = ["stage", "$tree/Manifests/Libc/include/complex.h", "$out"]
-
-[[generate]]
-outputs = ["tgmath.h"]
-tool    = "rv"
-argv    = ["stage", "$tree/Manifests/Libc/include/tgmath.h", "$out"]
 
 [[generate]]
 outputs = ["arpa/nameser.h"]

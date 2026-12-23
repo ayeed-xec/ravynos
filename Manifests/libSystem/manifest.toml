@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
-# libSystem.B.dylib: the umbrella library of libSystem (ADR-133, ADR-135).
+# libSystem.B.dylib: the umbrella library of libSystem (ADR-157, ADR-159).
 # rv reads Libraries/libSystem/{requiredlibs,optionallibs} itself and
 # re-exports every member that is built; the compatibility symlinks and the
 # System.framework links are install steps. Docs/spec/libSystem-members.md

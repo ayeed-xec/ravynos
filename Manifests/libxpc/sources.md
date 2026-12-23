@@ -6,7 +6,7 @@
 Origin: clean-room `Libraries/libxpc` (BSD-2-Clause, this tree). There is no
 pinned upstream tree and no `Vendor/` copy; Apple does not publish libxpc's
 sources, so the behaviour is specified first in `Docs/spec/libxpc.md`
-(ADR-136) and implemented from that spec (ADR-134). The manifest builds six C
+(ADR-160) and implemented from that spec (ADR-158). The manifest builds six C
 files into `libxpc.dylib` on both targets:
 
 - `src/object.c`: the object header, type globals, reference counting,
@@ -33,6 +33,6 @@ Exports: 125 per target, measured with `llvm-nm -gUj` and enforced against
 symbols per target, to be rerun under ADR-13 as amended (2026-12-22); the
 673 not implemented (activities, sessions, services, bundles, pipes, file
 transfer, named/Mach services, private helpers, the launchd ABI and the
-undocumented helpers removed in ADR-134) are listed by family under Gap in
+undocumented helpers removed in ADR-158) are listed by family under Gap in
 that exports document. The install name and versions are `pending-probe`
 (R8 of `Tests/probes/REQUESTS.md`).

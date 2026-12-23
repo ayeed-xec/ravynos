@@ -20,7 +20,7 @@ Both targets: `__libSC_info_fork_child`, `__libSC_info_fork_parent`, `__libSC_in
 The member table's 36 macOS exports cannot be reached from the pinned tree:
 the `DNSConfiguration/`, `NetworkInformation/` and `ConfigAgentInformation/`
 source groups are empty in configd-1405.120.5, so the functions they defined
-are absent (33 names, export-subset gap; the same subset rule as ADR-127).
+are absent (33 names, export-subset gap; the same subset rule as ADR-152).
 The client's `libSC_info_available`, `libSC_info_client_create`,
 `libSC_info_client_release` and `libSC_send_message_with_reply_sync`, and
 the server's `libSC_info_server_*` functions, are `__private_extern__` and

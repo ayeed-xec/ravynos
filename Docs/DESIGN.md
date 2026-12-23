@@ -107,6 +107,8 @@ ravynos/
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 │       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
+│       ├── RavynImage4/         Image4 and AMFI interfaces, trust cache (ADR-127)
+│       ├── RavynPthread/         pthread kernel external component (ADR-128)
 │       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
 │       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
 │                                 (their IOKit.framework headers only, so far)
@@ -114,16 +116,32 @@ ravynos/
 ├── Libraries/                    → /usr/lib
 │   ├── libSystem/  objc4/  libcorecrypto/  libhello/
 │   ├── dyld/  Libc/  libclosure/  compiler-rt/  libmalloc/  libplatform/  libpthread/
+│   ├── libcxx/  libcxxabi/       LLVM's libc++ and libc++abi, vendored
+│   ├── libamfi/                  libamfi.h, the AMFI query dyld makes, ours
+│   │                             (Docs/spec/libamfi.md)
+│   ├── libsystem_sandbox/        sandbox/private.h, the sandbox_check query
+│   │                             dyld makes, ours (Docs/spec/sandbox-private.md)
+│   ├── libCrashReporterClient/   CrashReporterClient.h and its C stub
+│   │                             (Docs/spec/crash-reporter-client.md)
+│   │                             (the static variants dyld and libdyld link build
+│   │                             from these trees too: libmach_o, libdyld, libc_dyld
+│   │                             from Libc, libplatform_dyld, libpthread_dyld,
+│   │                             libsyscall_static, libcorecrypto_static,
+│   │                             libclosure_static, libmalloc_static,
+│   │                             libpthread_static, libsystem_m_static and
+│   │                             compiler-rt_static)
 │   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
 │   ├── AppleFeatures/            AppleFeatures.h, ours (Docs/spec/AppleFeatures.md)
 │   ├── architecture/             architecture/arm/asm_help.h, ours (Docs/spec/architecture-arm-asm_help.md)
 │   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
 │   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
 │   ├── libsystem_m/              Darwin math entry points and fenv, ours (Docs/spec)
+│   ├── libkeymgr/                keymgr, ours, clean-room (Docs/spec/keymgr.md)
 │   ├── msun/                     FreeBSD msun, vendored for libsystem_m
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
 │   │                             (a project's installed headers are a component built
-│   │                             from its tree: Libc-headers, dyld-headers,
+│   │                             from its tree: Libc-headers, libcxx-headers,
+│   │                             libsystem_m-headers, liblaunch-headers, dyld-headers,
 │   │                             libclosure-headers, libmalloc-headers,
 │   │                             libplatform-headers, libpthread-headers, objc4-headers,
 │   │                             libSystem-headers, libsystem_trace-headers,

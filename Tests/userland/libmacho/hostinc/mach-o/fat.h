@@ -20,4 +20,13 @@ struct fat_arch {
     uint32_t align;
 };
 
+struct fat_arch_64 {
+    cpu_type_t cputype;
+    cpu_subtype_t cpusubtype;
+    uint64_t offset;
+    uint64_t size;
+    uint32_t align;
+    uint32_t reserved;
+};
+
 #endif

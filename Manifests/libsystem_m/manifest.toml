@@ -80,6 +80,7 @@ sources = [
 
     # Darwin-only entry points and the Darwin fenv (Libraries/libsystem_m).
     "libsystem_m/fenv.c",
+    "libsystem_m/ldexp.c",
     "libsystem_m/darwin_math.c",
     "libsystem_m/darwin_complex.c",
     "libsystem_m/darwin_extra.c",

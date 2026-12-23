@@ -6,8 +6,10 @@
 Libc's sources include headers that belong to other libSystem projects or to
 Apple's private trees. This records each one Libc needs to compile, where it
 comes from, and what it must declare. The clean-room headers live in
-`Manifests/Libc/include/` and are staged into Libc's generated include
-directory by `[[generate]]` rules in `Manifests/Libc/manifest.toml`.
+`Manifests/Libc/include/`. `Manifests/Libc/manifest.toml` stages the headers
+Libc itself needs into its generated include directory; the four public math
+headers are staged under `usr/include` by `Manifests/libsystem_m-headers` for
+every component that compiles against libSystem's C headers.
 
 ## Clean-room headers
 

@@ -4,7 +4,7 @@
 # libunwind exports
 
 Expected symbol list for `libunwind.dylib`, built by rv from the pinned
-LLVM 21.1.6 libunwind tree `Libraries/libunwind` (ADR-128). The list was
+LLVM 21.1.6 libunwind tree `Libraries/libunwind` (ADR-153). The list was
 recorded from the built dylib with `llvm-nm -gUj` and is the contract the
 component test enforces; Mach-O names carry a leading underscore. The built
 dylib has **42** exports on `x86_64-ravynos` and **42** on `arm64-ravynos`
@@ -37,7 +37,7 @@ Apple's macOS 26.5 `libunwind.tbd` records 43 names. The pinned LLVM 21.1.6
 sources, built native-only (`LIBUNWIND_ENABLE_CROSS_UNWINDING` is OFF, the
 default in `Libraries/libunwind/CMakeLists.txt`), export 42 of them. The
 remaining name is an Apple private extension that the pinned sources do not
-provide, so ADR-128 leaves it out.
+provide, so ADR-153 leaves it out.
 
 The link gaps are not exports: see the `libunwind` entries in
 `Manifests/known-gaps.toml` (Libc 9, dyld 3, libpthread 3 on each target),

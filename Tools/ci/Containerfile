@@ -74,7 +74,9 @@ RUN printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: no
 # libraries, which ship in nothing ravynOS builds (ADR-40). libstdc++-13-dev is
 # the C++ headers Tools/iig is compiled against (C++17, ADR-61). The -cross
 # packages are the same C library and libgcc for arm64 and riscv64, and
-# qemu-user runs what the libcc_kext suites build with them.
+# qemu-user runs what the libcc_kext suites build with them. zlib1g-dev is the
+# system zlib that Tests/host/apfs_codec checks the libapfs decoder against; no
+# build links it (the stage-1 LLVM sets LLVM_ENABLE_ZLIB=OFF).
 # clang-format stays at 18 because the format gate pins its output to this
 # version (check-format.sh). ninja for rv's output, QEMU with firmware for the
 # boot smokes, shellcheck, git and jq for the gates. byacc and the other stage-1
@@ -91,6 +93,7 @@ RUN set -e; apt_try=0; \
             libc6-dev-riscv64-cross libgcc-13-dev-riscv64-cross \
             ovmf qemu-efi-aarch64 qemu-efi-riscv64 opensbi \
             git curl ca-certificates openssl python3 shellcheck file jq make tcsh \
+            zlib1g-dev \
        && apt-get -o Acquire::Retries=8 -y --allow-downgrades dist-upgrade; do \
         apt_try=$((apt_try + 1)); \
         [ "${apt_try}" -lt 8 ] || { echo "snapshot unreachable after ${apt_try} attempts"; exit 1; }; \

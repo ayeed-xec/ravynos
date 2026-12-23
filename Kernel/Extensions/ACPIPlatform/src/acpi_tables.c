@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Copyright (c) 2026 The ravynOS Authors */
 
-#include "acpi_tables.h"
+#include "../include/acpi_tables.h"
 
 #define SDT_HEADER_LEN 36u
 #define RSDP_V1_LEN 20u
@@ -203,6 +203,7 @@ int acpi_parse(acpi_map_fn map, uint64_t rsdp_phys, struct acpi_platform *out)
     for (unsigned i = 0; i < sizeof(tmp); i++)
         ((uint8_t *)&tmp)[i] = 0;
     int have_madt = 0;
+    tmp.rsdp_rev = revision;
 
     for (uint32_t off = SDT_HEADER_LEN; off + entry_size <= root_len; off += entry_size) {
         const uint64_t phys =

@@ -5,3 +5,9 @@
 # file per tree, as Manifests/<project>/patches/ is laid out.
 
 exclavekit-unavailable
+linker-optimization-hints
+fixups-header
+write-chain-entry
+process-config-fcntl
+dyld-static-glue
+dyld-static-libc-fallbacks

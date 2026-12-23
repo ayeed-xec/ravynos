@@ -206,6 +206,7 @@ sources = [
     "wrappers/string/strlcpy.c",
 ]
 
+stub                  = "libsystem_kernel.tbd"
 install_name          = "/usr/lib/system/libsystem_kernel.dylib"
 current_version       = "12377.121.6"
 compatibility_version = "1.0.0"
@@ -243,6 +244,8 @@ deps.internal = [
     "CoreFoundation-headers",
     "CarbonHeaders-headers",
     "libdispatch-headers",
+    # libdyld links libsystem_kernel upward (ADR-133).
+    "libdyld",
 ]
 
 targets = ["x86_64-ravynos", "arm64-ravynos"]

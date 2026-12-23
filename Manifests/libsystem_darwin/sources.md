@@ -7,7 +7,7 @@ The `os_variant_*`, `os_bsd_*`, `os_ctl_*`, `os_errno`, `os_stdio`,
 `os_stdlib`, `os_string`, boot-argument, Mach-message and directory-stat
 helpers are Apple's own sources in the pinned Libc tree
 (`Libraries/Libc/libdarwin`, APSL-2.0; provenance in `Manifests/Libc/PROVENANCE`
-and ADR-127; ADR-143). The manifest compiles twelve translation units:
+and ADR-152; ADR-143). The manifest compiles twelve translation units:
 
 - `bsd.c` — `_os_parse_boot_arg_*`, `_os_enumerate_boot_args*` and the
   `_sysctl_get_data_np`/`_sysctlbyname_get_data_np` readers.
@@ -27,7 +27,7 @@ and ADR-127; ADR-143). The manifest compiles twelve translation units:
   enumeration and parsing.
 
 One local patch to the pinned tree, in `Manifests/Libc/patches` (ADR-143):
-`0004-libdarwin-drop-apfs-dirstat.patch` drops the `<apfs/apfs_fsctl.h>`
+`0008-libdarwin-drop-apfs-dirstat.patch` drops the `<apfs/apfs_fsctl.h>`
 include (and `HAS_APFS`) that no published source defines, the same gap as
 ADR-137 for libremovefile; the fallback directory-stat path every non-APFS
 filesystem takes remains.

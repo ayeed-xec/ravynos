@@ -12,7 +12,7 @@ were checked by a name comparison under ADR-13 as amended (2026-12-22), and
 names with no allowed source for their behaviour are recorded under Open
 points and in the Gap of `Docs/spec/libxpc-exports.md`. Every mechanism here
 (the wire format, the connection protocol, the object layout) is ours.
-ADR-136 and ADR-134 record the decision; `Docs/spec/libxpc-exports.md`
+ADR-160 and ADR-158 record the decision; `Docs/spec/libxpc-exports.md`
 records the subset this library implements and the gap against Apple's
 exports.
 

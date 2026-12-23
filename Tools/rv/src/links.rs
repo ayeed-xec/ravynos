@@ -188,6 +188,13 @@ fn judge(
     ))
 }
 
+/// The staged library of a link dependency, at the path the build staged it
+/// to (normally `sysroot/<dep>/usr/lib/<file>`, `/usr/lib/system` for a
+/// manifest with that `install_path`).
+fn dep_lib_path(build: &Path, dm: &Manifest) -> std::path::PathBuf {
+    build.join(crate::ninja::staged_lib(dm))
+}
+
 pub fn check(
     tree: &Path,
     manifests: &BTreeMap<String, Manifest>,
@@ -236,12 +243,7 @@ pub fn check(
             if dm.kind != "dylib" {
                 continue;
             }
-            let dep_lib = crate::ninja::dylib_name(dm);
-            let dep_path = build
-                .join("sysroot")
-                .join(dep)
-                .join("usr/lib")
-                .join(&dep_lib);
+            let dep_path = dep_lib_path(&build, dm);
             if !dep_path.is_file() {
                 return Err(format!(
                     "error: E-NOT-BUILT {name}: link dependency {dep} ({}) is not built; run `rv build -t {target} {dep}` first",
@@ -316,6 +318,33 @@ provider = "Libc"
 symbols = ["_abort", "_printf"]
 "#,
         )
+    }
+
+    #[test]
+    fn a_dependency_in_a_system_path_is_found_in_the_sysroot() {
+        let m = crate::manifest::parse(
+            r#"
+name = "libdyld"
+layer = "foundation"
+license = "APSL-2.0"
+state = "experimental"
+kind = "dylib"
+sources = ["libdyld/*.cpp"]
+source_root = ""
+install_name = "/usr/lib/system/libdyld.dylib"
+install_path = "/usr/lib/system"
+current_version = "1.0.0"
+compatibility_version = "1.0.0"
+reexports = []
+umbrella = "System"
+targets = ["arm64-ravynos"]
+"#,
+        )
+        .expect("valid manifest");
+        assert_eq!(
+            dep_lib_path(Path::new("build/arm64-ravynos"), &m),
+            Path::new("build/arm64-ravynos/sysroot/libdyld/usr/lib/system/libdyld.dylib")
+        );
     }
 
     #[test]
@@ -465,11 +494,11 @@ symbols = []
         let text = std::fs::read_to_string(&path).expect("known-gaps.toml is tracked");
         let g = GapFile::parse(&text, KNOWN_GAPS_PATH).expect("repository gap list is valid");
         let expected = g.expected("libmalloc", "x86_64-ravynos");
-        assert_eq!(expected.len(), 3);
+        assert_eq!(expected.len(), 2);
         assert!(expected["Libc"].contains("_abort"));
-        assert!(expected["dyld"].contains("_NSVersionOfLinkTimeLibrary"));
+        assert!(!expected.contains_key("dyld"));
         assert!(expected["libclosure"].contains("__Block_object_assign"));
-        assert_eq!(g.expected("libpthread", "arm64-ravynos")["dyld"].len(), 2);
+        assert!(g.expected("libpthread", "arm64-ravynos").is_empty());
         assert!(g.expected("libpthread", "x86_64-ravynos").is_empty());
     }
 }

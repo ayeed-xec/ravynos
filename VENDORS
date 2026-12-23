@@ -544,3 +544,25 @@ tree       = "a231c39d37e178fef1323d030da689f9020429a9"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Manifests/libunwind/PROVENANCE"
 patches    = "Manifests/libunwind/patches"
+
+[[vendor]]
+name       = "libcxx"
+path       = "Libraries/libcxx"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+tree       = "619444c124b7c000fea5dd5dfedf3cf665fa0462"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Manifests/libcxx/PROVENANCE"
+prune      = ["CMakeLists.txt", "Maintainers.md", "TODO.TXT", "cmake", "docs", "lib", "modules", "test", "utils", "vendor"]
+
+[[vendor]]
+name       = "libcxxabi"
+path       = "Libraries/libcxxabi"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+tree       = "1cc5b6e92d924b2a4ec6cf90778524f1ba2868c0"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Manifests/libcxxabi/PROVENANCE"
+prune      = ["CMakeLists.txt", "cmake", "fuzz", "lib", "test", "www"]

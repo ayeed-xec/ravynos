@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The ravynOS Authors
 
 # libunwind -> libunwind.dylib, the unwind runtime, built from the pinned
-# LLVM 21.1.6 libunwind tree (ADR-128). The source list is the shared
+# LLVM 21.1.6 libunwind tree (ADR-153). The source list is the shared
 # library's in Libraries/libunwind/src/CMakeLists.txt minus the wasm and AIX
 # sources. Linux-only pieces are not compiled because the target is Darwin.
 # The C sources build with -fexceptions and the C++ ones with -fno-rtti,

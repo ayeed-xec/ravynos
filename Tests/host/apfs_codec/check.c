@@ -192,9 +192,16 @@ int main(void)
 #if defined(__APPLE__) && defined(APFS_CODEC_ZLIB)
     printf("apfs_codec: all checks passed\n");
     return 0;
+#elif defined(APFS_CODEC_ZLIB)
+    printf("apfs_codec: PARTIAL SKIP libcompression: zlib cases ran, LZFSE and LZVN streams need "
+           "macOS\n");
+    return 77;
+#elif defined(__APPLE__)
+    printf("apfs_codec: PARTIAL SKIP zlib: no zlib headers\n");
+    return 77;
 #else
-    printf("apfs_codec: PARTIAL SKIP: needs zlib headers and libcompression (macOS) for every "
-           "codec\n");
+    printf("apfs_codec: PARTIAL SKIP zlib,libcompression: no zlib headers, and LZFSE and LZVN "
+           "streams need macOS\n");
     return 77;
 #endif
 }

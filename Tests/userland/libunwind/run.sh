@@ -13,7 +13,7 @@
 #      dependency or listed as a known gap (ADR-111);
 #   4. exports exactly the symbols in Docs/spec/libunwind-exports.md, and
 #      includes the Itanium unwinder entry points compiler-rt and libclosure
-#      link against (ADR-128).
+#      link against (ADR-153).
 #
 # rv test sets RV to the rv that runs this script. Each run builds into a new
 # directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).

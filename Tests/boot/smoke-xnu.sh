@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 #
-# Wave 2 lane A: the real x86_64 XNU, linked by Kernel/make.sh with the real
-# libcc_kext, boots far enough under QEMU and OVMF to print its version banner
-# and then stops at the platform probe, which has no driver yet
-# ("Unable to find driver for this platform"). The gates job checks the image
-# (MH_EXECUTE, LC_UNIXTHREAD, __HIB/__TEXT addresses, no undefined symbols,
-# version string) and uploads it; XNU_KERNEL names the linked kernel here.
+# Wave 2 lane D: the x86_64 kernel collection built by the gates job carries
+# the linked xnu, ACPIPlatform.kext, RavynImage4.kext, RavynPthread.kext and the
+# pseudo kexts. Under QEMU and OVMF it boots past the ACPI platform expert, the
+# trust cache runtime and pthread_init, mounts the T0 ramdisk as md0 through
+# mockfs, starts T0 as /sbin/launchd, and xnu panics on the exit of init with
+# the status T0 returned. The smoke checks these markers in order. XNU_KERNELCACHE names the
+# collection and XNU_RAMDISK the T0 image.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -21,9 +22,14 @@ else
 fi
 export BOOT_BUILD_DIR=$BUILD
 
-KERNEL=${XNU_KERNEL:-$ROOT/build/xnu-boot/kernel}
-[[ -f "$KERNEL" ]] || {
-	echo "smoke-xnu: no linked kernel at $KERNEL (set XNU_KERNEL)" >&2
+COLLECTION=${XNU_KERNELCACHE:-$ROOT/build/xnu-boot/boot.kc}
+[[ -f "$COLLECTION" ]] || {
+	echo "smoke-xnu: no kernel collection at $COLLECTION (set XNU_KERNELCACHE)" >&2
+	exit 1
+}
+RAMDISK=${XNU_RAMDISK:-$ROOT/build/xnu-boot/t0/t0-x86_64}
+[[ -f "$RAMDISK" ]] || {
+	echo "smoke-xnu: no T0 ramdisk at $RAMDISK (set XNU_RAMDISK)" >&2
 	exit 1
 }
 command -v qemu-system-x86_64 >/dev/null 2>&1 || {
@@ -38,20 +44,26 @@ OVMF_DIR=${OVMF_DIR:-/usr/share/OVMF}
 
 OUT=$BUILD/boot-xnu
 bash "$BOOT/run-xnu.sh" \
-	--kernel "$KERNEL" \
+	--kernel "$COLLECTION" \
+	--ramdisk "$RAMDISK" \
 	--out "$OUT" \
 	--ovmf-dir "$OVMF_DIR" \
 	--timeout 300 \
-	--until 'Unable to find driver for this platform'
+	--until 'exit status 42'
 
 LOG=$OUT/serial.log
-grep -aqE 'Darwin Kernel Version 12377\.121\.6' "$LOG" || {
-	echo "smoke-xnu: the serial log has no xnu 12377.121.6 version banner" >&2
-	exit 1
-}
-grep -aq 'Unable to find driver for this platform' "$LOG" || {
-	echo "smoke-xnu: the serial log has no platform probe stop" >&2
-	exit 1
-}
+tr -d '\000' <"$LOG" >"$OUT/serial.txt"
+prev=0
+for want in 'Darwin Kernel Version 12377\.121\.6' \
+	'ACPIPlatform: RSDP 0x[0-9a-f]+ rev [0-9]+, MADT cpus=1' \
+	'BSD root: md0' \
+	'exit status 42'; do
+	line=$(grep -anE "$want" "$OUT/serial.txt" | head -n 1 | cut -d: -f1 || true)
+	if [ -z "$line" ] || [ "$line" -le "$prev" ]; then
+		echo "smoke-xnu: the serial log lacks (or has out of order): $want" >&2
+		exit 1
+	fi
+	prev=$line
+done
 
-echo "smoke-xnu: xnu printed its version banner and stopped at the platform probe"
+echo "smoke-xnu: xnu booted to T0 as /sbin/launchd and it exited 42"

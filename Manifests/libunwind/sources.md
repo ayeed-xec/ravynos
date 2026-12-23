@@ -5,7 +5,7 @@
 
 `Libraries/libunwind` is the `libunwind` subtree of the pinned `llvm-project`
 tag `llvmorg-21.1.6` (Apache-2.0 WITH LLVM-exception; provenance in
-`Manifests/libunwind/PROVENANCE`, ADR-128). No patch is applied.
+`Manifests/libunwind/PROVENANCE`, ADR-153). No patch is applied.
 
 `manifest.toml` lists the shared library's sources from
 `Libraries/libunwind/src/CMakeLists.txt`: `libunwind.cpp`,

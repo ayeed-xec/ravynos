@@ -15,16 +15,6 @@
 #include <mach-o/reloc.h>
 #include <stdint.h>
 
-/* The pinned xnu mach-o/fat.h predates struct fat_arch_64. */
-struct fat_arch_64 {
-    cpu_type_t cputype;
-    cpu_subtype_t cpusubtype;
-    uint64_t offset;
-    uint64_t size;
-    uint32_t align;
-    uint32_t reserved;
-};
-
 void swap_fat_header(struct fat_header *fat_header, enum NXByteOrder target_byte_order);
 void swap_fat_arch(struct fat_arch *fat_archs, uint32_t nfat_arch,
                    enum NXByteOrder target_byte_order);

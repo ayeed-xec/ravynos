@@ -18,9 +18,16 @@
 #include <strings.h>
 #include <sys/cdefs.h>
 
-/* Clang lowers bzero to __builtin___memset_chk on Darwin; msun's s_nan.c
- * is the only caller and libplatform supplies memset. */
-#define bzero(p, n) __builtin_memset((p), 0, (n))
+/* msun's s_nan.c is the only bzero caller. On Darwin, clang turns a memset
+ * to zero into a call to bzero on arm64, so keep the zeroing in a volatile
+ * loop here: the library stays free of libc imports on both architectures. */
+static __inline void __msun_bzero(void *p, unsigned long n)
+{
+    volatile unsigned char *q = (volatile unsigned char *)p;
+    while (n-- > 0)
+        *q++ = 0;
+}
+#define bzero(p, n) __msun_bzero((p), (n))
 
 /* s_nan.c parses a hexadecimal payload with libc's ctype helpers; keep the
  * library free of libc imports with local inline versions. */

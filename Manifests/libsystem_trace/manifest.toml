@@ -3,7 +3,7 @@
 
 # libsystem_trace.dylib: the unified logging library. Apple does not publish
 # its source, so it is ours, written from Docs/spec/libsystem_trace.md and
-# Docs/spec/os-log.md (ADR-136, ADR-139). Messages are formatted with
+# Docs/spec/os-log.md (ADR-160, ADR-139). Messages are formatted with
 # vsnprintf and sent through libsystem_platform's simple ASL transport.
 
 name    = "libsystem_trace"

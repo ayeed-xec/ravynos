@@ -5,7 +5,7 @@
 
 The map and set collections are Apple's own sources in the pinned Libc tree
 (`Libraries/Libc/collections`, APSL-2.0; provenance in `Manifests/Libc/PROVENANCE`
-and ADR-127). The manifest compiles the two generated translation units:
+and ADR-152). The manifest compiles the two generated translation units:
 
 - `Source/collections_map.c` (includes `collections_map.in.c`): the 32, 64,
   128 and string-key `os_map_*` families (33 symbols).

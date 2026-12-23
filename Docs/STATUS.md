@@ -1054,7 +1054,31 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   it with the stage-1 Apple ld64 `-kext`, and `Tests/kexts/probe/` proves it end to end
   (`kext-probe: 6 passed, 0 failed`): the bundle is `MH_KEXT_BUNDLE`, and the only
   undefined symbols are `_kprintf` and the kmod entry points. `ACPIPlatformExpert`,
-  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are not written yet.
+  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are written under
+  `Kernel/Extensions/ACPIPlatform/` and built by `Kernel/kext.sh`;
+  `Tests/host/acpi-tables/run.sh` passes 48 tests. A kernel collection packed by
+  `Tools/kernelcache` from the x86_64 kernel, the pseudo kexts and
+  `ACPIPlatform.kext` boots under QEMU: the loader maps the collection, xnu loads
+  the kexts, and `ACPIPlatform` logs `RSDP 0x... rev 2, MADT cpus=1 ioapics=1,
+  FADT boot_arch=0x... century=...` and `1 CPUs (MADT type 0 enabled)`.
+  `Tests/boot/smoke-acpiplatform.sh` checks this in the boot CI job, and
+  `Tools/ci/gates.sh` builds the kext and packs `boot.kc`. Two xnu rvpatches were
+  added: `kext-vtable-exports` (platform kext symbols in `Private.exports`) and
+  `kext-version-five-digit-major` (accept the 5-digit major of `12377.121.6` in
+  `OSKextVersion.c`/`OSKextLibPrivate.h`). Table mapping uses a mapper-less
+  `IOMemoryDescriptor` (`kIOMemoryMapperNone`) because `super::start()` has not set
+  the system mapper yet. GAP-39 is closed (ADR-127): the boot collection also
+  carries `RavynImage4.kext` (Image4/AMFI interfaces and RVTC trust-cache
+  validation) and `RavynPthread.kext` (ADR-128), and rvpatch
+  `mockfs-memdev-base-64` fixes the mockfs pager base (ADR-130). With `rd=md0`
+  mockfs mounts the T0 RAMDisk as root, xnu loads `/sbin/launchd` and T0 exits
+  42 (`initproc failed to start ... exit status 42`); `Tests/boot/smoke-xnu.sh`
+  checks the chain in CI (the loader publishes the RAMDisk range rounded up to
+  whole pages, since `mdevadd` counts pages and mockfs otherwise truncates T0 to
+  4096 bytes; ADR-130). Open: CPU start, IORTC time and arm64 are not verified;
+  the static trust-cache handoff from `/chosen/memory-map` is not reached on
+  x86_64 (`SecureDTLookupEntry` returns -1 and x86_64 has no static trust
+  caches).
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.
@@ -1098,8 +1122,9 @@ local relocation entry the builder applies. Open: arm64 collection layout is ref
 with an E5 message and the arm64 test kernel does not start the kext member yet; the
 vtable rules (plan step 10) are unit-tested in `src/vtable.rs` but not wired into the
 build (needs C++ kext metadata); fixture tests with Apple ld64 `-kext` kexts (plan
-step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done; the real
-xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection exists yet.
+step 6) are not done; the real xnu build now links and exits 0 (GAP-15 closed), and a
+real-kernel x86_64 collection carrying `ACPIPlatform.kext` packs and boots (S06). The
+arm64 real-kernel collection (plan step 11 MILESTONE 2) is not done.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
@@ -1155,10 +1180,16 @@ xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection e
 
 **S12 code signing and policy** — GAP-51: `CoreEntitlements` is a forwarder with no
 implementation. GAP-25: nothing parses or applies signatures; no
-`codesign` tool. GAP-39: XNU panics during boot unless an `img4_interface_t` and the AMFI
-trust-cache interface are registered before `trust_cache_runtime_init`
-(`osfmk/kern/startup.c:867`, `libkern/img4/interface.c`, `bsd/kern/kern_trustcache.c`);
-`TrustCache/API.h` is not in the tree.
+`codesign` tool. GAP-39 is closed by ADR-127: `Kernel/Extensions/RavynImage4`
+(`org.ravynos.kec.RavynImage4`, packed in the boot kernel collection) registers our own
+`img4_interface_t` (`i4if_version = 1`) and AMFI trust-cache interface before
+`trust_cache_runtime_init` (`osfmk/kern/startup.c:867`), as a Kernel External
+Component loaded by `InitIOKit` (rvpatch `kec-ravyn-prefix` accepts the
+`org.ravynos.kec.` prefix with `AppleKernelExternalComponent`). It validates every
+trust cache as an RVTC image signed by the ravynOS production key and refuses
+unsigned, unknown or malformed images (`Tests/host/ravyn-image4`). Left for later
+waves: AMFI code signing and entitlements of userland, IMG4/IM4P parsing, and an
+RVTC signing tool in CI.
 
 **S13–S18 runtime and services** — GAP-50: `Kernel/IOKitUser/stubs/` held stub
 functions, which the design forbids; `Kernel/IOKitUser/` was removed with WP0.0 and
@@ -2120,7 +2151,9 @@ user headers are staged by `xnu-headers` ("Userland core" at the end of this fil
 | Libraries/libdispatch | foundation | libdispatch-1542.100.32 | 234 | headers staged (ADR-96); library built as `libdispatch.dylib` from its C members (ADR-124, ADR-125), `rv test libdispatch` | 1 (imported 2026-12-17) |
 | Kernel/Extensions/IOUSBFamily | kernel | IOUSBFamily-560.4.2 | 331 | IOKit.framework usb headers staged; kext not built (ADR-96) | 1 (imported 2026-12-17) |
 | Kernel/Extensions/IOFireWireFamily | kernel | IOFireWireFamily-492 | 189 | IOKit.framework firewire headers staged; kext not built (ADR-96) | 1 (imported 2026-12-17) |
-| Libraries/dyld | foundation | dyld-1378 | 485 | no | 1 |
+| Libraries/dyld | foundation | dyld-1378 | 485 | headers staged; built as `/usr/lib/dyld` (ARM64, X86_64 `MH_DYLINKER`) by `rv build` (ADR-133, ADR-134) | 1 |
+| Libraries/libcxx | foundation | llvmorg-21.1.6 | 1933 | headers staged as `libcxx-headers`; static `libc++.a` builds for both targets (ADR-132) | 2 (vendored 2026-12-22, ADR-132) |
+| Libraries/libcxxabi | foundation | llvmorg-21.1.6 | 41 | static `libc++abi.a` builds for both targets (ADR-132) | 2 (vendored 2026-12-22, ADR-132) |
 | Libraries/objc4 | foundation | objc4-951.7 | 417 | no | 0 (re-pinned, wave 1) |
 | Frameworks/Security | frameworks | Security-61901.120.67 | 15435 | no | 1 |
 | Services/configd | server | configd-1405.120.5 | 412 | no | 1 |
@@ -2169,17 +2202,17 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libmalloc` → `libsystem_malloc.dylib` | builds for both targets from 31 C sources plus the DTrace provider header (`Manifests/libmalloc/sources.md`), linked to libcorecrypto's SHA-256 (ADR-103); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (36 gaps each: Libc 24, dyld 8, libclosure 4, ADR-113); 118/118 exports match `Docs/spec/libsystem_malloc-exports.md`; `rv test libmalloc` 10 checks |
 | 2 | `libclosure` → `libsystem_blocks.dylib` | builds for both targets from 4 sources, two patches (`Manifests/libclosure/sources.md`; ADR-104); links libsystem_platform, libsystem_malloc and libcompiler_rt; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (12 gaps each, ADR-114); 37/37 exports match `Docs/spec/libsystem_blocks-exports.md`; `rv test libclosure` 10 checks |
 | 2 | `compiler-rt` → `libcompiler_rt.dylib` | builds for both targets from the pinned LLVM 21.1.6 builtins (`Manifests/compiler-rt/sources.md`; ADR-105); links libpthread, libsyscall and libmalloc; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (23/21 gaps, ADR-115); 158/145 exports match `Docs/spec/libcompiler_rt-exports.md`; `rv test compiler-rt` 10 checks |
-| 2 | `libunwind` → `libunwind.dylib` | builds for both targets from the pinned LLVM 21.1.6 libunwind subtree (`Manifests/libunwind/sources.md`; ADR-128), 8 sources, native-only; links libsystem_platform and libsystem_malloc; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (19 undefined, 15 gaps each: Libc 9, dyld 3, libpthread 3); 42/42 exports match `Docs/spec/libunwind-exports.md` (Apple's name record has 43; the private extension is listed as Gap); `rv test libunwind` 10 checks |
+| 2 | `libunwind` → `libunwind.dylib` | builds for both targets from the pinned LLVM 21.1.6 libunwind subtree (`Manifests/libunwind/sources.md`; ADR-153), 8 sources, native-only; links libsystem_platform and libsystem_malloc; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (19 undefined, 15 gaps each: Libc 9, dyld 3, libpthread 3); 42/42 exports match `Docs/spec/libunwind-exports.md` (Apple's name record has 43; the private extension is listed as Gap); `rv test libunwind` 10 checks |
 | 2 | Libc → `libsystem_c.dylib` | builds for both targets from 564 sources plus `x86_64/gen/mcount.s` and 31 variant sources (`Manifests/Libc/sources.md`; ADR-119), `libc-features.h` generated by `rv libc-features` (no Perl); links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks, libcorecrypto and libsystem_m; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (known-gap list in `Manifests/known-gaps.toml`, ADR-120; the four libsystem_m gaps are closed, ADR-123); 1347/1308 exports match `Docs/spec/libsystem_c-exports.md` (22 libsystem_platform re-exports and `__atexit_receipt` listed as gaps); `rv test libsystem_c` 12 checks |
 | 2 | `libsystem_m` → `libsystem_m.dylib` | working: builds for both targets from FreeBSD msun `release/14.5.0` (`Libraries/msun`, pinned) and the clean-room Darwin layer `Libraries/libsystem_m` (`Manifests/libsystem_m/sources.md`; ADR-121, ADR-122): 252 C sources on x86_64, 197 on arm64; links only `libsystem_platform.dylib` (`_memset`/`_bzero`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets with no gaps; 397/376 exports match `Docs/spec/libsystem_m-exports.md` (Apple's SIMD vector, matrix, `_Float16` and `$fenv_access_off` families listed as Gap, ADR-121); `rv test libsystem_m` 12 checks |
 | 2 | `libdispatch` → `libdispatch.dylib` | working: builds for both targets from apple-oss-distributions/libdispatch `1542.100.32` (`Libraries/libdispatch`, pinned; `Manifests/libdispatch/sources.md`; ADR-124, ADR-125), 24 C sources plus 5 mig-generated C files; links 7 siblings (`libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`, `libsystem_kernel`, `libsystem_blocks`, `libcompiler_rt`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (14 gaps each: libpthread work-interval 11, block.cpp 2, dyld 1, ADR-125); 680/682 exports match `Docs/spec/libdispatch-exports.md`; `rv test libdispatch` 12 checks |
-| 2 | `libxpc` → `libxpc.dylib` | working (clean-room subset): builds for both targets from `Libraries/libxpc` (BSD-2-Clause, `Manifests/libxpc/sources.md`; ADR-134, spec `Docs/spec/libxpc.md`), 6 C sources; links 8 siblings (`libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`, `libsystem_kernel`, `libsystem_blocks`, `libdispatch`, `libcompiler_rt`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (41 imports, all in declared siblings); 125/125 exports match `Docs/spec/libxpc-exports.md` (Apple's name record has 798; 675 gaps listed by family, ADR-134; `xpc_endpoint_compare` and 15 undocumented exports were removed for having no allowed source and are listed under Gap; the 18 type/error tokens are sourced from Apple's public XPC documentation; every remaining export has an allowed source); `rv test libxpc` 12 checks |
+| 2 | `libxpc` → `libxpc.dylib` | working (clean-room subset): builds for both targets from `Libraries/libxpc` (BSD-2-Clause, `Manifests/libxpc/sources.md`; ADR-158, spec `Docs/spec/libxpc.md`), 6 C sources; links 8 siblings (`libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`, `libsystem_kernel`, `libsystem_blocks`, `libdispatch`, `libcompiler_rt`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (41 imports, all in declared siblings); 125/125 exports match `Docs/spec/libxpc-exports.md` (Apple's name record has 798; 675 gaps listed by family, ADR-158; `xpc_endpoint_compare` and 15 undocumented exports were removed for having no allowed source and are listed under Gap; the 18 type/error tokens are sourced from Apple's public XPC documentation; every remaining export has an allowed source); `rv test libxpc` 12 checks |
 | 2 | `libsystem_notify` → `libsystem_notify.dylib` | working (client; no notifyd): builds for both targets from the pinned `Services/Libnotify` (`Libnotify-348.120.4`, APSL-2.0, `Manifests/libsystem_notify/sources.md`; one patch, ADR-138), 3 C sources plus `notify_ipc.defs` and `notify_old_ipc.defs`; probe header staged as no-ops; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (22 gaps each: libsystem_collections 16, dyld 4, libsystem_darwin 1, libxpc 1); 23/23 exports match `Docs/spec/libsystem_notify-exports.md`; `rv test libsystem_notify` 10 checks |
 | 2 | `libsystem_trace` → `libsystem_trace.dylib` | working (clean-room log objects and send shims; no logd): builds for both targets from `Libraries/libsystem_trace/src/trace.c` (`Docs/spec/os-log.md`, `Docs/spec/libsystem_trace.md`; ADR-139); headers staged by `libsystem_trace-headers` so libsyscall, libpthread, libmalloc and Libc compile without a cycle; links libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_c, libsystem_kernel and libcompiler_rt; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets with no gaps; 8/8 exports match `Docs/spec/libsystem_trace-exports.md`; `rv test libsystem_trace` 11 checks |
 | 2 | `libsystem_info` → `libsystem_info.dylib` | working (import; 3 private modules off): builds for both targets from the pinned `Libinfo-600` tree (`Libraries/libsystem_info`, APSL-2.0; `Manifests/libsystem_info/sources.md`; ADR-140); 4 local patches (private platform headers, configuration_profile includes, private mDNS failover attribute dropped, NIS type names aligned); clean-room `arpa/nameser.h`, `xpc/private.h` and `rpcsvc/yp*.h`/`yppasswd.h` staged; links libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_c, libsystem_kernel, libsystem_notify, libsystem_trace, libxpc, libdispatch, libsystem_blocks and libcompiler_rt; no `-undefined dynamic_lookup`; gaps recorded for dyld, libplatform, libsystem_configuration, libsystem_dnssd, libsystem_darwin and libxpc; 420/431 exports on both targets (`Docs/spec/libsystem_info-exports.md`); `rv test libsystem_info` 10 checks |
 | 2 | `libsystem_asl` → `libsystem_asl.dylib` | working (client; no aslmanager): builds for both targets from the pinned `syslog-406` tree (`Libraries/libsystem_asl`, APSL-2.0; `Manifests/libsystem_asl/sources.md`; ADR-141), 2 local patches (os_activity dropped, match list return), clean-room `xpc/private.h` and Libc headers staged; links libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_c, libsystem_kernel, libsystem_notify, libsystem_trace, libsystem_info, libxpc, libdispatch, libsystem_blocks and libcompiler_rt; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (9 gaps each: libxpc 4, libsystem_info 1, libsystem_darwin 1, Libc 2, libunwind 1); 256/256 exports match `Docs/spec/libsystem_asl-exports.md`; `rv test libsystem_asl` 10 checks |
 | 2 | `libsystem_collections` → `libsystem_collections.dylib` | working: builds for both targets from the pinned Libc collections (`Libraries/Libc/collections`, APSL-2.0; `Manifests/libsystem_collections/sources.md`; ADR-142), clean-room `os/base_private.h`; links libsystem_platform, libsystem_blocks, libsystem_c, libsystem_kernel, libsystem_pthread, libsystem_malloc and libcompiler_rt; `rv check-links` passes on both targets with no gaps; 57/57 exports match `Docs/spec/libsystem_collections-exports.md`; `rv test libsystem_collections` 10 checks |
-| 2 | `libsystem_darwin` → `libsystem_darwin.dylib` | working: builds for both targets from the pinned Libc libdarwin (`Libraries/Libc/libdarwin`, APSL-2.0; `Manifests/libsystem_darwin/sources.md`; ADR-143), 12 sources, Libc patch `0004` (APFS dirstat include dropped), clean-room headers; links libplatform, libclosure, Libc, libsyscall, libpthread, libmalloc, libdispatch, libxpc, libunwind, libsystem_trace and libcompiler_rt; `rv check-links` passes on both targets (5 gaps each: dyld 2, Libc 1, libsystem_trace 1, libxpc 1); 75/75 exports match `Docs/spec/libsystem_darwin-exports.md`; `rv test libsystem_darwin` 10 checks |
+| 2 | `libsystem_darwin` → `libsystem_darwin.dylib` | working: builds for both targets from the pinned Libc libdarwin (`Libraries/Libc/libdarwin`, APSL-2.0; `Manifests/libsystem_darwin/sources.md`; ADR-143), 12 sources, Libc patch `0008` (APFS dirstat include dropped), clean-room headers; links libplatform, libclosure, Libc, libsyscall, libpthread, libmalloc, libdispatch, libxpc, libunwind, libsystem_trace and libcompiler_rt; `rv check-links` passes on both targets (5 gaps each: dyld 2, Libc 1, libsystem_trace 1, libxpc 1); 75/75 exports match `Docs/spec/libsystem_darwin-exports.md`; `rv test libsystem_darwin` 10 checks |
 | 2 | `libcopyfile` → `libcopyfile.dylib` | working: builds for both targets from the pinned copyfile-240 tree (`Libraries/libcopyfile`, APSL-2.0; `Manifests/libcopyfile/sources.md`; ADR-144), 2 sources, patch `0001` selects the source's no-quarantine fallback, clean-room `Kernel/sys/decmpfs.h`, staged xnu `fsctl.h`/`content_protection.h` with `-DPRIVATE`; links libplatform, libclosure, Libc, libsyscall, libpthread, libmalloc, libdispatch, libxpc, libsystem_info, libsystem_asl and libcompiler_rt; `rv check-links` passes on both targets (1 gap each: libxpc `__xpc_runtime_is_app_sandboxed`); 11/11 exports match `Docs/spec/libcopyfile-exports.md`; `rv test libcopyfile` 10 checks |
 | 2 | `libsystem_configuration` → `libsystem_configuration.dylib` | working (client; export subset): builds for both targets from the pinned configd-1405.120.5 tree (`Services/configd`, APSL-2.0; `Manifests/libsystem_configuration/sources.md`; ADR-145), 1 source (`libSystemConfiguration_client.c`), empty clean-room `vproc.h`/`vproc_priv.h`; links libxpc, libdispatch, libsystem_trace, Libc, libsyscall, libpthread, libmalloc, libclosure and libcompiler_rt; `rv check-links` passes on both targets (1 gap each: libxpc `_xpc_connection_create_mach_service`); 3/36 exports on both targets (`Docs/spec/libsystem_configuration-exports.md`), the rest absent from the tag or `__private_extern__`; `rv test libsystem_configuration` 10 checks |
 | 2 | `libsystem_dnssd` → `libsystem_dnssd.dylib` | working: builds for both targets from the pinned mDNSResponder-2881.120.11 tree (`Services/mDNSResponder/mDNSShared`, Apache-2.0; `Manifests/libsystem_dnssd/sources.md`; ADR-147), 4 sources, `-DMDNS_NO_STRICT=1`; links Libc, libsyscall, libpthread, libmalloc, libdispatch, libsystem_trace, libsystem_asl, libplatform, libclosure and libcompiler_rt; `rv check-links` passes on both targets, no gaps; 76 exports match `Docs/spec/libsystem_dnssd-exports.md` (61 API/SPI + 15 internal TLV helpers); `rv test libsystem_dnssd` 10 checks; needs a running mDNSResponder |
@@ -2188,8 +2221,9 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | `libcache` → `libcache.dylib` | working (clean-room subset): builds for both targets from `Libraries/libcache` (`Docs/spec/libcache.md`, ADR-151), written from the public manual pages; links Libc, libsyscall, libpthread, libmalloc and libplatform; `rv check-links` passes on both targets with no gaps; 14 exports match `Docs/spec/libcache-exports.md` (20 names open); `rv test libcache` 11 checks |
 | 2 | `libsystem_coreservices` → `libsystem_coreservices.dylib` | working (clean-room subset): builds for both targets from `Libraries/libsystem_coreservices` (`Docs/spec/libsystem_coreservices.md`, ADR-150); header `<dirhelper_priv.h>` in `Manifests/libsystem_coreservices-headers`, declared by Libc's `confstr.c`; links Libc, libsyscall and libmalloc; `rv check-links` passes on both targets with no gaps; 3 exports match `Docs/spec/libsystem_coreservices-exports.md` (15 names open); `rv test libsystem_coreservices` 11 checks |
 | 2 | `libsystem_sandbox` → `libsystem_sandbox.dylib` | working (clean-room subset; no kernel policy): builds for both targets from `Libraries/libsystem_sandbox` (`Docs/spec/libsystem_sandbox.md`, ADR-149), `sandbox_init*` fail with `ENOTSUP`, queries return 0; links Libc, libsyscall and libmalloc; `rv check-links` passes on both targets with no gaps; 6 exports match `Docs/spec/libsystem_sandbox-exports.md` (160 names open); `rv test libsystem_sandbox` 11 checks |
-| 2 | `libSystem.B.dylib` umbrella | experimental (partial member set): builds for both targets from the pinned `Libraries/libSystem` (`init.c`, `CompatibilityHacks.c`; one patch, `Manifests/libSystem/patches`; ADR-133, ADR-135); rv reads `requiredlibs`/`optionallibs` itself and re-exports the 26 built required members (`libcache`, `libcompiler_rt`, `libcopyfile`, `libcorecrypto`, `libdispatch`, `libmacho`, `libremovefile`, `libsystem_asl`, `libsystem_blocks`, `libsystem_c`, `libsystem_collections`, `libsystem_configuration`, `libsystem_coreservices`, `libsystem_darwin`, `libsystem_dnssd`, `libsystem_info`, `libsystem_kernel`, `libsystem_m`, `libsystem_malloc`, `libsystem_notify`, `libsystem_platform`, `libsystem_pthread`, `libsystem_sandbox`, `libsystem_trace`, `libunwind`, `libxpc`), skipping unbuilt members; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (2026-12-22: x86_64 60 undefined, arm64 36 undefined, all exported by those members); installs the `libSystem.dylib`/`libc.dylib` … `libgcc_s.1.dylib` symlinks and the `System.framework` links; `rv test libSystem` (12 checks: identity, re-exports, `check-links`, layout, link probe through `-lSystem`, `System/rv_system.h` probe) |
-| 3 | `dyld` | not built; rv has no `MH_DYLINKER` kind yet |
+| 2 | `libkeymgr` → `libkeymgr.dylib` | experimental (2026-12-22): ravynOS's own clean-room keymgr (`Libraries/libkeymgr`, 2 C sources, `Manifests/libkeymgr/sources.md`; spec `Docs/spec/keymgr.md`; ADR-136), no Apple or GCC source used; links 5 siblings (`libsystem_kernel`, `libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`); no `-undefined dynamic_lookup`; no entry in `Manifests/known-gaps.toml`; 5/5 exports recorded in `Docs/spec/libkeymgr-exports.md`, with `_keymgr_get_and_lock_processwide_ptr_2`, `__keymgr_dwarf2_register_sections`, `__keymgr_initializer` and `__keymgr_global` listed as Gap and not stubbed; `rv test libkeymgr` 10 checks and `rv test libkeymgr_behaviour` 58 check lines (a second time under ThreadSanitizer in the host matrix). Built and tested in the gates, not on the author's Mac, which has no stage-1 toolchain. Every claim about macOS 26 waits for probe `keymgr/api` (request R8) to run on a Mac; the row stays `experimental` until its results are in `Tests/probes/results/` |
+| 2 | `libSystem.B.dylib` umbrella | experimental (partial member set): builds for both targets from the pinned `Libraries/libSystem` (`init.c`, `CompatibilityHacks.c`; one patch, `Manifests/libSystem/patches`; ADR-157, ADR-159); rv reads `requiredlibs`/`optionallibs` itself and re-exports the 26 built required members (`libcache`, `libcompiler_rt`, `libcopyfile`, `libcorecrypto`, `libdispatch`, `libmacho`, `libremovefile`, `libsystem_asl`, `libsystem_blocks`, `libsystem_c`, `libsystem_collections`, `libsystem_configuration`, `libsystem_coreservices`, `libsystem_darwin`, `libsystem_dnssd`, `libsystem_info`, `libsystem_kernel`, `libsystem_m`, `libsystem_malloc`, `libsystem_notify`, `libsystem_platform`, `libsystem_pthread`, `libsystem_sandbox`, `libsystem_trace`, `libunwind`, `libxpc`), skipping unbuilt members; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (2026-12-22: x86_64 60 undefined, arm64 36 undefined, all exported by those members); installs the `libSystem.dylib`/`libc.dylib` … `libgcc_s.1.dylib` symlinks and the `System.framework` links; `rv test libSystem` (12 checks: identity, re-exports, `check-links`, layout, link probe through `-lSystem`, `System/rv_system.h` probe) |
+| 3 | `dyld` → `/usr/lib/dyld`, `libdyld` → `libdyld.dylib`, `libc++`/`libc++abi` static archives | working: builds for both targets from pinned `Libraries/dyld` (dyld-1378) with `Libraries/libcxx` and `Libraries/libcxxabi` (ADR-132, ADR-133, ADR-134); `dyld` is `MH_DYLINKER` and `libdyld.dylib` is `MH_DYLIB`, each passing rv's Mach-O check; the lower half (`libplatform`, `libmalloc`, `libpthread`, a curated Libc subset as `libc_dyld`, `libcompiler_rt`, `libc++`, `libc++abi`) is linked static; no `-undefined dynamic_lookup`; whole-tree `rv build -t x86_64-ravynos` and `-t arm64-ravynos` exit 0 (2026-12-22) |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |
 
 ### libcommonCrypto owner request: corecrypto API (2026-12-22)
@@ -2240,7 +2274,7 @@ remaining export names stay open. The original request follows.
 
 ### Clean-room members owner request: recorded export names (2026-12-22)
 
-`libcache`, `libsystem_coreservices` and `libsystem_sandbox` (ADR-136) have no
+`libcache`, `libsystem_coreservices` and `libsystem_sandbox` (ADR-160) have no
 published source and no declaration or caller in any pinned tree that gives
 their export names (`libcache`: no caller anywhere in `Kernel/xnu`, `Libraries`,
 `Services` or `Commands`; `libsystem_coreservices`: the same;
@@ -2249,7 +2283,7 @@ and `objc4`/`dyld` name `sandbox_init`, `sandbox_free_error`, `sandbox_check`
 and `sandbox_check_by_audit_token`, and the pinned xnu has no sandbox system
 call to implement them against).
 
-To write their specs from allowed sources (ADR-13, ADR-136), we need one of:
+To write their specs from allowed sources (ADR-13, ADR-160), we need one of:
 
 - the name lists recorded by the owner's Mac comparison for each dylib
   (34, 18 and 166 names), saved into the repository (a text file per
@@ -2562,5 +2596,6 @@ next.
   and Mach exports, and `_mach_errors`, per architecture). `cargo test --locked` in
   `Tools/rv`: `227 passed; 0 failed`, exit 0; clippy `-D warnings` and `fmt --check`:
   exit 0. The export set has not been compared with the macOS 26 SDK (GAP-71).
-- compiler-rt builtins and the libc++ headers dyld and objc4 compile against are not in
-  the tree (stage 1 builds clang and lld only).
+- The libc++ headers and static `libc++`/`libc++abi` archives that dyld and objc4 compile
+  against are now in the tree (`Libraries/libcxx`, `Libraries/libcxxabi`, ADR-132); stage 1
+  still builds clang and lld only.

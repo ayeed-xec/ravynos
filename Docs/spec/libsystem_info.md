@@ -4,7 +4,7 @@
 # libsystem_info: the name, user, group and interface lookup library
 
 `libsystem_info.dylib` is Apple's `Libinfo-600` library, imported from the
-pinned tree in `Libraries/libsystem_info` (APSL-2.0; ADR-127, ADR-140). It
+pinned tree in `Libraries/libsystem_info` (APSL-2.0; ADR-152, ADR-140). It
 implements the lookup functions in `<pwd.h>`, `<grp.h>`, `<netdb.h>`,
 `<ifaddrs.h>`, `<fstab.h>`, `<membership.h>`, `<resolv.h>` and the NIS RPC
 client the BSD sources provide.
@@ -28,7 +28,7 @@ client the BSD sources provide.
 
 - **Modules.** All eight subprojects build. `ds_module.c`,
   `darwin_directory.c` and `muser_module.c` compile empty because their
-  private frameworks are not in the tree (ADR-130).
+  private frameworks are not in the tree (ADR-155).
 - **Visibility.** `-fvisibility=hidden`: only functions marked
   `LIBINFO_EXPORT` are exported (420 on each target,
   `Docs/spec/libsystem_info-exports.md`).

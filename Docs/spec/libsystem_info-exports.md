@@ -142,7 +142,7 @@ Both targets: `_LI_get_thread_item`, `_LI_get_thread_list`, `_LI_ils_create`,
 The count and names above are measured from our built dylib with
 `llvm-nm -gUj`, not taken from any `.tbd`. Modules for DirectoryService
 (`ds_module.c`), DarwinDirectory (`darwin_directory.c`) and `muser_module.c`
-compile empty because their private frameworks are not in the tree (ADR-130),
+compile empty because their private frameworks are not in the tree (ADR-155),
 so their entry points are not provided. Symbols the library imports but
 ravynOS does not yet provide are listed under `component = "libsystem_info"`
 in `Manifests/known-gaps.toml` (dyld `dl*`, libplatform `_ffs`/`_index`,

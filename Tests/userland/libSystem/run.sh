@@ -65,6 +65,8 @@ expected_reexports() {
 /usr/lib/system/libcompiler_rt.dylib
 /usr/lib/system/libcopyfile.dylib
 /usr/lib/system/libdispatch.dylib
+/usr/lib/system/libdyld.dylib
+/usr/lib/system/libkeymgr.dylib
 /usr/lib/system/libmacho.dylib
 /usr/lib/system/libremovefile.dylib
 /usr/lib/system/libsystem_asl.dylib

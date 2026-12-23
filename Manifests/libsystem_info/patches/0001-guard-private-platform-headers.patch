@@ -3,7 +3,7 @@
 # why: Libinfo/darwin_directory_enabled.h includes <os/feature_private.h> and
 # <os/variant_private.h>, which ravynOS's libplatform does not stage, outside
 # the `#ifdef DARWIN_DIRECTORY_AVAILABLE` that uses them. The DarwinDirectory
-# module is off in this build (ADR-130), so guard the includes with that
+# module is off in this build (ADR-155), so guard the includes with that
 # definition; when it is defined the behaviour is unchanged.
 --- a/Libinfo/darwin_directory_enabled.h
 +++ b/Libinfo/darwin_directory_enabled.h
