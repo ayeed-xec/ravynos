@@ -82,9 +82,13 @@ byteorder, description}` and `enum NXByteOrder` comes from
 `Tests/userland/libmacho/` builds the library for both targets and checks
 the install identity, the link against Libc, `rv check-links`, the full
 export list against `Docs/spec/libmacho-exports.md`, and a key-export set.
+It also compiles `src/sect.c` on the host and runs `getsectbynamefromheader_64`,
+`getsectiondata` and `getsegmentdata` on the two built `libmacho.dylib` files.
+Not verified: on-target behaviour of the section lookup (no target-side
+harness has been run).
 
 ## Open points
 
 The 18 further names of the 90-name SDK comparison are not declared in the
-open-source headers and are not recorded. A runtime test of the section
-lookup needs a target-side harness, which has not been run.
+open-source headers and are not recorded (count: 18, to be rerun under
+ADR-13).

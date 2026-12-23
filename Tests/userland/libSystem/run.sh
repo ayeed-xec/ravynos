@@ -7,7 +7,7 @@
 #
 #   1. has install name /usr/lib/libSystem.B.dylib, version 1356.0.0,
 #      compatibility version 1.0.0 and umbrella System (MH_DYLIB);
-#   2. re-exports exactly the eleven built members of
+#   2. re-exports exactly the built members of
 #      Libraries/libSystem/requiredlibs and loads no other dylib;
 #   3. passes rv check-links: every undefined symbol is exported by a
 #      re-exported member;
@@ -62,14 +62,26 @@ expected_reexports() {
     cat <<'EOF' | LC_ALL=C sort
 /usr/lib/libcorecrypto.dylib
 /usr/lib/system/libcompiler_rt.dylib
+/usr/lib/system/libcopyfile.dylib
 /usr/lib/system/libdispatch.dylib
+/usr/lib/system/libmacho.dylib
+/usr/lib/system/libremovefile.dylib
+/usr/lib/system/libsystem_asl.dylib
 /usr/lib/system/libsystem_blocks.dylib
 /usr/lib/system/libsystem_c.dylib
+/usr/lib/system/libsystem_collections.dylib
+/usr/lib/system/libsystem_configuration.dylib
+/usr/lib/system/libsystem_darwin.dylib
+/usr/lib/system/libsystem_dnssd.dylib
+/usr/lib/system/libsystem_info.dylib
 /usr/lib/system/libsystem_kernel.dylib
 /usr/lib/system/libsystem_m.dylib
 /usr/lib/system/libsystem_malloc.dylib
+/usr/lib/system/libsystem_notify.dylib
 /usr/lib/system/libsystem_platform.dylib
 /usr/lib/system/libsystem_pthread.dylib
+/usr/lib/system/libsystem_trace.dylib
+/usr/lib/system/libunwind.dylib
 /usr/lib/system/libxpc.dylib
 EOF
 }
@@ -202,7 +214,7 @@ for arch in x86_64 arm64; do
     fi
     dylib=$out/$arch-ravynos/libSystem/libSystem.B.dylib
     check "$arch: identity" identity "$dylib"
-    check "$arch: re-exports the eleven built members" reexports "$dylib"
+    check "$arch: re-exports the built members" reexports "$dylib"
     check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
         check-links -t "$arch-ravynos" libSystem
     check "$arch: compatibility symlinks and framework links" layout "$out/$arch-ravynos"

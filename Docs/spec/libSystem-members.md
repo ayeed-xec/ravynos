@@ -83,9 +83,12 @@ probe in R8 of `Tests/probes/REQUESTS.md` has been run on the owner's Mac.
 1356, exports 27 symbols itself (`___crashreporter_info__`,
 `_libSystem_init_after_boot_tasks_4launchd`, `_mach_init_routine`, and the 24
 `R8289209$_*` interposing symbols on x86_64) and re-exports 38 libraries.
-It links against every built required member and re-exports it: eleven today
+It links against every built required member and re-exports it: 23 today
 (`Libc`, `libsyscall`, `libplatform`, `libpthread`, `libmalloc`, `libclosure`,
-`libdispatch`, `compiler-rt`, `libcorecrypto`, `libsystem_m`, `libxpc`).
+`libdispatch`, `compiler-rt`, `libcorecrypto`, `libsystem_m`, `libxpc`,
+`libcopyfile`, `libmacho`, `libremovefile`, `libunwind`, `libsystem_asl`,
+`libsystem_collections`, `libsystem_configuration`, `libsystem_darwin`,
+`libsystem_dnssd`, `libsystem_info`, `libsystem_notify`, `libsystem_trace`).
 `rv` resolves `requiredlibs` and `optionallibs` itself (ADR-135); unbuilt
 members are skipped and the calls to them in `init.c` are guarded behind
 `RAVYN_HAVE_*` defaults of 0 by `Manifests/libSystem/patches` (the deferred

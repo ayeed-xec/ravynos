@@ -135,4 +135,16 @@ for arch in x86_64 arm64; do
         _getsectiondata _getsegmentdata _get_etext _get_edata _get_end
 done
 
+host_lookup() {
+    local cc=clang
+    "$cc" -std=gnu11 -w -I "$root/Tests/userland/libmacho/hostinc" \
+        -I "$root/Libraries/libmacho/include" \
+        -o "$out/host_sect" "$root/Tests/userland/libmacho/host_sect.c" \
+        "$root/Libraries/libmacho/src/sect.c" &&
+        "$out/host_sect" "$@"
+}
+check "host section lookup on the built Mach-O files" host_lookup \
+    "$out/x86_64-ravynos/libmacho/libmacho.dylib" \
+    "$out/arm64-ravynos/libmacho/libmacho.dylib"
+
 echo "libmacho: $passed passed, $failed failed"
