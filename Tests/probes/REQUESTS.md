@@ -208,3 +208,11 @@ processes with a time limit: a check that blocks or ends in a signal prints
   the look-ups and the two `once-slot` ones are in `checks.h`, which the host test
   `Tests/host/libkeymgr_behaviour` compiles against our library too.
 - State: open
+
+### R9 libsystem/members: which libSystem members a process loads
+- Needed by: the libSystem umbrella and its member plan (`Docs/spec/libSystem-members.md`);
+  the loaded set decides which member dylibs the umbrella must provide and in what order.
+- Spec: `Docs/spec/libSystem-members.md`
+- Probe: `Tests/probes/libsystem/members`
+- Asks: `image-count`, `image`, `member-loaded`, `member-version`.
+- State: open

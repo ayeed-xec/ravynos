@@ -236,7 +236,7 @@ deps.internal = [
     "libmalloc-headers",
     "libclosure-headers",
     "dyld-headers",
-    "libsystem_trace",
+    "libsystem_trace-headers",
     # mach/err_iokit.sub's USB and FireWire error codes (ADR-96).
     "IOUSBFamily-headers",
     "IOFireWireFamily-headers",

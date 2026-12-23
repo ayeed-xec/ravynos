@@ -54,7 +54,7 @@ internal = [
     "libplatform-headers",
     "libsyscall-headers",
     "dyld-headers",
-    "libsystem_trace",
+    "libsystem_trace-headers",
     "AppleFeatures",
 ]
 

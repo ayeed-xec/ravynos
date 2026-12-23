@@ -11,3 +11,4 @@
 0005-vfprintf-no-libtrace-static.patch
 0006-arc4random-no-libtrace-static.patch
 0007-localtime-no-notify-static.patch
+0008-libdarwin-drop-apfs-dirstat.patch

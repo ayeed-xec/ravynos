@@ -119,8 +119,9 @@ ravynos/
 │   ├── libcxx/  libcxxabi/       LLVM's libc++ and libc++abi, vendored
 │   ├── libamfi/                  libamfi.h, the AMFI query dyld makes, ours
 │   │                             (Docs/spec/libamfi.md)
-│   ├── libsystem_sandbox/        sandbox/private.h, the sandbox_check query
-│   │                             dyld makes, ours (Docs/spec/sandbox-private.md)
+│   ├── libsystem_sandbox/        clean-room sandbox library, ours (Docs/spec/libsystem_sandbox.md),
+│   │                             and sandbox/private.h, the sandbox_check query
+│   │                             dyld makes (Docs/spec/sandbox-private.md)
 │   ├── libCrashReporterClient/   CrashReporterClient.h and its C stub
 │   │                             (Docs/spec/crash-reporter-client.md)
 │   │                             (the static variants dyld and libdyld link build
@@ -128,8 +129,8 @@ ravynos/
 │   │                             from Libc, libplatform_dyld, libpthread_dyld,
 │   │                             libsyscall_static, libcorecrypto_static,
 │   │                             libclosure_static, libmalloc_static,
-│   │                             libpthread_static, libsystem_m_static and
-│   │                             compiler-rt_static)
+│   │                             libpthread_static, libsystem_m_static,
+│   │                             libsystem_sandbox_static and compiler-rt_static)
 │   ├── AvailabilityVersions/     Availability.h and its family, Apple's, generated
 │   ├── AppleFeatures/            AppleFeatures.h, ours (Docs/spec/AppleFeatures.md)
 │   ├── architecture/             architecture/arm/asm_help.h, ours (Docs/spec/architecture-arm-asm_help.md)
@@ -141,13 +142,27 @@ ravynos/
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
 │   │                             (a project's installed headers are a component built
 │   │                             from its tree: Libc-headers, libcxx-headers,
-│   │                             libsystem_m-headers, liblaunch-headers,
-│   │                             dyld-headers, libclosure-headers,
-│   │                             libmalloc-headers, libplatform-headers,
-│   │                             libpthread-headers, objc4-headers,
-│   │                             libSystem-headers)
-│   ├── libsystem_trace/          os/log.h, ours (Docs/spec); the library comes later
-│   ├── AppleFeatures/            AppleFeatures/AppleFeatures.h, ours (Docs/spec)
+│   │                             libsystem_m-headers, liblaunch-headers, dyld-headers,
+│   │                             libclosure-headers, libmalloc-headers,
+│   │                             libplatform-headers, libpthread-headers, objc4-headers,
+│   │                             libSystem-headers, libsystem_trace-headers,
+│   │                             libsystem_coreservices-headers, libmacho-headers)
+│   ├── libsystem_trace/          os/log.h and the clean-room logger, ours (Docs/spec/libsystem_trace.md)
+│   ├── libcache/                 clean-room cache library, ours (Docs/spec/libcache.md)
+│   ├── libcommonCrypto/          Apple's CommonCrypto, vendored
+│   ├── libcopyfile/              Apple's copyfile, vendored
+│   ├── libmacho/                 clean-room libmacho, ours (Docs/spec/libmacho.md)
+│   ├── libremovefile/            Apple's removefile, vendored
+│   ├── libsystem_asl/            Apple's syslog, vendored for libsystem_asl
+│   ├── libsystem_collections/    our component folder; sources in Libc/collections
+│   ├── libsystem_configuration/  our component folder; configd is in Services/configd
+│   ├── libsystem_coreservices/   clean-room coreservices library, ours (Docs/spec/libsystem_coreservices.md)
+│   ├── libsystem_darwin/         our component folder; sources in Libc/libdarwin
+│   ├── libsystem_dnssd/          our component folder; mDNSResponder is in Services/mDNSResponder
+│   ├── libsystem_info/           Apple's Libinfo, vendored
+│   ├── libsystem_notify/         our component folder; Libnotify is in Services/Libnotify
+│   ├── libunwind/                LLVM libunwind, vendored
+│   ├── libxpc/                   clean-room XPC library, ours (Docs/spec/libxpc.md)
 ├── Frameworks/                   → /System/Library/Frameworks
 │   ├── AppKit/  Foundation/      Objective-C
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C

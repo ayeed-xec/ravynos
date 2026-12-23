@@ -649,7 +649,8 @@ internal = [
     "libmalloc",
     "libclosure",
     "libcorecrypto",
-    "libsystem_trace",
+    "libsystem_trace-headers",
+    "libsystem_coreservices-headers",
     "AppleFeatures",
     # libdyld links libsystem_c upward (ADR-133).
     "libdyld",

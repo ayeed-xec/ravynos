@@ -341,5 +341,5 @@ internal = [
     "libplatform-headers",
     "AppleFeatures",
     "libcorecrypto_static",
-    "libsystem_trace",
+    "libsystem_trace-headers",
 ]

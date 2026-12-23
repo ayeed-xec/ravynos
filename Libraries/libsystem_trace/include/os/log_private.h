@@ -11,6 +11,7 @@
 #define __os_log_private_h
 
 #include <os/log.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/cdefs.h>
@@ -37,6 +38,12 @@ char *os_log_send_and_compose(uint64_t flags, const char **in_fmt, void *buf, si
 
 char *os_log_pack_send_and_compose(os_log_pack_t pack, os_log_t oslog, os_log_type_t type,
                                    char *buf, size_t bufsize);
+
+/* Syslog/asl shim interface libsystem_asl calls (Docs/spec/os-log.md). */
+bool os_log_shim_enabled(void *addr);
+
+void os_log_with_args_4syslog(os_log_t oslog, os_log_type_t type, const char *format, va_list args,
+                              void *addr) __attribute__((format(printf, 3, 0)));
 
 __END_DECLS
 

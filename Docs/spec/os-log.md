@@ -18,6 +18,7 @@ first user is libsyscall (`os/os_log_coprocessor.c` through xnu's
 | O1 | xnu-12377.121.6, `libkern/os/log.h` (APSL-2.0, published): the same interface for kernel code. The type values, the log objects, the macro set and the entry point `_os_log_internal` |
 | O2 | The trees pinned in `VENDORS`: which names their code uses, counted with `grep -rhoE '\b(os_log[a-z_]*\|OS_LOG_[A-Z_]+\|_os_log[a-z_]*)\b'` over `Libraries`, `Frameworks` and xnu's `libsyscall` on 2026-12-17 |
 | O3 | libdispatch's `os/object.h` (published): `OS_OBJECT_DECL` and `OS_OBJECT_GLOBAL_OBJECT`, which give an os object its type in C and in Objective-C |
+| O4 | The pinned callers of the private header: `Libraries/Libc/os/assumes.h` (crash macro), `Libraries/libsystem_asl/libsystem_asl.tproj/src/asl.c` and `syslog.c` (the syslog/asl shim calls) |
 
 ## Behavior
 
@@ -63,6 +64,47 @@ in_fmt, buf, bufsize, oslog, type, format, ...)`. With `OS_LOG_F_COMPOSE` (0x2)
 it formats into `buf` and returns it; with `OS_LOG_F_SEND` (0x1) it also hands
 the message to the log system. It returns a C string owned by the caller's
 buffer. The header is part of `Libraries/libsystem_trace/include/os/`.
+
+The `os_assumes.h` crash macro (`Libraries/Libc/os/assumes.h:96`) calls it as
+`os_log_send_and_compose(OS_LOG_F_SEND | OS_LOG_F_COMPOSE, &fmt,
+buf, sizeof(buf), OS_LOG_DEFAULT, OS_LOG_TYPE_ERROR, format, ...)` and reads
+back `fmt` and the returned string. The behaviours, with their sources:
+
+1. The message is formatted with C printf rules. If it fits in `buf` with its
+   terminating NUL (`buf` non-NULL, `bufsize` greater than 0) the result is
+   `buf`. Otherwise, on both a short buffer and a NULL buffer or zero size, a
+   buffer of the exact needed size is allocated with `malloc` and returned;
+   the caller frees a pointer different from `buf`. NULL is returned only when
+   that allocation fails. (O4)
+2. When `in_fmt` is not NULL, `*in_fmt` is set to the format string that was
+   formatted, the short message the crash report keeps. (O4)
+3. `OS_LOG_F_SEND` hands the formatted message to the logging sink of
+   `libsystem_trace.md` with the subsystem of `oslog` and `type`;
+   `OS_LOG_F_COMPOSE` returns it. With both flags set the message is both
+   recorded and returned. With only `OS_LOG_F_SEND` the formatted message is
+   sent and NULL is returned. With neither flag nothing is sent and NULL is
+   returned. (O4)
+4. `os_log_pack_send_and_compose(pack, oslog, type, buf, bufsize)` does the
+   same for a prepared message: `pack->olp_format` is the complete message
+   text (the pack type of behaviour 5 carries no argument values),
+   `pack->olp_size` is its byte length including the terminating NUL. The
+   message is copied into `buf` when it fits, otherwise into an allocated
+   buffer, sent to the sink and returned. (O4)
+5. `os_log_shim_enabled(addr)` tells `libsystem_asl` whether a syslog or asl
+   message from the caller at `addr` goes to unified logging instead of the
+   asl daemon (`syslog.c:147`, `asl.c:811`, `asl.c:878`, `asl.c:921`). It is
+   true for any non-NULL address and false for NULL, which callers without a
+   return address pass. (O4)
+6. `os_log_with_args_4syslog(oslog, type, format, args, addr)` formats
+   `format` with the `va_list` and sends the result to the sink through
+   `oslog` and `type`, the variant of xnu's `os_log_with_args` for those
+   shim callers; `addr` is not carried by the simple transport. It returns
+   void. (O1, O4)
+
+Sources for this section: O1 above, and O4, the call sites in the pinned
+trees: `Libraries/Libc/os/assumes.h` and `Libraries/libsystem_asl/
+libsystem_asl.tproj/src/asl.c` and `syslog.c`. No Apple header or `.tbd` was
+read for them.
 
 ## Open points
 

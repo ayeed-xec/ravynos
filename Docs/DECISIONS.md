@@ -3278,3 +3278,688 @@ of other branches.
   licence header (the owner's rule for this work); the reasons are in the spec's
   "Design". Rollback: remove the component, its two tests, its layout line and the
   suite's entries in the host matrix.
+
+### ADR-137 — libremovefile drops the APFS purgeable ioctl path
+
+`removefile_tree_walker.c` includes `<apfs/apfs_fsctl.h>` and calls
+`fsctl(path, APFSIOC_MARK_PURGEABLE, &APFS_CLEAR_PURGEABLE, 0)` when
+`REMOVEFILE_CLEAR_PURGEABLE` is set.
+
+- **Gap.** No published Apple open-source tree defines `apfs_fsctl.h`,
+  `APFSIOC_MARK_PURGEABLE` or `APFS_CLEAR_PURGEABLE`; APFS is not in the
+  pinned sources and ADR-13 forbids taking the header from an SDK.
+- **Decision.** `Manifests/libremovefile/patches/0001-drop-apfs-purgeable-path.patch`
+  removes the include and both `REMOVEFILE_CLEAR_PURGEABLE` branches. The
+  upstream code discards the `fsctl` result and continues to unlink, so the
+  fallback removes the files; only clearing an APFS purgeable mark before
+  removal is lost.
+- **Consequences.** `REMOVEFILE_CLEAR_PURGEABLE` is accepted but a no-op on
+  ravynOS. No ioctl number or structure is guessed; a real APFS implementation
+  adds the path back with a local header and tests.
+- **Rollback.** Remove the patch from the series and the manifest note; the
+  pinned tree is untouched.
+
+### ADR-138 — libsystem_notify uses public XPC and drops notifyd-only paths
+
+`Services/Libnotify` (pinned, APSL-2.0, `Libnotify-348.120.4`) is built by
+`Manifests/libsystem_notify/manifest.toml` as
+`/usr/lib/system/libsystem_notify.dylib`. Three upstream pieces do not fit
+ravynOS yet.
+
+- **XPC SPIs.** `libnotify.c` and `notify_client.c` include `<xpc/private.h>`
+  and call `xpc_event_publisher_fire_noboost`,
+  `xpc_get_service_identifier_for_token`, `xpc_copy_entitlement_for_token`
+  and `XPC_BOOL_TRUE`. Our libxpc exports only the documented interface
+  (`Docs/spec/libxpc-exports.md` lists the event publisher as a gap), and
+  there is no entitlement provider. `Manifests/Libnotify/patches/0001` swaps
+  in `<xpc/xpc.h>`, makes the XPC event publisher registration return
+  `NOTIFY_STATUS_FAILED` and the entitlement check return false, and reads
+  booleans with `xpc_get_type`/`xpc_bool_get_value`.
+- **DTrace probes.** rv does not run dtrace, so the manifest stages
+  `notify_probes.h` with the `NOTIFY_*` probes and `*_ENABLED()` macros
+  defined as no-ops. `notify_probes.d` stays in the pinned tree.
+- **bootstrap_priv.h.** libnotify calls `bootstrap_look_up2` with
+  `BOOTSTRAP_PRIVILEGED_SERVER`; the clean-room `bootstrap_priv.h` gains the
+  lookup flag bits from the published liblaunch `bootstrap_priv.h` and
+  includes `<servers/bootstrap.h>`.
+- **Gap.** notifyd is not built, so the client's requests fail with
+  `NOTIFY_STATUS_FAILED` until a notifyd member exists; the XPC event
+  publisher path is unavailable. The daemon-side `_notify_lib_*` symbols
+  remain exported for that later member. `notify.h` and `notify_keys.h` are
+  staged by Libc (and libsystem_asl), not exported here, because Libc
+  includes `<notify_keys.h>` and a dependency on this dylib would be a cycle.
+- **Rollback.** Revert the manifest, sources/spec/test files, the patch
+  series entry and the `bootstrap_priv.h` flags together; the pinned tree is
+  untouched.
+
+### ADR-139 — libsystem_trace is a real dylib on libplatform's simple transport
+
+`libsystem_trace` was headers only (`os/log.h`, `os/log_private.h`). It is
+now a dylib built from clean-room `Libraries/libsystem_trace/src/trace.c`,
+written from `Docs/spec/os-log.md` and the new `Docs/spec/libsystem_trace.md`
+(ADR-160: spec first). It is the first member of the clean-room set Apple
+does not publish.
+
+- **Sink.** Messages are formatted with `vsnprintf` and sent with
+  `_os_log_simple_shim(type, subsystem, message)`, libsystem_platform's
+  exported simple ASL transport (`Libraries/libplatform/src/simple/log_simple.c`),
+  the same path Apple's syslog shim uses. The headers are staged by
+  `libsystem_trace-headers`, so libsyscall, Libc and the others that log can
+  include them without depending on the dylib (no cycle). No stubs: when no log socket
+  listens the platform transport fails quietly, as `syslog` does.
+- **Scope.** The 8 symbols the headers declare are exported
+  (`Docs/spec/libsystem_trace-exports.md`): `__os_log_default` (`_os_log_default`
+  in C),
+  `os_log_create`, `os_log_type_enabled`, `_os_log_internal`,
+  `os_log_send_and_compose`, `os_log_pack_send_and_compose`,
+  `os_log_shim_enabled` and `os_log_with_args_4syslog`. `os/log_private.h`
+  now declares the two shim functions libsystem_asl calls, specified from
+  the pinned callers (`asl.c`, `syslog.c`) and xnu's `os_log_with_args`.
+- **Shim rule.** `os_log_shim_enabled(addr)` is `addr != NULL`: ravynOS has no
+  pre-unified-logging binaries to keep on the ASL daemon path. `%@` is not a
+  supported conversion; the pinned trees use C conversions.
+- **Version.** Current and compatibility version `1.0.0` is ours because
+  Apple's number is not in an allowed source.
+- **Open.** `os_activity`, `os_signpost` and `os_trace` are not built, and
+  there is no log store or logd. Apple's 196-symbol interface is a subset
+  here.
+- **Rollback.** Revert the manifest, `src/trace.c`, the spec/exports/test
+  files and the `log_private.h` declarations together.
+
+### ADR-140 — libsystem_info builds from pinned Libinfo with aligned NIS types
+
+`libsystem_info` is the next libSystem member to build from its Apple
+published sources: the pinned `Libinfo-600` tree in
+`Libraries/libsystem_info` (APSL-2.0, ADR-152). The manifest builds all
+eight subprojects it carries for both targets.
+
+- **Headers.** The tree expects system headers ravynOS does not have:
+  `<arpa/nameser.h>`, `<rpc/rpc.h>`, `<rpcsvc/yp*.h>`, `<rpcsvc/yppasswd.h>`
+  and `<xpc/private.h>`. The manifest stages the tree's own `rpc.subproj` and
+  `nis.subproj` headers, and adds clean-room headers under
+  `Manifests/libsystem_info/include` written from what the pinned sources use
+  and the DNS/RPC standards: `arpa/nameser.h`, `nameser.h`, `xpc/private.h`
+  (`xpc_create_from_plist`, a gap in libxpc), `rpcsvc/yp.h`,
+  `rpcsvc/yp_types.h` and `rpcsvc/yppasswd.h`.
+- **Modules off.** `ds_module.c`, `darwin_directory.c` and `muser_module.c`
+  compile empty because DirectoryService, DarwinDirectory and MUSimpleQuery
+  are not in the tree (ADR-155). Patch `0001` guards the private platform
+  header includes in `darwin_directory_enabled.h` when that module is off.
+  Patch `0002` adds the standard includes `configuration_profile.c` needs.
+- **mDNS attribute.** `lookup.subproj/mdns_module.c` includes `<dns.h>` and
+  `<dns_util.h>` (private Libinfo headers not in the published tree) only to
+  pass `kDNSServiceAttrAllowFailover` to
+  `DNSServiceQueryRecordWithAttribute`. The pinned mDNSResponder client stub
+  has no failover-policy attribute to send, so patch `0003` uses the public
+  `DNSServiceQueryRecord` call the source already carries as its fallback.
+- **NIS types.** The `nis.subproj` XDR encoders were written against the
+  system `<rpcsvc/yp_prot.h>`, not the FreeBSD copy kept in the tree: they
+  read `ypresp_*.stat`/`val`/`key`, `ypmaplist.map`/`next`, `ypbind_resp_u`, a
+  character-array `ypbind_binding`, and call `xdr_keydat`/`xdr_valdat`.
+  Patch `0004` aligns the struct and prototype names and drops the duplicate
+  `struct dom_binding` that `ypinternal.h` defines. The wire layout is the
+  same as the XDR encoders always expected (status, then val/key; map, then
+  next; 4 address bytes, then 2 port bytes).
+- **Gaps.** Imports not provided by a built sibling are recorded under
+  `component = "libsystem_info"` in `Manifests/known-gaps.toml`: dyld `dl*`,
+  libplatform `_ffs`/`_index`, libsystem_dnssd, libsystem_configuration,
+  libsystem_darwin `os_variant_allows_internal_security_policies`, and libxpc
+  `xpc_create_from_plist`.
+- **Version.** Current version `600.0.0` from the Libinfo-600 tag, as ours;
+  compatibility version `1.0.0`. Install name
+  `/usr/lib/system/libsystem_info.dylib`.
+- **Open.** DirectoryService, DarwinDirectory and MUSimpleQuery lookups are
+  absent; NIS calls fail until ONC RPC is built; mDNS lookups need
+  libsystem_dnssd and libsystem_configuration.
+- **Rollback.** Revert the manifest, include headers, patches, sources/spec/
+  exports/test files, gap entries and STATUS/members rows together; the
+  pinned tree is untouched.
+
+### ADR-141 — libsystem_asl builds from pinned syslog-406 with two local patches
+
+`libsystem_asl` is the ASL logging library and `syslog(3)` from the pinned
+`syslog-406` tree in `Libraries/libsystem_asl` (APSL-2.0, ADR-152). The
+manifest builds the target's 14 C files, the two `aslcommon` C files and
+`asl_ipc.defs` (MIG client side, `mig` tool) for both targets, with no
+`-undefined dynamic_lookup`.
+
+- **Headers.** The tree expects system and private headers ravynOS does not
+  have. The manifest stages `notify.h`/`notify_keys.h` (pinned Libnotify),
+  `membership.h`, `membershipPriv.h`, `pwd.h` and `servers/bootstrap.h`
+  (clean-room `Manifests/Libc/include`), `bootstrap_priv.h` (clean-room),
+  `os/variant_private.h` and `os/assumes.h` (pinned Libc),
+  `os/lock_private.h` (pinned libplatform),
+  `configuration_profile.h` (pinned Libinfo) and `xpc/private.h`
+  (clean-room, from `Manifests/libsystem_info/include`).
+- **os_activity dropped.** `asl.c` includes `<os/activity.h>` and calls
+  `os_activity_get_identifier` for the optional ASL_KEY_OS_ACTIVITY_ID key.
+  The tree's libplatform has no activity implementation, so patch `0001`
+  drops the include, the field and the option block.
+- **Match list return.** `asl_msg_list_match` returned the count `n` when it
+  reached the caller's limit instead of the matched list `out` it builds and
+  returns at the end; patch `0002` fixes the stop condition to return `out`.
+- **Dependencies.** Links libsystem_platform, libsystem_pthread,
+  libsystem_malloc, libsystem_c, libsystem_kernel, libsystem_notify,
+  libsystem_trace, libsystem_info, libxpc, libdispatch, libsystem_blocks and
+  libcompiler_rt.
+- **Gaps.** Imports not provided by a built sibling are in
+  `Manifests/known-gaps.toml` under `libsystem_asl` (9 per target): libxpc
+  `_xpc_connection_create_mach_service`, `_xpc_pipe_create`,
+  `_xpc_pipe_invalidate`, `_xpc_pipe_routine`; libsystem_info
+  `_configuration_profile_copy_property_list`; libsystem_darwin
+  `_os_variant_is_basesystem`; Libc `_bootstrap_look_up2`, `_fls`;
+  libunwind `__Unwind_Resume`.
+- **Exports.** 256 symbols on both targets, matching
+  `Docs/spec/libsystem_asl-exports.md`. Current version `406.0.0` from the
+  syslog-406 tag; compatibility version `1.0.0`. Install name
+  `/usr/lib/system/libsystem_asl.dylib`.
+- **Open.** There is no aslmanager or notifyd to receive messages over the
+  privileged pipe, and the libxpc/libsystem_configuration/libsystem_darwin
+  gaps stay open until those members build.
+- **Rollback.** Revert the manifest, patches, clean-room headers it needs,
+  sources/spec/exports/test files, gap entries and STATUS/members rows
+  together; the pinned tree is untouched.
+
+### ADR-142 — libsystem_collections builds from the pinned Libc collections
+
+`libsystem_collections` is the `os_map_*` and `os_set_*` family from the
+pinned Libc tree (`Libraries/Libc/collections`, APSL-2.0, ADR-152). The
+manifest compiles Apple's `collections_map.c` and `collections_set.c` (which
+include their `.in.c` templates) for both targets and stages the public
+`os/collections*.h` headers.
+
+- **Missing private header.** The public headers include
+  `os/base_private.h`, which the tree does not ship and libplatform does not
+  stage. A clean-room `Manifests/libsystem_collections/include/os/base_private.h`
+  defines only `os_likely` and `os_unlikely`; the collections sources use no
+  other macro from it.
+- **Dependencies.** Links libsystem_platform (for `os_map_str_hash` and
+  `os_map_str_key_equals`), libsystem_blocks (for `foreach` callbacks),
+  libsystem_c, libsystem_kernel, libsystem_pthread, libsystem_malloc and
+  libcompiler_rt. `rv check-links` passes on both targets; no gap entries.
+- **Exports.** 57 symbols on both targets, matching
+  `Docs/spec/libsystem_collections-exports.md`. Install name
+  `/usr/lib/system/libsystem_collections.dylib`, version 1.0.0 (the tree's
+  own tag has no library version; members table lists 57/57).
+- **Open.** The Libc copy of these collections stays in libsystem_c; the
+  libSystem umbrella re-exports the member once it lists it.
+- **Rollback.** Revert the manifest, clean-room header, spec/exports/test
+  files and STATUS/members rows together; the pinned tree is untouched.
+
+### ADR-143 — libsystem_darwin builds from the pinned Libc libdarwin
+
+`libsystem_darwin` is the `os_variant_*`, boot-argument, `*_np` service,
+Mach-message and directory-stat helper library from the pinned Libc tree
+(`Libraries/Libc/libdarwin`, APSL-2.0, ADR-152). The manifest compiles
+twelve of the tree's translation units for both targets and stages the
+headers they include from the pinned trees.
+
+- **APFS directory stats dropped.** `dirstat.c` defines `HAS_APFS` and
+  includes `<apfs/apfs_fsctl.h>`, which no published source provides (the
+  same gap as ADR-137 for libremovefile). Local Libc patch `0008` drops the
+  include and `HAS_APFS`; the fallback directory-stat path that every
+  non-APFS filesystem takes remains. The APFS passthrough stays a gap.
+- **Clean-room headers.** `mach-o/ldsyms.h` declares `_mh_execute_header`;
+  `os/transaction_private.h` and `bsm/libbsm.h` are empty because the tree
+  ships neither and libdarwin does not call them; a force-included
+  `darwin_internal_prefix.h` sets `OS_CRASH_ENABLE_EXPERIMENTAL_LIBTRACE`,
+  includes `<mach/kern_return.h>` for `os/assumes.h` and declares
+  `_os_xbs_chrooted`. Clean-room `mach-o/getsect.h` gains the
+  `getsectdatafromheader_64` prototype `ctl.c` calls.
+- **Dependencies.** Links libplatform, libclosure, Libc, libsyscall,
+  libpthread, libmalloc, libdispatch, libxpc, libunwind, libsystem_trace
+  and libcompiler_rt.
+- **Gaps.** Five per target in `Manifests/known-gaps.toml`: dyld
+  `__dyld_get_image_slide`, `_getsectdatafromheader_64`; Libc
+  `_bootstrap_strerror`; libsystem_trace
+  `__os_trace_basesystem_storage_available`; libxpc `_xpc_create_from_plist`.
+- **Exports.** 75 symbols on both targets, matching
+  `Docs/spec/libsystem_darwin-exports.md`. Install name
+  `/usr/lib/system/libsystem_darwin.dylib`, version 1.0.0 (assumed; the
+  members table lists 75/75 and no library version is published).
+- **Open.** The subcommand-table entry point cannot resolve its own image
+  slide without dyld's gap symbols, and the variant predicates stay tables
+  over a plist until an installer ships one. The libsystem_notify and
+  libsystem_info entries whose provider is libsystem_darwin can move to a
+  real dependency once those manifests are next touched.
+- **Rollback.** Revert the manifest, clean-room headers, Libc patch `0008`
+  and its `series` line, spec/exports/sources/test files, gap entries and
+  STATUS/members rows together; the pinned tree is untouched.
+
+### ADR-144 — libcopyfile builds from the pinned copyfile-240 tree
+
+`libcopyfile` is Apple's `copyfile(3)` library from the pinned copyfile-240
+tree (`Libraries/libcopyfile`, APSL-2.0). The manifest compiles `copyfile.c`
+and `xattr_flags.c` for both targets.
+
+- **No quarantine.** libquarantine is not part of ravynOS and Apple does not
+  publish the `qtn_file_*` flag values (`QTN_FLAG_DO_NOT_TRANSLOCATE` is
+  only third-party sourced). Local patch `0001` adds
+  `!defined(COPYFILE_NO_QUARANTINE)` to the source's `#if !TARGET_OS_IPHONE`
+  guard, selecting the fallback copyfile.c already carries (`qtn_file_t`
+  as `void *`, stubs returning NULL/-1). No constants were guessed.
+- **Headers.** Clean-room `Kernel/sys/decmpfs.h` is the userspace subset
+  (`DECMPFS_MAGIC 0x636d7066`, `DECMPFS_XATTR_NAME`, packed
+  `decmpfs_disk_header`) because the pinned xnu header pulls in kernel-only
+  headers; staged xnu `System/sys/fsctl.h` and `content_protection.h`
+  require `-DPRIVATE`; the shared clean-room `xpc/private.h` declares
+  `_xpc_runtime_is_app_sandboxed`; `-include stdbool.h` supplies `bool`
+  and `-fblocks` the `dispatch_once` block in `xattr_flags.c`.
+- **Dependencies.** Links libplatform, libclosure, Libc, libsyscall,
+  libpthread, libmalloc, libdispatch, libxpc, libsystem_info,
+  libsystem_asl and libcompiler_rt.
+- **Gap.** One per target in `Manifests/known-gaps.toml`: libxpc
+  `__xpc_runtime_is_app_sandboxed`.
+- **Exports.** 11 symbols on both targets (`copyfile(3)` and the
+  `xattr_flags(3)` helpers), matching `Docs/spec/libcopyfile-exports.md`.
+  Install name `/usr/lib/system/libcopyfile.dylib`, version 240.0.0
+  (from the copyfile-240 tag).
+- **Open.** Quarantine xattrs are copied as plain xattrs (the fallback path
+  never interprets them); APFS-specific clone and decmpfs paths are reached
+  at run time only when the volume and xattrs support them, and the library
+  has not been run on the target OS yet.
+- **Rollback.** Revert the manifest, clean-room header, patch and `series`,
+  spec/exports/sources/test files, gap entries, STATUS/members rows and the
+  `private.h` declaration together; the pinned tree is untouched.
+
+### ADR-145 — libsystem_configuration builds the client half from pinned configd
+
+`libsystem_configuration` ships the client source of Apple's
+libSystemConfiguration from the pinned configd-1405.120.5 tree
+(`Services/configd/libSystemConfiguration/libSystemConfiguration_client.c`,
+APSL-2.0): the NetworkInformation XPC client and the `_libSC_info_fork_*`
+atfork callbacks.
+
+- **Scope.** The server source needs the full SystemConfiguration.fproj
+  header set and CoreFoundation and its functions are `__private_extern__`
+  (hidden), so it is not built. The `DNSConfiguration/`,
+  `NetworkInformation/` and `ConfigAgentInformation/` groups are empty in
+  this tag, so 33 of the table's 36 macOS exports have no source in the
+  pinned tree (export-subset gap, as ADR-152 allows for recorded subsets).
+- **Headers.** Empty clean-room `vproc.h`/`vproc_priv.h` (included, no
+  vproc call is made; Apple publishes none) and the shared clean-room
+  `xpc/private.h`.
+- **Dependencies and gap.** Links libxpc, libdispatch, libsystem_trace,
+  Libc, libsyscall, libpthread, libmalloc, libclosure and libcompiler_rt;
+  one gap per target in `Manifests/known-gaps.toml`: libxpc
+  `_xpc_connection_create_mach_service`.
+- **Exports.** 3 symbols on both targets (`_libSC_info_fork_child`,
+  `_libSC_info_fork_parent`, `_libSC_info_fork_prepare`), matching
+  `Docs/spec/libsystem_configuration-exports.md`. Install name
+  `/usr/lib/system/libsystem_configuration.dylib`, version 1405.120.5
+  (from the tag).
+- **Open.** No configd or NetworkInformation server runs yet, so the client
+  cannot reach its service; hidden client/server functions are linked out
+  of the export table exactly as on macOS.
+- **Rollback.** Revert the manifest, clean-room headers, spec/exports/
+  sources/test files, gap entries, layout line and STATUS/members rows
+  together; the pinned tree is untouched.
+
+### ADR-146 — libcommonCrypto is blocked on corecrypto private headers
+
+The pinned CommonCrypto-600035 library (`Libraries/libcommonCrypto/lib/*.c`)
+includes corecrypto private headers that the pinned `Kernel/libcc_kext`
+triple does not ship: `ccz.h`, `cc_priv.h`, `ccmode_factory.h`,
+`ccec_priv.h` and the other internal headers the symmetric/EC/RSA bridges
+use. A search of the tree finds none of them, and `Kernel/libcc_kext` is a
+protected tree that may not be edited. The library is therefore not built
+in this branch; a prototype manifest exists only under `.scratch/wip/` and
+is not committed. The options are (a) patch the CommonCrypto bridges onto
+the 86 public headers `Kernel/libcc_kext/include/corecrypto` provides, or
+(b) pin a corecrypto release that matches CommonCrypto-600035 by a separate
+decision. Until then `libcommonCrypto.dylib` stays an import gap.
+
+### ADR-147 — libsystem_dnssd builds the DNS-SD client from pinned mDNSResponder
+
+`libsystem_dnssd` is the DNS-SD client library from the pinned
+mDNSResponder-2881.120.11 tree (`Services/mDNSResponder/mDNSShared`,
+Apache-2.0 with BSD-3-Clause parts): `dnssd_clientstub.c`,
+`dnssd_clientlib.c`, `dnssd_ipc.c` and `dnssd_errstring.c`.
+
+- **Strict allocator off.** `-DMDNS_NO_STRICT=1` selects the source's own
+  non-macOS path (plain malloc); the strict path includes
+  `mDNSMacOSX/secure_coding/strict.h`, which the pinned tree does not ship.
+- **Headers and dependencies.** Headers come from the tree (`mDNSShared`,
+  `mDNSCore`). Dependencies add CoreFoundation-headers and
+  CarbonHeaders-headers (`mdns_strict.h` includes CoreFoundation, whose
+  `libkern/OSTypes.h` needs `MacTypes.h`) and libsystem_trace-headers
+  (`os/log.h`). Links Libc, libsyscall, libpthread, libmalloc, libdispatch,
+  libsystem_trace, libsystem_asl (for `_syslog$DARWIN_EXTSN`), libplatform,
+  libclosure and libcompiler_rt.
+- **Gaps.** None: `rv check-links` reports every undefined symbol resolved.
+- **Exports.** 76 symbols on both targets: the 61 `dns_sd.h`/SPI names the
+  member table counts plus 15 non-static IPC TLV helpers from
+  `dnssd_ipc.c` that Apple's export list hides, matching
+  `Docs/spec/libsystem_dnssd-exports.md`. Install name
+  `/usr/lib/system/libsystem_dnssd.dylib`, version 2881.120.11.
+- **Open.** No mDNSResponder daemon runs yet, so every call fails at the
+  IPC connect until mDNSResponder is built; the library has not been run on
+  the target OS.
+- **Rollback.** Revert the manifest, spec/exports/sources/test files,
+  layout line and STATUS/members rows together; the pinned tree is
+  untouched.
+
+### ADR-148 — libmacho is clean-room: architecture table, Mach-O swaps, section lookup
+
+`libmacho` is not published standalone (it ships inside cctools, whose tree
+we cannot import because of its GPL GNU as). `libmacho.dylib` is therefore
+our own BSD-2-Clause code in `Libraries/libmacho`: `src/arch.c`,
+`src/swap.c` and `src/sect.c`, about 600 lines.
+
+- **Sources.** Names and signatures come from Apple's open-source cctools
+  headers `include/mach-o/{arch.h,getsect.h,swap.h}`; behaviour was checked
+  against Apple's open-source cctools `libmacho` reference copy and callers
+  in the pinned xnu tree. No `.tbd` file or downloaded SDK copy was used
+  (ADR-13).
+- **Dependencies.** Headers from `Manifests/libmacho-headers`,
+  `xnu-headers`, `dyld-headers`, `Libc-headers`; `mach-o/getsect.h` is
+  staged from `Manifests/libSystem-headers` (rewritten to the full API) and
+  `mach-o/reloc.h` from the pinned xnu `EXTERNAL_HEADERS`. Links Libc for
+  `_NSGetMachExecuteHeader()`; `rv check-links` reports no gaps on either
+  target.
+- **Exports.** 72 names on both targets (21 architecture/section functions
+  and 51 `swap_*` helpers), matching `Docs/spec/libmacho-exports.md`.
+- **Gaps.** The member table counts 90 exports from the SDK comparison; the
+  18 further names are not declared in the open-source headers and are not
+  recorded. `swap_ranlib` and a 64-bit `NXFindBestFatArch_64` are not
+  provided. Section lookup is not yet exercised at runtime on the target.
+- **Rollback.** Revert `Libraries/libmacho`, `Manifests/libmacho`,
+  `Manifests/libmacho-headers`, `Tests/userland/libmacho`, the spec/exports/
+  sources files, the layout and STATUS/members/known-gaps lines together.
+
+### ADR-149 — libsystem_sandbox reports failure: this kernel has no sandbox policy
+
+`libsystem_sandbox.dylib` is clean-room BSD-2-Clause code in
+`Libraries/libsystem_sandbox` (ADR-160 does not apply: the library cannot
+apply a sandbox, and reporting success would be false).
+
+- **Sources.** Apple's public `sandbox_init(3)` manual page
+  (https://keith.github.io/xcode-man-pages/sandbox_init.3.html) and the
+  callers in `Frameworks/Security`, `Services/configd` and
+  `Libraries/Libnotify/tests` give the six names and prototypes in
+  `Docs/spec/libsystem_sandbox.md`. No `.tbd` file or SDK copy was used.
+- **No policy.** xnu's `__mac_syscall` (syscall 381, `Kernel/xnu/security/mac_base.c`)
+  passes a request to a named MAC policy and returns `ENOPOLICY` when no
+  policy with that name is registered. This kernel has no sandbox policy,
+  so `sandbox_init` and `sandbox_init_with_parameters` return -1 with
+  `errno = ENOTSUP` and a `malloc`'d message in `*errorbuf`; they never
+  report success. `sandbox_extension_issue_file` returns NULL with
+  `ENOTSUP`. `sandbox_check` and `sandbox_check_by_audit_token` return 0
+  (permitted), the answer an unsandboxed process gets.
+- **Exports.** 6 names on both targets. The other 160 names of the SDK
+  comparison are not declared in the allowed sources and are not recorded.
+- **Rollback.** Revert `Libraries/libsystem_sandbox`,
+  `Manifests/libsystem_sandbox`, `Tests/userland/libsystem_sandbox`, the
+  spec/exports/sources files and the layout/STATUS/members lines together.
+
+### ADR-150 — libsystem_coreservices is clean-room with directories under $HOME
+
+`libsystem_coreservices.dylib` is clean-room BSD-2-Clause code in
+`Libraries/libsystem_coreservices`: `_dirhelper`, `_set_user_dir_suffix`
+and `_libcoreservices_fork_child`.
+
+- **Sources.** `Libraries/libSystem/init.c:133,276` (`_dirhelper`,
+  `_libcoreservices_fork_child` on fork), `Libraries/Libc/gen/confstr.c`
+  (`dirhelper_which_t`, the three `DIRHELPER_USER_LOCAL*` values and the
+  calls), the `_set_user_dir_suffix` callers in `Frameworks/Security`, and
+  Apple's `dirhelper(8)` manual page
+  (https://keith.github.io/xcode-man-pages/dirhelper.8.html). No `.tbd`
+  file or SDK copy was used.
+- **Layout.** There is no dirhelper daemon; `_dirhelper` creates
+  `$HOME/.ravynos-folders/{0,T,C}` with mode 0700 on demand (`ENOENT` when
+  `$HOME` is unset). `_set_user_dir_suffix` adds `T/<suffix>` and
+  `C/<suffix>`. The header `<dirhelper_priv.h>` is a separate component,
+  `Manifests/libsystem_coreservices-headers`, because Libc's `confstr.c`
+  includes it and the dylib links Libc; Libc declares the dependency.
+- **Exports.** 3 names on both targets. The other 15 names of the SDK
+  comparison are not recorded; `_get_user_dir_suffix` and the `<sysdir.h>`
+  functions of `Frameworks/CoreFoundation/CFSystemDirectories.c` are not
+  included because their header and constant values are absent from the
+  allowed sources.
+- **Rollback.** Revert `Libraries/libsystem_coreservices`, both manifests,
+  the Libc manifest line, the test, spec/exports/sources files and the
+  layout/STATUS/members lines together.
+
+### ADR-151 — libcache is clean-room from the public manual pages
+
+`libcache.dylib` is clean-room BSD-2-Clause code in `Libraries/libcache`.
+The four public manual pages (`libcache(3)`, `cache_create(3)`,
+`cache_set_and_retain(3)`, `cache_callbacks(3)` at
+https://keith.github.io/xcode-man-pages/) define the API; no `.tbd` file
+or SDK copy was used.
+
+- **Behaviour.** In-memory hash table of at most 64 buckets, client
+  reference counts, values finalized when the last reference to a removed
+  entry is released, pthread mutex. Callbacks hash (FNV-1a), compare,
+  release and make values purgeable through `libmalloc`'s
+  `malloc_make_purgeable` / `malloc_make_nonpurgeable`. There is no
+  eviction: no memory-pressure source exists yet.
+- **Exports.** 14 names on both targets (6 cache functions, 8 callbacks).
+  The other 20 names of the SDK comparison are not recorded.
+- **Rollback.** Revert `Libraries/libcache`, `Manifests/libcache`,
+  `Tests/userland/libcache`, the spec/exports/sources files and the
+  layout/STATUS/members lines together.
+
+### ADR-152 — libSystem member survey names one source and plan per member
+
+Every name in `Libraries/libSystem/{requiredlibs,optionallibs}` was surveyed
+against the macOS 26.5 release: `apple-oss-distributions/distribution-macOS`
+tag `macos-265` (commit `6c7b902fe262b730b15ec8713e00698ec4aee70b`)
+`release.json` for the source tag, `git ls-remote` on each
+`apple-oss-distributions/<project>.git` for existence, and the macOS 26.5 SDK
+`.tbd` for export symbol names and counts only. Install names and versions
+come from the pinned project's xcconfig, or are `pending-probe` for a library
+with no published source until the probe in `Tests/probes/libsystem/members`
+has been run on the owner's Mac. The result is `Docs/spec/libSystem-members.md`.
+
+**Amended (2026-12-22, ADR-13).** The `.tbd` reading above is a symbol-name
+comparison only, made with SDK commit
+`9b0606ba21a1c2778f6a08919028e26cd0371eb2` (macOS 26.5, python3.11, arm64),
+and is to be rerun on the owner's Mac under ADR-13; no declaration or
+behaviour is taken from the SDK.
+
+- **Decision.** Import at the release tag: `libsystem_info` (Libinfo-600),
+  `libsystem_asl` (syslog-406), `libsystem_notify` (Libnotify-348.120.4,
+  pinned in `Services/Libnotify`), `libsystem_dnssd`
+  (mDNSResponder-2881.120.11, pinned in `Services/mDNSResponder`),
+  `libsystem_configuration` (configd-1405.120.5, pinned in
+  `Services/configd`), `libcopyfile` (copyfile-240), `libremovefile`
+  (removefile-85.100.6) and `libcommonCrypto` (CommonCrypto-600035). The
+  optional `libkeymgr` (keymgr-31) is not imported: its source is GPL-2.0
+  (ADR-17, ADR-155). Build from the pinned Libc tree:
+  `libsystem_collections` (`collections/`) and `libsystem_darwin`
+  (`libdarwin/`). Clean-room, spec first: `libcache`, `libmacho`,
+  `libsystem_trace`, `libxpc`, `libsystem_coreservices`,
+  `libsystem_sandbox`. Deferred: `libdyld` (ADR-156). Excluded:
+  `libsystem_sim_*` (ADR-154) and the unpublished optionals (ADR-155).
+- **Why.** The licence policy accepts every listed import (APSL-2.0,
+  Apache-2.0, BSD-3-Clause parts) and none carries GPL/LGPL; cctools cannot
+  be imported because of GNU as; the clean-room set has no published source
+  at the macOS 26.5 tag.
+- **Trade-off.** Six libraries are written rather than imported and start
+  with a recorded export subset rather than Apple's full tbd; each spec's
+  Gap section records the difference.
+- **Rollback.** Revert the manifest and spec commit for the member; no other
+  member depends on the survey file.
+
+### ADR-153 — libunwind comes from LLVM's libunwind, not Apple's tree
+
+Apple's `apple-oss-distributions/libunwind` repository exists, but it is not
+in the macOS 26.5 `release.json` and its newest tag is `libunwind-35.4`
+(older than macOS 26.5), so Apple publishes no libunwind at the 26.5 tag.
+
+- **Decision.** Build `libunwind.dylib` from the `libunwind` subtree of the
+  already pinned `llvm-project` (Apache-2.0 WITH LLVM-exception), exporting
+  the 43 names of the macOS 26.5 `libunwind.tbd` that the built sources
+  provide, with the `_Unwind_*` symbols compiler-rt and libclosure need.
+- **Why.** The licence is accepted, the tree is already pinned by VENDORS,
+  and it is the DWARF unwinder the pinned compiler-rt/libclosure are built
+  against.
+- **Trade-off.** Apple's private `libunwind` extensions (`unw_*` helpers)
+  that are not exported by the LLVM build are listed in the spec's Gap
+  section.
+- **Rollback.** Drop the manifest and test; nothing else changes.
+
+### ADR-154 — simulator libSystem members are excluded
+
+`libsystem_sim_kernel`, `libsystem_sim_platform` and
+`libsystem_sim_pthread` are simulator-only. They are absent from the macOS
+26.5 `release.json`, have no `apple-oss-distributions` repository, and the
+macOS 26.5 SDK carries no `.tbd` for them (HTTP 404).
+
+- **Decision.** Exclude all three from the build and from the
+  `libSystem.B.dylib` re-export list; they add no gap entries because host
+  libraries never import them.
+- **Rollback.** Restore the names in the umbrella list if a simulator target
+  is added later.
+
+### ADR-155 — optional libSystem members: all deferred
+
+**Amended (2026-12-23, ADR-136):** `libkeymgr` is no longer deferred; it is built
+from our own clean-room source and the umbrella re-exports it.
+
+- **Decision.** `libkeymgr` (keymgr-31) is deferred too: although Apple
+  publishes it, its source (`keymgr.c` and `COPYING`) is GPL-2.0, which the
+  licence policy rejects everywhere; it is not needed by any other member.
+  `libquarantine`, `libsystem_containermanager`,
+  `libsystem_darwindirectory`, `libsystem_eligibility`,
+  `libsystem_featureflags`, `libsystem_networkextension`,
+  `libsystem_sanitizers`, `libsystem_secinit`, `libsystem_symptoms` and
+  `libsystem_trial` are deferred: none is published at macOS 26.5 (no
+  `release.json` project, repository not found) and none is a provider in
+  `Manifests/known-gaps.toml` or is imported by any built library.
+- **Why.** Only members with published source or a recorded need are built.
+- **Trade-off.** The umbrella does not re-export these ten; a consumer that
+  imports one shows it as a check-links failure when that work starts.
+- **Rollback.** Remove the deferred-member note; no files change.
+
+### ADR-156 — libdyld is deferred to the dyld work
+
+**Superseded by ADR-133 and ADR-134 (2026-12-23):** libdyld is built, and the umbrella
+re-exports it.
+
+`libdyld` is built with dyld and is not part of this batch.
+
+- **Decision.** Do not build `libdyld.dylib`; keep the existing `dyld`
+  provider entries in `Manifests/known-gaps.toml` and leave `libdyld` out of
+  the umbrella's re-export list. The link test uses only Libc, libpthread,
+  libmalloc, libsystem_m, libdispatch, libsystem_blocks and
+  libsystem_trace, none of which needs a dyld export to link.
+- **Why.** dyld is a separate milestone with its own runtime contract.
+- **Rollback.** Build libdyld and add it to the umbrella's re-export list.
+
+### ADR-157 — libSystem.B.dylib re-exports the built members, generated by rv
+
+`libSystem.B.dylib` is built from `Libraries/libSystem` (`init.c`,
+`CompatibilityHacks.c`), install name `/usr/lib/libSystem.B.dylib`,
+current version 1356, with the `System` umbrella.
+
+- **Decision.** `rv` reads `requiredlibs` and `optionallibs` itself (a Rust
+  port of xcodescripts/linker_arguments.sh) and generates the
+  `-reexport_library` arguments for each target, marking optional libraries
+  weak; it also performs the symlink layout and `System.framework` install
+  of create_dylib_symlinks.sh and create_system_framework.sh as install
+  steps. Members that are built are re-exported; `libdyld` and the deferred
+  optional members are skipped and named in the umbrella's spec.
+- **Why.** The shell scripts use sed/awk/perl; rv must stay Rust-only and
+  know the per-target library names.
+- **Trade-off.** The generated list tracks the built members instead of
+  Apple's fixed 38; the spec lists the absent ones.
+- **Rollback.** Revert the manifest and the rv changes together.
+
+### ADR-158 — libxpc: clean-room XPC on Mach ports
+
+`libxpc.dylib` is built from the clean-room `Libraries/libxpc` (BSD-2-Clause)
+specified in `Docs/spec/libxpc.md`. Install name
+`/usr/lib/system/libxpc.dylib`; current/compatibility version and install
+identity are `pending-probe` (libxpc has no published source; R8 of
+`Tests/probes/REQUESTS.md`); umbrella `System`.
+
+- **Decision.** The object model, arrays and dictionaries, wire format and
+  connection layer are ours (ADR-160). Connections run on Mach ports
+  (`libsystem_kernel`), handlers on GCD queues (`libdispatch`), and the
+  serialized form is a documented little-endian format of our own, not
+  Apple's undocumented payload layout. `xpc_connection_create` with a name
+  returns NULL and the launchd named service, activity, session, service,
+  bundle and pipe families are left out; `Docs/spec/libxpc-exports.md` lists
+  them by family. Only `bootstrap_parent` is kept from the launchd bootstrap
+  protocol, because Libc's known gap names libxpc as its provider.
+- **Why.** Apple does not publish libxpc sources, and the clean-room spec is
+  the only way to build it without importing code we cannot ship. Our own
+  wire format is enough for ravynOS processes to talk XPC to each other.
+- **Trade-off.** Messages are not binary-compatible with Apple's libxpc, so
+  an Apple binary cannot exchange XPC messages with ours; the 123 exported
+  symbols are among those recorded by the ADR-13 name comparison (amended
+  2026-12-22) and the other 675 are gaps. Behaviour is specified only from
+  the sources `Docs/spec/TEMPLATE.md` allows. 15 exported names had no
+  allowed source (`_xpc_type_pointer`, the `_f` appliers, the pointer and
+  inline/description helpers, `xpc_dictionary_get_connection`,
+  `xpc_dictionary_send_reply` and `xpc_string_create_no_copy`); they were
+  removed from the export list and are listed under Gap in
+  `Docs/spec/libxpc-exports.md`, together with `xpc_endpoint_compare`. The
+  type and error tokens that remain are sourced from Apple's public XPC
+  documentation pages for the `XPC_TYPE_*` and `XPC_ERROR_*` macros
+  (D5 in `Docs/spec/libxpc.md`).
+- **Rollback.** Remove `Libraries/libxpc`, `Manifests/libxpc`,
+  `Tests/userland/libxpc` and `Docs/spec/libxpc*.md`, and the STATUS row.
+
+### ADR-159 — libSystem.B.dylib links honestly from the pinned tree and built members
+
+`libSystem.B.dylib` is built from the pinned `Libraries/libSystem`
+(`init.c`, `CompatibilityHacks.c`), install name `/usr/lib/libSystem.B.dylib`,
+current version 1356.0.0, compatibility version 1.0.0, umbrella `System`
+(ADR-157).
+
+- **Decision.** `rv` reads the component's `requiredlibs` and `optionallibs`
+  at manifest load (`resolve_member_lists`): each line lists alternatives, the
+  first that a built dylib manifest exports wins, two components exporting one
+  library are `E-DUP-LIB`, and every resolved member joins `deps.internal` and
+  `reexports` in file order. Unbuilt members are skipped; eleven required
+  members resolve today (Libc, libsyscall, libplatform, libpthread, libmalloc,
+  libclosure, libdispatch, compiler-rt, libcorecrypto, libsystem_m, libxpc)
+  and no optional member is built yet, so no weak re-export is emitted. The
+  link passes `-reexport_library` for each member, and install steps create the
+  compatibility symlinks under `usr/lib` (`libSystem.dylib`, then `libc`,
+  `libinfo`, `libm`, `libpthread`, `libdbm`, `libpoll`, `libdl`, `librpcsvc`,
+  `libproc`, `libgcc_s.1` to `libSystem.dylib`) and the `System.framework`
+  links (`Versions/Current`, `PrivateHeaders`, `Resources`, `System`,
+  `Versions/B/System`). The symlink rule makes the parent directory, and
+  `rv sdk` copies symlinks as symlinks. One local patch
+  (`Manifests/libSystem/patches/0001-init-guard-missing-members.patch`) guards
+  the calls to unbuilt members in `init.c` behind `RAVYN_HAVE_*` macros that
+  default to 0; the manifest sets `SYSTEM_VERSION_COMPAT_ENABLED=0` so the
+  libdyld version-compat block compiles out, and `dlsym`/`dlopen` in the
+  libkernel and libsystem tables are NULL-returning stubs until libdyld lands.
+- **Why.** Apple's `xcodescripts` are sed/awk/perl scripts that cannot run in
+  rv, and `-undefined dynamic_lookup` would hide missing members (ADR-90).
+  Guarding the absent calls keeps the link honest: every import resolves to a
+  member that is really built, which `rv check-links` and the link probe in
+  `Tests/userland/libSystem` check.
+- **Trade-off.** The umbrella's re-export set follows what is built, so
+  programs using an absent member (`dlopen`, `asl_*`, `notify_*`, sanitizer
+  hooks) still fail to link; `Docs/spec/libSystem-members.md` and the manifest
+  state `experimental` say so. Each member that lands removes its guard from
+  the patch series.
+- **Rollback.** Revert `Manifests/libSystem`, the rv member-list and symlink
+  changes, `Tests/userland/libSystem` and the STATUS row together; the pinned
+  `Libraries/libSystem` tree is untouched.
+
+### ADR-160 — clean-room libraries are spec first and BSD-2-Clause
+
+`libcache`, `libmacho`, `libsystem_trace`, `libxpc`,
+`libsystem_coreservices` and `libsystem_sandbox` have no published source at
+macOS 26.5.
+
+- **Decision.** Each gets a behaviour spec in `Docs/spec/<lib>.md` first,
+  written from the sources Docs/spec/TEMPLATE.md allows, then a
+  BSD-2-Clause implementation in `Libraries/<lib>` with real behaviour, not
+  error-returning stubs. Each gets `Docs/spec/<lib>-exports.md` with the
+  built export list and a Gap section against the names recorded by the
+  ADR-13 name comparison (amended 2026-12-22).
+- **Why.** Matches the existing os/log.h and libsystem_c clean-room rule:
+  the specification is the contract and the test compares the built dylib
+  against the recorded list.
+- **Trade-off.** The first landing covers the API the other libSystem
+  members and Libc need plus the core object/behaviour surface; the Gap
+  section names the rest.
+- **Rollback.** Revert the library's spec, source, manifest and test.

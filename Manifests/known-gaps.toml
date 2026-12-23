@@ -342,3 +342,414 @@ provider = "launchd"
 symbols = [
     "_vproc_swap_integer",
 ]
+
+[[gap]]
+component = "libunwind"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "___stack_chk_fail", "___stack_chk_guard", "___stderrp",
+    "_abort", "_fflush", "_fprintf", "_getenv", "_snprintf",
+]
+
+[[gap]]
+component = "libunwind"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_find_unwind_sections", "__dyld_register_func_for_remove_image",
+    "_dladdr",
+]
+
+[[gap]]
+component = "libunwind"
+target = "x86_64-ravynos"
+provider = "libpthread"
+symbols = [
+    "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
+]
+
+[[gap]]
+component = "libunwind"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "___assert_rtn", "___stack_chk_fail", "___stack_chk_guard", "___stderrp",
+    "_abort", "_fflush", "_fprintf", "_getenv", "_snprintf",
+]
+
+[[gap]]
+component = "libunwind"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_find_unwind_sections", "__dyld_register_func_for_remove_image",
+    "_dladdr",
+]
+
+[[gap]]
+component = "libunwind"
+target = "arm64-ravynos"
+provider = "libpthread"
+symbols = [
+    "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
+    "__dyld_get_shared_cache_uuid", "__dyld_is_memory_immutable",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "libsystem_collections"
+symbols = [
+    "_os_map_64_init",
+    "_os_set_32_ptr_delete", "_os_set_32_ptr_find", "_os_set_32_ptr_foreach",
+    "_os_set_32_ptr_init", "_os_set_32_ptr_insert", "_os_set_64_ptr_delete",
+    "_os_set_64_ptr_find", "_os_set_64_ptr_foreach", "_os_set_64_ptr_init",
+    "_os_set_64_ptr_insert", "_os_set_str_ptr_delete",
+    "_os_set_str_ptr_find", "_os_set_str_ptr_foreach", "_os_set_str_ptr_init",
+    "_os_set_str_ptr_insert",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_has_internal_diagnostics",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_look_up2",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
+    "__dyld_get_shared_cache_uuid", "__dyld_is_memory_immutable",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "libsystem_collections"
+symbols = [
+    "_os_map_64_init",
+    "_os_set_32_ptr_delete", "_os_set_32_ptr_find", "_os_set_32_ptr_foreach",
+    "_os_set_32_ptr_init", "_os_set_32_ptr_insert", "_os_set_64_ptr_delete",
+    "_os_set_64_ptr_find", "_os_set_64_ptr_foreach", "_os_set_64_ptr_init",
+    "_os_set_64_ptr_insert", "_os_set_str_ptr_delete",
+    "_os_set_str_ptr_find", "_os_set_str_ptr_foreach", "_os_set_str_ptr_init",
+    "_os_set_str_ptr_insert",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_has_internal_diagnostics",
+]
+
+[[gap]]
+component = "libsystem_notify"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_look_up2",
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "_dlclose", "_dlerror", "_dlopen", "_dlsym"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_ffs", "_index"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libsystem_dnssd"
+symbols = [
+    "_DNSServiceCreateConnection", "_DNSServiceProcessResult",
+    "_DNSServiceQueryRecord", "_DNSServiceRefDeallocate",
+    "_DNSServiceRefSockFD"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_allows_internal_security_policies"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "_dlclose", "_dlerror", "_dlopen", "_dlsym"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_ffs", "_index"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libsystem_dnssd"
+symbols = [
+    "_DNSServiceCreateConnection", "_DNSServiceProcessResult",
+    "_DNSServiceQueryRecord", "_DNSServiceRefDeallocate",
+    "_DNSServiceRefSockFD"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_allows_internal_security_policies"
+]
+
+[[gap]]
+component = "libsystem_info"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist"
+]
+
+# libsystem_asl leaves undefined what the members that will provide the
+# symbols do not export yet (ADR-141): libxpc's Mach-service creation and the
+# privileged pipe routine the messagetracer shim uses, libsystem_info's
+# configuration-profile reader, libsystem_darwin's internal-security check and
+# Libc's bootstrap lookups and bit-scan helpers; libunwind provides the
+# personality-resume path the exception tables reference.
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service", "_xpc_pipe_create",
+    "_xpc_pipe_invalidate", "_xpc_pipe_routine",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libsystem_info"
+symbols = [
+    "_configuration_profile_copy_property_list",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_is_basesystem",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_look_up2", "_fls",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "x86_64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_Resume",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service", "_xpc_pipe_create",
+    "_xpc_pipe_invalidate", "_xpc_pipe_routine",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libsystem_info"
+symbols = [
+    "_configuration_profile_copy_property_list",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libsystem_darwin"
+symbols = [
+    "_os_variant_is_basesystem",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_look_up2", "_fls",
+]
+
+[[gap]]
+component = "libsystem_asl"
+target = "arm64-ravynos"
+provider = "libunwind"
+symbols = [
+    "__Unwind_Resume",
+]
+
+# libsystem_darwin leaves undefined the dyld image-slide and section-data calls
+# ctl.c uses to locate its subcommand section, Libc's bootstrap error text,
+# libsystem_trace's basesystem storage check and libxpc's plist importer
+# (ADR-143).
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_slide", "_getsectdatafromheader_64",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "libsystem_trace"
+symbols = [
+    "__os_trace_basesystem_storage_available",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "dyld"
+symbols = [
+    "__dyld_get_image_slide", "_getsectdatafromheader_64",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "libsystem_trace"
+symbols = [
+    "__os_trace_basesystem_storage_available",
+]
+
+[[gap]]
+component = "libsystem_darwin"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_create_from_plist",
+]
+
+
+# libcopyfile calls libxpc's sandbox predicate, which libxpc does not export yet
+# (ADR-144).
+
+[[gap]]
+component = "libcopyfile"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "__xpc_runtime_is_app_sandboxed",
+]
+
+[[gap]]
+component = "libcopyfile"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "__xpc_runtime_is_app_sandboxed",
+]
+
+# libsystem_configuration (client) creates its mach service through libxpc,
+# which does not export the call yet (ADR-145).
+
+[[gap]]
+component = "libsystem_configuration"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service",
+]
+
+[[gap]]
+component = "libsystem_configuration"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_xpc_connection_create_mach_service",
+]

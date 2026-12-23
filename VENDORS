@@ -215,6 +215,7 @@ commit     = "c23b51183e46e613375dc7639fb4bf11fbf59ba8"
 tree       = "356525d5c044705426652fb18beca10f65c4d415"
 license    = "APSL-2.0"
 provenance = "Manifests/libSystem/PROVENANCE"
+patches    = "Manifests/libSystem/patches"
 
 [[vendor]]
 name       = "libplatform"
@@ -299,6 +300,7 @@ commit     = "f6245c30f907567887bd7b4e1639dc3f3edea4f7"
 tree       = "f7109c8a7beaa0665048e8d40f0971cd6d528f96"
 license    = "APSL-2.0"
 provenance = "Manifests/configd/PROVENANCE"
+patches    = "Manifests/configd/patches"
 
 [[vendor]]
 name       = "libnotify"
@@ -309,6 +311,7 @@ commit     = "227c145bcf26ec93e18304ba81306a3014d9bd56"
 tree       = "8499ed86dd0eea068473f0e6264fd02d7c3d8a7c"
 license    = "APSL-2.0"
 provenance = "Manifests/Libnotify/PROVENANCE"
+patches    = "Manifests/Libnotify/patches"
 
 [[vendor]]
 name       = "mdnsresponder"
@@ -319,6 +322,7 @@ commit     = "641cdf73ef46e1824895cbc44ad8ac7647da2479"
 tree       = "9354d66c9bdac53c65d6b475531e9b8e38a38b64"
 license    = "Apache-2.0"
 provenance = "Manifests/mDNSResponder/PROVENANCE"
+patches    = "Manifests/mDNSResponder/patches"
 
 [[vendor]]
 name       = "shell-cmds"
@@ -472,6 +476,74 @@ commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
 tree       = "69afa9ec726e448b26e0258fcd5471b0eeff767d"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Manifests/compiler-rt/PROVENANCE"
+
+[[vendor]]
+name       = "libinfo"
+path       = "Libraries/libsystem_info"
+upstream   = "https://github.com/apple-oss-distributions/Libinfo"
+tag        = "Libinfo-600"
+commit     = "39b70c515baee5b609e7e91693edbd934b6845a1"
+tree       = "a5dea2cd13f046b9b6d601e066c51a8215c0d161"
+license    = "APSL-2.0"
+provenance = "Manifests/libsystem_info/PROVENANCE"
+patches    = "Manifests/libsystem_info/patches"
+prune      = ["nis.subproj/getnetgrent.c"]
+
+[[vendor]]
+name       = "syslog"
+path       = "Libraries/libsystem_asl"
+upstream   = "https://github.com/apple-oss-distributions/syslog"
+tag        = "syslog-406"
+commit     = "69d8586e9a599c304e1b702a9c2830e2f78126d5"
+tree       = "c496b2d2c9c69b74822a0cb47d2c1e49ff3d9d10"
+license    = "APSL-2.0"
+provenance = "Manifests/libsystem_asl/PROVENANCE"
+patches    = "Manifests/libsystem_asl/patches"
+
+[[vendor]]
+name       = "copyfile"
+path       = "Libraries/libcopyfile"
+upstream   = "https://github.com/apple-oss-distributions/copyfile"
+tag        = "copyfile-240"
+commit     = "9f91eb6ced021952278816cdc76ad68da8631ccb"
+tree       = "977aa3c236a9e9f697e78f670ebc63d259340825"
+license    = "APSL-2.0"
+provenance = "Manifests/libcopyfile/PROVENANCE"
+patches    = "Manifests/libcopyfile/patches"
+
+[[vendor]]
+name       = "removefile"
+path       = "Libraries/libremovefile"
+upstream   = "https://github.com/apple-oss-distributions/removefile"
+tag        = "removefile-85.100.6"
+commit     = "ff74f69107ce34faea8a8cfd831debd7de5f759d"
+tree       = "602e0b46580960dcbdb489cd9961299bb2c5f95b"
+license    = "APSL-2.0"
+provenance = "Manifests/libremovefile/PROVENANCE"
+patches    = "Manifests/libremovefile/patches"
+
+[[vendor]]
+name       = "commoncrypto"
+path       = "Libraries/libcommonCrypto"
+upstream   = "https://github.com/apple-oss-distributions/CommonCrypto"
+tag        = "CommonCrypto-600035"
+commit     = "a0ac082c490b65585ade764511acfdbf1d97bc5e"
+tree       = "4954360ed188141c7a1870e624cde1b73e8d9c70"
+license    = "APSL-2.0"
+provenance = "Manifests/libcommonCrypto/PROVENANCE"
+patches    = "Manifests/libcommonCrypto/patches"
+prune      = ["doc/CommonCrypto.txt"]
+
+[[vendor]]
+name       = "libunwind"
+path       = "Libraries/libunwind"
+upstream   = "https://github.com/llvm/llvm-project"
+tag        = "llvmorg-21.1.6"
+commit     = "a832a5222e489298337fbb5876f8dcaf072c5cca"
+tree       = "a231c39d37e178fef1323d030da689f9020429a9"
+license    = "Apache-2.0 WITH LLVM-exception"
+provenance = "Manifests/libunwind/PROVENANCE"
+patches    = "Manifests/libunwind/patches"
 
 [[vendor]]
 name       = "libcxx"

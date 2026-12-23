@@ -252,6 +252,37 @@ for i in "${!tree_names[@]}"; do
 	done
 done
 
+# A third-party tree under Libraries, Frameworks or Services must be pinned in
+# VENDORS. Ours are the trees whose files name the ravynOS Authors; any other
+# tree is third-party whether or not its licence is accepted, and GNU-family
+# text inside any unpinned tree fails the gate as well.
+for area in Libraries Frameworks Services; do
+	[ -d "$area" ] || continue
+	for path in "$area"/*; do
+		[ -d "$path" ] || continue
+		case ${path##*/} in .*) continue ;; esac
+		pinned=0
+		for p in "${tree_paths[@]}"; do
+			if [ "$p" = "$path" ]; then
+				pinned=1
+				break
+			fi
+		done
+		[ "$pinned" -eq 0 ] || continue
+		[ -z "${skip_tree[$path]:-}" ] || continue
+		licence_scan_tree "$path" || status=1
+		foreign=
+		while IFS= read -r -d '' f; do
+			foreign=$f
+			break
+		done < <(grep -rILZ --exclude-dir=.git -- 'The ravynOS Authors' "$path")
+		if [ -n "$foreign" ]; then
+			echo "error: $foreign: third-party tree $path is not pinned in VENDORS" >&2
+			status=1
+		fi
+	done
+done
+
 shopt -u nullglob nocaseglob dotglob
 
 [ "$trees_seen" -gt 0 ] || die "no committed vendored tree was found to fingerprint"

@@ -73,7 +73,7 @@ internal = [
     "libsyscall-headers",
     "libclosure-headers",
     "dyld-headers",
-    "libsystem_trace",
+    "libsystem_trace-headers",
     "libcorecrypto_static",
     "AppleFeatures",
 ]

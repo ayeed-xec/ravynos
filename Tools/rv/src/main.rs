@@ -1191,8 +1191,16 @@ fn sdk(
                     .map_err(|e| format!("error: create {}: {e}", parent.display()))?;
             }
             let src = part.join(&rel);
-            std::fs::copy(&src, &dst)
-                .map_err(|e| format!("error: install {}: {e}", src.display()))?;
+            let is_link = std::fs::symlink_metadata(&src).is_ok_and(|m| m.file_type().is_symlink());
+            if is_link {
+                let target = std::fs::read_link(&src)
+                    .map_err(|e| format!("error: read link {}: {e}", src.display()))?;
+                std::os::unix::fs::symlink(&target, &dst)
+                    .map_err(|e| format!("error: link {}: {e}", dst.display()))?;
+            } else {
+                std::fs::copy(&src, &dst)
+                    .map_err(|e| format!("error: install {}: {e}", src.display()))?;
+            }
             merged.insert(rel, name);
         }
     }
@@ -1245,7 +1253,8 @@ fn collect_files(
         std::fs::read_dir(dir).map_err(|e| format!("error: read {}: {e}", dir.display()))?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        let link = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
+        if path.is_dir() && !link {
             collect_files(root, &path, out)?;
         } else if let Ok(rel) = path.strip_prefix(root) {
             out.push(rel.display().to_string());

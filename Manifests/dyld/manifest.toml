@@ -134,7 +134,7 @@ internal = [
     "libcorecrypto_static",
     "compiler-rt_static",
     "libamfi",
-    "libsystem_sandbox",
+    "libsystem_sandbox_static",
     "libmalloc_static",
     "libclosure_static",
     "xnu-headers",

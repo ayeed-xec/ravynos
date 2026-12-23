@@ -48,7 +48,7 @@ out=$(mktemp -d "$tests/sdk-headers.XXXXXX")
 
 components=(xnu-headers AvailabilityVersions TargetConditionals Libc-headers
     libpthread-headers libplatform-headers libmalloc-headers libclosure-headers
-    dyld-headers objc4-headers libsyscall-headers libsystem_trace)
+    dyld-headers objc4-headers libsyscall-headers libsystem_trace-headers)
 
 passed=0
 failed=0

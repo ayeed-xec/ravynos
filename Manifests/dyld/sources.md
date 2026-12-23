@@ -173,7 +173,7 @@ never comma-separated), so those are dropped; `-nostdlib` and
   (`libsystem_m_static`), libmalloc (`libmalloc_static`) and compiler-rt
   builtins (`compiler-rt_static`), each built with the settings upstream's
   target uses (ADR-134).
-- `libcorecrypto_static.a`, `libamfi` and `libsystem_sandbox`.
+- `libcorecrypto_static.a`, `libamfi` and `libsystem_sandbox_static`.
 
 ## Patches
 
