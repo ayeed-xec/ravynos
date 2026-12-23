@@ -32,7 +32,8 @@ cflags = ["-Os", "-fno-builtin", "-fno-common", "-Wno-availability"]
 cflags = ["-Os", "-fno-builtin", "-fno-common", "-Wno-availability"]
 
 [exports]
-headers = ["include/**.h"]
+# include/sandbox/private.h is dyld's, and dyld-headers stages it.
+headers = ["include/sandbox.h"]
 libs    = ["libsystem_sandbox.dylib"]
 
 [deps]
