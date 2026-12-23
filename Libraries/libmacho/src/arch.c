@@ -9,7 +9,10 @@
 
 static int str_eq(const char *a, const char *b)
 {
-    while (*a && *a == *b) { a++; b++; }
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
     return *a == *b;
 }
 
@@ -28,23 +31,22 @@ static int str_eq(const char *a, const char *b)
 #endif
 
 static const NXArchInfo all_archs[] = {
-    { "any",    CPU_TYPE_ANY,        CPU_SUBTYPE_MULTIPLE, NX_LittleEndian, "any" },
-    { "ppc",    CPU_TYPE_POWERPC,    CPU_SUBTYPE_POWERPC_ALL, NX_BigEndian, "PowerPC" },
-    { "ppc64",  CPU_TYPE_POWERPC64,  CPU_SUBTYPE_POWERPC_ALL, NX_BigEndian, "PowerPC 64-bit" },
-    { "i386",   CPU_TYPE_I386,       CPU_SUBTYPE_I386_ALL, NX_LittleEndian, "Intel 386" },
-    { "x86_64", CPU_TYPE_X86_64,     CPU_SUBTYPE_X86_64_ALL, NX_LittleEndian, "Intel x86-64" },
-    { "x86_64h", CPU_TYPE_X86_64,    CPU_SUBTYPE_X86_64_H, NX_LittleEndian, "Intel x86-64h Haswell" },
-    { "arm",    CPU_TYPE_ARM,        CPU_SUBTYPE_ARM_ALL, NX_LittleEndian, "ARM" },
-    { "armv6",  CPU_TYPE_ARM,        CPU_SUBTYPE_ARM_V6, NX_LittleEndian, "ARMv6" },
-    { "armv7",  CPU_TYPE_ARM,        CPU_SUBTYPE_ARM_V7, NX_LittleEndian, "ARMv7" },
-    { "armv7s", CPU_TYPE_ARM,        CPU_SUBTYPE_ARM_V7S, NX_LittleEndian, "ARMv7s" },
-    { "armv7k", CPU_TYPE_ARM,        CPU_SUBTYPE_ARM_V7K, NX_LittleEndian, "ARMv7k" },
-    { "arm64",  CPU_TYPE_ARM64,      CPU_SUBTYPE_ARM64_ALL, NX_LittleEndian, "ARM64" },
-    { "arm64v8", CPU_TYPE_ARM64,     CPU_SUBTYPE_ARM64_V8, NX_LittleEndian, "ARM64 v8" },
-    { "arm64e", CPU_TYPE_ARM64,      CPU_SUBTYPE_ARM64E, NX_LittleEndian, "ARM64e" },
-    { "arm64_32", CPU_TYPE_ARM64_32, CPU_SUBTYPE_ARM64_32_V8, NX_LittleEndian, "ARM64 32-bit" },
-    { NULL, 0, 0, NX_UnknownByteOrder, NULL }
-};
+    {"any", CPU_TYPE_ANY, CPU_SUBTYPE_MULTIPLE, NX_LittleEndian, "any"},
+    {"ppc", CPU_TYPE_POWERPC, CPU_SUBTYPE_POWERPC_ALL, NX_BigEndian, "PowerPC"},
+    {"ppc64", CPU_TYPE_POWERPC64, CPU_SUBTYPE_POWERPC_ALL, NX_BigEndian, "PowerPC 64-bit"},
+    {"i386", CPU_TYPE_I386, CPU_SUBTYPE_I386_ALL, NX_LittleEndian, "Intel 386"},
+    {"x86_64", CPU_TYPE_X86_64, CPU_SUBTYPE_X86_64_ALL, NX_LittleEndian, "Intel x86-64"},
+    {"x86_64h", CPU_TYPE_X86_64, CPU_SUBTYPE_X86_64_H, NX_LittleEndian, "Intel x86-64h Haswell"},
+    {"arm", CPU_TYPE_ARM, CPU_SUBTYPE_ARM_ALL, NX_LittleEndian, "ARM"},
+    {"armv6", CPU_TYPE_ARM, CPU_SUBTYPE_ARM_V6, NX_LittleEndian, "ARMv6"},
+    {"armv7", CPU_TYPE_ARM, CPU_SUBTYPE_ARM_V7, NX_LittleEndian, "ARMv7"},
+    {"armv7s", CPU_TYPE_ARM, CPU_SUBTYPE_ARM_V7S, NX_LittleEndian, "ARMv7s"},
+    {"armv7k", CPU_TYPE_ARM, CPU_SUBTYPE_ARM_V7K, NX_LittleEndian, "ARMv7k"},
+    {"arm64", CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_ALL, NX_LittleEndian, "ARM64"},
+    {"arm64v8", CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_V8, NX_LittleEndian, "ARM64 v8"},
+    {"arm64e", CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E, NX_LittleEndian, "ARM64e"},
+    {"arm64_32", CPU_TYPE_ARM64_32, CPU_SUBTYPE_ARM64_32_V8, NX_LittleEndian, "ARM64 32-bit"},
+    {NULL, 0, 0, NX_UnknownByteOrder, NULL}};
 
 const NXArchInfo *NXGetAllArchInfos(void)
 {
@@ -119,11 +121,14 @@ struct fat_arch *NXFindBestFatArch(cpu_type_t cputype, cpu_subtype_t cpusubtype,
             continue;
         if (cpusubtype == CPU_SUBTYPE_MULTIPLE) {
             score = 1;
-        } else if (subtype_key(fa->cpusubtype) == want) {
+        }
+        else if (subtype_key(fa->cpusubtype) == want) {
             score = (want == subtype_key(CPU_SUBTYPE_MULTIPLE)) ? 2 : 4;
-        } else if (subtype_key(fa->cpusubtype) == subtype_key(CPU_SUBTYPE_MULTIPLE)) {
+        }
+        else if (subtype_key(fa->cpusubtype) == subtype_key(CPU_SUBTYPE_MULTIPLE)) {
             score = 1;
-        } else {
+        }
+        else {
             continue;
         }
         if (score > best_score) {

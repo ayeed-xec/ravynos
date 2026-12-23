@@ -9,7 +9,7 @@
 #ifndef _RPCSVC_YP_H_
 #define _RPCSVC_YP_H_
 
-#include <rpcsvc/yp_types.h>
 #include <rpcsvc/yp_prot.h>
+#include <rpcsvc/yp_types.h>
 
 #endif /* _RPCSVC_YP_H_ */

@@ -8,12 +8,12 @@
 #ifndef RV_MACH_O_SWAP_H
 #define RV_MACH_O_SWAP_H
 
-#include <stdint.h>
 #include <mach-o/arch.h>
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
 #include <mach-o/reloc.h>
+#include <stdint.h>
 
 /* The pinned xnu mach-o/fat.h predates struct fat_arch_64. */
 struct fat_arch_64 {
@@ -26,7 +26,8 @@ struct fat_arch_64 {
 };
 
 void swap_fat_header(struct fat_header *fat_header, enum NXByteOrder target_byte_order);
-void swap_fat_arch(struct fat_arch *fat_archs, uint32_t nfat_arch, enum NXByteOrder target_byte_order);
+void swap_fat_arch(struct fat_arch *fat_archs, uint32_t nfat_arch,
+                   enum NXByteOrder target_byte_order);
 void swap_fat_arch_64(struct fat_arch_64 *fat_archs64, uint32_t nfat_arch,
                       enum NXByteOrder target_byte_order);
 void swap_mach_header(struct mach_header *mh, enum NXByteOrder target_byte_order);
@@ -41,8 +42,10 @@ void swap_dysymtab_command(struct dysymtab_command *dyst, enum NXByteOrder targe
 void swap_symseg_command(struct symseg_command *ss, enum NXByteOrder target_byte_order);
 void swap_fvmlib_command(struct fvmlib_command *fl, enum NXByteOrder target_byte_order);
 void swap_dylib_command(struct dylib_command *dl, enum NXByteOrder target_byte_order);
-void swap_sub_framework_command(struct sub_framework_command *sub, enum NXByteOrder target_byte_order);
-void swap_sub_umbrella_command(struct sub_umbrella_command *usub, enum NXByteOrder target_byte_order);
+void swap_sub_framework_command(struct sub_framework_command *sub,
+                                enum NXByteOrder target_byte_order);
+void swap_sub_umbrella_command(struct sub_umbrella_command *usub,
+                               enum NXByteOrder target_byte_order);
 void swap_sub_library_command(struct sub_library_command *lsub, enum NXByteOrder target_byte_order);
 void swap_sub_client_command(struct sub_client_command *csub, enum NXByteOrder target_byte_order);
 void swap_prebound_dylib_command(struct prebound_dylib_command *pbdylib,
@@ -53,18 +56,21 @@ void swap_thread_command(struct thread_command *t, enum NXByteOrder target_byte_
 void swap_routines_command(struct routines_command *r, enum NXByteOrder target_byte_order);
 void swap_routines_command_64(struct routines_command_64 *r, enum NXByteOrder target_byte_order);
 void swap_rpath_command(struct rpath_command *rpc, enum NXByteOrder target_byte_order);
-void swap_linkedit_data_command(struct linkedit_data_command *ld, enum NXByteOrder target_byte_order);
+void swap_linkedit_data_command(struct linkedit_data_command *ld,
+                                enum NXByteOrder target_byte_order);
 void swap_entry_point_command(struct entry_point_command *ep, enum NXByteOrder target_byte_order);
 void swap_source_version_command(struct source_version_command *sv,
                                  enum NXByteOrder target_byte_order);
-void swap_linker_option_command(struct linker_option_command *lo, enum NXByteOrder target_byte_order);
+void swap_linker_option_command(struct linker_option_command *lo,
+                                enum NXByteOrder target_byte_order);
 void swap_uuid_command(struct uuid_command *uc, enum NXByteOrder target_byte_order);
 void swap_version_min_command(struct version_min_command *vc, enum NXByteOrder target_byte_order);
 void swap_build_version_command(struct build_version_command *bv,
                                 enum NXByteOrder target_byte_order);
 void swap_build_tool_version(struct build_tool_version *bt, enum NXByteOrder target_byte_order);
 void swap_dyld_info_command(struct dyld_info_command *di, enum NXByteOrder target_byte_order);
-void swap_encryption_command(struct encryption_info_command *ec, enum NXByteOrder target_byte_order);
+void swap_encryption_command(struct encryption_info_command *ec,
+                             enum NXByteOrder target_byte_order);
 void swap_encryption_command_64(struct encryption_info_command_64 *ec64,
                                 enum NXByteOrder target_byte_order);
 void swap_fileset_entry_command(struct fileset_entry_command *fse,

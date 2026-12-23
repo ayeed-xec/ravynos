@@ -42,9 +42,8 @@ char *os_log_pack_send_and_compose(os_log_pack_t pack, os_log_t oslog, os_log_ty
 /* Syslog/asl shim interface libsystem_asl calls (Docs/spec/os-log.md). */
 bool os_log_shim_enabled(void *addr);
 
-void os_log_with_args_4syslog(os_log_t oslog, os_log_type_t type, const char *format,
-                              va_list args, void *addr)
-    __attribute__((format(printf, 3, 0)));
+void os_log_with_args_4syslog(os_log_t oslog, os_log_type_t type, const char *format, va_list args,
+                              void *addr) __attribute__((format(printf, 3, 0)));
 
 __END_DECLS
 

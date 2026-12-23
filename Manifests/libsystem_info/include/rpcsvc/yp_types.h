@@ -16,19 +16,19 @@
 #ifndef _RPCSVC_YP_TYPES_H_
 #define _RPCSVC_YP_TYPES_H_
 
-typedef char	domainname;
-typedef char	mapname;
-typedef char	peername;
+typedef char domainname;
+typedef char mapname;
+typedef char peername;
 typedef unsigned int ypstat;
 
 typedef struct {
-	int	valdat_len;
-	char	*valdat_val;
+    int valdat_len;
+    char *valdat_val;
 } valdat;
 
 typedef struct {
-	int	keydat_len;
-	char	*keydat_val;
+    int keydat_len;
+    char *keydat_val;
 } keydat;
 
 #endif /* _RPCSVC_YP_TYPES_H_ */

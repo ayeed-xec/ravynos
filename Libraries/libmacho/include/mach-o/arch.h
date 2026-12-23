@@ -8,11 +8,11 @@
 #ifndef RV_MACH_O_ARCH_H
 #define RV_MACH_O_ARCH_H
 
-#include <stdint.h>
-#include <mach/machine.h>
+#include <architecture/byte_order.h>
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
-#include <architecture/byte_order.h>
+#include <mach/machine.h>
+#include <stdint.h>
 
 struct NXArchInfo {
     const char *name;

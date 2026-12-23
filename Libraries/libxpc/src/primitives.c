@@ -311,4 +311,3 @@ const uint8_t *xpc_uuid_get_bytes(xpc_object_t xuuid)
     }
     return object->u.uuid;
 }
-

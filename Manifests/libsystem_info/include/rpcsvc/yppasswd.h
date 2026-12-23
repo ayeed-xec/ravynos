@@ -11,19 +11,18 @@
 #define _RPCSVC_YPPASSWD_H_
 
 typedef struct x_passwd {
-	char	*pw_name;
-	char	*pw_passwd;
-	int	pw_uid;
-	int	pw_gid;
-	char	*pw_gecos;
-	char	*pw_dir;
-	char	*pw_shell;
+    char *pw_name;
+    char *pw_passwd;
+    int pw_uid;
+    int pw_gid;
+    char *pw_gecos;
+    char *pw_dir;
+    char *pw_shell;
 } x_passwd;
 
 typedef struct yppasswd {
-	char	*oldpass;
-	struct x_passwd newpw;
+    char *oldpass;
+    struct x_passwd newpw;
 } yppasswd;
-
 
 #endif /* _RPCSVC_YPPASSWD_H_ */

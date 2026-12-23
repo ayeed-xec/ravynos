@@ -83,8 +83,7 @@ int main(int argc, char **argv)
         }
         uint32_t version = NSVersionOfRunTimeLibrary(members[m]);
         probe_note("member-loaded", "name=%s loaded=%d", members[m], loaded);
-        probe_note("member-version", "name=%s version=0x%08x", members[m],
-                   (unsigned)version);
+        probe_note("member-version", "name=%s version=0x%08x", members[m], (unsigned)version);
     }
 
     return 0;

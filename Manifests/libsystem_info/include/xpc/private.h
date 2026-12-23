@@ -13,9 +13,9 @@
 
 #include <errno.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <sys/cdefs.h>
-#include <stddef.h>
 #include <xpc/xpc.h>
 
 __BEGIN_DECLS
@@ -24,7 +24,7 @@ xpc_object_t xpc_create_from_plist(const void *buffer, size_t length);
 
 typedef void *xpc_pipe_t;
 
-#define XPC_PIPE_PRIVILEGED          (1ull << 0)
+#define XPC_PIPE_PRIVILEGED (1ull << 0)
 #define XPC_PIPE_USE_SYNC_IPC_OVERRIDE (1ull << 1)
 
 xpc_pipe_t xpc_pipe_create(const char *name, uint64_t flags);

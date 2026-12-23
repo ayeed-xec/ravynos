@@ -6,10 +6,10 @@
  * cctools include/mach-o/getsect.h declares. The main-executable lookups take
  * the header from Libc's _NSGetMachExecuteHeader().
  */
-#include <stdint.h>
-#include <string.h>
 #include <mach-o/getsect.h>
 #include <mach-o/swap.h>
+#include <stdint.h>
+#include <string.h>
 
 extern struct mach_header *_NSGetMachExecuteHeader(void);
 
@@ -31,8 +31,7 @@ static int name_eq(const char *a, const char *b, size_t n)
     return 1;
 }
 
-static const struct segment_command *find_seg32(const struct mach_header *mhp,
-                                                const char *segname)
+static const struct segment_command *find_seg32(const struct mach_header *mhp, const char *segname)
 {
     const struct load_command *lc =
         (const struct load_command *)((const char *)mhp + sizeof(struct mach_header));
@@ -71,8 +70,7 @@ static const struct segment_command_64 *find_seg64(const struct mach_header_64 *
     return NULL;
 }
 
-const struct section *getsectbynamefromheader(const struct mach_header *mhp,
-                                              const char *segname,
+const struct section *getsectbynamefromheader(const struct mach_header *mhp, const char *segname,
                                               const char *sectname)
 {
     const struct load_command *lc;
@@ -84,8 +82,7 @@ const struct section *getsectbynamefromheader(const struct mach_header *mhp,
     for (i = 0; i < mhp->ncmds; i++) {
         if (lc->cmd == LC_SEGMENT) {
             const struct segment_command *sg = (const struct segment_command *)lc;
-            if (name_eq(sg->segname, segname, sizeof(sg->segname)) ||
-                mhp->filetype == MH_OBJECT) {
+            if (name_eq(sg->segname, segname, sizeof(sg->segname)) || mhp->filetype == MH_OBJECT) {
                 const struct section *sp =
                     (const struct section *)((const char *)sg + sizeof(struct segment_command));
                 for (j = 0; j < sg->nsects; j++) {
@@ -104,8 +101,7 @@ const struct section *getsectbynamefromheader(const struct mach_header *mhp,
 }
 
 const struct section_64 *getsectbynamefromheader_64(const struct mach_header_64 *mhp,
-                                                    const char *segname,
-                                                    const char *sectname)
+                                                    const char *segname, const char *sectname)
 {
     const struct load_command *lc;
     uint32_t i, j;
@@ -116,10 +112,10 @@ const struct section_64 *getsectbynamefromheader_64(const struct mach_header_64 
     for (i = 0; i < mhp->ncmds; i++) {
         if (lc->cmd == LC_SEGMENT_64) {
             const struct segment_command_64 *sg = (const struct segment_command_64 *)lc;
-            if (name_eq(sg->segname, segname, sizeof(sg->segname)) ||
-                mhp->filetype == MH_OBJECT) {
-                const struct section_64 *sp = (const struct section_64 *)((const char *)sg +
-                                                                          sizeof(struct segment_command_64));
+            if (name_eq(sg->segname, segname, sizeof(sg->segname)) || mhp->filetype == MH_OBJECT) {
+                const struct section_64 *sp =
+                    (const struct section_64 *)((const char *)sg +
+                                                sizeof(struct segment_command_64));
                 for (j = 0; j < sg->nsects; j++) {
                     if (name_eq(sp->sectname, sectname, sizeof(sp->sectname)) &&
                         name_eq(sp->segname, segname, sizeof(sp->segname)))
@@ -136,8 +132,7 @@ const struct section_64 *getsectbynamefromheader_64(const struct mach_header_64 
 }
 
 /* Swap the file-order commands in place, as cctools does, then look up. */
-const struct section *getsectbynamefromheaderwithswap(struct mach_header *mhp,
-                                                      const char *segname,
+const struct section *getsectbynamefromheaderwithswap(struct mach_header *mhp, const char *segname,
                                                       const char *sectname, int fSwap)
 {
     struct load_command *lc;
@@ -146,9 +141,8 @@ const struct section *getsectbynamefromheaderwithswap(struct mach_header *mhp,
 
     if (mhp == NULL)
         return NULL;
-    bo = (mhp->cputype == CPU_TYPE_POWERPC || mhp->cputype == CPU_TYPE_POWERPC64)
-             ? NX_BigEndian
-             : NX_LittleEndian;
+    bo = (mhp->cputype == CPU_TYPE_POWERPC || mhp->cputype == CPU_TYPE_POWERPC64) ? NX_BigEndian
+                                                                                  : NX_LittleEndian;
     lc = (struct load_command *)((char *)mhp + sizeof(struct mach_header));
     for (i = 0; i < mhp->ncmds; i++) {
         uint32_t cmd = fSwap ? swap_word32(lc->cmd) : lc->cmd;
@@ -190,9 +184,8 @@ const struct section_64 *getsectbynamefromheaderwithswap_64(struct mach_header_6
 
     if (mhp == NULL)
         return NULL;
-    bo = (mhp->cputype == CPU_TYPE_POWERPC || mhp->cputype == CPU_TYPE_POWERPC64)
-             ? NX_BigEndian
-             : NX_LittleEndian;
+    bo = (mhp->cputype == CPU_TYPE_POWERPC || mhp->cputype == CPU_TYPE_POWERPC64) ? NX_BigEndian
+                                                                                  : NX_LittleEndian;
     lc = (struct load_command *)((char *)mhp + sizeof(struct mach_header_64));
     for (i = 0; i < mhp->ncmds; i++) {
         uint32_t cmd = fSwap ? swap_word32(lc->cmd) : lc->cmd;
@@ -299,12 +292,13 @@ uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname, cons
         return NULL;
     if (mhp->magic == MH_MAGIC_64) {
         uint64_t n = 0;
-        uint8_t *p = getsectdatafromheader_64((const struct mach_header_64 *)mhp, segname,
-                                              sectname, &n);
+        uint8_t *p =
+            getsectdatafromheader_64((const struct mach_header_64 *)mhp, segname, sectname, &n);
         if (size != NULL)
             *size = (unsigned long)n;
         return p;
-    } else {
+    }
+    else {
         uint32_t n = 0;
         uint8_t *p = getsectdatafromheader(mhp, segname, sectname, &n);
         if (size != NULL)
@@ -329,7 +323,8 @@ uint8_t *getsegmentdata(const struct mach_header *mhp, const char *segname, unsi
         if (size != NULL)
             *size = (unsigned long)sg->vmsize;
         return (uint8_t *)((uintptr_t)sg->vmaddr + slide);
-    } else {
+    }
+    else {
         const struct segment_command *sg = find_seg32(mhp, segname);
         const struct segment_command *text = find_seg32(mhp, "__TEXT");
         if (sg == NULL)
