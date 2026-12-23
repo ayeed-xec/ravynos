@@ -152,6 +152,7 @@ extern unsigned long long __udivti3(unsigned long long, unsigned long long,
 extern const void *ccaes_cbc_encrypt_mode(void);
 extern double sin(double);
 extern void *xpc_dictionary_create(const void *, const void *const *, unsigned long);
+extern unsigned int _dyld_image_count(void);
 
 __attribute__((used)) static raw_fn const probe_table[] = {
     (raw_fn)fork,
@@ -165,11 +166,15 @@ __attribute__((used)) static raw_fn const probe_table[] = {
     (raw_fn)ccaes_cbc_encrypt_mode,
     (raw_fn)sin,
     (raw_fn)xpc_dictionary_create,
+    (raw_fn)_dyld_image_count,
 };
 EOF
     local -a libdirs=()
     local d s syms
-    for d in "$sysroot"/*/usr/lib; do
+    # libdyld stages at its installed path, usr/lib/system; the other members
+    # stage in usr/lib.
+    for d in "$sysroot"/*/usr/lib "$sysroot"/*/usr/lib/system; do
+        [ -d "$d" ] || continue
         libdirs+=(-L"$d")
     done
     clang --target="$arch-ravynos-macosx27.2" -ffreestanding -nostdlibinc \
@@ -186,7 +191,8 @@ EOF
     syms=$(llvm-nm -m "$dylib") || return 1
     for s in _fork _mach_absolute_time _os_unfair_lock_lock _pthread_create \
         _malloc __Block_copy _dispatch_async_f ___udivti3 \
-        _ccaes_cbc_encrypt_mode _sin _xpc_dictionary_create; do
+        _ccaes_cbc_encrypt_mode _sin _xpc_dictionary_create \
+        __dyld_image_count; do
         grep -q "(undefined) external $s (from lib" <<<"$syms" || {
             echo "probe symbol $s is not bound to a library"
             llvm-nm -m "$dylib" | grep "$s" || true
