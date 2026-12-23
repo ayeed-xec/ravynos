@@ -27,8 +27,8 @@
 # value to raise it to whenever the measurement beats it.
 #
 # Both metrics exclude exactly what ADR-68 excludes by name, and nothing else:
-# a whole file or a function region whose ISA features the machine running this
-# gate cannot execute. Uncovered branches are always listed, per file.
+# a whole file or a function region behind an ISA feature only some CI runners
+# have, which CC_CPU_DISABLE switches off. Uncovered branches are always listed.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -76,12 +76,14 @@ fi
 # The vendored headers are on the path after ours, the order the kernel uses:
 # the registry suite's flip.c names Apple's ccsha1.h and ccsha2.h. The fault
 # seam compiles the FIPS failure branches in; a library build never sets it.
-cc=("$cover_cc" -O0 -g --coverage -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
+cc=("$cover_cc" -O0 -g --coverage -fprofile-update=atomic -std=gnu11 -DCCFIPS_FAULT_INJECTION -I"$library/include"
 	-I"$library/src" -I"$library/src/modes"
 	-I"$root/Kernel/xnu/EXTERNAL_HEADERS")
 # clang records a source path relative to the directory it ran in when the two
 # share one, and llvm-cov then cannot open it from $dir.
 [ "$cover_cc" != clang ] || cc+=(-fdebug-compilation-dir=/)
+
+[ "$(uname -m)" != x86_64 ] || export CC_CPU_DISABLE=avx512f,avx512ifma,vaes
 
 units=()
 while IFS= read -r line; do units+=("$line"); done < <(find "$library/src" -name '*.c' | sort)
@@ -162,7 +164,7 @@ fi
 # The CC_CPU_DISABLE parser runs once per process, so each value is its own
 # pass: "all" and a typo fail closed, a list clears only the names it lists.
 for v in all aes "aes,,nosuchthing"; do
-	if ! CC_CPU_DISABLE="$v" "$dir/bin/extra" >"$dir/bin/extra_disable.log" 2>&1; then
+	if ! CC_CPU_DISABLE="${CC_CPU_DISABLE:+$CC_CPU_DISABLE,}$v" "$dir/bin/extra" >"$dir/bin/extra_disable.log" 2>&1; then
 		echo "libcc_kext_coverage: suite extra (CC_CPU_DISABLE=$v) failed" >&2
 		cat "$dir/bin/extra_disable.log" >&2
 		exit 1
@@ -195,14 +197,15 @@ if grep -v 'cannot open data file, assuming not executed$' "$dir/gcov.txt" |
 	exit 1
 fi
 
-# Named line-coverage exclusions: only code whose ISA features the machine
-# running this gate cannot execute, every entry behind the cc_cpu_has() check
-# that keeps it off such a machine. The list is checked, not trusted: a missing
-# guard fails the run, and a machine that has the feature has to cover it.
+# Named line-coverage exclusions: only code whose ISA features CC_CPU_DISABLE
+# switches off above, every entry behind the cc_cpu_has() check that then keeps
+# it from running. The list is checked, not trusted: a missing guard fails the run.
 # source|region|file holding the guard|guard feature|why
 exclusions=(
 	"src/arch/x86_64/aes_vaes.c|all|src/modes/aes_dispatch.c|CC_CPU_VAES|VAES and VPCLMUL kernels, dispatched on cc_cpu_has(CC_CPU_VAES)"
 	"src/modes/chacha20.c|fn:chacha20_blocks16|src/modes/chacha20.c|CC_CPU_AVX512F|the sixteen-block pass, pinned to AVX-512F by its target attribute"
+	"src/modes/poly1305.c|fn:poly1305_blocks_avx512|src/modes/poly1305.c|CC_CPU_AVX512F|the eight-lane pass, pinned to AVX-512F by its target attribute"
+	"src/modes/poly1305.c|fn:poly1305_blocks_ifma|src/modes/poly1305.c|CC_CPU_AVX512IFMA|the sixteen-block pass, pinned to AVX-512 IFMA by its target attribute"
 )
 
 excl_whole=""
@@ -236,8 +239,13 @@ read -r total un_reached un_taken lines_run lines_off excl_run excl_off excl_bra
 		printf "" > perfile
 		n = split(whole, w, " "); for (i = 1; i <= n; i++) ALL[w[i]] = 1
 		m = split(spans, s, ";"); for (i = 1; i <= m; i++) {
-			split(s[i], p, ":"); LO[p[1]] = p[2] + 0; HI[p[1]] = p[3] + 0
+			split(s[i], p, ":"); F[i] = p[1]; LO[i] = p[2] + 0; HI[i] = p[3] + 0
 		}
+	}
+	function excluded(b, l,   i) {
+		if (b in ALL) return 1
+		for (i = 1; i <= m; i++) if (F[i] == b && l >= LO[i] && l <= HI[i]) return 1
+		return 0
 	}
 	FNR == 1 {
 		base = FILENAME; sub(/.*\//, "", base); sub(/\.gcov$/, "", base)
@@ -255,7 +263,7 @@ read -r total un_reached un_taken lines_run lines_off excl_run excl_off excl_bra
 	/^ *[-0-9#+*]*#*\*?:/ || /^ *#####:/ {
 		off = ($0 ~ /^ *#####:/)
 		split($0, a, ":"); if (a[2] + 0 > 0) ln = a[2] + 0
-		skip = (base in ALL) || ((base in LO) && ln >= LO[base] && ln <= HI[base])
+		skip = excluded(base, ln)
 		if (skip) { if (off) xo++; else xr++ } else { if (off) ol++; else rl++ }
 	}
 	END {
@@ -281,7 +289,7 @@ if [ "${#exclusions[@]}" -gt 0 ]; then
 	echo "libcc_kext_coverage: named line-coverage exclusions ($excl_run executable, $excl_off unexecuted lines, $excl_branch branches)"
 	for e in "${exclusions[@]}"; do
 		IFS='|' read -r esrc region guard_file feature why <<<"$e"
-		echo "  $esrc $region: $why (guarded by cc_cpu_has($feature) in $guard_file; this machine does not have $feature, so it cannot execute)"
+		echo "  $esrc $region: $why (guarded by cc_cpu_has($feature) in $guard_file; only some runners have $feature, so this gate switches it off)"
 	done
 fi
 

@@ -66,6 +66,7 @@ struct acpi_ioapic {
 
 struct acpi_platform {
     uint64_t lapic_address;
+    uint8_t rsdp_rev; /* RSDP revision (offset 15) */
     uint32_t madt_flags;
     uint8_t irst;          /* FADT IA-PC boot architecture flags (offset 109) */
     uint8_t century;       /* FADT century index (offset 108), 0 if none */
@@ -81,6 +82,12 @@ struct acpi_platform {
 
 /* Parse the tables starting at rsdp_phys. On success returns ACPI_OK and fills
  * *out; MADT is required, FADT is used when present. */
+#ifdef __cplusplus
+extern "C" {
+#endif
 int acpi_parse(acpi_map_fn map, uint64_t rsdp_phys, struct acpi_platform *out);
+#ifdef __cplusplus
+}
+#endif
 
 #endif

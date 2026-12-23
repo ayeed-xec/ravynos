@@ -177,20 +177,24 @@ fn load_pseudo(root: Option<&Path>) -> Result<BTreeMap<String, Pseudo>, String> 
             .get_str("CFBundleVersion")
             .ok_or_else(|| fail(&format!("pseudo-kext {id}: missing CFBundleVersion")))?
             .to_string();
+        // Codeless pseudo kexts such as AppleNMI carry no
+        // OSBundleCompatibleVersion, and the kernel's own carry a Darwin
+        // version string.
         let compat_str = plist
             .get_str("OSBundleCompatibleVersion")
-            .ok_or_else(|| {
-                fail(&format!(
-                    "pseudo-kext {id}: missing OSBundleCompatibleVersion"
-                ))
-            })?
+            .unwrap_or(&version_str)
             .to_string();
-        let version =
-            parse_version_field(&version_str, &format!("pseudo-kext {id} CFBundleVersion"))?;
-        let compat = parse_version_field(
-            &compat_str,
-            &format!("pseudo-kext {id} OSBundleCompatibleVersion"),
-        )?;
+        let pseudo_version = |value: &str, what: &str| {
+            version::parse(value)
+                .or_else(|| version::parse_kernel_version(value))
+                .ok_or_else(|| {
+                    fail(&format!(
+                        "pseudo-kext {id} {what}: version '{value}' is not a valid OSKext or kernel version"
+                    ))
+                })
+        };
+        let version = pseudo_version(&version_str, "CFBundleVersion")?;
+        let compat = pseudo_version(&compat_str, "OSBundleCompatibleVersion")?;
         if pseudos
             .insert(
                 id.clone(),

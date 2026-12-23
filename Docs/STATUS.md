@@ -1054,7 +1054,31 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   it with the stage-1 Apple ld64 `-kext`, and `Tests/kexts/probe/` proves it end to end
   (`kext-probe: 6 passed, 0 failed`): the bundle is `MH_KEXT_BUNDLE`, and the only
   undefined symbols are `_kprintf` and the kmod entry points. `ACPIPlatformExpert`,
-  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are not written yet.
+  `ACPICPU`, the CPU interrupt controller and `ACPIRTC` (P4-P7) are written under
+  `Kernel/Extensions/ACPIPlatform/` and built by `Kernel/kext.sh`;
+  `Tests/host/acpi-tables/run.sh` passes 48 tests. A kernel collection packed by
+  `Tools/kernelcache` from the x86_64 kernel, the pseudo kexts and
+  `ACPIPlatform.kext` boots under QEMU: the loader maps the collection, xnu loads
+  the kexts, and `ACPIPlatform` logs `RSDP 0x... rev 2, MADT cpus=1 ioapics=1,
+  FADT boot_arch=0x... century=...` and `1 CPUs (MADT type 0 enabled)`.
+  `Tests/boot/smoke-acpiplatform.sh` checks this in the boot CI job, and
+  `Tools/ci/gates.sh` builds the kext and packs `boot.kc`. Two xnu rvpatches were
+  added: `kext-vtable-exports` (platform kext symbols in `Private.exports`) and
+  `kext-version-five-digit-major` (accept the 5-digit major of `12377.121.6` in
+  `OSKextVersion.c`/`OSKextLibPrivate.h`). Table mapping uses a mapper-less
+  `IOMemoryDescriptor` (`kIOMemoryMapperNone`) because `super::start()` has not set
+  the system mapper yet. GAP-39 is closed (ADR-127): the boot collection also
+  carries `RavynImage4.kext` (Image4/AMFI interfaces and RVTC trust-cache
+  validation) and `RavynPthread.kext` (ADR-128), and rvpatch
+  `mockfs-memdev-base-64` fixes the mockfs pager base (ADR-130). With `rd=md0`
+  mockfs mounts the T0 RAMDisk as root, xnu loads `/sbin/launchd` and T0 exits
+  42 (`initproc failed to start ... exit status 42`); `Tests/boot/smoke-xnu.sh`
+  checks the chain in CI (the loader publishes the RAMDisk range rounded up to
+  whole pages, since `mdevadd` counts pages and mockfs otherwise truncates T0 to
+  4096 bytes; ADR-130). Open: CPU start, IORTC time and arm64 are not verified;
+  the static trust-cache handoff from `/chosen/memory-map` is not reached on
+  x86_64 (`SecureDTLookupEntry` returns -1 and x86_64 has no static trust
+  caches).
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.
@@ -1098,8 +1122,9 @@ local relocation entry the builder applies. Open: arm64 collection layout is ref
 with an E5 message and the arm64 test kernel does not start the kext member yet; the
 vtable rules (plan step 10) are unit-tested in `src/vtable.rs` but not wired into the
 build (needs C++ kext metadata); fixture tests with Apple ld64 `-kext` kexts (plan
-step 6) and the real-kernel collection (plan step 11 MILESTONE 2) are not done; the real
-xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection exists yet.
+step 6) are not done; the real xnu build now links and exits 0 (GAP-15 closed), and a
+real-kernel x86_64 collection carrying `ACPIPlatform.kext` packs and boots (S06). The
+arm64 real-kernel collection (plan step 11 MILESTONE 2) is not done.
 
 **S10 native drivers**
 - GAP-22 No family or driver is built.
@@ -1155,10 +1180,16 @@ xnu build now links and exits 0 (GAP-15 closed), but no real-kernel collection e
 
 **S12 code signing and policy** — GAP-51: `CoreEntitlements` is a forwarder with no
 implementation. GAP-25: nothing parses or applies signatures; no
-`codesign` tool. GAP-39: XNU panics during boot unless an `img4_interface_t` and the AMFI
-trust-cache interface are registered before `trust_cache_runtime_init`
-(`osfmk/kern/startup.c:867`, `libkern/img4/interface.c`, `bsd/kern/kern_trustcache.c`);
-`TrustCache/API.h` is not in the tree.
+`codesign` tool. GAP-39 is closed by ADR-127: `Kernel/Extensions/RavynImage4`
+(`org.ravynos.kec.RavynImage4`, packed in the boot kernel collection) registers our own
+`img4_interface_t` (`i4if_version = 1`) and AMFI trust-cache interface before
+`trust_cache_runtime_init` (`osfmk/kern/startup.c:867`), as a Kernel External
+Component loaded by `InitIOKit` (rvpatch `kec-ravyn-prefix` accepts the
+`org.ravynos.kec.` prefix with `AppleKernelExternalComponent`). It validates every
+trust cache as an RVTC image signed by the ravynOS production key and refuses
+unsigned, unknown or malformed images (`Tests/host/ravyn-image4`). Left for later
+waves: AMFI code signing and entitlements of userland, IMG4/IM4P parsing, and an
+RVTC signing tool in CI.
 
 **S13–S18 runtime and services** — GAP-50: `Kernel/IOKitUser/stubs/` held stub
 functions, which the design forbids; `Kernel/IOKitUser/` was removed with WP0.0 and
@@ -2174,6 +2205,7 @@ the date given, and each claim below the table quotes the command and its exit s
 | 2 | Libc → `libsystem_c.dylib` | builds for both targets from 564 sources plus `x86_64/gen/mcount.s` and 31 variant sources (`Manifests/Libc/sources.md`; ADR-119), `libc-features.h` generated by `rv libc-features` (no Perl); links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks, libcorecrypto and libsystem_m; no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (known-gap list in `Manifests/known-gaps.toml`, ADR-120; the four libsystem_m gaps are closed, ADR-123); 1347/1308 exports match `Docs/spec/libsystem_c-exports.md` (22 libsystem_platform re-exports and `__atexit_receipt` listed as gaps); `rv test libsystem_c` 12 checks |
 | 2 | `libsystem_m` → `libsystem_m.dylib` | working: builds for both targets from FreeBSD msun `release/14.5.0` (`Libraries/msun`, pinned) and the clean-room Darwin layer `Libraries/libsystem_m` (`Manifests/libsystem_m/sources.md`; ADR-121, ADR-122): 252 C sources on x86_64, 197 on arm64; links only `libsystem_platform.dylib` (`_memset`/`_bzero`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets with no gaps; 397/376 exports match `Docs/spec/libsystem_m-exports.md` (Apple's SIMD vector, matrix, `_Float16` and `$fenv_access_off` families listed as Gap, ADR-121); `rv test libsystem_m` 12 checks |
 | 2 | `libdispatch` → `libdispatch.dylib` | working: builds for both targets from apple-oss-distributions/libdispatch `1542.100.32` (`Libraries/libdispatch`, pinned; `Manifests/libdispatch/sources.md`; ADR-124, ADR-125), 24 C sources plus 5 mig-generated C files; links 7 siblings (`libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`, `libsystem_kernel`, `libsystem_blocks`, `libcompiler_rt`); no `-undefined dynamic_lookup`; `rv check-links` passes on both targets (14 gaps each: libpthread work-interval 11, block.cpp 2, dyld 1, ADR-125); 680/682 exports match `Docs/spec/libdispatch-exports.md`; `rv test libdispatch` 12 checks |
+| 2 | `libkeymgr` → `libkeymgr.dylib` | experimental (2026-12-22): ravynOS's own clean-room keymgr (`Libraries/libkeymgr`, 2 C sources, `Manifests/libkeymgr/sources.md`; spec `Docs/spec/keymgr.md`; ADR-136), no Apple or GCC source used; links 5 siblings (`libsystem_kernel`, `libsystem_platform`, `libsystem_pthread`, `libsystem_malloc`, `libsystem_c`); no `-undefined dynamic_lookup`; no entry in `Manifests/known-gaps.toml`; 5/5 exports recorded in `Docs/spec/libkeymgr-exports.md`, with `_keymgr_get_and_lock_processwide_ptr_2`, `__keymgr_dwarf2_register_sections`, `__keymgr_initializer` and `__keymgr_global` listed as Gap and not stubbed; `rv test libkeymgr` 10 checks and `rv test libkeymgr_behaviour` 58 check lines (a second time under ThreadSanitizer in the host matrix). Built and tested in the gates, not on the author's Mac, which has no stage-1 toolchain. Every claim about macOS 26 waits for probe `keymgr/api` (request R8) to run on a Mac; the row stays `experimental` until its results are in `Tests/probes/results/` |
 | 2 | `libSystem.B.dylib` umbrella | not built |
 | 3 | `dyld` → `/usr/lib/dyld`, `libdyld` → `libdyld.dylib`, `libc++`/`libc++abi` static archives | working: builds for both targets from pinned `Libraries/dyld` (dyld-1378) with `Libraries/libcxx` and `Libraries/libcxxabi` (ADR-132, ADR-133, ADR-134); `dyld` is `MH_DYLINKER` and `libdyld.dylib` is `MH_DYLIB`, each passing rv's Mach-O check; the lower half (`libplatform`, `libmalloc`, `libpthread`, a curated Libc subset as `libc_dyld`, `libcompiler_rt`, `libc++`, `libc++abi`) is linked static; no `-undefined dynamic_lookup`; whole-tree `rv build -t x86_64-ravynos` and `-t arm64-ravynos` exit 0 (2026-12-22) |
 | 4 | `libobjc.A.dylib`, CoreFoundation, Foundation | not built |

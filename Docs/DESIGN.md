@@ -107,6 +107,8 @@ ravynos/
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 │       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
+│       ├── RavynImage4/         Image4 and AMFI interfaces, trust cache (ADR-127)
+│       ├── RavynPthread/         pthread kernel external component (ADR-128)
 │       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
 │       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
 │                                 (their IOKit.framework headers only, so far)
@@ -134,6 +136,7 @@ ravynos/
 │   ├── CarbonHeaders/            MacTypes.h and its family, Apple's (CarbonHeaders-headers)
 │   ├── libdispatch/              Apple's libdispatch; libdispatch-headers so far
 │   ├── libsystem_m/              Darwin math entry points and fenv, ours (Docs/spec)
+│   ├── libkeymgr/                keymgr, ours, clean-room (Docs/spec/keymgr.md)
 │   ├── msun/                     FreeBSD msun, vendored for libsystem_m
 │   ├── TargetConditionals/       TargetConditionals.h, ours (Docs/spec)
 │   │                             (a project's installed headers are a component built

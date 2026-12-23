@@ -49,6 +49,8 @@ comp  Kernel/libapfs
 comp  Kernel/libfirehose_kernel
 dir   Kernel/Extensions
 comp  Kernel/Extensions/ACPIPlatform
+comp  Kernel/Extensions/RavynImage4
+comp  Kernel/Extensions/RavynPthread
 comp  Kernel/Extensions/IOUSBFamily
 comp  Kernel/Extensions/IOUSBFamily-headers
 comp  Kernel/Extensions/IOFireWireFamily
@@ -82,6 +84,7 @@ comp  Libraries/libcxxabi
 comp  Libraries/libdispatch
 comp  Libraries/libsystem_m
 comp  Libraries/libsystem_m_static
+comp  Libraries/libkeymgr
 comp  Libraries/msun
 comp  Libraries/libmalloc
 comp  Libraries/libmalloc_static
