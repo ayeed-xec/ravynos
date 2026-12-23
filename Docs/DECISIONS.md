@@ -3051,3 +3051,61 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
   entry must be one the owner made with a tool in this tree and reviewed for
   what it holds; the list stays one file per line, never a pattern. Images of
   1 MiB or more still do not go in git (test plan, "Corpus").
+
+### ADR-136 — libkeymgr is ravynOS's own keymgr, written clean-room to macOS 26 parity
+
+**Accepted (2026-12-22, owner's brief and instruction; the routine choices were made in
+the session that wrote it).** The numbers from ADR-127 to ADR-135 are left to the work
+of other branches.
+
+- **Decision.** `/usr/lib/system/libkeymgr.dylib` (umbrella `System`, versions `1.0.0`
+  and `1.0.0` as for the tree's other first-party libraries) is built from
+  `Libraries/libkeymgr`, BSD-2-Clause code written from `Docs/spec/keymgr.md`. This
+  replaces the plan in the archived SYSTEM-DESIGN S13 to import Apple's keymgr as
+  APSL-2.0: Apple publishes it under the GPL, which ADR-48 rejects. Apple's keymgr
+  source, GCC's Darwin files, the SDK's headers and `.tbd` files, disassembly and a
+  listing of the Apple dylib's exports were not used (ADR-13, ADR-117). What the author
+  remembers of that source is listed in the spec as `GPL-observed`, and no code rests on
+  it. The spec and the probe `Tests/probes/keymgr/api` (request R8) were committed
+  before any library code (`5833b599f1`, `d1146c45b5`).
+- **Parity and design.** The owner's instruction is that the library has "same apple
+  parity and design". Parity is read as: for every check of the probe our library prints
+  the line macOS 26 prints. It is enforced by sharing the checks:
+  `Tests/probes/keymgr/api/checks.h` is compiled into the Mac probe and into
+  `Tests/host/libkeymgr_behaviour`, which runs the checks against `keymgr.c` and
+  compares each line with `expected.txt`. Design is read as: build it the way macOS
+  builds a member of libSystem wherever a permitted source shows how. That gives the
+  names, the install name, no initializer (libSystem calls none), and the library's
+  globals in `os_alloc_once` slot 9 (`OS_ALLOC_ONCE_KEY_LIBKEYMGR`), reached through the
+  one-function Darwin layer `globals_darwin.c`. What only Apple's source could show is
+  our own design and is not copied: one record per key on 64 list heads read without a
+  lock, a holder and a count under a pthread mutex and condition variable per key, one
+  pthread key for the per-thread tables, `abort` when memory runs out, no
+  `pthread_atfork` handler and no installed header.
+- **What is built now.** Five exports on both targets
+  (`Docs/spec/libkeymgr-exports.md`); the manifest says `experimental`.
+  `_keymgr_get_and_lock_processwide_ptr_2`, `__keymgr_dwarf2_register_sections`,
+  `__keymgr_initializer` and `__keymgr_global` are not built and not stubbed: each waits
+  for the probe lines that say whether macOS 26 has it and what it does. Apple's version
+  numbers for the dylib are not probed.
+- **Tests.** `libkeymgr_behaviour` runs the 58 check lines twice, plainly and under
+  ThreadSanitizer. Stage 1 builds only the asan, ubsan and profile runtimes (ADR-70), so
+  in the gates the second leg prints a `PARTIAL SKIP` and the suite also joins the host
+  matrix (`Tools/ci/run-host-suites.sh`, `.github/workflows/corecrypto.yml`), whose
+  Linux lanes fail without the runtime. Its script calls `clang` only (ADR-17).
+  `libkeymgr` (`Tests/userland/libkeymgr`) checks, per target, the identity, the five
+  linked siblings, `rv check-links`, the imports of `_os_alloc_once` and
+  `_os_alloc_once_table`, and the exact export list: 10 checks.
+- **Why.** Executables built for the oldest macOS targets call keymgr before `main`, so
+  libSystem needs the library, and the only published source cannot enter the tree. A
+  spec settled by a black-box probe, with the same checks replayed against our code,
+  keeps the result both clean-room and measurably equal to macOS.
+- **Trade-off.** Until the owner's Mac run is in `Tests/probes/results/`, every claim
+  about macOS 26 is an expectation, the expected lines are the spec's predictions, and
+  an executable whose start-up code calls `__keymgr_dwarf2_register_sections` does not
+  load. The x86_64 claims need an Intel Mac. `globals_darwin.c` is linked but not run by
+  any test until ravynOS has a dyld. The ThreadSanitizer leg is outside the gates until
+  stage 1 builds that runtime. The library's sources carry no comments beyond the
+  licence header (the owner's rule for this work); the reasons are in the spec's
+  "Design". Rollback: remove the component, its two tests, its layout line and the
+  suite's entries in the host matrix.

@@ -3,7 +3,8 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # Run every Tests/host/libcc_kext*/, Tests/host/apfs_core/,
-# Tests/host/apfs_read/ and Tests/host/apfs_codec/ run.sh suite,
+# Tests/host/apfs_read/, Tests/host/apfs_codec/ and
+# Tests/host/libkeymgr_behaviour/ run.sh suite,
 # each in its own build directory, and fail if any suite fails. The last line
 # a passing suite printed is repeated here. Used by the corecrypto CI matrix.
 #
@@ -54,7 +55,8 @@ record()
 }
 
 for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/ \
-	"$root"/Tests/host/apfs_read/ "$root"/Tests/host/apfs_codec/; do
+	"$root"/Tests/host/apfs_read/ "$root"/Tests/host/apfs_codec/ \
+	"$root"/Tests/host/libkeymgr_behaviour/; do
 	name=$(basename "$suite")
 	[ -f "$suite/run.sh" ] || continue
 	if [ "$only" != "  " ]; then
