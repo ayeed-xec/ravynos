@@ -27,6 +27,7 @@ sources = [
     "runtime.cpp",
 ]
 
+stub                  = "libsystem_blocks.tbd"
 install_name          = "/usr/lib/system/libsystem_blocks.dylib"
 current_version       = "96.0.0"
 compatibility_version = "1.0.0"
@@ -61,6 +62,8 @@ internal = [
     "libmalloc",
     "compiler-rt",
     "AppleFeatures",
+    # libdyld links libsystem_blocks upward (ADR-133).
+    "libdyld",
 ]
 
 [flags.x86_64-ravynos]

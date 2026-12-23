@@ -2,3 +2,5 @@
 # Copyright (c) 2026 The ravynOS Authors
 #
 # The patch series the pinned msun tree takes, applied in order (ADR-121).
+
+0001-s-fma-scalbn.patch

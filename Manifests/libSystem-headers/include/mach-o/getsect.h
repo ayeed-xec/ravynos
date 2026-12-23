@@ -10,7 +10,12 @@
 
 #include <mach-o/loader.h>
 
+#ifndef __LP64__
 uint8_t *getsectiondata(const struct mach_header *mhp, const char *segname, const char *sectname,
                         unsigned long *size);
+#else
+uint8_t *getsectiondata(const struct mach_header_64 *mhp, const char *segname, const char *sectname,
+                        unsigned long *size);
+#endif
 
 #endif

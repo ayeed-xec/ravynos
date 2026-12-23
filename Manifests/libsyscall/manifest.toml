@@ -206,6 +206,7 @@ sources = [
     "wrappers/string/strlcpy.c",
 ]
 
+stub                  = "libsystem_kernel.tbd"
 install_name          = "/usr/lib/system/libsystem_kernel.dylib"
 current_version       = "12377.121.6"
 compatibility_version = "1.0.0"
@@ -244,6 +245,9 @@ deps.internal = [
     "CarbonHeaders-headers",
     "libdispatch-headers",
 ]
+# __libkernel_init receives libdyld's dlsym and friends as pointers; as Apple's,
+# libsystem_kernel.dylib loads no library (ADR-133).
+deps.runtime = ["libdyld"]
 
 targets = ["x86_64-ravynos", "arm64-ravynos"]
 

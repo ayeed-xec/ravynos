@@ -10,6 +10,7 @@ pub const BUNDLE_KINDS: &[&str] = &["app", "xpc-service", "dext", "plugin", "bun
 pub const KINDS: &[&str] = &[
     "static-lib",
     "dylib",
+    "dynamic-linker",
     "framework",
     "executable",
     "app",
@@ -119,6 +120,11 @@ pub struct Manifest {
     /// each copied or run through unifdef first (`install.rs` has the format).
     #[serde(default)]
     pub install_list: String,
+    /// A hand-written text `.tbd` stub in the component directory that
+    /// dependents link against (S03) before the dylib exists, for upward
+    /// links (ADR-38, ADR-133).
+    #[serde(default)]
+    pub stub: String,
     /// Files a command writes before anything is compiled: a generated header
     /// or source that no built-in rule (mig, byacc) produces.
     #[serde(default)]
@@ -212,6 +218,13 @@ pub struct Deps {
     pub internal: Vec<String>,
     #[serde(default)]
     pub upward: Vec<String>,
+    /// Components this one calls at run time through pointers they hand it,
+    /// and does not link: libsystem_kernel gets dlsym from libdyld in
+    /// `__libkernel_init` and loads no library (ADR-133). Neither a build-order
+    /// edge nor a linker input; it only lets such a component link this one
+    /// upward.
+    #[serde(default)]
+    pub runtime: Vec<String>,
     #[serde(default)]
     pub system: Vec<String>,
 }
@@ -404,6 +417,7 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     }
     check_rel(&m.source_root, "source_root")?;
     check_rel(&m.install_list, "install_list")?;
+    check_rel(&m.stub, "stub")?;
     for dir in &m.include_dirs {
         if dir.is_empty() || dir.chars().any(char::is_control) {
             return Err(format!(

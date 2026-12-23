@@ -71,6 +71,12 @@ pub fn emit(
     // then spares the dependents: a touched header or a relink that wrote the
     // same dylib rebuilds nothing downstream. `$rv` is set by `rv build`.
     out.push_str("rule stage\n  command = $rv stage $in $out\n  restat = 1\n");
+    if target.format == Format::MachO {
+        out.push_str(&format!(
+            "rule stub\n  command = $rv stub {} $in $out\n  restat = 1\n",
+            target.arch
+        ));
+    }
     out.push_str("rule strip\n  command = $rv strip $marks $in $out\n");
     let arch = if target.format == Format::MachO {
         format!("-arch {} ", target.arch)
@@ -86,6 +92,7 @@ pub fn emit(
          rule unifdef\n  command = unifdef -x 2 $flags -o $out $in\n"
     ));
     let mut rules = BTreeSet::new();
+    let mut upward_stubs: BTreeSet<String> = BTreeSet::new();
     let mut edges = String::new();
     let mut staged: BTreeMap<&str, Staged> = BTreeMap::new();
     for name in order {
@@ -117,6 +124,26 @@ pub fn emit(
             headers.push(to);
         }
         let generated = generate_edges(m, &src_dir, &mut edges)?;
+        if let Some(to) = stub_output(m) {
+            let from = from_build(&m.dir.join(&m.stub));
+            edges.push_str(&format!("build {}: stub {}\n", esc(&to)?, esc(&from)?));
+        }
+        // An upward producer (S01, ADR-133) is not in `order`; its stub
+        // dylib still gets an edge, from the producer's own manifest.
+        for up in &m.deps.upward {
+            if order.iter().any(|n| n == up) || !upward_stubs.insert(up.clone()) {
+                continue;
+            }
+            let u = &manifests[up.as_str()];
+            let Some(to) = stub_output(u) else {
+                return Err(format!(
+                    "error: E-UPWARD: {} links {up} upward, but {up} has no stub = \"<file>.tbd\"",
+                    m.name
+                ));
+            };
+            let from = from_build(&u.dir.join(&u.stub));
+            edges.push_str(&format!("build {}: stub {}\n", esc(&to)?, esc(&from)?));
+        }
         for (to, edge) in install_edges(tree, m, &src_dir, &files, &generated, target)? {
             if headers.contains(&to) {
                 return Err(format!(
@@ -156,7 +183,11 @@ pub fn emit(
             continue;
         };
         if artifact.rule != "lib" {
-            let command = target.link(&m.kind).ok_or_else(|| {
+            let apple = !m.deps.upward.is_empty();
+            if apple && !artifact.rule.ends_with("_ld64") {
+                artifact.rule.push_str("_ld64");
+            }
+            let command = target.link_with(&m.kind, apple).ok_or_else(|| {
                 format!(
                     "error: E-FLAGS: {}: the flag table has no link for kind '{}' on {}",
                     m.name, m.kind, target.name
@@ -178,12 +209,21 @@ pub fn emit(
             ldflags.push(symbol);
         }
         artifact.ldflags = shell_words(&ldflags)?;
+        for dep in &m.deps.upward {
+            if let Some(stub) = stub_output(&manifests[dep]) {
+                artifact.implicit.push(stub);
+            }
+        }
         let (_, lib_dirs) = dep_dirs(m, manifests);
         for dir in lib_dirs {
             artifact.flags.push(format!("-L {dir}"));
         }
         let mut libs = Vec::new();
         for dep in &m.deps.internal {
+            if let Some(stub) = stub_output(&manifests[dep]) {
+                libs.push(stub);
+                continue;
+            }
             let stub = manifests[dep]
                 .exports
                 .libs
@@ -402,7 +442,21 @@ fn compile_edges(
             compiles.push((format!("{path}.o"), rule, path.clone(), String::new(), None));
         }
     }
-    let mut includes = include_flags(manifests, m, src_dir);
+    let cxx_dirs: Vec<String> = m
+        .deps
+        .internal
+        .iter()
+        .filter_map(|dep| {
+            let cxx = sysroot_path(dep, "usr/include/c++/v1");
+            let prefix = format!("{cxx}/");
+            let staged_headers = &staged.get(dep.as_str())?.headers;
+            staged_headers
+                .iter()
+                .any(|h| h.starts_with(&prefix))
+                .then_some(cxx)
+        })
+        .collect();
+    let mut includes = include_flags(manifests, m, src_dir, target, &cxx_dirs);
     // A dependency that stages a framework's headers is searched as a
     // framework directory, so `<IOKit/IOReturn.h>` finds IOKit.framework.
     let mut framework_deps = Vec::new();
@@ -822,6 +876,12 @@ fn artifact(m: &Manifest, target: &Target) -> Option<Artifact> {
             a.install_name = Some(install_name(m, &lib));
             Some(a)
         }
+        "dynamic-linker" => {
+            let lib = exported().unwrap_or_else(|| String::from("dyld"));
+            let mut a = Artifact::plain(rule, format!("{}/{lib}", m.name));
+            a.install_name = Some(install_name(m, &lib));
+            Some(a)
+        }
         "framework" if target.format == Format::MachO => Some(framework(m, rule)),
         _ if target.format == Format::MachO => BUNDLES
             .iter()
@@ -891,6 +951,9 @@ fn install_name(m: &Manifest, fallback: &str) -> String {
 /// linking, S03); without a stub it links the artifact the build produced,
 /// as staged into the producer's part of the sysroot.
 fn link_input(m: &Manifest) -> String {
+    if let Some(stub) = stub_output(m) {
+        return stub;
+    }
     match m.exports.libs.iter().find(|l| l.ends_with(".tbd")) {
         Some(stub) => format!(
             "-l{}",
@@ -900,15 +963,33 @@ fn link_input(m: &Manifest) -> String {
     }
 }
 
+/// Where a component's hand-written `.tbd` stub is staged as the Mach-O stub
+/// dylib a linker reads: `sysroot/<name>/usr/lib/<stem>.stub.dylib` (ADR-133).
+fn stub_output(m: &Manifest) -> Option<String> {
+    if m.stub.is_empty() {
+        return None;
+    }
+    let file = m.stub.rsplit('/').next().unwrap_or(&m.stub);
+    let stem = file.trim_end_matches(".tbd");
+    Some(sysroot_path(&m.name, &format!("usr/lib/{stem}.stub.dylib")))
+}
+
 fn is_stub(m: &Manifest) -> bool {
     m.exports.libs.iter().any(|l| l.ends_with(".tbd"))
 }
 
-/// Where a producer's library is staged: `sysroot/<name>/usr/lib/<file>`.
-fn staged_lib(m: &Manifest) -> String {
+/// Where a producer's library is staged: `sysroot/<name><install_path>/<file>`,
+/// under `usr/lib` unless the manifest names an `install_path` (Apple's
+/// `/usr/lib/system/` for libSystem pieces).
+pub(crate) fn staged_lib(m: &Manifest) -> String {
     let output = lib_output(m);
     let file = output.rsplit('/').next().unwrap_or(&output);
-    sysroot_path(&m.name, &format!("usr/lib/{file}"))
+    let dir = if m.install_path.is_empty() {
+        "usr/lib"
+    } else {
+        m.install_path.trim_start_matches('/').trim_end_matches('/')
+    };
+    sysroot_path(&m.name, &format!("{dir}/{file}"))
 }
 
 /// `rel` in `component`'s part of the sysroot, relative to `build/<target>/`.
@@ -940,7 +1021,13 @@ pub(crate) fn dylib_name(m: &Manifest) -> String {
 /// `-I` for the component's own exported headers, read where its sources
 /// live, and for the sysroot part of each declared dep (S01). A dep that is
 /// not declared has no path here.
-fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: &Path) -> String {
+fn include_flags(
+    manifests: &BTreeMap<String, Manifest>,
+    m: &Manifest,
+    src_dir: &Path,
+    target: &Target,
+    cxx_dirs: &[String],
+) -> String {
     let mut flags: Vec<String> = Vec::new();
     for pattern in &m.exports.headers {
         let dir = if pattern.starts_with("include/") {
@@ -976,6 +1063,19 @@ fn include_flags(manifests: &BTreeMap<String, Manifest>, m: &Manifest, src_dir: 
                     .map(|dep| format!("-isystem {}", sysroot_path(dep, rel))),
             );
         }
+    }
+    // A dependency staging libc++'s headers gives the component c++/v1 and
+    // then clang's own include directory ahead of the C library's headers,
+    // the order Apple's clang searches. C++ mode makes XNU's _types headers
+    // include <stddef.h> expecting clang's copy, and libc++'s wrappers reach
+    // it through `#include_next`; clang searches its builtin directory after
+    // rv's -isystem directories unless it is named here, ahead of them.
+    if target.format == Format::MachO && !cxx_dirs.is_empty() {
+        flags.extend(cxx_dirs.iter().map(|dir| format!("-isystem {dir}")));
+        if let Some(clang) = CLANG_INCLUDE.get() {
+            flags.push(format!("-isystem {}", shell_word(clang)));
+        }
+        flags.push(String::from("-nostdinc++"));
     }
     // A dependency's staged headers are the SDK's, so they are system
     // headers, as Xcode passes an SDK's: searched after the component's own,
@@ -1038,7 +1138,11 @@ pub(crate) fn dep_dirs(
 
 /// No edge writes a .tbd yet, so a stub producer has no library to stage.
 fn stages_lib(m: &Manifest) -> bool {
-    !is_stub(m) && matches!(m.kind.as_str(), "static-lib" | "data" | "dylib")
+    !is_stub(m)
+        && matches!(
+            m.kind.as_str(),
+            "static-lib" | "data" | "dylib" | "dynamic-linker"
+        )
 }
 
 /// (sysroot path, path under the source directory) of each header a
@@ -1164,6 +1268,29 @@ pub(crate) fn set_build_dir(build_dir: &Path, tree: &Path) {
 
 fn prefix() -> &'static str {
     PREFIX.get().map(String::as_str).unwrap_or("../../")
+}
+
+/// The clang on PATH's own include directory (its builtin stddef.h,
+/// stdarg.h, intrinsics). `rv build` sets it; a unit test leaves it unset and
+/// the flag is left out.
+static CLANG_INCLUDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub(crate) fn set_clang_include(dir: String) {
+    let _ = CLANG_INCLUDE.set(dir);
+}
+
+/// A path as one shell word: unchanged when it holds only plainly safe
+/// characters, single-quoted otherwise.
+fn shell_word(path: &str) -> String {
+    let safe = !path.is_empty()
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_./=:,+@%".contains(&b));
+    if safe {
+        path.to_string()
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
 }
 
 /// A path in a `build` line: ninja splits on spaces and colons there.
@@ -1621,6 +1748,17 @@ mod tests {
     }
 
     #[test]
+    fn install_path_moves_the_staged_library() {
+        let mut m = manifest(DYLIB);
+        assert_eq!(staged_lib(&m), "sysroot/libhello/usr/lib/libhello.dylib");
+        m.install_path = String::from("/usr/lib/system");
+        assert_eq!(
+            staged_lib(&m),
+            "sysroot/libhello/usr/lib/system/libhello.dylib"
+        );
+    }
+
+    #[test]
     fn host_executables_link_with_the_host_driver() {
         let mut tool = manifest(&DYLIB.replace("libhello", "prefs"));
         tool.kind = String::from("executable");
@@ -1870,6 +2008,47 @@ mod tests {
             ninja.contains(
                 "build libuser/src_u.c.o: cc ../../Libraries/libuser/src/u.c || sysroot/hdrs/usr/include/b.h\n  \
                  includes = -isystem sysroot/hdrs/usr/include\n"
+            ),
+            "{ninja}"
+        );
+    }
+
+    /// A dependency that stages libc++ headers gives the dependent c++/v1 and
+    /// then clang's own include directory ahead of sysroot/<dep>/usr/include,
+    /// the order Apple's clang searches. Without C++ headers nothing changes.
+    #[test]
+    fn a_cxx_dependency_searches_cxx_and_clang_headers_before_the_c_headers() {
+        let (tree, mut manifests) = install_fixture(
+            "cxx",
+            "* - usr/include/c++/v1/vector include/b.h\n\
+             * - usr/include/c++/v1/__config include/os/c.h\n",
+            "",
+        );
+        fs::create_dir_all(tree.join("Libraries/libuser/src")).unwrap();
+        fs::write(tree.join("Libraries/libuser/src/u.cpp"), "int u;\n").unwrap();
+        let mut user = crate::manifest::parse(
+            "name = \"libuser\"\nlayer = \"foundation\"\nlicense = \"BSD-2-Clause\"\n\
+             state = \"working\"\nkind = \"dylib\"\nsources = [\"src/*.cpp\"]\n\
+             source_root = \"Libraries/libuser\"\ndeps.internal = [\"hdrs\"]\n",
+        )
+        .unwrap();
+        user.dir = PathBuf::from("Manifests/libuser");
+        manifests.insert(user.name.clone(), user);
+        let ninja = emit(
+            &tree,
+            &manifests,
+            &[String::from("hdrs"), String::from("libuser")],
+            flags::target("x86_64-ravynos").unwrap(),
+            &BTreeMap::new(),
+            "llvm-ar",
+        )
+        .unwrap()
+        .text;
+        fs::remove_dir_all(&tree).ok();
+        assert!(
+            ninja.contains(
+                "  includes = -isystem sysroot/hdrs/usr/include/c++/v1 -nostdinc++ \
+                 -isystem sysroot/hdrs/usr/include\n"
             ),
             "{ninja}"
         );

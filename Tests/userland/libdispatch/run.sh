@@ -10,7 +10,7 @@
 #      (MH_DYLIB);
 #   2. links only the declared sibling dylibs (libsystem_platform,
 #      libsystem_pthread, libsystem_malloc, libsystem_c, libsystem_kernel,
-#      libsystem_blocks, libcompiler_rt);
+#      libsystem_blocks, libcompiler_rt, libdyld);
 #   3. passes rv check-links: every undefined symbol is exported by a declared
 #      dependency or named in the known-gap list;
 #   4. exports exactly the symbols in Docs/spec/libdispatch-exports.md for both
@@ -65,9 +65,9 @@ links_lower() {
     headers=$(llvm-objdump --macho --private-headers "$1") || return 1
     load=$(grep -A3 'cmd LC_LOAD_DYLIB' <<<"$headers") || return 1
     count=$(grep -c 'cmd LC_LOAD_DYLIB' <<<"$headers") &&
-        [ "$count" -eq 7 ] || return 1
+        [ "$count" -eq 8 ] || return 1
     for lib in libsystem_platform libsystem_pthread libsystem_malloc \
-        libsystem_c libsystem_kernel libsystem_blocks; do
+        libsystem_c libsystem_kernel libsystem_blocks libdyld; do
         grep -q "name /usr/lib/system/$lib.dylib " <<<"$load" || return 1
     done &&
         grep -q 'name /usr/lib/system/libcompiler_rt.dylib ' <<<"$load"
@@ -182,7 +182,7 @@ for arch in x86_64 arm64; do
     fi
     dylib=$out/$arch-ravynos/libdispatch/libdispatch.dylib
     check "$arch: identity" identity "$dylib"
-    check "$arch: links only the seven declared siblings" links_lower "$dylib"
+    check "$arch: links only the eight declared siblings" links_lower "$dylib"
     check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
         check-links -t "$arch-ravynos" libdispatch
     check "$arch: export list matches Docs/spec/libdispatch-exports.md" \

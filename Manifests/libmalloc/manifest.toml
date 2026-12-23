@@ -57,6 +57,7 @@ include_dirs = [
     "resolver",
 ]
 
+stub                  = "libsystem_malloc.tbd"
 install_name    = "/usr/lib/system/libsystem_malloc.dylib"
 current_version = "812.100.31"
 compatibility_version = "1.0.0"
@@ -84,6 +85,8 @@ internal = [
     "libplatform",
     "libpthread",
     "libcorecrypto",
+    # libdyld links libsystem_malloc upward (ADR-133).
+    "libdyld",
 ]
 
 [flags.x86_64-ravynos]

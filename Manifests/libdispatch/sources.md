@@ -20,9 +20,10 @@ Counts from the manifest and the tree:
 | set | x86_64 | arm64 |
 |---|---|---|
 | C sources from the `libdispatch` target | 24 | 24 |
+| C++ source from the target (`src/block.cpp`) | 1 | 1 |
 | mig `.defs` from the target (`protocol`, `firehose`, `firehose_reply`) | 3 | 3 |
 | mig C generated from them (`protocolUser/Server`, `firehoseUser`, `firehose_replyUser/Server`) | 5 | 5 |
-| **C compilations** | **29** | **29** |
+| **C and C++ compilations** | **30** | **30** |
 
 `mig_server` holds `protocol.defs` (attributes `Client,Server`: protocolUser.c
 and protocolServer.c, the handlers live in `event_kevent.c`) and
@@ -64,7 +65,7 @@ vendored tree is not patched.
 
 ## Excluded, with reason (ADR-125)
 
-Members of the `libdispatch` Xcode target (5 of 32):
+Members of the `libdispatch` Xcode target (4 of 32):
 
 - `src/object.m`: Objective-C object model (`_os_object` ObjC classes,
   retain/release bridging). Needs objc4; its symbols are known gaps under
@@ -72,9 +73,6 @@ Members of the `libdispatch` Xcode target (5 of 32):
 - `src/client_callout.mm`: Objective-C++ client callout (ObjC autorelease
   pool integration). Needs objc4.
 - `src/data.m`: Objective-C `dispatch_data` / XPCObject support. Needs objc4.
-- `src/block.cpp`: C++ `dispatch_block_*` implementation. It includes
-  `<atomic>` through `libkern/OSAtomicDeprecated.h`; no C++ standard library
-  (libc++) is vendored, so it is excluded. Its symbols are known gaps.
 - `src/provider.d`: DTrace provider (`DISPATCH_USE_DTRACE`). Built out with
   `-DDISPATCH_USE_DTRACE=0`, as in Apple's own build; `internal.h` includes
   `provider.h` only under that macro.
@@ -83,6 +81,9 @@ Other source files in the tree that the `libdispatch` target does not build:
 
 - `src/BlocksRuntime/data.c`, `src/BlocksRuntime/runtime.c`: the Blocks
   runtime, built by `libclosure` as `libsystem_blocks.dylib`.
+- `src/block.cpp` (the C++ `dispatch_block_*` implementation) is built since
+  ADR-132; it takes `<atomic>` through `libkern/OSAtomicDeprecated.h` from the
+  staged `libcxx-headers` (`usr/include/c++/v1`).
 - `src/exclavekit/once.c`: ExclaveKit variant (`libdispatch exclavekit`
   target).
 - `src/event/event_windows.c`, `src/shims/generic_win_stubs.c`: Windows

@@ -75,6 +75,13 @@ for tool in byacc unifdef rvpatch mig; do
     }
 done
 
+# dyld and libdyld link with Apple's ld64 (ADR-133), and rv looks it up on PATH.
+# The entry's tools are named ld64 and cctools-*, never ld, so clang does not
+# pick one up by itself. The xnu step below reuses the same cache entry.
+step "stage-1 Apple linker (ld64)"
+Tools/toolchain/ld64.sh
+PATH="$PATH:$(Tools/toolchain/ld64.sh --print-bin)"
+
 step "lint the CI and boot scripts"
 step "byacc's skeleton survives a three-argument realloc macro (S02)"
 Tests/toolchain/byacc-realloc/run.sh
@@ -170,10 +177,8 @@ esac
 . Tools/ci/testspec.sh
 mapfile -t manifests < <(git ls-files -- ':(glob)Tests/**/test.toml')
 names=$(testspec_names qemu "${manifests[@]}")
-# boot-t0 links T0 with the stage-1 Apple ld64 (Tools/toolchain/ld64.sh). This
-# loop runs before the xnu step builds that cache entry, so boot-t0 is left out
-# here by name: the xnu step runs Tests/boot/t0/run.sh itself once ld64 exists
-# and keeps the x86_64 image in build/gates/xnu-boot/t0/ for the boot job.
+# boot-t0 is left out here by name: the xnu step runs Tests/boot/t0/run.sh
+# itself and keeps the x86_64 image in build/gates/xnu-boot/t0/ for the boot job.
 names=$(printf '%s\n' "$names" | grep -vx 'boot-t0' || true)
 mapfile -t tests <<<"$names"
 [ -n "$names" ] || {

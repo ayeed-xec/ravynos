@@ -38,6 +38,7 @@ sources = [
     "src/resolver/resolver.c",
 ]
 
+stub                  = "libsystem_pthread.tbd"
 install_name          = "/usr/lib/system/libsystem_pthread.dylib"
 current_version       = "539.100.4"
 compatibility_version = "1.0.0"
@@ -77,6 +78,8 @@ internal = [
     "AppleFeatures",
     "libsyscall",
     "libplatform",
+    # libdyld links libsystem_pthread upward (ADR-133).
+    "libdyld",
 ]
 
 [flags.x86_64-ravynos]
