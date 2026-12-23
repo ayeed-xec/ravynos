@@ -9,7 +9,9 @@
 #ifndef _RPCSVC_YP_H_
 #define _RPCSVC_YP_H_
 
-#include <rpcsvc/yp_prot.h>
+// clang-format off
 #include <rpcsvc/yp_types.h>
+#include <rpcsvc/yp_prot.h>
+// clang-format on
 
 #endif /* _RPCSVC_YP_H_ */
