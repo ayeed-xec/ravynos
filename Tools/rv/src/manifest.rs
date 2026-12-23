@@ -218,6 +218,13 @@ pub struct Deps {
     pub internal: Vec<String>,
     #[serde(default)]
     pub upward: Vec<String>,
+    /// Components this one calls at run time through pointers they hand it,
+    /// and does not link: libsystem_kernel gets dlsym from libdyld in
+    /// `__libkernel_init` and loads no library (ADR-133). Neither a build-order
+    /// edge nor a linker input; it only lets such a component link this one
+    /// upward.
+    #[serde(default)]
+    pub runtime: Vec<String>,
     #[serde(default)]
     pub system: Vec<String>,
 }

@@ -244,9 +244,10 @@ deps.internal = [
     "CoreFoundation-headers",
     "CarbonHeaders-headers",
     "libdispatch-headers",
-    # libdyld links libsystem_kernel upward (ADR-133).
-    "libdyld",
 ]
+# __libkernel_init receives libdyld's dlsym and friends as pointers; as Apple's,
+# libsystem_kernel.dylib loads no library (ADR-133).
+deps.runtime = ["libdyld"]
 
 targets = ["x86_64-ravynos", "arm64-ravynos"]
 
