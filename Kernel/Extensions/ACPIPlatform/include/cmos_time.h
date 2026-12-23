@@ -17,6 +17,9 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Decode the registers into seconds since 1970-01-01T00:00:00Z. The range is
  * 1970 through 2099. Returns 0 and writes *secs, or -1 when a field is out of
  * range or not valid BCD; *secs is untouched on error. */
@@ -28,5 +31,8 @@ int cmos_decode(const uint8_t regs[14], uint8_t century, int64_t *secs);
  * format; the other bits are written through to status B unchanged. Returns 0,
  * or -1 when secs falls outside 1970..2099. */
 int cmos_encode(int64_t secs, uint8_t status_b, uint8_t regs[14], uint8_t *century);
+#ifdef __cplusplus
+}
+#endif
 
 #endif

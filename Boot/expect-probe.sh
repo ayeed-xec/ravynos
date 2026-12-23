@@ -29,7 +29,7 @@ WHO=$2
 #               addresses the loader gave them.
 case "${4:-tree}" in
 tree)
-	handoff="RVTEST dt-ok nodes=0x00000005 props=0x0000000a"
+	handoff="RVTEST dt-ok nodes=0x00000005 props=0x0000000e"
 	;;
 x86_64-elf)
 	handoff="RVTEST dt-ok x86_64

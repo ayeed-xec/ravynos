@@ -2835,6 +2835,185 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
   `xServer.h`; a manifest that wants a different server-header name cannot
   express it yet.
 
+### ADR-127 — RavynImage4.kext: our own Image4 and AMFI trust-cache interfaces
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Context.** `trust_cache_runtime_init()` (`Kernel/xnu/osfmk/kern/startup.c:867`)
+  panics unless `img4if` and the AMFI trust-cache interface are registered first:
+  `Kernel/xnu/bsd/kern/kern_trustcache.c:583-591` checks `img4if != NULL`,
+  `amfi != NULL` and `amfi->TrustCache.version >= 2`, and
+  `load_static_trust_cache()` (`kern_trustcache.c:1167`) returns early when the
+  device tree has no TrustCache segment. The interfaces are plain pointers set
+  once by `img4_interface_register()` (`Kernel/xnu/libkern/img4/interface.c:12`)
+  and `amfi_interface_register()` (`Kernel/xnu/libkern/amfi/amfi.c:9`); a second
+  registration panics. On the boot path the trust-cache code calls
+  `TrustCache.load` (`kern_trustcache.c:646`), `TrustCache.loadModule` (`:698`)
+  and `TrustCache.query` (`:748`); `img4if->i4if_version` is read at `:945`.
+  This was GAP-39.
+- **Decision.** `Kernel/Extensions/RavynImage4` (bundle id
+  `org.ravynos.kec.RavynImage4`, `Manifests/RavynImage4`) is our own clean-room
+  Image4 and AMFI interface kext, written from xnu's open headers
+  (`libkern/libkern/img4/interface.h`, `libkern/libkern/amfi/amfi.h`,
+  `bsd/sys/trust_caches.h`). It registers an `img4_interface_t` with
+  `i4if_version = 1` (only the version field; the IMG4 v15+ payload-extraction
+  entries are absent, so `kern_trustcache.c:945` declines embedded IMG4 objects
+  cleanly) and `amfi_t.TrustCache` with `TRUST_CACHE_INTERFACE_VERSION`. No Apple
+  Image4/libimg4 binary, Apple key or closed source is used.
+- **Trust cache format (RVTC v1).** Defined in
+  `Kernel/Extensions/RavynImage4/include/rv_trustcache.h`: a 64-byte
+  little-endian header (magic `RVTC`, version 1, header and entry sizes, entry
+  count, key id, flags, UUID), up to 4096 32-byte entries (20-byte cdhash, hash
+  type SHA-1/SHA-256 using the code-signing blob values, platform flag `0x01`)
+  and a 64-byte Ed25519 signature over header and entries. `rv_tc_validate()`
+  (`src/trustcache.c`) checks magic, version, layout, key id, length and trailing
+  bytes, every entry, and the signature against the production public key
+  compiled into the kext; any unsigned, wrongly signed, wrongly keyed or
+  malformed image is refused. Static cache types (`kTCTypeStatic`,
+  `kTCTypeEngineering`, `kTCTypeLegacy`) are accepted only through `loadModule`
+  and non-static types only through `load`; a non-empty external manifest must
+  be byte-identical to the payload; duplicate UUIDs are refused
+  (`kTCReturnDuplicate`); at most 16 caches are kept; `query` searches static
+  caches first. The host suite `Tests/host/ravyn-image4` covers the parser,
+  signature and refusal cases.
+- **Ordering.** Registration must happen before `startup.c:867`. IOKit
+  personality matching runs asynchronously on `_IOConfigThread` and lost that
+  race, so the kext is loaded synchronously as a Kernel External Component:
+  `PE_init_iokit()` (`osfmk/kern/startup.c:802`) → `InitIOKit()`
+  (`iokit/Kernel/IOStartIOKit.cpp:128,165`) →
+  `KLDBootstrap::loadKernelExternalComponents()` (`libsa/bootstrap.cpp:608`),
+  which loads kexts whose bundle id starts with `com.apple.kec.` and that carry
+  `AppleKernelExternalComponent = true` (`libsa/bootstrap.cpp:605,651`). Our
+  rvpatch `kec-ravyn-prefix` adds the `org.ravynos.kec.` prefix to that same
+  test; both the prefix and the property are still required and no check is
+  removed. The kext is in the boot kernel collection as an `OSBundleRequired =
+  Root` kext.
+- **What is enforced now, and what is left for later waves.** Enforced: every
+  trust cache handed to the kernel through the Image4/AMFI interface must be an
+  RVTC image signed by the production build key; unknown formats, unsigned
+  images, unknown keys and duplicate caches are refused. Left for later waves:
+  AMFI code signing and entitlements of userland (the `OSEntitlements` half of
+  `amfi_t` is populated only with refusing stubs: `adjustContext*` return
+  `KERN_SUCCESS` because there is no entitlement store to rewrite, and every
+  query, copy, invalidate and blob entry returns `KERN_DENIED`, NULL or false,
+  so no task or blob is entitled; xnu calls these entries without a NULL check
+  from `accelerate_entitlement_queries` (`bsd/kern/ubc_subr.c:4449`) and
+  `IOTaskHasEntitlement` (`iokit/bsddev/IOKitBSDInit.cpp:1594`). Userland
+  binaries are not yet signed or checked against the cache), parsing Apple
+  IMG4/IM4P objects (v15+ entries), and a signing tool for RVTC images in CI.
+- **Alternatives.** Importing Apple's closed AppleImage4/libimg4 (licence and
+  clean-room rules forbid it); deleting or skipping the `img4if`/`amfi` checks in
+  xnu (weakens the check and hides the missing KPI); registering from an IOKit
+  personality match (racy against the boot thread); naming the kext
+  `com.apple.kec.*` to reuse Apple's prefix (impersonates Apple's namespace).
+
+### ADR-128 — RavynPthread.kext: libpthread's kernel side as a KEC
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Context.** `bsd_init` calls `pthread_init()`
+  (`Kernel/xnu/bsd/kern/bsd_init.c:744`), which panics with
+  `pthread kernel extension not loaded (function table is NULL).` unless
+  `pthread_kext_register()` has set the function table
+  (`Kernel/xnu/bsd/pthread/pthread_shims.c:316-322,634`). The table lives in
+  libpthread's kernel half, `Libraries/libpthread/kern` (LICENSE: APSL-2.0):
+  `kern_init.c` defines `pthread_start`, which registers
+  `pthread_internal_functions` and receives the callback table, and the
+  `_pthread_init`, `_bsdthread_*`, `_psynch_*` and workqueue entry points.
+  The boot collection carried no pthread kext, so the first boot that reached
+  `bsd_init` stopped there.
+- **Decision.** `Kernel/Extensions/RavynPthread` (bundle id
+  `org.ravynos.kec.RavynPthread`, `AppleKernelExternalComponent = true`,
+  `Manifests/RavynPthread`) is a Kernel External Component built from
+  `Libraries/libpthread/kern` unchanged. `Kernel/kext.sh` gains `--module`
+  (the kext's start symbol prefix, `pthread`), `--include`, `--define`,
+  `--cflag`, `--private-first` (put private headers ahead of public ones,
+  which libpthread's `kern/kern_internal.h` needs) and `--xnu-src` (headers
+  from the patched tree being built); the pthread build also sets
+  `__PTHREAD_EXPOSE_INTERNALS__` (the workqueue constants live behind it in
+  xnu's `pthread/workqueue_syscalls.h`) and `-Wno-int-conversion` for
+  `kern_trace.h`'s pointer-to-`vm_offset_t` argument. The kext is packed in the boot kernel
+  collection next to `ACPIPlatform` and `RavynImage4` and is loaded by the
+  same synchronous path as ADR-127: `InitIOKit()` →
+  `KLDBootstrap::loadKernelExternalComponents()` with the `org.ravynos.kec.`
+  prefix rvpatch; `pthread_start` runs before `bsd_init`, not through an IOKit
+  personality.
+- **Boot chain it enables.** With `rd=md0`, the loader passes the static T0
+  Mach-O as the RAM disk; xnu's `bsdramdisk` exposes it as `md0` and
+  `mockfs` serves that image as `/sbin/launchd` (the root `sbin` vnode maps
+  to the root device file). `load_init_program` execs it as init; T0 prints
+  its arguments, exits 42, and xnu panics with `exit status 42`, which
+  `Tests/boot/smoke-xnu.sh` expects.
+- **Alternatives.** Building `Libraries/libpthread/kern` into
+  `libcc_kext` (mixes the crypto component with pthread's kernel side and its
+  own lifecycle); patching `pthread_init()` to tolerate a missing kext
+  (removes the check and hides the missing kext); shipping pthread in
+  `/System/Library/Extensions` (loaded too late: `pthread_init()` runs during
+  `bsd_init`).
+
+### ADR-129 — Guard IOService::publishHiddenMedia when no IOMedia class is linked
+
+**Accepted (2026-12-21, by the owner in the session that wrote it).**
+
+- **Context.** The first x86_64 boot to reach `IOFindBSDRoot` with `rd=md0`
+  panicked in `IOService::publishHiddenMedia` (`iokit/Kernel/IOService.cpp:5393`)
+  with a fault at `CR2 0x8`: `OSMetaClass::getMetaClassWithName(gIOMediaKey)`
+  returned NULL. Open-source xnu has no `IOMedia` implementation; on macOS it
+  comes from Apple's closed `IOKit.kext`, which ravynOS does not have.
+  `publishHiddenMedia` guards the lookup with `assert(iomediaClass)`, but
+  RELEASE builds compile `assert` out, so `iomediaClass->applyToInstances`
+  dereferences NULL. `gIOServiceHideIOMedia` is true in non-`NO_KEXTD` kernels,
+  so the call is taken on every root-media path
+  (`IOFindBSDRoot` -> `IOService::setRootMedia`).
+- **Decision.** rvpatch `Manifests/xnu/patches/iomedia-class-guard` returns
+  early from `publishHiddenMedia` when the class is absent. The patch is
+  statement-level and keeps the class lookup and the existing behavior when a
+  class is present. `Kernel/xnu` stays pristine.
+- **Alternatives.** Switching the kernel to `NO_KEXTD` (turns off the hidden
+  media pass but also disables userspace kext loading, which ravynOS keeps for
+  later waves); writing a fake `IOMedia` class (an empty placeholder that would
+  hide the real need for storage drivers); deleting the call in
+  `IOFindBSDRoot` (drops behavior that must return once IOMedia exists).
+- **Fate.** The patch goes away when a ravynOS IOMedia class is linked into
+  the collection.
+
+### ADR-130 — Widen the mockfs memory-device base page number to 64 bits
+
+**Accepted (2026-12-21).**
+
+- **Context.** With `rd=md0` xnu mounts the RAMDisk through mockfs, and
+  `mockfs_fsnode_vnode` (`bsd/miscfs/mockfs/mockfs_fsnode.c:349`) maps the
+  backing pages into the vnode's pager with
+  `pager_map_to_phys_contiguous(ubc_mem_object, 0, base << PAGE_SHIFT, size)`.
+  For a virtual memory device the base is the kernel virtual page of the
+  RAMDisk (`ml_static_ptovirt(phys) >> PAGE_SHIFT`, `iokit/bsddev/IOKitBSDInit.cpp:790`).
+  `DKIOCGETMEMDEVINFO` narrowed that page to `uint32_t`
+  (`bsd/dev/memdev.c:453`), `mockfs_mount_data.mockfs_memdev_base` was also
+  `uint32_t` and the shift ran in 32 bits, so `pager_map_to_phys_contiguous`
+  received a low unmapped address, `pmap_find_phys` returned 0 and mockfs
+  panicked with `mockfs_fsnode_vnode failed to create fictitious pages for a
+  memory-backed device; rvalue = 5 @mockfs_fsnode.c:352`.
+- **Decision.** rvpatch `Manifests/xnu/patches/mockfs-memdev-base-64` widens
+  `dk_memdev_info_t.mi_base` (`bsd/sys/disk_private.h`) and
+  `mockfs_mount_data.mockfs_memdev_base` (`bsd/miscfs/mockfs/mockfs.h`) to
+  `uint64_t`, drops the narrow cast in `memdev.c`, and casts the shifted base
+  to `addr64_t` in `mockfs_fsnode.c`. No check is removed, the ioctl stays
+  private to the kernel and mockfs, and `Kernel/xnu` stays pristine.
+- **RAMDisk range size.** `IOFindBSDRoot` registers the RAMDisk with `mdevadd`
+  in whole pages (`ramdParms[1] >> 12`, `IOKitBSDInit.cpp:803`), and mockfs
+  reports that device size (`si_devsize`) as `/sbin/launchd`. The loader
+  published the file's byte size (0x1108 for T0), so md0 was 0x1000 bytes and
+  `parse_machfile` rejected T0's `__LINKEDIT` (fileoff 0x1000 + 0x108 past EOF)
+  with `EXEC_EXIT_REASON_BAD_MACHO`. `Boot/loader/main.c` now publishes the
+  RAMDisk range rounded up to `ramdisk_pages * EFI_PAGE_SIZE`; the arena
+  clearing already zero-fills the tail of the last page. No xnu change.
+- **Alternatives.** Placing the RAMDisk in low virtual memory (impossible for
+  a kernel mapping at `0xffffff8000000000`); mapping the RAMDisk at a low
+  address only for mockfs (pager_map_to_phys_contiguous needs a kernel VA);
+  making mockfs copy the pages into anonymous memory (loses the direct
+  physical mapping the T0 image relies on).
+- **Fate.** Delete the patch when upstream widens the two fields.
+
 ### ADR-131 — Named binary test fixtures may go without an SPDX header
 
 **Accepted (2026-12-22, by the owner).** Amends ADR-37.
