@@ -60,6 +60,14 @@ header_line() {
         grep -A2 '^Mach header' | tail -n 1
 }
 
+# built <build log> <cpu> <build-dir>
+built() {
+    grep -q "mach-o ok: dyld/dyld (MH_DYLINKER, $2)" "$1" &&
+        grep -q "mach-o ok: libdyld/libdyld.dylib (MH_DYLIB, $2)" "$1" &&
+        [ -s "$3/sysroot/dyld/usr/lib/dyld" ] &&
+        [ -s "$3/sysroot/libdyld/usr/lib/system/libdyld.dylib" ]
+}
+
 # dyld_identity <cpu> <dyld>
 dyld_identity() {
     local headers
@@ -139,12 +147,7 @@ for arch in x86_64 arm64; do
     fi
     dyld=$build/dyld/dyld
     libdyld=$build/libdyld/libdyld.dylib
-    check "$arch: build and Mach-O check" bash -c '
-        grep -q "mach-o ok: dyld/dyld (MH_DYLINKER, $2)" "$1" &&
-        grep -q "mach-o ok: libdyld/libdyld.dylib (MH_DYLIB, $2)" "$1" &&
-        [ -s "'"$build"'/sysroot/dyld/usr/lib/dyld" ] &&
-        [ -s "'"$build"'/sysroot/libdyld/usr/lib/system/libdyld.dylib" ]
-    ' _ "$out/$arch.log" "$cpu"
+    check "$arch: build and Mach-O check" built "$out/$arch.log" "$cpu" "$build"
     check "$arch: dyld identity" dyld_identity "$cpu" "$dyld"
     check "$arch: dyld exports" exact_exports "$dyld" \
         __dyld_start _dyld_all_image_infos _lldb_image_notifier
