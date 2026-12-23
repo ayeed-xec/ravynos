@@ -3463,3 +3463,27 @@ our own BSD-2-Clause code in `Libraries/libmacho`: `src/arch.c`,
 - **Rollback.** Revert `Libraries/libmacho`, `Manifests/libmacho`,
   `Manifests/libmacho-headers`, `Tests/userland/libmacho`, the spec/exports/
   sources files, the layout and STATUS/members/known-gaps lines together.
+
+### ADR-149 — libsystem_sandbox reports failure: this kernel has no sandbox policy
+
+`libsystem_sandbox.dylib` is clean-room BSD-2-Clause code in
+`Libraries/libsystem_sandbox` (ADR-136 does not apply: the library cannot
+apply a sandbox, and reporting success would be false).
+
+- **Sources.** Apple's public `sandbox_init(3)` manual page
+  (https://keith.github.io/xcode-man-pages/sandbox_init.3.html) and the
+  callers in `Frameworks/Security`, `Services/configd` and
+  `Libraries/Libnotify/tests` give the six names and prototypes in
+  `Docs/spec/libsystem_sandbox.md`. No `.tbd` file or SDK copy was used.
+- **No policy.** xnu's `__mac_syscall` (syscall 381, `Kernel/xnu/security/mac_base.c`)
+  passes a request to a named MAC policy and returns `ENOPOLICY` when no
+  policy with that name is registered. This kernel has no sandbox policy,
+  so `sandbox_init` and `sandbox_init_with_parameters` return -1 with
+  `errno = ENOTSUP` and a `malloc`'d message in `*errorbuf`; they never
+  report success. `sandbox_extension_issue_file` returns NULL with
+  `ENOTSUP`. `sandbox_check` and `sandbox_check_by_audit_token` return 0
+  (permitted), the answer an unsandboxed process gets.
+- **Exports.** 6 names on both targets. The other 160 names of the SDK
+  comparison are not declared in the allowed sources and are not recorded.
+- **Rollback.** Revert `Libraries/libsystem_sandbox`,
+  `Manifests/libsystem_sandbox`, `Tests/userland/libsystem_sandbox`, the
