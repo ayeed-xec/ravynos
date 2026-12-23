@@ -86,7 +86,7 @@ comp  Libraries/CarbonHeaders-headers
 comp  Libraries/TargetConditionals
 comp  Libraries/libsystem_trace
 comp  Libraries/libsystem_trace-headers
-new   Libraries/libcache
+comp  Libraries/libcache
 comp  Libraries/libcommonCrypto
 comp  Libraries/libcopyfile
 comp  Libraries/libmacho

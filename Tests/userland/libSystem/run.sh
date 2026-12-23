@@ -61,6 +61,7 @@ identity() {
 expected_reexports() {
     cat <<'EOF' | LC_ALL=C sort
 /usr/lib/libcorecrypto.dylib
+/usr/lib/system/libcache.dylib
 /usr/lib/system/libcompiler_rt.dylib
 /usr/lib/system/libcopyfile.dylib
 /usr/lib/system/libdispatch.dylib

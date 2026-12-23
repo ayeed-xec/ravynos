@@ -3517,3 +3517,22 @@ and `_libcoreservices_fork_child`.
   the Libc manifest line, the test, spec/exports/sources files and the
   layout/STATUS/members lines together.
 
+### ADR-151 — libcache is clean-room from the public manual pages
+
+`libcache.dylib` is clean-room BSD-2-Clause code in `Libraries/libcache`.
+The four public manual pages (`libcache(3)`, `cache_create(3)`,
+`cache_set_and_retain(3)`, `cache_callbacks(3)` at
+https://keith.github.io/xcode-man-pages/) define the API; no `.tbd` file
+or SDK copy was used.
+
+- **Behaviour.** In-memory hash table of at most 64 buckets, client
+  reference counts, values finalized when the last reference to a removed
+  entry is released, pthread mutex. Callbacks hash (FNV-1a), compare,
+  release and make values purgeable through `libmalloc`'s
+  `malloc_make_purgeable` / `malloc_make_nonpurgeable`. There is no
+  eviction: no memory-pressure source exists yet.
+- **Exports.** 14 names on both targets (6 cache functions, 8 callbacks).
+  The other 20 names of the SDK comparison are not recorded.
+- **Rollback.** Revert `Libraries/libcache`, `Manifests/libcache`,
+  `Tests/userland/libcache`, the spec/exports/sources files and the
+  layout/STATUS/members lines together.
