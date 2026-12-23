@@ -5,13 +5,13 @@
 
 Expected symbol list for `libdispatch.dylib` from the pinned tree
 `Libraries/libdispatch` (apple-oss-distributions/libdispatch `1542.100.32`,
-`Manifests/libdispatch/PROVENANCE`) built from the C sources of its
+`Manifests/libdispatch/PROVENANCE`) built from the C sources and `src/block.cpp` of its
 `libdispatch` Xcode target with the clean-room compatibility header described
 in `Manifests/libdispatch/sources.md` (ADR-124, ADR-125). The list was recorded
 from the built dylib with `llvm-nm -gUj` and is the contract the component test
 enforces; Mach-O names carry a leading underscore. The built dylib has
-**680** exports on `x86_64-ravynos` and **682** on `arm64-ravynos`
-(measured with `llvm-nm -gUj`). Both targets export the **680** symbols
+**682** exports on `x86_64-ravynos` and **684** on `arm64-ravynos`
+(measured with `llvm-nm -gUj`). Both targets export the **682** symbols
 listed under Both targets; `arm64-ravynos` additionally exports 2
 arm64-only symbols (`__dispatch_host_time_mach2nano`,
 `__dispatch_host_time_nano2mach`); `x86_64-ravynos` exports no x86_64-only
@@ -20,7 +20,7 @@ symbols.
 The list includes the three `$ld$hide$os10.12$_dispatch_*` linker directives
 the sources emit and the private `_dispatch_*` and `__OS_*` vtable symbols;
 they are what this build exports and are not a stability promise for code
-outside this tree. The Objective-C object model and C++ block members of the
+outside this tree. The Objective-C object model members of the
 target are not built, so their symbols are absent; the missing Apple
 symbols are recorded under Gap.
 
@@ -50,7 +50,8 @@ Both targets:
   `__dispatch_autorelease_pool_pop`, `__dispatch_autorelease_pool_push`
   `__dispatch_barrier_async_detached_f`
   `__dispatch_barrier_trysync_or_async_f`
-  `__dispatch_begin_NSAutoReleasePool`, `__dispatch_block_invoke_direct`
+  `__dispatch_begin_NSAutoReleasePool`, `__dispatch_block_create`
+  `__dispatch_block_invoke_direct`, `__dispatch_block_special_invoke`
   `__dispatch_block_sync_invoke`, `__dispatch_bug`
   `__dispatch_bug_deprecated`, `__dispatch_bug_kevent_client`
   `__dispatch_bug_kevent_vanished`, `__dispatch_bug_mach_client`
@@ -407,19 +408,14 @@ arm64 only:
 
 ## Gap
 
-This dylib is built from the C members of the `libdispatch` target only
-(ADR-125). What is not built:
+This dylib is built from the C members and `src/block.cpp` of the
+`libdispatch` target (ADR-125). What is not built:
 
 - `src/object.m`, `src/client_callout.mm`, `src/data.m`: the Objective-C
   implementation of the os_object classes and the ObjC `dispatch_data`
   support. `USE_OBJC=0` selects the C object path (`src/object.c`); the class
   symbols (`_OBJC_CLASS_$_OS_dispatch_*` and friends) and the
   `_dispatch_objc_*` helpers are absent until objc4 is built.
-- `src/block.cpp`: the C++ block implementation. Its symbols
-  `__dispatch_block_create` and `__dispatch_block_special_invoke` are undefined
-  imports of the dylib and are listed as gaps under provider
-  `libdispatch (block.cpp)` in `Manifests/known-gaps.toml`; the public
-  `dispatch_block_*` API is still exported from `src/queue.c`.
 - Newer work-interval telemetry instance API: `_work_interval_instance_alloc`,
   `_work_interval_instance_clear`, `_work_interval_instance_finish`,
   `_work_interval_instance_free`, `_work_interval_instance_get_telemetry_data`,
@@ -429,13 +425,11 @@ This dylib is built from the C members of the `libdispatch` target only
   `_work_interval_instance_update` are declared by the clean-room
   `dispatch_compat.h` but supplied by libpthread only after it is re-pinned
   (gaps under provider `libpthread`).
-- `_dyld_is_memory_immutable` is an unresolved import supplied by dyld (gap
-  under provider `dyld`).
 - `src/provider.d`: the DTrace provider is compiled out
   (`DISPATCH_USE_DTRACE=0`), so no `___dtrace_*` probe symbols exist.
 
-`rv check-links` passes on both targets: the dylib's 182 undefined symbols are
-either exported by its seven declared siblings (`libsystem_platform.dylib`,
+`rv check-links` passes on both targets: the dylib's undefined symbols are
+either exported by its eight declared siblings (`libsystem_platform.dylib`,
 `libsystem_pthread.dylib`, `libsystem_malloc.dylib`, `libsystem_c.dylib`,
-`libsystem_kernel.dylib`, `libsystem_blocks.dylib`, `libcompiler_rt.dylib`)
-or are the 14 known gaps listed above.
+`libsystem_kernel.dylib`, `libsystem_blocks.dylib`, `libcompiler_rt.dylib`,
+`libdyld.dylib`) or are the 11 known gaps listed above.

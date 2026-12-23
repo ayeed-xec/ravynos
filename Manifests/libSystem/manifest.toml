@@ -8,7 +8,7 @@
 # lists the members and the ones still absent. init.c and CompatibilityHacks.c
 # take one local patch (Manifests/libSystem/patches) that guards the calls to
 # members the tree does not build yet behind RAVYN_HAVE_* defaults of 0, and
-# SYSTEM_VERSION_COMPAT_ENABLED is 0 because libdyld is not built.
+# SYSTEM_VERSION_COMPAT_ENABLED is 0 while those guards are.
 
 name    = "libSystem"
 layer   = "foundation"

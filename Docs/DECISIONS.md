@@ -3117,6 +3117,14 @@ and the `Tests/host/apfs_core` suite), which the gates already accept.
   requires on arm64) and LC_BUILD_VERSION (one `ret` per symbol in `__text`; it is never loaded at
   run time). Ninja stages it at `sysroot/<name>/usr/lib/<stem>.stub.dylib`
   and passes that file to `-upward_library`.
+- **libdispatch.** `src/block.cpp` builds against the staged libc++ headers and
+  libdyld supplies `_dyld_is_memory_immutable`, so ADR-125's three gaps for them
+  are closed and `libdispatch.dylib` links `libdyld.dylib` as its eighth sibling.
+- **Runtime dependencies.** An upward link must name a component that depends on
+  the one linking (S01). `libsystem_kernel` gets `dlsym` from libdyld as a
+  pointer in `__libkernel_init` and, like Apple's, loads no library, so its
+  manifest says `deps.runtime = ["libdyld"]`. rv counts that key for the upward
+  rule only: it is neither a build-order edge nor a linker input.
 - **Why.** Without these options the loader cannot be a dynamic linker and
   libdyld cannot name the libsystem_* dylibs that load before it. GAP-66 is
   closed: `Tests/rv/upward-link` links on x86_64 and arm64 with
@@ -3807,6 +3815,9 @@ macOS 26.5 SDK carries no `.tbd` for them (HTTP 404).
 
 ### ADR-155 — optional libSystem members: all deferred
 
+**Amended (2026-12-23, ADR-136):** `libkeymgr` is no longer deferred; it is built
+from our own clean-room source and the umbrella re-exports it.
+
 - **Decision.** `libkeymgr` (keymgr-31) is deferred too: although Apple
   publishes it, its source (`keymgr.c` and `COPYING`) is GPL-2.0, which the
   licence policy rejects everywhere; it is not needed by any other member.
@@ -3823,6 +3834,9 @@ macOS 26.5 SDK carries no `.tbd` for them (HTTP 404).
 - **Rollback.** Remove the deferred-member note; no files change.
 
 ### ADR-156 — libdyld is deferred to the dyld work
+
+**Superseded by ADR-133 and ADR-134 (2026-12-23):** libdyld is built, and the umbrella
+re-exports it.
 
 `libdyld` is built with dyld and is not part of this batch.
 

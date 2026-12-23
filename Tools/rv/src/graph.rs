@@ -71,7 +71,23 @@ pub fn resolve(
                 ));
             }
         }
+        for dep in &m.deps.runtime {
+            if !manifests.contains_key(dep) {
+                return Err(format!(
+                    "error: E-DEP-UNKNOWN: {} declares runtime dependency '{}' but no manifest defines it",
+                    m.name, dep
+                ));
+            }
+        }
         graph.insert(m.name.clone(), m.deps.internal.clone());
+    }
+    // A runtime dependency orders nothing, so it joins the graph only for the
+    // upward rule below.
+    let mut needs = graph.clone();
+    for m in manifests.values() {
+        if let Some(deps) = needs.get_mut(&m.name) {
+            deps.extend(m.deps.runtime.iter().cloned());
+        }
     }
     let mut state = BTreeMap::new();
     for comp in graph.keys() {
@@ -85,7 +101,7 @@ pub fn resolve(
                     m.name
                 ));
             }
-            if !reaches(&graph, up, &m.name) {
+            if !reaches(&needs, up, &m.name) {
                 return Err(format!(
                     "error: E-DEP-UPWARD: {} links {up} upward, but {up} does not depend on {}; \
                      an upward link goes to a component that depends on this one (S01)",
@@ -97,7 +113,7 @@ pub fn resolve(
     Ok(graph)
 }
 
-/// Whether `from` depends on `to` through `deps.internal` edges.
+/// Whether `from` depends on `to` through the edges of `graph`.
 fn reaches(graph: &BTreeMap<String, Vec<String>>, from: &str, to: &str) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     let mut stack = vec![from];
@@ -286,6 +302,27 @@ mod tests {
         ])
         .unwrap_err();
         assert!(err.contains("E-DEP-UPWARD: lo links other upward"), "{err}");
+    }
+
+    /// A runtime dependency satisfies the upward rule and orders nothing.
+    #[test]
+    fn a_runtime_dependency_allows_an_upward_link_without_an_edge() {
+        let mut lo = manifest("lo", "foundation", &[]);
+        lo.deps.upward = vec![String::from("kernel")];
+        let mut kernel = manifest("kernel", "foundation", &[]);
+        kernel.deps.runtime = vec![String::from("lo")];
+        let resolve_two = |kernel: crate::manifest::Manifest| {
+            let map: BTreeMap<String, _> = [lo.clone(), kernel]
+                .into_iter()
+                .map(|m| (m.name.clone(), m))
+                .collect();
+            resolve(&map)
+        };
+        let graph = resolve_two(kernel.clone()).expect("kernel needs lo at run time");
+        assert!(graph["kernel"].is_empty());
+        kernel.deps.runtime = vec![String::from("nowhere")];
+        let err = resolve_two(kernel).unwrap_err();
+        assert!(err.contains("E-DEP-UNKNOWN"), "{err}");
     }
 
     #[test]
