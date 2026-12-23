@@ -102,7 +102,8 @@ static int check_file(const char *path)
     }
 
     size = 12345;
-    if (getsectiondata((struct mach_header *)mh, "__TEXT", "__missing", &size) != NULL || size != 0) {
+    if (getsectiondata((struct mach_header *)mh, "__TEXT", "__missing", &size) != NULL ||
+        size != 0) {
         fprintf(stderr, "%s: missing section should return NULL and size 0\n", path);
         free(buf);
         return 1;
