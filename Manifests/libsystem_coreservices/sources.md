@@ -19,7 +19,8 @@ Translation units:
 
 Headers: `include/dirhelper_priv.h` (ours), exported by
 `Manifests/libsystem_coreservices-headers`; Libc's `confstr.c` includes it
-and declares that component as a dependency. Links Libc, libsyscall and
-libmalloc; `rv check-links` reports no gaps. Expected exports are in
+and declares that component as a dependency. Links Libc, libsyscall,
+libmalloc and libplatform (`memcpy`, `strlen`, `strcmp`, `strchr`);
+`rv check-links` reports no gaps. Expected exports are in
 `Docs/spec/libsystem_coreservices-exports.md` (3 names, both targets); the
 component test is `Tests/userland/libsystem_coreservices/`.
