@@ -56,9 +56,10 @@
 # the pinned tree and staged here (ADR-98).
 * - usr/include/mach-o/loader.h gen:mach-o/loader.h
 * - usr/include/mach-o/nlist.h gen:mach-o/nlist.h
-# The pinned xnu headers behind the two wrappers above.
-* - usr/local/include/mach-o/loader_xnu.h gen:mach-o/loader_xnu.h
-* - usr/local/include/mach-o/nlist_xnu.h gen:mach-o/nlist_xnu.h
+# The pinned xnu headers behind the two wrappers above. The public wrappers
+# include them, so they are staged beside them and not in usr/local/include.
+* - usr/include/mach-o/loader_xnu.h gen:mach-o/loader_xnu.h
+* - usr/include/mach-o/nlist_xnu.h gen:mach-o/nlist_xnu.h
 * - usr/include/mach-o/fat.h gen:mach-o/fat.h
 * - usr/include/mach-o/ranlib.h gen:mach-o/ranlib.h
 * - usr/include/mach-o/reloc.h gen:mach-o/reloc.h

@@ -34,8 +34,7 @@ sources = [
 ]
 
 targets = ["x86_64-ravynos", "arm64-ravynos"]
-# System project: refstring.h includes <mach-o/dyld.h>, whose rv wrapper includes
-# the <mach-o/loader_xnu.h> dyld-headers stages under usr/local/include.
+# System project: it sees the private headers under usr/local/include.
 private_headers = true
 
 # Two headers live in libc++'s src/include and are included as
