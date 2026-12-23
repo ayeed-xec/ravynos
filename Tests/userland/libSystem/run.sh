@@ -71,6 +71,7 @@ expected_reexports() {
 /usr/lib/system/libsystem_c.dylib
 /usr/lib/system/libsystem_collections.dylib
 /usr/lib/system/libsystem_configuration.dylib
+/usr/lib/system/libsystem_coreservices.dylib
 /usr/lib/system/libsystem_darwin.dylib
 /usr/lib/system/libsystem_dnssd.dylib
 /usr/lib/system/libsystem_info.dylib

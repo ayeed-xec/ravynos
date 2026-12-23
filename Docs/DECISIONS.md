@@ -3487,3 +3487,33 @@ apply a sandbox, and reporting success would be false).
   comparison are not declared in the allowed sources and are not recorded.
 - **Rollback.** Revert `Libraries/libsystem_sandbox`,
   `Manifests/libsystem_sandbox`, `Tests/userland/libsystem_sandbox`, the
+  spec/exports/sources files and the layout/STATUS/members lines together.
+
+### ADR-150 — libsystem_coreservices is clean-room with directories under $HOME
+
+`libsystem_coreservices.dylib` is clean-room BSD-2-Clause code in
+`Libraries/libsystem_coreservices`: `_dirhelper`, `_set_user_dir_suffix`
+and `_libcoreservices_fork_child`.
+
+- **Sources.** `Libraries/libSystem/init.c:133,276` (`_dirhelper`,
+  `_libcoreservices_fork_child` on fork), `Libraries/Libc/gen/confstr.c`
+  (`dirhelper_which_t`, the three `DIRHELPER_USER_LOCAL*` values and the
+  calls), the `_set_user_dir_suffix` callers in `Frameworks/Security`, and
+  Apple's `dirhelper(8)` manual page
+  (https://keith.github.io/xcode-man-pages/dirhelper.8.html). No `.tbd`
+  file or SDK copy was used.
+- **Layout.** There is no dirhelper daemon; `_dirhelper` creates
+  `$HOME/.ravynos-folders/{0,T,C}` with mode 0700 on demand (`ENOENT` when
+  `$HOME` is unset). `_set_user_dir_suffix` adds `T/<suffix>` and
+  `C/<suffix>`. The header `<dirhelper_priv.h>` is a separate component,
+  `Manifests/libsystem_coreservices-headers`, because Libc's `confstr.c`
+  includes it and the dylib links Libc; Libc declares the dependency.
+- **Exports.** 3 names on both targets. The other 15 names of the SDK
+  comparison are not recorded; `_get_user_dir_suffix` and the `<sysdir.h>`
+  functions of `Frameworks/CoreFoundation/CFSystemDirectories.c` are not
+  included because their header and constant values are absent from the
+  allowed sources.
+- **Rollback.** Revert `Libraries/libsystem_coreservices`, both manifests,
+  the Libc manifest line, the test, spec/exports/sources files and the
+  layout/STATUS/members lines together.
+

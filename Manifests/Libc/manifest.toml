@@ -648,6 +648,7 @@ internal = [
     "libclosure",
     "libcorecrypto",
     "libsystem_trace-headers",
+    "libsystem_coreservices-headers",
     "AppleFeatures",
 ]
 
