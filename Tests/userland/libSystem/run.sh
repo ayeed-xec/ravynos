@@ -95,7 +95,7 @@ reexports() {
 }
 
 layout() {
-    local build=$1 lib=$1/sysroot/libSystem/usr/lib
+    local lib=$1/sysroot/libSystem/usr/lib
     local fw=$1/sysroot/libSystem/System/Library/Frameworks/System.framework name
     [ "$(readlink "$lib/libSystem.dylib")" = libSystem.B.dylib ] || {
         echo "libSystem.dylib: $(readlink "$lib/libSystem.dylib" || true)"
