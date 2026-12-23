@@ -45,6 +45,8 @@ internal = [
     "libsyscall-headers",
     "libsystem_coreservices-headers",
     "Libc",
+    "libplatform-headers",
     "libsyscall",
     "libmalloc",
+    "libplatform",
 ]

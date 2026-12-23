@@ -96,6 +96,7 @@ comp  Libraries/libsystem_asl
 comp  Libraries/libsystem_collections
 comp  Libraries/libsystem_configuration
 comp  Libraries/libsystem_coreservices
+comp  Libraries/libsystem_coreservices-headers
 comp  Libraries/libsystem_darwin
 comp  Libraries/libsystem_dnssd
 comp  Libraries/libsystem_info

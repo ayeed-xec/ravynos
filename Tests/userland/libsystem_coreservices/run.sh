@@ -130,7 +130,7 @@ for arch in x86_64 arm64; do
     check "$arch: export list matches Docs/spec/libsystem_coreservices-exports.md" \
         export_list "$root/Docs/spec/libsystem_coreservices-exports.md" "$arch" "$dylib"
     check "$arch: core-services entry-point exports" exports "$dylib" \
-        _dirhelper _libcoreservices_fork_child _set_user_dir_suffix
+        __dirhelper __libcoreservices_fork_child __set_user_dir_suffix
 done
 
 host_dirhelper() {
