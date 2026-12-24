@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>org.ravynos.driver.RVVirtPlatform</string>
+	<key>CFBundleName</key>
+	<string>RVVirtPlatform</string>
+	<key>CFBundleExecutable</key>
+	<string>RVVirtPlatform</string>
+	<key>CFBundlePackageType</key>
+	<string>KEXT</string>
+	<key>CFBundleVersion</key>
+	<string>1.0.0</string>
+	<key>OSBundleCompatibleVersion</key>
+	<string>1.0.0</string>
+	<key>OSBundleRequired</key>
+	<string>Root</string>
+	<key>OSBundleLibraries</key>
+	<dict>
+		<key>com.apple.kpi.iokit</key>
+		<string>8.0.0</string>
+		<key>com.apple.kpi.libkern</key>
+		<string>8.0.0</string>
+		<key>com.apple.kpi.mach</key>
+		<string>8.0.0</string>
+		<key>com.apple.kpi.private</key>
+		<string>8.0.0</string>
+		<key>com.apple.kpi.unsupported</key>
+		<string>8.0.0</string>
+	</dict>
+		<key>IOKitPersonalities</key>
+	<dict>
+		<key>RVVirtPlatformExpert</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.ravynos.driver.RVVirtPlatform</string>
+			<key>IOClass</key>
+			<string>RVVirtPlatformExpert</string>
+			<key>IOProviderClass</key>
+			<string>IOPlatformExpertDevice</string>
+			<key>IONameMatch</key>
+			<string>ravynos,rvvirt</string>
+			<key>IOProbeScore</key>
+			<integer>10000</integer>
+		</dict>
+		<key>RVGICv3</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.ravynos.driver.RVVirtPlatform</string>
+			<key>IOClass</key>
+			<string>RVGICv3</string>
+			<key>IOProviderClass</key>
+			<string>IOPlatformDevice</string>
+			<key>IONameMatch</key>
+			<string>arm,gic-v3</string>
+		</dict>
+		<key>RVVirtPMGR</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.ravynos.driver.RVVirtPlatform</string>
+			<key>IOClass</key>
+			<string>RVVirtPMGR</string>
+			<key>IOProviderClass</key>
+			<string>IOPlatformDevice</string>
+			<key>IONameMatch</key>
+			<string>arm,psci-1.0</string>
+		</dict>
+		<key>RVPL031RTC</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.ravynos.driver.RVVirtPlatform</string>
+			<key>IOClass</key>
+			<string>RVPL031RTC</string>
+			<key>IOProviderClass</key>
+			<string>IOPlatformDevice</string>
+			<key>IONameMatch</key>
+			<string>arm,pl031</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

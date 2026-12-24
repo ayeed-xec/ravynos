@@ -109,6 +109,7 @@ ravynos/
 │       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
 │       ├── RavynImage4/         Image4 and AMFI interfaces, trust cache (ADR-127)
 │       ├── RavynPthread/         pthread kernel external component (ADR-128)
+│       ├── RVVirtPlatform/       RVVIRT (QEMU virt) platform expert, GICv3, PSCI, PL031
 │       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
 │       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
 │                                 (their IOKit.framework headers only, so far)
