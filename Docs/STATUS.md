@@ -1130,9 +1130,16 @@ kernel on `qemu-system-aarch64 -M virt` with AAVMF to the "Darwin Kernel
 Version 12377.121.6" banner, through VM, zone, kalloc_type (rvpatch
 `kalloc-type-empty-iterators`) and IOKit start (IONVRAM), then panics
 "image4 interface not available @kern_trustcache.c:584": RavynImage4 has to
-ride in an arm64 kernel collection. Open: the arm64 kernel-collection layout
-(`Tools/kernelcache`, E5), arm64 builds of RavynImage4/RavynPthread,
-RVVirtPlatform/GICv3/PL031 kexts and the arm64 boot to T0.
+ride in an arm64 kernel collection. `kernelcache --arch arm64` now builds the
+arm64 collection layout (ADR-168, E5: header at the link address, members
+regrouped through their split-seg v2 info, the `arm_vm_init` rules checked);
+a kernel-only collection of the RVVIRT kernel boots to the same panic, so the
+moved kernel runs. `Kernel/Extensions/RVVirtPlatform` holds the platform
+expert, `RVGICv3`, `RVVirtPMGR` (PSCI) and `RVPL031RTC` (design-arm64-board.md
+2.9), not yet compiled: the arm64 `installhdrs`, the three arm64 kext builds,
+the collection with them and the boot to T0 wait for disk space on the shared
+runner. Open: those builds, `Tests/boot/smoke-xnu-arm64.sh` and its CI wiring,
+secondary CPUs (the GIC CPU interface is set up on the boot CPU only).
 `Kernel/port/arm64/` to be deleted (BUG-07, BUG-16).
 
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
