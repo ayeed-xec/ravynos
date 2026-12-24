@@ -476,9 +476,13 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
             if (ret != 0)
                 return ret;
             if (segname_is(seg, "__TEXT")) {
-                // boot_args.KC_hdrs_vaddr names the mapped header, and the
-                // top-level __TEXT maps the bytes at the header's file offset.
-                if (paddr != hdr)
+                // boot_args.KC_hdrs_vaddr names the mapped header: the
+                // top-level __TEXT maps the bytes at the header's file offset
+                // (x86_64: K_end; arm64: offset 0, at the link address), with
+                // the file-to-physical shift the kernel member's __TEXT has
+                // (x86_64: PA = file offset; arm64: the header's PA).
+                const struct rv_segment *ktext = &image->segments[0];
+                if (rd64(seg + 40) != hdr || paddr - hdr != ktext->paddr - ktext->file_offset)
                     return -1;
                 image->kc_hdrs_paddr = paddr;
             }

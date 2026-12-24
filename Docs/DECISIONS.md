@@ -4182,3 +4182,35 @@ macOS 26.5.
   (`bootseed_init_bootloader`).
 - **Trade-off.** Boots need `acpi=off`; an ACPI-only firmware gets no RVVIRT
   tree.
+
+### ADR-168 — the arm64 boot collection regroups members by split-seg info
+
+**Proposed (2026-12-24, Wave 2 lane A).**
+
+- **Decision.** `kernelcache --arch arm64` builds the layout of
+  design-kernel-collection.md 2.7 (E5): the `MH_FILESET` header at the
+  kernel's link address (file offset 0, file offset = VA − link address,
+  16 KiB pages), then top-level `__TEXT` (header, kernel `__TEXT`),
+  `__PRELINK_TEXT` (kext `__TEXT`), `__PRELINK_INFO`, `__DATA_CONST` (kernel
+  `__DATA_CONST`, `__LASTDATA_CONST`, then kext `__DATA_CONST`),
+  `__TEXT_EXEC` (kernel `__TEXT_EXEC`, `__KLD`, `__LAST`, then kext
+  `__TEXT_EXEC`), `__DATA` (kernel data, the empty `__PRELINK_DATA`, then kext
+  `__DATA`) and `__LINKEDIT` (kernel `__LINKINFO` and `__LINKEDIT`, kext
+  symbols). Every member is moved segment by segment with its
+  `LC_SEGMENT_SPLIT_INFO` v2 (`split.rs`: pointer, delta 32/64, image offset,
+  ADRP, page offset, branch 26); local relocations the split info does not
+  cover move with the segment they point into; kext imports bind as on
+  x86_64. Members without split info, arm64e, a non-empty kernel prelink
+  segment and an unknown segment are refused; the checker enforces the
+  `arm_vm_init.c:2025-2081` rules. The kext regions are at least one page
+  each so both kext ranges exist with any set of kexts.
+- **Why.** `arm_slide_rebase_and_sign_image` takes the collection header
+  from the link address, and `arm_vm_init` takes kext text, const data and
+  data from right after the kernel's `__LAST`, `__LASTDATA_CONST` and
+  `__PRELINK_DATA`; the linked kernel has them in another order, so it must
+  be regrouped. The RVVIRT kernel's split info has only kinds 2-7
+  (117705 pointers, 17200 delta32, 53 delta64, 147313 ADRP, 156771 page
+  offsets, 2116 branches; E13), so the engine is one function per kind.
+- **Trade-off.** Kernel `__LINKEDIT` lies in the top-level one, which
+  `jettisonFileSetLinkeditSegment` frees unless `keepsyms=1`; the stale
+  function starts and split info are dropped from the moved members.
