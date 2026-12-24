@@ -4093,6 +4093,17 @@ macOS 26.5.
   RVVIRT board maps kernel text guarded, and `-mkernel` emits no landing pads.
 - **Trade-off.** No pointer authentication on arm64 until a PAC-capable board
   exists; the Wave 2 brief's "MH_EXECUTE arm64e" is not met as worded.
+- **Amended (2026-12-24, Wave 2 lane A).** Plain arm64 is the bring-up
+  target only; arm64e is the parity target (Apple ships its arm64 kernels and
+  kexts arm64e). Planned step, after T0 boots on plain arm64: (1) the RVVIRT
+  board programs the PAC keys in early boot (`arm_init.c` key setup, no
+  monitor), with `-cpu max`'s FEAT_PAuth under QEMU; (2) `Kernel/make.sh
+  arm64` builds `-arch arm64e` and `Manifests/libcc_kext` returns to arm64e;
+  (3) `Tools/kernelcache` signs the collection's pointers as authenticated
+  chained fixups (ADR-85's deferred chains, `DYLD_CHAINED_PTR_64_KERNEL_CACHE`)
+  instead of rewriting raw pointers (ADR-168), and kexts are built arm64e;
+  (4) the boot smoke runs the same T0 milestones on the arm64e collection.
+  Until then the builder refuses arm64e members.
 
 ### ADR-164 — arm64 builds the DEVELOPMENT kernel only
 
