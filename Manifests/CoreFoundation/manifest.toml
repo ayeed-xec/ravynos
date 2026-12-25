@@ -84,7 +84,6 @@ sources = [
     "CFStringScanner.c",
     "CFStringTransform.c",
     "CFStringUtilities.c",
-    "CFSystemDirectories.c",
     "CFTimeZone.c",
     "CFTimeZone_WindowsMapping.c",
     "CFTree.c",
