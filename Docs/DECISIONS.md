@@ -4091,3 +4091,19 @@ gap of `libsystem_c`. `Manifests/libsyscall`, `libsyscall_static` and
 `libsystem_dnssd` also depend on `libsystem_m-headers`: the swift-corelibs
 `CoreFoundation.h`/`CFPriv.h` now staged under `CoreFoundation-headers` include
 `<math.h>`, which libsyscall builds reach through the IOKit headers.
+
+### ADR-168 — libdispatch exports `_dispatch_queue_attr_concurrent` through `-alias`
+
+**Accepted.** CoreFoundation 26's `CFSortFunctions.c` passes
+`DISPATCH_QUEUE_CONCURRENT`, whose address is `_dispatch_queue_attr_concurrent`.
+Upstream `src/init.c` defines that C symbol only when `__APPLE__` is not set,
+because Apple's build takes the alias from `xcodeconfig/libdispatch.aliases`
+with ld64's `-alias_list`; ravynOS is a Darwin target (`__APPLE__` is 1) and
+ld64.lld has no `-alias_list` (ADR-104). Both target flag blocks in
+`Manifests/libdispatch/manifest.toml` therefore pass
+`-alias __dispatch_queue_attrs __dispatch_queue_attr_concurrent` (ld64.lld
+takes the existing symbol first, verified against `libplatform`'s lock-type
+aliases). The dylib now exports 683 symbols per target (684 on arm64 with its
+two extra mach time helpers), the count in
+`Docs/spec/libdispatch-exports.md` and the link stub are updated, and the
+CoreFoundation gap for `__dispatch_queue_attr_concurrent` closes.
