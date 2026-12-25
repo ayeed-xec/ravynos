@@ -178,6 +178,7 @@ part  Tools/kernelcache
 comp  Tools/mig
 comp  Tools/xnu-setup
 part  Tools/rv
+part  Tools/rvtc
 group Tools/toolchain
 part  Tools/toolchain/buildtools
 tool  Tools/toolchain/byacc

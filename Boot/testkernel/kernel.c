@@ -227,12 +227,12 @@ static const uint8_t *rv_x86_64_tree(struct rv_boot_args *ba, const uint8_t *tre
     rv_serial_hex16(fold);
     rv_serial_puts("\n");
 
-    // iokit/Kernel/IODeviceTreeSupport.cpp frees the tree through this range.
+    // No DeviceTree range on x86_64 (ADR-161): xnu reads it as two vm_offset_t
+    // but accepts only 8 bytes (iokit/Kernel/IODeviceTreeSupport.cpp:124,189-192),
+    // so a published {u32, u32} made it free live kernel memory.
     const uint8_t *map = rv_dt_child(chosen, "memory-map");
-    const uint8_t *range = map != 0 ? rv_dt_prop(map, "DeviceTree", &len) : 0;
-    if (range == 0 || len != 8 || rv_dt_word(range) != ba->deviceTreeP ||
-        rv_dt_word(range + 4) != ba->deviceTreeLength)
-        rv_panic("dt-memory-map-devicetree-bad", ba);
+    if (map != 0 && rv_dt_prop(map, "DeviceTree", &len) != 0)
+        rv_panic("dt-memory-map-devicetree-present", ba);
     if ((ba->deviceTreeP & 0xfff) != 0)
         rv_panic("dt-not-page-aligned", ba);
 

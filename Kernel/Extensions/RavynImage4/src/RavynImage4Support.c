@@ -4,7 +4,9 @@
 // The Image4 and AMFI interfaces xnu's trust cache code registers against
 // (libkern/img4/interface.h, libkern/amfi/amfi.h, TrustCache/API.h). Every
 // trust cache object must be a ravynOS RVTC image (rv_trustcache.h) signed by
-// the production build key; anything else is refused.
+// the production key (key id 1) or, when this build was compiled with one, by
+// the key Tools/rvtc generated for this build (key id 2, ADR-161); anything
+// else is refused.
 
 /* libkern.h provides kern_return_t and the kernel types amfi.h uses. */
 #include <libkern/libkern.h>
@@ -17,6 +19,12 @@
 #undef XNU_KERNEL_PRIVATE
 
 #include "../include/rv_trustcache.h"
+#include "RavynImage4Internal.h"
+
+#if defined(RV_TC_HAVE_BUILD_KEY)
+/* Written by Tools/rvtc into the build directory; never in the tree. */
+#include "rv_tc_build_key.h"
+#endif
 
 #define RV_IMAGE4_COMPONENT_IMAGE4 1u
 #define RV_IMAGE4_COMPONENT_TC 3u
@@ -26,6 +34,30 @@
 static const TrustCache_t *rv_caches[RV_IMAGE4_MAX_CACHES];
 static rv_tc_validated_t rv_validated[RV_IMAGE4_MAX_CACHES];
 static uint32_t rv_cache_count;
+
+static const rv_tc_key_t rv_tc_keys[] = {
+    {.key_id = RVTC_KEY_ID, .public_key = RV_TC_PRODUCTION_PUBLIC_KEY},
+#if defined(RV_TC_HAVE_BUILD_KEY)
+    {.key_id = RV_TC_BUILD_KEY_ID, .public_key = RV_TC_BUILD_PUBLIC_KEY},
+#endif
+};
+
+static rv_tc_result_t rv_tc_check(const uint8_t *data, size_t length, rv_tc_validated_t *out)
+{
+    return rv_tc_validate_keys(data, length, rv_tc_keys, sizeof(rv_tc_keys) / sizeof(rv_tc_keys[0]),
+                               out);
+}
+
+static void rv_hex(char *out, const uint8_t *bytes, size_t count)
+{
+    static const char digits[] = "0123456789abcdef";
+
+    for (size_t i = 0; i < count; i++) {
+        out[2 * i] = digits[bytes[i] >> 4];
+        out[2 * i + 1] = digits[bytes[i] & 0x0f];
+    }
+    out[2 * count] = 0;
+}
 
 static TCReturn_t rv_tc_return(TCReturnError_t error, uint32_t component, uint32_t unique)
 {
@@ -67,8 +99,10 @@ static TCReturn_t rv_tc_add(TrustCacheRuntime_t *runtime, TCType_t type, TrustCa
             return rv_tc_return(kTCReturnInvalidParam, RV_IMAGE4_COMPONENT_TC, 0);
         }
     }
-    result = rv_tc_validate(data, data_size, rv_tc_production_public_key, RVTC_KEY_ID, &validated);
+    result = rv_tc_check(data, data_size, &validated);
     if (result != RVTC_OK) {
+        printf("RavynImage4: %s trust cache refused: %s\n", static_load ? "static" : "loadable",
+               rv_tc_result_name(result));
         return rv_tc_return(kTCReturnError, RV_IMAGE4_COMPONENT_TC, (uint32_t)result);
     }
     if (rv_cache_count >= RV_IMAGE4_MAX_CACHES) {
@@ -88,6 +122,15 @@ static TCReturn_t rv_tc_add(TrustCacheRuntime_t *runtime, TCType_t type, TrustCa
     rv_cache_count++;
     if (runtime != NULL) {
         runtime->numCaches = rv_cache_count;
+    }
+    {
+        char uuid[2 * RVTC_UUID_SIZE + 1];
+        rv_hex(uuid, validated.uuid, RVTC_UUID_SIZE);
+        printf(
+            "RavynImage4: %s trust cache loaded: %u entries, key id %u, uuid %s\n",
+            static_load ? "static" : "loadable", validated.entry_count,
+            (unsigned)(data[24] | (data[25] << 8) | (data[26] << 16) | ((uint32_t)data[27] << 24)),
+            uuid);
     }
     return rv_tc_ok();
 }
@@ -297,8 +340,7 @@ static TCReturn_t rv_tc_extract_module(TrustCache_t *trustCache, const uint8_t *
     if (trustCache == NULL || dataAddr == NULL || dataSize == 0) {
         return rv_tc_return(kTCReturnInvalidParam, RV_IMAGE4_COMPONENT_TC, 0);
     }
-    result =
-        rv_tc_validate(dataAddr, dataSize, rv_tc_production_public_key, RVTC_KEY_ID, &validated);
+    result = rv_tc_check(dataAddr, dataSize, &validated);
     if (result != RVTC_OK) {
         return rv_tc_return(kTCReturnError, RV_IMAGE4_COMPONENT_TC, (uint32_t)result);
     }
@@ -521,9 +563,30 @@ static const amfi_t rv_amfi_interface = {
         },
 };
 
+/*
+ * The trust cache a cdhash is in, for the MAC policy (RavynImage4Policy.c):
+ * static caches first, as query does. Returns the cache's type, or
+ * kTCTypeInvalid when no cache holds the cdhash.
+ */
+TCType_t rv_image4_lookup(const uint8_t cdhash[RVTC_HASH_SIZE])
+{
+    TrustCacheQueryToken_t token;
+    TCReturn_t result = rv_tc_query(NULL, kTCQueryTypeAll, cdhash, &token);
+
+    if (result.error != kTCReturnSuccess || token.trustCache == NULL) {
+        return kTCTypeInvalid;
+    }
+    return token.trustCache->type;
+}
+
+void rv_image4_hex(char *out, const uint8_t *bytes, size_t count)
+{
+    rv_hex(out, bytes, count);
+}
+
 int rv_image4_register(void)
 {
     img4_interface_register(&rv_image4_interface);
     amfi_interface_register(&rv_amfi_interface);
-    return 0;
+    return rv_image4_policy_register();
 }

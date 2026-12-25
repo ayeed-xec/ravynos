@@ -1075,10 +1075,22 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   42 (`initproc failed to start ... exit status 42`); `Tests/boot/smoke-xnu.sh`
   checks the chain in CI (the loader publishes the RAMDisk range rounded up to
   whole pages, since `mdevadd` counts pages and mockfs otherwise truncates T0 to
-  4096 bytes; ADR-130). Open: CPU start, IORTC time and arm64 are not verified;
-  the static trust-cache handoff from `/chosen/memory-map` is not reached on
-  x86_64 (`SecureDTLookupEntry` returns -1 and x86_64 has no static trust
-  caches).
+  4096 bytes; ADR-130). The static trust-cache handoff now runs on x86_64
+  (ADR-161, `Docs/design/w2d/static-trustcache.md`): the `-1` was
+  `IODeviceTreeAlloc` releasing the flattened tree during `PE_init_iokit`
+  (`SecureDTIsLockedDown()` is false on x86_64), before
+  `load_static_trust_cache()`, and that free misread the loader's `{u32, u32}`
+  `DeviceTree` entry as two `vm_offset_t` and freed live kernel memory (random
+  `IODeviceTreeAlloc` panics). The loader no longer publishes `DeviceTree`, so
+  xnu keeps the tree; it publishes `/chosen/memory-map` `TrustCache`
+  `{u64 paddr, u64 length}` over `{num_caches = 1, offsets[0] = 8}` and a signed
+  RVTC image, the stock lookup finds it (no xnu change), RavynImage4 loads it as
+  module 0 and finds
+  T0's cdhash in it at exec; `Tests/boot/smoke-xnu.sh` and
+  `Tests/boot/smoke-xnu-trustcache.sh` (a tampered cache, a T0 outside it and an
+  unsigned T0 are refused) check this in CI. Open: CPU start, IORTC time and arm64 are not
+  verified; arm64 publishes no `TrustCache` yet (it must lie below `segLOWEST`,
+  after the device tree, `osfmk/arm64/arm_vm_init.c:1313-1347`).
 - GAP-47 `IOACPIFamily` has no AML interpreter, prints `STUB` from unimplemented paths,
   and `startCPU` is a stub, so there is no SMP (BUG-14). Plan: uACPI (MIT) under our
   own platform expert, per S06.
@@ -1187,9 +1199,16 @@ implementation. GAP-25: nothing parses or applies signatures; no
 Component loaded by `InitIOKit` (rvpatch `kec-ravyn-prefix` accepts the
 `org.ravynos.kec.` prefix with `AppleKernelExternalComponent`). It validates every
 trust cache as an RVTC image signed by the ravynOS production key and refuses
-unsigned, unknown or malformed images (`Tests/host/ravyn-image4`). Left for later
-waves: AMFI code signing and entitlements of userland, IMG4/IM4P parsing, and an
-RVTC signing tool in CI.
+unsigned, unknown or malformed images (`Tests/host/ravyn-image4`). ADR-161 adds the
+build-time signer `Tools/rvtc` (`Tests/host/rvtc`): each build signs its static trust
+cache with a key generated for it (key id 2), whose public half only that build's
+RavynImage4 accepts besides the production key; `rv codesign` hashes 4 KiB pages for
+x86_64 and prints the cdhash (`--cdhash`); the loader publishes the cache on x86_64 and
+RavynImage4's MAC policy (`mpo_vnode_check_signature`) makes a cdhash in a static cache a
+platform binary; its exec check (`mpo_cred_label_update_execve`) refuses an executable
+that is unsigned or whose cdhash is in no trust cache. Left for later waves: fault-time
+page validation and checks of dylibs and mapped code, AMFI entitlements of userland, IMG4/IM4P parsing, signing userland beyond T0, and
+the production-key signing step (the seed is the owner's and is not in CI).
 
 **S13–S18 runtime and services** — GAP-50: `Kernel/IOKitUser/stubs/` held stub
 functions, which the design forbids; `Kernel/IOKitUser/` was removed with WP0.0 and

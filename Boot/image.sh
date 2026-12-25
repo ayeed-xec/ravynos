@@ -13,6 +13,7 @@ KERNEL=""
 TEST_KERNEL=""
 KERNELCACHE=""
 RAMDISK=""
+TRUSTCACHE=""
 OUTPUT=""
 SIZE=34
 OVMF_DIR=/usr/share/OVMF
@@ -42,6 +43,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--ramdisk)
 		RAMDISK="$2"
+		shift 2
+		;;
+	--trustcache)
+		TRUSTCACHE="$2"
 		shift 2
 		;;
 	--output)
@@ -122,6 +127,15 @@ if [[ -n "$RAMDISK" ]]; then
 		exit 2
 	}
 	ESP_FILES+=("RAVYNOS/RAMDISK.DMG" "$RAMDISK")
+fi
+if [[ -n "$TRUSTCACHE" ]]; then
+	# The loader publishes \ravynos\trustcache.img as the static trust cache
+	# (/chosen/memory-map TrustCache, ADR-161).
+	[[ -f "$TRUSTCACHE" ]] || {
+		echo "image.sh: no trust cache at $TRUSTCACHE" >&2
+		exit 2
+	}
+	ESP_FILES+=("RAVYNOS/TRUSTCACHE.IMG" "$TRUSTCACHE")
 fi
 if [[ -n "$CONFIG" ]]; then
 	# The loader reads \rvynos.cfg from this volume for its boot arguments.

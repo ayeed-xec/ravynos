@@ -51,9 +51,10 @@ void rv_placement_check(const struct rv_memory_map *map, uint64_t start, uint64_
  * (IODTFreeLoaderInfo), and repoints the runtime window's addresses at the
  * firmware's runtime regions (runtime.h).
  *
- * A later stage that adds a RAM disk or kext images puts them between the
- * memory map and the runtime window, where the static map also covers them,
- * and records them in /chosen/memory-map.
+ * The RAM disk and the static trust cache (ADR-161) sit between the memory
+ * map and the runtime window, where the static map also covers them, and are
+ * recorded in /chosen/memory-map; a later stage that adds kext images puts
+ * them there too.
  */
 struct rv_arena {
     uint64_t base; // == boot_args
@@ -64,6 +65,8 @@ struct rv_arena {
     uint64_t memory_map_pages;
     uint64_t ramdisk;
     uint64_t ramdisk_pages;
+    uint64_t trust_cache;
+    uint64_t trust_cache_pages;
     uint64_t runtime;
     uint64_t runtime_pages;
     uint64_t end;
@@ -74,6 +77,7 @@ struct rv_arena {
 // Lays the arena out from the sizes of its contents. Returns 0, or -1 when it
 // would not end at or below 4 GB, where boot_args' 32-bit fields stop.
 int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t memory_map_bytes,
-                    uint64_t ramdisk_bytes, uint64_t runtime_pages, struct rv_arena *out);
+                    uint64_t ramdisk_bytes, uint64_t trust_cache_bytes, uint64_t runtime_pages,
+                    struct rv_arena *out);
 
 #endif

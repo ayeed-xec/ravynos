@@ -5,4 +5,4 @@
 name = "ravyn-image4"
 kind = "script"
 run = "bash run.sh"
-expect = "ravyn-image4: 30 passed, 0 failed"
+expect = "ravyn-image4: 35 passed, 0 failed"
