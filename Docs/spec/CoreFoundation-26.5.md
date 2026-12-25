@@ -1,0 +1,79 @@
+<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- Copyright (c) 2026 The ravynOS Authors -->
+
+# CoreFoundation 26.5
+
+The parity target is macOS 26.5's `CoreFoundation.framework` on x86_64 and
+arm64: the same public API, binary interface and behaviour, from the
+swift-corelibs-foundation 6.4.4 base (ADR-164) built in Darwin mode (ADR-165)
+against ravynOS's own headers and libraries.
+
+Status: **compiles, does not link yet.**
+
+## Source and build
+
+- `Frameworks/CoreFoundation/Sources/CoreFoundation` — pristine pin (VENDORS
+  `corefoundation-adopt`, tree `2bc29bac7023abbcc895d64d1e943f39f08d426b`),
+  plus `Manifests/CoreFoundation/patches/`:
+  - `0001-cfdateintervalformatter-apple-icu-attribute.patch` — keeps Apple's
+    ICU extension (`udtitvfmt_setAttribute`, `UDateIntervalFormatAttributeValue`,
+    `uDateIntervalMinimizationStyle`) behind `defined(UDTITVFMT_MINIMIZE_TYPE)`.
+- `Manifests/CoreFoundation/manifest.toml` — 84 C sources (all of the pin's 86
+  except `CFSystemDirectories.c`, which needs `<sysdir.h>` and the
+  `sysdir_*` functions, a gap in `libsystem_coreservices`, and
+  `CFDateIntervalFormatter.c`'s Apple-only branch above). Flags: Darwin mode
+  (`-DCF_BUILDING_CF=1 -DDEPLOYMENT_TARGET_MACOSX=1 -DTARGET_OS_OSX=1
+  -DTARGET_OS_MAC=1 -DTARGET_OS_WASI=0 -DTARGET_OS_DARWIN=1`), libc limits
+  value `-DPTHREAD_DESTRUCTOR_ITERATIONS=4` (clang's `-ffreestanding`
+  `limits.h` hides Libc's), `-include CoreFoundation_Prefix.h`.
+- Headers: `Manifests/CoreFoundation-headers/installhdrs.txt` stages `include/*.h`
+  as Headers and `internalInclude/*.h` as PrivateHeaders.
+- ICU: headers from ICU 79.1 pins (ADR-166), staged by `Manifests/ICU` under
+  `unicode/` and `_foundation_unicode/`.
+
+## Verified build state
+
+- `rv build -t x86_64-ravynos --ninja-only CoreFoundation` followed by ninja
+  on `CoreFoundation/CoreFoundation.framework/Versions/A/CoreFoundation`
+  (`.scratch/cf26/run10`, `build11.log`): every one of the 84 sources
+  compiles; the link step reports undefined symbols only.
+- arm64: not built yet.
+
+## Open link gaps (Manifests/known-gaps.toml, component CoreFoundation)
+
+- provider `libicucore` — 176 `*_79` symbols (ICU's `U_ICU_ENTRY_POINT_RENAME`
+  names). Needs `libicucore.A.dylib` built from ICU 79.1 sources and data,
+  lane D1; not started beyond the headers.
+- provider `swiftFoundation` — Swift Runtime class references
+  (`$s15SwiftFoundation...`), `_swift_allocObject`, `_swift_release`,
+  `_swift_retain`, `___CFInitializeSwift`, `___CFSwiftGetBaseClass` and the
+  internal `_kCFLocale*`/`_kCFDateFormatter*`/`_kCFGregorianCalendar`
+  constants; and objc4-side symbols `___CFConstantStringClassReference`.
+  ADR-165 records bridging as `needs-objc4`; no Swift runtime exists on
+  ravynOS yet.
+- provider `libdispatch` — `__dispatch_queue_attr_concurrent`.
+- provider `libSystem` — `_flsl`.
+- provider `CoreFoundation` — `_CFCopySearchPathForDirectoriesInDomains` and
+  `__CFGetCurrentDirectory` (excluded `CFSystemDirectories.c`), and the
+  Mach-port pieces `___CFMachPortClass`,
+  `___CFMachMessageCheckForAndDestroyUnsentMessage` (CFMachPort is a gap in
+  the base, ADR-164).
+
+## Export list
+
+Not written yet: this document must carry the export table derived from the
+allowed macOS 26.5 SDK symbol list and `Docs/spec/exports.sh` its comparison.
+`Docs/spec/CoreFoundation-exports.md` (CF-Lite's 1304-symbol list from PR #49)
+is superseded and must be regenerated for this base once the framework links.
+
+## Rows with behaviour the base does not provide
+
+| Area | Status |
+| --- | --- |
+| CFSearchPathForDirectoriesInDomains directory enumeration | gap (`sysdir.h` / `sysdir_*` in `libsystem_coreservices`) |
+| CFDateIntervalFormatter boundary style | gap (Apple-only ICU attribute; patched off) |
+| CFMachPort, CFMessagePort, CFNotificationCenter, CFFileDescriptor, CFURLEnumerator, CFFileSecurity, CFUserNotification, CFStringTokenizer, XPC bridge | gap (ADR-164) |
+| CFPreferences via cfprefsd | needs-daemon (ADR-165) |
+| Distributed notification centre | needs-daemon (ADR-165) |
+| ObjC / Swift bridging | needs-objc4 (ADR-165) |
+| ICU-backed API families | needs-ICU (lane D1 library and data) |
