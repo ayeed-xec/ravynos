@@ -167,11 +167,11 @@ symbols = [
 
 # Libc -> libsystem_c.dylib (ADR-120). Every symbol is exported by the named
 # library on macOS 26.5 (libplatform 375.120.2, Libc 1752.120.2) and each
-# provider is out of scope for this change. _ffs and _flsl are libsystem_platform
-# exports in Apple's build but the published libplatform source compiles them
-# only for the simulator dyld variant (ffsll.c:60, flsll.c:60), and _index is
-# libsystem_c's re-export alias of __platform_strchr through -alias_list, which
-# ld64.lld lacks (ADR-106).
+# provider is out of scope for this change. _ffs is a libsystem_platform export
+# in Apple's build but the published libplatform source compiles it only for
+# the simulator dyld variant (ffsll.c:60; _flsl was patched in, ADR-167), and
+# _index is libsystem_c's re-export alias of __platform_strchr through
+# -alias_list, which ld64.lld lacks (ADR-106).
 
 [[gap]]
 component = "Libc"
@@ -187,7 +187,7 @@ component = "Libc"
 target = "x86_64-ravynos"
 provider = "libplatform"
 symbols = [
-    "_ffs", "_flsl", "_index",
+    "_ffs", "_index",
 ]
 
 [[gap]]
@@ -250,7 +250,7 @@ component = "Libc"
 target = "arm64-ravynos"
 provider = "libplatform"
 symbols = [
-    "_ffs", "_flsl", "_index",
+    "_ffs", "_index",
 ]
 
 [[gap]]
@@ -911,38 +911,6 @@ symbols = [
     "_ureldatefmt_format_79", "_ureldatefmt_open_79", "_uset_clear_79",
     "_uset_close_79", "_uset_getItemCount_79", "_uset_getItem_79",
     "_utrans_close_79", "_utrans_openU_79", "_utrans_trans_79",
-]
-
-[[gap]]
-component = "CoreFoundation"
-target = "x86_64-ravynos"
-provider = "libdispatch"
-symbols = [
-    "__dispatch_queue_attr_concurrent",
-]
-
-[[gap]]
-component = "CoreFoundation"
-target = "arm64-ravynos"
-provider = "libdispatch"
-symbols = [
-    "__dispatch_queue_attr_concurrent",
-]
-
-[[gap]]
-component = "CoreFoundation"
-target = "x86_64-ravynos"
-provider = "libSystem"
-symbols = [
-    "_flsl",
-]
-
-[[gap]]
-component = "CoreFoundation"
-target = "arm64-ravynos"
-provider = "libSystem"
-symbols = [
-    "_flsl",
 ]
 
 [[gap]]
