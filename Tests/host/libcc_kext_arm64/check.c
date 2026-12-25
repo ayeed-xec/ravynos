@@ -33,6 +33,8 @@ extern void ccghash_pmull_blocks(const uint64_t h[2], uint64_t y[2], size_t nblo
 extern void ccsha256_compress_portable(ccdigest_state_t state, size_t nblocks, const void *data);
 extern void ccsha256_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
 
+extern void AccelerateCrypto_SHA256_compress(ccdigest_state_t state, size_t nblocks,
+                                             const void *data);
 extern void ccsha1_compress_ce(ccdigest_state_t state, size_t nblocks, const void *data);
 
 static unsigned passed;
@@ -304,6 +306,8 @@ static void sha256_vectors(void)
              sizeof(want));
     sha256_digest(ccsha256_compress_ce, (const unsigned char *)two, strlen(two), got);
     verdict("SHA-256(two-block) FIPS 180-4 B.2", got, want, sizeof(want));
+    sha256_digest(AccelerateCrypto_SHA256_compress, (const unsigned char *)two, strlen(two), got);
+    verdict("SHA-256(two-block) through the kernel's entry", got, want, sizeof(want));
 
     if (million == 0) {
         printf("FAIL out of memory\n");

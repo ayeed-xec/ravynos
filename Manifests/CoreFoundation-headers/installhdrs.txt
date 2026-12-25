@@ -42,17 +42,14 @@
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFTree.h CFTree.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFURL.h CFURL.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFURLAccess.h CFURLAccess.h
-* - System/Library/Frameworks/CoreFoundation.framework/Headers/CFURLEnumerator.h CFURLEnumerator.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFUUID.h CFUUID.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFUserNotification.h CFUserNotification.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFUtilities.h CFUtilities.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFXMLNode.h CFXMLNode.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CFXMLParser.h CFXMLParser.h
-* - System/Library/Frameworks/CoreFoundation.framework/Headers/CFXPCBridge.h CFXPCBridge.h
 * - System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h CoreFoundation.h
 
 # PRIVATE_HEADERS: CoreFoundation.framework/Versions/A/PrivateHeaders
-* - System/Library/Frameworks/CoreFoundation.framework/PrivateHeaders/CFBridging.h CFBridging.h
 * - System/Library/Frameworks/CoreFoundation.framework/PrivateHeaders/CFBundlePriv.h CFBundlePriv.h
 * - System/Library/Frameworks/CoreFoundation.framework/PrivateHeaders/CFBurstTrie.h CFBurstTrie.h
 * - System/Library/Frameworks/CoreFoundation.framework/PrivateHeaders/CFCharacterSetPriv.h CFCharacterSetPriv.h

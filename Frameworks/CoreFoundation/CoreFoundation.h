@@ -39,7 +39,7 @@
 #include <float.h>
 #include <limits.h>
 #include <locale.h>
-//#include <math.h>
+#include <math.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stddef.h>
@@ -88,12 +88,13 @@
 
 #if (TARGET_OS_MAC && !(TARGET_OS_EMBEDDED || TARGET_OS_IPHONE)) || (TARGET_OS_EMBEDDED || TARGET_OS_IPHONE) || TARGET_OS_WIN32
 #include <CoreFoundation/CFBundle.h>
-#include <CoreFoundation/CFMachPort.h>
 #include <CoreFoundation/CFMessagePort.h>
 #include <CoreFoundation/CFPlugIn.h>
 #include <CoreFoundation/CFRunLoop.h>
 #include <CoreFoundation/CFStream.h>
 #include <CoreFoundation/CFSocket.h>
+
+
 #endif
 
 #if (TARGET_OS_MAC && !(TARGET_OS_EMBEDDED || TARGET_OS_IPHONE)) || (TARGET_OS_EMBEDDED || TARGET_OS_IPHONE)
@@ -105,12 +106,6 @@
 #include <CoreFoundation/CFXMLParser.h>
 #endif
 
-#ifndef CF_TYPED_ENUM
-#define CF_TYPED_ENUM __attribute__((swift_wrapper(enum)))
-#endif
-#ifndef CF_STRING_ENUM
-#define CF_STRING_ENUM CF_TYPED_ENUM
-#endif
 
 #endif /* ! __COREFOUNDATION_COREFOUNDATION__ */
 

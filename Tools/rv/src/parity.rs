@@ -50,7 +50,8 @@ const FRAMEWORKS: [Framework; 6] = [
     Framework {
         name: "foundation",
         title: "Foundation",
-        supply: Some("Foundation"),
+        // Nothing supplies headers until the Objective-C rewrite (ADR-161).
+        supply: None,
     },
     Framework {
         name: "appkit",

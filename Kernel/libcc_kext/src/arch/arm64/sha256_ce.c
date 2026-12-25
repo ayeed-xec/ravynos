@@ -93,6 +93,18 @@ SHA256_CE_TARGET void ccsha256_compress_ce(ccdigest_state_t vstate, size_t nbloc
     vst1q_u32(&state[4], efgh);
 }
 
+/*
+ * The name XNU's arm64 hibernation restore path calls directly
+ * (osfmk/arm64/hibernate_restore.c), before CPU features have been probed. The
+ * kernel's arm64 targets all have the SHA2 extensions, so it needs no seam.
+ */
+void AccelerateCrypto_SHA256_compress(ccdigest_state_t state, size_t nblocks, const void *data);
+
+void AccelerateCrypto_SHA256_compress(ccdigest_state_t state, size_t nblocks, const void *data)
+{
+    ccsha256_compress_ce(state, nblocks, data);
+}
+
 #undef SHA256_R4
 #undef SHA256_NEXT
 

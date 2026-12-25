@@ -142,7 +142,6 @@ comp  Frameworks/CoreFoundation
 comp  Frameworks/CoreFoundation-headers
 comp  Frameworks/CoreGraphics
 comp  Frameworks/CoreText
-comp  Frameworks/Foundation
 comp  Frameworks/IOKitUser
 comp  Frameworks/IOKitUser-headers
 comp  Frameworks/Security

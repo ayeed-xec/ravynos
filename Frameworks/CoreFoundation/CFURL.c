@@ -828,7 +828,7 @@ static CFStringRef CreateStringFromFileSystemRepresentationByAddingPercentEscape
     if ( bufStartPtr != NULL ) {
         if ( isAbsolute ) {
             // start with the fileURLPrefix
-            strncpy((char *)bufStartPtr, (char *)fileURLPrefixPtr, fileURLPrefixLength);
+            strcpy((char *)bufStartPtr, (char *)fileURLPrefixPtr);
             bufBytePtr = bufStartPtr + fileURLPrefixLength - 1;
         }
         else {

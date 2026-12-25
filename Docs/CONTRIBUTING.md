@@ -1,50 +1,51 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GraphyxOS Authors -->
 
-# Contributing to ravynOS
+# Contributing
 
-Thank you for considering contributing to the ravynOS project! It's people like you who will make this project thrive.
+## Where code may come from
 
-Following these guidelines helps communicate that you respect the time of the project developers. In return, they should reciprocate that respect in addressing your issue, assessing changes, and helping you finalize your Pull Requests.
+This matters more than anything else here, because one bad file can put the whole
+project at risk.
 
-### Code of Conduct
+- **Allowed:** code you wrote, public standards and documentation, and open-source code
+  under a licence [DECISIONS.md](DECISIONS.md) accepts (ADR-48).
+- **Never:** leaked or confidential Apple material, code from decompiling or
+  disassembling Apple binaries, or anything marked for Apple internal use. Apple's
+  corecrypto is published under an Internal Use License that forbids redistribution, so
+  it falls in this group even though it can be downloaded.
+- If you have worked with Apple's private source for a component, do not write that
+  component here. Tests, documentation and unrelated parts are still open to you.
+- Something Apple does not publish is specified first in `Docs/spec/`, from public
+  sources, and then implemented from that specification.
+- Results must match macOS 26.5: same names, signatures, return values and output. Test
+  against published vectors or documented behaviour, never against your own output.
 
-We expect everyone interacting with this project to adhere to the [Contributor Covenant](CODE_OF_CONDUCT.md).
+## Naming
 
-### How can I contribute?
+Identifiers describe what a thing is and carry no project prefix: `Image4`, not
+`GraphyxImage4`. Names that macOS defines are used exactly as macOS defines them.
+Reverse-DNS identifiers use `org.graphyxos`; `com.apple` is only for interfaces that
+software looks up under that name.
 
-As an open-source project, we love receiving contributions from our community - you! There are so many ways to help out, from writing documentation or tutorials, testing and submitting bug reports, creating art assets, answering user questions, editing wiki pages, and writing code in the project itself.
+## Making a change
 
-As of October 2025, these are the top priorities:
-* System build wrangling - bringing in third-party sources to the system tree, packaging stuff into Frameworks, etc
-* Getting Darwin code to build/boot
-* Ongoing work on the desktop shell: WindowServer, LoginWindow, SystemUIServer (implementing MenuExtras, StatusItems), Dock, Filer
-* Continue updating the Cocoa frameworks to add missing features and update existing ones
-* Replace CoreFoundation with the one from Swift 
+1. Read [DESIGN.md](DESIGN.md) for where the code belongs.
+2. Leave vendored trees untouched. A change to one is a patch in
+   `Manifests/<component>/patches`, with its reason in the header.
+3. Bring a test that fails without your change.
+4. Update [STATUS.md](STATUS.md) if what works has changed.
+5. Run the checks before you push:
+   `Tools/ci/check-format.sh`, `Tools/ci/check-spdx.sh`, `Tools/ci/check-layout.sh`.
+6. Write the commit subject as `scope: what changed`, in lowercase and at most 72
+   characters.
 
-Some other ideas for code contributions can be found on our [Project Wish List](https://wiki.ravynos.com/project-wish-list) and [Roadmap](https://wiki.ravynos.com/roadmap) pages, or by looking through the [open issues](https://github.com/ravynsoft/ravynos/issues).
+New files start with an SPDX line and `Copyright (c) 2026 The GraphyxOS Authors`.
+Notices already in a third-party file stay as they are.
 
-The skills we need immediately are: *C/C++, Objective-C, x86-64 assembly, linker/toolchain, Darwin kernel and driver (kext) programming, graphics programming*.
+## Reporting problems
 
+Open an issue with the commit, the command you ran and its output. Report a security
+problem privately through the repository's Security tab, not in an issue.
 
-### Join the community
-
-Join us on Discord or Matrix (see [README.md](README.md)) to meet other users and developers.
-
-### Reporting Issues
-
-If you have found a security issue, please _do not_ open a GitHub issue. Please email zoe@pixin.net ([PGP key](https://pixin.net/zoe.asc)) instead.
-
-For everything else, please first check the [open issues](https://github.com/ravynsoft/ravynos/issues) to make sure it doesn't already exist. If it does, you can add a "me too" comment with additional information or give it a "+1" response to bump the priority. If not, please log a new issue giving as much detail as you can how to reproduce the problem.
-
-### Ground rules
-
-Please don't submit general questions or support requests to the issue tracker. There are [discussion boards](https://github.com/ravynsoft/ravynos/discussions) for that, or ask on the Discord or Matrix channels.
-
-Follow the code of conduct.
-
-The MIT and BSD 2-clause licenses are preferred for any new code.
-
-If you have _ever_ seen Apple's proprietary code (not APSL-licensed or other open-source stuff) then you may *not* contribute code to ravynOS. Sorry :( However, you may be able to contribute in other ways!
-
-Have fun and do great things!
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).

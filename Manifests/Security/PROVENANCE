@@ -8,6 +8,8 @@
   the pruned paths listed under `prune` in VENDORS
 * License: APSL-2.0 (APPLE_LICENSE names the Apple Public Source License 2.0)
 * Local patches: none
+* Pruned (ADR-161): SecurityTool/sharedTool/macOS/security2.1, a manual page
+  marked APPLE INTERNAL USE ONLY - DO NOT DISTRIBUTE
 * Pruned (ADR-17, the MPL/GPL dual grant): the licence gate reads every vendored file, and
   these are the ones it refuses, with the reason each is excluded:
   - OSX/include/security_smime/cmsreclist.c: licence text names GPL, MPL

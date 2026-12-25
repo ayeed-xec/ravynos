@@ -1,414 +1,14 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GraphyxOS Authors -->
 
-# Kernel command line arguments reference
+# Boot arguments and the loader hand-off
 
-These arguments can be specified in `com.ravynos.boot.plist` and on the booter
-(`efiloader`) command line.
+The first part is the contract between `Boot/loader` and the kernel. The second lists
+every boot argument the vendored kernel (xnu-12377.121.6) reads, with the file that
+reads it: that file is the reference for what the argument does.
 
-| Flag             | Description                                                |
-|------------------|------------------------------------------------------------|
-| -x               | "Safe mode" with minimal driver loading. (DEBUG/DEV)       |
-| -s               | Single-user startup                                        |
-| -disable_x86_64h | Force pre-Haswell CPU support                              |
-| -enable_x86_64h  | Require Haswell or later CPU architecture                  |
-| -topo            | Enable CPU topology debug logging
-|                  |                                                            |
-| acpi_pci_dt_dump | Dump generated PCI DT subtree after ACPI MCFG parse (`=1`) |
-| debug            | Flags for Kernel Debugger/KDP (see: osfmk/kern/debug.h)    |
-| dart             | Flags for IOPlatformExpert (see: iokit/IOKit/IOKitDebug.h) |
-| io               | Debug flags for IOKit                                      |
-| iotrace          | Debug flags for IOKit                                      |
-| pmtimeout        | Debug flags for IOKit (power management timeout)           |
-| dk               | Debug flags for DriverKit(?) (IODK)                        |
-| vm_compressor    | Configure the compressed VM pager                          |
-
-### Architecture-specific flags: ARM64
-```
-    alternate_debugger_init
-    alternate_debugger_init_pages
-    alternate_debugger_pause_for_load_at_boot
-```
-
-### Not documented yet
-```
-    -corpse_threshold_system_limit
-    -cpuid
-    -disable_aslr
-    -disable_atm
-    -disable_cseg_write_protection
-    -disable_mtx_chk
-    -disable_osreason_debug
-    -disable_procref_tracking
-    -disable_syscallfilter
-    -gzalloc_mode
-    -gzalloc_no_dfree_check
-    -gzalloc_noconsistency
-    -gzalloc_uf_mode
-    -gzalloc_wp
-    -interrupt_latency_assert_enable
-    -kernel_text_ps_4K
-    -kill_on_no_paging_space
-    -l
-    -minimalboot
-    -multiq-deep-drain
-    -multiq-sanity-check
-    -no-copyio-zalloc-check
-    -no-zp
-    -no_corpses
-    -no_shared_cr3
-    -no_sigsys
-    -no_slto_panic
-    -no_vnode_drain
-    -no_vnode_jetsam
-    -nogzalloc_mode
-    -nomsr35h
-    -nomt_core
-    -novfscache
-    -panic_on_exception_triage
-    -pmap_disable_kheap_nx
-    -pmap_disable_kstack_nx
-    -pmap_pagetable_corruption_deassert
-    -pmap_pcid_disable
-    -pmap_smap_disable
-    -pmap_smep_disable
-    -pmap_trace
-    -progress
-    -qos-policy-allow
-    -rootdmg-ramdisk
-    -rwroot_hack
-    -show_pointers
-    -unsafe_kernel_text
-    -use_hwpagesize
-    -vm16k
-    -vm_compressor_hybrid
-    -vm_compressor_wk
-    -vnode_cache_defeat
-    -x2apic
-    -zc
-    -zcache_all
-    -zl
-    -zleakoff
-    -zleakon
-    -zp
-    -zt
-    IgnoreFBTBlacklist
-    TSC_deadline_timer
-    TSC_sync_margin
-    _fpu
-    _panicd_corename
-    _panicd_ip
-    _router_ip
-    alt-dyld
-    aotlinger
-    arm64_maxoffset
-    arm_maxoffset
-    arp0
-    assert
-    assertions
-    atm_diagnostic_config
-    avx512
-    bg_preempt
-    bootprofile_buffer_size
-    bootprofile_interval_ms
-    bootprofile_proc_name
-    bootprofile_stackshot_flags
-    bootprofile_type
-    bpret
-    clump_size
-    colors
-    corefile_size_mb
-    corpse_for_fatal_memkill
-    cpu-factor
-    cpumon_ustackshots_trigger_pct
-    cpus
-    cpus_defeatures
-    cs_debug
-    cs_enforcement_disable
-    cs_enforcement_panic
-    cs_library_val_enable
-    cs_relax_platform_task_ports
-    cwad
-    cwae
-    darkwake
-    dataconstro
-    dcc
-    delay_above_gb
-    developer
-    dextrelaunch
-    diag
-    diagnostic_api
-    disable_NO_SMT_threads
-    disable_exc_resource
-    disable_persona_propogate_check
-    drain_uart_sync
-    dtrace_dof_mode
-    dtrace_kernel_symbol_mode
-    dyld_flags
-    enable_copyout_shim
-    enable_skstb
-    enable_skstsct
-    enforce_quiesce_safety
-    exc_resource_threads
-    exc_via_corpse_forking
-    execfailurecrashes
-    fast_jetsam_enabled
-    fastipi
-    fastipitimeout
-    fill
-    firehose_chunk_count
-    firehose_io_pages
-    fpsimd_fault_popc
-    fq_codel
-    gzalloc_fc_size
-    gzalloc_max
-    gzalloc_min
-    gzalloc_size
-    gzalloc_zscale
-    gzname
-    halt_restart_timeout
-    haltmslog
-    haltmspanic
-    hfile
-    himemory_mode
-    hwm_user_cores
-    idle_wfe_to_deadline
-    ifa_debug
-    ifnet_debug
-    immediate_NMI
-    imp_interactive_receiver
-    ina6ddr_nhash
-    inaddr_nhash
-    initmcl
-    intcoproc_unrestricted
-    intcpumax
-    interrupt_accounting
-    interrupt_latency_cap_us
-    interrupt_masked_debug_timeout
-    interrupt_watchdog
-    io_telemetry_limit
-    io_throttle_period_tier1
-    io_throttle_period_tier2
-    io_throttle_period_tier3
-    io_throttle_window_tier1
-    io_throttle_window_tier2
-    io_throttle_window_tier3
-    iokit_iomd_setownership_enabled
-    iosched
-    ip6_checkinterface
-    ip_checkinterface
-    ipc_portbt
-    ipc_strict_reply
-    jcon
-    jetsam_aging_policy
-    jetsam_idle_snapshot
-    jtag
-    kasan
-    kasan.checks
-    kasan.free_yield_ms
-    kasan.leak_fatal_threshold
-    kasan.leak_threshold
-    kdp_crashdump_pkt_size
-    kdp_ip_addr
-    kdp_match_name
-    keepsyms
-    kern.jetsam_critical_threshold
-    kern.jetsam_delta
-    kernPOST
-    kernPOST_config
-    kernel_stack_pages
-    kevent_debug
-    kextlog
-    kmapoff
-    kmem
-    lapic_dont_panic
-    launchdsuffix
-    lcks
-    legacy_footprint_entitlement_mode
-    lo_txstart
-    log_executable_mem_entry
-    longterm
-    lt_tbl_size
-    malloc_no_cow
-    max_cpumon_interval
-    max_cpumon_percentage
-    max_jetsam_threads
-    max_task_pmem
-    max_valid_dma_addr
-    maxloreserve
-    maxmem
-    mbuf_debug
-    mbuf_pool
-    mcache_flags
-    memmap
-    meter
-    mleak_sample_factor
-    mmio_uart
-    mseg
-    msgbuf
-    mtxspin
-    multiq_drain_band_limit
-    multiq_drain_ceiling
-    multiq_drain_depth_limit
-    nbuf
-    ncl
-    nested_panic_max
-    net_affinity
-    net_rtref
-    net_rxpoll
-    nexpg
-    no-dockfifo-uart
-    no32exec
-    no_interrupt_masked_debug
-    noidle
-    npvhash
-    nvram_paniclog
-    panic_halt
-    panic_io_port
-    panic_on_cs_killed
-    panic_on_unsigned_execute
-    panic_restart_timeout
-    panic_trace
-    panicd_port
-    pcie_mmio_uart
-    pgtrace
-    phyreadmaxus
-    phys_carveout_mb
-    phywritemaxus
-    pmap_asserts
-    pmap_inp_max
-    pmap_ledgers_panic
-    pmap_ledgers_panic_leeway
-    pmap_stats_assert
-    pmap_trace
-    pmsafe_debug
-    policy_check
-    poll
-    preempt
-    prioritize_launch
-    qos_override_mode
-    radar_20804515
-    rd
-    rlog
-    rootdev
-    rootpath
-    rp
-    rp0
-    rp1
-    rt_ini_count
-    rte_debug
-    sched_clutch_bucket_interactive_pri
-    sched_clutch_bucket_interactivity_delta_usecs
-    sched_clutch_bucket_pri_boost
-    sched_debug
-    sched_decay_penalty
-    sched_decay_usage_age_factor
-    sched_pri_decay_limit
-    secluded_for_apps
-    secluded_for_fbdp
-    secluded_for_filecache
-    secluded_for_iokit
-    secluded_mem_mb
-    secluded_shutoff_mb
-    serial
-    serialbaud
-    serverperfmode
-    setpowerstate_panic
-    sigrestrict
-    slto_us
-    socket_debug
-    stackshot_maxsz
-    statistics
-    stop_clocks
-    swd_panic
-    swd_sleeptimeout
-    swd_timeout
-    swd_wakereason_panic
-    swd_waketimeout
-    task_exc_guard_default
-    task_iomon_interval_secs
-    task_iomon_limit_mb
-    task_policy_suppression_flags
-    task_wakeups_monitor_interval
-    task_wakeups_monitor_rate
-    task_wakeups_monitor_ustackshots_trigger_pct
-    tbi
-    tcp_log
-    telemetry_buffer_size
-    telemetry_notification_leeway
-    telemetry_sample_all_tasks
-    telemetry_sample_rate
-    tg_adaptive
-    timebase_validation
-    tlbto_us
-    tlto_us
-    trace
-    trace_panic
-    trace_wake
-    trace_wrap
-    tracephyreadus
-    tracephywriteus
-    ts_htable_buckets
-    turnstile_max_hop
-    uncore_pmi_mask
-    unique_persona
-    unrestrict_coalition_syscalls
-    unsafe
-    up_style_idle_exit
-    urgency_notification_abstime
-    use_contiguous_hint
-    user_jop
-    user_ts_jop
-    validation_disables
-    vm_check_map_sanity
-    vm_compression_limit
-    vm_compressor_codec
-    vm_compressor_validation
-    vm_footprint_suspend_allowed
-    vm_map_debug_apple_protect
-    vm_map_debug_fourk
-    vm_map_executable_immutable
-    vm_map_executable_immutable_verbose
-    vm_memory_malloc_no_cow_mask
-    vm_object_tracking
-    vm_page_bg_exclude_external
-    vm_page_bg_mode
-    vm_page_bg_target
-    vm_protect_privileged_from_untrusted
-    vm_restricted_to_single_processor
-    vm_rtfault_records
-    vmcomp_ecluster
-    vmcomp_threads
-    vmpgo_pcluster
-    vmpgoi_maxlaundry
-    vnguard
-    vps_dynamic_priority_enabled
-    vti
-    wdt
-    wfe_events_sec
-    wfi
-    workaround_41447923
-    wpkernel
-    wql_tsize
-    wqp_tsize
-    wqsize
-    wqt_min_free
-    yield
-    yield_delay_us
-    zalloc_debug
-    zcc_depot_element_count
-    zcc_magazine_element_count
-    zelems
-    zfactor
-    zleak-allocs
-    zleak-traces
-    zlog
-    zone_map_jetsam_limit
-    zp-factor
-    zp-scale
-    zrecs
-    zsize
-```
+The command line comes from the firmware's load options or from the `boot-args` line of
+the configuration file on the boot volume (see "boot_args fields").
 
 ## What the loader hands an x86_64 kernel
 
@@ -609,3 +209,696 @@ firmware's `EFI_RNG_PROTOCOL`, `RDSEED` and `RDRAND`. The serial line
 `RVLOADER random-seed sources=<mask>` names them (1, 2, 4). With no source the loader
 refuses to boot (`RVLOADER ERR random-seed`): a constant or a clock is never a seed.
 OVMF offers the protocol when the machine has a `virtio-rng-pci` device.
+
+## Boot arguments XNU reads
+
+Generated from the kernel sources by looking for `PE_parse_boot_arg*` and `TUNABLE*`
+with a literal name: 657 names. An argument read under a computed name is not here,
+and some are compiled in only for a DEVELOPMENT, DEBUG or KASAN kernel.
+
+### bsd
+
+| Argument | Read in |
+|---|---|
+| `-bsdmgroot` | `bsd/kern/bsd_init.c` |
+| `-bsdmgroot-ramdisk` | `bsd/kern/imageboot.c` |
+| `-disable_aslr` | `bsd/kern/bsd_init.c` |
+| `-disable_syscallfilter` | `bsd/kern/kern_proc.c` |
+| `-disable_user_faults` | `bsd/kern/kern_exit.c` |
+| `-engineering_sample_hide_status` | `bsd/kern/kern_mib.c` |
+| `-hide_process_traced` | `bsd/kern/bsd_init.c` |
+| `-kill_on_no_paging_space` | `bsd/kern/kern_memorystatus.c` |
+| `-l` | `bsd/kern/kdebug_common.c` |
+| `-memorystatus-skip-fg-notify` | `bsd/kern/kern_memorystatus.c` |
+| `-minimalboot` | `bsd/kern/bsd_init.c` |
+| `-no_sigsys` | `bsd/kern/subr_xxx.c` |
+| `-no_vnode_drain` | `bsd/vfs/vfs_subr.c` |
+| `-no_vnode_jetsam` | `bsd/vfs/vfs_subr.c` |
+| `-nobsdmgroot` | `bsd/kern/bsd_init.c` |
+| `-novfscache` | `bsd/vfs/vfs_cache.c` |
+| `-oslog_stream_verify` | `bsd/kern/subr_log_stream.c` |
+| `-restore` | `bsd/kern/kern_csr.c`, `iokit/Kernel/IONVRAM.cpp` and others |
+| `-rootdmg-ramdisk` | `bsd/kern/imageboot.c` |
+| `-s` | `bsd/kern/bsd_init.c`, `iokit/bsddev/IOKitBSDInit.cpp` |
+| `-vnode_cache_defeat` | `bsd/vfs/vfs_cache.c` |
+| `-x` | `bsd/kern/bsd_init.c`, `iokit/Kernel/IOPlatformExpert.cpp` and others |
+| `aio_new_workq` | `bsd/kern/kern_aio.c` |
+| `allow_managed_mitigation` | `bsd/kern/kern_resource.c` |
+| `alt-dyld` | `bsd/kern/bsd_init.c` |
+| `amfi` | `bsd/kern/kern_codesigning.c` |
+| `amfi_allow_any_signature` | `bsd/kern/kern_codesigning.c` |
+| `amfi_dev_mode_policy` | `bsd/kern/kern_codesigning.c` |
+| `amfi_get_out_of_my_way` | `bsd/kern/kern_codesigning.c` |
+| `amfi_relax_profile_trust` | `bsd/kern/kern_codesigning.c` |
+| `amfi_unrestrict_task_for_pid` | `bsd/kern/kern_codesigning.c` |
+| `arp0` | `bsd/kern/imageboot.c` |
+| `bingrade` | `bsd/kern/mach_loader.c` |
+| `bpf_hdr_comp` | `bsd/net/bpf.c` |
+| `bsdmgpath` | `bsd/kern/bsd_init.c` |
+| `cs_debug` | `bsd/kern/kern_cs.c` |
+| `cs_enforcement_disable` | `bsd/kern/kern_codesigning.c`, `bsd/kern/kern_cs.c` |
+| `cs_enforcement_panic` | `bsd/kern/kern_cs.c` |
+| `cs_integrity_skip` | `bsd/kern/kern_codesigning.c` |
+| `cs_library_val_enable` | `bsd/kern/kern_cs.c` |
+| `cs_relax_platform_task_ports` | `bsd/kern/kern_cs.c` |
+| `defaults` | `bsd/kern/kern_sysctl.c` |
+| `dext_panic_coredump` | `bsd/kern/kern_exec.c` |
+| `dtrace_dof_mode` | `bsd/dev/dtrace/dtrace.c` |
+| `dtrace_kernel_symbol_mode` | `bsd/dev/dtrace/dtrace.c` |
+| `dyld_flags` | `bsd/kern/kern_sysctl.c` |
+| `dyldsuffix` | `bsd/kern/bsd_init.c` |
+| `ecore_verify_threads` | `bsd/vfs/vfs_cluster.c` |
+| `enable_proc_exit_lpexit_spin` | `bsd/kern/kern_exit.c` |
+| `enable_skstb` | `bsd/kern/kern_sysctl.c`, `bsd/kern/sys_sched.c` and others |
+| `enable_skstsct` | `bsd/kern/sys_sched.c`, `osfmk/arm64/machine_routines.c` and others |
+| `entitled_max_task_pmem` | `bsd/kern/kern_memorystatus.c` |
+| `exe_boothash_salt` | `bsd/kern/kern_exec.c` |
+| `execfailurecrashes` | `bsd/kern/kern_exec.c` |
+| `fast_jetsam_enabled` | `bsd/kern/kern_memorystatus.c` |
+| `firehose_chunk_count` | `bsd/kern/subr_log.c` |
+| `firehose_io_pages` | `bsd/kern/subr_log.c` |
+| `fq_codel_enable_pacing` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_codel_quantum` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_def_c_target_qdelay` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_def_c_update_interval` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_def_l4s_target_qdelay` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_def_l4s_update_interval` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_ll_c_target_qdelay` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_ll_c_update_interval` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_ll_l4s_target_qdelay` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fq_if_ll_l4s_update_interval` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `fsw_use_dual_sized_pool` | `bsd/skywalk/nexus/flowswitch/fsw.c` |
+| `fsw_use_max_mtu_buffer` | `bsd/net/dlil.c` |
+| `if_attach_nx` | `bsd/net/dlil.c` |
+| `if_link_heuristics` | `bsd/net/dlil.c` |
+| `if_management_verbose` | `bsd/net/if.c` |
+| `ifa_debug` | `bsd/netinet/in_mcast.c`, `bsd/netinet/ip_output.c` and others |
+| `ifcq_drr_max` | `bsd/net/pktsched/pktsched_fq_codel.c` |
+| `ifma_debug` | `bsd/net/if.c` |
+| `IgnoreFBTBlacklist` | `bsd/dev/dtrace/fbt_blacklist.c` |
+| `in6_embedded_scope` | `bsd/netinet6/ip6_input.c` |
+| `ina6ddr_nhash` | `bsd/netinet6/ip6_input.c` |
+| `inaddr_nhash` | `bsd/netinet/ip_input.c` |
+| `initmcl` | `bsd/kern/uipc_mbuf_mcache.c` |
+| `intcoproc_unrestricted` | `bsd/net/if.c` |
+| `io_throttle_period_tier1` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `io_throttle_period_tier2` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `io_throttle_period_tier3` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `io_throttle_window_tier1` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `io_throttle_window_tier2` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `io_throttle_window_tier3` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `iosched` | `bsd/miscfs/specfs/spec_vnops.c` |
+| `ip6_checkinterface` | `bsd/netinet6/ip6_input.c` |
+| `ip_checkinterface` | `bsd/netinet/ip_input.c` |
+| `jetsam_high_relaunch_candidates_threshold_percent` | `bsd/kern/kern_memorystatus_policy.c` |
+| `jetsam_idle_snapshot` | `bsd/kern/kern_memorystatus.c` |
+| `jetsam_kill_on_low_swap` | `bsd/kern/kern_memorystatus.c` |
+| `jetsam_proc_cause_panic` | `bsd/kern/kern_memorystatus.c` |
+| `jetsam_proc_name_panic` | `bsd/kern/kern_memorystatus.c` |
+| `jetsam_proc_size_panic` | `bsd/kern/kern_memorystatus.c` |
+| `keepsyms` | `bsd/dev/dtrace/dtrace.c`, `libkern/c++/OSKext.cpp` and others |
+| `kern.jetsam_user_freezer_snapshot` | `bsd/kern/kern_memorystatus.c` |
+| `kern.swap_all_apps` | `bsd/kern/kern_memorystatus.c` |
+| `kernelmanagerd` | `bsd/kern/kern_mib.c` |
+| `kevent_debug` | `bsd/kern/kern_event.c` |
+| `kmem` | `bsd/dev/mem.c` |
+| `launchdsuffix` | `bsd/kern/kern_exec.c` |
+| `legacy_footprint_entitlement_mode` | `bsd/kern/kern_exec.c` |
+| `lo_txstart` | `bsd/net/if_loop.c` |
+| `machine-timeouts` | `bsd/kern/kern_sysctl.c`, `osfmk/arm/arm_init.c` and others |
+| `management_control_unrestricted` | `bsd/net/if.c` |
+| `management_data_unrestricted` | `bsd/net/if.c` |
+| `max_jetsam_threads` | `bsd/kern/kern_memorystatus.c` |
+| `mbuf_debug` | `bsd/kern/uipc_mbuf_mcache.c` |
+| `mbuf_limit` | `bsd/kern/uipc_mbuf.c` |
+| `mbuf_pool` | `bsd/dev/unix_startup.c` |
+| `mcache_flags` | `bsd/kern/mcache.c` |
+| `memorystatus_aging_stuck_time_s` | `bsd/kern/kern_memorystatus.c` |
+| `memorystatus_cache_purge_backoff_ns` | `bsd/kern/kern_memorystatus_policy.c` |
+| `memorystatus_freeze_daemons_all_allowed` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_freeze_last_processes_thawed_cache_size` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_freeze_max_candidate_band` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_freeze_prevent_refreeze_of_recently_thawed` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_freeze_shared_memory` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_freezer_use_demotion_list` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_freezer_use_ordered_list` | `bsd/kern/kern_memorystatus_freeze.c` |
+| `memorystatus_idle_deferral_time_s` | `bsd/kern/kern_memorystatus.c` |
+| `memorystatus_kill_on_sustained_pressure` | `bsd/kern/kern_memorystatus.c` |
+| `memorystatus_log_level` | `bsd/kern/kern_memorystatus.c` |
+| `memorystatus_pressure_config` | `bsd/kern/kern_memorystatus_notify.c` |
+| `memstat_ballast_offset_mb` | `bsd/kern/kern_memorystatus.c` |
+| `memstat_no_task_limit_increase` | `bsd/kern/kern_memorystatus.c` |
+| `memstat_sustained_pressure_max_pri` | `bsd/kern/kern_memorystatus_notify.c` |
+| `mleak_sample_factor` | `bsd/kern/uipc_mbuf_mcache.c` |
+| `msgbuf` | `bsd/kern/subr_log.c` |
+| `nbuf` | `bsd/kern/bsd_init.c` |
+| `ncl` | `bsd/dev/unix_startup.c` |
+| `ncsmr` | `bsd/vfs/vfs_cache.c` |
+| `net_affinity` | `bsd/net/dlil.c` |
+| `net_async` | `bsd/net/dlil.c` |
+| `net_diagnose_on` | `bsd/net/init.c` |
+| `net_rtref` | `bsd/net/dlil.c` |
+| `net_rxpoll` | `bsd/net/dlil.c` |
+| `no32exec` | `bsd/kern/bsd_init.c` |
+| `no_paging_space_throttle_delay_ns` | `bsd/kern/kern_memorystatus.c` |
+| `num_verify_threads` | `bsd/vfs/vfs_cluster.c` |
+| `oslog_stream_csize` | `bsd/kern/subr_log_stream.c` |
+| `oslog_stream_size` | `bsd/kern/subr_log_stream.c` |
+| `pac_sigreturn_token` | `bsd/dev/arm/unix_signal.c` |
+| `panic-on-proc-crash` | `bsd/kern/bsd_init.c` |
+| `panic-on-proc-exit` | `bsd/kern/bsd_init.c` |
+| `panic-on-proc-spawn-fail` | `bsd/kern/bsd_init.c` |
+| `panic_on_crash_disabled` | `bsd/kern/kern_exit.c` |
+| `panic_on_error_exit` | `bsd/kern/kern_exit.c` |
+| `pmap_cs_allow_any_signature` | `bsd/kern/kern_codesigning.c` |
+| `pmap_cs_allow_modified_code_pages` | `bsd/kern/kern_codesigning.c` |
+| `pmap_cs_unrestrict_pmap_cs_disable` | `bsd/kern/kern_codesigning.c` |
+| `policy_check` | `bsd/kern/bsd_init.c` |
+| `rd` | `bsd/kern/bsd_init.c`, `iokit/bsddev/IOKitBSDInit.cpp` |
+| `rootdmg-maxsize` | `bsd/kern/imageboot.c` |
+| `rp` | `bsd/kern/imageboot.c` |
+| `rp0` | `bsd/kern/imageboot.c`, `bsd/kern/netboot.c` |
+| `rp1` | `bsd/kern/imageboot.c`, `bsd/kern/netboot.c` |
+| `rte_debug` | `bsd/net/route.c` |
+| `serial` | `bsd/kern/kern_mib.c`, `osfmk/arm/arm_init.c` and others |
+| `sigrestrict` | `bsd/kern/kern_sig.c` |
+| `sk_cksum_rx` | `bsd/skywalk/core/skywalk.c` |
+| `sk_cksum_tx` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_aux_cell_rx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_aux_cell_tx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_awdl_rx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_awdl_tx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_rx_mbq_limit` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_txmodel` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_usb_eth_rx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_usb_eth_tx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_wap_rx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_wap_tx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_wif_rx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_compat_wif_tx_ring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_disable_llink` | `bsd/skywalk/nexus/netif/nx_netif_llink.c` |
+| `sk_fsw_gso_mtu` | `bsd/skywalk/core/skywalk.c` |
+| `sk_fsw_max_bufs` | `bsd/skywalk/core/skywalk.c` |
+| `sk_fsw_rx_agg_tcp` | `bsd/skywalk/core/skywalk.c` |
+| `sk_fsw_tx_agg_tcp` | `bsd/skywalk/core/skywalk.c` |
+| `sk_guard` | `bsd/skywalk/core/skywalk.c` |
+| `sk_headguard_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_ll_prefix` | `bsd/skywalk/core/skywalk.c` |
+| `sk_max_flows` | `bsd/skywalk/core/skywalk.c` |
+| `sk_min_pool_size` | `bsd/skywalk/core/skywalk.c` |
+| `sk_native_txmodel` | `bsd/skywalk/core/skywalk.c` |
+| `sk_net_rxring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_net_txring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_netif_direct` | `bsd/skywalk/core/skywalk.c` |
+| `sk_netif_q_stats` | `bsd/skywalk/core/skywalk.c` |
+| `sk_netif_rx_mit` | `bsd/skywalk/core/skywalk.c` |
+| `sk_netif_tx_mit` | `bsd/skywalk/core/skywalk.c` |
+| `sk_opp_defunct` | `bsd/skywalk/core/skywalk.c` |
+| `sk_pp_min_striding_size` | `bsd/skywalk/packet/pbufpool.c` |
+| `sk_rxring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_tailguard_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_ts_delay_timeout` | `bsd/skywalk/core/skywalk.c` |
+| `sk_tx_delay_qlen` | `bsd/skywalk/core/skywalk.c` |
+| `sk_txring_sz` | `bsd/skywalk/core/skywalk.c` |
+| `sk_verbose` | `bsd/skywalk/core/skywalk.c` |
+| `skmem_clear_min` | `bsd/skywalk/mem/skmem_cache.c` |
+| `skmem_debug` | `bsd/skywalk/mem/skmem_cache.c` |
+| `skmem_drv_buf_seg_size` | `bsd/skywalk/mem/skmem_region.c` |
+| `skmem_md_seg_size` | `bsd/skywalk/mem/skmem_region.c` |
+| `skmem_seg_size` | `bsd/skywalk/mem/skmem_region.c` |
+| `skmem_usr_buf_seg_size` | `bsd/skywalk/mem/skmem_region.c` |
+| `socket_debug` | `bsd/kern/uipc_socket.c` |
+| `sosend_assert_panic` | `bsd/kern/uipc_socket.c` |
+| `syscall_rejection_mode` | `bsd/kern/kern_debug.c` |
+| `tcp_link_heuristics` | `bsd/netinet/tcp_subr.c` |
+| `tcp_log` | `bsd/netinet/tcp_subr.c` |
+| `tcp_rxt_seg_max` | `bsd/netinet/tcp_subr.c` |
+| `trace` | `bsd/kern/kdebug_common.c` |
+| `trace_panic` | `bsd/kern/kdebug_common.c` |
+| `trace_typefilter` | `bsd/kern/kdebug_common.c` |
+| `trace_wake` | `bsd/kern/kdebug_common.c` |
+| `trace_wrap` | `bsd/kern/kdebug_common.c` |
+| `udp_log` | `bsd/netinet/udp_usrreq.c` |
+| `unentitled_ios_sim_launch` | `bsd/kern/kern_exec.c` |
+| `uthread_iocount_trace` | `bsd/vfs/vfs_subr.c` |
+| `vfs_purge_vm_pagers` | `bsd/vfs/vfs_syscalls.c` |
+| `vlan` | `bsd/net/if_vlan.c` |
+| `vm_pressure_notify_min_footprint_mb` | `bsd/kern/kern_memorystatus_notify.c` |
+| `vm_shared_region_by_entitlement` | `bsd/kern/kern_exec.c` |
+| `vm_shared_region_per_team_id` | `bsd/kern/kern_exec.c` |
+| `vm_shared_region_reslide_aslr` | `bsd/kern/kern_exec.c` |
+| `vm_shared_region_reslide_restrict` | `bsd/kern/kern_exec.c` |
+| `vn_dealloc_level` | `bsd/vfs/vfs_subr.c` |
+| `vnguard` | `bsd/kern/kern_guarded.c` |
+| `vnode_iocount_trace` | `bsd/vfs/vfs_subr.c` |
+
+### iokit
+
+| Argument | Read in |
+|---|---|
+| `boot-uuid` | `iokit/bsddev/IOKitBSDInit.cpp` |
+| `clamshell` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `corefile_size_mb` | `iokit/bsddev/IOKitBSDInit.cpp` |
+| `darkwake` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `dart` | `iokit/Kernel/IOPlatformExpert.cpp` |
+| `dextrelaunch` | `iokit/Kernel/IOService.cpp` |
+| `disable_dext_crash_reboot` | `iokit/Kernel/IOUserServer.cpp` |
+| `dk` | `iokit/Kernel/IOUserServer.cpp` |
+| `dk_panic_on_setpowerstate_hang` | `iokit/Kernel/IOService.cpp` |
+| `dk_panic_on_shutdown_hang` | `iokit/Kernel/IOService.cpp` |
+| `dk_power_state_timeout_ms` | `iokit/Kernel/IOService.cpp` |
+| `dk_shutdown_timeout_ms` | `iokit/Kernel/IOService.cpp` |
+| `enforce-power-entitlement` | `iokit/Kernel/IOUserClient.cpp` |
+| `enforce_platform_action_safety` | `iokit/Kernel/IOPlatformExpert.cpp` |
+| `epdm-skip-nvram` | `iokit/Kernel/IONVRAM.cpp` |
+| `exp` | `iokit/Kernel/IODeviceTreeSupport.cpp` |
+| `halt_restart_timeout` | `iokit/Kernel/IOPlatformExpert.cpp` |
+| `haltmslog` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `haltmspanic` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `hfile` | `iokit/Kernel/IOHibernateIO.cpp` |
+| `interrupt_accounting` | `iokit/Kernel/IOInterruptAccounting.cpp` |
+| `io` | `iokit/Kernel/IOKitDebug.cpp` |
+| `iocthreads` | `iokit/Kernel/IOService.cpp` |
+| `iokit_print_verbose_match_logs` | `iokit/Kernel/IOService.cpp` |
+| `iotrace` | `iokit/Kernel/IOKitDebug.cpp`, `osfmk/kern/iotrace.c` |
+| `kernPOST` | `iokit/Kernel/IOServicePM.cpp`, `osfmk/arm64/machine_routines.c` and others |
+| `mseg` | `iokit/Kernel/IOMemoryCursor.cpp` |
+| `network-type` | `iokit/bsddev/IOKitBSDInit.cpp` |
+| `noidle` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `nvram-log` | `iokit/Kernel/IONVRAM.cpp` |
+| `pmcallouttimer` | `iokit/Kernel/IOServicePM.cpp` |
+| `pmtimeout` | `iokit/Kernel/IOServicePM.cpp` |
+| `rootdev` | `iokit/bsddev/IOKitBSDInit.cpp` |
+| `setpowerstate_log` | `iokit/Kernel/IOServicePM.cpp` |
+| `setpowerstate_panic` | `iokit/Kernel/IOServicePM.cpp` |
+| `swd_panic` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `swd_sleeptimeout` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `swd_timeout` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `swd_wakereason_panic` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `swd_waketimeout` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `test_sleep_in_vm` | `iokit/Kernel/IOPMrootDomain.cpp` |
+| `wdt` | `iokit/bsddev/IOKitBSDInit.cpp`, `osfmk/arm/arm_init.c` and others |
+
+### libkern
+
+| Argument | Read in |
+|---|---|
+| `-nokcmismatchpanic` | `libkern/c++/OSKext.cpp` |
+| `daily_max_dext_crashes` | `libkern/c++/OSKext.cpp` |
+| `kextlog` | `libkern/c++/OSKext.cpp` |
+| `lq_nslots` | `libkern/os/log_queue.c` |
+| `lq_size_order` | `libkern/os/log_queue.c` |
+| `rlog` | `libkern/os/refcnt.c` |
+
+### osfmk
+
+| Argument | Read in |
+|---|---|
+| `-cpuid` | `osfmk/i386/cpuid.c` |
+| `-disable_atm` | `osfmk/atm/atm.c` |
+| `-disable_cseg_write_protection` | `osfmk/vm/vm_compressor.c` |
+| `-disable_exclave_stackshot` | `osfmk/kern/kern_stackshot.c` |
+| `-disable_freezer_cseg_acct` | `osfmk/vm/vm_compressor.c` |
+| `-disable_mtx_chk` | `osfmk/i386/locks_i386_opt.c`, `osfmk/kern/lock_mtx.c` |
+| `-disable_x86_64h` | `osfmk/i386/cpuid.c` |
+| `-enable_x86_64h` | `osfmk/i386/cpuid.c` |
+| `-enforce_strict_reply` | `osfmk/ipc/ipc_policy.c` |
+| `-fp_exceptions` | `osfmk/arm64/sleh.c` |
+| `-interrupt_latency_assert_enable` | `osfmk/i386/trap.c` |
+| `-ipcpv_telemetry_enabled` | `osfmk/ipc/ipc_policy.c` |
+| `-kernel_text_ps_4K` | `osfmk/x86_64/pmap.c` |
+| `-kt-shared` | `osfmk/kern/kalloc.c` |
+| `-no-precise-pmcs` | `osfmk/kern/recount.c` |
+| `-no_corpses` | `osfmk/corpses/corpse.c` |
+| `-no_shared_cr3` | `osfmk/x86_64/pmap.c` |
+| `-no_slto_panic` | `osfmk/kern/startup.c` |
+| `-nomsr35h` | `osfmk/i386/cpuid.c` |
+| `-nomt_core` | `osfmk/x86_64/cpc_x86_64.c` |
+| `-panic_on_exception_triage` | `osfmk/kern/exception.c` |
+| `-pmap_disable_kheap_nx` | `osfmk/x86_64/pmap.c` |
+| `-pmap_disable_kstack_nx` | `osfmk/x86_64/pmap.c` |
+| `-pmap_pagetable_corruption_deassert` | `osfmk/i386/pmap_internal.h` |
+| `-pmap_pcid_disable` | `osfmk/x86_64/pmap_pcid.c` |
+| `-pmap_smap_disable` | `osfmk/x86_64/pmap.c` |
+| `-pmap_smep_disable` | `osfmk/x86_64/pmap.c` |
+| `-pmap_trace` | `osfmk/x86_64/pmap.c` |
+| `-qos-policy-allow` | `osfmk/kern/thread_policy.c` |
+| `-rt-allow_policy-enable` | `osfmk/kern/thread_policy.c` |
+| `-show_pointers` | `osfmk/kern/startup.c` |
+| `-topo` | `osfmk/i386/cpu_threads.c` |
+| `-vm_compressor_hybrid` | `osfmk/vm/vm_compressor_algorithms.c` |
+| `-vm_compressor_wk` | `osfmk/vm/vm_compressor_algorithms.c` |
+| `-zc` | `osfmk/kern/zalloc.c` |
+| `-zt` | `osfmk/kern/zalloc.c` |
+| `_fpu` | `osfmk/i386/cpuid.c` |
+| `_panicd_corename` | `osfmk/kdp/kdp_udp.c` |
+| `_panicd_ip` | `osfmk/kdp/kdp_udp.c` |
+| `_router_ip` | `osfmk/kdp/kdp_udp.c` |
+| `allow_legacy_mach_msg` | `osfmk/ipc/ipc_policy.c` |
+| `alternate_debugger_init` | `osfmk/arm64/alternate_debugger.c` |
+| `alternate_debugger_init_pages` | `osfmk/arm64/alternate_debugger.c` |
+| `alternate_debugger_pause_for_load_at_boot` | `osfmk/arm64/alternate_debugger.c` |
+| `arm64_maxoffset` | `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/sptm/pmap/pmap.c` |
+| `arm_maxoffset` | `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/sptm/pmap/pmap.c` |
+| `atm_diagnostic_config` | `osfmk/atm/atm.c` |
+| `avx512` | `osfmk/i386/fpu.c` |
+| `bg_preempt` | `osfmk/kern/sched_prim.c` |
+| `bootprofile_buffer_size` | `osfmk/kern/bootprofile.c` |
+| `bootprofile_interval_ms` | `osfmk/kern/bootprofile.c` |
+| `bootprofile_proc_name` | `osfmk/kern/bootprofile.c` |
+| `bootprofile_stackshot_flags` | `osfmk/kern/bootprofile.c` |
+| `bootprofile_type` | `osfmk/kern/bootprofile.c` |
+| `bpret` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` |
+| `c_debug_events` | `osfmk/vm/vm_compressor.c` |
+| `c_ripe_age_s` | `osfmk/vm/vm_compressor.c` |
+| `c_segment_mprotect` | `osfmk/vm/vm_compressor.c` |
+| `clump_size` | `osfmk/vm/vm_resident.c` |
+| `cluster_power` | `osfmk/arm64/machine_routines.c` |
+| `colors` | `osfmk/vm/vm_resident.c` |
+| `compress_mte` | `osfmk/vm/vm_object.c` |
+| `coredump_encryption` | `osfmk/kdp/kdp_core.c` |
+| `corpse_for_fatal_memkill` | `osfmk/corpses/corpse.c` |
+| `corpse_threshold_system_limit` | `osfmk/corpses/corpse.c` |
+| `cpu_boot_timeout_secs` | `osfmk/kern/processor.c` |
+| `cpulimit_affects_quantum` | `osfmk/kern/sched_prim.c` |
+| `cpumask` | `osfmk/arm64/machine_routines.c` |
+| `cpus` | `osfmk/arm64/machine_routines.c`, `osfmk/i386/i386_init.c` |
+| `cpus_defeatures` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` |
+| `cpus_per_pset` | `osfmk/i386/cpu_topology.c` |
+| `cv_notif_port_required_enforced` | `osfmk/ipc/ipc_policy.c` |
+| `cwad` | `osfmk/i386/cpuid.c` |
+| `cwae` | `osfmk/i386/cpuid.c` |
+| `dataconstro` | `osfmk/x86_64/pmap.c` |
+| `debug` | `osfmk/kern/debug.c` |
+| `debug4k_filter` | `osfmk/vm/vm_map.c` |
+| `delay_above_gb` | `osfmk/vm/vm_resident.c` |
+| `diag` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` and others |
+| `direct_handoff` | `osfmk/kern/sched_prim.c` |
+| `disable_conclave_taint` | `osfmk/kern/task.c` |
+| `disable_exc_resource` | `osfmk/kern/task.c` |
+| `disable_exc_resource_during_audio` | `osfmk/kern/task.c` |
+| `disable_NO_SMT_threads` | `osfmk/kern/sched_dualq.c` |
+| `disable_persona_propagate_check` | `osfmk/bank/bank.c` |
+| `drain_uart_sync` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` and others |
+| `enable_copyout_shim` | `osfmk/kern/copyout_shim.c` |
+| `enable_pac_exception` | `osfmk/kern/task.c` |
+| `enable_sme` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` |
+| `enable_wakeup_reports` | `osfmk/kern/task.c` |
+| `exc_on_frozen_swapin` | `osfmk/vm/vm_compressor.c` |
+| `exc_resource_threads_enabled` | `osfmk/kern/thread.c` |
+| `exc_via_corpse_forking` | `osfmk/corpses/corpse.c` |
+| `exception_log_max_pid` | `osfmk/kern/exception.c` |
+| `exclaves_debug` | `osfmk/kern/exclaves.c` |
+| `exclaves_entitlement_flags` | `osfmk/kern/exclaves.c` |
+| `exclaves_ipcb_cache` | `osfmk/kern/exclaves_xnuproxy.c` |
+| `expecting_ipi_wfe_timeout_usec` | `osfmk/arm64/cpu.c` |
+| `fastipi` | `osfmk/arm64/machine_routines.c` |
+| `fastipitimeout` | `osfmk/arm64/machine_routines.c` |
+| `fbdp_no_panic4` | `osfmk/vm/vm_object.c` |
+| `fill` | `osfmk/vm/vm_resident.c` |
+| `fpsimd_fault_popc` | `osfmk/i386/fpu.c` |
+| `gobj_do_simulated_crashes` | `osfmk/vm/vm_map.c` |
+| `gobj_telemetry_threshold` | `osfmk/vm/vm_map.c` |
+| `hcalls` | `osfmk/i386/cpuid.c` |
+| `himemory_mode` | `osfmk/i386/i386_init.c` |
+| `hwm_user_cores` | `osfmk/kern/task.c` |
+| `immediate_NMI` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` and others |
+| `imp_interactive_receiver` | `osfmk/kern/task_policy.c` |
+| `insn_capcnt` | `osfmk/i386/i386_init.c` |
+| `intcpumax` | `osfmk/i386/lapic_native.c` |
+| `interrupt_latency_cap_us` | `osfmk/i386/trap.c` |
+| `interrupt_watchdog` | `osfmk/i386/mp.c` |
+| `io_telemetry_limit` | `osfmk/kern/task.c` |
+| `iokit_iomd_setownership_enabled` | `osfmk/vm/vm_init.c` |
+| `iotrace_epc` | `osfmk/kern/iotrace.c` |
+| `ipc_control_port_options` | `osfmk/ipc/ipc_policy.c` |
+| `ipc_portbt` | `osfmk/ipc/ipc_port.c` |
+| `jtag` | `osfmk/arm64/cpu.c` |
+| `kasan_zrecs` | `osfmk/kern/zalloc.c` |
+| `kdp_crashdump_pkt_size` | `osfmk/kdp/kdp_udp.c` |
+| `kdp_ip_addr` | `osfmk/kdp/kdp_udp.c` |
+| `kdp_match_name` | `osfmk/kdp/kdp_udp.c`, `osfmk/kern/debug.c` |
+| `kern.compressor_pool_multiplier` | `osfmk/vm/vm_compressor.c` |
+| `kern.perf_tg_no_dipi` | `osfmk/kern/thread_group.c` |
+| `kern.thread_group_extra_bytes` | `osfmk/kern/thread_group.c` |
+| `kern.thread_group_set_by_bankvoucher` | `osfmk/kern/thread_group.c` |
+| `kernel_stack_pages` | `osfmk/kern/stack.c` |
+| `kperf` | `osfmk/kperf/kperf.c` |
+| `kt` | `osfmk/kern/kalloc.c` |
+| `kt_fixed_zones` | `osfmk/kern/kalloc.c` |
+| `kt_var_heaps` | `osfmk/kern/kalloc.c` |
+| `kt_var_ptr_heaps` | `osfmk/kern/kalloc.c` |
+| `lapic_dont_panic` | `osfmk/i386/lapic_native.c` |
+| `lbr_support` | `osfmk/i386/i386_init.c` |
+| `lck_rw_recursive_shared_assert` | `osfmk/kern/lock_rw.c` |
+| `lcks` | `osfmk/kern/locks.c` |
+| `longterm` | `osfmk/kern/timer_call.c` |
+| `lw_corpses` | `osfmk/corpses/corpse.c` |
+| `malloc_no_cow` | `osfmk/vm/vm_map.c` |
+| `malloc_no_cow_except_fork` | `osfmk/vm/vm_map.c` |
+| `max_cpumon_interval` | `osfmk/kern/task_policy.c` |
+| `max_cpumon_percentage` | `osfmk/kern/task_policy.c` |
+| `max_unsafe_fixed_quanta` | `osfmk/kern/sched_prim.c` |
+| `max_unsafe_rt_quanta` | `osfmk/kern/sched_prim.c` |
+| `max_valid_dma_addr` | `osfmk/i386/i386_vm_init.c` |
+| `max_wfe_us` | `osfmk/arm64/machine_routines.c` |
+| `maxloreserve` | `osfmk/i386/i386_vm_init.c` |
+| `maxmem` | `osfmk/arm/arm_init.c`, `osfmk/arm64/sptm/arm_init_sptm.c` and others |
+| `memmap` | `osfmk/i386/i386_vm_init.c` |
+| `meter` | `osfmk/console/video_console.c` |
+| `ml-timeout-global-scale` | `osfmk/kern/machine.c` |
+| `ml-timeout-report-phy-read-delay` | `osfmk/kern/machine.c` |
+| `ml-timeout-report-phy-write-delay` | `osfmk/kern/machine.c` |
+| `mte_ts_compressor` | `osfmk/vm/vm_mteinfo.c` |
+| `mte_ts_grab` | `osfmk/vm/vm_mteinfo.c` |
+| `mte_ts_grab_rsv` | `osfmk/vm/vm_mteinfo.c` |
+| `mte_ts_vmtag` | `osfmk/vm/vm_mteinfo.c` |
+| `mtxspin` | `osfmk/arm64/machine_routines.c`, `osfmk/i386/machine_routines.c` |
+| `mutex-spin` | `osfmk/arm64/machine_routines.c` |
+| `my_zone_make_ro` | `osfmk/kern/zalloc_ro_shim.h` |
+| `nested_panic_max` | `osfmk/kern/debug.c` |
+| `nointr_consio` | `osfmk/console/serial_console.c` |
+| `nonurgent_preemption_timer` | `osfmk/kern/sched_prim.c` |
+| `npvhash` | `osfmk/x86_64/pmap.c` |
+| `nvram_paniclog` | `osfmk/i386/AT386/model_dep.c` |
+| `ool_port_array_enforced` | `osfmk/ipc/ipc_policy.c` |
+| `oslog_exclaves` | `osfmk/kern/exclaves_log.c` |
+| `pac_replace_ptrs_user` | `osfmk/kern/exception.c` |
+| `page_worker_table_size` | `osfmk/vm/vm_object.c` |
+| `panic_clmismatch` | `osfmk/i386/i386_init.c` |
+| `panic_io_port` | `osfmk/i386/panic_notify.c` |
+| `panic_object_not_alive` | `osfmk/vm/vm_fault.c` |
+| `panic_on_cs_killed` | `osfmk/vm/vm_fault.c` |
+| `panic_on_dyld_issue` | `osfmk/vm/vm_shared_region.c` |
+| `panic_on_jit_guard` | `osfmk/arm64/sleh.c` |
+| `panic_on_mlock_failure` | `osfmk/vm/vm_map.c` |
+| `panic_on_no_footprint_for_debug` | `osfmk/vm/vm_memory_entry.c` |
+| `panic_on_trap_mask` | `osfmk/i386/i386_init.c` |
+| `panic_on_trap_procname` | `osfmk/i386/i386_init.c` |
+| `panic_on_unsigned_execute` | `osfmk/vm/vm_map.c` |
+| `panic_restart_timeout` | `osfmk/i386/machine_routines.c` |
+| `panicd_port` | `osfmk/kdp/kdp_udp.c` |
+| `phyreadmaxus` | `osfmk/i386/machine_routines.c` |
+| `phys_carveout_core` | `osfmk/kern/debug.c` |
+| `phys_carveout_mb` | `osfmk/kern/debug.c` |
+| `phywritemaxus` | `osfmk/i386/machine_routines.c` |
+| `pmap_asid_plru` | `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/sptm/pmap/pmap.c` |
+| `pmap_asserts` | `osfmk/x86_64/pmap.c` |
+| `pmap_inp_max` | `osfmk/x86_64/pmap_pcid.c` |
+| `pmap_ledgers_panic` | `osfmk/kern/ledger.c` |
+| `pmap_ledgers_panic_leeway` | `osfmk/kern/ledger.c` |
+| `pmap_panic_dev_wimg_on_managed` | `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/sptm/pmap/pmap.c` |
+| `pmap_stats_assert` | `osfmk/x86_64/pmap.c` |
+| `pmap_trace` | `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/sptm/pmap/pmap.c` |
+| `pmsafe_debug` | `osfmk/i386/AT386/model_dep.c` |
+| `poll` | `osfmk/kern/sched_prim.c` |
+| `preempt` | `osfmk/kern/sched_prim.c` |
+| `prioritize_launch` | `osfmk/ipc/ipc_port.c` |
+| `processor_exit` | `osfmk/kern/processor.c` |
+| `pvpanic_io_port` | `osfmk/i386/panic_notify.c` |
+| `pvticket` | `osfmk/arm/locks_arm.c`, `osfmk/i386/locks_i386.c` |
+| `qos_override_mode` | `osfmk/kern/thread_policy.c` |
+| `restricted_data_mode` | `osfmk/kern/kalloc.c` |
+| `rt_allow_limit_interval` | `osfmk/kern/thread_policy.c` |
+| `rt_allow_limit_percent` | `osfmk/kern/thread_policy.c` |
+| `rt_ini_count` | `osfmk/kern/remote_time.c` |
+| `safe_fixed_multiplier` | `osfmk/kern/sched_prim.c` |
+| `safe_rt_multiplier` | `osfmk/kern/sched_prim.c` |
+| `sched_clutch_bucket_group_interactive_pri` | `osfmk/kern/sched_clutch.c` |
+| `sched_debug` | `osfmk/kern/sched_prim.c` |
+| `sched_decay_penalty` | `osfmk/kern/sched_prim.c` |
+| `sched_decay_usage_age_factor` | `osfmk/kern/sched_prim.c` |
+| `sched_pri_decay_limit` | `osfmk/kern/sched_prim.c` |
+| `secluded_for_apps` | `osfmk/vm/vm_resident.c` |
+| `secluded_for_filecache` | `osfmk/vm/vm_resident.c` |
+| `secluded_for_iokit` | `osfmk/vm/vm_resident.c` |
+| `secluded_shutoff_mb` | `osfmk/vm/vm_resident.c` |
+| `secure_coredump` | `osfmk/kdp/sk_core.c` |
+| `serverperfmode` | `osfmk/kern/startup.c` |
+| `shmem_timeout_sec` | `osfmk/kdp/output_stages/out_shmem.c` |
+| `slto_us` | `osfmk/arm64/machine_routines.c`, `osfmk/i386/machine_routines.c` |
+| `smr_call_cnt_cap` | `osfmk/kern/smr.c` |
+| `smr_call_size_cap` | `osfmk/kern/smr.c` |
+| `smr_wait_spin_us` | `osfmk/kern/smr.c` |
+| `sop_kstack_reduce` | `osfmk/arm64/sop.c` |
+| `specres_debug` | `osfmk/arm/pmap/pmap.c` |
+| `sptm_stability_hacks` | `osfmk/arm64/sptm/arm_init_sptm.c` |
+| `stackshot_maxsz` | `osfmk/kern/kern_stackshot.c` |
+| `stackshot_single_thread` | `osfmk/kern/kern_stackshot.c` |
+| `startup_debug` | `osfmk/kern/startup.c` |
+| `support_bootcpu_shutdown` | `osfmk/kern/processor.c` |
+| `task_exc_guard_default` | `osfmk/kern/task.c` |
+| `task_iomon_interval_secs` | `osfmk/kern/task.c` |
+| `task_iomon_limit_mb` | `osfmk/kern/task.c` |
+| `task_policy_suppression_flags` | `osfmk/kern/task_policy.c` |
+| `task_refgrp` | `osfmk/kern/task_ref.c` |
+| `task_wakeups_monitor_interval` | `osfmk/kern/task.c` |
+| `task_wakeups_monitor_rate` | `osfmk/kern/task.c` |
+| `telemetry_buffer_size` | `osfmk/kern/telemetry.c` |
+| `telemetry_kernel_buffer_size_pow_2` | `osfmk/kern/telemetry.c` |
+| `telemetry_mss_fault_period` | `osfmk/kern/telemetry.c` |
+| `telemetry_mss_grab_period` | `osfmk/kern/telemetry.c` |
+| `telemetry_notification_leeway` | `osfmk/kern/telemetry.c` |
+| `text_corruption_panic` | `osfmk/vm/vm_fault.c` |
+| `thid_should_crash` | `osfmk/kern/ipc_tt.c` |
+| `timebase_offset` | `osfmk/arm64/cpu.c` |
+| `timebase_validation` | `osfmk/arm/rtclock.c` |
+| `timer_scan_interval_us` | `osfmk/kern/timer_call.c` |
+| `timer_scan_limit_us` | `osfmk/kern/timer_call.c` |
+| `tlbto_us` | `osfmk/i386/machine_routines.c` |
+| `tlto_us` | `osfmk/arm64/machine_routines.c` |
+| `tracephyreadus` | `osfmk/i386/machine_routines.c` |
+| `tracephywriteus` | `osfmk/i386/machine_routines.c` |
+| `trap_telemetry_disable_all` | `osfmk/kern/trap_telemetry.c` |
+| `trap_telemetry_disable_ca` | `osfmk/kern/trap_telemetry.c` |
+| `trap_telemetry_dump_code` | `osfmk/kern/trap_telemetry.c` |
+| `trap_telemetry_dump_type` | `osfmk/kern/trap_telemetry.c` |
+| `ts_htable_buckets` | `osfmk/kern/turnstile.c` |
+| `TSC_deadline_timer` | `osfmk/i386/rtclock_native.c` |
+| `TSC_sync_margin` | `osfmk/i386/mp.c` |
+| `tss_should_crash` | `osfmk/kern/thread_act.c` |
+| `turnstile_max_hop` | `osfmk/kern/turnstile.c` |
+| `ugo` | `osfmk/kern/thread.c` |
+| `uncore_pmi_mask` | `osfmk/arm64/monotonic_arm64.c` |
+| `unrestrict_coalition_syscalls` | `osfmk/kern/coalition.c` |
+| `up_style_idle_exit` | `osfmk/arm/caches.c` |
+| `urgency_notification_abstime` | `osfmk/i386/i386_init.c` |
+| `use_contiguous_hint` | `osfmk/arm64/arm_vm_init.c` |
+| `validation_disables` | `osfmk/kern/debug.c` |
+| `verbose_panic_flow_logging` | `osfmk/kern/debug.c` |
+| `vm_cf_max_buf_size` | `osfmk/vm/vm_map.c` |
+| `vm_chead_rehint` | `osfmk/vm/vm_object.c` |
+| `vm_chead_select` | `osfmk/vm/vm_object.c` |
+| `vm_cheads` | `osfmk/vm/vm_object.c` |
+| `vm_check_refs_on_alloc` | `osfmk/vm/vm_resident.c` |
+| `vm_compression_limit` | `osfmk/vm/vm_compressor.c` |
+| `vm_compressor_codec` | `osfmk/vm/vm_compressor_algorithms.c` |
+| `vm_compressor_minor_frag_threshold_pct` | `osfmk/vm/vm_compressor.c` |
+| `vm_compressor_scavenger_enabled` | `osfmk/vm/vm_pageout.c` |
+| `vm_compressor_segment_buffer_size` | `osfmk/vm/vm_compressor.c` |
+| `vm_compressor_validation` | `osfmk/vm/vm_compressor.c` |
+| `vm_deactivate_behind` | `osfmk/vm/vm_fault.c` |
+| `vm_deactivate_behind_min_resident_ratio` | `osfmk/vm/vm_fault.c` |
+| `vm_debug` | `osfmk/vm/vm_map.c` |
+| `vm_footprint_suspend_allowed` | `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/sptm/pmap/pmap.c` |
+| `vm_lock_contention_debug` | `osfmk/vm/vm_map.c` |
+| `vm_log_debug` | `osfmk/vm/vm_pageout.c` |
+| `vm_log_to_serial` | `osfmk/vm/vm_pageout.c` |
+| `vm_map_debug_apple_protect` | `osfmk/vm/vm_map.c` |
+| `vm_map_debug_fourk` | `osfmk/vm/vm_map.c` |
+| `vm_map_executable_immutable` | `osfmk/vm/vm_map.c` |
+| `vm_map_kernel_alloc_limit_mode` | `osfmk/vm/vm_map.c` |
+| `vm_map_range_overflows_log` | `osfmk/vm/vm_map.c` |
+| `vm_max_num_swap_files` | `osfmk/vm/vm_compressor_backing_store.c` |
+| `vm_memory_malloc_no_cow_mask` | `osfmk/vm/vm_map.c` |
+| `vm_object_pagein_throttle` | `osfmk/vm/vm_fault.c` |
+| `vm_object_tracking` | `osfmk/vm/vm_object.c` |
+| `vm_object_upl_throttle_delay_us` | `osfmk/vm/vm_pageout.c` |
+| `vm_page_bg_exclude_external` | `osfmk/vm/vm_resident.c` |
+| `vm_page_bg_mode` | `osfmk/vm/vm_resident.c` |
+| `vm_page_bg_target` | `osfmk/vm/vm_resident.c` |
+| `vm_page_donate_mode` | `osfmk/vm/vm_resident.c` |
+| `vm_page_max_speculative_age_q` | `osfmk/vm/vm_pageout.c` |
+| `vm_protect_privileged_from_untrusted` | `osfmk/vm/vm_fault.c` |
+| `vm_reclaim_abandonment_threshold` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_autotrim_pct_critical` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_autotrim_pct_normal` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_autotrim_pct_pressure` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_chunk_size` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_debug` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_enabled` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_panic_on_kill` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_sampling_period_critical_ns` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_sampling_period_normal_ns` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_sampling_period_pressure_ns` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_wma_denom` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_wma_weight_base` | `osfmk/vm/vm_reclaim.c` |
+| `vm_reclaim_wma_weight_cur` | `osfmk/vm/vm_reclaim.c` |
+| `vm_restricted_to_single_processor` | `osfmk/vm/vm_pageout.c` |
+| `vm_rtfault_records` | `osfmk/vm/vm_fault.c` |
+| `vm_sanitize_telemeter_to_serial` | `osfmk/vm/vm_sanitize.c` |
+| `vm_shared_region_destroy_delay` | `osfmk/vm/vm_shared_region.c` |
+| `vm_swapfile_creation_delay_ns` | `osfmk/vm/vm_compressor_backing_store.c` |
+| `vmcomp_ecluster` | `osfmk/vm/vm_pageout.c` |
+| `vmcomp_threads` | `osfmk/vm/vm_pageout.c` |
+| `vmpgo_pcluster` | `osfmk/vm/vm_pageout.c` |
+| `vmpgo_protect_realtime` | `osfmk/vm/vm_pageout.c` |
+| `vmpgoi_maxlaundry` | `osfmk/vm/vm_pageout.c` |
+| `vmtaglog` | `osfmk/vm/vm_resident.c` |
+| `vps_dynamic_priority_enabled` | `osfmk/vm/vm_pageout.c` |
+| `vti` | `osfmk/i386/machine_routines.c` |
+| `waitq_flush_excess_threads` | `osfmk/kern/waitq.c` |
+| `waitq_flush_excess_time_mt` | `osfmk/kern/waitq.c` |
+| `waitq_set_unlink_batch` | `osfmk/kern/waitq.c` |
+| `wfe_events_sec` | `osfmk/arm64/machine_routines.c` |
+| `wfe_mode` | `osfmk/arm64/cpu.c` |
+| `wfi` | `osfmk/arm64/cpu.c` |
+| `workaround_41447923` | `osfmk/vm/vm_object.c` |
+| `wpkernel` | `osfmk/x86_64/pmap.c` |
+| `wqsize` | `osfmk/kern/waitq.c` |
+| `x2apic` | `osfmk/i386/lapic_native.c` |
+| `xnu_restricted` | `osfmk/arm64/sptm/pmap/pmap.c` |
+| `yield` | `osfmk/i386/AT386/model_dep.c` |
+| `yield_delay_us` | `osfmk/arm64/machine_routines.c`, `osfmk/i386/machine_routines.c` |
+| `zc_mag_size` | `osfmk/kern/zalloc.c` |
+| `zet` | `osfmk/kern/zalloc.c` |
+| `zlfreq` | `osfmk/kern/zalloc.c` |
+| `zlog` | `osfmk/kern/zalloc.c` |
+| `zlsize` | `osfmk/kern/zalloc.c` |
+| `zone_early_thres_mul` | `osfmk/kern/zalloc.c` |
+| `zone_map_jetsam_limit` | `osfmk/kern/zalloc.c` |
+| `zrecs` | `osfmk/kern/zalloc.c` |
+| `zsize` | `osfmk/kern/zalloc.c` |
+| `zzc_rate` | `osfmk/kern/zalloc.c` |
+
+### pexpert
+
+| Argument | Read in |
+|---|---|
+| `-enable_kprintf_spam` | `pexpert/arm/pe_kprintf.c` |
+| `-noprogress` | `pexpert/arm/pe_init.c` |
+| `-noprogressonce` | `pexpert/arm/pe_init.c` |
+| `-progress` | `pexpert/arm/pe_init.c` |
+| `assertions` | `pexpert/gen/pe_gen.c` |
+| `cpu-factor` | `pexpert/gen/pe_gen.c` |
+| `diagnostic_api` | `pexpert/gen/pe_gen.c` |
+| `disable-uart-irq` | `pexpert/arm/pe_serial.c` |
+| `mmio_uart` | `pexpert/i386/pe_serial.c` |
+| `panic_trace` | `pexpert/arm/hwtrace/hwtrace.c` |
+| `panic_trace_debug` | `pexpert/arm/hwtrace/hwtrace.c` |
+| `pcie_mmio_uart` | `pexpert/i386/pe_serial.c` |
+| `serial-device` | `pexpert/arm/pe_serial.c` |
+| `serial-device-name` | `pexpert/arm/pe_serial.c` |
+| `serialbaud` | `pexpert/i386/pe_serial.c` |
+| `statistics` | `pexpert/gen/pe_gen.c` |
+| `stop_clocks` | `pexpert/arm/hwtrace/hwtrace.c` |
+
+### san
+
+| Argument | Read in |
+|---|---|
+| `-ubsan_force_panic` | `san/memory/ubsan_minimal.c` |
+| `kasan` | `san/memory/kasan.c` |
+| `kasan.bl` | `san/memory/kasan_dynamic_denylist.c` |
+| `kasan.checks` | `san/memory/kasan.c` |
+| `ksancov.on_demand` | `san/coverage/kcov_ksancov.c` |

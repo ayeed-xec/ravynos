@@ -1,20 +1,44 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GraphyxOS Authors -->
 
-# What is ravynOS? [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
+# GraphyxOS
 
-ravynOS is an open source OS project that aims to provide a similar experience and some compatibility with macOS on x86-64 (and eventually arm64/arm64e) systems. It builds on the solid foundations of Darwin and FreeBSD, existing open source packages in the same space, and new code to fill the gaps.
+GraphyxOS is an open-source operating system that aims to run software built for macOS
+26.5. The idea is the one ReactOS applies to Windows: provide the same interfaces and
+the same behaviour from open code, so that existing programs run unmodified.
 
-The main design goals are:
-- Source compatibility with macOS applications (i.e. you could compile a Mac application on ravynOS and run it). Binary compatibility eventually.
-- Similar GUI metaphors and familiar UX (file manager, application launcher, top menu bar that reflects the open application, etc) which provide the expected Apple APIs to applications
-- Compatible with macOS folder layouts (/Library, /System, /Users, /Volumes, etc) and filesystems (HFS+, APFS) plus other useful filesystems like FAT, NTFS, ZFS.
-- Self-contained applications in [App Bundles](https://developer.apple.com/documentation/foundation/bundle) with support for DMG files and other archive formats.
-- Updated Unix environment with current tools, shells, and power user tools
-- Pleasant to use, secure, stable, and performant
+It is built from three kinds of code:
 
-### Join us!
+- **Apple's open-source releases** for macOS 26.5: the XNU kernel, dyld, libdispatch,
+  the Objective-C runtime and others, pinned to the published tags in `VENDORS`.
+- **Other open-source projects**, such as LLVM and FreeBSD's `msun`.
+- **Our own code** where Apple publishes nothing or publishes it on terms that do not
+  allow redistribution: the boot loader, corecrypto, XPC, the APFS reader and the build
+  tool among them.
 
-* Can you help build the dream? See the current projects/needs in [CONTRIBUTING.md](CONTRIBUTING.md)!
-* Our [Discord](https://discord.com/invite/8caJbAGNwY) server.
-* `#ravynOS-general:matrix.org` - join via [Element.io](https://app.element.io/#/room/%23ravynOS-general:matrix.org)
+GraphyxOS contains no macOS binaries and no Apple internal-use code.
+
+## Where it stands
+
+XNU boots on x86_64 under QEMU and starts a small static program as its first process.
+No dynamically linked program runs yet, and there is no shell or desktop.
+[STATUS.md](STATUS.md) has the details.
+
+## Finding your way
+
+| Document | What it covers |
+|---|---|
+| [BUILDING.md](BUILDING.md) | Setting up a host and building |
+| [DESIGN.md](DESIGN.md) | Architecture, source layout and wave plan |
+| [DECISIONS.md](DECISIONS.md) | Why things are the way they are |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Rules for changes, including where code may come from |
+| [BootArgs.md](BootArgs.md) | The loader hand-off and kernel boot arguments |
+
+## Licence
+
+Code written for GraphyxOS is under the BSD 2-Clause licence in [LICENSE](../LICENSE).
+Third-party code keeps its own licence and copyright notices; `VENDORS` and the
+`PROVENANCE` file of each component say what came from where.
+
+macOS and Apple are trademarks of Apple Inc. GraphyxOS is not affiliated with or
+endorsed by Apple.

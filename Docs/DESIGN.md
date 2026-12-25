@@ -58,7 +58,7 @@ Recorded so it is not rebuilt:
   `Libraries/`, which is where `/usr/lib` content belongs.
 - A `Vendor/` folder held pristine copies of other projects, separate from the
   components that use them, and the `_PROVENANCE` files named
-  `ayeed-xec/ravynos@darwin` (a mirror) instead of the real upstream. Third-party
+  a mirror branch instead of the real upstream. Third-party
   code now lives inside its component and the provenance names the project it
   came from.
 - Several competing design documents described different trees. This file is the
@@ -164,7 +164,7 @@ ravynos/
 │   ├── libunwind/                LLVM libunwind, vendored
 │   ├── libxpc/                   clean-room XPC library, ours (Docs/spec/libxpc.md)
 ├── Frameworks/                   → /System/Library/Frameworks
-│   ├── AppKit/  Foundation/      Objective-C
+│   ├── AppKit/                   Objective-C (Foundation joins it when it is written)
 │   ├── CoreFoundation/  CoreGraphics/  CoreText/  Security/    C
 │   └── IOKitUser/                builds IOKit.framework
 │                                 (CoreFoundation-headers and IOKitUser-headers
@@ -259,5 +259,5 @@ Wave 5 is arm64 and Apple Silicon. STATUS.md records what each wave has left.
 - **Move:** `Foundation/*` to `Libraries/*`; adopting trees into their own
   component; the C framework prototypes to `Docs/design/archive/c-prototype/`.
 - **Rewrite:** AppKit and Foundation in Objective-C, starting from the archived
-  demos and Cocotron/swift-foundation as allowed seeds; CoreFoundation replaced
+  demos and swift-foundation as an allowed seed; CoreFoundation replaced
   by a current CF; the SDK generated from the frameworks rather than hand-kept.
