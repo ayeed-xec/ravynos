@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # dyld source coverage
 
@@ -7,10 +7,10 @@ Pinned tree: `Libraries/dyld` (Apple dyld-1378, `VENDORS`, `PROVENANCE`).
 Every source, flag, generated file and static archive of the macOS dyld
 product is listed here. The survey was read with:
 
-    rv xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj dyld-mighty --platform macosx --arch x86_64
-    rv xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj dyld-mighty --platform macosx --arch arm64
-    rv xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libmach_o --platform macosx --arch x86_64
-    rv xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libmach_o --platform macosx --arch arm64
+    forge xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj dyld-mighty --platform macosx --arch x86_64
+    forge xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj dyld-mighty --platform macosx --arch arm64
+    forge xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libmach_o --platform macosx --arch x86_64
+    forge xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libmach_o --platform macosx --arch arm64
 
 The `dyld` target is an aggregate; its native target is `dyld-mighty`, whose
 product is `dyld` (MH_DYLINKER). It depends on the static library target
@@ -18,7 +18,7 @@ product is `dyld` (MH_DYLINKER). It depends on the static library target
 source list and differ only in the per-arch `-Xclang -target-feature +mte`
 flag on arm64.
 
-The project uses Xcode 16 synchronized root groups, so `rv xcode survey` was
+The project uses Xcode 16 synchronized root groups, so `forge xcode survey` was
 taught to expand `PBXFileSystemSynchronizedRootGroup` membership (the files
 listed by each `PBXFileSystemSynchronizedBuildFileExceptionSet`, the attached
 `libdyld_introspection` group and `platformFiltersByRelativePath`).
@@ -137,8 +137,8 @@ ExclaveKit, DriverKit and simulator paths (`SUPPORT_ROSETTA` and
   -Wl,-section_order,__TPRO_CONST,__data:__auth_got:__allocator`.
 - `USER_HEADER_SEARCH_PATHS = ./dyld ./common ./libdyld $(DERIVED_FILE_DIR)`.
 
-What `rv` emits for the `dynamic-linker` kind (ADR-132, ADR-133): `-arch`,
-`-platform_version macos 27.2 27.2`, `-fixup_chains`, `-dylinker`,
+What `forge` emits for the `dynamic-linker` kind (ADR-132, ADR-133): `-arch`,
+`-platform_version macos 26.5 26.5`, `-fixup_chains`, `-dylinker`,
 `-dylinker_install_name /usr/lib/dyld`, `-e __dyld_start`, the `-exported_symbol`,
 `-no_inits` and `-data_const` flags above. Apple's ld64 957.1 does not accept
 `-dirty_data_list` or `-section_order` (and takes options as separate words,
@@ -151,13 +151,13 @@ never comma-separated), so those are dropped; `-nostdlib` and
   `configure archives` shell phase (`build-scripts/configure-dyld-archives.sh`).
   For macOS the script lists `${SDKROOT}/usr/local/lib/dyld/*.a`, excluding
   `libcompiler_rt` and `libunwind`, and adds `libCrashReporterClient.a` and
-  `libcorecrypto_static.a` when present. rv passes the archives from the
+  `libcorecrypto_static.a` when present. forge passes the archives from the
   manifest's `deps.internal` directly instead of a response file.
 - `$(DERIVED_FILE_DIR)/PrebuiltLoader_version.h`: upstream hashes the
   `dyld/PrebuiltLoader.h` record layout with Apple's clang (`-cc1
-  -fdump-record-layouts`) against the macOS SDK. ravynOS stages
-  `Manifests/dyld/include/PrebuiltLoader_version.h` (rv `stage` generate),
-  a ravynOS-owned constant (`0x13780001`, dyld 1378 layout revision 1).
+  -fdump-record-layouts`) against the macOS SDK. GRAPHYX stages
+  `Manifests/dyld/include/PrebuiltLoader_version.h` (forge `stage` generate),
+  a GRAPHYX-owned constant (`0x13780001`, dyld 1378 layout revision 1).
 - `dyld.dirty` is the list of dirty-data symbols in `dyld/dyld.dirty`.
 
 ## Static archives dyld links
@@ -206,7 +206,7 @@ never comma-separated), so those are dropped; `-nostdlib` and
   real `libc_dyld` and `libclosure_static` members the dyld executable now
   links (ADR-134).
 
-## Missing headers, resolved in ravynOS
+## Missing headers, resolved in GRAPHYX
 
 - `mach-o/compact_unwind_encoding.h`: LLVM libunwind's header; staged from the
   pinned llvm-project tree with the libc++ headers component
@@ -223,7 +223,7 @@ never comma-separated), so those are dropped; `-nostdlib` and
 - `PrebuiltLoader_version.h` and `CrashReporterClient.h`: staged into
   `dyld/gen/` by `[[generate]]` rows in `Manifests/dyld/manifest.toml`.
 - `liblibc/plat/dyld/exclaves_dyld.h`: ExclaveKit only; ExclaveKit,
-  DriverKit and simulator paths are excluded from ravynOS builds.
+  DriverKit and simulator paths are excluded from GRAPHYX builds.
 - `System/sys/codesign.h`, `System/sys/csr.h`, `System/sys/reason.h`,
   `System/machine/cpu_capabilities.h`: from the xnu headers staged read-only
   from `Kernel/xnu`; `libamfi.h` is behind `__has_include(<libamfi.h>)`.

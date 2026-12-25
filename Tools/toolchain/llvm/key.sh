@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the stage-1 cache key: a hash over every input that decides what gets
 # built, the llvm-project prune list in VENDORS, and the host tools that do the

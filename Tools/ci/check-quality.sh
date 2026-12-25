@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The quality gate: one score, over the criteria DESIGN.md 2.7 names, each one
 # measured here rather than asserted, and a pass only when every row but one
@@ -156,7 +156,7 @@ fi
 if [ "$record" -eq 1 ]; then
 	cat >"$baseline" <<EOF
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The numbers Tools/ci/check-quality.sh measures and enforces. A row fails when
 # a run measures more than 5 % over these, or over the budget beside it (the

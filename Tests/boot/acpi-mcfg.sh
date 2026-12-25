@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# rv_acpi_pci_window() on the host: the PCI configuration window boot_args
+# acpi_pci_window() on the host: the PCI configuration window boot_args
 # carries comes from the firmware's ACPI MCFG table, and a malformed table must
 # be refused rather than read (S04), so the cases are built here rather than
 # only inside a QEMU smoke.

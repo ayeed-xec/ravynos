@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 subsystem mig_trivial 1000;
 
 #include <mach/std_types.defs>

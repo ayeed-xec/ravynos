@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcc_kext — the kernel's corecrypto replacement
 
@@ -200,7 +200,7 @@ least once (line coverage 100 %, branch coverage ≥ 95 % on `src/`).
 ## 8. Build and integration
 
 - The component is its own manifest (`Kernel/libcc_kext/manifest.toml`), so
-  `rv build` plans it as a static library for both arches.
+  `forge build` plans it as a static library for both arches.
 - Header order: `Kernel/libcc_kext/include` precedes `Kernel/xnu/EXTERNAL_HEADERS`, so
   `<corecrypto/ccsha.h>` resolves to ours. Apple's directory stays until the last entry
   is implemented, then the include order is flipped and Apple's headers are pruned.
@@ -365,7 +365,7 @@ it does not apply to other subsystems, whose own completion rules stay as they a
 
 ## 12. Beyond the kernel
 
-Decided 2026-12-07 (ADR-12, second amendment): ravynOS ships no third-party crypto —
+Decided 2026-12-07 (ADR-12, second amendment): GRAPHYX ships no third-party crypto —
 not Apple's, not NeoDarwinOS's, not BoringSSL. This library is the one implementation.
 
 - **Parity, not transcription.** "Apple-level parity" means the same algorithms, the

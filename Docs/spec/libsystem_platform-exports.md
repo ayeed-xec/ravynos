@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_platform exports
 
@@ -11,8 +11,8 @@ Aliases in `libplatform.aliases`: `__platform_bzero` -> `___bzero`,
 `__os_lock_type_spin` -> `__os_lock_type_eliding`,
 `__os_lock_type_spin` -> `__os_lock_type_transactional`.
 
-The built dylib has **221** exports on `x86_64-ravynos` and **215** on
-`arm64-ravynos` (measured with `llvm-nm -gUj`). Both export every symbol
+The built dylib has **221** exports on `x86_64-graphyx` and **215** on
+`arm64-graphyx` (measured with `llvm-nm -gUj`). Both export every symbol
 below except the documented per-target differences.
 
 ## Core and locks (both targets)

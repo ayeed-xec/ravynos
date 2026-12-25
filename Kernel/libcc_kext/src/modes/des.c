@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * DES and Triple-DES EDE from FIPS 46-3 and SP 800-67: the published

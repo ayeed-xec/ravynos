@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Restructure inventory
 
@@ -64,7 +64,7 @@ replaces it.
 | `Frameworks/CoreFoundation/{src,include}` | `Manifests/CoreFoundation/{src,include}` |
 | `Libraries/libSystem/include` | `Manifests/libSystem/include` |
 | `Libraries/objc4/{asm,include}` | `Manifests/objc4/{asm,include}` |
-| `Tools/mig/{build.sh,include,patches,rvpatch.c,scanner,tests}` | `Manifests/mig/` |
+| `Tools/mig/{build.sh,include,patches,patchseries.c,scanner,tests}` | `Manifests/mig/` |
 | `README.md` of Foundation, IOKitUser and kext_tools | `Manifests/<component>/README.md` |
 | `Libraries/libplatform/APPLE_LICENSE` (the tag ships none) | `Manifests/libplatform/APPLE_LICENSE` |
 | 14 licence files identical to the vendored copy | removed |
@@ -74,7 +74,7 @@ replaces it.
 | path | why |
 |---|---|
 | `Tools/toolchain/{bmake,byacc,chimerautils,config,ld64,libdispatch,llvm,unifdef}` | not in the agreed moves; recipes, not project roots, and the LLVM cache key hashes `llvm/_PROVENANCE` (ADR-71) |
-| `Tests/apps/*`, `Tests/host/host-build`, `Tests/rv/*`, `Tests/fixtures/*` | test inputs, not components |
+| `Tests/apps/*`, `Tests/host/host-build`, `Tests/forge/*`, `Tests/fixtures/*` | test inputs, not components |
 | `Docs/design/archive/` | history |
 
 `Boot`, `PrivateFrameworks`, `SDK` and `Toolchain` hold no manifest and no vendored tree.
@@ -167,17 +167,17 @@ move, without the `VENDORS` entries. Not every match needed a change.
 | `Tools/mig/tests/depfile.sh` | 1 |
 | `Tools/mig/tests/golden.sh` | 1 |
 | `Tools/mig/tests/run.sh` | 1 |
-| `Tools/rv/src/audit.rs` | 5 |
-| `Tools/rv/src/bootstrap.rs` | 1 |
-| `Tools/rv/src/hostinfo.rs` | 1 |
-| `Tools/rv/src/main.rs` | 10 |
-| `Tools/rv/src/manifest.rs` | 1 |
-| `Tools/rv/src/ninja.rs` | 5 |
-| `Tools/rv/src/parity.rs` | 3 |
-| `Tools/rv/src/scan.rs` | 3 |
-| `Tools/rv/src/sdkfw.rs` | 2 |
-| `Tools/rv/src/vendors.rs` | 22 |
-| `Tools/rv/src/xcrun.rs` | 1 |
+| `Tools/forge/src/audit.rs` | 5 |
+| `Tools/forge/src/bootstrap.rs` | 1 |
+| `Tools/forge/src/hostinfo.rs` | 1 |
+| `Tools/forge/src/main.rs` | 10 |
+| `Tools/forge/src/manifest.rs` | 1 |
+| `Tools/forge/src/ninja.rs` | 5 |
+| `Tools/forge/src/parity.rs` | 3 |
+| `Tools/forge/src/scan.rs` | 3 |
+| `Tools/forge/src/sdkfw.rs` | 2 |
+| `Tools/forge/src/vendors.rs` | 22 |
+| `Tools/forge/src/xcrun.rs` | 1 |
 | `Tools/toolchain/buildtools/bmake/build.sh` | 1 |
 | `Tools/toolchain/buildtools/bmake/config.h` | 1 |
 | `Tools/toolchain/buildtools/build.sh` | 3 |

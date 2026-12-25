@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * `ccdh` over Curve25519: the group table says 32 bytes for both keys, and the

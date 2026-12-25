@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_asl: the ASL logging library and syslog(3)
 
@@ -61,7 +61,7 @@ masks, and the `asl_*` object functions measured in
 
 ## Gaps
 
-`rv check-links` passes with 9 undefined symbols per target, recorded in
+`forge check-links` passes with 9 undefined symbols per target, recorded in
 `Manifests/known-gaps.toml` under `libsystem_asl` (see
 `Docs/spec/libsystem_asl-exports.md`): the privileged messagetracer pipe
 (libxpc), the configuration-profile reader (libsystem_info),

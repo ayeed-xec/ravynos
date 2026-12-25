@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The crypto_functions dispatch layer that fills the digest, HMAC and random

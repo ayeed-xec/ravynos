@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // Reads only headers that stand on the kernel's own: sys/types.h and the mach
 // types need libpthread's and Libc's headers beside them, which the

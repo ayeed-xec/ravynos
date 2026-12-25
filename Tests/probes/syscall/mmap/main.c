@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // mmap and munmap as dyld and malloc use them for the T1 program: anonymous and
 // file mappings, page size, and the errno for each refusal.

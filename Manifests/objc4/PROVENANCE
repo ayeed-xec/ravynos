@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Imported from GitHub: apple-oss-distributions/objc4.git
 * Tag: objc4-951.7
 * Commit: ebfe77e64331034c867285a95d3ac205203291d5
@@ -14,7 +14,7 @@
   file name, not a licence)
 
 Libraries/objc4 is the pristine upstream tree and is never edited
-(DESIGN.md and ADR-10). `rv vendors check` holds its git tree to the `tree` id
+(DESIGN.md and ADR-10). `forge vendors check` holds its git tree to the `tree` id
 in VENDORS, and holds this file's upstream URL, tag, commit and licence to the
 VENDORS entry.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the dyld executable links the static lower half of libSystem (libmalloc,
 # libc_dyld, libsystem_kernel, libmach_o) with no libdyld.dylib present.  Those
 # archives call the dyld C API functions (libdyldGlue.cpp only defines them for
@@ -37,7 +37,7 @@ diff -ruN a/dyld/dyldStaticGlue.cpp b/dyld/dyldStaticGlue.cpp
 +++ b/dyld/dyldStaticGlue.cpp	2026-12-22 13:04:28.611389028 +0000
 @@ -0,0 +1,108 @@
 +// SPDX-License-Identifier: APSL-2.0
-+// Copyright (c) 2026 The ravynOS Authors
++// Copyright (c) 2026 The GRAPHYX Authors
 +//
 +// The C API calls that dyld's statically linked lower half makes back into
 +// dyld, forwarded to the running APIs object.

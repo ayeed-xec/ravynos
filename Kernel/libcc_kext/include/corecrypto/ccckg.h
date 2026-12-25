@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Collaborative key generation (ccckg) over P-256.
@@ -16,11 +16,11 @@
  * the contributor never does, because it only ever sees d_o*G. The
  * commitment is
  *
- *     SHA-256("ravynOS CKG v1 commitment" || d_c || rho)
+ *     SHA-256("GRAPHYX CKG v1 commitment" || d_c || rho)
  *
  * and the shared secret is HKDF-SHA256 over P's X coordinate:
  *
- *     sk = HKDF(nil, P.x, "ravynOS CKG v1 shared secret", 32)
+ *     sk = HKDF(nil, P.x, "GRAPHYX CKG v1 shared secret", 32)
  *
  * Every byte of randomness is an input, so the module is deterministic and the
  * caller owns the RNG policy.

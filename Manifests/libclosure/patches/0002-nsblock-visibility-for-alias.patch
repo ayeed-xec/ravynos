@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the six NSBlock classes are marked visibility("hidden") for ld64, whose
 # -alias_list still exports the Blocks.alias names as globals. ld64.lld has
 # only -alias and it copies the target's hidden visibility, so the aliases

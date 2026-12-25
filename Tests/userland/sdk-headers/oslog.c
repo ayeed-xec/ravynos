@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // <os/log.h>, ours (Docs/spec/os-log.md): every function and macro of
 // behaviours 4 and 5, and the type values of behaviour 1. run.sh also checks
@@ -14,7 +14,7 @@ _Static_assert(OS_LOG_TYPE_FAULT == 0x11 && sizeof(os_log_type_t) == 1, "fault, 
 int report(int code);
 int report(int code)
 {
-    os_log_t log = os_log_create("org.ravynos.test", "probe");
+    os_log_t log = os_log_create("org.graphyx.test", "probe");
     if (log == OS_LOG_DISABLED) {
         log = OS_LOG_DEFAULT;
     }

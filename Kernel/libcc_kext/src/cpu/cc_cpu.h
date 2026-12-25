@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The architecture feature seam (ADR-67).
@@ -40,14 +40,14 @@
 #define CC_CPU_ARM_NEON (1u << 8)
 
 /* riscv64: the scalar NIST suite, Zknd + Zkne + Zknh. */
-#define CC_CPU_RV_ZKN (1u << 9)
+#define CC_CPU_ZKN (1u << 9)
 /* riscv64: Zknh, the scalar SHA-2 instructions. */
-#define CC_CPU_RV_ZKNH (1u << 10)
+#define CC_CPU_ZKNH (1u << 10)
 /* riscv64: the vector extension (V). */
-#define CC_CPU_RV_V (1u << 11)
+#define CC_CPU_V (1u << 11)
 
 /* RISC-V vector carry-less multiply (Zvbc), used by the GHASH backend. */
-#define CC_CPU_RV_ZVBC (1u << 12)
+#define CC_CPU_ZVBC (1u << 12)
 
 /* ARMv8 SHA1 extensions, used by the SHA-1 backend. */
 #define CC_CPU_ARM_SHA1 (1u << 13)

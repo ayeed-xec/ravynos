@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Collaborative key generation (ccckg) in Kernel/libcc_kext: the commitment
 # formula, the two sides agreeing on P and sk, and the refusal paths.

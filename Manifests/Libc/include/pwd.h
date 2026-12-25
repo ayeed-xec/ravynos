@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <pwd.h>: the POSIX password database interface as documented on
  * macOS, restated in the Libc component because libsystem_info is not in this

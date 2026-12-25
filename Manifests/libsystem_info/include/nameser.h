@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <nameser.h> for libsystem_info: the BIND-compatible name Apple's resolver
  * source includes. Its names live in <arpa/nameser.h> and

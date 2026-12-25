@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: osfmk/conf/files still compiles the 29 osfmk/corecrypto sources that
 #      ADR-12 removed from this tree: make stops with "No rule to make target
 #      .../osfmk/corecrypto/cc_clear.c, needed by cc_clear.o" before it reaches

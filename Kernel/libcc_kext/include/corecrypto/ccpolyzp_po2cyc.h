@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * <ccpolyzp_po2cyc.h>, polynomial arithmetic over Z_p[x]/(x^n + 1) with n a

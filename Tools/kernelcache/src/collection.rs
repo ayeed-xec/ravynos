@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 //! MH_FILESET prelinked collection builder (ADR-84, x86_64 first target).
 
@@ -1979,8 +1979,8 @@ mod tests {
 
     const KERNEL_TEXT_VA: u64 = X86_KERNEL_BASE + 0x10_0000;
     const KERNEL_PRINT_VA: u64 = KERNEL_TEXT_VA + 0x300;
-    const KEXT_ID: &str = "org.ravynos.testkext";
-    const KPI_ID: &str = "org.ravynos.testkernel.kpi";
+    const KEXT_ID: &str = "org.graphyx.testkext";
+    const KPI_ID: &str = "org.graphyx.testkernel.kpi";
 
     struct TestDir {
         path: PathBuf,
@@ -1989,7 +1989,7 @@ mod tests {
     impl TestDir {
         fn new(tag: &str) -> TestDir {
             let path = std::env::temp_dir().join(format!(
-                "rv-kernelcache-{}-{}-{}",
+                "forge-kernelcache-{}-{}-{}",
                 std::process::id(),
                 tag,
                 NEXT_DIR.fetch_add(1, Ordering::SeqCst)
@@ -2035,7 +2035,7 @@ mod tests {
 
     fn kernel_fixture() -> Vec<u8> {
         kernel_fixture_with(&[
-            ("_rv_tk_print", KERNEL_PRINT_VA),
+            ("_tk_print", KERNEL_PRINT_VA),
             ("_gOSKextUnresolved", KERNEL_PRINT_VA + 8),
         ])
     }
@@ -2244,7 +2244,7 @@ mod tests {
             "testkext.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture("_rv_tk_print"),
+            &kext_fixture("_tk_print"),
             &[(KPI_ID, "1.0")],
         );
         let pseudo = write_pseudo(&dir, KPI_ID, "1.0", "1.0");
@@ -2310,7 +2310,7 @@ mod tests {
             "missing.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture("_rv_tk_print"),
+            &kext_fixture("_tk_print"),
             &[("org.example.absent", "1.0")],
         );
         let err = build_collection(kernel(), None, vec![missing_lib]).unwrap_err();
@@ -2321,7 +2321,7 @@ mod tests {
             "new.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture("_rv_tk_print"),
+            &kext_fixture("_tk_print"),
             &[(KPI_ID, "2.0")],
         );
         let err = build_collection(kernel(), None, vec![too_new]).unwrap_err();
@@ -2343,7 +2343,7 @@ mod tests {
             "chained.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture_with("_rv_tk_print", Some([0x40; 16]), true, true),
+            &kext_fixture_with("_tk_print", Some([0x40; 16]), true, true),
             &[(KPI_ID, "1.0")],
         );
         let err = build_collection(kernel(), None, vec![chained]).unwrap_err();
@@ -2354,7 +2354,7 @@ mod tests {
             "nouuid.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture_with("_rv_tk_print", None, true, false),
+            &kext_fixture_with("_tk_print", None, true, false),
             &[(KPI_ID, "1.0")],
         );
         let err = build_collection(kernel(), None, vec![no_uuid]).unwrap_err();
@@ -2365,7 +2365,7 @@ mod tests {
             "nokmod.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture_with("_rv_tk_print", Some([0x40; 16]), false, false),
+            &kext_fixture_with("_tk_print", Some([0x40; 16]), false, false),
             &[(KPI_ID, "1.0")],
         );
         let err = build_collection(kernel(), None, vec![no_kmod]).unwrap_err();
@@ -2374,18 +2374,18 @@ mod tests {
         let cycle_a = write_kext(
             &dir,
             "cycle-a.kext",
-            "org.ravynos.a",
+            "org.graphyx.a",
             "a",
-            &kext_fixture("_rv_tk_print"),
-            &[("org.ravynos.b", "1.0")],
+            &kext_fixture("_tk_print"),
+            &[("org.graphyx.b", "1.0")],
         );
         let cycle_b = write_kext(
             &dir,
             "cycle-b.kext",
-            "org.ravynos.b",
+            "org.graphyx.b",
             "b",
-            &kext_fixture("_rv_tk_print"),
-            &[("org.ravynos.a", "1.0")],
+            &kext_fixture("_tk_print"),
+            &[("org.graphyx.a", "1.0")],
         );
         let err = build_collection(kernel(), None, vec![cycle_a, cycle_b]).unwrap_err();
         assert!(err.contains("dependency cycle"), "{err}");
@@ -2399,7 +2399,7 @@ mod tests {
             "testkext.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture("_rv_tk_print"),
+            &kext_fixture("_tk_print"),
             &[(KPI_ID, "1.0")],
         );
         let pseudo = write_pseudo(&dir, KPI_ID, "1.0", "1.0");
@@ -2469,8 +2469,8 @@ mod tests {
         let mut xml_bytes = xml.clone().into_bytes();
         let libs_at = xml.find("OSBundleLibraries</key>").unwrap();
         let kpi_at = xml[libs_at..].find(KPI_ID).unwrap() + libs_at;
-        xml_bytes[kpi_at..kpi_at + "org.ravynos.testkernel.xxx".len()]
-            .copy_from_slice(b"org.ravynos.testkernel.xxx");
+        xml_bytes[kpi_at..kpi_at + "org.graphyx.testkernel.xxx".len()]
+            .copy_from_slice(b"org.graphyx.testkernel.xxx");
         write_prelink_xml(&mut stranger_library, &top, &xml_bytes);
         let err = check_collection(&stranger_library).unwrap_err();
         assert!(err.contains("is not a prelink entry"), "{err}");
@@ -2485,7 +2485,7 @@ mod tests {
             "cli.kext",
             KEXT_ID,
             "testkext",
-            &kext_fixture("_rv_tk_print"),
+            &kext_fixture("_tk_print"),
             &[(KPI_ID, "1.0")],
         );
         let pseudo = write_pseudo(&dir, KPI_ID, "1.0", "1.0");
@@ -2531,16 +2531,16 @@ mod tests {
 
     #[test]
     fn symbol_set_names_and_alias_targets_are_trimmed() {
-        let xml = symbol_sets_xml(KPI_ID, "1.0", "1.0", &["_rv_tk_print"]).replace(
-            "<dict><key>SymbolName</key><string>_rv_tk_print</string></dict>",
-            "<dict><key>SymbolName</key><string> _rv_tk_print </string></dict>\
+        let xml = symbol_sets_xml(KPI_ID, "1.0", "1.0", &["_tk_print"]).replace(
+            "<dict><key>SymbolName</key><string>_tk_print</string></dict>",
+            "<dict><key>SymbolName</key><string> _tk_print </string></dict>\
 <dict><key>SymbolName</key><string>_trimmed_alias </string>\
-<key>AliasTarget</key><string> _rv_tk_print </string></dict>",
+<key>AliasTarget</key><string> _tk_print </string></dict>",
         );
         let kernel = kernel_fixture_with_xml(
             &xml,
             &[
-                ("_rv_tk_print", KERNEL_PRINT_VA),
+                ("_tk_print", KERNEL_PRINT_VA),
                 ("_gOSKextUnresolved", KERNEL_PRINT_VA + 8),
             ],
         );

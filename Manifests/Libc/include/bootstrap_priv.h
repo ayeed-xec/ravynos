@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <bootstrap_priv.h>: the error codes, lookup flags and description
  * routine of liblaunch's bootstrap server, as printed by macOS

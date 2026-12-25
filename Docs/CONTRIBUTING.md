@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The GraphyxOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Contributing
 
@@ -25,7 +25,7 @@ project at risk.
 
 Identifiers describe what a thing is and carry no project prefix: `Image4`, not
 `GraphyxImage4`. Names that macOS defines are used exactly as macOS defines them.
-Reverse-DNS identifiers use `org.graphyxos`; `com.apple` is only for interfaces that
+Reverse-DNS identifiers use `org.graphyx`; `com.apple` is only for interfaces that
 software looks up under that name.
 
 ## Making a change
@@ -40,7 +40,7 @@ software looks up under that name.
 6. Write the commit subject as `scope: what changed`, in lowercase and at most 72
    characters.
 
-New files start with an SPDX line and `Copyright (c) 2026 The GraphyxOS Authors`.
+New files start with an SPDX line and `Copyright (c) 2026 The GRAPHYX Authors`.
 Notices already in a third-party file stay as they are.
 
 ## Reporting problems

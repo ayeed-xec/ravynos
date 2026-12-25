@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # dyld: getsectiondata
 
@@ -16,10 +16,10 @@ Mach-O image by segment and section name.
 | D2 | `build/vendor/cctools-port/cctools/include/mach-o/getsect.h:88-112` | the declared signature: `uint8_t *getsectiondata(mhp, segname, sectname, size)`, taking `const struct mach_header_64 *` on LP64 and `const struct mach_header *` otherwise |
 | D3 | `build/vendor/cctools-port/cctools/libmacho/getsecbyname.c:332-378` | the published open-source implementation: walks the load commands, takes the slide from the `__TEXT` segment vmaddr (`mh - vmaddr`), matches `segname` and `sectname` with `strncmp(..., 16)`, returns `sect.addr + slide`, and leaves the size unset when not found |
 | L1 | `Kernel/xnu/EXTERNAL_HEADERS/mach-o/loader.h` | `mach_header_64`, `segment_command_64`, `section_64`, `load_command` layouts |
-| L2 | `Libraries/Libc/os/assumes.c:151-163`, `Libraries/libpthread/src/pthread.c:1288-1296` | the ravynOS callers: both pass the loaded image's mach header, a segment and section name, a zeroed `unsigned long size`, and require a non-zero size with the pointer |
+| L2 | `Libraries/Libc/os/assumes.c:151-163`, `Libraries/libpthread/src/pthread.c:1288-1296` | the GRAPHYX callers: both pass the loaded image's mach header, a segment and section name, a zeroed `unsigned long size`, and require a non-zero size with the pointer |
 
 D3 is Apple's open-source cctools code and is the behavioral reference; the
-ravynOS implementation in `Manifests/libdyld/getsectiondata.c` is written
+GRAPHYX implementation in `Manifests/libdyld/getsectiondata.c` is written
 from it and L1 in clean-room BSD-2-Clause style.
 
 ## Behavior
@@ -61,4 +61,4 @@ from it and L1 in clean-room BSD-2-Clause style.
 
 No macOS probe was run; D1 and D3 are the published documentation and source.
 The 32-bit (`MH_MAGIC`) layout is implemented from L1 and D3 and is not
-exercised by a ravynOS target (`x86_64-ravynos` and `arm64-ravynos` are LP64).
+exercised by a GRAPHYX target (`x86_64-graphyx` and `arm64-graphyx` are LP64).

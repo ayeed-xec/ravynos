@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Signed key exchange (ccsigma) in Kernel/libcc_kext.
@@ -60,7 +60,7 @@ int main(void)
     struct ccsigma_ctx a, b, c;
     unsigned char share_a[65], share_b[65], tag_a[32], tag_b[32];
     unsigned char transcript_a[32], transcript_b[32];
-    const unsigned char context[] = "ravynOS sigma suite";
+    const unsigned char context[] = "GRAPHYX sigma suite";
     const unsigned char plain[] = "the quick brown fox jumps over the lazy dog";
     unsigned char sealed[sizeof(plain) - 1], opened[sizeof(plain) - 1];
     unsigned char sealed2[sizeof(plain) - 1], tag1[16], tag2[16];

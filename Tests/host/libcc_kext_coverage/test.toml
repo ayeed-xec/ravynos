@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Branch and line coverage over every libcc_kext unit, run against the suites
 # that the coverage list names. The floor is 98% of branches and 95% of lines.

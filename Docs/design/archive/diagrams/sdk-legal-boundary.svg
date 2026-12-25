@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560">
   <rect x="0" y="0" width="960" height="560" fill="#ffffff"/>
   <text x="30" y="36" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#1a1a1a">The legal boundary — what enters the build, what never does</text>
@@ -42,11 +42,11 @@
     <text x="360" y="306">build tooling included (excludes darling)</text>
   </g>
   <text x="360" y="340" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="bold" fill="#14532d">How the rule is enforced:</text>
-  <text x="360" y="358" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">rv never invokes an external compiler; every</text>
+  <text x="360" y="358" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">forge never invokes an external compiler; every</text>
   <text x="360" y="376" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">tool comes from stage 1 of the bootstrap. A</text>
-  <text x="360" y="394" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">toolchain binary not produced by rv bootstrap</text>
+  <text x="360" y="394" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">toolchain binary not produced by forge bootstrap</text>
   <text x="360" y="412" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">fails the build. CI runs on Linux only.</text>
-  <text x="360" y="440" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Identity fields in SDKSettings.json are ravynOS's,</text>
+  <text x="360" y="440" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">Identity fields in SDKSettings.json are GRAPHYX's,</text>
   <text x="360" y="458" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">so nothing presents itself as an Apple product.</text>
 
   <!-- Column 3: fixtures -->
@@ -55,7 +55,7 @@
   <text x="675" y="114" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1e3a8a">binaries other parties built on macOS</text>
   <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#374151">
     <text x="675" y="146">upstream-released open-source Mac app builds</text>
-    <text x="675" y="174">Consumed as inputs to rv test</text>
+    <text x="675" y="174">Consumed as inputs to forge test</text>
     <text x="675" y="194">(executed on our kernel, never derived from,</text>
     <text x="675" y="212">never redistributed as part of the OS)</text>
     <text x="675" y="240" font-weight="bold" fill="#1e3a8a">This is how tier exits keep their teeth:</text>

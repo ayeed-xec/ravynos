@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: ADR-60/71 and boot-path.md 3.1: xnu has the mockfs VFS and the
 #      `options MOCKFS` switch, but no architecture selects `mockfs` in
 #      FILESYS_BASE, so the built kernel cannot mount a root from the ramdisk.
 # fate: delete when xnu selects mockfs in FILESYS_BASE for the configurations
-#       ravynOS builds, or when the root filesystem is a real driver.
+#       GRAPHYX builds, or when the root filesystem is a real driver.
 --- a/config/MASTER.x86_64
 +++ b/config/MASTER.x86_64
 @@ -25,5 +25,5 @@

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the statically linked libc_dyld and libc++ call the thread-local-variable
 # terminator helpers (_tlv_atexit, _tlv_exit) and the dyld C API calls dlopen,
 # _dyld_get_shared_cache_uuid, _dyld_get_image_header_containing_address and

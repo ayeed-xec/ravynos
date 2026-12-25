@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The host tools xnu's build runs that Apple ships only for macOS or that are
 # scripts in a language this build may not use (SYSTEM-DESIGN.md S02):

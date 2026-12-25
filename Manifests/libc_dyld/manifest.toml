@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libc_dyld.a: the static Libc variant dyld and libdyld link (Xcode target
 # libc_dyld, VARIANT=DYLD; build-scripts/configure-dyld-archives.sh picks it
@@ -221,17 +221,17 @@ include_dirs = [
 ]
 
 private_headers = true
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["libc-features.h"]
 inputs  = ["Platforms/macosx/Makefile.inc", "Platforms/macosx/Makefile.x86_64.inc"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["libc-features", "$src", "macosx", "$out"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]
 
 [[file_flags]]
@@ -291,7 +291,7 @@ cflags = ["-UVARIANT_CANCELABLE", "-U__DARWIN_NON_CANCELABLE",
 # Libc OTHER_CFLAGS plus VARIANT_PREPROCESSOR_MACROS with VARIANT=DYLD
 # (variants.xcconfig), in Apple's order so -U__DARWIN_NON_CANCELABLE and
 # -D__DARWIN_NON_CANCELABLE=0 win over the base definition.
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-momit-leaf-frame-pointer",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -306,7 +306,7 @@ cflags = [
     "-U__DARWIN_NON_CANCELABLE", "-D__DARWIN_NON_CANCELABLE=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 /*
  * A freestanding stand-in for the kernel, with one item for every section the

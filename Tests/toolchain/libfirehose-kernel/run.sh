@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libfirehose_kernel (Manifests/libfirehose_kernel), for x86_64 and arm64, by
 # the steps the kernel build takes: fetch the pinned Apple libdispatch,
@@ -10,7 +10,7 @@
 # the unit, the archive and stand-ins for what the kernel supplies link with
 # the stage-1 ld64 with nothing undefined.
 #
-# Needs what Kernel/make.sh needs: RV, and the stage-1 build tools and LLVM on
+# Needs what Kernel/make.sh needs: FORGE, and the stage-1 build tools and LLVM on
 # PATH. Every check that can fail is counted; the last line is the count
 # (test.toml's expect).
 
@@ -19,7 +19,7 @@ set -uo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 here=$root/Tests/toolchain/libfirehose-kernel
 component=$root/Manifests/libfirehose_kernel
-base=${RV_BUILD_DIR:-$root/.scratch}/libfirehose-kernel
+base=${BUILD_DIR:-$root/.scratch}/libfirehose-kernel
 mkdir -p "$base"
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 
@@ -42,8 +42,8 @@ contains() {
     grep -q -F -e "$1" "$2"
 }
 
-[ -n "${RV:-}" ] || {
-    echo "libfirehose-kernel: RV is not set (Kernel/make.sh needs it)" >&2
+[ -n "${FORGE:-}" ] || {
+    echo "libfirehose-kernel: FORGE is not set (Kernel/make.sh needs it)" >&2
     exit 1
 }
 for tool in clang clang++ llvm-nm llvm-objdump unifdef; do
@@ -74,7 +74,7 @@ wanted=(___firehose_allocate ___firehose_buffer_kernel_chunk_count ___firehose_b
 
 for arch in x86_64 arm64; do
     sdk=$work/sdk-$arch
-    xnu=$work/xnu-$arch/$arch-ravynos/xnu
+    xnu=$work/xnu-$arch/$arch-graphyx/xnu
 
     # The header, before anything of xnu exists.
     # TMPDIR points at an empty directory of the run: the step must leave
@@ -140,8 +140,8 @@ for arch in x86_64 arm64; do
     # A kernel unit against the installed header, as xnu's units find it
     # (-I$(SDKROOT)/usr/local/include/kernel), with xnu's exported headers.
     case $arch in
-        x86_64) flags=(--target=x86_64-ravynos-macosx -mmacos-version-min=26.0 -arch x86_64 -Dx86_64 -DX86_64 -D__X86_64__ -DLP64 -DPAGE_SIZE_FIXED -mkernel -msoft-float) ;;
-        arm64) flags=(--target=arm64-ravynos-macosx -mmacos-version-min=26.0 -arch arm64e -DARM64_BOARD_CONFIG_VMAPPLE -march=armv8.5a+sme2 -Darm64 -DARM64 -D__ARM64__ -DLP64 -DPAGE_SIZE_FIXED -DXNU_BUILT_WITH_BTI -DARM_LARGE_MEMORY=1 -mkernel) ;;
+        x86_64) flags=(--target=x86_64-graphyx-macosx -mmacos-version-min=26.0 -arch x86_64 -Dx86_64 -DX86_64 -D__X86_64__ -DLP64 -DPAGE_SIZE_FIXED -mkernel -msoft-float) ;;
+        arm64) flags=(--target=arm64-graphyx-macosx -mmacos-version-min=26.0 -arch arm64e -DARM64_BOARD_CONFIG_VMAPPLE -march=armv8.5a+sme2 -Darm64 -DARM64 -D__ARM64__ -DLP64 -DPAGE_SIZE_FIXED -DXNU_BUILT_WITH_BTI -DARM_LARGE_MEMORY=1 -mkernel) ;;
     esac
     includes=()
     for dir in libkern osfmk bsd iokit pexpert libsa security san; do

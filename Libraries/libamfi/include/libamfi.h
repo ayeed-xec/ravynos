@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <libamfi.h>: the AMFI query dyld makes about the process it runs in.
  * See Docs/spec/libamfi.md.

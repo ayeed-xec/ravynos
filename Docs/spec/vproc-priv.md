@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # liblaunch: vproc_priv.h
 
 This spec covers the small part of launchd's private `<vproc_priv.h>` that
 dyld includes: the `vproc_gsk_t` keys and `vproc_swap_integer()`. The library
-that implements it (`liblaunch`) is not part of ravynOS yet, so the function
+that implements it (`liblaunch`) is not part of GRAPHYX yet, so the function
 is a known link gap for libdyld only, recorded in
 `Manifests/known-gaps.toml` with provider `launchd` (ADR-110, ADR-111).
 
@@ -48,7 +48,7 @@ initialiser and answers false.
 
 ## Probes
 
-- The component tests for libdyld and dyld assert through `rv check-links`
+- The component tests for libdyld and dyld assert through `forge check-links`
   that `_vproc_swap_integer` is the only undefined symbol of libdyld, that it
   is listed under provider `launchd`, and that dyld has no undefined symbols
   and no gap.

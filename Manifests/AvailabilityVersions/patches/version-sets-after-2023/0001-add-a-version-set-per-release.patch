@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: dyld's version sets (dyld_fall_2025_os_versions, which libSystem's
 #      init.c asks for) come from the table's set lines, and Apple's table
 #      has none after 2023_SU_D. This adds one set per release from the

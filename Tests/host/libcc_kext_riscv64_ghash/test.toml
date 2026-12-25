@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # GHASH on the riscv64 Zvbc carry-less multiply against the specification's
 # bit-at-a-time fold: the published GCM blocks, every block count from 1 to 17,

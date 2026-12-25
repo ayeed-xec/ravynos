@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 02 — System architecture
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
-This document is the map of ravynOS: the full stack from firmware to
+This document is the map of GRAPHYX: the full stack from firmware to
 applications, the top-level layout of the repository, the dependency rules
 that hold the layout together, and the process architecture that runs at
 boot. It names the sibling document that owns each layer and stops there —
@@ -19,7 +19,7 @@ The system has seven layers. Each is either Apple's open-source code, our
 code, or a hard gap — something closed that we must write clean-room. The
 figure shows which is which; the text walks the stack from the bottom.
 
-![ravynOS system stack with provenance annotations](diagrams/system-stack.svg)
+![GRAPHYX system stack with provenance annotations](diagrams/system-stack.svg)
 
 Figure: the runtime stack. Blue is Apple's open source, green is ours, red
 is a hard gap we fill by clean-room work.
@@ -49,8 +49,7 @@ diff across the kernel. Patches to vendored files are separate files applied
 by the build, never edits in place, so an XNU upgrade is a rebase of a short
 patch list instead of an archaeology dig. The kernel expects APFS for the
 boot volume — that expectation is why the project moved from ZFS-as-root to
-APFS when it moved to the Darwin base (ravynOS Discussion #529,
-https://github.com/ravynsoft/ravynos/discussions/529).
+APFS when it moved to the Darwin base.
 
 **Darwin core userland.** dyld, libc, libpthread, libdispatch, launchd and
 CoreFoundation come from Apple's releases (https://opensource.apple.com
@@ -117,9 +116,9 @@ This file does not repeat the tree, because two copies of it drift and only
 one of them gets fixed.
 
 The tree holds only that layout. A directory exists when a component in it
-has a manifest, or when it is a tool or test that `rv` or CI runs; nothing is
+has a manifest, or when it is a tool or test that `forge` or CI runs; nothing is
 kept for later use. Directories the layout names but that hold no component
-yet are created by the first component that needs them. The old ravynOS
+yet are created by the first component that needs them. The old GRAPHYX
 desktop tree is not in the tree at all: it is readable only in history at
 commit `5112c72bc`, named `old:<path>` (§3.2).
 
@@ -128,7 +127,7 @@ commit `5112c72bc`, named `old:<path>` (§3.2).
 Figure: solid arrows are allowed dependency directions between layers;
 dashed lines are contracts (a defined interface, not a link).
 
-The fences, as the harness enforces them (`Tools/rv/src/graph.rs`):
+The fences, as the harness enforces them (`Tools/forge/src/graph.rs`):
 
 | Layer | Contains | May depend on | May be depended on by |
 | --- | --- | --- | --- |
@@ -139,11 +138,11 @@ The fences, as the harness enforces them (`Tools/rv/src/graph.rs`):
 | `server` | WindowServer, launchd, configd | `foundation`, `frameworks` | `apps` (see the note below) |
 | `compat` | Linux/FreeBSD subsystems with pinned versions | `kernel` KPI surface only | nothing in-tree |
 | `apps` | our applications | `frameworks`, `foundation`, `server` | nothing |
-| `build-toolchain` | rv, the stage-1 compilers and linkers, mig, xnuhook | nothing in-tree | nothing |
+| `build-toolchain` | forge, the stage-1 compilers and linkers, mig, xnuhook | nothing in-tree | nothing |
 | `test` | every suite under `Tests/` | any layer | nothing |
 
 `build-toolchain` and `test` are layers of their own rather than exceptions to
-the table: both are declared in `Tools/rv/src/graph.rs`, a tool builds
+the table: both are declared in `Tools/forge/src/graph.rs`, a tool builds
 everything and links nothing in the image, and a test may link anything while
 nothing links a test.
 
@@ -183,7 +182,7 @@ conversation.
    `Kernel/patches/` (or the owning tool's `patches/`, as `Tools/mig/patches/` does), so an upgrade
    re-applies a known list.
 8. **The harness owns the graph.** The dependency graph is data — the
-   manifests plus the fence table in `Tools/rv/` — not convention in
+   manifests plus the fence table in `Tools/forge/` — not convention in
    documentation; the audit tools (dependency direction,
    license headers, build states) run on every build.
 

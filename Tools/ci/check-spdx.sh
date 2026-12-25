@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Every tracked file we own names an accepted licence with an SPDX identifier
 # in its first two lines (SYSTEM-DESIGN.md 2.1, GAP-57). That is every tracked
@@ -8,8 +8,8 @@
 # are fingerprinted by check-vendored-licenses.sh. Tools/ci/spdx-exempt.txt
 # lists the files that may go without a header (ADR-37); one they have is
 # judged all the same, and without one their first lines must not be a
-# prohibited licence text. `rv audit license` reads the same files by the same
-# rule (judge_owned in Tools/rv/src/license.rs).
+# prohibited licence text. `forge audit license` reads the same files by the same
+# rule (judge_owned in Tools/forge/src/license.rs).
 set -uo pipefail
 
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -135,7 +135,7 @@ judge() {
 
 # A new directory per run that is kept, not a temporary file removed on exit
 # (AGENTS.md).
-run_dir=${RV_BUILD_DIR:-$root/build}/spdx
+run_dir=${BUILD_DIR:-$root/build}/spdx
 mkdir -p "$run_dir" && run_dir=$(mktemp -d "$run_dir/run.XXXXXX") || exit 1
 list=$run_dir/ls-files
 if ! git ls-files -z >"$list"; then

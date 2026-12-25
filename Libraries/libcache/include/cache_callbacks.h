@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <cache_callbacks.h> for libcache: the pre-defined callbacks of Apple's
  * cache_callbacks(3) manual page (Docs/spec/libcache.md, ADR-151).

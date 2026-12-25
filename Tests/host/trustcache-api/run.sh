@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # S12 / WP1.11: the kernel build gets <TrustCache/API.h> and the runtime setup
 # that implements part of it (bsd/kern/trustcache_runtime.c) from two patches in
@@ -10,13 +10,13 @@
 # header and with the runtime source, so a patch that stops applying, a header
 # whose types drift or a runtime that breaks the contract all fail here.
 #
-# The run works in a new directory under rv-tests/ in RV_BUILD_DIR (default:
+# The run works in a new directory under forge-tests/ in BUILD_DIR (default:
 # the generated build/) and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
-work=${RV_BUILD_DIR:-$root/build}/rv-tests
+work=${BUILD_DIR:-$root/build}/forge-tests
 mkdir -p "$work"
 dir=$(mktemp -d "$work/trustcache-api.XXXXXX")
 patch_file=$root/Manifests/xnu/patches/trustcache-api/0001-add-trustcache-api-header.patch
@@ -29,23 +29,23 @@ done
 mkdir -p "$dir/bsd/conf"
 cp "$root/Kernel/xnu/bsd/conf/files" "$dir/bsd/conf/files"
 
-# The kernel build applies the series with rvpatch (Tools/rv/src/patch.rs does
+# The kernel build applies the series with patchseries (Tools/forge/src/patch.rs does
 # the same), so the test uses it too: a patch that stops applying fails here.
-# The stage-1 tools are not on PATH unless the shell was opened through `rv
+# The stage-1 tools are not on PATH unless the shell was opened through `forge
 # shell`, so resolve them as the build does: explicit override, then PATH, then
-# the newest staged buildtools (`rv bootstrap buildtools`).
-rvpatch=${RVPATCH:-}
-if [ -z "$rvpatch" ]; then
-	rvpatch=$(command -v rvpatch || true)
+# the newest staged buildtools (`forge bootstrap buildtools`).
+patchseries=${PATCHSERIES:-}
+if [ -z "$patchseries" ]; then
+	patchseries=$(command -v patchseries || true)
 fi
-if [ -z "$rvpatch" ]; then
-	for candidate in "$root"/build/toolchain/buildtools-*/bin/rvpatch; do
-		[ -x "$candidate" ] && rvpatch=$candidate
+if [ -z "$patchseries" ]; then
+	for candidate in "$root"/build/toolchain/buildtools-*/bin/patchseries; do
+		[ -x "$candidate" ] && patchseries=$candidate
 	done
 fi
-[ -n "$rvpatch" ] ||
-	{ echo "error: rvpatch is neither on PATH nor under build/toolchain/buildtools-*/bin (stage-1 build tools: rv bootstrap buildtools)" >&2; exit 1; }
-(cd "$dir" && "$rvpatch" -p1 "$patch_file" && "$rvpatch" -p1 "$runtime_patch")
+[ -n "$patchseries" ] ||
+	{ echo "error: patchseries is neither on PATH nor under build/toolchain/buildtools-*/bin (stage-1 build tools: forge bootstrap buildtools)" >&2; exit 1; }
+(cd "$dir" && "$patchseries" -p1 "$patch_file" && "$patchseries" -p1 "$runtime_patch")
 grep -qx 'bsd/kern/trustcache_runtime.c  standard' "$dir/bsd/conf/files" ||
 	{ echo "error: bsd/conf/files does not list bsd/kern/trustcache_runtime.c after the series entry trustcache-runtime" >&2; exit 1; }
 clang -std=gnu11 -Wall -Wextra -Werror -Wshadow -Wconversion -Wmissing-prototypes \

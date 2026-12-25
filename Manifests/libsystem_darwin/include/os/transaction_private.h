@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room forward of the libplatform private header that libdarwin's
  * internal.h includes. The tree ships no os/transaction_private.h and no

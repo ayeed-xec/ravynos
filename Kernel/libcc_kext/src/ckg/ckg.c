@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Collaborative key generation over P-256 (see cccKg.h for the protocol).
@@ -16,8 +16,8 @@
 #include <corecrypto/ccmem.h>
 #include <corecrypto/ccsha2.h>
 
-#define CKG_COMMIT_DOMAIN "ravynOS CKG v1 commitment"
-#define CKG_SECRET_INFO "ravynOS CKG v1 shared secret"
+#define CKG_COMMIT_DOMAIN "GRAPHYX CKG v1 commitment"
+#define CKG_SECRET_INFO "GRAPHYX CKG v1 shared secret"
 
 static int ckg_is_zero(const unsigned char s[CCCKG_SCALAR_NBYTES])
 {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libpthread component for x86_64 and arm64 and, for each, checks
 # that libsystem_pthread.dylib:
@@ -13,14 +13,14 @@
 #   3. exports the pthread entry points, the mutex/cond/rwlock API and the
 #      clean-room thread-self-restrict pair (ADR-102).
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libpthread.XXXXXX")
 
@@ -116,17 +116,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libpthread >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libpthread >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libpthread: rv build -t $arch-ravynos failed" >&2
+        echo "libpthread: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libpthread/libsystem_pthread.dylib
+    dylib=$out/$arch-graphyx/libpthread/libsystem_pthread.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_kernel and libsystem_platform" links_lower "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libpthread
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libpthread
     check "$arch: export list matches Docs/spec/libsystem_pthread-exports.md" \
         export_list "$root/Docs/spec/libsystem_pthread-exports.md" "$arch" "$dylib"
     check "$arch: pthread exports" exports "$dylib" \

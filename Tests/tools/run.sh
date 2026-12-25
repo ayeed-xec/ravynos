@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # Every run works in a new directory and leaves it for the user to remove,
 # since a test deletes nothing (AGENTS.md); the last line names it.
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/rv-host-tools.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/forge-host-tools.XXXXXX")
 
 CFLAGS=(-O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld)
-clang "${CFLAGS[@]}" -o "$WORK/rvpatch" "$ROOT/Manifests/mig/rvpatch.c" || exit 1
+clang "${CFLAGS[@]}" -o "$WORK/patchseries" "$ROOT/Manifests/mig/patchseries.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/mkfat" "$ROOT/Boot/mkfat/mkfat.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c" || exit 1
 clang "${CFLAGS[@]}" -o "$WORK/mkkernel" "$ROOT/Boot/mkkernel/mkkernel.c" || exit 1
@@ -62,8 +62,8 @@ le32() {
 	od -An -tu4 -j"$2" -N4 "$1" | tr -d ' '
 }
 
-test_rvpatch() {
-	local d=$WORK/t-rvpatch
+test_patchseries() {
+	local d=$WORK/t-patchseries
 	mkdir -p "$d/tree/src"
 	printf 'one\ntwo\nthree\n' >"$d/tree/src/a.txt"
 	cat >"$d/good.patch" <<'EOF'
@@ -75,25 +75,25 @@ test_rvpatch() {
 +TWO
  three
 EOF
-	expect_ok "rvpatch applies hunk" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/good.patch"
-	if [[ "$(cat "$d/tree/src/a.txt")" == $'one\nTWO\nthree' ]]; then ok; else bad "rvpatch output content"; fi
+	expect_ok "patchseries applies hunk" env -C "$d/tree" "$WORK/patchseries" -p1 "$d/good.patch"
+	if [[ "$(cat "$d/tree/src/a.txt")" == $'one\nTWO\nthree' ]]; then ok; else bad "patchseries output content"; fi
 
-	expect_fail "rvpatch rejects reapply" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/good.patch"
+	expect_fail "patchseries rejects reapply" env -C "$d/tree" "$WORK/patchseries" -p1 "$d/good.patch"
 
 	cp "$d/good.patch" "$d/dotdot.patch"
 	rewrite "$d/dotdot.patch" 'a/src/a.txt' 'a/../escape.txt'
 	rewrite "$d/dotdot.patch" 'b/src/a.txt' 'b/../escape.txt'
-	expect_fail "rvpatch rejects .." env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/dotdot.patch"
-	if [[ ! -e "$d/escape.txt" ]]; then ok; else bad "rvpatch wrote outside the tree"; fi
+	expect_fail "patchseries rejects .." env -C "$d/tree" "$WORK/patchseries" -p1 "$d/dotdot.patch"
+	if [[ ! -e "$d/escape.txt" ]]; then ok; else bad "patchseries wrote outside the tree"; fi
 
 	cp "$d/good.patch" "$d/abs.patch"
 	rewrite "$d/abs.patch" 'a/src/a.txt' '/etc/passwd'
 	rewrite "$d/abs.patch" 'b/src/a.txt' '/etc/passwd'
-	expect_fail "rvpatch rejects absolute path" env -C "$d/tree" "$WORK/rvpatch" -p0 "$d/abs.patch"
+	expect_fail "patchseries rejects absolute path" env -C "$d/tree" "$WORK/patchseries" -p0 "$d/abs.patch"
 
-	expect_fail "rvpatch rejects -p junk" env -C "$d/tree" "$WORK/rvpatch" -p1x "$d/good.patch"
-	expect_fail "rvpatch rejects negative -p" env -C "$d/tree" "$WORK/rvpatch" -p -1 "$d/good.patch"
-	expect_fail "rvpatch rejects missing patch" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/none.patch"
+	expect_fail "patchseries rejects -p junk" env -C "$d/tree" "$WORK/patchseries" -p1x "$d/good.patch"
+	expect_fail "patchseries rejects negative -p" env -C "$d/tree" "$WORK/patchseries" -p -1 "$d/good.patch"
+	expect_fail "patchseries rejects missing patch" env -C "$d/tree" "$WORK/patchseries" -p1 "$d/none.patch"
 
 	cat >"$d/add.patch" <<'EOF'
 --- /dev/null
@@ -102,9 +102,9 @@ EOF
 +alpha
 +beta
 EOF
-	expect_ok "rvpatch creates a new file" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/add.patch"
-	if [[ "$(cat "$d/tree/src/deep/new.txt" 2>/dev/null)" == $'alpha\nbeta' ]]; then ok; else bad "rvpatch new file content"; fi
-	expect_fail "rvpatch refuses to overwrite" env -C "$d/tree" "$WORK/rvpatch" -p1 "$d/add.patch"
+	expect_ok "patchseries creates a new file" env -C "$d/tree" "$WORK/patchseries" -p1 "$d/add.patch"
+	if [[ "$(cat "$d/tree/src/deep/new.txt" 2>/dev/null)" == $'alpha\nbeta' ]]; then ok; else bad "patchseries new file content"; fi
+	expect_fail "patchseries refuses to overwrite" env -C "$d/tree" "$WORK/patchseries" -p1 "$d/add.patch"
 }
 
 test_mkfat() {
@@ -197,7 +197,7 @@ put32() {
 test_mkkernel() {
 	local d=$WORK/t-mkkernel base=0xffffff8000200000
 	local version
-	read -r version <"$ROOT/Tools/rv/deployment-version"
+	read -r version <"$ROOT/Tools/forge/deployment-version"
 	local -a ld=(ld64.lld -arch x86_64 -e _start -headerpad 0x400 -platform_version macos "$version" "$version")
 	mkdir -p "$d"
 	printf '\t.text\n\t.globl _start\n_start:\n\thlt\n\t.data\nv:\t.quad 0\n' >"$d/k.S"
@@ -206,9 +206,9 @@ test_mkkernel() {
 	printf 'extern void h(void);\n__attribute__((noinline)) int k(void (*p)(void)) { return p == h; }\nint start(void) { return k(0); }\n' >"$d/got.c"
 	printf 'void h(void) {}\n' >"$d/h.c"
 	if ! {
-		clang --target="x86_64-ravynos-macosx$version" -c -o "$d/k.o" "$d/k.S" &&
-			clang --target="x86_64-ravynos-macosx$version" -O2 -c -o "$d/got.o" "$d/got.c" &&
-			clang --target="x86_64-ravynos-macosx$version" -O2 -c -o "$d/h.o" "$d/h.c" &&
+		clang --target="x86_64-graphyx-macosx$version" -c -o "$d/k.o" "$d/k.S" &&
+			clang --target="x86_64-graphyx-macosx$version" -O2 -c -o "$d/got.o" "$d/got.c" &&
+			clang --target="x86_64-graphyx-macosx$version" -O2 -c -o "$d/h.o" "$d/h.c" &&
 			"${ld[@]}" -pagezero_size 0 -no_pie -no_fixup_chains -o "$d/good" "$d/k.o" &&
 			"${ld[@]}" -pagezero_size 0 -pie -no_fixup_chains -o "$d/pie" "$d/k.o" &&
 			"${ld[@]}" -pagezero_size 0 -pie -fixup_chains -o "$d/chained" "$d/k.o" &&
@@ -231,7 +231,7 @@ test_mkkernel() {
 	# accepts that bit on arm64 and clears it; the entry is an
 	# ARM_THREAD_STATE64 (flavor 6, 68 words) with the pc in the high half.
 	printf '\t.text\n\t.globl _start\n_start:\n\tret\n' >"$d/a64.S"
-	if ! clang --target="aarch64-ravynos-macosx$version" -c -o "$d/a64.o" "$d/a64.S" ||
+	if ! clang --target="aarch64-graphyx-macosx$version" -c -o "$d/a64.o" "$d/a64.S" ||
 		! ld64.lld -arch arm64 -e _start -pagezero_size 0 -headerpad 0x800 \
 			-platform_version macos "$version" "$version" -no_fixup_chains \
 			-o "$d/good-a64" "$d/a64.o"; then
@@ -425,11 +425,11 @@ test_buildtools_key() {
 	# must not move the other's cache key (GAP-55), or a byacc fix would cost a
 	# full LLVM rebuild.
 	local t="$WORK/bt-tree" bt llvm
-	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/Manifests"
+	mkdir -p "$t/Tools/forge" "$t/Tools/ci" "$t/Boot" "$t/Manifests"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
 	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$t/Tools/ci/"
-	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	cp "$ROOT/Tools/forge/deployment-version" "$t/Tools/forge/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp "$ROOT/VENDORS" "$t/"
 
@@ -445,7 +445,7 @@ test_buildtools_key() {
 
 	local input
 	for input in Tools/toolchain/buildtools/build.sh Manifests/mig/patches/series Boot/mkfat/mkfat.c \
-		Tools/rv/deployment-version VENDORS; do
+		Tools/forge/deployment-version VENDORS; do
 		if [ "$input" = VENDORS ]; then
 			rewrite "$t/VENDORS" '"t20260126"' '"t20251214"'
 		else
@@ -492,11 +492,11 @@ test_buildtools_verify() {
 	# A verify that cannot fail proves nothing: tamper with the recorded hashes
 	# and with an installed tool, and expect both checks to refuse.
 	local t="$WORK/bt-verify" bin
-	mkdir -p "$t/Tools/rv" "$t/Tools/ci" "$t/Boot" "$t/Manifests" "$t/build/vendor" "$t/Kernel/xnu/SETUP"
+	mkdir -p "$t/Tools/forge" "$t/Tools/ci" "$t/Boot" "$t/Manifests" "$t/build/vendor" "$t/Kernel/xnu/SETUP"
 	cp -a "$ROOT/Tools/toolchain" "$ROOT/Tools/mig" "$t/Tools/"
 	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
 	cp "$ROOT/Tools/ci/vendors.sh" "$ROOT/Tools/ci/licence-policy.sh" "$ROOT/Tools/ci/licence-policy.txt" "$t/Tools/ci/"
-	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	cp "$ROOT/Tools/forge/deployment-version" "$t/Tools/forge/"
 	cp -a "$ROOT/Boot/mkfat" "$ROOT/Boot/elf2pe" "$t/Boot/"
 	cp -a "$ROOT/Kernel/xnu/SETUP/config" "$t/Kernel/xnu/SETUP/"
 	cp "$ROOT/VENDORS" "$t/"
@@ -710,48 +710,48 @@ SHIM
 }
 
 test_mig_deployment() {
-	# Manifests/mig/build.sh writes Tools/rv/deployment-version into the mig it
+	# Manifests/mig/build.sh writes Tools/forge/deployment-version into the mig it
 	# installs. A target line in patch 03 that names its own version, or a file
 	# that holds no version, stops it before anything compiles; byacc is `true`,
 	# so a clean tree goes on to fail later, at the compile.
 	local t="$WORK/mig-deploy" port03
-	mkdir -p "$t/Tools/rv" "$t/Manifests"
+	mkdir -p "$t/Tools/forge" "$t/Manifests"
 	cp -a "$ROOT/Tools/mig" "$t/Tools/"
 	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
-	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	cp "$ROOT/Tools/forge/deployment-version" "$t/Tools/forge/"
 	port03=$t/Manifests/mig/patches/03-mig-sh-linux-port.patch
-	mig_build() { BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Manifests/mig/build.sh" --out "$t/out-$1"; }
+	mig_build() { BYACC=true PATCHSERIES="$WORK/patchseries" bash "$t/Manifests/mig/build.sh" --out "$t/out-$1"; }
 
 	next_out
 	mig_build clean >"$out" 2>&1
 	if ! grep -q 'deployment' "$out"; then ok; else bad "mig build refused a clean deployment version: $(cat "$out")"; fi
 
-	rewrite "$port03" 'macosx@RV_DEPLOYMENT@"' 'macosx27.2"'
+	rewrite "$port03" 'macosx@DEPLOYMENT_VERSION@"' 'macosx26.5"'
 	expect_fail "mig build takes a hard-coded target version" mig_build hardcoded
-	if grep -q 'without @RV_DEPLOYMENT@' "$out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$out")"; fi
+	if grep -q 'without @DEPLOYMENT_VERSION@' "$out"; then ok; else bad "mig build did not name the hard-coded target: $(cat "$out")"; fi
 	cp "$ROOT/Manifests/mig/patches/03-mig-sh-linux-port.patch" "$port03"
 
-	printf '27.2&x\n' >"$t/Tools/rv/deployment-version"
+	printf '26.5&x\n' >"$t/Tools/forge/deployment-version"
 	expect_fail "mig build takes a deployment version that is not one" mig_build bad-version
-	if grep -q 'not a version' "$out"; then ok; else bad "mig build did not reject '27.2&x': $(cat "$out")"; fi
+	if grep -q 'not a version' "$out"; then ok; else bad "mig build did not reject '26.5&x': $(cat "$out")"; fi
 }
 
 test_mig_out() {
 	# Manifests/mig/build.sh deletes nothing (AGENTS.md): it used to empty <out>/work
 	# before each build and to write into Tools/mig without --out.
 	local t="$WORK/mig-out"
-	mkdir -p "$t/Tools/rv" "$t/Manifests" "$t/out/work"
+	mkdir -p "$t/Tools/forge" "$t/Manifests" "$t/out/work"
 	cp -a "$ROOT/Tools/mig" "$t/Tools/"
 	cp -a "$ROOT/Manifests/mig" "$t/Manifests/"
-	cp "$ROOT/Tools/rv/deployment-version" "$t/Tools/rv/"
+	cp "$ROOT/Tools/forge/deployment-version" "$t/Tools/forge/"
 	touch "$t/out/work/kept"
 	expect_fail "mig build reuses a work directory that holds a file" \
-		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Manifests/mig/build.sh" --out "$t/out"
+		env BYACC=true PATCHSERIES="$WORK/patchseries" bash "$t/Manifests/mig/build.sh" --out "$t/out"
 	if [ -e "$t/out/work/kept" ] && grep -q 'is not empty' "$out"; then ok; else
 		bad "mig build did not refuse a work directory that holds a file: $(cat "$out")"
 	fi
 	expect_fail "mig build runs without --out" \
-		env BYACC=true RVPATCH="$WORK/rvpatch" bash "$t/Manifests/mig/build.sh"
+		env BYACC=true PATCHSERIES="$WORK/patchseries" bash "$t/Manifests/mig/build.sh"
 	if grep -q '^usage:' "$out" && [ ! -e "$t/Tools/mig/work" ] && [ ! -e "$t/Manifests/mig/work" ]; then ok; else
 		bad "mig build without --out did not stop at its usage: $(cat "$out")"
 	fi
@@ -852,7 +852,7 @@ test_commit_subjects() {
 	git -C "$d" config user.name "${owner% <*}"
 	printf 'a\n' >"$d/a"
 	git -C "$d" add a
-	git -C "$d" commit -qm "rv: a good subject"
+	git -C "$d" commit -qm "forge: a good subject"
 
 	if bash "$d/Tools/ci/check-commit-subjects.sh" 'HEAD^..HEAD' >/dev/null 2>&1; then ok; else bad "commit-subjects rejects a good subject"; fi
 
@@ -863,7 +863,7 @@ test_commit_subjects() {
 
 	printf 'c\n' >"$d/c"
 	git -C "$d" add c
-	git -C "$d" commit -qm "rv: $(printf 'x%.0s' $(seq 1 80))"
+	git -C "$d" commit -qm "forge: $(printf 'x%.0s' $(seq 1 80))"
 	expect_fail "commit-subjects rejects an over-long subject" bash "$d/Tools/ci/check-commit-subjects.sh" 'HEAD^..HEAD'
 
 	# ADR-32: commits at or before the accepted-history baseline are skipped,
@@ -872,7 +872,7 @@ test_commit_subjects() {
 	baseline=$(git -C "$d" rev-parse HEAD)
 	if COMMIT_RULE_BASELINE=$baseline bash "$d/Tools/ci/check-commit-subjects.sh" HEAD >/dev/null 2>&1; then ok; else bad "commit-subjects ignores the accepted-history baseline"; fi
 
-	git -C "$d" -c user.name=other -c user.email=other@example.invalid commit -q --allow-empty -m "rv: another author"
+	git -C "$d" -c user.name=other -c user.email=other@example.invalid commit -q --allow-empty -m "forge: another author"
 	expect_fail "commit-subjects rejects an author who is not the owner" bash "$d/Tools/ci/check-commit-subjects.sh" 'HEAD^..HEAD'
 }
 
@@ -881,9 +881,9 @@ test_expect_probe() {
 	local d="$WORK/probe" check="$ROOT/Boot/expect-probe.sh"
 	mkdir -p "$d"
 	probe_log_good() {
-		printf 'RVTEST boot\r\nRVTEST cmdline\r\nRVTEST dt-ok nodes=0x00000005 props=0x0000000e\r\n'
-		printf 'RVTEST handoff-ok\r\nRVPANIC BEGIN magic=0x52564e50 rev=1\r\n'
-		printf 'RVPSTR probe-reached\r\nRVFRAME 0x200344\r\nRVPANIC END\r\n'
+		printf 'TESTKERNEL boot\r\nTESTKERNEL cmdline\r\nTESTKERNEL dt-ok nodes=0x00000005 props=0x0000000e\r\n'
+		printf 'TESTKERNEL handoff-ok\r\nPANIC BEGIN magic=0x504e4943 rev=1\r\n'
+		printf 'PSTR probe-reached\r\nFRAME 0x200344\r\nPANIC END\r\n'
 	}
 	probe_log_good >"$d/good"
 	expect_ok "expect-probe accepts a CRLF log" bash "$check" "$d/good" t
@@ -899,12 +899,12 @@ test_expect_probe() {
 	expect_fail "expect-probe rejects a log without the hand-off" bash "$check" "$d/nohandoff" t
 	{ probe_log_good; probe_log_good | tail -n 4; } >"$d/twice"
 	expect_fail "expect-probe rejects two panics" bash "$check" "$d/twice" t
-	grep -v 'RVPANIC END' "$d/good" >"$d/truncated"
+	grep -v 'PANIC END' "$d/good" >"$d/truncated"
 	expect_fail "expect-probe rejects a truncated panic block" bash "$check" "$d/truncated" t
 	tac "$d/good" >"$d/reversed"
 	expect_fail "expect-probe rejects the lines out of order" bash "$check" "$d/reversed" t
 	cp "$d/good" "$d/suffix"
-	rewrite "$d/suffix" 'RVPSTR probe-reached' 'RVPSTR probe-reached-not'
+	rewrite "$d/suffix" 'PSTR probe-reached' 'PSTR probe-reached-not'
 	expect_fail "expect-probe rejects a reason with a suffix" bash "$check" "$d/suffix" t
 	: >"$d/empty"
 	expect_fail "expect-probe rejects an empty log" bash "$check" "$d/empty" t
@@ -1000,7 +1000,7 @@ test_probe_runner() {
 	if [ -e "$d/three" ]; then bad "probe runner: a refused --workdir left $d/three"; else ok; fi
 }
 
-test_rvpatch
+test_patchseries
 test_mkfat
 test_elf2pe
 test_mkkernel

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # RSA signing in Kernel/libcc_kext: a generated RSA-2048 key signs fixed
 # SHA-256 messages with RSASSA-PKCS1-v1_5 and RSASSA-PSS (MGF1, 32-byte salt),
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_rsa_sign.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_rsa_sign.XXXXXX")}
 work="$dir/work"
 mkdir -p "$work"
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: dirstat.c includes <apfs/apfs_fsctl.h> and defines HAS_APFS, which no
 # published source defines (the same gap as ADR-137). Without HAS_APFS only
 # the fallback directory-stat path compiles, which is the path every

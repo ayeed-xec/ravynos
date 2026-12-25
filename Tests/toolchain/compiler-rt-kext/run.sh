@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The kernel builtins (Tools/toolchain/compiler-rt-kext.sh): the archive xnu's
 # link names as -lcc_kext. kernel.c is compiled as xnu compiles kernel code
@@ -17,7 +17,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 here=$root/Tests/toolchain/compiler-rt-kext
-base=${RV_BUILD_DIR:-$root/.scratch}/compiler-rt-kext
+base=${BUILD_DIR:-$root/.scratch}/compiler-rt-kext
 mkdir -p "$base"
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 
@@ -69,9 +69,9 @@ contains() {
 # flags_of <slice>: how xnu compiles kernel code for it (makedefs/MakeInc.def).
 flags_of() {
     case $1 in
-        x86_64) echo "--target=x86_64-ravynos-macosx -mkernel -msoft-float" ;;
-        arm64) echo "--target=arm64-ravynos-macosx -mkernel" ;;
-        arm64e) echo "--target=arm64-ravynos-macosx -arch arm64e -mkernel" ;;
+        x86_64) echo "--target=x86_64-graphyx-macosx -mkernel -msoft-float" ;;
+        arm64) echo "--target=arm64-graphyx-macosx -mkernel" ;;
+        arm64e) echo "--target=arm64-graphyx-macosx -arch arm64e -mkernel" ;;
     esac
 }
 

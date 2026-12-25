@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # HKDF (Kernel/libcc_kext) against the RFC 5869 Appendix A vectors, including
 # SHA-1 and the 255*HashLen output limit. Host-only: it compiles the library
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_hkdf.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_hkdf.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

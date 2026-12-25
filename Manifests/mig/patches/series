@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Patch series for Apple migcom on Linux. Manifests/mig/build.sh applies
-# exactly these patches, in this order, with `rvpatch -p1` onto a pristine
+# exactly these patches, in this order, with `patchseries -p1` onto a pristine
 # copy of Tools/mig/migcom.tproj. Every patch starts with the
 # licence of the file it patches and the why:/fate: header of
 # SYSTEM-DESIGN.md section 2.5.

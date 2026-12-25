@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build the stage-1 build tools that are not LLVM: byacc, bmake and unifdef from
-# their fetched pins, rvpatch, mkfat and elf2pe from our sources, and mig/migcom
-# by Manifests/mig/build.sh with the byacc and rvpatch built here (SYSTEM-DESIGN.md S02).
+# their fetched pins, patchseries, mkfat and elf2pe from our sources, and mig/migcom
+# by Manifests/mig/build.sh with the byacc and patchseries built here (SYSTEM-DESIGN.md S02).
 # The clang and lld on PATH compile them (in CI, the cached stage-1 LLVM
 # component); nothing runs configure, make, bison or flex.
 #
@@ -58,16 +58,16 @@ mkdir -p "$OUT/bin" "$OUT/libexec" "$OBJ/unifdef" "$OBJ/bmake" "$OBJ/config"
 MAPS=("-ffile-prefix-map=$ROOT=/src" "-ffile-prefix-map=$OUT=/out" "-ffile-prefix-map=$OBJ=/obj")
 CC=(clang -O2 -g0 -fuse-ld=lld "${MAPS[@]}")
 
-echo "buildtools: rvpatch, mkfat, elf2pe"
+echo "buildtools: patchseries, mkfat, elf2pe"
 OURS=(-std=gnu11 -Wall -Wextra -Werror)
-"${CC[@]}" "${OURS[@]}" -o "$OUT/bin/rvpatch" "$ROOT/Manifests/mig/rvpatch.c"
+"${CC[@]}" "${OURS[@]}" -o "$OUT/bin/patchseries" "$ROOT/Manifests/mig/patchseries.c"
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/mkfat" "$ROOT/Boot/mkfat/mkfat.c"
 "${CC[@]}" "${OURS[@]}" -o "$OUT/bin/elf2pe" "$ROOT/Boot/elf2pe/elf2pe.c"
 
-# byacc comes after rvpatch: its skeleton is patched (byacc/patches/series)
-# into a copy in the object directory, applied with the rvpatch just built.
+# byacc comes after patchseries: its skeleton is patched (byacc/patches/series)
+# into a copy in the object directory, applied with the patchseries just built.
 echo "buildtools: byacc"
-RVPATCH="$OUT/bin/rvpatch" bash "$SCRIPT_DIR/byacc/build.sh" \
+PATCHSERIES="$OUT/bin/patchseries" bash "$SCRIPT_DIR/byacc/build.sh" \
     "$BYACC_SRC" "$OUT/bin/byacc" "$OBJ/byacc"
 
 # bmake needs nothing from byacc; it comes after it only so the order of the
@@ -99,7 +99,7 @@ mig_cflags=()
 for map in "${MAPS[@]}"; do
     mig_cflags+=(--cflag "$map")
 done
-BYACC="$OUT/bin/byacc" RVPATCH="$OUT/bin/rvpatch" \
+BYACC="$OUT/bin/byacc" PATCHSERIES="$OUT/bin/patchseries" \
     bash "$ROOT/Manifests/mig/build.sh" --out "$OBJ/mig" "${mig_cflags[@]}" \
     >"$OBJ/mig.log" 2>&1 || {
     cat "$OBJ/mig.log" >&2

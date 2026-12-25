@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_sandbox: process sandbox entry points
 
@@ -50,7 +50,7 @@ not publish it standalone; our copy is clean-room BSD-2-Clause code in
 ## Tests
 
 `Tests/userland/libsystem_sandbox/` builds the library for both targets
-and checks the install identity, the Libc link, `rv check-links`, the export
+and checks the install identity, the Libc link, `forge check-links`, the export
 list, and a host compile of `src/sandbox.c` checking each return value and
 `errno` in Behavior 1-4. Not verified: running the dylib on target.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The stage-1 ld64 component (S02, WP1.4a, ADR-04): Apple's linker for the
 # static, kernel and kext links, with the two cctools programs those links

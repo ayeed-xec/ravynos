@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 #include "video.h"
 
 #include "util.h"
 
-static uint32_t rv_mask_size(uint32_t mask)
+static uint32_t mask_size(uint32_t mask)
 {
     uint32_t bits = 0;
     while (mask != 0) {
@@ -14,7 +14,7 @@ static uint32_t rv_mask_size(uint32_t mask)
     return bits;
 }
 
-int rv_video_from_gop(const struct rv_gop_mode *gop, struct rv_video_mode *out)
+int video_from_gop(const struct gop_mode_info *gop, struct video_mode *out)
 {
     // A mode the kernel cannot address: no framebuffer, or only blits.
     if (gop->base == 0 || gop->width == 0 || gop->height == 0 ||
@@ -44,7 +44,7 @@ int rv_video_from_gop(const struct rv_gop_mode *gop, struct rv_video_mode *out)
         return 0;
 
     out->base = gop->base;
-    out->display = RV_GRAPHICS_MODE;
+    out->display = VIDEO_GRAPHICS_MODE;
     out->row_bytes = (uint32_t)row_bytes;
     out->width = gop->width;
     out->height = gop->height;
@@ -52,26 +52,26 @@ int rv_video_from_gop(const struct rv_gop_mode *gop, struct rv_video_mode *out)
     return 1;
 }
 
-int rv_video_init(struct efi_boot_services *bs, struct rv_boot_args *ba)
+int video_init(struct efi_boot_services *bs, struct xnu_boot_args *ba)
 {
     struct efi_graphics_output_protocol *gop = 0;
     if (bs->locate_protocol(EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID, 0, (void **)&gop) != EFI_SUCCESS ||
         gop == 0 || gop->mode == 0 || gop->mode->info == 0) {
-        rv_serial_puts("RVLOADER video none\n");
+        serial_puts("LOADER video none\n");
         return 0;
     }
 
     const struct efi_graphics_output_mode_information *info = gop->mode->info;
-    struct rv_gop_mode gop_mode = {
+    struct gop_mode_info gop_mode = {
         .base = gop->mode->frame_buffer_base,
         .width = info->horizontal_resolution,
         .height = info->vertical_resolution,
         .pixels_per_scan_line = info->pixels_per_scan_line,
         .pixel_format = (uint32_t)info->pixel_format,
-        .red_mask_size = rv_mask_size(info->pixel_information.red_mask),
-        .green_mask_size = rv_mask_size(info->pixel_information.green_mask),
-        .blue_mask_size = rv_mask_size(info->pixel_information.blue_mask),
-        .reserved_mask_size = rv_mask_size(info->pixel_information.reserved_mask),
+        .red_mask_size = mask_size(info->pixel_information.red_mask),
+        .green_mask_size = mask_size(info->pixel_information.green_mask),
+        .blue_mask_size = mask_size(info->pixel_information.blue_mask),
+        .reserved_mask_size = mask_size(info->pixel_information.reserved_mask),
     };
 
     // Only arm64's Boot_Video has a 64-bit base; the x86_64 layout keeps a
@@ -79,14 +79,14 @@ int rv_video_init(struct efi_boot_services *bs, struct rv_boot_args *ba)
     // kernel an address it never mapped (S04), so leave Video empty instead.
 #if !defined(__aarch64__)
     if (gop_mode.base > UINT32_MAX) {
-        rv_serial_puts("RVLOADER video above-4g\n");
+        serial_puts("LOADER video above-4g\n");
         return 0;
     }
 #endif
 
-    struct rv_video_mode mode;
-    if (!rv_video_from_gop(&gop_mode, &mode)) {
-        rv_serial_puts("RVLOADER video unsupported\n");
+    struct video_mode mode;
+    if (!video_from_gop(&gop_mode, &mode)) {
+        serial_puts("LOADER video unsupported\n");
         return 0;
     }
 
@@ -113,14 +113,14 @@ int rv_video_init(struct efi_boot_services *bs, struct rv_boot_args *ba)
     ba->VideoV1.v_depth = mode.depth;
 #endif
 
-    rv_serial_puts("RVLOADER video width=");
-    rv_serial_hex16(mode.width);
-    rv_serial_puts(" height=");
-    rv_serial_hex16(mode.height);
-    rv_serial_puts(" depth=");
-    rv_serial_hex16(mode.depth);
-    rv_serial_puts(" base=");
-    rv_serial_hex64(mode.base);
-    rv_serial_puts("\n");
+    serial_puts("LOADER video width=");
+    serial_hex16(mode.width);
+    serial_puts(" height=");
+    serial_hex16(mode.height);
+    serial_puts(" depth=");
+    serial_hex16(mode.depth);
+    serial_puts(" base=");
+    serial_hex64(mode.base);
+    serial_puts("\n");
     return 1;
 }

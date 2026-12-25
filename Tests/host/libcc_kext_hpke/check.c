@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * HPKE (RFC 9180) in Kernel/libcc_kext: DHKEM(X25519, HKDF-SHA256),

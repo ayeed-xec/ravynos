@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the cache key of the stage-1 build tools: a hash over every file that
 # decides what build.sh produces, the byacc, bmake and unifdef pins, and the
@@ -33,9 +33,9 @@ export LC_ALL=C
 shopt -s globstar nullglob dotglob
 for path in Tools/toolchain/buildtools/** Tools/toolchain/buildtools.sh \
     Tools/toolchain/fetch-pruned.sh Tools/toolchain/host-tool.sh \
-    Manifests/mig/build.sh Manifests/mig/PROVENANCE Manifests/mig/rvpatch.c \
+    Manifests/mig/build.sh Manifests/mig/PROVENANCE Manifests/mig/patchseries.c \
     Manifests/mig/patches/** Manifests/mig/scanner/** Manifests/mig/include/** Tools/mig/** \
-    Tools/rv/deployment-version Boot/mkfat/mkfat.c Boot/elf2pe/elf2pe.c; do
+    Tools/forge/deployment-version Boot/mkfat/mkfat.c Boot/elf2pe/elf2pe.c; do
     if [ -f "$path" ] && [ ! -L "$path" ]; then
         inputs+=("$path")
     fi

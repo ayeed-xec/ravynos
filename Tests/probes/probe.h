@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // Shared by every probe. A probe prints one line per check, "<check> key=value ...",
 // and the spec cites the line as <group>/<probe>:<check>. Probes record what macOS
 // does; they do not judge it, so a probe exits 0 whenever it could ask every question
 // and 1 only when its own set-up failed.
 
-#ifndef RAVYNOS_PROBE_H
-#define RAVYNOS_PROBE_H
+#ifndef PROBE_H
+#define PROBE_H
 
 #if !defined(__APPLE__)
 #error "probes observe macOS; build them with xcrun clang on a Mac"

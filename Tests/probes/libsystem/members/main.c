@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // libSystem members: which member dylibs a process on macOS actually has loaded,
 // and which versions NSVersionOfRunTimeLibrary reports for them.

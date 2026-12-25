@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # A gate that cannot fail proves nothing, so Tools/ci/bench-floor.sh is fed
 # fixed JSON here: rows at their floor must pass, a row below it once must ask
@@ -13,7 +13,7 @@
 set -uo pipefail
 
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
-base=${RV_BUILD_DIR:-$root/build}/bench-floor-test
+base=${BUILD_DIR:-$root/build}/bench-floor-test
 mkdir -p "$base" || exit 1
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 gate=$root/Tools/ci/bench-floor.sh

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <ifaddrs.h>: the getifaddrs interface as documented on macOS.
  * The functions are exported by libsystem_info (Docs/spec/libsystem_c-headers.md).

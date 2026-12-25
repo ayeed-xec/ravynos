@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Stage-1 toolchain driver: fetch, build and verify the LLVM stage-1 tools with
 # a cache keyed by a content hash over every input (llvm/key.sh). A change to
@@ -12,7 +12,7 @@
 #   (no flags)      fetch and build into build/toolchain/<key>/ unless cached
 #   --verify        rebuild from source into a scratch directory, compare its
 #                   tools.sha256 with the recorded one, then re-hash the
-#                   installed files (used by rv bootstrap --verify)
+#                   installed files (used by forge bootstrap --verify)
 #   --refetch       fetch the pinned source again before a build
 #   -j <jobs>       parallel compile jobs passed to the build
 #
@@ -98,11 +98,11 @@ if [ "$VERIFY" -eq 1 ]; then
     # from the pinned source in a new directory and compares the fresh
     # tools.sha256 with the recorded one; only an exact match passes. It
     # compares against a built entry, so say that instead of spending a full
-    # rebuild to report a missing file as a hash mismatch. rv bootstrap
+    # rebuild to report a missing file as a hash mismatch. forge bootstrap
     # --verify fetches (with --refetch if asked) before this; the fetch here
     # only checks that the source is the pinned, pruned tree.
     built || {
-        echo "error: stage-1 toolchain $HASH is not built (no $STAMP); run 'rv bootstrap' first" >&2
+        echo "error: stage-1 toolchain $HASH is not built (no $STAMP); run 'forge bootstrap' first" >&2
         exit 1
     }
     bash "$SCRIPT_DIR/llvm/fetch.sh"

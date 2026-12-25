@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcc_kext performance baseline
 
@@ -16,10 +16,10 @@ supply it.
 From the repository root:
 
 ```sh
-RV_BUILD_DIR=.scratch/libcc_kext_bench/run1 bash Tests/host/libcc_kext_bench/run.sh
+BUILD_DIR=.scratch/libcc_kext_bench/run1 bash Tests/host/libcc_kext_bench/run.sh
 ```
 
-`RV_BUILD_DIR` is optional; without it the script builds in a fresh
+`BUILD_DIR` is optional; without it the script builds in a fresh
 `mktemp` directory. The script compiles every unit under
 `Kernel/libcc_kext/src` plus `Tests/host/libcc_kext_bench/bench.c` with:
 
@@ -64,7 +64,7 @@ Before timing, every primitive is checked against one published vector:
 
 ## Recorded result
 
-Run of 2026-12-07, `RV_BUILD_DIR=.scratch/libcc_kext_bench/run3`:
+Run of 2026-12-07, `BUILD_DIR=.scratch/libcc_kext_bench/run3`:
 
 ```text
 libcc_kext bench: 64 KiB per operation, best of 3 runs after one warm-up
@@ -116,7 +116,7 @@ the code; it is why no absolute threshold is asserted.
   rows are context and reference. Only one 64 KiB size is measured.
 
 To reopen or refresh the record, rerun the command above with a fresh
-`RV_BUILD_DIR` and replace the table. Do not delete the previous build
+`BUILD_DIR` and replace the table. Do not delete the previous build
 directory; use a new run path.
 
 ## AES block throughput (2026-12-07, added with the benchmark extension)

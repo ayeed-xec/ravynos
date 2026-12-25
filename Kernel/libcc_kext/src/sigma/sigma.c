@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Signed key exchange (see ccsigma.h for the protocol and the key schedule).
@@ -19,7 +19,7 @@
 #include <corecrypto/ccsha2.h>
 #include <corecrypto/ccsigma.h>
 
-#define SIGMA_DOMAIN "ravynOS sigma v1"
+#define SIGMA_DOMAIN "GRAPHYX sigma v1"
 #define SIGMA_MAX_CONTEXT 64
 
 static int sigma_constant_time_eq(const unsigned char *a, const unsigned char *b, size_t n)

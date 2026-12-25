@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: libc_dyld.a (-DVARIANT_STATIC) links into dyld with no libnotify, so
 # timezone change notifications stay out of the static variant and localtime
 # reads the TZ files on each use.  The libsystem_c dylib build is unchanged.

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The tracked files outside the VENDORS trees that may go without an SPDX
 # header, each for the reason ADR-37 gives. Every other tracked file names its
 # licence in its first two lines (SYSTEM-DESIGN.md 2.1). An exemption waives
 # the header only: a header the file has is judged by the licence policy, and
 # without one its first 40 lines must not be a prohibited licence text.
-# Tools/ci/check-spdx.sh and `rv audit license` (license::judge_owned) both
+# Tools/ci/check-spdx.sh and `forge audit license` (license::judge_owned) both
 # read this file and apply that rule, so the two judge the same files.
 #
 # A line is blank, a comment starting in column one, or one tracked file's
@@ -24,12 +24,12 @@ Manifests/libplatform/APPLE_LICENSE
 
 # Written by cargo, which rewrites them whole and drops any line it did not
 # write.
-Tools/rv/Cargo.lock
+Tools/forge/Cargo.lock
 Tools/kernelcache/Cargo.lock
 
-# One value, read verbatim: by rv with include_str!, by the shell scripts
+# One value, read verbatim: by forge with include_str!, by the shell scripts
 # with `read -r`.
-Tools/rv/deployment-version
+Tools/forge/deployment-version
 
 # The owner's commit identity, one line read by check-commit-subjects.sh.
 Tools/ci/commit-owner

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room declarations libpthread's sources rely on that the pinned header
  * trees do not provide: libpthread/src/pthread_mutex.c tests the bool
@@ -8,8 +8,8 @@
  * empty stub in xnu/libsyscall. The signatures below restate the calls as
  * pthread.c makes them.
  */
-#ifndef RV_PTHREAD_INTERNAL_PREFIX_H
-#define RV_PTHREAD_INTERNAL_PREFIX_H
+#ifndef PTHREAD_INTERNAL_PREFIX_H
+#define PTHREAD_INTERNAL_PREFIX_H
 
 /* True when the process is chrooted, the flag pthread_mutex.c tests. */
 extern _Bool _os_xbs_chrooted;

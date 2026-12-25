@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #import <AppKit/NSView.h>
 
-#include "../../src/RVBridge.h"
-#import "RVObjectPrivate.h"
+#include "../../src/Bridge.h"
+#import "ObjectPrivate.h"
 
 @implementation NSView
 
-- (void *)rvImpl
+- (void *)implementation
 {
     return _impl;
 }
@@ -18,7 +18,7 @@
     self = [super init];
     if (self == nil)
         return nil;
-    _impl = rvb_view_create(frame);
+    _impl = bridge_view_create(frame);
     if (_impl == NULL) {
         [self release];
         return nil;
@@ -26,11 +26,11 @@
     _ownsImpl = 1;
     /* The C tree hands back parent, hit and indexed subviews as C pointers; the
      * reverse map is how each one is found again as the object it belongs to. */
-    rvb_view_set_object(_impl, self);
+    bridge_view_set_object(_impl, self);
     return self;
 }
 
-- (instancetype)rvAdoptImpl:(void *)impl
+- (instancetype)adoptImpl:(void *)impl
 {
     self = [super init];
     if (self == nil || impl == NULL) {
@@ -40,7 +40,7 @@
     }
     _impl = impl;
     _ownsImpl = 0;
-    rvb_view_set_object(impl, self);
+    bridge_view_set_object(impl, self);
     return self;
 }
 
@@ -52,7 +52,7 @@
 - (void)dealloc
 {
     if (_impl != NULL && _ownsImpl) {
-        rvb_view_release(_impl);
+        bridge_view_release(_impl);
     }
     _impl = NULL;
     [super dealloc];
@@ -60,35 +60,35 @@
 
 - (CGRect)frame
 {
-    return rvb_view_frame(_impl);
+    return bridge_view_frame(_impl);
 }
 
 - (void)setFrame:(CGRect)frame
 {
-    rvb_view_set_frame(_impl, frame);
+    bridge_view_set_frame(_impl, frame);
 }
 
 - (CGRect)bounds
 {
-    return rvb_view_bounds(_impl);
+    return bridge_view_bounds(_impl);
 }
 
 - (CGRect)frameInWindow
 {
-    return rvb_view_frame_in_window(_impl);
+    return bridge_view_frame_in_window(_impl);
 }
 
 - (void)addSubview:(NSView *)view
 {
     if (view == nil)
         return;
-    rvb_view_add_subview(_impl, [view rvImpl]);
+    bridge_view_add_subview(_impl, [view implementation]);
     view->_superviewRef = self;
 }
 
 - (void)removeFromSuperview
 {
-    rvb_view_remove_from_superview(_impl);
+    bridge_view_remove_from_superview(_impl);
     _superviewRef = nil;
 }
 
@@ -96,37 +96,37 @@
 {
     if (_superviewRef != nil)
         return _superviewRef;
-    return (NSView *)rvb_view_object(rvb_view_superview(_impl));
+    return (NSView *)bridge_view_object(bridge_view_superview(_impl));
 }
 
 - (NSUInteger)subviewCount
 {
-    return (NSUInteger)rvb_view_subview_count(_impl);
+    return (NSUInteger)bridge_view_subview_count(_impl);
 }
 
 - (NSView *)subviewAtIndex:(NSUInteger)index
 {
-    return (NSView *)rvb_view_object(rvb_view_subview_at(_impl, (size_t)index));
+    return (NSView *)bridge_view_object(bridge_view_subview_at(_impl, (size_t)index));
 }
 
 - (BOOL)isHidden
 {
-    return rvb_view_is_hidden(_impl) ? YES : NO;
+    return bridge_view_is_hidden(_impl) ? YES : NO;
 }
 
 - (void)setHidden:(BOOL)hidden
 {
-    rvb_view_set_hidden(_impl, hidden != NO);
+    bridge_view_set_hidden(_impl, hidden != NO);
 }
 
 - (BOOL)needsDisplay
 {
-    return rvb_view_needs_display(_impl) ? YES : NO;
+    return bridge_view_needs_display(_impl) ? YES : NO;
 }
 
 - (void)setNeedsDisplay:(BOOL)needed
 {
-    rvb_view_set_needs_display(_impl, needed != NO);
+    bridge_view_set_needs_display(_impl, needed != NO);
 }
 
 - (void)setBackgroundColorRed:(CGFloat)red
@@ -134,12 +134,12 @@
                          blue:(CGFloat)blue
                         alpha:(CGFloat)alpha
 {
-    rvb_view_set_background(_impl, red, green, blue, alpha);
+    bridge_view_set_background(_impl, red, green, blue, alpha);
 }
 
 - (NSView *)hitTest:(CGPoint)point
 {
-    return (NSView *)rvb_view_object(rvb_view_hit_test(_impl, point));
+    return (NSView *)bridge_view_object(bridge_view_hit_test(_impl, point));
 }
 
 - (BOOL)acceptsFirstResponder

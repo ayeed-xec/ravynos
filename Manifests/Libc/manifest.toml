@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Libc -> libsystem_c.dylib, the C library of libSystem.
 #
@@ -622,7 +622,7 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libsystem_c.dylib"]
@@ -656,7 +656,7 @@ internal = [
     "libdyld",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 sources = ["x86_64/gen/mcount.s"]
 cflags = [
     "-Os", "-momit-leaf-frame-pointer",
@@ -670,7 +670,7 @@ cflags = [
     "-fdollars-in-identifiers",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -768,7 +768,7 @@ cflags = ["-DBUILDING_VARIANT", "-DVARIANT_DARWINEXTSN"]
 
 [[variant]]
 name    = "INODE32"
-targets = ["x86_64-ravynos"]
+targets = ["x86_64-graphyx"]
 files   = ["gen/fts.c", "gen/FreeBSD/getmntinfo.c", "gen/FreeBSD/glob.c",
            "gen/nftw.c", "gen/FreeBSD/opendir.c", "gen/FreeBSD/readdir.c",
            "gen/FreeBSD/rewinddir.c", "gen/FreeBSD/scandir.c",
@@ -779,7 +779,7 @@ cflags  = ["-DBUILDING_VARIANT", "-U__DARWIN_64_BIT_INO_T",
 
 [[variant]]
 name    = "PRE1050"
-targets = ["x86_64-ravynos"]
+targets = ["x86_64-graphyx"]
 files   = ["gen/FreeBSD/daemon.c"]
 cflags  = ["-DBUILDING_VARIANT", "-U__DARWIN_VERS_1050",
            "-D__DARWIN_VERS_1050=0", "-DVARIANT_PRE1050"]
@@ -787,7 +787,7 @@ cflags  = ["-DBUILDING_VARIANT", "-U__DARWIN_VERS_1050",
 [[generate]]
 outputs = ["libc-features.h"]
 inputs  = ["Platforms/macosx/Makefile.inc", "Platforms/macosx/Makefile.x86_64.inc"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["libc-features", "$src", "macosx", "$out"]
 
 # Headers Libc's sources include that the projects which own them have not
@@ -796,75 +796,75 @@ argv    = ["libc-features", "$src", "macosx", "$out"]
 # Manifests/Libc/include; the others are the tree's own published headers.
 [[generate]]
 outputs = ["architecture/i386/asm_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/asm_help.h", "$out"]
 
 [[generate]]
 outputs = ["architecture/i386/reg_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/reg_help.h", "$out"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]
 
 [[generate]]
 outputs = ["notify.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/Libnotify/notify.h", "$out"]
 
 [[generate]]
 outputs = ["notify_keys.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/Libnotify/notify_keys.h", "$out"]
 
 [[generate]]
 outputs = ["pwd.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/pwd.h", "$out"]
 
 [[generate]]
 outputs = ["grp.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/grp.h", "$out"]
 
 [[generate]]
 outputs = ["arpa/nameser.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/arpa/nameser.h", "$out"]
 
 [[generate]]
 outputs = ["ifaddrs.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/ifaddrs.h", "$out"]
 
 [[generate]]
 outputs = ["asl.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/asl.h", "$out"]
 
 [[generate]]
 outputs = ["membership.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/membership.h", "$out"]
 
 [[generate]]
 outputs = ["membershipPriv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/membershipPriv.h", "$out"]
 
 [[generate]]
 outputs = ["servers/bootstrap.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/servers/bootstrap.h", "$out"]
 
 [[generate]]
 outputs = ["bootstrap_priv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/bootstrap_priv.h", "$out"]
 
 [[generate]]
 outputs = ["resolv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/resolv.h", "$out"]

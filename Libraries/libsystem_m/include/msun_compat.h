@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Build-only compatibility header for FreeBSD msun on Darwin (ADR-121).
  * Force-included (-include) before each msun source. It supplies the

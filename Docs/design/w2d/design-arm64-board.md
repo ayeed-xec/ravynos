@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# Design: the RVVIRT arm64 board (ADR-11) for QEMU `virt`
+# Design: the VIRTBOARD arm64 board (ADR-11) for QEMU `virt`
 
 Status: design only, revised after review, 2026-12-17, branch `wave-2d-boot`. Nothing in
 the repository was edited and xnu was not built. Every contract carries **VERIFIED**
@@ -28,19 +28,19 @@ In scope: everything that makes an arm64 xnu kernel configure, compile, link and
 QEMU `virt` without Apple's closed Kernel Debug Kit board archive, up to the T0 gate
 (`/sbin/launchd` = T0 exits 42, observed as the init-exit panic line):
 
-1. the `RVVIRT` machine configuration as an rvpatch series on pristine xnu;
+1. the `VIRTBOARD` machine configuration as a patchseries series on pristine xnu;
 2. the replacement for `libVMAPPLE.os.<CONFIG>.a` and the KDK headers, and its home in
    the DESIGN 3.2 layout;
 3. the loader's arm64 work: QEMU FDT to Apple device tree (ADT), placement of an arm64
    kernel **or kernel collection** (fileset), `boot_args` values;
 4. the QEMU invocation;
 5. the contracts of the three arm64 platform drivers that sit on the T0 critical path
-   (`RVVirtPlatform`, `RVGICv3`, `RVVirtPMGR`): what xnu calls, with what data, in what
+   (`VirtualBoardPlatform`, `GICv3`, `VirtualBoardPMGR`): what xnu calls, with what data, in what
    order. Their internal code is the kext design's;
 6. the kernel configuration that can exec a static T0 on arm64;
 7. the arm64 kernel ABI rule for everything linked into or loaded by the kernel (BTI).
 
-Non-goals: Apple Silicon hardware (ADR-18); hardware-accelerated QEMU (KVM, HVF): RVVIRT
+Non-goals: Apple Silicon hardware (ADR-18); hardware-accelerated QEMU (KVM, HVF): VIRTBOARD
 is a **TCG-only** board (D-13); the ACPI arm64 path (S07 W3); SMP beyond one CPU (kept
 possible, gate runs `-smp 1`); arm64e user binaries; SPTM, PPL, TXM, exclaves; the
 generic link toolchain (Apple ld64, `setsegname`, `kextsymboltool`, compiler-rt kext
@@ -74,7 +74,7 @@ own (this document states what it requires of them); display, NVRAM, RTC, PCIe.
   construction), unsafe under KVM/HVF (D-13).
 - **Monitor.** `XNU_MONITOR` is defined per board inside `board_config.h` blocks
   (`:63-65` and the other Apple SoC blocks), not by the absence of `NO_MONITOR`, which is
-  read only at `osfmk/arm64/cpu.c:1228`. The RVVIRT block defines no `XNU_MONITOR`, so
+  read only at `osfmk/arm64/cpu.c:1228`. The VIRTBOARD block defines no `XNU_MONITOR`, so
   there is no PPL monitor. VERIFIED.
 - **Arch string.** `ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG ?=` (`MakeInc.def:353`);
   defaulted to `arm64e` only when empty (`:368-374`); `ARCH_FLAGS_ARM64 = -arch
@@ -113,8 +113,8 @@ own (this document states what it requires of them); display, NVRAM, RTC, PCIe.
   `MASTER.arm64.MacOSX` already branches on SoC: `:17-23` (`ARM_EXTRAS_BASE`),
   `:48-52` (`SOC_CONFIG_t8020 || SOC_IS_VIRTUALIZED`), `:61-65` (`CPU_COUNTERS_BASE`),
   `:71-75` (`PARAVIRT_BASE`). VERIFIED. Experiment (`scratchpad/uf`, buildtools
-  unifdef): with `-DSOC_CONFIG_rvvirt` a `#if SOC_CONFIG_rvvirt/#elif/#else` block
-  resolves to the rvvirt line; with another SoC it passes through unresolved, exactly as
+  unifdef): with `-DSOC_CONFIG_virtboard` a `#if SOC_CONFIG_virtboard/#elif/#else` block
+  resolves to the virtboard line; with another SoC it passes through unresolved, exactly as
   `SOC_CONFIG_t8020` at `:48` already does for every non-t8020 board. VERIFIED. Whether
   doconf's later `sed` makes the unresolved block harmless for other boards is what
   Apple's `:48` already relies on (INFERENCE; experiment E1 in 9).
@@ -133,16 +133,16 @@ own (this document states what it requires of them); display, NVRAM, RTC, PCIe.
 
 The archive stands for the `nos_arm_asm`/`nos_arm_pmap` lines of `files.arm64` under
 `config_pmap_ppl`. INFERENCE for "only these" (the archive is closed and is not inspected;
-the first RVVIRT link's undefined list is the oracle, step S5).
+the first VIRTBOARD link's undefined list is the oracle, step S5).
 
-| File (`files.arm64` line) | Public state | RVVIRT needs |
+| File (`files.arm64` line) | Public state | VIRTBOARD needs |
 |---|---|---|
-| `arm/pmap/pmap.c` (10) | fails: `arm64/ppl/sart.h` absent (`pmap.c:87`); includes `arm64/ppl/uat.h` (`:88`), nothing of which is used; calls `sart_bootstrap()` (`:2337`) | `sart.h` from KernelSupport; `sart_bootstrap` from our library; the `uat.h` include removed by rvpatch 0006 |
+| `arm/pmap/pmap.c` (10) | fails: `arm64/ppl/sart.h` absent (`pmap.c:87`); includes `arm64/ppl/uat.h` (`:88`), nothing of which is used; calls `sart_bootstrap()` (`:2337`) | `sart.h` from KernelSupport; `sart_bootstrap` from our library; the `uat.h` include removed by patchseries 0006 |
 | `arm/pmap/pmap_data.c` (12) | fails: `pmap_mark_page_for_cache_flush` (defined `:4181`, return type on `:4180`) has no prototype; nothing in the public tree calls it | prototype patch 0005 |
 | `pmap_cs.c`, `pmap_iommu.c`, `pmap_misc.c`, `pmap_ppl_interface.c` (11, 13-15) | compile | none |
 | `arm64/start.s` (65) | fails: `#include <arm64/tunables/tunables.s>` (`:36`), macro `APPLY_TUNABLES` (`:784-787`) | `tunables.s` from KernelSupport |
-| `arm64/machine_routines_asm.s` (72) | fails: `CPU_OVRD` under `#if !NO_CPU_OVRD` (`:1643-1651`, `:1677-1680`) | `NO_CPU_OVRD 1` in `RVVIRT.h` (knob used by Apple boards: `board_config.h:201,217,273,295`) |
-| `caches_asm.s`, `locore.s`, `iofilter_asm.s`, `iofilter.c`, `gxf_exceptions.s`, `pinst.s`, `cswitch.s`, `pcb.c`, `arm/machine_routines_apple.c` | compile as VMAPPLE/arm64e | re-probe as RVVIRT/arm64 (S1) |
+| `arm64/machine_routines_asm.s` (72) | fails: `CPU_OVRD` under `#if !NO_CPU_OVRD` (`:1643-1651`, `:1677-1680`) | `NO_CPU_OVRD 1` in `VIRTBOARD.h` (knob used by Apple boards: `board_config.h:201,217,273,295`) |
+| `caches_asm.s`, `locore.s`, `iofilter_asm.s`, `iofilter.c`, `gxf_exceptions.s`, `pinst.s`, `cswitch.s`, `pcb.c`, `arm/machine_routines_apple.c` | compile as VMAPPLE/arm64e | re-probe as VIRTBOARD/arm64 (S1) |
 | `amcc_rorgn_*` (38-41) | not published | nothing (2.4) |
 
 All rows VERIFIED except the re-probe column.
@@ -165,7 +165,7 @@ All rows VERIFIED except the re-probe column.
 The interface (`osfmk/arm64/amcc_rorgn.h:38-45`) and every caller compile only under
 `KERNEL_INTEGRITY_KTRR || _CTRR || _PV_CTRR` (`machine_routines.c:610-617,1539-1543`,
 `arm/arm_init.c:804-806`, `kern/zalloc.c:6627-6662`, `pmap.c:90-92`,
-`platform_tests.c:1465`). `RVVIRT.h` defines none of `HAS_PARAVIRTUALIZED_CTRR`,
+`platform_tests.c:1465`). `VIRTBOARD.h` defines none of `HAS_PARAVIRTUALIZED_CTRR`,
 `HAS_KTRR`, `HAS_CTRR`, so no `rorgn_*` is referenced. VERIFIED (references); the link
 confirms it at S5.
 
@@ -175,15 +175,15 @@ Found by `grep -rn 'APPLEVIRTUALPLATFORM\|VMAPPLE' osfmk bsd pexpert iokit` and 
 read. The first table version missed nine sites; this one lists all hits outside
 `VMAPPLE.h`/`board_config.h`. VERIFIED unless marked.
 
-| Site | What it does | RVVIRT |
+| Site | What it does | VIRTBOARD |
 |---|---|---|
 | `pac_asm.h:100-140,236-241`, `machine_routines_asm.s:110-134`, `cswitch.s` PAC | `hvc #0` PAC hypercalls; MTE-only paths | compiled out (no `HAS_PARAVIRTUALIZED_PAC`, no MTE) |
-| `arm64_hypercall.c:35-292` | Apple OEM hypercalls; `hvg_is_hcall_available` issues `hvc #0` `VMAPPLE_PAC_NOP` (`:193-198`) | patch 0004: `#if VMAPPLE`; RVVIRT takes Apple's `#else` (`:293-313`) |
+| `arm64_hypercall.c:35-292` | Apple OEM hypercalls; `hvg_is_hcall_available` issues `hvc #0` `VMAPPLE_PAC_NOP` (`:193-198`) | patch 0004: `#if VMAPPLE`; VIRTBOARD takes Apple's `#else` (`:293-313`) |
 | `bsd/kern/hvg_sysctl.c:183-210` (`bsd/conf/files:506`) | `STARTUP(SYSCTL)` probe every boot | safe after 0004 |
-| `arm/locks_arm.c:208-221` | `lck_init_pv` | only with `config_pv_ticket`; not set (RVVIRT is not `SOC_IS_VIRTUALIZED`) |
+| `arm/locks_arm.c:208-221` | `lck_init_pv` | only with `config_pv_ticket`; not set (VIRTBOARD is not `SOC_IS_VIRTUALIZED`) |
 | `machine_routines_asm.s:1552-1574` | sleep: PSCI `CPU_OFF`/`SYSTEM_SUSPEND` by `hvc 0` then `b .` | keep (PSCI over HVC, D-5) |
 | `machine_routines_asm.s:1659-1663` | Apple IPI register after `wfi` | unreachable: the branch above ends in `hvc; b .` |
-| `arm/arm_init.c:191,367` | defines/sets `reset_vector_vaddr` | keep: it is the CPU-start entry (`RVVirtPMGR` contract, 2.9) |
+| `arm/arm_init.c:191,367` | defines/sets `reset_vector_vaddr` | keep: it is the CPU-start entry (`VirtualBoardPMGR` contract, 2.9) |
 | `cpu.c:93-100,350-354,1113-1125` | sleep entry passes `reset_vector_vaddr` PA | keep |
 | `arm/cpu_common.c:695` | no power-down poll on virtual | keep |
 | `caches_asm.s:174` | skips Apple implementation registers | keep |
@@ -288,7 +288,7 @@ This is the path the first version left "unknown". It is fixed by source. VERIFI
    (`osfmk/arm/machine_routines_common.c:1383-1393`).
 2. With `USE_APPLEARMSMP` the only arm64 caller of `ml_set_max_cpus` is
    `cpu_boot_thread` (`iokit/Kernel/arm/AppleARMSMP.cpp:167`). (`IOCPU.cpp:632` calls it
-   from `IOCPUInterruptController::initCPUInterruptController`, which no RVVIRT driver
+   from `IOCPUInterruptController::initCPUInterruptController`, which no VIRTBOARD driver
    instantiates.) `cpu_boot_thread` first waits for an `IOPlatformExpert` (`:155-157`),
    then creates `PassthruInterruptController` and blocks in `waitForChildController`
    (`:159-163`; semaphore, `PassthruInterruptController.cpp:100-107`). **So without a
@@ -318,8 +318,8 @@ This is the path the first version left "unknown". It is fixed by source. VERIFI
    (`AppleARMSMP.cpp:277-280`), whose vector at offset 0 branches to `reset_vector`
    (`start.s:103-113`), `reset_vector_vaddr` set at `arm_init.c:191,367`.
 
-Driver set for T0, all mandatory: `RVVirtPlatform` (step 2's `IOPlatformExpert` and the
-nubs of step 3), `RVGICv3` (step 2's child, steps 3-5), `RVVirtPMGR` (step 6; needed
+Driver set for T0, all mandatory: `VirtualBoardPlatform` (step 2's `IOPlatformExpert` and the
+nubs of step 3), `GICv3` (step 2's child, steps 3-5), `VirtualBoardPMGR` (step 6; needed
 because `processor_boot` and later CPU events go through it, INFERENCE for `-smp 1`
 beyond the IPI; S8 observes).
 
@@ -327,42 +327,42 @@ beyond the IPI; S8 observes).
 
 ## 3. Decisions in brief (ADR drafts in section 8)
 
-D-1 RVVIRT is an xnu machine configuration made Apple's way; its MASTER differences are
-`SOC_CONFIG_rvvirt` branches inside `MASTER.arm64.MacOSX`, not a copied file. D-2 plain
-`arm64`. D-3 the KDK is replaced by a ravynOS KernelSupport directory passed as
+D-1 VIRTBOARD is an xnu machine configuration made Apple's way; its MASTER differences are
+`SOC_CONFIG_virtboard` branches inside `MASTER.arm64.MacOSX`, not a copied file. D-2 plain
+`arm64`. D-3 the KDK is replaced by a GRAPHYX KernelSupport directory passed as
 `KDKROOT`. D-4 no `rorgn_*`. D-5 EL1, `virtualization=off`, PSCI over HVC, Apple
 hypercalls only under `VMAPPLE`. D-6 the arm64 T0 kernel is DEVELOPMENT, and DEVELOPMENT
 is in the compile floor from the first step. D-7 BTI is part of the arm64 kernel ABI:
 xnu, every kext, and every library linked into either. D-8 zero-slide placement anchored
-on the image start (collection header for a fileset). D-9 drivers `RVVirtPlatform`,
-`RVGICv3`, `RVVirtPMGR`, all three on the T0 path. D-10 deferred IPIs are sent as
+on the image start (collection header for a fileset). D-9 drivers `VirtualBoardPlatform`,
+`GICv3`, `VirtualBoardPMGR`, all three on the T0 path. D-10 deferred IPIs are sent as
 immediate SGIs. D-11 DEVELOPMENT boot images set `/chosen debug-enabled`; RELEASE ones
 never. D-12 arm64 kexts are delivered in an `MH_FILESET` boot collection that the loader
-maps whole. D-13 RVVIRT is a TCG-only board.
+maps whole. D-13 VIRTBOARD is a TCG-only board.
 
 ## 4. Components
 
-### 4.1 Patch series `Manifests/xnu/patches/arm64-rvvirt/` (APSL-2.0, `fate: permanent`)
+### 4.1 Patch series `Manifests/xnu/patches/arm64-virtboard/` (APSL-2.0, `fate: permanent`)
 
-rvpatch files (exact hunks, no fuzz, new files via `/dev/null`; `repo-rules.md` 2.7);
-entry `arm64-rvvirt` appended to `series` after `ptrauth-qualifier-without-options`.
+patchseries files (exact hunks, no fuzz, new files via `/dev/null`; `repo-rules.md` 2.7);
+entry `arm64-virtboard` appended to `series` after `ptrauth-qualifier-without-options`.
 
-1. `0001-makedefs-rvvirt-machine.patch` (`makedefs/MakeInc.def`): `:32` add `RVVIRT`;
-   after `:95` `MACHINE_FLAGS_ARM64_RVVIRT = -DARM64_BOARD_CONFIG_RVVIRT -march=<S0>
+1. `0001-makedefs-virtboard-machine.patch` (`makedefs/MakeInc.def`): `:32` add `VIRTBOARD`;
+   after `:95` `MACHINE_FLAGS_ARM64_VIRTBOARD = -DARM64_BOARD_CONFIG_VIRTBOARD -march=<S0>
    -mbranch-protection=bti`; after `:1124` `LDFLAGS_KERNEL_ONLY_SUBARCH_arm64 =
    $(LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e)` (the collection builder needs split-seg info;
    INFERENCE, checked at S5).
-2. `0002-pexpert-rvvirt-board.patch`: new `pexpert/pexpert/arm64/RVVIRT.h` = `VMAPPLE.h`
+2. `0002-pexpert-virtboard-board.patch`: new `pexpert/pexpert/arm64/VIRTBOARD.h` = `VMAPPLE.h`
    minus `HAS_PARAVIRTUALIZED_CTRR`, `VMAPPLE`, `CPU_HAS_APPLE_PAC`,
-   `HAS_PARAVIRTUALIZED_PAC`, `HAS_ARM_FEAT_SME`, `HAS_ARM_FEAT_SME2`, plus `RVVIRT 1`,
+   `HAS_PARAVIRTUALIZED_PAC`, `HAS_ARM_FEAT_SME`, `HAS_ARM_FEAT_SME2`, plus `VIRTBOARD 1`,
    `NO_CPU_OVRD 1`; every remaining feature macro kept only if S0 shows the feature in
    `-cpu max`'s ID registers. `HAS_IPI` stays undefined (GIC SGIs are the IPIs, 2.9).
-   `board_config.h`: an `ARM64_BOARD_CONFIG_RVVIRT` block after `:319`, values as
+   `board_config.h`: an `ARM64_BOARD_CONFIG_VIRTBOARD` block after `:319`, values as
    VMAPPLE, no `XNU_MONITOR`.
-3. `0003-config-rvvirt-master.patch`: in `config/MASTER.arm64.MacOSX`, `#elif
-   SOC_CONFIG_rvvirt` / `ARM_EXTRAS_BASE = [ config_pmap_ppl nos_arm_asm nos_arm_pmap ]`
-   before the `#else` at `:21`; `CPU_COUNTERS_BASE` empty for rvvirt (`:61` becomes `#if
-   SOC_IS_VIRTUALIZED || SOC_CONFIG_rvvirt`); `PARAVIRT_BASE` already empty for a
+3. `0003-config-virtboard-master.patch`: in `config/MASTER.arm64.MacOSX`, `#elif
+   SOC_CONFIG_virtboard` / `ARM_EXTRAS_BASE = [ config_pmap_ppl nos_arm_asm nos_arm_pmap ]`
+   before the `#else` at `:21`; `CPU_COUNTERS_BASE` empty for virtboard (`:61` becomes `#if
+   SOC_IS_VIRTUALIZED || SOC_CONFIG_virtboard`); `PARAVIRT_BASE` already empty for a
    non-`vm` SoC. The T0 root option the x86_64 lane chooses (`boot-path.md` X9/X10) is
    added the same way. `config/MASTER`: `options NOS_ARM_RORGN # <nos_arm_rorgn>` beside
    `:331-332`; `osfmk/conf/files.arm64:38-41` gain `nos_arm_rorgn`. Gated by E1.
@@ -377,30 +377,30 @@ entry `arm64-rvvirt` appended to `series` after `ptrauth-qualifier-without-optio
 Not patched: the force-load line (D-3), `start.s` (`tunables.s` comes from
 KernelSupport), any `rorgn` code (D-4).
 
-### 4.2 KernelSupport: `Manifests/xnu/KernelSupport/RVVIRT/` (BSD-2-Clause)
+### 4.2 KernelSupport: `Manifests/xnu/KernelSupport/VIRTBOARD/` (BSD-2-Clause)
 
 Home per ADR-71 (source of ours that belongs to an upstream component); subdirectories of
 `Manifests/xnu` need no layout line (`repo-rules.md` 2.5). Rationale against the
 `Kernel/libcc_kext` precedent (`layout.txt:41-44`) is in D-3.
 
 ```
-Manifests/xnu/KernelSupport/RVVIRT/
+Manifests/xnu/KernelSupport/VIRTBOARD/
   README.md          contract of every file and symbol; states that each file named after an
                      Apple path is written from public call sites only, never from a KDK
   include/arm64/tunables/tunables.s
   include/arm64/ppl/sart.h
   src/sart.c
-  build.sh           stages the KDK directory; builds libRVVIRT.os.<CONFIG>.a per config
+  build.sh           stages the KDK directory; builds libVIRTBOARD.os.<CONFIG>.a per config
   flags.mk           the compile flags of the archive (see below)
 ```
 
 - `tunables.s`: `.macro APPLY_TUNABLES midr, tmp1, tmp2` empty for
-  `ARM64_BOARD_CONFIG_RVVIRT` (a generic ARMv8 board has no implementation tunables;
+  `ARM64_BOARD_CONFIG_VIRTBOARD` (a generic ARMv8 board has no implementation tunables;
   README says so), `#error` for any other board. Contract `start.s:784-787` (`x12` =
   `MIDR_EL1`). The macro also carries no BTI issue (it is inline).
 - `sart.h`: `void sart_bootstrap(void);` (sole use `pmap.c:2337`).
-- `sart.c`: `sart_bootstrap()` searches the ADT for a SART node; RVVIRT has none; finding
-  one panics `"sart: SART hardware is not supported on RVVIRT"`. Compiled with
+- `sart.c`: `sart_bootstrap()` searches the ADT for a SART node; VIRTBOARD has none; finding
+  one panics `"sart: SART hardware is not supported on VIRTBOARD"`. Compiled with
   `-mbranch-protection=bti`.
 - Anything else S5's link leaves undefined is added here, contract first.
 - **Re-decision point.** If S5 shows `sart_bootstrap` is the only symbol, the archive is
@@ -409,7 +409,7 @@ Manifests/xnu/KernelSupport/RVVIRT/
   D-3); the decision is recorded again after S5.
 - **Flags.** `flags.mk` lists the flags the archive is compiled with:
   `-arch arm64 -mkernel -nostdinc -mbranch-protection=bti -DKERNEL -DKERNEL_PRIVATE
-  -DXNU_KERNEL_PRIVATE -DMACH_KERNEL_PRIVATE -DARM64_BOARD_CONFIG_RVVIRT
+  -DXNU_KERNEL_PRIVATE -DMACH_KERNEL_PRIVATE -DARM64_BOARD_CONFIG_VIRTBOARD
   -D$(CONFIG)` and `-I` the run's `EXPORT_HDRS/{osfmk,bsd,pexpert,libkern,iokit}` plus
   `KernelSupport/include`. `sart.c` uses only the SecureDT and panic interfaces, so this
   explicit list is sufficient; `build.sh` also compares it, as a check, with the flags of
@@ -421,33 +421,33 @@ Manifests/xnu/KernelSupport/RVVIRT/
   for each of `RELEASE` and `DEVELOPMENT`; (4) the main make. Step (3) needs only
   exported headers, so nothing is circular.
 - **Stamp.** The xnu copy stamp keys only the tree id and the series patches
-  (`Tools/rv/src/patch.rs:53-63`, VERIFIED), so `build.sh` keeps its own stamp
-  (`<run>/kdk/.stamp` = hash of every file under `KernelSupport/RVVIRT/` and of the
+  (`Tools/forge/src/patch.rs:53-63`, VERIFIED), so `build.sh` keeps its own stamp
+  (`<run>/kdk/.stamp` = hash of every file under `KernelSupport/VIRTBOARD/` and of the
   `EXPORT_HDRS` tree id) and rebuilds when it changes.
 - Licence: BSD-2-Clause, compiled against APSL headers, as `Kernel/libcc_kext` is.
 
 ### 4.3 Loader (`Boot/loader`, part)
 
-New `fdt.c`/`fdt.h` (FDT reader) and `adt-arm64.c` (Apple tree through `rv_dt_*`,
+New `fdt.c`/`fdt.h` (FDT reader) and `adt-arm64.c` (Apple tree through `dt_*`,
 `Boot/loader/dtree.h:64-99`). Input: FDT from the UEFI configuration table
 (`EFI_DTB_TABLE_GUID`; INFERENCE that AAVMF publishes it, S3 prints it).
 
 | ADT | Value | From |
 |---|---|---|
-| `/` `compatible`, `model` | `"ravynos,rvvirt"`; FDT `model` | constant; FDT |
+| `/` `compatible`, `model` | `"graphyx,virtboard"`; FDT `model` | constant; FDT |
 | `/chosen` `dram-base`, `dram-size` | u64 RAM range containing the image | `/memory` |
 | `/chosen` `random-seed` | 64 bytes, `EFI_RNG_PROTOCOL` mixed with FDT `rng-seed`; refuse with neither | |
 | `/chosen` `debug-enabled` | u32 1 only when the boot image is DEVELOPMENT and boot-args contain `debug=` (D-11); absent otherwise | image manifest |
 | `/chosen/memory-map` | `RAMDisk`, `DeviceTree` ranges | loader |
 | `/cpus/cpu0` | `device_type "cpu"`, `state "running"`, `reg` = MPIDR affinity, `cpu-id` 0, `timebase-frequency` = `CNTFRQ_EL0`, `AAPL,phandle`, `interrupt-parent` = gic phandle, `interrupts` = **three** cells `<SGI 0> <PPI 23 (PMU)> <SGI 1>` (IPI, PMI, deferred IPI; 2.9 step 3) | FDT `/cpus`, FDT PMU node |
-| `/arm-io` | `device_type "rvvirt-io"`, `ranges` = {0, 0x08000000, 0x38000000} | FDT `reg`s |
+| `/arm-io` | `device_type "virtboard-io"`, `ranges` = {0, 0x08000000, 0x38000000} | FDT `reg`s |
 | `/arm-io/gic` | `compatible "arm,gic-v3"`, `reg` four u64, `interrupt-controller` (empty), `#interrupt-cells` = 1 (cell = GIC INTID), `AAPL,phandle` | FDT `arm,gic-v3` |
 | `/arm-io/uart0` | `compatible "arm,pl011"`, `reg`, `AAPL,phandle`, `interrupts` = <SPI 1 = INTID 33>, `interrupt-parent` | FDT pl011 |
 | `/arm-io/psci` | `compatible "arm,psci-1.0"`, `method` | FDT `/psci` |
 | `/defaults` | `serial-device` = uart0 phandle | |
-| `/product` | `product-name "RVVIRT"` | constant |
+| `/product` | `product-name "VIRTBOARD"` | constant |
 
-The one-cell INTID encoding is ours: `RVGICv3` is the only consumer of the specifiers
+The one-cell INTID encoding is ours: `GICv3` is the only consumer of the specifiers
 (INFERENCE that IOKit passes the cells through opaque; S8 checks the specifier bytes).
 
 **Image forms.** The loader accepts (a) a plain kernel Mach-O (S4-S7 bring-up) and (b) an
@@ -465,19 +465,19 @@ firmware owns the window (`loader.md` 2.2).
 
 ### 4.4 Build integration
 
-- `Kernel/make.sh:21` arm64: `ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=RVVIRT
+- `Kernel/make.sh:21` arm64: `ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=VIRTBOARD
   ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64 KDKROOT=$run/$target/kdk
   KERNEL_CONFIGS="RELEASE DEVELOPMENT"`, with the 4.2 order before the main make.
-- **BTI everywhere (D-7).** `-mbranch-protection=bti` is added to: the RVVIRT machine
+- **BTI everywhere (D-7).** `-mbranch-protection=bti` is added to: the VIRTBOARD machine
   flags (xnu); the arm64 kext build of `Kernel/Extensions/*`; `Kernel/libcc_kext`
   (compiler-rt kext builtins) arm64 flags; `Manifests/libfirehose_kernel` arm64 flags;
-  `KernelSupport/RVVIRT/flags.mk`. A shared check `Tools/ci/check-bti.sh <obj|archive|
+  `KernelSupport/VIRTBOARD/flags.mk`. A shared check `Tools/ci/check-bti.sh <obj|archive|
   macho>` (our code, BSD-2-Clause) disassembles with `llvm-objdump` and fails when an
   exported function, a vtable-referenced function or an address-taken function does not
   start with `bti c`/`bti jc`/`pacibsp`. Run on every archive and kext in CI.
 - `Manifests/xnu/manifest.toml`: no new component; KernelSupport has its own stamp
   (4.2).
-- Boot image: (a) `kernel.development.rvvirt` placed by `Boot/image.sh` for S6-S7; (b) the
+- Boot image: (a) `kernel.development.virtboard` placed by `Boot/image.sh` for S6-S7; (b) the
   boot collection from the collection lane for S8 on. Requirements on that lane: an
   `MH_FILESET` whose header VA is `L`, first member `com.apple.kernel` with `__TEXT`
   first, kext members built with BTI.
@@ -491,47 +491,47 @@ firmware owns the window (`loader.md` 2.2).
 
 `Boot/run-arm64.sh:86-87`: `-machine virt,gic-version=3,virtualization=off,secure=off
 -accel tcg -cpu max -smp 1 -m 2048` with AAVMF pflash, `-serial file:<log> -no-reboot`;
-the script refuses `-accel kvm|hvf` for an RVVIRT kernel (D-13). `cortex-a57` lacks
+the script refuses `-accel kvm|hvf` for an VIRTBOARD kernel (D-13). `cortex-a57` lacks
 TGran16 (INFERENCE; S0 measures). `secure=off` so group 0 reaches non-secure EL1 as FIQ
 (INFERENCE; S6). `Docs/spec/QEMU-MINIMAL-PLATFORM.md:48` updated with it.
 
 ### 4.6 arm64 platform drivers (contracts here, code in the kext design)
 
-Under `Kernel/Extensions/`, BSD-2-Clause, `org.ravynos.driver.RVVirt*`, built with BTI:
+Under `Kernel/Extensions/`, BSD-2-Clause, `org.graphyx.driver.VirtualBoard*`, built with BTI:
 
-- `RVVirtPlatform` (`IODTPlatformExpert` subclass, matches root `"ravynos,rvvirt"`):
+- `VirtualBoardPlatform` (`IODTPlatformExpert` subclass, matches root `"graphyx,virtboard"`):
   publishes `/arm-io` children **and `/cpus` children** as `IOPlatformDevice` nubs
   (2.9 step 3); time of day 0 until a PL031 driver exists (INFERENCE that BSD accepts
   it). Milestone: `IOPlatformExpert` match.
-- `RVGICv3` (`IOInterruptController`): matches `/arm-io/gic`; registers itself as the
+- `GICv3` (`IOInterruptController`): matches `/arm-io/gic`; registers itself as the
   child of the passthrough controller (`PassthruInterruptController` `setChildController`
   path, `AppleARMSMP.cpp:159-163`); owns SGIs, PPIs except 27, SPIs; GICR wake and
   ICC group 1 enable for its interrupts (group 0/PPI 27 stays with `pe_fiq.c`);
   `sendIPI(cpu, deferred)` writes `ICC_SGI1R_EL1` for SGI 0 (immediate) or SGI 1
   (deferred, D-10) targeted by the CPU's MPIDR affinity; `cancelDeferredIPI` is a
   no-op by D-10. Milestone: `cpu_boot_thread` passes `ml_set_max_cpus`.
-- `RVVirtPMGR` (`IOPMGR`): `enableCPUCore(cpu, entry_pa)` = PSCI `CPU_ON(mpidr,
+- `VirtualBoardPMGR` (`IOPMGR`): `enableCPUCore(cpu, entry_pa)` = PSCI `CPU_ON(mpidr,
   entry_pa, 0)` over `/arm-io/psci method`; `disableCPUCore` = PSCI `CPU_OFF`; idle
   `wfi`. Milestone: `processor_boot` of the master completes and the self-IPI arrives.
 
 ## 5. Data structures and interfaces
 
-- `struct rv_fdt { const uint8_t *blob; uint32_t size, off_struct, off_strings,
-  size_strings; }`; `rv_fdt_open` (magic 0xd00dfeed, version >= 17, bounds),
-  `rv_fdt_find_compatible`, `rv_fdt_prop`, `rv_fdt_reg` (parent cell counts), every walk
+- `struct fdt { const uint8_t *blob; uint32_t size, off_struct, off_strings,
+  size_strings; }`; `fdt_open` (magic 0xd00dfeed, version >= 17, bounds),
+  `fdt_find_compatible`, `fdt_prop`, `fdt_reg` (parent cell counts), every walk
   bounded, misaligned tokens refused.
-- `struct rv_arm64_platform { uint64_t ram_base, ram_size, soc_base, soc_size, gicd,
+- `struct arm64_platform { uint64_t ram_base, ram_size, soc_base, soc_size, gicd,
   gicd_size, gicr, gicr_size, uart, uart_size; uint32_t mpidr, cntfrq, uart_intid,
   pmu_intid; char psci_method[4]; uint8_t fdt_seed[64]; uint32_t fdt_seed_len; }`;
-  `rv_arm64_platform_from_fdt()` then `rv_adt_arm64_build(struct rv_dt *, const struct
-  rv_arm64_platform *, const uint8_t seed[64], bool debug_enabled)`.
-- `int rv_arm64_place(const struct rv_kernel_image *, const struct rv_memory_map *,
-  uint64_t ram_base, uint64_t ram_size, struct rv_arm64_place *out)`: anchor (kernel or
+  `arm64_platform_from_fdt()` then `adt_arm64_build(struct device_tree *, const struct
+  arm64_platform *, const uint8_t seed[64], bool debug_enabled)`.
+- `int arm64_place(const struct kernel_image *, const struct firmware_memory_map *,
+  uint64_t ram_base, uint64_t ram_size, struct arm64_place *out)`: anchor (kernel or
   collection header), `P`, `physBase`, `virtBase`, or a refusal code.
-- `struct rv_kernel_image` gains `uint32_t nsegs; struct rv_seg segs[]` covering all
+- `struct kernel_image` gains `uint32_t nsegs; struct seg segs[]` covering all
   fileset members.
 - CPU nub interrupt specifier: one u32 cell = GIC INTID (0-15 SGI, 16-31 PPI, 32+ SPI).
-- `RVGICv3` IPI encoding: SGI 0 = immediate IPI, SGI 1 = deferred IPI.
+- `GICv3` IPI encoding: SGI 0 = immediate IPI, SGI 1 = deferred IPI.
 
 ## 6. Test plan
 
@@ -541,17 +541,17 @@ without the milestone it attaches gdb to `-s` and records `bt` of all vCPUs.
 
 | Step | Milestone | Negative test |
 |---|---|---|
-| S0 | test kernel prints `RVTEST a64-features midr=.. mmfr0=.. tgran16=1 pfr0=.. pfr1=.. isar1=.. bti=1 pan=.. ssbs=.. tlbirange=.. sme=.. pauth=.. cntfrq=..`; script compares each feature `RVVIRT.h` claims and prints `a64-features ok` | `cortex-a57`: `tgran16=0` and `RVVIRT.h` mismatch refused |
+| S0 | test kernel prints `TESTKERNEL a64-features midr=.. mmfr0=.. tgran16=1 pfr0=.. pfr1=.. isar1=.. bti=1 pan=.. ssbs=.. tlbirange=.. sme=.. pauth=.. cntfrq=..`; script compares each feature `VIRTBOARD.h` claims and prints `a64-features ok` | `cortex-a57`: `tgran16=0` and `VIRTBOARD.h` mismatch refused |
 | S1 | `Kernel/make.sh arm64` builds RELEASE **and** DEVELOPMENT: `N units, 0 failed` each, the 17 `nos_` units and `platform_tests.o` present; `check-bti.sh` passes on every `.o` | set `nos_arm_rorgn` -> failure naming `amcc_rorgn_common.c`; KernelSupport `tunables.s` with `-DARM64_BOARD_CONFIG_VMAPPLE` -> its `#error`; one object without BTI flag -> `check-bti` fails |
-| S2 | E1: doconf output for VMAPPLE identical before/after 0003; rvvirt output contains `nos_arm_asm`, lacks `config_cpu_counters`, `config_pv_ticket` | |
+| S2 | E1: doconf output for VMAPPLE identical before/after 0003; virtboard output contains `nos_arm_asm`, lacks `config_cpu_counters`, `config_pv_ticket` | |
 | S3 | host test `Tests/boot/fdt-adt.sh` on the dumped DTBs prints the ADT and checks every 2.6 property, the 3-cell cpu0 `interrupts`, gic `interrupt-controller`/`#interrupt-cells`/`AAPL,phandle` | truncated DTB, bad magic, no `/memory`, no GIC, no PL011, no PMU: named errors |
-| S4 | arm64 test kernel prints `RVTEST adt soc-base=0x8000000 gic=.. uart=.. cntfrq=.. seed=64` and `placement anchor=kernel slide=0` | image whose `P` leaves RAM: `RVLOADER ERR placement` |
-| S5 | RVVIRT links (both configs); undefined: none; `nm` shows `sart_bootstrap`; `__thread_starts` presence recorded; `check-bti` on the kernel | link without `KDKROOT` fails on force-load; changed `sart.c` rebuilds the archive (stamp) |
-| S6 | DEVELOPMENT kernel (plain image), boot-args `serial=3 debug=0x14e -v`: `Darwin Kernel Version 25... DEVELOPMENT_ARM64_RVVIRT` | ADT without `/defaults`: gdb `panic` breakpoint shows the `'defaults'` message; without `debug-enabled`, `debug=0x14e` has no effect (no `kprintf` lines) |
+| S4 | arm64 test kernel prints `TESTKERNEL adt soc-base=0x8000000 gic=.. uart=.. cntfrq=.. seed=64` and `placement anchor=kernel slide=0` | image whose `P` leaves RAM: `LOADER ERR placement` |
+| S5 | VIRTBOARD links (both configs); undefined: none; `nm` shows `sart_bootstrap`; `__thread_starts` presence recorded; `check-bti` on the kernel | link without `KDKROOT` fails on force-load; changed `sart.c` rebuilds the archive (stamp) |
+| S6 | DEVELOPMENT kernel (plain image), boot-args `serial=3 debug=0x14e -v`: `Darwin Kernel Version 25... DEVELOPMENT_ARM64_VIRTBOARD` | ADT without `/defaults`: gdb `panic` breakpoint shows the `'defaults'` message; without `debug-enabled`, `debug=0x14e` has no effect (no `kprintf` lines) |
 | S7 | `Unable to find driver for this platform` (no kexts) | RELEASE kernel later fails `load_init_program` with the static T0 (D-6 reason) |
 | S8a | loader maps a boot collection: `placement anchor=collection slide=0`, `OSKext` lines for the 3 kexts with `-v` | collection header not at `L`: `assert(kc_mh->filetype == MH_FILESET)` or `bne .` seen in gdb-bt |
-| S8b | `RVVirtPlatform` + `RVGICv3`: kext log `RVGICv3: child of passthru`, then gdb or kprintf shows `ml_set_max_cpus(1)` | collection without `RVGICv3`: no serial after `PE_lockdown_iokit`; gdb-bt shows `kperf_init_early -> ml_wait_max_cpus` |
-| S8c | + `RVVirtPMGR`: master `processor_boot` completes; `RVGICv3: sgi0 cpu0` once | cpu0 nub with 2 specifiers: panic `Platform does not support ACC Fast IPI` |
+| S8b | `VirtualBoardPlatform` + `GICv3`: kext log `GICv3: child of passthru`, then gdb or kprintf shows `ml_set_max_cpus(1)` | collection without `GICv3`: no serial after `PE_lockdown_iokit`; gdb-bt shows `kperf_init_early -> ml_wait_max_cpus` |
+| S8c | + `VirtualBoardPMGR`: master `processor_boot` completes; `GICv3: sgi0 cpu0` once | cpu0 nub with 2 specifiers: panic `Platform does not support ACC Fast IPI` |
 | S9 | `BSD root: md0`, `load_init_program: attempting to load /sbin/launchd` | `rd=` absent: root wait |
 | S10 | `t0: begin`, `t0: exit 42`, `initproc failed to start -- ... exit status 42` | T0 built arm64e: exec refused |
 
@@ -562,14 +562,14 @@ CI: S1-S3 in the build job; S0, S4 in the boot-smoke job; S6-S10 as
 
 Sizes: **h** hours, **d** days, **U** unknown until tried.
 
-1. **S0 CPU probe** (h). `Boot/testkernel` arm64 prints the ID fields. Fixes `RVVIRT.h`
+1. **S0 CPU probe** (h). `Boot/testkernel` arm64 prints the ID fields. Fixes `VIRTBOARD.h`
    and `-march`.
 2. **S1 config + KernelSupport + compile floor** (2-3 d). Patches 0001-0006,
    `tunables.s`, `sart.h`, `sart.c`, `flags.mk`, `build.sh` with stamp, `Kernel/make.sh`
    arm64 line with both configs, `check-bti.sh`. Gate: both configs 0 failed, BTI check
    clean.
 3. **S2 doconf diff** (h). E1. If the VMAPPLE output changes, fall back to the copied
-   `MASTER.arm64.rvvirt.MacOSX` (D-1 alternative) and record why.
+   `MASTER.arm64.virtboard.MacOSX` (D-1 alternative) and record why.
 4. **S3 FDT reader and ADT builder** (2-3 d), host-tested, no QEMU.
 5. **S4 loader integration and placement, plain kernel** (1-2 d); `run-arm64.sh`
    changes.
@@ -581,8 +581,8 @@ Sizes: **h** hours, **d** days, **U** unknown until tried.
 8. **S7 platform stop without kexts** (h).
 9. **S8a fileset loading** (1-2 d loader; needs one collection from the collection lane,
    even a kernel-only fileset).
-10. **S8b `RVVirtPlatform` + `RVGICv3`** (U, days to weeks, with the kext lane).
-11. **S8c `RVVirtPMGR`** (d).
+10. **S8b `VirtualBoardPlatform` + `GICv3`** (U, days to weeks, with the kext lane).
+11. **S8c `VirtualBoardPMGR`** (d).
 12. **S9 ramdisk** (1 d; shared with x86 X10).
 13. **S10 T0** (h).
 
@@ -590,11 +590,11 @@ First three for an implementer: S0, S1, S2.
 
 ## 8. ADR drafts
 
-**D-1 RVVIRT is a machine configuration in xnu's own system.** RVVIRT = `RVVIRT.h` +
-`board_config.h` block + `MACHINE_FLAGS_ARM64_RVVIRT` + `SOC_CONFIG_rvvirt` branches in
+**D-1 VIRTBOARD is a machine configuration in xnu's own system.** VIRTBOARD = `VIRTBOARD.h` +
+`board_config.h` block + `MACHINE_FLAGS_ARM64_VIRTBOARD` + `SOC_CONFIG_virtboard` branches in
 `MASTER.arm64.MacOSX` (doconf already passes `-DSOC_CONFIG_<soc>`, `doconf:212`, and the
-file already branches on SoC). Rejected: a 132-line `MASTER.arm64.rvvirt.MacOSX` copy
-(drifts at every xnu bump; kept only as fallback if E1 fails); an rv-side flag table
+file already branches on SoC). Rejected: a 132-line `MASTER.arm64.virtboard.MacOSX` copy
+(drifts at every xnu bump; kept only as fallback if E1 fails); a forge-side flag table
 (S07 patch 4); reusing the VMAPPLE name; naming the SoC `vm*` to get
 `SOC_IS_VIRTUALIZED` (would turn on `config_pv_ticket`, Apple's paravirtual locks).
 
@@ -602,14 +602,14 @@ file already branches on SoC). Rejected: a 132-line `MASTER.arm64.rvvirt.MacOSX`
 `Kernel/make.sh`. Rejected: arm64e with standard PAuth keys (no public non-paravirtual
 key path, `pac_asm.h:99-140`; would be our own PAC key architecture; forces arm64e kexts).
 
-**D-3 KDK replaced by a ravynOS KernelSupport directory passed as KDKROOT.** Source in
-`Manifests/xnu/KernelSupport/RVVIRT/`, staged where `MakeInc.def:1153-1156,1232-1235`
-look. Rejected: `Kernel/port/arm64-virt/` (ADR-30 removed it); a `comp Kernel/libRVVIRT`:
+**D-3 KDK replaced by a GRAPHYX KernelSupport directory passed as KDKROOT.** Source in
+`Manifests/xnu/KernelSupport/VIRTBOARD/`, staged where `MakeInc.def:1153-1156,1232-1235`
+look. Rejected: `Kernel/port/arm64-virt/` (ADR-30 removed it); a `comp Kernel/libVIRTBOARD`:
 unlike `Kernel/libcc_kext` and `Kernel/libfirehose_kernel`, which are general kernel
 link inputs used by every architecture and by kexts, this library and its headers exist
 only to fill xnu's KDK interface for one board and are consumed only through `KDKROOT`
 by the xnu component, which ADR-71 places under `Manifests/xnu/`; patching out the
-force-load (hides an interface we can fill); adding our C into xnu via rvpatch (would be
+force-load (hides an interface we can fill); adding our C into xnu via patchseries (would be
 APSL under ADR-37).
 
 **D-4 No `rorgn_*` implementation.** Supersedes ADR-11's sentence. No
@@ -641,8 +641,8 @@ via the auxiliary KC (changes the collection model).
 image) or collection header (fileset), at VA `L`, 32 MiB congruent PA. Rejected for now:
 KASLR, until S5 shows how the arm64 kernel records rebases.
 
-**D-9 Three drivers, all on the T0 path.** `RVVirtPlatform`, `RVGICv3`, `RVVirtPMGR`
-(2.9). Rejected: S07's `RVVirtCPU` (`IOCPU` is not the arm64 model with
+**D-9 Three drivers, all on the T0 path.** `VirtualBoardPlatform`, `GICv3`, `VirtualBoardPMGR`
+(2.9). Rejected: S07's `VirtualBoardCPU` (`IOCPU` is not the arm64 model with
 `USE_APPLEARMSMP`); defining `HAS_IPI` (would route IPIs to Apple's ACC fast-IPI
 registers, which QEMU lacks); a shared platform expert with x86_64.
 
@@ -669,18 +669,18 @@ loader.** Only form 1 or a prelinked static kernelcache work on arm64
 `__thread_starts` (a second collection format beside the fileset x86_64 uses); loading
 kexts from disk later (they are needed before `bsd_init`, 2.9).
 
-**D-13 RVVIRT is a TCG-only board.** `APPLE_ARM64_ARCH_FAMILY` makes cache cleans
+**D-13 VIRTBOARD is a TCG-only board.** `APPLE_ARM64_ARCH_FAMILY` makes cache cleans
 `dsb`-only (`caches_asm.s:217-272`), correct only on fully coherent emulation. Rejected:
 supporting KVM/HVF now (needs a non-Apple cache-maintenance path, i.e. a board header
 without `APPLE_ARM64_ARCH_FAMILY` and the work that implies). `run-arm64.sh` refuses
-hardware acceleration for RVVIRT.
+hardware acceleration for VIRTBOARD.
 
 ## 9. Risks and unknowns, each with its experiment
 
 - **R1 The archive covers more than the `nos_` files.** S5 undefined list.
 - **R2 BTI faults in some object.** `check-bti.sh` on every object (S1, S5, each kext);
   S6/S8 would show `ESR_EL1` EC 0x0d in gdb-bt.
-- **R3 Unresolved `SOC_CONFIG_rvvirt` blocks change other boards' configuration.** E1:
+- **R3 Unresolved `SOC_CONFIG_virtboard` blocks change other boards' configuration.** E1:
   run doconf for VMAPPLE (and one Apple SoC) before and after 0003, diff the generated
   files; fallback is the copied MASTER.
 - **R4 Rebase information for a static plain-arm64 kernel.** S5 `llvm-objdump --macho
@@ -696,9 +696,9 @@ hardware acceleration for RVVIRT.
   first). S8a with a kernel-only fileset first; `start.s:568 bne .` is the symptom.
 - **R10 Deferred-IPI semantics (D-10).** S8c counts SGI 1 deliveries; later SMP test with
   `-smp 2`.
-- **R11 DEVELOPMENT-only units under RVVIRT** (`platform_tests*`, asserts). S1.
+- **R11 DEVELOPMENT-only units under VIRTBOARD** (`platform_tests*`, asserts). S1.
 - **R12 Properties read without a check** (`/arm-io device_type`). S3 asserts presence.
-- **R13 `RVVirtPMGR` beyond the self-IPI at `-smp 1`.** S8c: gdb-bt if boot stops
+- **R13 `VirtualBoardPMGR` beyond the self-IPI at `-smp 1`.** S8c: gdb-bt if boot stops
   after `processor_boot`.
 
 ## 10. Limits of this document
@@ -727,8 +727,8 @@ Accepted (verified in source):
 - D8: `/chosen debug-enabled` added with D-11 and a negative test.
 - D9: 2.5 table completed from a full grep.
 - D10: `XNU_MONITOR`, `pmap_data.c:4181`, doconf awk corrected.
-- D11: empty `uat.h` replaced by rvpatch 0006; MASTER copy replaced by
-  `SOC_CONFIG_rvvirt` branches (gated by E1, copy kept as fallback); archive re-decision
+- D11: empty `uat.h` replaced by patchseries 0006; MASTER copy replaced by
+  `SOC_CONFIG_virtboard` branches (gated by E1, copy kept as fallback); archive re-decision
   after S5 recorded; D-3 now argues against the `Kernel/libcc_kext` precedent.
 - D12: TCG-only recorded as D-13; `-cpu max` SME/PAuth recorded in S0.
 
@@ -737,8 +737,8 @@ Refuted or qualified:
   line requires a per-config file and the only alternative is patching the link line;
   re-decided after S5 rather than dropped.
 - D11 (MASTER `#elif`): accepted, but the reviewer's claim that it "gives the same
-  result" is unproven for other boards: unifdef leaves an unknown `SOC_CONFIG_rvvirt`
+  result" is unproven for other boards: unifdef leaves an unknown `SOC_CONFIG_virtboard`
   unresolved (experiment `scratchpad/uf`), so E1 must show that VMAPPLE's generated
   configuration is unchanged.
 - D1 detail: `IOCPU.cpp:632` also calls `ml_set_max_cpus`, but only from
-  `IOCPUInterruptController`, which no RVVIRT driver uses; the conclusion stands.
+  `IOCPUInterruptController`, which no VIRTBOARD driver uses; the conclusion stands.

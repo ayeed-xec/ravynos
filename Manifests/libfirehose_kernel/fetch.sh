@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Fetch Apple's libdispatch at the apple-libdispatch pin of VENDORS into
 # build/vendor/apple-libdispatch (Tools/toolchain/fetch-pruned.sh): the tree

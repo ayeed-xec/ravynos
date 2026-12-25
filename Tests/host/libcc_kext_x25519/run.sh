@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # X25519 (Kernel/libcc_kext) against RFC 7748 section 5.2's scalar
 # multiplication examples and iterated test (1 and 1000 rounds) and section
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_x25519.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_x25519.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

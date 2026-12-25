@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Every gate runs inside the gates target of Tools/ci/Containerfile
 # (SYSTEM-DESIGN.md 2.2, 5.6): its base, packages and Rust are pinned, and it
 # holds no bison, flex, m4 or GNU binutils. Nothing here installs from the
-# runner's apt. The image has no compiler: rv, the build tools, the loader and
+# runner's apt. The image has no compiler: forge, the build tools, the loader and
 # the test kernels are built with the stage-1 clang and lld from the cached LLVM
 # component (WP0.4). Its key is computed in the stage0 target, which holds the
 # compiler that builds the entry, so the gates get exactly the entry
@@ -21,9 +21,9 @@ name: ci
 
 on:
   push:
-    branches: [main, darwin-clean, 'wp/**']
+    branches: [main, 'wp/**']
   pull_request:
-    branches: [main, darwin-clean, wave-2-t0-boot]
+    branches: [main]
   workflow_run:
     workflows: [stage1-llvm]
     types: [completed]
@@ -75,7 +75,7 @@ jobs:
       - name: Cache key
         id: key
         run: |
-          key=$(docker run --rm -v "$PWD:/src" -w /src ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
+          key=$(docker run --rm -v "$PWD:/src" -w /src graphyx-stage0 bash Tools/toolchain/llvm/key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       # stage1-llvm.yml builds and verifies the entry; the gates only use it.
@@ -123,7 +123,7 @@ jobs:
           fail-on-cache-miss: true
 
       # Every commit the push brings is checked, not only the last one. A new
-      # branch has no "before"; its commits are the ones darwin-clean lacks.
+      # branch has no "before"; its commits are the ones main lacks.
       - name: Commit range of this push
         id: range
         env:
@@ -134,17 +134,17 @@ jobs:
         run: |
           # A pull request checks out GitHub's synthetic merge commit; the range
           # ends at the branch head so that commit is not judged. A run started
-          # by stage1-llvm has no "before": on darwin-clean, where the owner
+          # by stage1-llvm has no "before": on main, where the owner
           # pushes merges, the commits are those the merge brought in.
           if [ -n "$BASE" ]; then
             range="$BASE..$HEAD_SHA"
-          elif [ "$RERUN_BRANCH" = darwin-clean ]; then
+          elif [ "$RERUN_BRANCH" = main ]; then
             range="HEAD^1..HEAD"
           elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
               && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range="$BEFORE..HEAD"
           else
-            range="origin/darwin-clean..HEAD"
+            range="origin/main..HEAD"
           fi
           echo "range=$range" >> "$GITHUB_OUTPUT"
 
@@ -155,7 +155,7 @@ jobs:
           log=$(mktemp)
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-gates Tools/ci/gates.sh "build/toolchain/${{ needs.llvm.outputs.key }}" \
+            graphyx-gates Tools/ci/gates.sh "build/toolchain/${{ needs.llvm.outputs.key }}" \
             "${{ steps.range.outputs.range }}" 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
@@ -209,7 +209,7 @@ jobs:
           XNU_KERNELCACHE: build/xnu-boot/boot.kc
           XNU_RAMDISK: build/xnu-boot/t0/t0-x86_64
         run: |
-          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE -e XNU_RAMDISK ravynos-gates bash -eu -c '
+          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE -e XNU_RAMDISK graphyx-gates bash -eu -c '
             PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh

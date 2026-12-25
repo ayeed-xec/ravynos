@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # The C framework prototypes
 
@@ -11,7 +11,7 @@ here and nothing in this directory is built, run or gated (ADR-52).
 
 | Path | What it was |
 |---|---|
-| [AppKit-src/](AppKit-src/) | `NSApplication.c`, `NSControl.c`, `NSView.c`, `NSWindow.c`, `RVBridge.c` and the Objective-C classes in `objc/` that called them |
+| [AppKit-src/](AppKit-src/) | `NSApplication.c`, `NSControl.c`, `NSView.c`, `NSWindow.c`, `Bridge.c` and the Objective-C classes in `objc/` that called them |
 | [AppKit-include/](AppKit-include/) | The `AppKit/` headers those sources implemented |
 | [Foundation-src/](Foundation-src/) | `NSGeometry.c`, `NSRange.c`, `NSEdgeInsets.c`, `NSString.c` |
 | [Foundation-include/](Foundation-include/) | The `Foundation/` headers those sources implemented |

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
-#ifndef RV_LOADER_DTREE_H
-#define RV_LOADER_DTREE_H
+// Copyright (c) 2026 The GRAPHYX Authors
+#ifndef LOADER_DTREE_H
+#define LOADER_DTREE_H
 
 #include <stdint.h>
 
@@ -21,18 +21,18 @@
  * buffer; the builder fails (and stays failed) when it is full.
  */
 
-#define RV_DT_PROP_NAME_LENGTH 32
-#define RV_DT_NODE_NAME_LENGTH 64
-#define RV_DT_NONE 0xffffffffu
+#define DT_PROP_NAME_LENGTH 32
+#define DT_NODE_NAME_LENGTH 64
+#define DT_NONE 0xffffffffu
 
-struct rv_dt_prop {
-    char name[RV_DT_PROP_NAME_LENGTH];
+struct dt_prop {
+    char name[DT_PROP_NAME_LENGTH];
     uint32_t length;
     uint32_t value_offset;
     uint32_t next;
 };
 
-struct rv_dt_node {
+struct dt_node {
     int32_t parent;
     uint32_t prop_count;
     uint32_t first_prop;
@@ -43,15 +43,15 @@ struct rv_dt_node {
     uint32_t next_sibling;
 };
 
-struct rv_dt {
+struct device_tree {
     // Nodes grow up from the start of the buffer, properties and values come
     // from the two ends of what is left.
-    struct rv_dt_node *nodes;
+    struct dt_node *nodes;
     uint32_t node_capacity;
     uint32_t node_count;
     uint8_t *pool;
     uint32_t pool_size;
-    uint32_t props_used;  // bytes of struct rv_dt_prop, from the pool's start
+    uint32_t props_used;  // bytes of struct dt_prop, from the pool's start
     uint32_t values_used; // bytes of values, from the pool's end
     uint32_t prop_count;
     int error;
@@ -61,21 +61,21 @@ struct rv_dt {
  * Starts an empty tree in [storage, storage + size); storage must be aligned
  * for a uint64_t. max_nodes bounds the node table carved from the front.
  */
-void rv_dt_init(struct rv_dt *dt, void *storage, uint64_t size, uint32_t max_nodes);
+void dt_init(struct device_tree *dt, void *storage, uint64_t size, uint32_t max_nodes);
 
 /* Root is node 0 and must be added before any other node. Returns its index or -1. */
-int rv_dt_root(struct rv_dt *dt, const char *name);
+int dt_root(struct device_tree *dt, const char *name);
 
 /* Adds a child of an existing node. Returns the new node's index or -1. */
-int rv_dt_node(struct rv_dt *dt, int parent, const char *name);
+int dt_node(struct device_tree *dt, int parent, const char *name);
 
 /* Adds a property whose name and value are copied into the builder. Returns 0 or -1. */
-int rv_dt_prop(struct rv_dt *dt, int node, const char *name, const void *value, uint32_t length);
+int dt_prop(struct device_tree *dt, int node, const char *name, const void *value, uint32_t length);
 
 /* String values include the terminating NUL, as XNU's strings do. */
-int rv_dt_string(struct rv_dt *dt, int node, const char *name, const char *value);
-int rv_dt_u32(struct rv_dt *dt, int node, const char *name, uint32_t value);
-int rv_dt_u64(struct rv_dt *dt, int node, const char *name, uint64_t value);
+int dt_string(struct device_tree *dt, int node, const char *name, const char *value);
+int dt_u32(struct device_tree *dt, int node, const char *name, uint32_t value);
+int dt_u64(struct device_tree *dt, int node, const char *name, uint64_t value);
 
 /*
  * Replaces the value of a property that exists, keeping its length: the
@@ -84,11 +84,11 @@ int rv_dt_u64(struct rv_dt *dt, int node, const char *name, uint64_t value);
  * frequency measured after boot services stopped) are filled in afterwards.
  * Returns 0, or -1 when the node has no such property of that length.
  */
-int rv_dt_set(struct rv_dt *dt, int node, const char *name, const void *value, uint32_t length);
-int rv_dt_set_u64(struct rv_dt *dt, int node, const char *name, uint64_t value);
+int dt_set(struct device_tree *dt, int node, const char *name, const void *value, uint32_t length);
+int dt_set_u64(struct device_tree *dt, int node, const char *name, uint64_t value);
 
 /* Size of the flattened blob, or 0 if the tree is invalid. */
-uint32_t rv_dt_size(const struct rv_dt *dt);
+uint32_t dt_size(const struct device_tree *dt);
 
 /*
  * Flattens the tree into buf, which must be 4-byte aligned because XNU aligns
@@ -96,6 +96,6 @@ uint32_t rv_dt_size(const struct rv_dt *dt);
  * (Kernel/xnu/pexpert/gen/device_tree.c, next_prop). Returns the number of
  * bytes written, or 0 if the tree is invalid or does not fit.
  */
-uint32_t rv_dt_build(const struct rv_dt *dt, void *buf, uint32_t capacity);
+uint32_t dt_build(const struct device_tree *dt, void *buf, uint32_t capacity);
 
 #endif

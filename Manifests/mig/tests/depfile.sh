@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # `mig -MD` writes <output>.d beside each output: a make rule saying that the
 # output depends on the .defs file and on everything that file includes. mig
@@ -36,7 +36,7 @@ fail() {
 	exit 1
 }
 
-[ -x "$MIG" ] || fail "$MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh"
+[ -x "$MIG" ] || fail "$MIG is not built; run 'forge bootstrap' or Tools/toolchain/buildtools.sh"
 # mig runs from the work directory below, so a relative path is made absolute.
 MIG=$(cd "$(dirname "$MIG")" && pwd)/$(basename "$MIG")
 

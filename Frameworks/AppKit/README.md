@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # AppKit
 
@@ -12,7 +12,7 @@ Nothing is built here yet. The C prototype this component started from is
 archived at [Docs/design/archive/c-prototype/AppKit-src/](../../Docs/design/archive/c-prototype/AppKit-src/),
 with its headers and the harness that drove it;
 [its manifest](../../Manifests/AppKit/manifest.toml) lists no sources and exports nothing until the
-rewrite, so `rv build` produces no AppKit product.
+rewrite, so `forge build` produces no AppKit product.
 
 What Wave 2 must hold: one seam to the window server, the drawing primitives
 CoreGraphics already provides, and no hand-written surface without resolved

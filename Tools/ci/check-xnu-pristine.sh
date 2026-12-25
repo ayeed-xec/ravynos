@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Kernel/xnu is a pristine upstream tree: every local change is a patch in
-# Manifests/xnu/patches, applied by rvpatch to the build copy (SYSTEM-DESIGN.md S01,
-# ADR-10). `rv vendors check` compares HEAD's tree id with VENDORS, so an edit
+# Manifests/xnu/patches, applied by patchseries to the build copy (SYSTEM-DESIGN.md S01,
+# ADR-10). `forge vendors check` compares HEAD's tree id with VENDORS, so an edit
 # that is not committed is invisible to it. This check reads the working tree
 # too, and holds the manifest and provenance to the same pin.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # What kextsymboltool must write for -arch x86_64 from the imports
 # _a _c _old _wx _wy _zz and the exports "_a", "_b:_c", "_old -obsolete",

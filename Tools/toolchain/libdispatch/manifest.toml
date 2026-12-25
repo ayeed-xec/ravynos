@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The host libdispatch the stage-1 ld64 links against (WP1.4a, WP1.6): five of
 # ld64's C++ sources and src/ld/libcodedirectory.c include
@@ -19,7 +19,7 @@
 # This is not the kernel's firehose library: Manifests/libfirehose_kernel
 # builds that from Apple's own libdispatch.
 # "host-libdispatch": the component libdispatch (Manifests/libdispatch) builds
-# libdispatch.dylib under the plain name, and rv requires names to be unique.
+# libdispatch.dylib under the plain name, and forge requires names to be unique.
 name    = "host-libdispatch"
 layer   = "build-toolchain"
 license = "Apache-2.0 WITH LLVM-exception"

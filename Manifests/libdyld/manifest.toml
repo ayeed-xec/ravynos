@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # /usr/lib/system/libdyld.dylib: dyld's stable API dylib (Xcode target
 # libdyld.dylib in Libraries/dyld/dyld.xcodeproj, configs/libdyld.xcconfig).
@@ -10,7 +10,7 @@
 # Apple links libsystem_platform, libsystem_malloc, libsystem_c,
 # libsystem_pthread, libxpc, libsystem_blocks, libsystem_kernel, libdispatch
 # and libcompiler_rt upward and libCrashReporterClient statically. Here
-# `deps.upward` names the ravynOS components for those libraries (ADR-133):
+# `deps.upward` names the GRAPHYX components for those libraries (ADR-133):
 # each producer's `.tbd` text stub becomes a Mach-O stub dylib that Apple's
 # ld64 reads for the upward load, so the real dylib that loads at runtime is
 # the producer's own. libxpc is not built yet, so it is left out until its
@@ -58,16 +58,16 @@ sources = [
 
 include_dirs = ["dyld", "common", "mach_o", "lsl", "include", "include/mach-o", "cache_builder", "other-tools", "libdyld"]
 private_headers = true
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["PrebuiltLoader_version.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/dyld/include/PrebuiltLoader_version.h", "$out"]
 
 [[generate]]
 outputs = ["CrashReporterClient.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libCrashReporterClient/include/CrashReporterClient.h", "$out"]
 
 # getsectiondata() is clean-room (Docs/spec/getsectiondata.md): dyld has no
@@ -75,26 +75,26 @@ argv    = ["stage", "$tree/Libraries/libCrashReporterClient/include/CrashReporte
 # the dylib itself rather than archived where the linker would not pull it.
 [[generate]]
 outputs = ["getsectiondata.c"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libdyld/getsectiondata.c", "$out"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]
 
 [[file_flags]]
 files  = ["**.cpp"]
 cflags = ["-std=c++20", "-fno-exceptions", "-fno-rtti"]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = ["-Os", "-DBUILDING_LIBDYLD=1", "-D_LIBCPP_NO_EXCEPTIONS=1", "-include", "TargetConditionals.h"]
 ldflags = [
     "-no_inits", "-data_const",
     "-unexported_symbol", "__ZNSt3*",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-Xclang", "-target-feature", "-Xclang", "+mte",
     "-DBUILDING_LIBDYLD=1", "-D_LIBCPP_NO_EXCEPTIONS=1",

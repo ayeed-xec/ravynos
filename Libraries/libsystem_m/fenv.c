@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room C17 <fenv.h> implementation for Darwin's fenv_t layout
  * (Manifests/Libc/include/fenv.h, ADR-121). FreeBSD msun's own fenv.c is not

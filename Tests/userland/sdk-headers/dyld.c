@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // dyld's headers and the cctools SDK headers they reach (staged from xnu's
 // EXTERNAL_HEADERS, ADR-98): <mach-o/dyld.h> needs <mach-o/loader.h>, and

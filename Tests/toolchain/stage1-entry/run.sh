@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Drive Tools/ci/stage1-llvm-bin.sh through the states a restored cache entry
 # can be in: absent, unfinished, complete, changed underneath its hash list,
@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 ENTRY="$ROOT/Tools/ci/stage1-llvm-bin.sh"
 HASH_TOOLS="$ROOT/Tools/toolchain/llvm/hash-tools.sh"
-BUILD=${RV_BUILD_DIR:-$ROOT/build}
+BUILD=${BUILD_DIR:-$ROOT/build}
 mkdir -p "$BUILD/tests"
 WORK=$(mktemp -d "$BUILD/tests/stage1-entry.XXXXXX")
 

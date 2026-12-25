@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * CoreGraphics — the drawing half of the UI runtime.
@@ -28,8 +28,8 @@ typedef double CGFloat;
  * CoreGraphics sees one definition, the way the Darwin SDK anchors both to
  * CoreGraphics' base types; the guard keeps a second include honest.
  */
-#ifndef RV_NSINTEGER_DEFINED
-#define RV_NSINTEGER_DEFINED
+#ifndef NSINTEGER_DEFINED
+#define NSINTEGER_DEFINED
 #if defined(__LP64__) || defined(__LLP64__)
 typedef long NSInteger;
 typedef unsigned long NSUInteger;

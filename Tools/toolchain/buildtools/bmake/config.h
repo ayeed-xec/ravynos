@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // config.h for the stage-1 bmake, generated for the Linux host by
 // Tools/toolchain/buildtools/bmake/build.sh (which copies this file into the

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The headers libplatform installs on macOS, as `rv` stages them
-# (Tools/rv/src/install.rs has the format). `from` is relative to
+# The headers libplatform installs on macOS, as `forge` stages them
+# (Tools/forge/src/install.rs has the format). `from` is relative to
 # Libraries/libplatform.
 #
 # Apple does not publish libplatform.xcodeproj: the tree at the pinned tag

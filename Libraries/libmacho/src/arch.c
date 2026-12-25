@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libmacho: architecture table and fat-archive selection (ADR-148).
  * Written from Docs/spec/libmacho.md; the API is the one Apple's open-source
@@ -17,17 +17,17 @@ static int str_eq(const char *a, const char *b)
 }
 
 #if defined(__x86_64__)
-#define RV_HOST_CPU CPU_TYPE_X86_64
-#define RV_HOST_SUB CPU_SUBTYPE_X86_64_ALL
-#define RV_HOST_NAME "x86_64"
+#define HOST_CPU CPU_TYPE_X86_64
+#define HOST_SUB CPU_SUBTYPE_X86_64_ALL
+#define HOST_NAME "x86_64"
 #elif defined(__aarch64__)
-#define RV_HOST_CPU CPU_TYPE_ARM64
-#define RV_HOST_SUB CPU_SUBTYPE_ARM64_ALL
-#define RV_HOST_NAME "arm64"
+#define HOST_CPU CPU_TYPE_ARM64
+#define HOST_SUB CPU_SUBTYPE_ARM64_ALL
+#define HOST_NAME "arm64"
 #else
-#define RV_HOST_CPU CPU_TYPE_ANY
-#define RV_HOST_SUB CPU_SUBTYPE_MULTIPLE
-#define RV_HOST_NAME "unknown"
+#define HOST_CPU CPU_TYPE_ANY
+#define HOST_SUB CPU_SUBTYPE_MULTIPLE
+#define HOST_NAME "unknown"
 #endif
 
 static const NXArchInfo all_archs[] = {
@@ -55,10 +55,10 @@ const NXArchInfo *NXGetAllArchInfos(void)
 
 const NXArchInfo *NXGetLocalArchInfo(void)
 {
-    const NXArchInfo *ai = NXGetArchInfoFromCpuType(RV_HOST_CPU, RV_HOST_SUB);
+    const NXArchInfo *ai = NXGetArchInfoFromCpuType(HOST_CPU, HOST_SUB);
 
     if (ai == NULL)
-        ai = NXGetArchInfoFromName(RV_HOST_NAME);
+        ai = NXGetArchInfoFromName(HOST_NAME);
     return ai;
 }
 

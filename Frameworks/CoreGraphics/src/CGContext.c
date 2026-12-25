@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The CPU rasteriser. Device space is the bitmap: origin top-left, +y down,
@@ -11,7 +11,7 @@
 
 #include <CoreGraphics/CoreGraphics.h>
 
-#include <System/rv_system.h>
+#include <System/surface.h>
 
 #define CG_MAX_POINTS 4096
 #define CG_MAX_SUBPATHS 64

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
-#ifndef RV_LOADER_EFI_H
-#define RV_LOADER_EFI_H
+// Copyright (c) 2026 The GRAPHYX Authors
+#ifndef LOADER_EFI_H
+#define LOADER_EFI_H
 
 #include <stdint.h>
 

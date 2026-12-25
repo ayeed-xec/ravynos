@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: osfmk/conf/files.arm64 compiles osfmk/arm64/corecrypto, which carries
 #      Apple's Internal Use License and is pruned from this tree (ADR-161).
 #      Kernel/libcc_kext defines the one symbol it gave the kernel,

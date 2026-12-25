@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Stand-in for the header `dtrace -h -s magmallocProvider.d` generates. The
- * ravynOS toolchain has no DTrace, so every probe expands to nothing and every
+ * GRAPHYX toolchain has no DTrace, so every probe expands to nothing and every
  * `_ENABLED()` is 0; the names and arities follow src/magmallocProvider.d.
  */
-#ifndef RV_MAGMALLOC_PROVIDER_H
-#define RV_MAGMALLOC_PROVIDER_H
+#ifndef MAGMALLOC_PROVIDER_H
+#define MAGMALLOC_PROVIDER_H
 #define MAGMALLOC_REFRESHINDEX(arg0, arg1, arg2)
 #define MAGMALLOC_REFRESHINDEX_ENABLED() (0)
 #define MAGMALLOC_DEPOTREGION(arg0, arg1, arg2, arg3, arg4)

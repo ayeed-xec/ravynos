@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libFuzzer harness over apfs_nx_open, omap, btree and volume readers, seeded
 # from an APFS image. FUZZ_SECONDS sets the run time (default 30).
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/apfs_fuzz.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/apfs_fuzz.XXXXXX")}
 mkdir -p "$dir/corpus"
 secs=${FUZZ_SECONDS:-30}
 library="$root/Kernel/libapfs"

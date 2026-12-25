@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The tree holds only the layout of Docs/DESIGN.md 3.2 (ADR-30): a directory
 # exists because a component, a tool or a test in it is built or run, never
@@ -210,7 +210,7 @@ for d in "${declared[@]}"; do
 		if [ ! -d "$d" ]; then
 			err "$d/ is declared but absent; declare it new if no component has needed it yet"
 		elif [ -f "$d/manifest.toml" ]; then
-			err "$d/ holds manifest.toml, so rv builds it: declare it comp, not dir"
+			err "$d/ holds manifest.toml, so forge builds it: declare it comp, not dir"
 		fi
 		;;
 	part)

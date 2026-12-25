@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Our DER codec (ITU-T X.690), private to libcc_kext: it serves this library's
@@ -38,8 +38,8 @@
  * count and a malformed OID.
  */
 
-#ifndef _RAVYN_CCK_DER_H_
-#define _RAVYN_CCK_DER_H_
+#ifndef _CCK_DER_H_
+#define _CCK_DER_H_
 
 #include <corecrypto/cc.h>
 
@@ -126,4 +126,4 @@ uint8_t *cck_der_encode_null(uint8_t *der, uint8_t *der_end);
 /* OID from dotted decimal; an arc too large for the encoding is rejected. */
 uint8_t *cck_der_encode_oid(const char *dotted, uint8_t *der, uint8_t *der_end);
 
-#endif /* _RAVYN_CCK_DER_H_ */
+#endif /* _CCK_DER_H_ */

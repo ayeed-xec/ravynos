@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 	.section	.bss.stack,"aw",@nobits
 	.align	16
-rv_stack_bottom:
+stack_bottom:
 	.space	0x10000
-rv_stack_top:
+stack_top:
 
 	.text
 	.globl	_start
 _start:
 	.option	push
 	.option	norelax
-	la	sp, rv_stack_top
+	la	sp, stack_top
 	.option	pop
 	tail	kmain
-.Lrv_halt:
+.Lhalt:
 	wfi
-	j	.Lrv_halt
+	j	.Lhalt

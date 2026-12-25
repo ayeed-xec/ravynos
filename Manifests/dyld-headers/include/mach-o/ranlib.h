@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <mach-o/ranlib.h>: names of the archive table-of-contents
  * members dyld's mach_o Archive and ArchiveWriter recognise. Written from

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# libsystem_collections.dylib, built by rv from the pinned Libc collections
+# libsystem_collections.dylib, built by forge from the pinned Libc collections
 # for x86_64 and arm64 (ADR-142).
 name    = "libsystem_collections"
 kind    = "script"

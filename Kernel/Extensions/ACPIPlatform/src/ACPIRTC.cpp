@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <IOKit/IOLib.h>
 #include <IOKit/IOLocks.h>
@@ -29,14 +29,14 @@ OSDefineMetaClassAndStructors(ACPIRTC, IORTC);
 
 static uint8_t cmos_read(uint8_t reg)
 {
-    rv_outb(CMOS_INDEX, (uint8_t)(0x80 | reg));
-    return rv_inb(CMOS_DATA);
+    port_write8(CMOS_INDEX, (uint8_t)(0x80 | reg));
+    return port_read8(CMOS_DATA);
 }
 
 static void cmos_write(uint8_t reg, uint8_t value)
 {
-    rv_outb(CMOS_INDEX, (uint8_t)(0x80 | reg));
-    rv_outb(CMOS_DATA, value);
+    port_write8(CMOS_INDEX, (uint8_t)(0x80 | reg));
+    port_write8(CMOS_DATA, value);
 }
 
 int ACPIRTC::waitReady(void)

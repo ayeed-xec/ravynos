@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -224,7 +224,7 @@ static void fat16_format(void)
     boot[0] = 0xeb;
     boot[1] = 0x3c;
     boot[2] = 0x90;
-    memcpy(&boot[3], "RAVYNOS ", 8);
+    memcpy(&boot[3], "SYSTEM ", 8);
     wr16(&boot[11], SECTOR);
     boot[13] = (uint8_t)SECTORS_PER_CLUSTER;
     wr16(&boot[14], RESERVED_SECTORS);
@@ -239,8 +239,8 @@ static void fat16_format(void)
     wr32(&boot[32], total_sectors);
     boot[36] = 0x80;
     boot[38] = 0x29;
-    wr32(&boot[39], 0x52564e50);
-    memcpy(&boot[43], "RVYNOSESP  ", SFN_LEN);
+    wr32(&boot[39], 0x504e4943);
+    memcpy(&boot[43], "BOOT ESP   ", SFN_LEN);
     memcpy(&boot[54], "FAT16   ", 8);
     boot[510] = 0x55;
     boot[511] = 0xaa;
@@ -308,7 +308,7 @@ int main(int argc, char **argv)
     fat16_format();
 
     uint32_t boot_dir = 0;
-    uint32_t ravynos_dir = 0;
+    uint32_t system_dir = 0;
     for (int i = 3; i + 1 < argc; i += 2) {
         const char *path = argv[i];
         char comps[MAX_PATH_DEPTH][MAX_NAME_LEN + 1];
@@ -319,10 +319,10 @@ int main(int argc, char **argv)
                 boot_dir = fat16_mkdir("BOOT", fat16_mkdir("EFI", 0));
             dir_cluster = boot_dir;
         }
-        else if (depth == 2 && strcmp(comps[0], "RAVYNOS") == 0) {
-            if (ravynos_dir == 0)
-                ravynos_dir = fat16_mkdir("RAVYNOS", 0);
-            dir_cluster = ravynos_dir;
+        else if (depth == 2 && strcmp(comps[0], "SYSTEM") == 0) {
+            if (system_dir == 0)
+                system_dir = fat16_mkdir("SYSTEM", 0);
+            dir_cluster = system_dir;
         }
         else if (depth != 1) {
             fail("unsupported path", path);

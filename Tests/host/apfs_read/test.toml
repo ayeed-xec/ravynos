@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libapfs read parity: every corpus fixture under Tests/fixtures/apfs/ is
 # compared with its manifest (tree, mode, inode, size, file SHA-256).

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # AES block encryption and decryption in Kernel/libcc_kext against an
 # independent reference implementation, over fixed-seed random keys of all

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print "sha256  path" for every installed build tool, in a fixed order, so
 # the recorded tools.sha256 and a --verify rebuild list the same files.
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 # migcom sits in libexec/ because mig.sh finds it at ../libexec/migcom.
-TOOLS=(bin/byacc bin/unifdef bin/bmake bin/config bin/rvpatch bin/mkfat bin/elf2pe bin/mig libexec/bmake-real libexec/migcom libexec/bsdutils/sed libexec/bsdutils/awk)
+TOOLS=(bin/byacc bin/unifdef bin/bmake bin/config bin/patchseries bin/mkfat bin/elf2pe bin/mig libexec/bmake-real libexec/migcom libexec/bsdutils/sed libexec/bsdutils/awk)
 
 if [ "$#" -ne 1 ]; then
     echo "usage: $0 <install-dir>|--list" >&2

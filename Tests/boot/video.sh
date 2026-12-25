@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# rv_video_from_gop() and rv_video_init() on the host: boot_args.Video is the
+# video_from_gop() and video_init() on the host: boot_args.Video is the
 # firmware's GOP mode (S04), and the modes that must not be handed over are not
 # visible from a smoke that only boots QEMU.
 set -euo pipefail

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -42,9 +42,9 @@ while IFS= read -r line; do
 done <<<"$paths"
 
 # W1: a real command line. OVMF passes no LoadOptions, so the arguments come
-# from \rvynos.cfg on the ESP, and the kernel prints back what it received.
-CONFIG="$BUILD/rvynos.cfg"
-printf 'boot-args=rvynos w1-harness debug=0x800\n' >"$CONFIG"
+# from \boot.cfg on the ESP, and the kernel prints back what it received.
+CONFIG="$BUILD/boot.cfg"
+printf 'boot-args=bootline w1-harness debug=0x800\n' >"$CONFIG"
 
 bash "$BOOT/image.sh" \
 	--loader "$KDIR/BOOTX64.EFI" \
@@ -66,16 +66,16 @@ bash "$BOOT/symbolicate.sh" \
 # has no graphics device at all (-vga none), so it can only prove the empty
 # case. Boot the same image once more with a VGA device and require the loader
 # to name the mode it handed over and the kernel to accept it.
-RV_QEMU_VGA=std bash "$BOOT/run.sh" \
+QEMU_VGA=std bash "$BOOT/run.sh" \
 	--image "$BUILD/esp.img" \
 	--log "$BUILD/serial-gop.log"
-grep -a 'RVLOADER video width=' "$BUILD/serial-gop.log"
-grep -a 'RVTEST handoff-ok' "$BUILD/serial-gop.log"
-grep -a 'RVLOADER video none' "$BUILD/serial.log"
-# The kernel prints the line it received on its own line (rv_print ends each
+grep -a 'LOADER video width=' "$BUILD/serial-gop.log"
+grep -a 'TESTKERNEL handoff-ok' "$BUILD/serial-gop.log"
+grep -a 'LOADER video none' "$BUILD/serial.log"
+# The kernel prints the line it received on its own line (serial_print ends each
 # call with CRLF), so the value is the next one.
-grep -a -A1 'RVTEST cmdline' "$BUILD/serial.log" | grep -q 'rvynos w1-harness debug=0x800'
-grep -a 'RVLOADER config ' "$BUILD/serial.log"
+grep -a -A1 'TESTKERNEL cmdline' "$BUILD/serial.log" | grep -q 'bootline w1-harness debug=0x800'
+grep -a 'LOADER config ' "$BUILD/serial.log"
 
 echo "==== smoke: symbolicated panic backtrace ===="
 cat "$BUILD/symbolicated.txt"

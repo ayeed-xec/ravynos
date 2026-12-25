@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libplatform component for x86_64 and arm64 and, for each, checks
 # that libsystem_platform.dylib:
@@ -19,15 +19,15 @@
 #   4. exports the timingsafe enable/restore pair the tree defines for the
 #      architecture.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR (default: the generated build/) and
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR (default: the generated build/) and
 # deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libplatform.XXXXXX")
 
@@ -66,7 +66,7 @@ links_kernel() {
 # declared link dependency or listed as a known gap, and the link asked for
 # no blanket dynamic lookup.
 links_subset() {
-    RV_BUILD_DIR=$out "$RV" --root "$root" check-links -t "$1-ravynos" "$2"
+    BUILD_DIR=$out "$FORGE" --root "$root" check-links -t "$1-graphyx" "$2"
 }
 
 # exports <dylib> <symbol>...
@@ -130,13 +130,13 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libplatform >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libplatform >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libplatform: rv build -t $arch-ravynos failed" >&2
+        echo "libplatform: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 6))
         continue
     fi
-    dylib=$out/$arch-ravynos/libplatform/libsystem_platform.dylib
+    dylib=$out/$arch-graphyx/libplatform/libsystem_platform.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_kernel" links_kernel "$dylib"
     check "$arch: link subset" links_subset "$arch" libplatform

@@ -1,33 +1,33 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
-#ifndef RV_LOADER_KERNELIMG_H
-#define RV_LOADER_KERNELIMG_H
+// Copyright (c) 2026 The GRAPHYX Authors
+#ifndef LOADER_KERNELIMG_H
+#define LOADER_KERNELIMG_H
 
 #include <stdint.h>
 
-#define RV_MAX_SEGMENTS 256
-// rv_parse_elf() refuses an ELF image with more program headers than this.
-#define RV_MAX_ELF_PHDRS 128
+#define MAX_SEGMENTS 256
+// parse_elf() refuses an ELF image with more program headers than this.
+#define MAX_ELF_PHDRS 128
 
 // boot_args holds kaddr and ksize in 32-bit fields, and S04 places the x86_64
 // kernel below 4 GB: an image the parsers bound for that ends at or below this
 // physical address.
-#define RV_PHYS_LIMIT_32 0x100000000ull
+#define PHYS_LIMIT_32 0x100000000ull
 
 // S04's VA-to-PA rule: PA = VA - base, bounded below 4 GB. The bases are the
 // kernels' VM_MIN_KERNEL_ADDRESS (osfmk/mach/i386/vm_param.h and
 // osfmk/mach/arm/vm_param.h); the arithmetic lives here so the host test can
 // check both architectures on either host.
-#define RV_KERNEL_BASE_X86_64 0xffffff8000000000ull
-#define RV_KERNEL_BASE_ARM64 0xfffffe0000000000ull
+#define KERNEL_BASE_X86_64 0xffffff8000000000ull
+#define KERNEL_BASE_ARM64 0xfffffe0000000000ull
 
 // 0 on success, -1 when [vaddr, vaddr + size) breaks the rule.
-static inline int rv_kernel_slide(uint64_t vaddr, uint64_t size, uint64_t base, uint64_t *paddr)
+static inline int kernel_slide(uint64_t vaddr, uint64_t size, uint64_t base, uint64_t *paddr)
 {
     if (vaddr < base)
         return -1;
     uint64_t pa = vaddr - base;
-    if (pa >= RV_PHYS_LIMIT_32 || size > RV_PHYS_LIMIT_32 - pa)
+    if (pa >= PHYS_LIMIT_32 || size > PHYS_LIMIT_32 - pa)
         return -1;
     *paddr = pa;
     return 0;
@@ -36,47 +36,47 @@ static inline int rv_kernel_slide(uint64_t vaddr, uint64_t size, uint64_t base, 
 // The ELF test kernel's e_machine, and whether its image must end at or below
 // 4 GB, which S04 states for x86_64 only. The host test overrides both to
 // check the other architectures' rules.
-#ifndef RV_ELF_MACHINE
+#ifndef ELF_MACHINE
 #if defined(__x86_64__)
-#define RV_ELF_MACHINE 62u
+#define ELF_MACHINE 62u
 #elif defined(__riscv)
-#define RV_ELF_MACHINE 243u
+#define ELF_MACHINE 243u
 #else
-#define RV_ELF_MACHINE 183u
+#define ELF_MACHINE 183u
 #endif
 #endif
-#ifndef RV_ELF_BELOW_4G
+#ifndef ELF_BELOW_4G
 #if defined(__x86_64__)
-#define RV_ELF_BELOW_4G 1
+#define ELF_BELOW_4G 1
 #else
-#define RV_ELF_BELOW_4G 0
+#define ELF_BELOW_4G 0
 #endif
 #endif
 
 // mach-o/loader.h: the header fields this loader checks and the cputype of the
 // image it can run. The host-side parser test uses the same constants.
-#define RV_MACHO_FILETYPE_EXEC 2u
+#define MACHO_FILETYPE_EXEC 2u
 // A kernel collection (S04, WP1.10): one file whose members are whole Mach-O
 // images, the kernel found through its LC_FILESET_ENTRY id.
-#define RV_MACHO_FILETYPE_FILESET 0xcu
+#define MACHO_FILETYPE_FILESET 0xcu
 #if defined(__x86_64__)
-#define RV_MACHO_CPU_HOST 0x01000007u
+#define MACHO_CPU_HOST 0x01000007u
 #elif defined(__riscv)
-#define RV_MACHO_CPU_HOST 0u
+#define MACHO_CPU_HOST 0u
 #else
-#define RV_MACHO_CPU_HOST 0x0100000cu
+#define MACHO_CPU_HOST 0x0100000cu
 #endif
 
-enum rv_kernel_kind { RV_KERNEL_ELF = 1, RV_KERNEL_MACHO = 2 };
+enum kernel_kind { KERNEL_ELF = 1, KERNEL_MACHO = 2 };
 
-struct rv_segment {
+struct image_segment {
     uint64_t paddr;
     uint64_t file_offset;
     uint64_t file_size;
     uint64_t mem_size;
 };
 
-struct rv_kernel_image {
+struct kernel_image {
     int kind;
     // Set when the kernel came out of a collection's fileset entry, so the
     // loader can say which path it took.
@@ -97,14 +97,14 @@ struct rv_kernel_image {
     uint64_t base_vaddr;
     uint64_t end_paddr;
     uint32_t segment_count;
-    struct rv_segment segments[RV_MAX_SEGMENTS];
+    struct image_segment segments[MAX_SEGMENTS];
 };
 
-int rv_parse_elf(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);
-int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *image);
+int parse_elf(const uint8_t *data, uint64_t size, struct kernel_image *image);
+int parse_macho(const uint8_t *data, uint64_t size, struct kernel_image *image);
 
 // A physical address boot_args can carry in a 32-bit field, or -1.
-static inline int rv_phys32(uint64_t pa, uint32_t *out)
+static inline int phys32(uint64_t pa, uint32_t *out)
 {
     if (pa > UINT32_MAX)
         return -1;
@@ -115,8 +115,8 @@ static inline int rv_phys32(uint64_t pa, uint32_t *out)
 // The kaddr and ksize that boot_args reports for the image, or -1 when the
 // 32-bit fields cannot hold them: a base at or above 4 GB, or a span of 4 GB
 // or more (base 0 and end exactly 4 GB would otherwise give ksize 0).
-static inline int rv_boot_args_range(const struct rv_kernel_image *image, uint32_t *kaddr,
-                                     uint32_t *ksize)
+static inline int boot_args_range(const struct kernel_image *image, uint32_t *kaddr,
+                                  uint32_t *ksize)
 {
     if (image->base_paddr > UINT32_MAX || image->end_paddr < image->base_paddr ||
         image->end_paddr - image->base_paddr > UINT32_MAX)

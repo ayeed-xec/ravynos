@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # iig, the interface generator for the .iig dialect that xnu's DriverKit
 # headers are written in (ADR-61). Apple's own iig is not published, and

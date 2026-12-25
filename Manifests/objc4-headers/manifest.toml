@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers Apple's objc4 project installs on macOS under usr/include and
 # usr/local/include: the runtime's public interface (objc/objc.h,
@@ -20,4 +20,4 @@ kind    = "data"
 sources = []
 source_root  = "Libraries/objc4"
 install_list = "Manifests/objc4-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]

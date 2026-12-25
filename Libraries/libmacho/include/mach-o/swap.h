@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room declarations of the Mach-O byte-order swaps libmacho exports
  * (Docs/spec/libmacho.md, ADR-148). The function set is taken from Apple's
  * open-source cctools include/mach-o/swap.h.
  */
-#ifndef RV_MACH_O_SWAP_H
-#define RV_MACH_O_SWAP_H
+#ifndef MACH_O_SWAP_H
+#define MACH_O_SWAP_H
 
 #include <mach-o/arch.h>
 #include <mach-o/fat.h>

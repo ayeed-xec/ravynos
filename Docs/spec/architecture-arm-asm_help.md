@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # architecture/arm/asm_help.h
 
@@ -34,9 +34,9 @@ guarded with `#ifndef` so a source that defines one first keeps its own.
 
 The header is empty unless `__arm64__` or `__arm__` is defined, and empty for C:
 it is only for `.s` files run through the preprocessor (`__ASSEMBLER__`).
-32-bit arm is not a ravynOS target and gets no macros.
+32-bit arm is not a GRAPHYX target and gets no macros.
 
 ## Test
 
-`rv build -t arm64-ravynos libplatform` assembles libplatform's arm64 `.s` files
+`forge build -t arm64-graphyx libplatform` assembles libplatform's arm64 `.s` files
 with it.

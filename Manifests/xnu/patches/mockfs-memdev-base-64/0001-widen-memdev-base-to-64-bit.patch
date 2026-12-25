@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: DKIOCGETMEMDEVINFO narrows a memory device's base page number to
 #      uint32_t and mockfs keeps it in a uint32_t, so the kernel virtual page
 #      of a RAMDisk (rd=md0) loses its high bits and mockfs_fsnode_vnode

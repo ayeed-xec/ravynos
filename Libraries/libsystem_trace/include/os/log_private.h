@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026 The ravynOS Authors
+ * Copyright (c) 2026 The GRAPHYX Authors
  *
  * The logging calls libc's os_assumes() uses: one composed message without
  * going through the os_log macros, and the prepared message pack. Written

@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Writing and diagram rules (every author follows these exactly)
 
 ## Voice
-- You are a senior engineer on the ravynOS project writing for other engineers and serious
+- You are a senior engineer on the GRAPHYX project writing for other engineers and serious
   contributors. Write the way a good project README or an OpenBSD man page writes: direct,
   concrete, no ceremony.
 - Use "we" for the project. Short declarative sentences. Vary sentence length. It is fine to

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Every job that runs in the CI image gets it here. The image is pinned by
 # Tools/ci/Containerfile (base digest, archive snapshot, rustup-init by version
@@ -10,7 +10,7 @@
 # change to either builds afresh. The recipe copies nothing from its build
 # context, so the recipe alone decides the image.
 #
-# Only darwin-clean saves. Every branch can read the default branch's
+# Only main saves. Every branch can read the default branch's
 # entries, and the repository's 10 GB cache evicts the least recently used
 # entry first: image copies saved per branch could push out the stage-1 LLVM
 # entry, which takes hours to rebuild. A branch that changes the recipe builds
@@ -20,12 +20,12 @@
 # It cannot replace the entry, because a cache key is never saved twice, so
 # every later job would load the same broken tarball and build again; the
 # warning names the key for the owner to delete (gh cache delete), and the
-# next darwin-clean run saves a good one.
+# next main run saves a good one.
 name: CI image
 description: Load a Tools/ci/Containerfile target from the Actions cache, or build and cache it.
 inputs:
   target:
-    description: Containerfile target (gates or stage0); the image is tagged ravynos-<target>.
+    description: Containerfile target (gates or stage0); the image is tagged graphyx-<target>.
     required: true
 runs:
   using: composite
@@ -49,12 +49,12 @@ runs:
       run: |
         status=0
         docker load -i "$TARBALL" \
-          && docker image inspect --format "ravynos-$TARGET {{.Id}}" "ravynos-$TARGET" \
+          && docker image inspect --format "graphyx-$TARGET {{.Id}}" "graphyx-$TARGET" \
           || status=$?
         if [ "$status" -ne 0 ]; then
-          echo "::warning::the cached ravynos-$TARGET image did not load; building it instead." \
+          echo "::warning::the cached graphyx-$TARGET image did not load; building it instead." \
             "The entry cannot be replaced while it exists: delete it with" \
-            "gh cache delete '$KEY' --repo $GITHUB_REPOSITORY, and the next darwin-clean run saves a new one."
+            "gh cache delete '$KEY' --repo $GITHUB_REPOSITORY, and the next main run saves a new one."
         fi
         exit "$status"
 
@@ -64,22 +64,22 @@ runs:
       env:
         TARGET: ${{ inputs.target }}
       run: |
-        docker build -f Tools/ci/Containerfile --target "$TARGET" -t "ravynos-$TARGET" Tools/ci
+        docker build -f Tools/ci/Containerfile --target "$TARGET" -t "graphyx-$TARGET" Tools/ci
 
     - name: Write the ${{ inputs.target }} tarball
-      if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/darwin-clean'
+      if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
         TARBALL: ${{ runner.temp }}/ci-image/${{ inputs.target }}.tar
       run: |
         mkdir -p "${TARBALL%/*}"
-        docker save -o "$TARBALL" "ravynos-$TARGET"
+        docker save -o "$TARBALL" "graphyx-$TARGET"
 
     # The cache action compresses the entry with zstd, so the tarball is saved
     # as docker writes it.
     - name: Save the ${{ inputs.target }} image
-      if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/darwin-clean'
+      if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ci-image/${{ inputs.target }}.tar

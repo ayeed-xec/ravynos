@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Host test of amfi_check_dyld_policy_self: unrestricted and restricted
 # (setuid/setgid, __RESTRICT input flag, CS_RESTRICT) processes, and a failing

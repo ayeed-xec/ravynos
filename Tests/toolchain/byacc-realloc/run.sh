@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The byacc skeleton patch (Tools/toolchain/buildtools/byacc/patches): a parser
 # generated from a grammar that defines realloc as a three-argument macro — the
@@ -26,11 +26,11 @@ grammar="$root/Tests/toolchain/byacc-realloc/grammar.y"
 
 mkdir -p "$work/patched" "$work/pristine"
 
-# rvpatch applies the series; build it here so the test does not depend on which
+# patchseries applies the series; build it here so the test does not depend on which
 # buildtools cache a run happens to have.
-clang -O2 -std=gnu11 -Wall -Wextra -Werror -o "$work/rvpatch" "$root/Manifests/mig/rvpatch.c"
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -o "$work/patchseries" "$root/Manifests/mig/patchseries.c"
 
-RVPATCH="$work/rvpatch" bash "$byacc_build" "$src" "$work/patched/byacc" "$work/obj-patched"
+PATCHSERIES="$work/patchseries" bash "$byacc_build" "$src" "$work/patched/byacc" "$work/obj-patched"
 
 # The same sources with no series: the red side.
 (cd "$src" && clang -O2 -g0 -DHAVE_CONFIG_H -I"$root/Tools/toolchain/buildtools/byacc" -I. \
@@ -57,7 +57,7 @@ grep -q 'YYSTACK_REALLOC(data->s_base,' "$work/patched.c" || {
 	echo "byacc-realloc: the patched parser does not grow its stack through YYSTACK_REALLOC" >&2
 	exit 1
 }
-clang -O2 -std=gnu11 -Wall -Wextra -Werror -DRV_SIZED -fuse-ld=lld -o "$work/parse-sized" "$work/patched.c"
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -DSIZED -fuse-ld=lld -o "$work/parse-sized" "$work/patched.c"
 "$work/parse-sized"
 
 code=0

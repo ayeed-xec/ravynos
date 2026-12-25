@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # AES-CMAC in Kernel/libcc_kext pinned to RFC 4493 section 4 and NIST
 # SP 800-38B appendices D.1, D.2 and D.3: empty, one-block, 40-byte and

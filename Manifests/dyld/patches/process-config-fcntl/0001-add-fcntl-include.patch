@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: DyldProcessConfig.cpp uses O_RDONLY, O_WRONLY and O_NOCTTY. In the
-# macOS SDK another header reaches <fcntl.h> first; ravynOS's clean-room
+# macOS SDK another header reaches <fcntl.h> first; GRAPHYX's clean-room
 # headers do not, so include <fcntl.h> directly where the file needs it.
 --- a/dyld/DyldProcessConfig.cpp
 +++ b/dyld/DyldProcessConfig.cpp

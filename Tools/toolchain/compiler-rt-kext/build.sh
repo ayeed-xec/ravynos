@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build libclang_rt.cc_kext.a, compiler-rt's builtins for kernel code, from
 # the fetched tree (fetch.sh) with the clang on PATH: one static archive per
@@ -92,16 +92,16 @@ LIPO=$(command -v llvm-lipo)
 SHIM=$OBJ/profile-shim
 mkdir -p "$SHIM"
 cat >"$SHIM/stdio.h" <<'EOF'
-#ifndef RAVYNOS_PROFILE_STDIO_H
-#define RAVYNOS_PROFILE_STDIO_H
-typedef struct __ravynos_profile_file FILE;
+#ifndef PROFILE_STDIO_H
+#define PROFILE_STDIO_H
+typedef struct __profile_file FILE;
 extern FILE *stderr;
 int fprintf(FILE *, const char *, ...);
 #endif
 EOF
 cat >"$SHIM/stdlib.h" <<'EOF'
-#ifndef RAVYNOS_PROFILE_STDLIB_H
-#define RAVYNOS_PROFILE_STDLIB_H
+#ifndef PROFILE_STDLIB_H
+#define PROFILE_STDLIB_H
 #include <stddef.h>
 void *malloc(size_t);
 void free(void *);
@@ -109,8 +109,8 @@ char *getenv(const char *);
 #endif
 EOF
 cat >"$SHIM/string.h" <<'EOF'
-#ifndef RAVYNOS_PROFILE_STRING_H
-#define RAVYNOS_PROFILE_STRING_H
+#ifndef PROFILE_STRING_H
+#define PROFILE_STRING_H
 #include <stddef.h>
 void *memcpy(void *, const void *, size_t);
 void *memmove(void *, const void *, size_t);
@@ -120,20 +120,20 @@ size_t strlen(const char *);
 #endif
 EOF
 cat >"$SHIM/malloc.h" <<'EOF'
-#ifndef RAVYNOS_PROFILE_MALLOC_H
-#define RAVYNOS_PROFILE_MALLOC_H
+#ifndef PROFILE_MALLOC_H
+#define PROFILE_MALLOC_H
 #include <stddef.h>
 #endif
 EOF
 cat >"$SHIM/inttypes.h" <<'EOF'
-#ifndef RAVYNOS_PROFILE_INTTYPES_H
-#define RAVYNOS_PROFILE_INTTYPES_H
+#ifndef PROFILE_INTTYPES_H
+#define PROFILE_INTTYPES_H
 #include <stdint.h>
 #endif
 EOF
 cat >"$SHIM/unistd.h" <<'EOF'
-#ifndef RAVYNOS_PROFILE_UNISTD_H
-#define RAVYNOS_PROFILE_UNISTD_H
+#ifndef PROFILE_UNISTD_H
+#define PROFILE_UNISTD_H
 int getpagesize(void);
 #endif
 EOF
@@ -165,9 +165,9 @@ done
 
 # slice name, then its flags.
 SLICES=(
-    "x86_64 --target=x86_64-ravynos-macosx -mkernel -msoft-float"
-    "arm64 --target=arm64-ravynos-macosx -mkernel"
-    "arm64e --target=arm64-ravynos-macosx -arch arm64e -mkernel"
+    "x86_64 --target=x86_64-graphyx-macosx -mkernel -msoft-float"
+    "arm64 --target=arm64-graphyx-macosx -mkernel"
+    "arm64e --target=arm64-graphyx-macosx -arch arm64e -mkernel"
 )
 
 # -g0 and the prefix map keep the checkout path out of the objects, and the

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /* Host-test subset of mach/machine.h: the Mach-O ABI types only. */
-#ifndef RV_HOST_MACH_MACHINE_H
-#define RV_HOST_MACH_MACHINE_H
+#ifndef HOST_MACH_MACHINE_H
+#define HOST_MACH_MACHINE_H
 
 #include <stdint.h>
 

@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
-#ifndef RV_BOOT_ARGS_H
-#define RV_BOOT_ARGS_H
+// Copyright (c) 2026 The GRAPHYX Authors
+#ifndef BOOT_ARGS_H
+#define BOOT_ARGS_H
 
 #include <stdint.h>
 
-#define RV_BOOT_ARGS_VERSION 2
+#define BOOT_ARGS_VERSION 2
 // S04: the loader fills KC_hdrs_vaddr and the fields after it, so it reports
 // the revision that introduced them (pexpert/pexpert/i386/boot.h:127). The
 // riscv64 port still reuses the x86_64 layout as a stand-in, at revision 0.
 #if defined(__riscv)
-#define RV_BOOT_ARGS_REVISION 0
+#define BOOT_ARGS_REVISION 0
 #else
-#define RV_BOOT_ARGS_REVISION 1
+#define BOOT_ARGS_REVISION 1
 #endif
-#define RV_BOOT_ARGS_EFIMODE64 64
-#define RV_BOOT_LINE_LENGTH 1024
+#define BOOT_ARGS_EFIMODE64 64
+#define COMMAND_LINE_LENGTH 1024
 // pexpert/pexpert/boot.h: the display code Video.v_display carries. A
 // framebuffer the loader got from the firmware's GOP is GRAPHICS_MODE.
-#define RV_GRAPHICS_MODE 1
+#define VIDEO_GRAPHICS_MODE 1
 
-struct rv_boot_video_v1 {
+struct boot_video_v1 {
     uint32_t v_baseAddr;
     uint32_t v_display;
     uint32_t v_rowBytes;
@@ -29,7 +29,7 @@ struct rv_boot_video_v1 {
     uint32_t v_depth;
 };
 
-struct rv_boot_video {
+struct boot_video {
     uint32_t v_display;
     uint32_t v_rowBytes;
     uint32_t v_width;
@@ -46,7 +46,7 @@ struct rv_boot_video {
 // the kernel takes memory from physBase/memSize and its own data area ends at
 // topOfKernelData, which the loader must cover with its own loader data.
 // Boot_Video here is six 64-bit words, not the x86_64 Boot_VideoV1.
-struct rv_boot_video_a64 {
+struct boot_video_a64 {
     uint64_t v_baseAddr;
     uint64_t v_display;
     uint64_t v_rowBytes;
@@ -55,34 +55,34 @@ struct rv_boot_video_a64 {
     uint64_t v_depth;
 };
 
-struct rv_boot_args {
+struct xnu_boot_args {
     uint16_t Revision;
     uint16_t Version;
     uint64_t virtBase;
     uint64_t physBase;
     uint64_t memSize;
     uint64_t topOfKernelData;
-    struct rv_boot_video_a64 Video;
+    struct boot_video_a64 Video;
     uint32_t machineType;
     uint64_t deviceTreeP;
     uint32_t deviceTreeLength;
-    char CommandLine[RV_BOOT_LINE_LENGTH];
+    char CommandLine[COMMAND_LINE_LENGTH];
     uint64_t bootFlags;
     uint64_t memSizeActual;
 };
 #else
-struct rv_boot_args {
+struct xnu_boot_args {
     uint16_t Revision;
     uint16_t Version;
     uint8_t efiMode;
     uint8_t debugMode;
     uint16_t flags;
-    char CommandLine[RV_BOOT_LINE_LENGTH];
+    char CommandLine[COMMAND_LINE_LENGTH];
     uint32_t MemoryMap;
     uint32_t MemoryMapSize;
     uint32_t MemoryMapDescriptorSize;
     uint32_t MemoryMapDescriptorVersion;
-    struct rv_boot_video_v1 VideoV1;
+    struct boot_video_v1 VideoV1;
     uint32_t deviceTreeP;
     uint32_t deviceTreeLength;
     uint32_t kaddr;
@@ -108,7 +108,7 @@ struct rv_boot_args {
     uint32_t boot_SMC_plimit;
     uint16_t bootProgressMeterStart;
     uint16_t bootProgressMeterEnd;
-    struct rv_boot_video Video;
+    struct boot_video Video;
     uint32_t apfsDataStart;
     uint32_t apfsDataSize;
     uint64_t KC_hdrs_vaddr;
@@ -123,7 +123,7 @@ struct rv_boot_args {
     uint32_t __reserved4[692];
 };
 
-_Static_assert(sizeof(struct rv_boot_args) == 4096, "boot_args must be 4096 bytes");
+_Static_assert(sizeof(struct xnu_boot_args) == 4096, "boot_args must be 4096 bytes");
 #endif
 
 #endif

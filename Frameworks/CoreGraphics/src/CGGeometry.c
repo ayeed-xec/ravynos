@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <CoreGraphics/CoreGraphics.h>
 
-#include <System/rv_system.h>
+#include <System/surface.h>
 
 CGPoint CGPointMake(CGFloat x, CGFloat y)
 {

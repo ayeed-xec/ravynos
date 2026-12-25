@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # RSA signing in Kernel/libcc_kext: a real RSA-2048 key signs SHA-256 with
 # RSASSA-PKCS1-v1_5 (byte-for-byte against OpenSSL, plus the RFC 8017 §9.2

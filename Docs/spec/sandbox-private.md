@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # dyld: sandbox_check
 
 The private query dyld makes before opening a file or issuing a syscall on
-behalf of a process: does the file system sandbox block it? ravynOS has no
+behalf of a process: does the file system sandbox block it? GRAPHYX has no
 sandbox subsystem, so nothing is blocked.
 
 ## Sources
@@ -17,14 +17,14 @@ sandbox subsystem, so nothing is blocked.
 
 Apple's `sandbox/private.h` is not published, so the filter values
 (`SANDBOX_FILTER_PATH` = 1, `SANDBOX_FILTER_SYSCALL_NUMBER` = 10,
-`SANDBOX_CHECK_NO_REPORT` = 1<<8) are ravynOS's own and have no ABI weight
+`SANDBOX_CHECK_NO_REPORT` = 1<<8) are GRAPHYX's own and have no ABI weight
 here: the implementation ignores the filter.
 
 ## Behavior
 
 `sandbox_check(pid, operation, type, ...)` returns a positive number when the
 sandbox blocks the operation and zero (or a negative value) when it allows it
-(D2). ravynOS has no sandbox policy (ADR-135), so a check cannot block
+(D2). GRAPHYX has no sandbox policy (ADR-135), so a check cannot block
 anything: `sandbox_check` returns 0 without reading the extra arguments the
 `SANDBOX_FILTER_PATH` and `SANDBOX_FILTER_SYSCALL_NUMBER` filters pass.
 
@@ -39,7 +39,7 @@ What each dyld caller does with the answer:
 | `sandboxBlockedPageInLinking` | `syscall-unix` for `SYS_map_with_linking_np` | disables kernel page-in linking (`DyldProcessConfig.cpp:538-541, 1351`, `Loader.cpp:2129`) |
 
 The first four are diagnostics only, after the kernel already refused the call;
-the last is the only one that changes dyld's behaviour. On ravynOS `EPERM`
+the last is the only one that changes dyld's behaviour. On GRAPHYX `EPERM`
 cannot come from a sandbox, so the answer is 0 and the diagnostics name the
 syscall or code signing instead (ADR-135). When a sandbox policy exists, this
 must become a real query through the kernel's published interface and fail
@@ -65,7 +65,7 @@ int sandbox_check(int pid, const char *operation, enum sandbox_filter_type type,
 
 ## Open points
 
-- When ravynOS gains a sandbox, this returns that service's answer instead of
+- When GRAPHYX gains a sandbox, this returns that service's answer instead of
   always allowing (ADR-135 lists the kernel interface and the fail-closed
   contract).
 - Apple's libsystem_sandbox is not open source; the header is a clean-room

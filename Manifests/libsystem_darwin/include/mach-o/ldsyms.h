@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room mach-o/ldsyms.h. The pinned trees ship no copy (it comes from
  * cctools, which is not vendored); os/linker_set.h includes it for the one

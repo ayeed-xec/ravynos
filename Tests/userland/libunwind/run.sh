@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libunwind component for x86_64 and arm64 and, for each, checks
 # that libunwind.dylib:
@@ -9,20 +9,20 @@
 #      current version 21.1.6, compatibility version 1.0.0, and
 #      LC_SUB_FRAMEWORK naming its umbrella, System;
 #   2. links libsystem_platform and libsystem_malloc;
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency or listed as a known gap (ADR-111);
 #   4. exports exactly the symbols in Docs/spec/libunwind-exports.md, and
 #      includes the Itanium unwinder entry points compiler-rt and libclosure
 #      link against (ADR-153).
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libunwind.XXXXXX")
 
@@ -118,17 +118,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libunwind >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libunwind >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libunwind: rv build -t $arch-ravynos failed" >&2
+        echo "libunwind: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libunwind/libunwind.dylib
+    dylib=$out/$arch-graphyx/libunwind/libunwind.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_platform and libsystem_malloc" links_deps "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libunwind
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libunwind
     check "$arch: export list matches Docs/spec/libunwind-exports.md" \
         export_list "$root/Docs/spec/libunwind-exports.md" "$arch" "$dylib"
     check "$arch: Itanium unwinder exports" exports "$dylib" \

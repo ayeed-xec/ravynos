@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // reboot(RB_HALT) from an ordinary user, through the raw trap T0 uses. As root
 // this call would halt the Mac, so the probe refuses to run as root.

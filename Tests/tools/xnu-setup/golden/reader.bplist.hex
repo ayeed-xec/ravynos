@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # A binary plist with the encodings our writer never produces but Apple's
 # does, assembled by hand, for the reader: a 4-byte real, a 2-byte integer

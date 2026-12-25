@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: The kalloc-type-host-clang patch emulates __builtin_xnu_type_summary as
 #      0, so every kalloc_type_view is emitted data-only and
 #      kalloc_type_view_parse copies no signatures: both frequency lists stay
@@ -16,7 +16,7 @@
 +	assigned_zones += min_sig;
 +
 +	/*
-+	 * ravynOS: when every kalloc_type view is data-only (the host clang
++	 * GRAPHYX: when every kalloc_type view is data-only (the host clang
 +	 * patch emulates __builtin_xnu_type_summary as 0), the fixed views
 +	 * yield no signatures and total_sig is 0: there are no zones to share.
 +	 */

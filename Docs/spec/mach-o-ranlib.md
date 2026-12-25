@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Mach-O: archive table-of-contents names (`<mach-o/ranlib.h>`)
 
 The names of the table-of-contents archive members that dyld's archive reader
 and writer recognise. `<mach-o/ranlib.h>` is not in the pinned xnu headers;
-Libc's `ranlib.h` has the 32-bit pair only, so ravynOS stages its own
+Libc's `ranlib.h` has the 32-bit pair only, so GRAPHYX stages its own
 `<mach-o/ranlib.h>` (BSD-2-Clause) with all four names beside it.
 
 ## Sources

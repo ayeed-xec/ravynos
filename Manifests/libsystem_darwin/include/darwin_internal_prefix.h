@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room declarations libdarwin's sources rely on that the pinned header
  * trees do not provide. variant.c tests the bool _os_xbs_chrooted, which no
@@ -8,8 +8,8 @@
  * enabled (its internal.h defines it after variant.c has already included
  * <os/stdlib.h>), so the macro is set here, before any header.
  */
-#ifndef RV_DARWIN_INTERNAL_PREFIX_H
-#define RV_DARWIN_INTERNAL_PREFIX_H
+#ifndef DARWIN_INTERNAL_PREFIX_H
+#define DARWIN_INTERNAL_PREFIX_H
 
 #ifndef OS_CRASH_ENABLE_EXPERIMENTAL_LIBTRACE
 #define OS_CRASH_ENABLE_EXPERIMENTAL_LIBTRACE 1

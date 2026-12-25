@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <arpa/nameser.h>: the DNS message size constants Libc's
  * inet_ntop, inet_pton, inet_net_pton and nsap_addr use. The resolver

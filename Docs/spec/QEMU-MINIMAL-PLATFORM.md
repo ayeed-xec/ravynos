@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# Boot: the minimal QEMU platform ravynOS boots on
+# Boot: the minimal QEMU platform GRAPHYX boots on
 
 The device set both CI boots use, what each device is, who owns its driver and which
 boot tier may need it. S06 owns the x86_64 side, S07 the arm64 side and S10 the IOKit
@@ -101,12 +101,12 @@ The tier column is the contract: a T0 change may not depend on a T1 row.
   on `Penryn` stock `tsc_init` multiplies `FSBFrequency` by the ratio QEMU reports in
   `IA32_PERF_STS`, which is not the TSC's real ratio, so the kernel would boot with a
   clock at the wrong rate. Settle it by booting XNU on both and reading the TSC
-  frequency it prints against the loader's `RVLOADER tsc` line.
+  frequency it prints against the loader's `LOADER tsc` line.
 - Whether TCG accepts `+invtsc` on `Skylake-Client` (S04 asks for it); the loader's
   measurement does not depend on it.
 - Whether the CI boots should run with `-nodefaults`, so the guest sees exactly the
   table above; today they inherit every default device (Q3, Q4).
-- The display: `RV_QEMU_DEVICE=ramfb` exists in `Docs/STATUS.md` because AAVMF has no
+- The display: `QEMU_DEVICE=ramfb` exists in `Docs/STATUS.md` because AAVMF has no
   PCI VGA driver. T1 needs no display and the spec keeps it out.
 - MSI versus legacy INTx on arm64 (ITS) and on `q35` (MSI-X through
   `IOPCIMessagedInterruptController`): a T1 driver picks one, and the choice belongs

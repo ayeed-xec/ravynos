@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# libsystem_kernel.dylib, built by rv from xnu's libsyscall for both targets:
+# libsystem_kernel.dylib, built by forge from xnu's libsyscall for both targets:
 # its identity, that it needs nothing it does not define, the link subset
 # check, and the exports libSystem's other members call. run.sh lists the
 # checks.

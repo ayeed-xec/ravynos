@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # cckem: Apple's KEM interface over our ML-KEM, both parameter sets
 # (Kyber768/Kyber1024 on the wire). The checks pin the size accessors

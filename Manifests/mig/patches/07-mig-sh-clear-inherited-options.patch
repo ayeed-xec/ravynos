@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: mig.sh reads the variables its options set without ever clearing
 #      them, so one in the environment acts as an option nobody gave: an
 #      exported `target` overrides -arch (BUG-32's fix tests whether it is

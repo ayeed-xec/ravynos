@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # compiler-rt's builtins built for the kernel: libclang_rt.cc_kext.a, the
 # archive xnu's link names as -lcc_kext (makedefs/MakeInc.def LD_KERNEL_LIBS).

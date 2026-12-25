@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
-// Host-side tests for rv_parse_macho(): the loader must refuse a Mach-O image
+// Host-side tests for parse_macho(): the loader must refuse a Mach-O image
 // whose header or segments it cannot load correctly (BUG-02, BUG-24), not
 // accept it and hand the kernel a bad address. Each malformed image below is
 // well-formed enough to pass every check the old parser had.
@@ -60,7 +60,7 @@ static void build(uint32_t filetype, uint32_t seg_count, uint64_t vmaddr, uint64
 
     memset(buf, 0, sizeof(buf));
     put32(0, 0xfeedfacfu);
-    put32(4, RV_MACHO_CPU_HOST);
+    put32(4, MACHO_CPU_HOST);
     put32(8, 3);
     put32(12, filetype);
     put32(16, seg_count + 1);
@@ -133,7 +133,7 @@ static void build_member(size_t off, uint32_t filetype, uint32_t flags, uint64_t
 
     memset(buf + off, 0, 32 + seg_cmd + LC_UNIXTHREAD_SIZE);
     put32(off + 0, 0xfeedfacfu);
-    put32(off + 4, RV_MACHO_CPU_HOST);
+    put32(off + 4, MACHO_CPU_HOST);
     put32(off + 8, 3);
     put32(off + 12, filetype);
     put32(off + 16, 2);
@@ -199,9 +199,9 @@ static void build_fileset(int with_kext, const char *kernel_id, uint64_t kernel_
     build_member(FILESET_KERNEL_OFF, member_type, MH_DYLIB_IN_CACHE,
                  KERNEL_BASE + FILESET_KERNEL_OFF, FILESET_KERNEL_OFF);
     put32(FILESET_HDR + 0, 0xfeedfacfu);
-    put32(FILESET_HDR + 4, RV_MACHO_CPU_HOST);
+    put32(FILESET_HDR + 4, MACHO_CPU_HOST);
     put32(FILESET_HDR + 8, 3);
-    put32(FILESET_HDR + 12, RV_MACHO_FILETYPE_FILESET);
+    put32(FILESET_HDR + 12, MACHO_FILETYPE_FILESET);
     c += put_segment(c, "__TEXT", KERNEL_BASE + FILESET_HDR, FILESET_HDR);
     ncmds++;
     c += put_segment(c, "__PRELINK_INFO", KERNEL_BASE + FILESET_PRELINK_OFF, FILESET_PRELINK_OFF);
@@ -222,10 +222,10 @@ static void build_fileset(int with_kext, const char *kernel_id, uint64_t kernel_
 
 // Each case parses into a cleared image, so segments left by an earlier
 // case cannot make a later one fail.
-static int parse(struct rv_kernel_image *image)
+static int parse(struct kernel_image *image)
 {
     memset(image, 0, sizeof(*image));
-    return rv_parse_macho(buf, sizeof(buf), image);
+    return parse_macho(buf, sizeof(buf), image);
 }
 
 static int passed;
@@ -245,11 +245,11 @@ static void check(int cond, const char *name)
 
 int main(void)
 {
-    struct rv_kernel_image image;
+    struct kernel_image image;
 
     // The control: one segment and LC_UNIXTHREAD, which the parser must
     // accept and turn into the physical range the loader maps.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     check(parse(&image) == 0, "a valid Mach-O is accepted");
     check(image.segment_count == 1 && image.entry_paddr == 0 && image.base_paddr == 0 &&
               image.end_paddr == 0x1000,
@@ -260,33 +260,32 @@ int main(void)
     check(parse(&image) < 0, "a non-executable filetype is refused");
 
     // filesize > vmsize: the segment would claim bytes outside its mapping.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x2000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x2000, 0);
     check(parse(&image) < 0, "a segment larger on disk than in memory is refused");
 
     // A full segment table is accepted; one segment past it must be refused,
     // not written past the table.
-    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS, KERNEL_BASE, 0x1000, 0x1000, 0);
-    check(parse(&image) == 0 && image.segment_count == RV_MAX_SEGMENTS, "32 segments are accepted");
-    build(RV_MACHO_FILETYPE_EXEC, RV_MAX_SEGMENTS + 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, MAX_SEGMENTS, KERNEL_BASE, 0x1000, 0x1000, 0);
+    check(parse(&image) == 0 && image.segment_count == MAX_SEGMENTS, "32 segments are accepted");
+    build(MACHO_FILETYPE_EXEC, MAX_SEGMENTS + 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     check(parse(&image) < 0, "a 33rd segment is refused");
 
     // A truncated command area: sizeofcmds would run past the buffer.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put32(20, 0xffffu);
     check(parse(&image) < 0, "a sizeofcmds past the end is refused");
 
     // sizeofcmds covers only the segment; LC_MAIN after it is segment
     // contents, which the old walk, bounded by the file size, read as a
     // command.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put32(20, 72);
     check(parse(&image) < 0, "a load command past sizeofcmds is refused");
 
     // The second segment command shortened to 64 bytes, the LC_UNIXTHREAD
     // after it moved up: the old parser skipped the short segment and booted
     // an image without it.
-    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
-          KERNEL_BASE + 0x200010);
+    build(MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000, KERNEL_BASE + 0x200010);
     memmove(buf + 32 + 72 + 64, buf + 32 + 2 * 72, LC_UNIXTHREAD_SIZE);
     put32(32 + 72 + 4, 64);
     put32(20, 72 + 64 + LC_UNIXTHREAD_SIZE);
@@ -294,72 +293,68 @@ int main(void)
 
     // The kernel's own contract (S04): LC_UNIXTHREAD, linked in the high half
     // at 0xffffff8000200000, loaded at PA = VA - 0xffffff8000000000.
-    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
-          KERNEL_BASE + 0x201010);
+    build(MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x1000, 0x1000, KERNEL_BASE + 0x201010);
     check(parse(&image) == 0 && image.entry_paddr == 0x201010 && image.base_paddr == 0x200000 &&
               image.end_paddr == 0x202000,
           "a high-half LC_UNIXTHREAD kernel enters at rip, at its physical address");
 
     // Below the kernel base the S04 rule gives no physical address; the old
     // parser loaded such a segment identity-mapped.
-    build(RV_MACHO_FILETYPE_EXEC, 1, 0x400000, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, 0x400000, 0x1000, 0x1000, 0);
     check(parse(&image) < 0, "a segment below the x86_64 kernel base is refused");
 
     // kaddr, ksize and the 32-bit entry cannot reach past 4 GB.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0xfffff800ull, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0xfffff800ull, 0x1000, 0x1000, 0);
     check(parse(&image) < 0, "a segment that ends above 4 GB physical is refused");
 
     // Only x86_THREAD_STATE64 carries rip at register 16; any other count
     // means another layout.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
-          KERNEL_BASE + 0x200010);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000, KERNEL_BASE + 0x200010);
     put32(32 + 72 + 12, 41);
     check(parse(&image) < 0, "an LC_UNIXTHREAD that is not x86_THREAD_STATE64 is refused");
 
     // Segments 0x1000 apart but 0x2000 long: the copy of one would land on
     // the other.
-    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x2000, 0x1000,
-          KERNEL_BASE + 0x200010);
+    build(MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x2000, 0x1000, KERNEL_BASE + 0x200010);
     check(parse(&image) < 0, "overlapping segments are refused");
 
     // Segments 0x800 long, 0x1000 apart: rip in the gap between them.
-    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x800, 0x800, KERNEL_BASE + 0x200c00);
+    build(MACHO_FILETYPE_EXEC, 2, KERNEL_BASE + 0x200000, 0x800, 0x800, KERNEL_BASE + 0x200c00);
     check(parse(&image) < 0, "an entry point between segments is refused");
 
     // rip in the second half of a segment that the file fills only halfway.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x2000, 0x1000,
-          KERNEL_BASE + 0x201800);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x2000, 0x1000, KERNEL_BASE + 0x201800);
     check(parse(&image) < 0, "an entry point in a segment's zero-filled tail is refused");
 
     // fileoff + filesize past the end of the file: the copy would read past
     // the buffer the loader holds the kernel in.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put64(32 + 40, BUF_SIZE - 0x800);
     check(parse(&image) < 0, "a segment whose file range ends past the file is refused");
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put64(32 + 40, 0xffffffffffffff00ull);
     check(parse(&image) < 0, "a segment whose file range wraps is refused");
 
     // An image for another CPU cannot run here.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
-    put32(4, RV_MACHO_CPU_HOST ^ 0x1u);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    put32(4, MACHO_CPU_HOST ^ 0x1u);
     check(parse(&image) < 0, "a Mach-O for another cputype is refused");
 
     // No load commands. The command walk would refuse these too (no segment,
     // or no room for a command), so these cases pin the result, not the line.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put32(16, 0);
     check(parse(&image) < 0, "ncmds 0 is refused");
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     put32(20, 0);
     check(parse(&image) < 0, "sizeofcmds 0 is refused");
 
     // S04 allows LC_MAIN only for the arm64 test kernel: an x86_64 image
     // entering through LC_MAIN is refused, with __TEXT before it or not.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     to_lc_main(1, 0);
     check(parse(&image) < 0, "x86_64: an LC_MAIN entry is refused");
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE, 0x1000, 0x1000, 0);
     to_lc_main(1, KERNEL_BASE);
     {
         uint8_t seg[72];
@@ -371,8 +366,7 @@ int main(void)
 
     // A thread state the parser cannot read is refused, not skipped: here a
     // valid LC_UNIXTHREAD follows it, which the old parser entered through.
-    build(RV_MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000,
-          KERNEL_BASE + 0x200010);
+    build(MACHO_FILETYPE_EXEC, 1, KERNEL_BASE + 0x200000, 0x1000, 0x1000, KERNEL_BASE + 0x200010);
     put32(16, 3);
     put32(20, 72 + 2 * LC_UNIXTHREAD_SIZE);
     put32(32 + 72 + 12, 41);
@@ -386,7 +380,7 @@ int main(void)
 
     // __PAGEZERO (VA 0, no file bytes) is skipped, not loaded at PA 0 or
     // refused for lying below the kernel base.
-    build(RV_MACHO_FILETYPE_EXEC, 2, KERNEL_BASE, 0x1000, 0x1000, 0);
+    build(MACHO_FILETYPE_EXEC, 2, KERNEL_BASE, 0x1000, 0x1000, 0);
     put_name(32 + 8, "__PAGEZERO");
     put64(32 + 24, 0);
     put64(32 + 32, 0x100000000ull);
@@ -400,19 +394,19 @@ int main(void)
     // base is VM_MIN_KERNEL_ADDRESS, so the kernel's link address
     // (MakeInc.def ARM64_LINK_ADDR 0xfffffe0007004000) slides to PA 0x7004000.
     uint64_t pa = 0;
-    check(rv_kernel_slide(0xfffffe0007004000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == 0 &&
+    check(kernel_slide(0xfffffe0007004000ull, 0x1000, KERNEL_BASE_ARM64, &pa) == 0 &&
               pa == 0x7004000ull,
           "arm64: the kernel link address slides to PA 0x7004000");
-    check(rv_kernel_slide(0xfffffdfffffff000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == -1,
+    check(kernel_slide(0xfffffdfffffff000ull, 0x1000, KERNEL_BASE_ARM64, &pa) == -1,
           "arm64: an address below VM_MIN_KERNEL_ADDRESS is refused");
-    check(rv_kernel_slide(0xfffffe0100000000ull, 0x1000, RV_KERNEL_BASE_ARM64, &pa) == -1,
+    check(kernel_slide(0xfffffe0100000000ull, 0x1000, KERNEL_BASE_ARM64, &pa) == -1,
           "arm64: an image at or above 4 GB is refused");
 
     // WP1.10: a kernel collection whose header sits at K_end (FILESET_HDR), not
     // at file offset 0. The walk finds it page-aligned, parses the kernel
     // member, and maps the kernel's segments, the top-level segments and the
     // kext's segments.
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     check(parse(&image) == 0 && image.segment_count == 6 && image.base_paddr == 0x3000 &&
               image.entry_paddr == 0x4000 && image.end_paddr == 0x8000 && image.from_fileset == 1 &&
               image.kc_hdrs_paddr == FILESET_HDR && image.fileset_members == 2 &&
@@ -425,66 +419,66 @@ int main(void)
     // Equal-slide overlap is the one overlap allowed: top-level __PRELINK_TEXT
     // and the kext's own segment describe the same bytes. A different slide is
     // refused.
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put64(FILESET_KEXT_OFF + 32 + 40, 0x2000);
     check(parse(&image) < 0, "an overlapping segment with a different slide is refused");
 
     // The header is looked for at page-aligned offsets only.
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     memmove(buf + 0x5400, buf + FILESET_HDR, 0x400);
     memset(buf + FILESET_HDR, 0, 0x400);
     check(parse(&image) < 0, "a collection header off the page grid is refused");
 
     // Top-level __TEXT, __PRELINK_INFO and __LINKEDIT are each required, and
     // top-level __TEXT must map the header's own bytes.
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put_name(FILESET_HDR + 32 + 8, "__NOTTEXT");
     check(parse(&image) < 0, "a collection without top-level __TEXT is refused");
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put_name(FILESET_HDR + 32 + 72 + 8, "__PRELINK_NONE");
     check(parse(&image) < 0, "a collection without top-level __PRELINK_INFO is refused");
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put_name(FILESET_HDR + 32 + 144 + 8, "__LINKEDIX");
     check(parse(&image) < 0, "a collection without top-level __LINKEDIT is refused");
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put64(FILESET_HDR + 32 + 24, KERNEL_BASE + 0x1000);
     check(parse(&image) < 0, "a top-level __TEXT that does not map the header is refused");
 
     // Every member is prelinked and typed: MH_DYLIB_IN_CACHE on both, and a
     // kext is MH_KEXT_BUNDLE.
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put32(FILESET_KEXT_OFF + 24, 0);
     check(parse(&image) < 0, "a kext member without MH_DYLIB_IN_CACHE is refused");
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
-    put32(FILESET_KEXT_OFF + 12, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
+    put32(FILESET_KEXT_OFF + 12, MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0, "a kext member that is not MH_KEXT_BUNDLE is refused");
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put32(FILESET_KERNEL_OFF + 24, 0);
     check(parse(&image) < 0, "a kernel member without MH_DYLIB_IN_CACHE is refused");
 
     // A member that is not a filetype a collection holds (6 is MH_DYLIB) means
     // the file is not what the writer produced.
-    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(1, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put32(FILESET_KEXT_OFF + 12, 6);
     check(parse(&image) < 0, "a collection member that is an MH_DYLIB is refused");
 
     // The entry id is compared whole: com.apple.kernel.dfu is another member.
-    build_fileset(0, "com.apple.kernel.dfu", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(0, "com.apple.kernel.dfu", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0,
           "an entry id that only starts with com.apple.kernel is not the kernel");
 
     // No kernel member at all, a collection inside a collection, and an entry
     // pointing past the file are each refused rather than guessed at.
-    build_fileset(0, "com.apple.kext", 0x1400, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(0, "com.apple.kext", 0x1400, MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0, "a collection with no kernel member is refused");
-    build_fileset(0, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_FILESET);
+    build_fileset(0, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_FILESET);
     check(parse(&image) < 0, "a collection nested in a collection is refused");
-    build_fileset(0, "com.apple.kernel", BUF_SIZE + 0x1000, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(0, "com.apple.kernel", BUF_SIZE + 0x1000, MACHO_FILETYPE_EXEC);
     check(parse(&image) < 0, "a kernel entry pointing past the file is refused");
 
     // A member's segment offsets are absolute in the collection, so a member
     // whose segment runs past the file is refused on the collection's size.
-    build_fileset(0, "com.apple.kernel", FILESET_KERNEL_OFF, RV_MACHO_FILETYPE_EXEC);
+    build_fileset(0, "com.apple.kernel", FILESET_KERNEL_OFF, MACHO_FILETYPE_EXEC);
     put64(FILESET_KERNEL_OFF + 32 + 40, BUF_SIZE - 0x10);
     put64(FILESET_KERNEL_OFF + 32 + 48, 0x1000);
     check(parse(&image) < 0, "a member segment that runs past the file is refused");

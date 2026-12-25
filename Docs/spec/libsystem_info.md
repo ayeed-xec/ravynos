@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_info: the name, user, group and interface lookup library
 
@@ -22,7 +22,7 @@ client the BSD sources provide.
 - Install name `/usr/lib/system/libsystem_info.dylib`, compatibility version
   `1.0.0`. Current version `600.0.0`: taken from the Libinfo-600 tag as our
   own version (`Manifests/libsystem_info/manifest.toml`).
-- Umbrella `System`. Built for `x86_64-ravynos` and `arm64-ravynos`.
+- Umbrella `System`. Built for `x86_64-graphyx` and `arm64-graphyx`.
 
 ## Behavior
 

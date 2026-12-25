@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026 The ravynOS Authors
+ * Copyright (c) 2026 The GRAPHYX Authors
  *
  * libsystem_trace: the unified logging library, written from
  * Docs/spec/libsystem_trace.md and Docs/spec/os-log.md (ADR-160, ADR-139).

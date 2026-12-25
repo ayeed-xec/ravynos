@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 06 · Filesystem
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
-This document specifies ravynOS's filesystem stack: APFS as the root filesystem, the
+This document specifies GRAPHYX's filesystem stack: APFS as the root filesystem, the
 clean-room implementation plan that gets us there, the secondary filesystems for migration
 and interoperability, and what we have to measure. It is for anyone working on the VFS
 backend, the volume tools, the bootloader's APFS driver, or the installer. Related reading:
@@ -14,8 +14,8 @@ loader's APFS driver), `05-build-system.md` (the cache volumes this design serve
 
 ## The decision: APFS is the root filesystem
 
-When ravynOS moved to the Darwin base — xnu — the filesystem choice was made for us, and we
-agree with it (Discussion #529, 2025-10-29, https://github.com/ravynsoft/ravynos/discussions/529).
+When GRAPHYX moved to the Darwin base — xnu — the filesystem choice was made for us, and we
+agree with it (2025-10-29).
 XNU expects APFS on the boot volume; that is the configuration Apple's open-source kernel
 actually runs, and every upstream code path we care about is tested against it. ZFS as root
 is what the old FreeBSD-based install script sets up, and that is the old path now.
@@ -254,8 +254,8 @@ get filled in from measurement on the reference hardware when the implementation
 
 - **Fine-grained snapshots** at update, backup and (optionally) commit boundaries, at a cost
   on the order of metadata writes, not data copies.
-- **Low-overhead clones for builds.** On a ravynOS build host — once self-hosting exists;
-  the Linux fleet uses its own filesystems — `rv` (05-build-system.md) stages per-target
+- **Low-overhead clones for builds.** On a GRAPHYX build host — once self-hosting exists;
+  the Linux fleet uses its own filesystems — `forge` (05-build-system.md) stages per-target
   sysroots and cache volumes as APFS clones of a base volume: a clone is nearly free at creation and
   shares storage until written. The build cache volume, the sysroot volume and the test
   scratch volume are all clones; a clean build tree is `clone` + `rm`, not `cp -a`.
@@ -275,7 +275,7 @@ get filled in from measurement on the reference hardware when the implementation
 - Encrypted-volume overhead versus plain, since our encryption layer is below the filesystem
   and every byte moves through it.
 
-The measurement harness lives with the test runner (`rv test` targets), so the numbers are
+The measurement harness lives with the test runner (`forge test` targets), so the numbers are
 produced by the same build that produces the system.
 
 ## Synthetic filesystems

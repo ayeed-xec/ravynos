@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libmalloc component for x86_64 and arm64 and, for each, checks
 # that libsystem_malloc.dylib:
@@ -10,18 +10,18 @@
 #      1.0.0, and LC_SUB_FRAMEWORK naming its umbrella, System;
 #   2. links libsystem_kernel, libsystem_platform, libsystem_pthread and
 #      libcorecrypto (the SHA-256 that xzone_malloc.c's bucketing keys use);
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency or listed as a known gap (ADR-111);
 #   4. exports the malloc entry points and the zone API.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libmalloc.XXXXXX")
 
@@ -119,17 +119,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libmalloc >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libmalloc >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libmalloc: rv build -t $arch-ravynos failed" >&2
+        echo "libmalloc: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libmalloc/libsystem_malloc.dylib
+    dylib=$out/$arch-graphyx/libmalloc/libsystem_malloc.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_kernel, libsystem_platform, libsystem_pthread and libcorecrypto" links_lower "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libmalloc
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libmalloc
     check "$arch: export list matches Docs/spec/libsystem_malloc-exports.md" \
         export_list "$root/Docs/spec/libsystem_malloc-exports.md" "$arch" "$dylib"
     check "$arch: allocator exports" exports "$dylib" \

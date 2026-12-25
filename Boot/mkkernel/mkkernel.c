@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
 // mkkernel: give an x86_64 or arm64 test kernel linked by ld64.lld the shape
 // of an XNU kernel link (S04, ADR-34): every segment moved to a fixed image
@@ -71,7 +71,7 @@
 
 // ARM_THREAD_STATE64 is flavor 6, 68 32-bit words (272 bytes), with pc at word
 // 32 (byte 256). Followed from Apple's <mach/arm/thread_status.h>, and the
-// loader reads the same shape (RV_ARM_THREAD_STATE64 in Boot/loader/macho.c).
+// loader reads the same shape (ARM_THREAD_STATE64_FLAVOR in Boot/loader/macho.c).
 #define ARM_THREAD_STATE64 6u
 #define ARM_THREAD_STATE64_COUNT 68u
 #define ARM_THREAD_STATE64_PC 32u

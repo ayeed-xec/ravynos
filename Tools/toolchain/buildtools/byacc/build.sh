@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Build byacc from its fetched pin with the patches in patches/series applied.
 # byacc's skeleton is compiled into the binary (yaccpar.c), so a patch to it
@@ -10,7 +10,7 @@
 # usage: build.sh <vendor-src> <out-bin> <work-dir>
 #
 # <out-bin> is the byacc to write, <work-dir> must be new or empty. The patches
-# are applied with rvpatch, taken from PATH or from $RVPATCH. Nothing here
+# are applied with patchseries, taken from PATH or from $PATCHSERIES. Nothing here
 # deletes files (AGENTS.md).
 
 set -euo pipefail
@@ -25,7 +25,7 @@ PATCHES="$SCRIPT_DIR/patches"
 SRC=$1
 OUT_BIN=$2
 WORK=$3
-RVPATCH=${RVPATCH:-rvpatch}
+PATCHSERIES=${PATCHSERIES:-patchseries}
 
 [ -f "$SRC/main.c" ] || {
     echo "error: $SRC holds no byacc; fetch the tree first (fetch.sh)" >&2
@@ -48,7 +48,7 @@ while IFS= read -r entry; do
         echo "error: patches/series names $entry, which does not exist" >&2
         exit 1
     }
-    "$RVPATCH" -p1 "$PATCHES/$entry" || {
+    "$PATCHSERIES" -p1 "$PATCHES/$entry" || {
         echo "error: $entry does not apply to the pristine tree; fix the series" >&2
         exit 1
     }

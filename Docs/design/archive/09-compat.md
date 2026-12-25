@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 09 — Compatibility: Linux and FreeBSD as native subsystems
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
 This document covers running unmodified Linux and FreeBSD *binaries* on
-ravynOS: the ELF loader, the Linux ABI environment (name space, syscalls,
+GRAPHYX: the ELF loader, the Linux ABI environment (name space, syscalls,
 synchronization primitives), the NVIDIA userspace case study, the ML
 story the whole thing enables, and the test strategy that keeps honest
 score. The kernel-driver side of the same idea — unmodified Linux and

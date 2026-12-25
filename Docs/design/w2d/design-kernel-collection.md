@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d design: how kexts reach a booting xnu (the kernel collection builder and the loader's part)
 
-Design date 2026-12-17. Repository `/home/user/ravynos`, branch `wave-2d-boot`, xnu
+Design date 2026-12-17. Repository `the repository root`, branch `wave-2d-boot`, xnu
 `Kernel/xnu` (xnu-12377.121.6). Design only: nothing in the repository was edited or
 built. Three small link experiments ran in the session scratchpad with the stage-1
 LLVM and the repository's Apple ld64 957.1 cache entry
@@ -13,7 +13,7 @@ Conventions:
 
 - **VERIFIED** = read in source (file:line given) or shown by a quoted experiment.
 - **INFERENCE** = follows from verified facts but was not demonstrated by a run.
-- Paths without a prefix are relative to `/home/user/ravynos`; `xnu/` means
+- Paths without a prefix are relative to `the repository root`; `xnu/` means
   `Kernel/xnu/`; `dyld/` means `Libraries/dyld/` (Apple dyld-1378, APSL-2.0, vendored).
 - "Builder" is the host program that writes the collection; "loader" is `Boot/loader`.
 
@@ -33,8 +33,8 @@ address and the kernel's own segments must be regrouped with the kexts' segments
 Decision in brief:
 
 1. The builder is ours, in Rust, as a new host crate `Tools/kernelcache/` (binary
-   `kernelcache`), because ADR-50 still freezes `Tools/rv` (ADR-72, accepted
-   2026-12-17, cites the freeze as in force); the container writer `rv kernelcache` is
+   `kernelcache`), because ADR-50 still freezes `Tools/forge` (ADR-72, accepted
+   2026-12-17, cites the freeze as in force); the container writer `forge kernelcache` is
    removed, which the freeze allows. Apple's open-source kernel collection
    builder (`dyld/kernel-collection-builder/AppCacheBuilder.cpp`, APSL) and xnu's kxld
    are its reference specification, not its code.
@@ -70,7 +70,7 @@ Non-goals (each is a later work item, named so that nothing here pretends to cov
 - KASLR (non-zero slide). Slide is 0 on both architectures; `kslide = 0`.
 - Pageable (system) and auxiliary collections, `kernelmanagerd`, on-target `kmutil`,
   third-party kext policy (archived S09 W3 items).
-- Code signing of collections and arm64e pointer authentication (RVVIRT is plain arm64,
+- Code signing of collections and arm64e pointer authentication (VIRTBOARD is plain arm64,
   ADR-11).
 - Kext unloading.
 - DriverKit dexts.
@@ -255,7 +255,7 @@ VERIFIED from `xnu/osfmk/arm/arm_init.c:230-300` and `xnu/osfmk/arm64/arm_vm_ini
 - Consequence (INFERENCE, strong): an arm64 collection needs the kernel's segments and
   the kexts' segments regrouped by protection class, which needs split-segment
   information for the kernel (`-add_split_seg_info`, given only to arm64e and x86_64 in
-  `MakeInc.def:1122-1129`; RVVIRT needs it by rvpatch, link-path survey) and for the
+  `MakeInc.def:1122-1129`; VIRTBOARD needs it by patchseries, link-path survey) and for the
   kexts (present, 2.6). Apple's builder does exactly this
   (`AppCacheBuilder::assignSegmentRegionsAndOffsets`, `AppCacheBuilder.cpp:363-1286`;
   `KernelAdjustDylibSegments.cpp`).
@@ -372,16 +372,16 @@ test notes).
 
 | Item | State | Kind |
 |---|---|---|
-| `Tools/rv/src/kernelcache.rs` (359 lines) | Container writer: kernel first as `com.apple.kernel`, members appended on 16 KiB boundaries, `LC_FILESET_ENTRY` with `vmaddr` = first segment's vmaddr, segment and section file offsets rewritten. No top-level segments, no `__PRELINK_INFO`, no `MH_DYLIB_IN_CACHE`, no symbol resolution, no relocation, no vtable patching. Kext ids are file stems. **It does not rewrite `LC_SYMTAB`/`LC_DYSYMTAB`/linkedit-data offsets**, so against real xnu C8 would compute symbol-table addresses from mixed coordinates and `kernel_collection_adjust_fileset_entry_addrs` would touch the wrong memory. With no top-level `__PRELINK_INFO`, R1 dereferences NULL. | VERIFIED (read 34-247) |
+| `Tools/forge/src/kernelcache.rs` (359 lines) | Container writer: kernel first as `com.apple.kernel`, members appended on 16 KiB boundaries, `LC_FILESET_ENTRY` with `vmaddr` = first segment's vmaddr, segment and section file offsets rewritten. No top-level segments, no `__PRELINK_INFO`, no `MH_DYLIB_IN_CACHE`, no symbol resolution, no relocation, no vtable patching. Kext ids are file stems. **It does not rewrite `LC_SYMTAB`/`LC_DYSYMTAB`/linkedit-data offsets**, so against real xnu C8 would compute symbol-table addresses from mixed coordinates and `kernel_collection_adjust_fileset_entry_addrs` would touch the wrong memory. With no top-level `__PRELINK_INFO`, R1 dereferences NULL. | VERIFIED (read 34-247) |
 | `Boot/loader/macho.c:242-318` | Walks `LC_FILESET_ENTRY`, parses and maps only `com.apple.kernel`, counts other members (accepts `MH_EXECUTE`, `MH_BUNDLE`, `MH_KEXT_BUNDLE`), ignores top-level segments, no fixups. | VERIFIED |
-| `Boot/loader/main.c` (`rv_boot_args_begin`, at :748 on 2026-12-17) | `Revision 1`, `kslide 0`, `KC_hdrs_vaddr` never set. The loader is being rewritten by another agent; section 8 states its part by contract. | VERIFIED |
-| `Tests/boot/smoke-kernelcache.sh` | Packs the Mach-O test kernel and `testkext-macho` (an `MH_BUNDLE` from `clang -bundle`), boots, checks `RVLOADER fileset com.apple.kernel` and `kexts=0x00000001`. | VERIFIED |
+| `Boot/loader/main.c` (`boot_args_begin`, at :748 on 2026-12-17) | `Revision 1`, `kslide 0`, `KC_hdrs_vaddr` never set. The loader is being rewritten by another agent; section 8 states its part by contract. | VERIFIED |
+| `Tests/boot/smoke-kernelcache.sh` | Packs the Mach-O test kernel and `testkext-macho` (an `MH_BUNDLE` from `clang -bundle`), boots, checks `LOADER fileset com.apple.kernel` and `kexts=0x00000001`. | VERIFIED |
 | `Boot/testkernel/kext.c` | One exported `uint32_t` marker; "Nothing maps or starts it". | VERIFIED |
-| `Tools/ci/gates.sh:269-276` | `rv kernelcache` must refuse an ELF member and a missing `-o`. | VERIFIED |
+| `Tools/ci/gates.sh:269-276` | `forge kernelcache` must refuse an ELF member and a missing `-o`. | VERIFIED |
 | ADR-04 (`Docs/DECISIONS.md:47-53`) | Apple ld64 for "the kernel and kernelcache links". | VERIFIED |
 | ADR-34 (`:396-425`) | `mkkernel` moves ld64.lld test kernels; removed once Apple ld64 links them. Irrelevant to real kexts, relevant to the test-kernel steps below. | VERIFIED |
 | ADR-15 (`:177-183`) | Rust for new tools. | VERIFIED |
-| ADR-50 (`:1131-1138`) | `Tools/rv` frozen "for Wave 0": no new subcommands, flags or manifest schema. Still in force: ADR-72 (`:1483`, accepted 2026-12-17) says "ADR-50 freezes `Tools/rv` except for removals". Removing `rv kernelcache` is allowed; growing it is not. | VERIFIED |
+| ADR-50 (`:1131-1138`) | `Tools/forge` frozen "for Wave 0": no new subcommands, flags or manifest schema. Still in force: ADR-72 (`:1483`, accepted 2026-12-17) says "ADR-50 freezes `Tools/forge` except for removals". Removing `forge kernelcache` is allowed; growing it is not. | VERIFIED |
 | STATUS GAP-21 (`Docs/STATUS.md:1105-1112`), WP1.10 (`:1873-1905`) | Describe the container writer and loader walk above; "a real XNU kernel are not covered yet". | VERIFIED |
 | Archived S09 (`Docs/design/archive/SYSTEM-DESIGN.md:2089-2240`) | Prelinked `MH_FILESET` collections only (no kxld), tool `Tools/kernelcache` in Rust, symbol sets from `__LINKINFO`, `OSBundleLibraries` resolution, chained fixups, golden tests, `boot-kc-*` tests. Written before the vendored dyld's kernel collection builder was noticed. | VERIFIED |
 | `Libraries/dyld/kernel-collection-builder/` | Apple's real kernel collection builder (13,783 lines: `AppCacheBuilder.cpp` 5,912, `KernelAdjustDylibSegments.cpp` 1,888, `dyld_app_cache_util.cpp` 1,873 with `-create-kernel-collection`), APSL-2.0. Depends on CoreFoundation, libdispatch, CommonCrypto and dyld's `common/`, `mach_o/`, `cache_builder/` (about 27,000 + 42,000 lines). A host syntax check stops at the first Darwin SDK header (`TargetConditionals.h`). | VERIFIED (counts and experiment) |
@@ -402,7 +402,7 @@ test notes).
                        -> vtable patch -> prelink plist -> write -> self-check
                                  |
                                  v
-                    collection file  ->  Boot/image.sh  ->  ESP \ravynos\kernel
+                    collection file  ->  Boot/image.sh  ->  ESP \system\kernel
                                  |
                                  v
                     Boot/loader: map every segment, KC_hdrs_vaddr, ksize
@@ -414,17 +414,17 @@ test notes).
 
 | Piece | Directory | Layout change |
 |---|---|---|
-| Builder library and CLI | `Tools/kernelcache/` (new crate, `src/`): `main.rs` (CLI), `macho.rs` (reader/writer), `plist.rs` (XML and `bplist00` reader, XML writer), `bundle.rs` (kext bundle and Info.plist), `symbols.rs` (symbol sets, export tables), `deps.rs` (`OSBundleLibraries`, versions), `layout.rs`, `reloc.rs` (x86_64 and arm64 relocation), `vtable.rs`, `prelink.rs`, `check.rs` (structural checker), `splitseg.rs` (arm64 step), `sha256.rs` (own copy; `rv`'s at `Tools/rv/src/codesign.rs:408` is not shared because rv is frozen) | `Tools/ci/layout.txt`: `part  Tools/kernelcache` after `part  Tools/rv` (:101); `Docs/DESIGN.md` 3.2 tree: `│   ├── kernelcache/              the boot kernel collection builder` under `Tools/` (after the `rv/` line, :124) |
-| Removal | `Tools/rv/src/kernelcache.rs` and its `main.rs` wiring; gate refusals `gates.sh:269-276` move to the new binary | removal is allowed by ADR-50/ADR-72 |
+| Builder library and CLI | `Tools/kernelcache/` (new crate, `src/`): `main.rs` (CLI), `macho.rs` (reader/writer), `plist.rs` (XML and `bplist00` reader, XML writer), `bundle.rs` (kext bundle and Info.plist), `symbols.rs` (symbol sets, export tables), `deps.rs` (`OSBundleLibraries`, versions), `layout.rs`, `reloc.rs` (x86_64 and arm64 relocation), `vtable.rs`, `prelink.rs`, `check.rs` (structural checker), `splitseg.rs` (arm64 step), `sha256.rs` (own copy; `forge`'s at `Tools/forge/src/codesign.rs:408` is not shared because forge is frozen) | `Tools/ci/layout.txt`: `part  Tools/kernelcache` after `part  Tools/forge` (:101); `Docs/DESIGN.md` 3.2 tree: `│   ├── kernelcache/              the boot kernel collection builder` under `Tools/` (after the `forge/` line, :124) |
+| Removal | `Tools/forge/src/kernelcache.rs` and its `main.rs` wiring; gate refusals `gates.sh:269-276` move to the new binary | removal is allowed by ADR-50/ADR-72 |
 | Loader | `Boot/loader/macho.c`, `Boot/loader/main.c`, `Boot/loader/kernelimg.h` | none (`part`) |
 | Test kernel collection hooks | `Boot/testkernel/` (test kernel exports one symbol set; `testkext.kext` bundle replaces `kext.c`'s bare marker) | none (`part`) |
-| Builder fixtures and tests | `Tests/rv/kernelcache/` (new subdirectory, `test.toml`, fixture sources) | none (`Tests/rv` children are free; verify with `check-layout.sh`) |
-| Boot tests | `Tests/boot/kc/` (test kexts: `rvkctest`, `rvkclib`, `rvkcuser`; `run.sh`; `test.toml` kind `qemu`) | none (`Tests/boot` is `part`) |
+| Builder fixtures and tests | `Tests/forge/kernelcache/` (new subdirectory, `test.toml`, fixture sources) | none (`Tests/forge` children are free; verify with `check-layout.sh`) |
+| Boot tests | `Tests/boot/kc/` (test kexts: `kctest`, `kclib`, `kcuser`; `run.sh`; `test.toml` kind `qemu`) | none (`Tests/boot` is `part`) |
 | Kext compile support | `Tests/boot/kc/kext.mk`-free shell helper `Tests/boot/kc/build-kext.sh` (no make, ADR-60) compiling against xnu's exported headers, adding `kmod_info` and xnu's `libkern/kmod/c_start.c`/`cplus_start.c` objects; later shared by `Kernel/Extensions/*` manifests | none now; when `Kernel/Extensions/<K>` appear each is a `comp` with `Manifests/<K>/manifest.toml` (rule in repo-rules 2.5) |
 | Documents | `Docs/DECISIONS.md` (ADRs below), `Docs/STATUS.md` (GAP-21, WP1.10, new GAP numbers from GAP-71), `Docs/DESIGN.md` 3.2 one line | as above |
 
 One new `Tools/` directory, `Tools/kernelcache/`, which is also the archived design's
-choice (S09). Its crate licence gate is the same as rv's (no new external crates).
+choice (S09). Its crate licence gate is the same as forge's (no new external crates).
 
 ---
 
@@ -447,7 +447,7 @@ kernelcache -o <out> --kernel <kernel-macho> --pseudo <dir-with-PlugIns>
 - `--map`: deterministic text map (member, segment, VA range, file range) for tests and
   symbolication.
 - `--check-only`: run the structural checker (section 7) on an existing file and exit.
-- `rv kernelcache -o <out> <kernel> [kext...]` is removed in the same change; the two
+- `forge kernelcache -o <out> <kernel> [kext...]` is removed in the same change; the two
   gate refusals (`gates.sh:269-276`) are kept against the new binary.
 - Refusals at input: a stripped kernel (no `LC_SYMTAB`, or no local/non-exported
   symbols, detected by the absence of `__ZTV` names for classes listed in the
@@ -666,10 +666,10 @@ x86_64 (first target), contract:
    point stays the kernel member's `LC_UNIXTHREAD`.
 2. Recording the collection header's physical address and the collection's lowest and
    highest PA in the loader's kernel-image description.
-3. Filling `boot_args` (today in `rv_boot_args_begin`): `KC_hdrs_vaddr` = the header's
+3. Filling `boot_args` (today in `boot_args_begin`): `KC_hdrs_vaddr` = the header's
    physical address (C1); `ksize` from the lowest kernel PA to the end of the collection
    plus the arena (C11); `kslide` 0.
-4. Serial line `RVLOADER kc hdr=0x<pa> members=0x<n> prelink=0x<pa>+0x<len>
+4. Serial line `LOADER kc hdr=0x<pa> members=0x<n> prelink=0x<pa>+0x<len>
    linkedit=0x<pa>+0x<len>`.
 5. No fixups in the loader: slide is 0 and the kernel applies chained fixups itself
    when they exist (C6).
@@ -677,14 +677,14 @@ x86_64 (first target), contract:
 arm64 (second target): map the collection linearly starting at its header, placed at
 the PA chosen for `VM_KERNEL_LINK_ADDRESS`; set `virtBase`/`physBase` accordingly; the
 kernel's old `__PRELINK_TEXT` address 48 MiB below is not mapped separately (2.7);
-entry from the kernel member's thread state. Coordinated with the RVVIRT loader work
+entry from the kernel member's thread state. Coordinated with the VIRTBOARD loader work
 (boot-path A3).
 
 ---
 
 ## 9. Build integration
 
-- **Builder**: compiled with `rv` itself (`cargo build --locked`, Rust 1.97.0 per
+- **Builder**: compiled with `forge` itself (`cargo build --locked`, Rust 1.97.0 per
   `rust-toolchain.toml`), no new crates (plist parsing and SHA-256 are in-tree code; the
   crate-licence gate stays untouched); `cargo test` and `cargo clippy -D warnings` gate
   it (`gates.sh:133-134`); the static musl build (`gates.sh:139-148`) still applies.
@@ -703,7 +703,7 @@ entry from the kernel member's thread state. Coordinated with the RVVIRT loader 
   survey 3.1). Bundle assembled by the script. The exact header root and the
   `-fapple-kext` flag set are fixed by experiment E3.
 - **Builder build**: `cargo build --locked` of `Tools/kernelcache` in `gates.sh` next to
-  rv's three cargo lines (`gates.sh:136-143`: test, clippy `-D warnings`, static musl
+  forge's three cargo lines (`gates.sh:136-143`: test, clippy `-D warnings`, static musl
   release); the gates job builds it and boot scripts take its path from an env var set
   there.
 - **Licence rule for the reference sources (clean room).** Apple's `AppCacheBuilder`,
@@ -716,7 +716,7 @@ entry from the kernel member's thread state. Coordinated with the RVVIRT loader 
   `Boot/image.sh --kernel <run>/kernelcache` (the loader already reads the collection
   from the kernel path); nothing new in `image.sh`.
 - **CI**: builder unit tests run in the `gates` job through `cargo test`; fixture tests
-  (`Tests/rv/kernelcache`, kind `script`) need clang and Apple ld64, so they run where
+  (`Tests/forge/kernelcache`, kind `script`) need clang and Apple ld64, so they run where
   `Tools/toolchain/ld64.sh --print-bin` is available (gates job; it already builds
   stage-1 tools); boot ladders are kind `qemu` tests plus `Tests/boot/smoke-kc.sh` in the
   `boot` job, which then needs the ld64 cache entry (risk R7).
@@ -751,7 +751,7 @@ fixups; missing `_kmod_info`; `info_version != 1`; scattered relocation; unknown
 relocation type; symbol set lists a symbol the kernel lacks; pseudo-kext version
 disagreeing with its symbol set; ELF input and no `-o` (the existing gate refusals).
 
-### 10.2 Fixture tests (`Tests/rv/kernelcache`, kind `script`; clang + Apple ld64)
+### 10.2 Fixture tests (`Tests/forge/kernelcache`, kind `script`; clang + Apple ld64)
 
 Real `-kext` outputs of the 2.6 experiment sources become fixtures; the test builds a
 collection against a synthetic kernel, runs `--check-only`, and compares `--map` with a
@@ -761,20 +761,20 @@ golden file. Expect line: `kernelcache fixtures: N passed, 0 failed`.
 
 | Step | Collection | Milestone (exact line or pattern on COM1) | Negative check |
 |---|---|---|---|
-| L1 | Test kernel (exports one symbol set `org.ravynos.testkernel.kpi` with `_rv_tk_print`) + `testkext.kext` (C, calls `_rv_tk_print` from its `kmod_info.start`). The test kernel follows `KC_hdrs_vaddr`, finds the member by id, reads `_PrelinkKmodInfo` from the plist by a minimal scan, and calls `start`. | `RVTEST kc kext-start-ok` and `RVLOADER kc hdr=0x...` | `KC_hdrs_vaddr` zero in a loader debug build of the test: test kernel prints `RVTEST kc missing` and the smoke fails |
+| L1 | Test kernel (exports one symbol set `org.graphyx.testkernel.kpi` with `_tk_print`) + `testkext.kext` (C, calls `_tk_print` from its `kmod_info.start`). The test kernel follows `KC_hdrs_vaddr`, finds the member by id, reads `_PrelinkKmodInfo` from the plist by a minimal scan, and calls `start`. | `TESTKERNEL kc kext-start-ok` and `LOADER kc hdr=0x...` | `KC_hdrs_vaddr` zero in a loader debug build of the test: test kernel prints `TESTKERNEL kc missing` and the smoke fails |
 | L2n | as L2 but without top-level `__LINKEDIT` (negative fixture build, 2.11) | `FileSet booted with no Linkedit segment` panic | this row is itself the negative test; with `keepsyms=1` the same file passes the jettison point (shows the path) |
 | L2 | Real xnu, kernel-only collection, empty `__PRELINK_INFO`, one-page top-level `__LINKEDIT` (boot args `serial=3 -v debug=0x14e kextlog=0xfff`) | same stop as the bare kernel: `Unable to find driver for this platform` | collection without top-level `__PRELINK_INFO`: checker refuses; the loader refuses |
 | L3 | xnu + pseudo-kexts only (codeless entries) | `... prelinked kexts` log from `OSKext.cpp:10995`, no "Can't read booter memory map" | `_PrelinkKCID` of 15 bytes (planted in a test build only): panic `kcUUID length is 15, expected 16` |
-| L4 | + `rvkctest` (C++ `IOPlatformExpert` subclass `RVKCTest`, so a non-panicking start would leave a platform expert in place rather than a dead end; it also defines one `kalloc_type`-typed allocation via `OSDefineMetaClassAndStructors`/`IONew`, 2.10) with `OSDeclareDefaultStructors`, personality `IOProviderClass IOPlatformExpertDevice`, `IOProbeScore 1000`, `IOClass RVKCTest`; its `start` prints, makes one virtual call through a kernel class (`getName()`) and one through its own vtable, then ends the run with `panic("rvkctest: ok %d", value)`) | `RVKCTest::start` line, then `panic(... "rvkctest: ok 42")`; no `Unable to find driver` | build `rvkctest` against a header with an extra virtual in a pad slot (fixture): builder refuses with the rule-4 message |
-| L5 | + `rvkclib` (library kext, `OSBundleCompatibleVersion 1.0`, exports `rvkclib_value()` and a C++ base class `RVKCBase` with a virtual), `rvkctest` subclasses `RVKCBase` and lists `org.ravynos.kc.lib` | `rvkclib: start` before `RVKCTest::start`; `rvkctest: ok 42` where 42 comes from the library and from an overridden virtual | `rvkctest` asking `org.ravynos.kc.lib 2.0`: builder error "version too new" |
-| L6 | Platform kexts (boot-path X8) instead of `rvkctest` | boot passes `PE_lockdown_iokit` into `bsd_init` | — |
-| L4k | `rvkctest` with `kalloc_type` view, booted with `kextlog=0xfff` | its `start` allocates and frees one typed object and prints `rvkctest: kt ok`; the kalloc_type walk (2.10) did not fault | checker refuses a planted fixture whose `__kalloc_type` section addr is outside its `__DATA_CONST` |
-| A1..A3 (arm64) | L2, L4, L5 repeated on RVVIRT with the regrouped layout | same lines on PL011 | collection whose kext text is outside `__TEXT_EXEC`: checker refuses (2.7) |
+| L4 | + `kctest` (C++ `IOPlatformExpert` subclass `KCTest`, so a non-panicking start would leave a platform expert in place rather than a dead end; it also defines one `kalloc_type`-typed allocation via `OSDefineMetaClassAndStructors`/`IONew`, 2.10) with `OSDeclareDefaultStructors`, personality `IOProviderClass IOPlatformExpertDevice`, `IOProbeScore 1000`, `IOClass KCTest`; its `start` prints, makes one virtual call through a kernel class (`getName()`) and one through its own vtable, then ends the run with `panic("kctest: ok %d", value)`) | `KCTest::start` line, then `panic(... "kctest: ok 42")`; no `Unable to find driver` | build `kctest` against a header with an extra virtual in a pad slot (fixture): builder refuses with the rule-4 message |
+| L5 | + `kclib` (library kext, `OSBundleCompatibleVersion 1.0`, exports `kclib_value()` and a C++ base class `KCBase` with a virtual), `kctest` subclasses `KCBase` and lists `org.graphyx.kc.lib` | `kclib: start` before `KCTest::start`; `kctest: ok 42` where 42 comes from the library and from an overridden virtual | `kctest` asking `org.graphyx.kc.lib 2.0`: builder error "version too new" |
+| L6 | Platform kexts (boot-path X8) instead of `kctest` | boot passes `PE_lockdown_iokit` into `bsd_init` | — |
+| L4k | `kctest` with `kalloc_type` view, booted with `kextlog=0xfff` | its `start` allocates and frees one typed object and prints `kctest: kt ok`; the kalloc_type walk (2.10) did not fault | checker refuses a planted fixture whose `__kalloc_type` section addr is outside its `__DATA_CONST` |
+| A1..A3 (arm64) | L2, L4, L5 repeated on VIRTBOARD with the regrouped layout | same lines on PL011 | collection whose kext text is outside `__TEXT_EXEC`: checker refuses (2.7) |
 
 L1 runs against our own test kernel's plist reader, so it proves only the builder and
 loader mechanics (layout, mapping, `KC_hdrs_vaddr`, relocation, calling `start`); it
 proves nothing about xnu's contract. Only L2..L6 on real xnu do.
-`RVKCTest` deriving from `IOPlatformExpert` makes L4 a real platform expert skeleton
+`KCTest` deriving from `IOPlatformExpert` makes L4 a real platform expert skeleton
 (it overrides `start` and `getMachineName`); the deliberate panic keeps the run
 deterministic while it has no platform services. Ending each kext step with a deliberate, uniquely worded panic gives a deterministic
 end of run before the platform kexts exist; it is a test fixture, not product code.
@@ -792,14 +792,14 @@ higher probe score beats `IOPanicPlatform` (score 0) is INFERENCE from
 (`CONFIG_KXLD` only in `config/MASTER:541`), so every kext is prelinked into an
 `MH_FILESET` boot collection. The builder is ours, in Rust, a new host crate
 `Tools/kernelcache/` (`part` in `layout.txt`, one line in DESIGN.md 3.2). ADR-50's freeze
-of `Tools/rv` is still in force (restated by ADR-72 on 2026-12-17), so the builder is not
-an rv subcommand; the existing `rv kernelcache` container writer is removed, which the
+of `Tools/forge` is still in force (restated by ADR-72 on 2026-12-17), so the builder is not
+a forge subcommand; the existing `forge kernelcache` container writer is removed, which the
 freeze allows. Apple's open-source kernel collection builder
 (`Libraries/dyld/kernel-collection-builder`, APSL-2.0) and xnu's kxld are its reference
 specification under the clean-room rule of section 9; their code is not copied or
 translated.
 
-*Rejected:* (1) grow `rv kernelcache`: needs the owner to lift ADR-50 for one
+*Rejected:* (1) grow `forge kernelcache`: needs the owner to lift ADR-50 for one
 subcommand while the freeze is restated as current. (2) build Apple's
 `dyld_app_cache_util` as a stage-1 host tool: needs CoreFoundation, CommonCrypto,
 libdispatch and about 80,000 lines of dyld's Darwin-only code ported to Linux; its first
@@ -840,10 +840,10 @@ memory below 1 MiB.
 **Proposed.** On arm64 the builder places the collection header at
 `VM_KERNEL_LINK_ADDRESS` and regroups the kernel's and kexts' segments into top-level
 `__TEXT_EXEC`, `__DATA_CONST`, `__DATA` as `arm_vm_init` asserts (2.7), applying
-`LC_SEGMENT_SPLIT_INFO` v2. The RVVIRT kernel link carries `-add_split_seg_info -kernel`
-(rvpatch, link-tool work).
+`LC_SEGMENT_SPLIT_INFO` v2. The VIRTBOARD kernel link carries `-add_split_seg_info -kernel`
+(patchseries, link-tool work).
 
-*Rejected:* reserving fixed holes in the RVVIRT link with `-segaddr` (caps kext size at
+*Rejected:* reserving fixed holes in the VIRTBOARD link with `-segaddr` (caps kext size at
 link time, diverges from Apple's layout, still leaves the header-at-link-address rule);
 a static (non-fileset) arm64 kernelcache (same moves needed, not how macOS boots arm64).
 
@@ -876,17 +876,17 @@ without rebinding (refuses kexts kxld would have accepted).
 |---|---|---|
 | E1 | Real xnu's load-command order: `__TEXT` first (C3) was shown for a small ld64 `-kernel` link, not for xnu itself. | After the first xnu link: `llvm-otool -l` on the kernel; assert LC 0 is `__TEXT`. The builder enforces it (step 1). |
 | E2 | `__LINKINFO,__symbolsets` content as produced by our `plutil` replacement (XML or binary; complete). | Dump the section from the first linked xnu; run the builder's reader; count symbols per set against `config/*.exports`. |
-| E3 | Exact kext compile flags and header root under our SDK (`-fapple-kext`, `-mkernel`, `KERNEL`, include dirs from `EXPORT_HDRS`). | Build `rvkctest` with the helper; confirm the object has only the relocation kinds of 2.6; link with ld64 `-kext`. |
+| E3 | Exact kext compile flags and header root under our SDK (`-fapple-kext`, `-mkernel`, `KERNEL`, include dirs from `EXPORT_HDRS`). | Build `kctest` with the helper; confirm the object has only the relocation kinds of 2.6; link with ld64 `-kext`. |
 | E4 | Whether xnu reads anything else from member headers at boot (e.g. `LC_FUNCTION_STARTS`, `__LINKEDIT` of kexts) that the rewrite must keep valid. | Grep `getcommandfromheader` uses in `libkern/`, `osfmk/kern/`, `osfmk/kdp/`; boot L4 with `kextlog=0xfff` and backtrace a deliberate panic inside the kext. |
-| E5 | arm64 region assignment and the kernel's split-seg v2 kinds under ld64 957.1 for plain arm64. | Link RVVIRT with `-add_split_seg_info`; dump split info kinds; build an arm64 collection; run the checker's 2.7 rules before booting. |
-| E6 | IOKit matching order: does `RVKCTest` (probe score 1000) beat `IOPanicPlatform` reliably? | L4 run ten times; all show `rvkctest: ok 42`. |
+| E5 | arm64 region assignment and the kernel's split-seg v2 kinds under ld64 957.1 for plain arm64. | Link VIRTBOARD with `-add_split_seg_info`; dump split info kinds; build an arm64 collection; run the checker's 2.7 rules before booting. |
+| E6 | IOKit matching order: does `KCTest` (probe score 1000) beat `IOPanicPlatform` reliably? | L4 run ten times; all show `kctest: ok 42`. |
 | E7 | `kc_type` is read in `initWithPrelinkedInfoDict` before it is assigned (`OSKext.cpp:2193` vs `2266`), so the fileset no-dealloc branch may not be taken; harmless without unload. | Read the constructor default of `kc_type`; note in STATUS if it matters for unload later. |
 | E8 | Is our output equivalent to Apple's builder for the same inputs? | Only if `dyld_app_cache_util` can be built for a host (CF, CommonCrypto, SDK headers); if so, compare maps for the L5 inputs. Not on the critical path. |
 | E9 | Pseudo-kext `CFBundleVersion` must equal `osrelease` for kernel components (`OSKext.cpp:7207-7230`); our `newvers` replacement fills both. | L3: no "Kernel component ... has incorrect version" lines with `kextlog=0xfff`. |
 | E10 | Bootstrap page tables cover the collection when `i386_slide_and_rebase_image` writes headers and symbol tables (C1, C7). | L2/L3 boot; a fault there shows as a triple fault before any console output, so add a loader option to place the collection right after the kernel (default) and keep everything below 4 GiB. |
-| E11 | kalloc_type sections of a C++ kext: segment name and that their pointers are covered by local relocations. | Build `rvkctest` with the helper (step 6), `llvm-objdump --section-headers` shows `__DATA_CONST,__kalloc_type`; `llvm-objdump --macho -r` shows `UNSIGNED` relocs inside it. |
+| E11 | kalloc_type sections of a C++ kext: segment name and that their pointers are covered by local relocations. | Build `kctest` with the helper (step 6), `llvm-objdump --section-headers` shows `__DATA_CONST,__kalloc_type`; `llvm-objdump --macho -r` shows `UNSIGNED` relocs inside it. |
 | E12 | New users of `vm_prelink_*` after an xnu update. | `grep -rn 'vm_prelink_\|IS_PRELINK' Kernel/xnu` on each xnu bump; compare with 2.12. |
-| E13 | Size of the arm64 split-seg engine (not estimated before). | Count `DYLD_CACHE_ADJ_V2_*` kinds actually present in the RVVIRT kernel and a C++ kext (E5 dump); estimate one function per kind; reassess ADR-K4 if the kernel uses kinds beyond pointer, adrp, add/ldr imm12, branch26. |
+| E13 | Size of the arm64 split-seg engine (not estimated before). | Count `DYLD_CACHE_ADJ_V2_*` kinds actually present in the VIRTBOARD kernel and a C++ kext (E5 dump); estimate one function per kind; reassess ADR-K4 if the kernel uses kinds beyond pointer, adrp, add/ldr imm12, branch26. |
 | R7 | The CI `boot` job has only stage-1 LLVM on PATH; kexts need Apple ld64. | Add `Tools/toolchain/ld64.sh --print-bin` to the boot smoke, measure its cache restore time; or build the collection in the gates job and pass it as an artifact. |
 | R8 | x86_64 kext pages stay writable and executable (fileset protections are skipped, `OSKext.cpp:8027-8030`, and x86 sets none from the collection). | Read `i386_vm_init`/`pmap` protection code for `vm_prelink_*`; if confirmed, record as a hardening gap (GAP number) rather than block boot. |
 
@@ -900,7 +900,7 @@ Each step is one commit series an engineer can verify alone; "milestone" is what
    `DECISIONS.md:1481`); GAP-21 becomes the prelinker gap; GAPs for R7, R8.
    Milestone: gates pass (`check-layout`, commit gate).
 2. **Crate skeleton and removal.** `Tools/kernelcache/` with `layout.txt` and DESIGN.md
-   3.2 lines; `rv kernelcache` removed; gate refusals moved; cargo test/clippy/musl
+   3.2 lines; `forge kernelcache` removed; gate refusals moved; cargo test/clippy/musl
    lines in `gates.sh`. Milestone: `check-layout` passes; the two refusals pass against
    the new binary.
 3. **Plist and Mach-O readers.** `plist.rs`, `macho.rs`, `sha256.rs`. Milestone: unit
@@ -910,20 +910,20 @@ Each step is one commit series an engineer can verify alone; "milestone" is what
    headers kept; UUID; checker with all section 7 rules; stripped-kernel refusal.
    Milestone: checker unit tests each fail on a planted defect.
 5. **Loader contract (section 8)**, coordinated with the loader rewrite. Milestone:
-   `Tests/boot/macho-parse.sh` new cases; serial `RVLOADER kc hdr=... linkedit=...`.
+   `Tests/boot/macho-parse.sh` new cases; serial `LOADER kc hdr=... linkedit=...`.
 6. **Kext build helper and E3/E11.** `Tests/boot/kc/build-kext.sh`. Milestone:
-   `rvkctest`, `rvkclib` bundles build with `ld64 -kext`; objects show only 2.6
+   `kctest`, `kclib` bundles build with `ld64 -kext`; objects show only 2.6
    relocation kinds and a `__DATA_CONST,__kalloc_type` section.
 7. **Kext reading, dependencies, symbol sets.** Section 6 steps 1-4, 6. Milestone:
    unit tests for symbol sets, versions, negative dependency tests.
 8. **Relocation and binding (x86_64).** Step 7. Milestone: relocation unit tests;
    fixture test on step-6 kexts against a synthetic kernel.
-9. **Test kernel L1** (mechanics only, see 10.3). Milestone: `RVTEST kc kext-start-ok`.
+9. **Test kernel L1** (mechanics only, see 10.3). Milestone: `TESTKERNEL kc kext-start-ok`.
 10. **Vtable patching.** Step 8. Milestone: rule tests 1-6; pad-slot negative fixture.
 11. **Real xnu L2n, L2, L3** (needs the first linked xnu and the loader's boot work).
     Milestone: `FileSet booted with no Linkedit segment` for L2n; `Unable to find driver
     for this platform` for L2; the "prelinked kexts" log line for L3. E1, E2, E9, E10.
-12. **L4, L4k, L5.** Milestone: `rvkctest: ok 42`, `rvkctest: kt ok`, with and without
+12. **L4, L4k, L5.** Milestone: `kctest: ok 42`, `kctest: kt ok`, with and without
     the library kext; version and pad-slot negatives. E4, E6, E11 settled.
 13. **Platform kexts (L6)** with boot-path X8. Milestone: boot into `bsd_init`.
 14. **arm64 split-seg engine and regrouped layout** (ADR-K4) after E13 sizes it.
@@ -944,8 +944,8 @@ Fixed:
 2. Top-level `__LINKEDIT` jettison (`OSKext.cpp:7604-7640`, callers 1362-1366 and
    1382-1386): new 2.11; always present, page-aligned, kext data only, disjoint from the
    kernel's; checker rule; negative test L2n; loader refuses a collection without it.
-3. Loader references: `main.c:227-316` and `rv_build_boot_args` removed; section 8 is
-   now a contract; `rv_boot_args_begin` named as today's place.
+3. Loader references: `main.c:227-316` and `build_boot_args` removed; section 8 is
+   now a contract; `boot_args_begin` named as today's place.
 4. arm64 address: partly refuted. `0xfffffe0007004000` is correct for our build because
    `Kernel/make.sh:213` passes `PLATFORM=MacOSX`; the dependency on `PLATFORM`
    (`MakeInc.def:437-447`) is now stated and the builder derives the address from the
@@ -958,10 +958,10 @@ Fixed:
 7. `_PrelinkExecutableSize` 32-bit (`OSKext.cpp:2124-2125`): checker rule (2.13).
 8. Plan order: kext helper and E3 moved to step 6, before L1 (step 9); L1 stated as
    mechanics-only, xnu contract proven only from L2 on.
-9. `RVKCTest` is now an `IOPlatformExpert` subclass; E6 stays open.
+9. `KCTest` is now an `IOPlatformExpert` subclass; E6 stays open.
 10. Stripped kernel refused (5.1, step 1).
 11. ADR-50 checked: still in force (ADR-72). ADR-K1 changed: builder is a new crate
-    `Tools/kernelcache/`, `rv kernelcache` removed (an allowed removal); layout.txt and
+    `Tools/kernelcache/`, `forge kernelcache` removed (an allowed removal); layout.txt and
     DESIGN.md 3.2 additions given. ADR numbering from ADR-73 confirmed.
 12. Clean-room rule stated in section 9.
 

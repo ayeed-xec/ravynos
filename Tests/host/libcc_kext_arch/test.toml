@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Every Kernel/libcc_kext translation unit compiled with -c for x86_64, arm64
 # and riscv64: an architecture-specific include or intrinsic that is not

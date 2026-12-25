@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the cache key of the kernel builtins: the hash of this component's
 # scripts, the llvm-project pin of VENDORS, and the identity of the compiler

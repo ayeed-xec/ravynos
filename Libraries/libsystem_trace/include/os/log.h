@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026 The ravynOS Authors
+ * Copyright (c) 2026 The GRAPHYX Authors
  *
  * The unified logging interface: log objects, message types and the macros
  * that record a message. Written from Docs/spec/os-log.md; the numbers in

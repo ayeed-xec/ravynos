@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 name    = "libapfs"
 layer   = "kernel"
@@ -15,7 +15,7 @@ sources = [
 
 deps.internal = []
 
-targets = ["x86_64-ravynos", "arm64-ravynos", "riscv64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx", "riscv64-graphyx"]
 
 [exports]
 headers = ["include/apfs/*.h"]

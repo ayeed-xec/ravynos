@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libmacho: section and segment lookup in a Mach-O image (ADR-148).
  * Written from Docs/spec/libmacho.md; the API is the one Apple's open-source

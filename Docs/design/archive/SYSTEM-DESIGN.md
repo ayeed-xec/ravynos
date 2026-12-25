@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# ravynOS system design
+# GRAPHYX system design
 
-This is the design of ravynOS: what the system must do, how each subsystem works, how
+This is the design of GRAPHYX: what the system must do, how each subsystem works, how
 each one is built and tested, and when it counts as done. Read it first. When another
 document disagrees with it, this one is right.
 
@@ -51,7 +51,7 @@ the marker in the same change.
 
 ## 1. Goal and compatibility contract
 
-ravynOS is an operating system on which Mac applications run unmodified, as they are
+GRAPHYX is an operating system on which Mac applications run unmodified, as they are
 downloaded. It is built from Apple's open-source releases — the XNU kernel, dyld, the
 Objective-C runtime and Libsystem — and from our own implementations of everything
 Apple keeps closed: the window server, AppKit, CoreGraphics, Metal, platform drivers
@@ -80,7 +80,7 @@ much of it is universal; x86_64 keeps PCs and older or universal software in rea
   implementations specified by section 2.3.
 
 Our SDK targets the same contract (ADR-02): an application built with it is a Mac
-application. The SDK says ravynOS only in its name.
+application. The SDK says GRAPHYX only in its name.
 
 ## 2. Rules every subsystem follows
 
@@ -102,7 +102,7 @@ application. The SDK says ravynOS only in its name.
   taken as MIT). WITH needs a listed exception, and an expression that does not parse to
   its end is refused. `Unlicense` and a bare `BSD` are not accepted: this section lists
   neither, and neither SPDX id names the clauses it grants. The list lives once, in
-  `Tools/ci/licence-policy.txt`, read by `rv audit` and by the gate library
+  `Tools/ci/licence-policy.txt`, read by `forge audit` and by the gate library
   `Tools/ci/licence-policy.sh`; each applies the same rule to it, and a case where the two
   disagree is a defect, so the manifest, source, crate and vendored checks judge one
   policy (GAP-56).
@@ -188,7 +188,7 @@ Every closed component is built the same way.
 3. **Implement** from the spec, Apple's public headers and documentation, and Apple's
    open-source code. Never from Apple's compiled code: no disassembly or decompilation
    of Apple binaries feeds a spec or a commit.
-4. **Verify.** The probe runs on ravynOS as a test, permanently.
+4. **Verify.** The probe runs on GRAPHYX as a test, permanently.
 
 Claims taken from Apple's public documentation alone may be implemented before a probe
 exists. They are marked `pending-probe` in the spec, and the probe is requested in
@@ -213,7 +213,7 @@ Vendored trees are never edited (ADR-10). A vendored component keeps the upstrea
 in `<component>/upstream/` and its changes in `<component>/patches/`, with the manifest
 beside them; XNU is the one exception, at `Kernel/xnu/` and `Kernel/patches/` with
 `Kernel/manifest.toml`. Patches are applied to a copy in the build directory by
-`rvpatch`, and each starts with:
+`patchseries`, and each starts with:
 
 ```
 # why: <the reason this change exists>
@@ -241,13 +241,13 @@ kernel, bootloader, build-toolchain → nothing outside their own layer
 
 Edges within one layer are allowed when the graph stays acyclic. Upward links (libSystem
 and the libraries it re-exports link each other) are declared as `deps.upward`, linked
-against `.tbd` stubs, and excluded from the cycle check. `rv` rejects any other
+against `.tbd` stubs, and excluded from the cycle check. `forge` rejects any other
 edge before anything compiles. A framework never includes kernel-internal headers; it
 reaches the kernel through Libsystem.
 
 ### 2.7 Engineering standard
 
-ravynOS is built the way Apple's own engineers build macOS (ADR-28). Each layer follows
+GRAPHYX is built the way Apple's own engineers build macOS (ADR-28). Each layer follows
 the conventions of the Apple code it sits beside:
 
 - **Kernel and drivers**: IOKit's object model and lifecycle (`init`, `probe`, `start`,
@@ -292,7 +292,7 @@ or co-author line, and no message mentions how the change was produced.
 
 ### 3.1 The stack
 
-![ravynOS system stack](diagrams/system-stack.svg)
+![GRAPHYX system stack](diagrams/system-stack.svg)
 
 | Layer | Subsystems |
 |---|---|
@@ -313,20 +313,20 @@ Every directory, its layer, and the subsystem that owns it. *present* marks a di
 that holds content today; *new* marks one created by the first component that needs it.
 
 ```
-ravynos/
+graphyx/
 ├── VENDORS                     pinned upstream sources (S01)            present
 ├── Vendor/<vendor>/<component>/  pristine third-party seed, never built,
 │                               pinned in VENDORS (S01)                 present:
 │                               cocotron/foundation (MIT) and
 │                               apple-oss/corefoundation and
 │                               apple-oss/objc4 (APSL-2.0)
-├── Images/<name>/              OS image manifests for rv image (S01, S33)   new
+├── Images/<name>/              OS image manifests for forge image (S01, S33)   new
 ├── Kernel/                     kernel
 │   ├── xnu/                    Apple XNU, pristine (S05)               present
 │   ├── patches/                patch series against xnu/ (S05–S08)     present
 │   ├── port/
 │   │   ├── x86_64-pc/          PC platform code (S06)                    new
-│   │   ├── arm64-virt/         RVVIRT board code (S07)                   new
+│   │   ├── arm64-virt/         VIRTBOARD board code (S07)                   new
 │   │   ├── riscv64-virt/       riscv64 port (S08)                        new
 │   │   └── common/             kernel-linked policy hooks (S12)          new
 │   ├── libcc_kext/             the corecrypto-interface library (S05)  present
@@ -357,7 +357,7 @@ ravynos/
 ├── Apps/<App>/                 Finder, Terminal, Settings, Dock, Installer (S32, S33)  new
 ├── Compat/                     Linux and FreeBSD binaries (S35)          new
 ├── Tools/<tool>/               build-toolchain; see the three tool kinds below
-│   ├── rv/                     the harness itself, a cargo crate, no manifest
+│   ├── forge/                     the harness itself, a cargo crate, no manifest
 │   ├── toolchain/<tool>/       stage-1 compilers and linkers: llvm, ld64,
 │   │                           libdispatch, byacc, unifdef, bmake, config (S02)
 │   ├── toolchain/buildtools/   the pins, fetch and build scripts that put
@@ -368,7 +368,7 @@ ravynos/
 │   │                           (VENDORS) out for inspection before it is adopted
 │   └── ci/                     the CI gates, scripts and no manifest
 ├── Tests/                      test
-│   ├── rv/                     harness negative tests (S01)
+│   ├── forge/                     harness negative tests (S01)
 │   ├── host/                   host-side unit suites, run.sh per suite
 │   ├── boot/                   boot smokes (S04)
 │   ├── gates/                  planted-defect tests, one per CI gate
@@ -393,7 +393,7 @@ Layers by directory: `Kernel/` is `kernel`; `Boot/` is `bootloader`; `Foundation
 `test`. `VENDORS`, `Images/` and `Docs/` declare no layer: they hold pins, image
 manifests and prose, never built code.
 
-**What is a component.** A component is a directory `rv` builds, and it holds exactly
+**What is a component.** A component is a directory `forge` builds, and it holds exactly
 these parts:
 
 - `manifest.toml` at its root, with `name`, `layer`, `license`, `state`, `kind` and
@@ -407,13 +407,13 @@ these parts:
 
 **What is not a component.** Three kinds of directory hold code and carry no
 `manifest.toml`, by design: a test (`Tests/<shape>/…`, which may link any layer), a CI
-gate (`Tools/ci/`, scripts that inspect the tree), and a build step (`Tools/rv`,
+gate (`Tools/ci/`, scripts that inspect the tree), and a build step (`Tools/forge`,
 `Tools/mig`, `Boot/{elf2pe,mkfat,mkkernel,testkernel}`, which run during a build but
 produce no component of their own). A directory that does not fit one of those three
 kinds and has no manifest is a layout error, not a place to park files.
 
 **Where a new test goes.** `Tests/host/<name>/` for a unit suite over C or Rust sources
-with a `run.sh`; `Tests/rv/<case>/` for a declarative harness case with its own
+with a `run.sh`; `Tests/forge/<case>/` for a declarative harness case with its own
 fixtures; `Tests/gates/planted.sh` for the planted-defect case of a new gate;
 `Tests/boot/` for a smoke that needs an image; `Tests/probes/` for a probe that records
 observed behavior; `Tests/apps/<app>/` for a tier program with a manifest.
@@ -427,11 +427,11 @@ those defects in a throwaway tree and requires the gate to fail on it. The prose
 and `layout.txt` are checked against each other, so neither can drift alone.
 
 The tree holds only this layout (ADR-30). A directory exists when a component in it
-has a manifest that `rv` builds, or when it is a tool or test that `rv` or CI runs.
+has a manifest that `forge` builds, or when it is a tool or test that `forge` or CI runs.
 Nothing is kept in the tree for later use, and there is no `Legacy/` directory: the
 project has not been released, so no tree has ever been parked for a later import.
 
-The earlier ravynOS desktop tree and the earlier kernel experiments were removed. They
+The earlier GRAPHYX desktop tree and the earlier kernel experiments were removed. They
 stay readable in history at commit `5112c72bc`, called *the old tree*. This document names
 files there as `old:<path>`; read one with `git show 5112c72bc:<path>`, or list a directory
 with `git ls-tree -r --name-only 5112c72bc <path>`. Old-tree code comes back only by being
@@ -471,28 +471,28 @@ login window returns, as on macOS.
    app; the text system turns keys into text (S26).
 
 ## 4. Subsystems
-### S01 — Build harness (`rv`)
+### S01 — Build harness (`forge`)
 
 **Purpose.** One tool builds every component, from one library to a bootable image, the
-same way on a developer machine and in CI. `rv` reads one manifest per component,
+same way on a developer machine and in CI. `forge` reads one manifest per component,
 checks the whole graph, and writes one ninja file. Nothing in the system builds outside
 it.
 
-**How macOS behaves.** Not applicable: `rv` is a build tool. What it produces must match
+**How macOS behaves.** Not applicable: `forge` is a build tool. What it produces must match
 macOS (Mach-O, install names, bundle layouts); those contracts belong to S02, S03, S09
 and S13.
 
 **Design.**
 
-- `rv` is a Rust program in `Tools/rv/`. Manifest discovery walks the tree for
+- `forge` is a Rust program in `Tools/forge/`. Manifest discovery walks the tree for
   `manifest.toml` files and skips `build/`, `target/` and dot directories.
-  `rv --root <dir>` runs any command against another tree root; the negative tests use
+  `forge --root <dir>` runs any command against another tree root; the negative tests use
   it.
 - It parses each manifest with unknown keys rejected (`#[serde(deny_unknown_fields)]`),
   builds the graph, and runs the checks: unique names, known layers, layer direction,
   acyclic same-layer edges, the include scan, SPDX headers and the license allowlist.
   `targets` is checked only for the components a command selects.
-- Include scan: at graph time, before anything compiles, `rv` reads the `#include` and
+- Include scan: at graph time, before anything compiles, `forge` reads the `#include` and
   `#import` lines of every source of the selected components and resolves each against
   the component itself and the exported headers of its declared deps. A path that
   resolves only on the host (`/usr/include`, a Linux header) is `E-HOST-HEADER`. A
@@ -502,8 +502,8 @@ and S13.
   (`E-NO-SPDX` otherwise). Files in vendored trees are matched by
   license-text fingerprint. Accepted licenses are those of ADR-22 and ADR-24; MPL,
   LGPL, GPL, AGPL and CC BY-SA are `E-LICENSE`.
-- It writes `build/<target>/build.ninja` and runs ninja. `rv` never compiles. Every
-  compile and link command comes from one flag table in `Tools/rv/src/flags.rs`, keyed
+- It writes `build/<target>/build.ninja` and runs ninja. `forge` never compiles. Every
+  compile and link command comes from one flag table in `Tools/forge/src/flags.rs`, keyed
   by target and `kind`. Components add flags only through the `flags` key.
 - Each build gets a per-build sysroot, `build/<target>/sysroot/`. Exported headers and
   libraries are staged there as their producers finish. A component sees only the
@@ -513,23 +513,23 @@ and S13.
   `sysroot/<name>/usr/lib/`, which is what makes the per-dep paths per dep; a hook's
   `install.to` is relative to that same `sysroot/<name>/`. An exported header keeps
   its path under the component's sources, less a leading `include/`
-  (`dispatch/**.h` stages `usr/include/dispatch/`). rv itself copies (`rv stage`, run
+  (`dispatch/**.h` stages `usr/include/dispatch/`). forge itself copies (`forge stage`, run
   by ninja), and only when the bytes differ, so an unchanged copy rebuilds nothing.
-- Components with a build that is not a list of sources (`xnu`) name a `hook`. `rv`
-  runs the hook at graph time; the hook returns a plan; `rv` turns the plan into
+- Components with a build that is not a list of sources (`xnu`) name a `hook`. `forge`
+  runs the hook at graph time; the hook returns a plan; `forge` turns the plan into
   ninja edges. Contract below.
-- Rust host tools (`rv` excepted: stage 0 builds it) are `kind = "host-tool"` with
-  `cargo = "Cargo.toml"`. `rv` builds them with `cargo build --locked --release` for
+- Rust host tools (`forge` excepted: stage 0 builds it) are `kind = "host-tool"` with
+  `cargo = "Cargo.toml"`. `forge` builds them with `cargo build --locked --release` for
   target `host` before any hook runs.
-- Stage-1 tools that `rv` does not compile itself (LLVM, byacc, unifdef; S02) are
+- Stage-1 tools that `forge` does not compile itself (LLVM, byacc, unifdef; S02) are
   `kind = "host-tool"` with `recipe`, the tree-relative script that builds them and
-  owns their cache key. `rv build -t host <name>` runs each distinct recipe once,
+  owns their cache key. `forge build -t host <name>` runs each distinct recipe once,
   before the cargo tools and the ninja graph; without names it leaves the recipes out
-  and says so, and `rv bootstrap` runs the same scripts (ADR-36).
+  and says so, and `forge bootstrap` runs the same scripts (ADR-36).
 - Depfile rule: every C-family and assembler compile runs with `-MD -MF $out.d` and
   ninja `deps = gcc`. Editing a header rebuilds exactly the objects that included it.
   Swift compiles use `-emit-dependencies`. Hook plans declare their own inputs, and
-  `rv` re-runs the hook when one changes (ninja generator edge with `restat = 1`).
+  `forge` re-runs the hook when one changes (ninja generator edge with `restat = 1`).
 - Source languages, by extension: `.c`, `.m`, `.cpp`/`.cc`, `.mm`, `.S` (preprocessed
   assembler), `.s`, `.swift` (once S02 provides the Swift compiler, W2), `.defs` (mig,
   S02), `.y` (byacc, S02), `.iig` (S10). `.h` entries in `sources` are inputs for the
@@ -557,7 +557,7 @@ current_version       = "1.0.0"     # Apple's value (S03)
 compatibility_version = "1.0.0"     # Apple's value (S03)
 reexports = []                # internal deps re-exported (-reexport_library)
 umbrella  = "System"          # -umbrella; libSystem pieces name "System"
-targets  = ["x86_64-ravynos", "arm64-ravynos"]
+targets  = ["x86_64-graphyx", "arm64-graphyx"]
 hook     = ""                 # repo path of a build-hook component (host-tool)
 cargo    = ""                 # host-tool only: path of Cargo.toml
 recipe   = ""                 # host-tool only: repo path of the script that builds it
@@ -571,7 +571,7 @@ internal = ["libsystem_kernel", "libsystem_platform", "libsystem_pthread"]
 upward   = []                 # upward links (libSystem children); see below
 system   = []                 # host libraries; host-tool kind only
 
-[flags.x86_64-ravynos]        # per-target extras, appended after the flag table
+[flags.x86_64-graphyx]        # per-target extras, appended after the flag table
 cflags  = []
 ldflags = []
 
@@ -579,15 +579,15 @@ ldflags = []
 upstream = "https://github.com/apple-oss-distributions/libdispatch"
 tag      = "libdispatch-<ver>"  # exact tag from VENDORS
 license  = "Apache-2.0"
-patches  = "Foundation/libdispatch/patches"   # rvpatch series
+patches  = "Foundation/libdispatch/patches"   # patchseries series
 ```
 
 Bundle keys (kinds `framework`, `app`, `xpc-service`, `dext`, `plugin`, `bundle`,
 `kext`):
 
 ```toml
-info_plist        = "Info.plist"        # template; rv fills version and executable
-bundle_id         = "org.ravynos.Example"
+info_plist        = "Info.plist"        # template; forge fills version and executable
+bundle_id         = "org.graphyx.Example"
 resources         = ["Resources/**"]    # copied to Contents/Resources
 entitlements      = "Example.entitlements"
 sign              = "adhoc"             # adhoc | none (S12)
@@ -604,7 +604,7 @@ Key reference:
   `dext`, `plugin`, `bundle`, `kext`, `uefi-app`, `test-kernel`, `host-tool`, `data`.
 - `sources`: globs relative to `source_root`. `source_root`: used for sources outside
   the component directory, such as `Kernel/xnu/libsyscall` for `libsystem_kernel`.
-  When it points into a vendored tree, `rv` reads the patched build copy, not the
+  When it points into a vendored tree, `forge` reads the patched build copy, not the
   pristine tree. Convention (section 2.5): a vendored tree sits in
   `<component>/upstream/` with its series in `<component>/patches/`; the manifest sits
   beside them, never inside. `Kernel/xnu` and `Kernel/patches` are the fixed exception.
@@ -645,51 +645,51 @@ Target table:
 
 | Target | Clang triple | Linker | Format |
 |---|---|---|---|
-| `x86_64-ravynos` | `x86_64-ravynos-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
-| `arm64-ravynos` | `arm64-ravynos-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
-| `riscv64-ravynos` | `riscv64-ravynos-macosx27.2` (S08) | ld64.lld after patch | Mach-O |
+| `x86_64-graphyx` | `x86_64-graphyx-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
+| `arm64-graphyx` | `arm64-graphyx-macosx27.2` | ld64.lld; ld64 static/kernel | Mach-O |
+| `riscv64-graphyx` | `riscv64-graphyx-macosx27.2` (S08) | ld64.lld after patch | Mach-O |
 | `x86_64-uefi` | `x86_64-pc-windows-gnu` | lld-link | PE32+ |
 | `arm64-uefi` | `aarch64-pc-windows-gnu` | lld-link | PE32+ |
-| `riscv64-uefi` | `riscv64-ravynos-elf` | ld.lld, then `elf2pe` | PE32+ |
-| `x86_64-testkernel` | `x86_64-ravynos-macosx27.2` | ld64.lld | Mach-O |
-| `arm64-testkernel` | `arm64-ravynos-macosx27.2` | ld64.lld | Mach-O |
-| `riscv64-testkernel` | `riscv64-ravynos-elf` | ld.lld | ELF |
+| `riscv64-uefi` | `riscv64-graphyx-elf` | ld.lld, then `elf2pe` | PE32+ |
+| `x86_64-testkernel` | `x86_64-graphyx-macosx27.2` | ld64.lld | Mach-O |
+| `arm64-testkernel` | `arm64-graphyx-macosx27.2` | ld64.lld | Mach-O |
+| `riscv64-testkernel` | `riscv64-graphyx-elf` | ld.lld | ELF |
 | `host` | host triple | host clang driver | host |
 
 The deployment version in the triple is the OS version (ADR-01) for components; apps
 choose their own through the SDK. The riscv64 Mach-O triple needs the LLVM patch from
-ADR-03; until then `riscv64-ravynos` is not buildable. Linker rules are in S02.
+ADR-03; until then `riscv64-graphyx` is not buildable. Linker rules are in S02.
 
 Commands:
 
 | Command | Does |
 |---|---|
-| `rv build [-t T] [name…]` | builds components and their deps |
-| `rv build xnu -t T [--config C]` | the kernel via its hook (S05) |
-| `rv build sdk` | assembles the SDK (S03) |
-| `rv bootstrap [--verify]` | builds stage-1 toolchain (S02) |
-| `rv image -t T name` | image from `Tests/images/` or `Images/` |
-| `rv kernelcache` | runs `Tools/kernelcache` (S09) |
-| `rv codesign` | runs `Tools/codesign` (S12) |
-| `rv symbolicate log` | symbolicates a crash or panic log (S34) |
-| `rv test [name…]` | runs `test.toml` tests |
-| `rv shell name` | shell with that component's compile env |
-| `rv graph [--reverse] [name]` | prints the graph |
-| `rv audit license` / `rv audit size` | license and size gates |
-| `rv vendors check` | pristine check of vendored trees |
-| `rv vendors import name --tag T` | replaces a tree from upstream |
-| `rv sdk …` | xcrun-like front end (S03) |
-| `rv stage from to` | internal: the copy ninja's stage edges run (sysroot above) |
+| `forge build [-t T] [name…]` | builds components and their deps |
+| `forge build xnu -t T [--config C]` | the kernel via its hook (S05) |
+| `forge build sdk` | assembles the SDK (S03) |
+| `forge bootstrap [--verify]` | builds stage-1 toolchain (S02) |
+| `forge image -t T name` | image from `Tests/images/` or `Images/` |
+| `forge kernelcache` | runs `Tools/kernelcache` (S09) |
+| `forge codesign` | runs `Tools/codesign` (S12) |
+| `forge symbolicate log` | symbolicates a crash or panic log (S34) |
+| `forge test [name…]` | runs `test.toml` tests |
+| `forge shell name` | shell with that component's compile env |
+| `forge graph [--reverse] [name]` | prints the graph |
+| `forge audit license` / `forge audit size` | license and size gates |
+| `forge vendors check` | pristine check of vendored trees |
+| `forge vendors import name --tag T` | replaces a tree from upstream |
+| `forge sdk …` | xcrun-like front end (S03) |
+| `forge stage from to` | internal: the copy ninja's stage edges run (sysroot above) |
 
 `--config` is `RELEASE` or `DEVELOPMENT`. Every command accepts `--root <dir>`.
 
 Tests: every test is a directory `Tests/<path>/` with a `test.toml`:
 
 ```toml
-name    = "boot-smoke"          # unique; `rv test boot-smoke` runs it
+name    = "boot-smoke"          # unique; `forge test boot-smoke` runs it
 kind    = "qemu"                # host | build | qemu | script
 run     = "smoke.sh"            # program, component, image name or script, by kind
-arches  = ["x86_64", "arm64"]   # qemu: one run each; build: <arch>-ravynos targets
+arches  = ["x86_64", "arm64"]   # qemu: one run each; build: <arch>-graphyx targets
 timeout = 120                   # seconds
 expect  = "TK-OK"               # line that must appear (qemu, script)
 ```
@@ -697,11 +697,11 @@ expect  = "TK-OK"               # line that must appear (qemu, script)
 A `host` test builds its component for `host` and runs the program; a `build` test
 builds its component for each Darwin target in `arches`, with the Mach-O assertion
 after every link; a `script` test runs `run` with `sh -c` in the test's directory, with
-`RV` set to the running `rv`. Tier tests are named `t0`, `t1`, `t2`, `t3`,
+`FORGE` set to the running `forge`. Tier tests are named `t0`, `t1`, `t2`, `t3`,
 `t4-<app>`, `t5-<app>`.
 
 Images: test images are `Tests/images/<name>/image.toml`; OS images are
-`Images/<name>/image.toml`. `rv image -t <target> <name>` builds one; `-t` names the
+`Images/<name>/image.toml`. `forge image -t <target> <name>` builds one; `-t` names the
 kernel's target, and the loader comes from the matching `<arch>-uefi` target.
 
 ```toml
@@ -736,7 +736,7 @@ patches  = "Kernel/patches"
 # prune   = ["foo/parser.c"]    # generated GPL output kept out (ADR-17)
 ```
 
-- `rv vendors check` compares `git rev-parse HEAD:<path>` with `tree`. Any difference
+- `forge vendors check` compares `git rev-parse HEAD:<path>` with `tree`. Any difference
   fails CI. It also fails when the `provenance` file's upstream URL, tag, commit,
   licence or patch directory differs from the entry (ADR-37).
 - `fetch = true` trees (the LLVM tree `llvm/llvm-project` and Swift, S02) are
@@ -746,7 +746,7 @@ patches  = "Kernel/patches"
   upstream tree ships output of a GPL tool (ADR-17). `tree` covers the pruned tree;
   a listed path that reappears fails the check.
 
-Hook contract (frozen, version 1). `rv` runs
+Hook contract (frozen, version 1). `forge` runs
 `<hook> --request build/<target>/<name>/request.json`. The request holds `version`,
 `component`, `target`, `config`, `board`, `src` (patched copy), `out`, and `tools`
 (absolute paths of `cc`, `ld`, `ld64`, `mig`, `byacc`, `unifdef`, `config`). The hook
@@ -756,19 +756,19 @@ writes `<out>/plan.json` with `version`, `inputs` (files that trigger a re-run),
 not compile or link; it only plans. It is deterministic: same request, same bytes.
 
 **Sources.** Ours, BSD-2-Clause. Rust crates from crates.io, versions locked in
-`Tools/rv/Cargo.lock`; each crate license must be on the allowlist (MIT, Apache-2.0,
+`Tools/forge/Cargo.lock`; each crate license must be on the allowlist (MIT, Apache-2.0,
 BSD, ISC, Unicode-3.0, Zlib).
 
-**Location.** `Tools/rv/`, component `rv`, layer `build-toolchain`, kind `host-tool`.
-Positive tests in `Tests/rv/<case>/`, negative tests in `Tests/rv/negative/`, each
+**Location.** `Tools/forge/`, component `forge`, layer `build-toolchain`, kind `host-tool`.
+Positive tests in `Tests/forge/<case>/`, negative tests in `Tests/forge/negative/`, each
 directory with a `test.toml`.
 
 **Build and test.** `cargo build --locked --release`, `cargo test --locked`,
-`cargo clippy --locked -- -D warnings` in `Tools/rv/`. `rv test rv-negative`
-(`Tests/rv/negative/test.toml`) runs `Tests/rv/negative/run.sh`, which writes each
-case's tree to a temporary directory and runs `rv` against it; each must exit
+`cargo clippy --locked -- -D warnings` in `Tools/forge/`. `forge test forge-negative`
+(`Tests/forge/negative/test.toml`) runs `Tests/forge/negative/run.sh`, which writes each
+case's tree to a temporary directory and runs `forge` against it; each must exit
 non-zero with its named error. The cases are written at run time, not committed as
-`Tests/rv/<case>/`, because several are files the repository's own SPDX and licence
+`Tests/forge/<case>/`, because several are files the repository's own SPDX and licence
 gates refuse:
 
 - `dup-name` → `E-DUP-NAME`; `unknown-key` → `E-UNKNOWN-KEY`
@@ -783,7 +783,7 @@ gates refuse:
   does not depend on it) → `E-DEP-UPWARD`
 - `no-entry` (a Darwin executable that defines `main` but not `__start`, GAP-07) →
   `E-ENTRY`
-- `not-built` (`rv kernelcache` before S09) → exit 3, `E-NOT-BUILT S09`
+- `not-built` (`forge kernelcache` before S09) → exit 3, `E-NOT-BUILT S09`
 
 Positive tests: `same-layer-acyclic` builds; `upward-link` builds a pair joined by
 `deps.upward`; `header-edit` touches one exported header and asserts ninja rebuilds
@@ -795,13 +795,13 @@ while another declares an unknown target.
 1. Every command in the table exists and has a test. A command whose tool is not built
    yet exits 3 with `E-NOT-BUILT <Sxx>`.
 2. All negative tests run in CI and fail with their named error.
-3. `rv build -t x86_64-ravynos libhello` and `-t arm64-ravynos` produce
+3. `forge build -t x86_64-graphyx libhello` and `-t arm64-graphyx` produce
    `libhello.dylib` of file type `MH_DYLIB` that passes the S02 Mach-O assertion.
 4. The header-edit and upward-link tests pass. The upward-link half waits for Apple
    `ld64` in WP1.4a (ADR-38).
-5. `rv vendors check` runs in CI.
-6. `rv test` runs one test of each kind (`host`, `qemu`, `script`).
-7. `rv audit license` passes over the whole tree: every GAP-30 file is deleted or
+5. `forge vendors check` runs in CI.
+6. `forge test` runs one test of each kind (`host`, `qemu`, `script`).
+7. `forge audit license` passes over the whole tree: every GAP-30 file is deleted or
    replaced.
 
 **Depends on.** S02 for the stage-1 tool paths in the flag table (stage 0 until then).
@@ -809,18 +809,18 @@ S05 consumes the hook contract.
 
 **Start here.**
 
-1. Add `deny_unknown_fields` and all schema keys to `Tools/rv/src/manifest.rs`; make
+1. Add `deny_unknown_fields` and all schema keys to `Tools/forge/src/manifest.rs`; make
    duplicates an error (BUG-09, GAP-05).
-2. Replace the same-layer rejection in `Tools/rv/src/graph.rs` with a cycle check; add
+2. Replace the same-layer rejection in `Tools/forge/src/graph.rs` with a cycle check; add
    the layer table, `deps.upward` and the include scan.
 3. Move flags into `flags.rs` with the target table; emit Mach-O triples and depfiles
-   from `Tools/rv/src/ninja.rs`; add all languages (GAP-01, GAP-02, GAP-03).
-4. Add the per-build sysroot (GAP-04), then `rv shell` (BUG-10) and the missing
+   from `Tools/forge/src/ninja.rs`; add all languages (GAP-01, GAP-02, GAP-03).
+4. Add the per-build sysroot (GAP-04), then `forge shell` (BUG-10) and the missing
    commands with `E-NOT-BUILT` (GAP-06).
-5. Write `Tests/rv/` cases, `test.toml` handling and the `VENDORS` file.
+5. Write `Tests/forge/` cases, `test.toml` handling and the `VENDORS` file.
 
 Read BUG-09, BUG-10, GAP-01..GAP-06, GAP-09, GAP-10, GAP-30. Interim: `Boot/build.sh`
-keeps working until `rv` builds the loader; nothing new is added to it.
+keeps working until `forge` builds the loader; nothing new is added to it.
 
 **Open questions.** None.
 
@@ -838,29 +838,29 @@ Apple install names, ad hoc signatures on arm64.
 - **Stage 0** is the host's clang, lld and Rust, at the versions pinned in CI (clang
   18 or newer; Rust per `rust-toolchain.toml`). CMake (BSD-3-Clause) and CPython
   (PSF-2.0) are also stage 0, used only by the `llvm` and `swift` component builds.
-  Stage 0 builds only `rv` and stage 1.
-- **Stage 1** is built by `rv bootstrap` into `build/toolchain/`, in three
+  Stage 0 builds only `forge` and stage 1.
+- **Stage 1** is built by `forge bootstrap` into `build/toolchain/`, in three
   steps:
   - W0: LLVM from one tree, upstream `llvm/llvm-project` at `llvmorg-21.1.6`
     (ADR-31; `fetch = true` in `VENDORS`): clang, lld (`ld64.lld`, `ld.lld`,
     `lld-link`), `llvm-ar`, `llvm-objdump`, `llvm-readtapi`, `llvm-lipo`, `dsymutil`,
     `llvm-nm`, `llvm-strip`, libclang. Also the build tools: `byacc` (public domain),
     `unifdef` (BSD-2-Clause), `migcom` from `Tools/mig/` (APSL) with a hand-written
-    lexer (GAP-11), `rvpatch`, `mkfat`, `elf2pe`; and the XNU host tools (below),
+    lexer (GAP-11), `patchseries`, `mkfat`, `elf2pe`; and the XNU host tools (below),
     which nothing builds yet.
   - LLVM and the build tools are two components with separate cache keys:
     `llvm` (`Tools/toolchain/stage1.sh`, `build/toolchain/<key>/`) and `buildtools`
     (`Tools/toolchain/buildtools.sh`, `build/toolchain/buildtools-<key>/`). Neither
     key reads the other's repository inputs, so a change to the build tools never
-    rebuilds LLVM. `rv bootstrap [buildtools|llvm]` builds one or both.
+    rebuilds LLVM. `forge bootstrap [buildtools|llvm]` builds one or both.
   - W1: Apple `ld64` and `cctools` (APSL).
   - W2: the Swift compiler from `swiftlang/swift` at the same release tag
     (`fetch = true`), built against the same LLVM tree. S16 consumes it. Interim for
     W2 until it builds: the pinned swift.org release toolchain.
-- **Stage 2** is the system built with stage 1. Once ravynOS self-hosts, the same graph
-  builds stage 1 on ravynOS.
+- **Stage 2** is the system built with stage 1. Once GRAPHYX self-hosts, the same graph
+  builds stage 1 on GRAPHYX.
 - Each stage-1 tool is hashed with its inputs. CI caches each component by its key.
-  `rv bootstrap --verify` rebuilds and compares hashes; CI runs it for a component
+  `forge bootstrap --verify` rebuilds and compares hashes; CI runs it for a component
   when one of its inputs changes, and weekly (`stage1-llvm.yml`,
   `stage1-buildtools.yml`).
 
@@ -899,7 +899,7 @@ Generators:
 - Rust host tools (`xnuhook`, `kernelcache`, `codesign`, `abi-census`, and `iig`'s
   wrapper if written in Rust) are `kind = "host-tool"` with `cargo = "Cargo.toml"`,
   built with `cargo build --locked --release` for target `host` (S01).
-- `rv` is a static binary: target `x86_64-unknown-linux-musl` (or `aarch64-…-musl`
+- `forge` is a static binary: target `x86_64-unknown-linux-musl` (or `aarch64-…-musl`
   on arm64 hosts), so no glibc (LGPL) is linked into it. On macOS hosts it links
   `libSystem` normally.
 
@@ -914,7 +914,7 @@ as a dependency of clang 18 (ADR-35).
 **Contracts.**
 
 - Triples per ADR-03 (target table in S01).
-- Mach-O assertion: after every link, `rv` runs `llvm-objdump --macho --private-headers`
+- Mach-O assertion: after every link, `forge` runs `llvm-objdump --macho --private-headers`
   on Darwin-target outputs and checks the magic (`MH_MAGIC_64`), the CPU type for the
   target, and `LC_BUILD_VERSION` with `platform 1` and the expected `minos`. Kernel and
   kext outputs are checked for magic and file type only (verify whether XNU's link
@@ -924,7 +924,7 @@ as a dependency of clang 18 (ADR-35).
   unifdef, migcom (`Tools/mig/_PROVENANCE`).
 - The host-tool gate (`Tools/ci/check-host-tools.sh`) rejects calls to `gcc`, `cc`,
   `make`, `bison`, `yacc`, `flex`, `m4`, `patch`, `ld`, `ar`, `sed`, `awk`, `perl` and
-  the other denied names in build scripts and in `Tools/rv/src`. `cmake` and `python3`
+  the other denied names in build scripts and in `Tools/forge/src`. `cmake` and `python3`
   are allowed only in the `llvm` and `swift` components.
 
 **Sources.**
@@ -940,38 +940,38 @@ as a dependency of clang 18 (ADR-35).
   `Tools/toolchain/buildtools/build.sh` with clang alone (no configure, no make);
   byacc's `config.h` is ours.
 - XNU host tools: from `Kernel/xnu/SETUP` (APSL-2.0); scanner ours (BSD-2-Clause).
-- `rvpatch` (seed `Tools/mig/rvpatch.c`; component in `Tools/rvpatch/`), `mkfat`,
+- `patchseries` (seed `Tools/mig/patchseries.c`; component in `Tools/patchseries/`), `mkfat`,
   `elf2pe`, the Rust generators in `Tools/xnuhook`: ours, BSD-2-Clause.
 - CMake and CPython: stage-0 build tooling only, never vendored, never shipped.
 
 **Location.** `Tools/toolchain/<tool>/manifest.toml` for vendored and fetched tools
 (layer `build-toolchain`, kind `host-tool`): `llvm`, `swift`, `ld64`, `cctools`,
-`byacc`, `unifdef`. Until rv builds host tools from manifests, `llvm` is built by
-`Tools/toolchain/stage1.sh` and `byacc`, `unifdef`, `rvpatch`, `mkfat`, `elf2pe` and
+`byacc`, `unifdef`. Until forge builds host tools from manifests, `llvm` is built by
+`Tools/toolchain/stage1.sh` and `byacc`, `unifdef`, `patchseries`, `mkfat`, `elf2pe` and
 `mig` by `Tools/toolchain/buildtools.sh` (GAP-62). `Tools/mig/` (`mig`), `Tools/config/` (`xnu-config`),
 `Tools/xnu-setup/` (`kextsymboltool`, `setsegname`, `decomment`, `installfile`,
-`replacecontents`), `Tools/rvpatch/` (`rvpatch`). `Tools/ci/Containerfile`.
+`replacecontents`), `Tools/patchseries/` (`patchseries`). `Tools/ci/Containerfile`.
 `rust-toolchain.toml` at the root.
 
 **Build and test.**
 
-- `rv bootstrap` then `rv bootstrap --verify`.
-- `rv test toolchain`: compile and link a C, Objective-C and assembler fixture
+- `forge bootstrap` then `forge bootstrap --verify`.
+- `forge test toolchain`: compile and link a C, Objective-C and assembler fixture
   (`Tests/fixtures/toolchain/`) for each Darwin target; assert the Mach-O checks.
-- `rv test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile
+- `forge test byacc-grammars`: regenerate `parser.c` and the libkern parsers; compile
   them (W1: the kernel compile plan of S05, ROADMAP WP1.5; `parser.c` with
   `Tools/config`, WP1.4).
-- `rv test mig`: run mig on `Tests/fixtures/mig/*.defs`, compare with golden output.
-- `rv test ld64-static`: link a static program with `ld64`; file type `MH_EXECUTE`, no
+- `forge test mig`: run mig on `Tests/fixtures/mig/*.defs`, compare with golden output.
+- `forge test ld64-static`: link a static program with `ld64`; file type `MH_EXECUTE`, no
   `LC_LOAD_DYLINKER`.
-- `rv test swift-hello`: compile `Tests/fixtures/toolchain/hello.swift` for both
+- `forge test swift-hello`: compile `Tests/fixtures/toolchain/hello.swift` for both
   Darwin targets with the stage-1 `swiftc`.
 - `Tools/ci/check-host-tools.sh` and the container's bison/flex/m4 absence check in CI.
 
 **Done when.**
 
 - a) (W0) A clean container from `Tools/ci/Containerfile` with only stage 0 runs
-  `rv bootstrap`, and `--verify` passes.
+  `forge bootstrap`, and `--verify` passes.
 - b) (W0) Every Darwin-target output in CI passes the Mach-O assertion; `toolchain`,
   `byacc-grammars` and `mig` pass.
 - c) (W0) The CI container has no bison, flex or m4, and the build passes.
@@ -979,12 +979,12 @@ as a dependency of clang 18 (ADR-35).
   (S05).
 - e) (W2) The stage-1 Swift compiler passes `swift-hello` on both Darwin targets.
 
-**Depends on.** S01 for the graph and `rv bootstrap`. S05 uses the XNU host tools and
+**Depends on.** S01 for the graph and `forge bootstrap`. S05 uses the XNU host tools and
 `ld64`; S16 uses the Swift compiler.
 
 **Start here.**
 
-1. Add `rust-toolchain.toml` and musl static linking for `rv`; add `--locked` to CI;
+1. Add `rust-toolchain.toml` and musl static linking for `forge`; add `--locked` to CI;
    write `Tools/ci/Containerfile`.
 2. Write `Tools/toolchain/{llvm,byacc,unifdef}` manifests and pins (GAP-08).
 3. Replace the flex lexer in mig with a hand-written one; keep one mig (GAP-11,
@@ -1015,11 +1015,11 @@ map; the linker reads `.tbd` install names, versions and re-exports and records 
 the app. A Mac app binds by install name and symbol name, so the SDK defines which
 binaries load.
 
-**Design.** `rv build sdk` assembles `build/sdk/ravynOS.sdk` from component manifests.
+**Design.** `forge build sdk` assembles `build/sdk/GRAPHYX.sdk` from component manifests.
 It holds both arm64 and x86_64. Nothing is hand-copied.
 
 ```
-ravynOS.sdk/
+GRAPHYX.sdk/
   SDKSettings.json
   usr/include/                      exports.headers of foundation components
   usr/include/{sys,mach,machine,i386,arm,arm64,libkern,os,net,netinet}/
@@ -1027,7 +1027,7 @@ ravynOS.sdk/
   usr/lib/libSystem.B.tbd           libSystem and its re-exports
   usr/lib/libSystem.tbd -> libSystem.B.tbd
   usr/lib/swift/                    Swift overlays (S16)
-  usr/share/cmake/ravynOS.cmake     CMake toolchain file
+  usr/share/cmake/GRAPHYX.cmake     CMake toolchain file
   System/Library/Frameworks/
     Foundation.framework/
       Foundation.tbd -> Versions/Current/Foundation.tbd
@@ -1036,8 +1036,8 @@ ravynOS.sdk/
       Versions/Current -> C
       Versions/C/{Foundation.tbd,Headers/,Modules/module.modulemap}
       Versions/C/Modules/Foundation.swiftmodule/
-        arm64-ravynos-macos.swiftinterface
-        x86_64-ravynos-macos.swiftinterface
+        arm64-graphyx-macos.swiftinterface
+        x86_64-graphyx-macos.swiftinterface
     Kernel.framework/Headers/       XNU kernel headers for kexts (S09)
 ```
 
@@ -1074,7 +1074,7 @@ ravynOS.sdk/
   { umbrella header "X.h" export * module * { export * } }`). `usr/include` has
   module maps for Darwin modules (S13).
 - `SDKSettings.json` fields: `Version` (`"27.2"`), `CanonicalName` (`"macosx27.2"`),
-  `DisplayName` (`"ravynOS 27.2"`), `MaximumDeploymentTarget` (`"27.2.99"`),
+  `DisplayName` (`"GRAPHYX 27.2"`), `MaximumDeploymentTarget` (`"27.2.99"`),
   `DefaultDeploymentTarget` (`"27.2"`), `SupportedTargets.macosx` (`Archs`
   `["x86_64","arm64"]`, `LLVMTargetTripleVendor` `"apple"`, `LLVMTargetTripleSys`
   `"macos"`, `BuildVersionPlatformID` `"1"`, `MinimumDeploymentTarget`,
@@ -1087,10 +1087,10 @@ ravynOS.sdk/
   changes (`restat`). A component never links before its deps are built; there are no
   pre-made stubs. A link cycle is a graph error; `deps.upward` links (S01) are the one
   exception. Apps and tier tests build against the SDK only.
-- `rv sdk` is the xcrun-like front end: `--show-sdk-path`, `--show-sdk-version`,
-  `--show-sdk-platform-path`, `--find <tool>`, and `rv sdk clang …` / `clang++`,
+- `forge sdk` is the xcrun-like front end: `--show-sdk-path`, `--show-sdk-version`,
+  `--show-sdk-platform-path`, `--find <tool>`, and `forge sdk clang …` / `clang++`,
   `swiftc`, which add `-isysroot`, `-target` and the stage-1 tool path.
-- `usr/share/cmake/ravynOS.cmake` inside the SDK sets `CMAKE_SYSTEM_NAME Darwin`,
+- `usr/share/cmake/GRAPHYX.cmake` inside the SDK sets `CMAKE_SYSTEM_NAME Darwin`,
   `CMAKE_OSX_SYSROOT`, `CMAKE_OSX_ARCHITECTURES`, compilers and `CMAKE_LINKER`. S34
   uses the same file for CMake and SwiftPM projects. `build/sdk/pkgconfig/*.pc`
   describe exported libraries and sit outside the SDK.
@@ -1103,24 +1103,24 @@ and versions must equal Apple's for the same library (ADR-02).
 **Sources.** Generated from components; licenses are theirs. Availability headers:
 vendored from apple-oss-distributions/AvailabilityVersions (APSL-2.0, verify the
 generator script license) or clean-room. The SDK assembler and the CMake toolchain file
-are ours, BSD-2-Clause. `old:Developer/ravynOS.sdk` is a seed for nothing; it
+are ours, BSD-2-Clause. `old:Developer/GRAPHYX.sdk` is a seed for nothing; it
 declares macOS 10.15–13.1.
 
-**Location.** Assembler in `Tools/rv/src/sdk.rs`. Availability headers in
+**Location.** Assembler in `Tools/forge/src/sdk.rs`. Availability headers in
 `Foundation/AvailabilityVersions/` (name `AvailabilityVersions`, layer `foundation`).
 Output `build/sdk/`.
 
 **Build and test.**
 
-- `rv build sdk`.
-- `rv test sdk-shape`: every framework has the symlinks for its `framework_version`, a
+- `forge build sdk`.
+- `forge test sdk-shape`: every framework has the symlinks for its `framework_version`, a
   module map and a TBD with both arches; every TBD install name equals the dylib's
   `LC_ID_DYLIB`.
-- `rv test sdk-headers`: compile `Tests/fixtures/sdk/import-all.m` (imports every
-  public header) for both arches with `rv sdk clang -fmodules`.
-- `rv test sdk-cmake`: configure `Tests/fixtures/sdk/cmake-hello` with
-  `-DCMAKE_TOOLCHAIN_FILE=<sdk>/usr/share/cmake/ravynOS.cmake` and build it.
-- `rv test sdk-availability`: `__MAC_OS_X_VERSION_MIN_REQUIRED` and `@available`
+- `forge test sdk-headers`: compile `Tests/fixtures/sdk/import-all.m` (imports every
+  public header) for both arches with `forge sdk clang -fmodules`.
+- `forge test sdk-cmake`: configure `Tests/fixtures/sdk/cmake-hello` with
+  `-DCMAKE_TOOLCHAIN_FILE=<sdk>/usr/share/cmake/GRAPHYX.cmake` and build it.
+- `forge test sdk-availability`: `__MAC_OS_X_VERSION_MIN_REQUIRED` and `@available`
   behave as on macOS for `-mmacos-version-min=11.0` and `27.2`.
 
 **Done when.** Wave W2.
@@ -1130,7 +1130,7 @@ Output `build/sdk/`.
 2. All `sdk-*` tests pass.
 3. `llvm-readtapi --compare` of each TBD with its dylib reports no difference.
 
-**Depends on.** S01 (sysroot, `rv sdk`, `framework_version`), S02 (`llvm-readtapi`,
+**Depends on.** S01 (sysroot, `forge sdk`, `framework_version`), S02 (`llvm-readtapi`,
 `swiftc`), S05 (the `xnu` hook's `installhdrs` list), S13 (libSystem layout and
 versions), S15 and S16 (framework headers and Swift interfaces).
 
@@ -1139,10 +1139,10 @@ versions), S15 and S16 (framework headers and Swift interfaces).
 1. Write the SDK assembler against `Foundation/libhello` to prove the layout.
 2. Add the `.tbd` edge after each dylib link and the per-build sysroot (GAP-04).
 3. Create `Foundation/AvailabilityVersions` with the version table.
-4. Emit `SDKSettings.json` and `usr/share/cmake/ravynOS.cmake`.
+4. Emit `SDKSettings.json` and `usr/share/cmake/GRAPHYX.cmake`.
 5. Pull the XNU header list from the `xnu` hook's `installhdrs` plan.
 
-Read GAP-04, GAP-26. Interim: none; `old:Developer/ravynOS.sdk` is not used.
+Read GAP-04, GAP-26. Interim: none; `old:Developer/GRAPHYX.sdk` is not used.
 
 **Open questions.**
 
@@ -1160,9 +1160,9 @@ holding `boot_args`. XNU relies only on these structures.
 
 **Design.** A freestanding UEFI application in C (ADR-15), `Boot/loader/`:
 
-1. Read `\ravynos\kernelcache` (and optional `\ravynos\ramdisk.dmg`) from the ESP
-   (WP1.10). Until then the loader tries the fixed paths `\ravynos\kernel`,
-   `\ravynos\kernel.elf`, `\kernel.elf` and `\kernel` in that order
+1. Read `\system\kernelcache` (and optional `\system\ramdisk.dmg`) from the ESP
+   (WP1.10). Until then the loader tries the fixed paths `\system\kernel`,
+   `\system\kernel.elf`, `\kernel.elf` and `\kernel` in that order
    (`Boot/loader/main.c`); `Boot/image.sh` writes test kernels as `KERNEL.ELF` at the
    ESP root, since `Boot/mkfat` creates no directory but `EFI/BOOT`.
 2. Parse Mach-O (`MH_EXECUTE` or `MH_FILESET`): `LC_SEGMENT_64` vmaddr at offset 24,
@@ -1185,10 +1185,10 @@ holding `boot_args`. XNU relies only on these structures.
 
 `boot_args.CommandLine` has three sources, in order: the firmware's
 `EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` when it passed any (UTF-16, converted by
-`Boot/loader/cmdline.c`), else the first `boot-args=` line of `\rvynos.cfg` (or
-`\RVYNOS.CFG`) on the ESP, else the built-in `rvynos w1-harness debug=0x14e`. The config
+`Boot/loader/cmdline.c`), else the first `boot-args=` line of `\boot.cfg` (or
+`\BOOT.CFG`) on the ESP, else the built-in `bootline w1-harness debug=0x14e`. The config
 line allows spaces around `=`, skips blank and `#` lines and replaces a non-printable
-unit with a space. The test kernel prints the line it received (`RVTEST cmdline`) and
+unit with a space. The test kernel prints the line it received (`TESTKERNEL cmdline`) and
 `Boot/expect-probe.sh` requires that event, so a loader that loses the line fails both
 boot smokes. `Boot/image.sh --config <file>` puts the config file on the ESP.
 
@@ -1306,16 +1306,16 @@ Layer `bootloader`. Tests in `Tests/boot/`; image `Tests/images/boot-smoke/image
 riscv64), the test kernels, `mkfat`, `elf2pe` and `mkkernel` with clang and lld into a
 fresh directory per run; `Boot/image.sh` writes the ESP image and `Boot/run*.sh` boot it.
 `Tests/boot/smoke*.sh` drive them, and `Tests/boot/test.toml` runs the x86_64 smoke as
-`rv test boot-smoke` (kind `qemu`). rv defines the `*-uefi` and `*-testkernel` targets,
-but no manifest names the loader, test kernel or host tools, and there is no `rv
-image` yet. The rv integration below is the W1 target (with WP1.12's `rv image` and
+`forge test boot-smoke` (kind `qemu`). forge defines the `*-uefi` and `*-testkernel` targets,
+but no manifest names the loader, test kernel or host tools, and there is no `forge
+image` yet. The forge integration below is the W1 target (with WP1.12's `forge image` and
 `Tests/images/`):
 
-- `rv build -t x86_64-uefi loader`; `rv build -t x86_64-testkernel testkernel`; the
+- `forge build -t x86_64-uefi loader`; `forge build -t x86_64-testkernel testkernel`; the
   same with `arm64-uefi` and `arm64-testkernel`.
-- `rv image -t x86_64-testkernel boot-smoke` and `rv image -t arm64-testkernel
+- `forge image -t x86_64-testkernel boot-smoke` and `forge image -t arm64-testkernel
   boot-smoke` build a FAT ESP image with `mkfat`.
-- `rv test boot-smoke` (kind `qemu`) boots both images
+- `forge test boot-smoke` (kind `qemu`) boots both images
   under QEMU TCG with OVMF (`-machine q35 -cpu
   Skylake-Client,+invtsc,vmware-cpuid-freq=on`, ADR-20; verify TCG accepts `+invtsc`)
   and AAVMF (`-machine virt,gic-version=3 -cpu max`). The test kernel prints `TK-OK`
@@ -1325,7 +1325,7 @@ image` yet. The rv integration below is the W1 target (with WP1.12's `rv image` 
   `/chosen/random-seed` present; memory-map entries have the sizes above; memory map
   covers the kernel; `ksize` covers loader data; `/efi/platform` has `TSCFrequency`
   (x86_64).
-- `rv test boot-args-layout` (kind `script`, in the gate's `rv test`) compiles
+- `forge test boot-args-layout` (kind `script`, in the gate's `forge test`) compiles
   `Tests/boot/boot_args_layout.c`.
 
 **Done when.**
@@ -1339,9 +1339,9 @@ image` yet. The rv integration below is the W1 target (with WP1.12's `rv image` 
 - e) (W7, with S19 and S33) The loader reads the kernelcache and ramdisk from an APFS
   volume; it keeps an A/B boot try counter in a UEFI variable and falls back to the
   other slot when the counter runs out; it boots the installer image built by
-  `rv image -t <target> installer`.
+  `forge image -t <target> installer`.
 
-**Depends on.** S01 (targets `*-uefi`, `*-testkernel`, `rv image`). S02 (`ld64.lld` for
+**Depends on.** S01 (targets `*-uefi`, `*-testkernel`, `forge image`). S02 (`ld64.lld` for
 test kernels, `mkfat`). S05 (kernel). S06 (ACPI and SMBIOS expectations, the
 `x86-cpu-vendor` patch that reads `TSCFrequency`). S07 (arm64 device tree content, FDT
 and ACPI). S09 (kernelcache file; until then the bare kernel). S12 (`TrustCache`
@@ -1364,7 +1364,7 @@ Read BUG-01..BUG-06, GAP-17. Interim: none.
 ### S05 — Kernel build
 
 **Purpose.** Build Apple's XNU from a pristine vendored tree, with our patches and
-generated files, into a linked kernel for x86_64 and arm64, inside `rv`.
+generated files, into a linked kernel for x86_64 and arm64, inside `forge`.
 
 **How macOS behaves.** The kernel reports `Darwin Kernel Version …; root:xnu-…` through
 `uname` and `kern.version`, exports the KPI symbol sets kexts link against, and boots
@@ -1375,8 +1375,8 @@ from a kernelcache. Apps see only its system calls and Mach traps (S13).
 `cargo = "Cargo.toml"`) is built for target `host` before it runs and follows the S01
 contract.
 
-Inputs (request): `target` (`x86_64-ravynos`, `arm64-ravynos`), `board` (`none` for
-x86_64; `RVVIRT` for arm64, ADR-11), `config` (`RELEASE` or `DEVELOPMENT`), the patched
+Inputs (request): `target` (`x86_64-graphyx`, `arm64-graphyx`), `board` (`none` for
+x86_64; `VIRTBOARD` for arm64, ADR-11), `config` (`RELEASE` or `DEVELOPMENT`), the patched
 source copy, tool paths. The MASTER files are found by the doconf rule:
 `config/MASTER` plus the first that exists of `MASTER.<cpu>.<soc>.<platform>`,
 `MASTER.<cpu>.<soc>`, `MASTER.<cpu>.<platform>`, `MASTER.<cpu>`
@@ -1388,14 +1388,14 @@ Steps the plan encodes:
 1. Configure (replaces `doconf`): concatenate the MASTER files, run `unifdef -t` with
    `-DPLATFORM_MacOSX -DCPU_<cpu> -DSOC_CONFIG_<soc> -DSYS_<CONFIG>`, then the
    attribute expansion done by doconf's `sed`/`awk` (`doconf:204-282`), in Rust. arm64
-   RVVIRT adds `-DSOC_IS_VIRTUALIZED` explicitly (doconf sets it only for `vm*` socs).
+   VIRTBOARD adds `-DSOC_IS_VIRTUALIZED` explicitly (doconf sets it only for `vm*` socs).
 2. arm64 pmap selection: no `MASTER_CONFIG_ENABLE_SPTM` or `_EXCLAVES`, so
    `MASTER.arm64.MacOSX:17-23` selects `config_pmap_ppl`. That attribute only picks the
    classic, non-SPTM files (`arm_init.c`, `arm_vm_init.c`, `start.s`;
    `osfmk/conf/files.arm64:53-65`); with `nos_arm_asm` and `nos_arm_pmap`
    (`config/MASTER:331-332`) the classic pmap in `osfmk/arm/pmap/` is compiled
    (`files.arm64:10-15`). The PPL runtime stays off: `XNU_MONITOR` is defined only for
-   named Apple boards (`pexpert/pexpert/arm64/board_config.h:65,128,148`), and RVVIRT,
+   named Apple boards (`pexpert/pexpert/arm64/board_config.h:65,128,148`), and VIRTBOARD,
    like VMAPPLE (`VMAPPLE.h:32`, `NO_MONITOR`), defines none. No SPTM. ABI arm64, not
    arm64e.
 3. Run `xnu-config` (S02) per component in `osfmk bsd libkern iokit pexpert libsa
@@ -1428,7 +1428,7 @@ Steps the plan encodes:
      (`iokit/DriverKit/Makefile:19-31`).
 5. Compile every listed file with XNU's flags and defines per arch (`-mkernel`,
    `-DKERNEL`, `-DXNU_KERNEL_PRIVATE`, `-D__x86_64__`, never `-D__i386__`; arm64
-   `-DARM64_BOARD_CONFIG_RVVIRT`, `-march=armv8.5a` without the `+sme2` that VMAPPLE
+   `-DARM64_BOARD_CONFIG_VIRTBOARD`, `-march=armv8.5a` without the `+sme2` that VMAPPLE
    uses at `MakeInc.def:95`, no PAC).
 6. Link with Apple `ld64` (ADR-04): `-kernel`, `-static`, `-alias_list`,
    `-exported_symbols_list`, `-e __start`, `-pagezero_size 0`, x86 `-segaddr __HIB`
@@ -1471,7 +1471,7 @@ Closed link libraries replaced:
 Early boot security (S12 supplies, W1): `bsd/kern/kern_trustcache.c` is standard
 (`bsd/conf/files:435`) and includes `<TrustCache/API.h>` (line 49), which XNU does not
 ship; S12 supplies that header. `trust_cache_runtime_init()` runs at
-`osfmk/kern/startup.c:867`, so RVPolicy's registration of `img4_interface_t`,
+`osfmk/kern/startup.c:867`, so Policy's registration of `img4_interface_t`,
 `amfi_t.TrustCache` and the CoreEntitlements interface is kernel-linked code from
 `Kernel/port/common/`, compiled into `xnu`.
 
@@ -1492,7 +1492,7 @@ Pristine tree (ADR-10):
   generated config still needs it.
 - Patches (section 2.5): one directory per series, `Kernel/patches/<series>/`, files
   named `NNNN-<name>.patch`, each starting with `# why:` and `# fate:`.
-  `Kernel/patches/series` lists the series directories in apply order. `rvpatch`
+  `Kernel/patches/series` lists the series directories in apply order. `patchseries`
   applies them to `build/<target>/xnu/src/`.
 - The `x86-cpu-vendor` series (S06, ADR-20, fate permanent) is a W1 prerequisite:
   `osfmk/i386/cpuid.c:960-964` panics on non-Intel vendors, and `tsc.c` needs a path
@@ -1501,7 +1501,7 @@ Pristine tree (ADR-10):
 
 **Contracts.**
 
-- `rv build xnu -t <target> [--config RELEASE|DEVELOPMENT]`.
+- `forge build xnu -t <target> [--config RELEASE|DEVELOPMENT]`.
 - Kernel exports the symbol sets in `config/*.exports` for the target (S09).
 - `Kernel/patches/series` order is the only way to change XNU behavior.
 - Hook plan format: S01 contract version 1. The plan's `installhdrs` list is what S03
@@ -1516,7 +1516,7 @@ PureDarwin seeds (XNU build and root-mount changes): see [PUREDARWIN-SEEDS.md](P
 
 **Location.** `Kernel/manifest.toml` (`xnu`, layer `kernel`, kind `executable`,
 `source_root = "Kernel/xnu"`, `vendored.patches = "Kernel/patches"`).
-`Kernel/patches/<series>/`. `Kernel/port/common/` (RVPolicy early registration, S12).
+`Kernel/patches/<series>/`. `Kernel/port/common/` (Policy early registration, S12).
 `Tools/xnuhook/` (`xnuhook`, layer `build-toolchain`).
 `Kernel/libfirehose_kernel/` (`firehose_kernel`). `Kernel/libcc_kext/` (`cc_kext`).
 `Foundation/boringssl/` (`boringssl`). The earlier compile driver is in the old tree
@@ -1524,15 +1524,15 @@ PureDarwin seeds (XNU build and root-mount changes): see [PUREDARWIN-SEEDS.md](P
 
 **Build and test.**
 
-- `rv build xnu -t x86_64-ravynos` and `rv build xnu -t arm64-ravynos`.
-- `rv test kernel-undefs`: `undefs.txt` is empty; no object named `*stub*` is linked.
-- `rv test kernel-pristine`: `rv vendors check xnu`.
-- `rv test kernel-no-bison`: no compiled file contains `GNU Bison` or `flex`.
-- `rv test doconf-golden`: configure output equals fixtures in
+- `forge build xnu -t x86_64-graphyx` and `forge build xnu -t arm64-graphyx`.
+- `forge test kernel-undefs`: `undefs.txt` is empty; no object named `*stub*` is linked.
+- `forge test kernel-pristine`: `forge vendors check xnu`.
+- `forge test kernel-no-bison`: no compiled file contains `GNU Bison` or `flex`.
+- `forge test doconf-golden`: configure output equals fixtures in
   `Tests/fixtures/doconf/` (produced once with `doconf` under BSD `tcsh`).
-- `rv test syscalls-golden`: the Rust syscall generators reproduce the fixtures in
+- `forge test syscalls-golden`: the Rust syscall generators reproduce the fixtures in
   `Tests/fixtures/syscalls/` (produced once with the upstream scripts).
-- Boot: `rv test boot-smoke-xnu` (S04 image with `kernel = "xnu"`) expects
+- Boot: `forge test boot-smoke-xnu` (S04 image with `kernel = "xnu"`) expects
   `Darwin Kernel Version` on serial.
 
 **Done when.**
@@ -1540,9 +1540,9 @@ PureDarwin seeds (XNU build and root-mount changes): see [PUREDARWIN-SEEDS.md](P
 - a) (W1) `Kernel/xnu` is pristine and the CI check passes; the 19 edits are patches
   or generated outputs.
 - b) (W1) x86_64 kernel links with `ld64`, zero undefined symbols, no stubs, passes
-  `trust_cache_runtime_init` with RVPolicy registered (S12), and prints its banner
+  `trust_cache_runtime_init` with Policy registered (S12), and prints its banner
   through S04 on QEMU TCG with the `x86-cpu-vendor` series applied.
-- c) (W1, with S07) the same on arm64 RVVIRT with the classic pmap and no PPL.
+- c) (W1, with S07) the same on arm64 VIRTBOARD with the classic pmap and no PPL.
 
 **Depends on.**
 
@@ -1550,10 +1550,10 @@ PureDarwin seeds (XNU build and root-mount changes): see [PUREDARWIN-SEEDS.md](P
 - S02: `ld64`, byacc, unifdef, mig, `xnu-config`, XNU host tools.
 - S04: boot test and `TSCFrequency`.
 - S06: the `x86-cpu-vendor` series.
-- S07: board library, `arm64-rvvirt` series.
+- S07: board library, `arm64-virtboard` series.
 - S10: `Tools/iig`; XNU's build runs `iig` over `iokit/DriverKit/*.iig`, so it is a
   W1 prerequisite of the kernel link.
-- S12 (W1): `TrustCache/API.h`, RVPolicy early registration in `Kernel/port/common/`,
+- S12 (W1): `TrustCache/API.h`, Policy early registration in `Kernel/port/common/`,
   CoreEntitlements header content.
 - S13: shares the libdispatch `VENDORS` tag; consumes the libsyscall generators.
 
@@ -1631,7 +1631,7 @@ this: `AppleACPIPlatform` (platform expert, AML interpreter), `AppleACPICPU`
 
 *Platform kexts, prelinked in the boot collection (S09).*
 
-- **ACPI platform expert** (`RVACPIPlatform`, class `ACPIPlatformExpert`): matches
+- **ACPI platform expert** (`ACPIPlatform`, class `ACPIPlatformExpert`): matches
   `IOPlatformExpertDevice` with `IONameMatch` `ACPI`. Finds the RSDP through the EFI
   system table, parses RSDT/XSDT, MADT, FADT, MCFG, HPET, DMAR; runs AML through a
   vendored interpreter; publishes ACPI namespace devices as `IOACPIPlatformDevice` nubs;
@@ -1667,10 +1667,10 @@ this: `AppleACPIPlatform` (platform expert, AML interpreter), `AppleACPICPU`
   CPU power management (`pmKextRegister`) belong to S21.
 - **SMC**: PCs have no SMC, so there is no `AppleSMC` equivalent. Battery and AC state
   come from the ACPI control-method battery (`PNP0C0A`) and AC adapter (`ACPI0003`)
-  devices, which `RVACPIPlatform` publishes as nubs; S21 consumes them.
+  devices, which `ACPIPlatform` publishes as nubs; S21 consumes them.
 
 *Minimal W1 slice.* The `x86-cpu-vendor` patch series, the loader's `TSCFrequency`,
-`RVACPIPlatform` (MADT, FADT, MCFG only, no AML), `ACPICPU` for the boot CPU, serial
+`ACPIPlatform` (MADT, FADT, MCFG only, no AML), `ACPICPU` for the boot CPU, serial
 console on COM1, ramdisk root. W3 adds APs, I/O APIC, MSI/MSI-X, AML, PCI, RTC, NVRAM,
 SMBIOS identity, ACPI battery and AC nubs, ACPI S5 shutdown, and the x86_64 T3 rig PC.
 
@@ -1679,7 +1679,7 @@ SMBIOS identity, ACPI battery and AC nubs, ACPI S5 shutdown, and the x86_64 T3 r
 - `/efi/platform` properties `FSBFrequency`, `InitialTSC`, `ARTFrequency`, `system-id`,
   and ours `TSCFrequency` (all `uint64_t` except `system-id`): written by S04.
 - Bundle IDs: `com.apple.iokit.IOACPIFamily` (family API, kept for third-party kexts
-  that link it), `org.ravynos.driver.ACPIPlatform`, `com.apple.driver.AppleAPIC` (verify
+  that link it), `org.graphyx.driver.ACPIPlatform`, `com.apple.driver.AppleAPIC` (verify
   the ID third-party kexts expect).
 - IORegistry: root `IOPlatformExpertDevice` properties `IOPlatformUUID`,
   `IOPlatformSerialNumber`, `model`, `compatible`; `IOACPIPlatformDevice` nubs with
@@ -1693,7 +1693,7 @@ SMBIOS identity, ACPI battery and AC nubs, ACPI S5 shutdown, and the x86_64 T3 r
 PureDarwin seeds (AMD/TSC XNU changes, uACPI, ACPI platform expert): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
 - `IOACPIFamily` — re-vendored from Apple's tagged release (APSL-2.0, ADR-22).
-  `old:Kernel/Extensions/IOACPIFamily/` (with PureDarwin and ravynOS changes, audited
+  `old:Kernel/Extensions/IOACPIFamily/` (with PureDarwin and GRAPHYX changes, audited
   1/10, BUG-14) is read as a reference only. Keep from Apple's design: `ACPIPlatformExpert`, `ACPICPU`, `ACPIPCIBridge`, `ACPIRTC`,
   `EFINVRAM`, `IOACPIPlatformDevice`. Change: split the platform expert into its own
   kext; add AML; add SMBIOS; remove hard-coded tables.
@@ -1714,15 +1714,15 @@ kernel.
 
 **Build and test.**
 
-- `rv build -t x86_64-ravynos xnu ACPIPlatform IOACPIFamily AppleAPIC IOPCIFamily`
-- `rv kernelcache` builds the boot collection; `rv image -t x86_64-ravynos t0` builds
+- `forge build -t x86_64-graphyx xnu ACPIPlatform IOACPIFamily AppleAPIC IOPCIFamily`
+- `forge kernelcache` builds the boot collection; `forge image -t x86_64-graphyx t0` builds
   the T0 image (`Tests/images/t0/image.toml`).
-- `rv test boot-x86_64` (`Tests/boot/x86_64/test.toml`, kind `qemu`, TCG,
+- `forge test boot-x86_64` (`Tests/boot/x86_64/test.toml`, kind `qemu`, TCG,
   `-cpu Skylake-Client`): serial log shows the TSC path taken (the loader path), CPU
   count equals `-smp`, `hw.ncpu` matches, T0 exit status printed.
-- `rv test boot-x86_64-amd` (`Tests/boot/x86_64-amd/test.toml`, TCG, `-cpu EPYC`): same
+- `forge test boot-x86_64-amd` (`Tests/boot/x86_64-amd/test.toml`, TCG, `-cpu EPYC`): same
   checks.
-- `rv test platform-x86_64` (`Tests/boot/x86_64/platform/test.toml`): IORegistry dump
+- `forge test platform-x86_64` (`Tests/boot/x86_64/platform/test.toml`): IORegistry dump
   contains `IOPlatformUUID` equal to the expected SHA-1 hash of the QEMU `-uuid`, serial
   number from `-smbios type=1,serial=...`, `nvram boot-args` round-trips, QEMU's ACPI
   battery and AC nubs appear, `shutdown -h` exits QEMU with status 0, `reboot`
@@ -1752,7 +1752,7 @@ policy, ACPI S3, CPU power management, battery reporting).
 4. Register the boot CPU through `ACPICPU`; confirm IOKit matching completes.
 5. Read GAP-18, GAP-12, GAP-21, BUG-05. Interim: ld64.lld test kernels (high half at
    `0xffffff8000200000`, `LC_UNIXTHREAD` via `Boot/mkkernel`, ADR-34) and a hand-made
-   prelinked image are allowed until `rv kernelcache` exists (ADR-04).
+   prelinked image are allowed until `forge kernelcache` exists (ADR-04).
 
 **Open questions.**
 
@@ -1761,7 +1761,7 @@ policy, ACPI S3, CPU power management, battery reporting).
 ### S07 — arm64 platform
 
 **Purpose.** Run XNU on arm64 machines that are not Apple's: QEMU `virt` first, generic
-arm64 hardware with GICv3 and PSCI later, through a new board `RVVIRT` derived from
+arm64 hardware with GICv3 and PSCI later, through a new board `VIRTBOARD` derived from
 `VMAPPLE` (ADR-11), and define how arm64 and arm64e binaries are treated.
 
 **How macOS behaves.** Apps observe 16 KiB pages (`vm_page_size`, `hw.pagesize`),
@@ -1775,27 +1775,27 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
 
 **Design.**
 
-*Patch list (`Kernel/patches/arm64-rvvirt/`, fate: permanent).*
+*Patch list (`Kernel/patches/arm64-virtboard/`, fate: permanent).*
 
-1. `pexpert/pexpert/arm64/board_config.h`: add an `ARM64_BOARD_CONFIG_RVVIRT` block next
-   to VMAPPLE's (`:307-319`): include `RVVIRT.h`, `MAX_L2_CLINE 7`, `MAX_CPUS 32`,
+1. `pexpert/pexpert/arm64/board_config.h`: add an `ARM64_BOARD_CONFIG_VIRTBOARD` block next
+   to VMAPPLE's (`:307-319`): include `VIRTBOARD.h`, `MAX_L2_CLINE 7`, `MAX_CPUS 32`,
    `MAX_CPU_CLUSTERS 1`, `USE_APPLEARMSMP 1`, `NO_XNU_PLATFORM_ERROR_HANDLER 1`.
-2. `pexpert/pexpert/arm64/RVVIRT.h`: copy of `VMAPPLE.h` with these changes:
+2. `pexpert/pexpert/arm64/VIRTBOARD.h`: copy of `VMAPPLE.h` with these changes:
    - remove `CPU_HAS_APPLE_PAC`, `HAS_PARAVIRTUALIZED_PAC`, `HAS_PARAVIRTUALIZED_CTRR`;
    - remove `HAS_ARM_FEAT_SME`, `HAS_ARM_FEAT_SME2` for W1 (W3 decides);
    - keep `APPLEVIRTUALPLATFORM 1` (it keeps XNU away from Apple implementation-defined
-     registers, e.g. `caches_asm.s:174`); remove `VMAPPLE 1`; add `RVVIRT 1`;
+     registers, e.g. `caches_asm.s:174`); remove `VMAPPLE 1`; add `VIRTBOARD 1`;
    - keep `NO_MONITOR`, `NO_ECORE`, `HAS_GIC_V3`, `__ARM_16K_PG__`,
      `ARM_PARAMETERIZED_PMAP`, `__ARM_MIXED_PAGE_SIZE__`, `PL011_UART`.
 3. Hypercalls: with `HAS_PARAVIRTUALIZED_PAC` gone, the `hvc #0` PAC calls in
    `osfmk/arm64/machine_routines_asm.s:110-134`, `cswitch.s:258-296` and `pac_asm.h`
    compile out. `osfmk/arm64/arm64_hypercall.c:35` becomes
-   `#if APPLEVIRTUALPLATFORM && !RVVIRT`, selecting the "unsupported" stubs
+   `#if APPLEVIRTUALPLATFORM && !VIRTBOARD`, selecting the "unsupported" stubs
    (`:293-313`). Review every other `APPLEVIRTUALPLATFORM` site for `hvc`:
    `machine_routines.c:3224,3253`, `machine_routines_asm.s:1552`, `sleh.c:3076,3122`,
    `cswitch.s:62`, `sme.c:82,105`, `loose_ends.c:380`, `start.s:755` (verify each).
-4. Architecture: the kernel builds as `arm64`, not `arm64e`. rv's flag table uses
-   `--target=arm64-ravynos-macosx<min> -march=armv8.5-a -DARM64_BOARD_CONFIG_RVVIRT`
+4. Architecture: the kernel builds as `arm64`, not `arm64e`. forge's flag table uses
+   `--target=arm64-graphyx-macosx<min> -march=armv8.5-a -DARM64_BOARD_CONFIG_VIRTBOARD`
    and never follows `MakeInc.def:370-372`, which forces `arm64e`. Without
    `HAS_APPLE_PAC`, `osfmk/arm/cpuid.c:92-96` reports `CPU_ARCH_ARMv8` and the CPU
    subtype becomes `CPU_SUBTYPE_ARM64_V8` (`osfmk/arm64/cpu.c:728-735`).
@@ -1809,16 +1809,16 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
    `arm64/platform_tests.c:1565` and `kern/zalloc.c:6658`. All of them compile only
    under `KERNEL_INTEGRITY_KTRR`, `_CTRR` or `_PV_CTRR`; VMAPPLE gets `_PV_CTRR` from
    `HAS_PARAVIRTUALIZED_CTRR` (`pexpert/pexpert/arm64/apple_arm64_common.h:68-69`).
-   RVVIRT removes that define, so these references compile out.
+   VIRTBOARD removes that define, so these references compile out.
    `Kernel/port/arm64-virt/rorgn.c` still defines `rorgn_stash_range`,
    `rorgn_lockdown`, `rorgn_contains` (returns false), `rorgn_validate_core`, and
    `rorgn_begin` = `rorgn_end` = 0 (no CTRR region; kernel text protection comes from
    page tables). It replaces the four absent files: the patch removes them from
    `files.arm64` and adds ours, so the file list stays buildable with `nos_arm_asm` and
    a later `_PV_CTRR` experiment links without board code.
-6. Board library: nothing is force-loaded. The undefined symbols of the first RVVIRT
+6. Board library: nothing is force-loaded. The undefined symbols of the first VIRTBOARD
    link define the interface `Kernel/port/arm64-virt/` must provide (verify list).
-7. Kernel configuration (rv replaces `doconf`, ADR-21). The classic (non-SPTM) pmap:
+7. Kernel configuration (forge replaces `doconf`, ADR-21). The classic (non-SPTM) pmap:
    - Set `nos_arm_asm` and `nos_arm_pmap`. They are declared in `config/MASTER:331-332`
      but enabled by no public `MASTER.arm64*` line; `config` includes a file only when
      all its listed options are set (`SETUP/config/mkmakefile.c:363-500`, verify).
@@ -1830,7 +1830,7 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
    - No SPTM: never set `config_sptm` or pass `-sptm` (`MakeInc.def:1170-1186`).
    - No PPL: PPL code compiles only when `XNU_MONITOR` is defined
      (`board_config.h:65,128,148` for Apple SoCs). `VMAPPLE.h:32` sets `NO_MONITOR` and
-     `RVVIRT.h` keeps it, so `XNU_MONITOR` stays undefined.
+     `VIRTBOARD.h` keeps it, so `XNU_MONITOR` stays undefined.
    - Define `SOC_IS_VIRTUALIZED` (drops Apple CPU counters and hibernation); omit
      `config_pv_ticket`.
    - The ABI is arm64, not arm64e (patch 4).
@@ -1848,11 +1848,11 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
   `timebase-frequency` (`pexpert/arm/pe_identify_machine.c:57-80`).
 - **GICv3**: `pe_fiq.c` maps GICD and GICR from `/arm-io/gic` `reg` (four `uint64_t`
   offsets from the SoC base, `:81-120`) and handles only the timer FIQ. Device SPIs and
-  IPIs go through our `RVGICv3` kext (`IOInterruptController`), which sends SGIs via
+  IPIs go through our `GICv3` kext (`IOInterruptController`), which sends SGIs via
   `ICC_SGI1R_EL1` from `IOCPU::signalCPU` (`iokit/Kernel/IOCPU.cpp:118-125`).
 - **CPU start**: `cpu_start()` calls `PE_cpu_start_internal()`
   (`osfmk/arm64/cpu.c:968`), which calls `IOCPU::startCPU()` (`IOCPU.cpp:101-107`). Our
-  `RVVirtCPU` kext issues PSCI `CPU_ON` with the physical address of
+  `VirtualBoardCPU` kext issues PSCI `CPU_ON` with the physical address of
   `LowResetVectorBase`, which finds the CPU by MPIDR in `CpuDataEntries`
   (`cpu.c:1222-1250`; verify). `haltRestart` uses PSCI `SYSTEM_OFF` and `SYSTEM_RESET`.
   Conduit (`hvc` or `smc`) comes from the FDT.
@@ -1864,11 +1864,11 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
   `/arm-io` (`ranges`: SoC base used by `pe_arm_get_soc_base_phys`), `/arm-io/gic`,
   `/arm-io/uart0` (`compatible`, `reg`, `AAPL,phandle`), `/defaults`, `/psci`, the PCIe
   ECAM node, and `/product`.
-- **Platform kexts**: `RVVirtPlatform` (`IODTPlatformExpert` subclass), `RVVirtCPU`,
-  `RVGICv3`, `RVPL031` (RTC), PCIe ECAM host bridge for IOPCIFamily (S10 owns
+- **Platform kexts**: `VirtualBoardPlatform` (`IODTPlatformExpert` subclass), `VirtualBoardCPU`,
+  `GICv3`, `PL031` (RTC), PCIe ECAM host bridge for IOPCIFamily (S10 owns
   IOPCIFamily; verify it builds for arm64).
 - **NVRAM**: UEFI runtime variables (`GetVariable`, `SetVariable`) through an
-  `IONVRAMController` in `RVVirtPlatform`, with the same GUIDs and names as x86_64
+  `IONVRAMController` in `VirtualBoardPlatform`, with the same GUIDs and names as x86_64
   (S06), so `nvram(8)` behaves identically. QEMU `virt` gets the variables from the EDK2
   variable store.
 - **Display**: the UEFI GOP framebuffer handed over by the loader (S04) is the first
@@ -1876,7 +1876,7 @@ closed board library with `-force_load` (`MakeInc.def:1153-1156`).
 
 *ACPI platform path (W3).* Physical arm64 machines for the T3 rig are UEFI + ACPI
 (SBSA). Alongside the FDT path, the loader (S04) builds the XNU device tree from ACPI
-tables and `RVVirtPlatform` gains an ACPI mode:
+tables and `VirtualBoardPlatform` gains an ACPI mode:
 
 - MADT GICC/GICD/GICR entries → `/cpus/cpuN` `reg` (MPIDR) and `/arm-io/gic` `reg`;
 - SPCR → the PL011 (or SBSA generic UART) node and `/defaults` `serial-device`;
@@ -1886,8 +1886,8 @@ tables and `RVVirtPlatform` gains an ACPI mode:
 AML is not needed for the W3 boot path; device discovery past the static tables uses the
 ACPICA interpreter shared with S06 (verify which arm64 devices need AML).
 
-*Minimal W1 slice.* One CPU, timer FIQ, PL011 console, ramdisk root; `RVVirtPlatform`
-only. W3 adds SMP via PSCI, `RVGICv3` SPIs and IPIs, PCIe, RTC, NVRAM, shutdown, the
+*Minimal W1 slice.* One CPU, timer FIQ, PL011 console, ramdisk root; `VirtualBoardPlatform`
+only. W3 adds SMP via PSCI, `GICv3` SPIs and IPIs, PCIe, RTC, NVRAM, shutdown, the
 ACPI platform path and the arm64 T3 rig machine.
 
 *arm64e binaries (policy).* Third-party Mac apps ship `arm64` slices; universal binaries
@@ -1895,7 +1895,7 @@ also carry `x86_64`. On our `CPU_SUBTYPE_ARM64_V8` host, `ml_grade_binary()` gra
 `arm64e` as 0 (`bsd/dev/arm/kern_machdep.c:84-104`), so a fat binary runs its `arm64`
 slice and an arm64e-only executable fails `exec` with `EBADARCH`. Our dyld refuses to
 load an arm64e-only dylib or plugin with the message `"<path>: arm64e binaries are not
-supported on ravynOS; an arm64 slice is required"`. Our SDK and all system binaries are
+supported on GRAPHYX; an arm64 slice is required"`. Our SDK and all system binaries are
 `arm64`. Kexts must have an `arm64` slice (S09).
 
 *Apple Silicon hardware.* Later (ADR-18): needs a loader that runs after Apple's
@@ -1904,12 +1904,12 @@ and is not used in this repository.
 
 **Contracts.**
 
-- `ARM64_BOARD_CONFIG_RVVIRT`, `RVVIRT.h`; the device-tree nodes above (from FDT or
+- `ARM64_BOARD_CONFIG_VIRTBOARD`, `VIRTBOARD.h`; the device-tree nodes above (from FDT or
   from ACPI); arm64 `boot_args` layout; kernel `cpusubtype` `CPU_SUBTYPE_ARM64_V8`.
 - The dyld refusal message; bundle IDs
-  `org.ravynos.driver.RVVirt{Platform,CPU,GICv3,PL031}`.
+  `org.graphyx.driver.VirtualBoard{Platform,CPU,GICv3,PL031}`.
 - NVRAM variables in UEFI runtime storage, same GUIDs and names as x86_64.
-- Patch series `Kernel/patches/arm64-rvvirt/`, files `NNNN-<name>.patch` with the §2.5
+- Patch series `Kernel/patches/arm64-virtboard/`, files `NNNN-<name>.patch` with the §2.5
   header (`why:`, `fate: permanent`).
 
 **Sources.** XNU (APSL-2.0, vendored pristine, ADR-10); patches,
@@ -1917,23 +1917,23 @@ and is not used in this repository.
 (BUG-07) is not a seed: its pmap and exception stubs duplicate XNU code.
 PureDarwin seeds (arm64 board and PAC knowledge): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR-27.
 
-**Location.** `Kernel/patches/arm64-rvvirt/`; `Kernel/port/arm64-virt/` (`rorgn.c`,
+**Location.** `Kernel/patches/arm64-virtboard/`; `Kernel/port/arm64-virt/` (`rorgn.c`,
 board functions, reset-vector helper; manifest `name = "port-arm64-virt"`);
-`Kernel/Extensions/RVVirt{Platform,CPU,GICv3,PL031}/`; layer kernel.
+`Kernel/Extensions/VirtualBoard{Platform,CPU,GICv3,PL031}/`; layer kernel.
 
 **Build and test.**
 
-- `rv build -t arm64-ravynos xnu RVVirtPlatform`; `rv kernelcache`;
-  `rv image -t arm64-ravynos t0`.
-- `rv test boot-arm64-virt` (`Tests/boot/arm64/test.toml`, kind `qemu`, TCG,
+- `forge build -t arm64-graphyx xnu VirtualBoardPlatform`; `forge kernelcache`;
+  `forge image -t arm64-graphyx t0`.
+- `forge test boot-arm64-virt` (`Tests/boot/arm64/test.toml`, kind `qemu`, TCG,
   `virt,gic-version=3 -cpu max`): serial shows `hw.pagesize` 16384 and the T0 exit
   status.
-- `rv test arm64e-policy` (`Tests/apps/arm64e/test.toml`): fat `arm64`+`arm64e` runs
+- `forge test arm64e-policy` (`Tests/apps/arm64e/test.toml`): fat `arm64`+`arm64e` runs
   the arm64 slice; arm64e-only executable gets `EBADARCH`; arm64e-only dylib gets the
   message.
-- `rv test smp-arm64-virt` (`Tests/boot/arm64/smp/test.toml`, W3): `-smp 4`, all CPUs
+- `forge test smp-arm64-virt` (`Tests/boot/arm64/smp/test.toml`, W3): `-smp 4`, all CPUs
   online, IPIs delivered; `nvram boot-args` round-trips; `shutdown -h` exits QEMU.
-- `rv test boot-arm64-acpi` (`Tests/boot/arm64/acpi/test.toml`, W3): QEMU `virt` with
+- `forge test boot-arm64-acpi` (`Tests/boot/arm64/acpi/test.toml`, W3): QEMU `virt` with
   EDK2 in ACPI mode (`acpi=on`, no FDT handed to the kernel); same checks as
   `smp-arm64-virt`.
 
@@ -1977,7 +1977,7 @@ architecture allows (Mach-O, `LC_BUILD_VERSION` platform 1, Apple install names)
 
 - **Toolchain (with S02).** LLVM 18 emits ELF for `riscv64-apple-macosx` (ADR-03). An
   LLVM patch series (`Tools/toolchain/patches/riscv64-macho/`) adds:
-  - `Triple`: Mach-O object format for riscv64 with the ravynos vendor and Darwin OS;
+  - `Triple`: Mach-O object format for riscv64 with the graphyx vendor and Darwin OS;
   - `RISCVMachObjectWriter` and Mach-O relocation types for RISC-V;
   - `CPU_TYPE_RISCV` and subtype constants in `BinaryFormat/MachO.h`;
   - lld `MachO` arch support for riscv64 (relocations, stubs, chained fixups);
@@ -1993,7 +1993,7 @@ architecture allows (Mach-O, `LC_BUILD_VERSION` platform 1, Apple install names)
   - `pexpert/riscv64/`: console, `boot.h`, identify-machine, timebase from
     `/cpus` `timebase-frequency`.
   - Timer: SBI `TIME` `set_timer`, or `Sstc` (`stimecmp`) when present.
-  - Interrupts: PLIC on QEMU `virt` through an `RVPLIC` `IOInterruptController` kext;
+  - Interrupts: PLIC on QEMU `virt` through an `PLIC` `IOInterruptController` kext;
     IPIs via SBI `IPI`; AIA (APLIC, IMSIC) later.
   - SMP: SBI `HSM` `hart_start`.
   - Shutdown: SBI `SRST`.
@@ -2035,8 +2035,8 @@ page tables; `trap.S` seeds `locore.s`. `sbi.c` uses the legacy console extensio
 (`0x01`); replace it with DBCN or the UART.
 
 **Contracts.** riscv64 `boot_args` and entry state above; device-tree nodes; Mach-O
-`CPU_TYPE_RISCV` value; triple `riscv64-ravynos-macosx<min>`; rv target
-`riscv64-ravynos`.
+`CPU_TYPE_RISCV` value; triple `riscv64-graphyx-macosx<min>`; forge target
+`riscv64-graphyx`.
 
 **Sources.** Ours (BSD-2-Clause), from the RISC-V privileged, SBI and PLIC
 specifications (public). LLVM patches under Apache-2.0 with LLVM exception. OpenSBI
@@ -2045,21 +2045,21 @@ objc4 follows those components' licenses (APSL, S14, S15); compiler-rt and libun
 additions are Apache-2.0 with LLVM exception.
 
 **Location.** `Kernel/patches/riscv64/`, `Kernel/port/riscv64-virt/` (manifest
-`name = "port-riscv64-virt"`), `Kernel/Extensions/RVPLIC/`,
+`name = "port-riscv64-virt"`), `Kernel/Extensions/PLIC/`,
 `Tools/toolchain/patches/riscv64-macho/` (with S02); riscv64 runtime files inside the
 owning `Foundation/<component>/` trees (dyld, objc4, libunwind, compiler-rt,
 Libsyscall); layers kernel, build-toolchain and foundation.
 
 **Build and test.**
 
-- `rv bootstrap` builds LLVM with the riscv64 Mach-O patches.
-- `rv test toolchain-riscv64-macho` (`Tests/rv/toolchain-riscv64/test.toml`):
-  `clang --target=riscv64-ravynos-macosx` emits `MH_MAGIC_64` with `CPU_TYPE_RISCV`;
+- `forge bootstrap` builds LLVM with the riscv64 Mach-O patches.
+- `forge test toolchain-riscv64-macho` (`Tests/forge/toolchain-riscv64/test.toml`):
+  `clang --target=riscv64-graphyx-macosx` emits `MH_MAGIC_64` with `CPU_TYPE_RISCV`;
   ld64.lld links a static Mach-O.
-- `rv build -t riscv64-ravynos xnu`, `rv kernelcache`, `rv image -t riscv64-ravynos t0`,
-  then `rv test boot-riscv64-virt` (`Tests/boot/riscv64/test.toml`, OpenSBI + EDK2):
+- `forge build -t riscv64-graphyx xnu`, `forge kernelcache`, `forge image -t riscv64-graphyx t0`,
+  then `forge test boot-riscv64-virt` (`Tests/boot/riscv64/test.toml`, OpenSBI + EDK2):
   serial shows the T0 exit status.
-- `rv test t1` with `arches` including riscv64 (stage c): dyld, objc4 and libunwind
+- `forge test t1` with `arches` including riscv64 (stage c): dyld, objc4 and libunwind
   riscv64 paths exercised by the T1 program.
 
 **Done when.**
@@ -2070,7 +2070,7 @@ Libsyscall); layers kernel, build-toolchain and foundation.
   libunwind and compiler-rt pieces pass their unit tests; T1 runs.
 
 **Depends on.** S02 (LLVM patches, stage-1 build); S04 (riscv64 loader, FDT
-conversion); S05 (arch support in rv kernel build); S07 (structure of the arm64 port);
+conversion); S05 (arch support in forge kernel build); S07 (structure of the arm64 port);
 S09 (riscv64 fixups in the kernelcache tool); S13, S14, S15 (the components that
 receive the riscv64 runtime code).
 
@@ -2089,7 +2089,7 @@ receive the riscv64 runtime code).
 ### S09 — Kexts and the kernelcache
 
 **Purpose.** Link kexts into kernel collections that XNU can load, and manage kexts at
-run time: the host tool `Tools/kernelcache` (run by `rv kernelcache`), the on-target
+run time: the host tool `Tools/kernelcache` (run by `forge kernelcache`), the on-target
 `kmutil`, `kextstat` and `kernelmanagerd`, and the third-party kext policy.
 
 **How macOS behaves.** No configuration enables `CONFIG_KXLD`; XNU has no kext linker,
@@ -2156,7 +2156,7 @@ The tool is written new. `old:Kernel/kext_tools/` (APSL-2.0: kextcache, kextd, k
 sources) is read as a reference for plist handling and kext semantics. Nothing under
 the old tree is built or run by the build, including its `plktool`.
 
-Inputs: the kernel from `rv build xnu`, and kexts linked by Apple ld64 with `-kext`
+Inputs: the kernel from `forge build xnu`, and kexts linked by Apple ld64 with `-kext`
 (`MH_KEXT_BUNDLE`, ADR-04); every kext manifest declares `deps.internal = ["xnu"]`.
 
 *Run time.*
@@ -2189,9 +2189,9 @@ preferred for new drivers (S10).
 - Collection files: `/System/Library/KernelCollections/BootKernelExtensions.kc`,
   `SystemKernelExtensions.kc` (x86 only), `/Library/KernelCollections/
   AuxiliaryKernelExtensions.kc` (verify Apple paths).
-- Command: `rv kernelcache --arch <a> --kernel <k> --out <kc> [--aux] <kext>...`.
+- Command: `forge kernelcache --arch <a> --kernel <k> --out <kc> [--aux] <kext>...`.
 - Kexts built against KPIs we do not export are refused when the collection is built
-  (`kmutil create` or `rv kernelcache`), with the unresolved-symbol error above; there
+  (`kmutil create` or `forge kernelcache`), with the unresolved-symbol error above; there
   is no load-time stubbing.
 
 **Sources.** Ours (Rust, BSD-2-Clause). Format from XNU headers (APSL-2.0, read only).
@@ -2202,24 +2202,24 @@ PureDarwin seeds (kc-tools): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), ADR
 `cargo = "Cargo.toml"`, built with `cargo build --locked --release` for target `host`;
 layer build-toolchain);
 `Server/kernelmanagerd/`; `Userland/kmutil/` (`kmutil`, `kextstat`, `kextload`,
-`kextunload`); `rv image` calls `rv kernelcache`.
+`kextunload`); `forge image` calls `forge kernelcache`.
 
 **Build and test.**
 
-- `rv build -t host kernelcache`; `rv test kernelcache`
-  (`Tests/rv/kernelcache/test.toml`, kind `host`): golden collections compared field by
+- `forge build -t host kernelcache`; `forge test kernelcache`
+  (`Tests/forge/kernelcache/test.toml`, kind `host`): golden collections compared field by
   field; unresolved symbol and version-mismatch fixtures fail with exact messages.
-- `rv kernelcache` then `rv image -t x86_64-ravynos t0` and
-  `rv image -t arm64-ravynos t0`; `rv test boot-kc-x86_64`, `rv test boot-kc-arm64`
+- `forge kernelcache` then `forge image -t x86_64-graphyx t0` and
+  `forge image -t arm64-graphyx t0`; `forge test boot-kc-x86_64`, `forge test boot-kc-arm64`
   (`Tests/boot/kc/{x86_64,arm64}/test.toml`): boot collection with platform kexts boots
   T0.
-- W3: `rv test kmutil` (`Tests/apps/kmutil/test.toml`): `kextstat` lists loaded kexts;
+- W3: `forge test kmutil` (`Tests/apps/kmutil/test.toml`): `kextstat` lists loaded kexts;
   an auxiliary collection with a test kext loads after reboot on both architectures; a
   kext with an unexported KPI symbol is refused by `kmutil create`.
 
 **Done when.**
 
-- (a, W1) Boot collections built by `rv kernelcache` boot T0 on x86_64 and arm64.
+- (a, W1) Boot collections built by `forge kernelcache` boot T0 on x86_64 and arm64.
 - (b, W3) Auxiliary collection, `kernelmanagerd`, `kmutil` and `kextstat` pass the W3
   tests; T2 boots from a collection on disk.
 
@@ -2233,7 +2233,7 @@ policy for kexts); S17 (launchd for `kernelmanagerd`).
 2. Build a fileset with the kernel alone; boot it on x86_64 with `KC_hdrs_vaddr` set.
 3. Add one kext with a single KPI dependency; emit chained fixups.
 4. Read GAP-21, GAP-15, BUG-01..04. Interim: ld64.lld test kernels without kexts
-   (ADR-04) boot T0 until `rv kernelcache` passes `boot-kc-*`.
+   (ADR-04) boot T0 until `forge kernelcache` passes `boot-kc-*`.
 
 **Open questions.**
 
@@ -2268,7 +2268,7 @@ SystemExtensions.framework, launched by the kernel through the IOKit daemon.
 | IOGraphics (incl. IOGOPFramebuffer) | APSL-1.1/2.0 | W3 |
 | IOAudioFamily | APSL-2.0 (verify) | W5 |
 | IOSerialFamily | APSL-2.0 (verify) | W5 |
-| RVGPUFamily (ours, with S28) | BSD-2-Clause | W6 |
+| GPUFamily (ours, with S28) | BSD-2-Clause | W6 |
 
 - USB: Apple's `IOUSBHostFamily` is not published. Ours is written new (*USB host
   stack* below) and publishes the macOS class names and properties so
@@ -2279,7 +2279,7 @@ SystemExtensions.framework, launched by the kernel through the IOKit daemon.
   and user clients match.
 - S10 owns IOPCIFamily for both architectures; S06 and S07 supply the host bridges that
   attach to it.
-- `RVGPUFamily` (`org.ravynos.iokit.RVGPUFamily`) is the GPU family: buffer objects,
+- `GPUFamily` (`org.graphyx.iokit.GPUFamily`) is the GPU family: buffer objects,
   command submission and fences behind one user client. S10 owns the kernel family;
   S28 owns the user client protocol and the Metal and OpenGL drivers above it. S11's
   display bridge publishes into it.
@@ -2291,11 +2291,11 @@ SystemExtensions.framework, launched by the kernel through the IOKit daemon.
 - QEMU (both architectures), W3: virtio-blk (root disk), virtio-net, virtio-input,
   virtio-rng; virtio-gpu (2D scanout; S22) in W4; virtio-pci on both, virtio-mmio not
   used.
-- PC and generic arm64 hardware, W3–W4: AHCI (`RavynAHCIPort` seed), NVMe, xHCI
-  (`RavynXHCIPort` seed) with USB HID and USB mass storage (bulk-only).
+- PC and generic arm64 hardware, W3–W4: AHCI (`AHCIPort` seed), NVMe, xHCI
+  (`XHCIPort` seed) with USB HID and USB mass storage (bulk-only).
 - W4–W5: Intel and AMD display modesetting (IOFramebuffer subclass; acceleration via
   S28), Intel Ethernet (e1000e, igc), HD Audio (`IOAudioFamily` or CoreAudio server
-  driver per S27). Wi-Fi comes from S11: `RV80211Family` plus OpenBSD ISC drivers.
+  driver per S27). Wi-Fi comes from S11: `WirelessFamily` plus OpenBSD ISC drivers.
 - W6: Bluetooth. S10 owns the driver side: USB Bluetooth HCI transport and the FreeBSD
   `ng_bluetooth` stack (BSD-2-Clause, run in S11's FreeBSD environment) up to L2CAP,
   exposed to user space through one `IOBluetoothHCIController`-style user client. S31
@@ -2387,7 +2387,7 @@ the older `IOUSBFamily` reconstruction.
 and `willTerminate`/`didTerminate` handled; DMA only through `IODMACommand`; interrupts
 through an event source on the driver's work loop; power through the PM tree; logging
 through `os_log` with no per-interrupt messages; no operation reports success it did
-not perform. `RavynAHCIPort` (audited 4/10) and `RavynXHCIPort` (3/10) are references
+not perform. `AHCIPort` (audited 4/10) and `XHCIPort` (3/10) are references
 for hardware programming only and are rewritten to this standard (GAP-48).
 
 *Which classes run in user space.* HID event drivers, USB peripheral class drivers
@@ -2397,7 +2397,7 @@ stay in the kernel.
 
 **Contracts.** Family headers under `Kernel.framework`-style SDK paths (S03); bundle IDs
 `com.apple.iokit.IO*Family`; IORegistry class names and property keys; DriverKit
-framework install names; `.dext` layout; `iig` command line above; `RVGPUFamily` and
+framework install names; `.dext` layout; `iig` command line above; `GPUFamily` and
 Bluetooth HCI user-client method tables, specified in `Docs/spec/S10/` before
 implementation. Kexts link with Apple ld64 `-kext` and declare
 `deps.internal = ["xnu"]`.
@@ -2408,31 +2408,31 @@ PureDarwin seeds (virtio, AHCI, xHCI, Realtek drivers): see [PUREDARWIN-SEEDS.md
 - Families: vendored Apple releases (APSL), pristine plus patches (ADR-10).
 - IOPCIFamily, IOStorageFamily, IOHIDFamily, IONetworkingFamily, IOGraphics: vendored
   from tagged Apple releases; the copies under `old:Kernel/Extensions/` are not used.
-- `old:Kernel/Extensions/{RavynAHCIPort,RavynXHCIPort}`: references for register
+- `old:Kernel/Extensions/{AHCIPort,XHCIPort}`: references for register
   programming only, MIT
-  (ravynOS); the drivers are rewritten (GAP-48).
+  (GRAPHYX); the drivers are rewritten (GAP-48).
 - IOUSBHostFamily: ours (BSD-2-Clause), from the xHCI and USB specifications and the
   behavior of macOS.
-- virtio, NVMe, xHCI, HD Audio drivers, `RVGPUFamily`: ours (BSD-2-Clause), from public
+- virtio, NVMe, xHCI, HD Audio drivers, `GPUFamily`: ours (BSD-2-Clause), from public
   specifications.
 - FreeBSD `ng_bluetooth` and USB HCI transport: vendored pristine (BSD-2-Clause).
 - DriverKit runtime, `driverkitd`, `Tools/iig`: ours (BSD-2-Clause).
 
 **Location.** `Kernel/Extensions/<Family>/`, `Kernel/Extensions/<Driver>/` (e.g.
-`VirtioBlock`, `VirtioNet`, `VirtioGPU`, `NVMe`, `AHCI`, `XHCI`, `RVGPUFamily`,
+`VirtioBlock`, `VirtioNet`, `VirtioGPU`, `NVMe`, `AHCI`, `XHCI`, `GPUFamily`,
 `Bluetooth`), `Server/driverkitd/`,
 `Foundation/DriverKit/`, `Tools/iig/`; layers kernel, server, foundation,
 build-toolchain.
 
 **Build and test.**
 
-- `rv build -t x86_64-ravynos IOPCIFamily IOStorageFamily` and the same with
-  `-t arm64-ravynos` (W1); `VirtioBlock` and the other drivers from W3.
-- `rv test drivers-<name>` (`Tests/kpi/drivers/<name>/test.toml`): each driver under the
+- `forge build -t x86_64-graphyx IOPCIFamily IOStorageFamily` and the same with
+  `-t arm64-graphyx` (W1); `VirtioBlock` and the other drivers from W3.
+- `forge test drivers-<name>` (`Tests/kpi/drivers/<name>/test.toml`): each driver under the
   QEMU device that emulates it: block read/write and `diskutil list`, `ping` over
   virtio-net, mode list on virtio-gpu, HID report delivery, NVMe and AHCI I/O, xHCI
   enumeration with `usb-kbd` and `usb-storage`.
-- `rv test iig` (`Tests/rv/iig/test.toml`): generated headers for
+- `forge test iig` (`Tests/forge/iig/test.toml`): generated headers for
   `iokit/DriverKit/*.iig` compile in the kernel build; round-trip RPC test with a sample
   dext (W4).
 
@@ -2446,7 +2446,7 @@ build-toolchain.
   and NVMe on the T3 rig machines.
 - (c, W4) virtio-gpu and one Intel display modeset; a sample dext matches, launches
   through `driverkitd`, and survives a crash-restart.
-- (d, W6) `RVGPUFamily` serves S28's GPU driver; a USB Bluetooth adapter is enumerated
+- (d, W6) `GPUFamily` serves S28's GPU driver; a USB Bluetooth adapter is enumerated
   and `drivers-bluetooth` passes an L2CAP echo against a host peer (verify QEMU or
   physical setup).
 
@@ -2499,16 +2499,16 @@ Native drivers always win matching; foreign drivers fill gaps.
 
 *Environments.*
 
-- **`kpi-core`** (`org.ravynos.kpi.core`): built only on XNU's public KPIs (`IOKit`,
+- **`kpi-core`** (`org.graphyx.kpi.core`): built only on XNU's public KPIs (`IOKit`,
   `Libkern`, `BSDKernel`, `Mach` symbol sets). DMA through `IODMACommand`; interrupts
   through `IOInterruptEventSource` on a per-device work loop; timers through
   `thread_call`; locks through `lck_*`; PCI through `IOPCIDevice`; firmware from
   `/usr/share/firmware/<driver>/`; `ForeignDeviceNub` (IOService owning one device).
-- **FreeBSD** (`org.ravynos.kpi.freebsd`, FreeBSD 15.1 interfaces): newbus with kobj
+- **FreeBSD** (`org.graphyx.kpi.freebsd`, FreeBSD 15.1 interfaces): newbus with kobj
   method dispatch, `bus_space`, `bus_dma`, mbufs over XNU `mbuf_t`, `ifnet`/iflib over
   the network bridge, CAM over the storage bridge, `taskqueue`, `callout`, `sysctl`
   mapped to IORegistry properties.
-- **OpenBSD** (`org.ravynos.kpi.openbsd`, interfaces of a pinned OpenBSD release): the
+- **OpenBSD** (`org.graphyx.kpi.openbsd`, interfaces of a pinned OpenBSD release): the
   autoconf framework (`cfattach`, `cfdriver`, `config_found`), NetBSD-style `bus_dma`
   and `bus_space`, OpenBSD mbufs, `timeout(9)`, `task(9)`, `rwlock`, and OpenBSD's
   `net80211`. A separate environment, not a port into the FreeBSD one, because:
@@ -2520,7 +2520,7 @@ Native drivers always win matching; foreign drivers fill gaps.
     is the autoconf and `net80211` layer.
   NetBSD drivers use the same environment when their autoconf and `bus_dma` use match
   (verify per driver); otherwise they wait.
-- **Linux** (`org.ravynos.kpi.linux`, Linux 6.18 longterm interfaces): `struct device`,
+- **Linux** (`org.graphyx.kpi.linux`, Linux 6.18 longterm interfaces): `struct device`,
   `pci_driver`, `dma_*`, `netdev` and NAPI, DRM/KMS subset, workqueues, `kref`,
   `idr`/`xarray`, `request_firmware`, `request_irq`; `cfg80211`/`mac80211` only if a
   permissive Linux Wi-Fi driver needs them. Headers are written by us; each driver has
@@ -2532,25 +2532,25 @@ Native drivers always win matching; foreign drivers fill gaps.
   `.m` files under `Kernel/ForeignKPI` or `Kernel/Extensions/ForeignDrivers` as
   Objective-C.
 
-*Bridges* (`org.ravynos.kpi.bridge.*`): network → `IOEthernetController` subclass;
+*Bridges* (`org.graphyx.kpi.bridge.*`): network → `IOEthernetController` subclass;
 storage → `IOBlockStorageDevice`; display → `IOFramebuffer` subclass plus the GPU family
 user client (S28); input → `IOHIDDevice` forwarding raw reports; Wi-Fi →
-`RV80211Family`.
+`WirelessFamily`.
 
 *Wi-Fi.* Apple's `IO80211Family` is closed and its interface undocumented. We design
-`RV80211Family`: an `IOEthernetController`-derived data interface plus a control user
+`WirelessFamily`: an `IOEthernetController`-derived data interface plus a control user
 client consumed by our CoreWLAN (S20). The default path is OpenBSD drivers on OpenBSD's
 `net80211` (ISC/BSD) in the OpenBSD environment; the Wi-Fi bridge maps `net80211` state,
-scans, keys and association events onto `RV80211Family`. Supplicant work (WPA2/WPA3
+scans, keys and association events onto `WirelessFamily`. Supplicant work (WPA2/WPA3
 handshakes) runs in user space in `Server/wifid` (S20) where `net80211` does not already
 handle it (verify per driver). Firmware blobs ship under their redistribution licenses
 in `/usr/share/firmware/`, never compiled in.
 
 *Matching.* `Tools/driverkit-sdk/personalities` turns ID tables (`pci_device_id`,
 FreeBSD `PNP_INFO`, OpenBSD `pci_matchid` tables) into `IOKitPersonalities` with
-`IOProbeScore` below native drivers and `RavynForeignDriver = true`.
+`IOProbeScore` below native drivers and `ForeignDriver = true`.
 
-*User-space hosting.* `rvdriverhost` (`Server/rvdriverhost`) is a dext-style process on
+*User-space hosting.* `driverhost` (`Server/driverhost`) is a dext-style process on
 `IOUserServer` (S10) for Wi-Fi control, USB peripherals, HID and audio; a crash restarts
 the process.
 
@@ -2561,8 +2561,8 @@ the process.
   mapping → doorbell write through `IOMemoryMap`.
 - Network receive: MSI-X → work loop runs the driver's poll → bridge `inputPacket` →
   `ifnet_input`.
-- Wi-Fi control: CoreWLAN → `RV80211Family` user client → bridge → `net80211` ioctl
-  equivalents → driver; events flow back as `RV80211Family` notifications.
+- Wi-Fi control: CoreWLAN → `WirelessFamily` user client → bridge → `net80211` ioctl
+  equivalents → driver; events flow back as `WirelessFamily` notifications.
 - Display: DRM driver attaches through `pci_driver`; buffer objects are
   `IOBufferMemoryDescriptor`s; modesetting publishes through the framebuffer bridge;
   command submission arrives through the GPU family user client.
@@ -2572,7 +2572,7 @@ the process.
 In this repository (BSD-2-Clause unless noted):
 
 - `kpi-core`, the FreeBSD, OpenBSD and Linux environments, all bridges,
-  `RV80211Family`.
+  `WirelessFamily`.
 - Linux-, FreeBSD- and OpenBSD-named headers written by us from documentation and
   observed driver use, never copied from GPL headers.
 - Drivers from sourcing steps 2 and 3, vendored pristine with their own licenses.
@@ -2580,7 +2580,7 @@ In this repository (BSD-2-Clause unless noted):
   and the personality generator as the release artifact
   `driverkit-sdk-<major>.<minor>.tar.zst`.
 
-In the separate repository `ravynos-gpl-drivers` (GPL; owned by a separate work item;
+In the separate repository `graphyx-gpl-drivers` (GPL; owned by a separate work item;
 optional):
 
 - GPL-only Linux driver sources verbatim, with their patches.
@@ -2590,7 +2590,7 @@ optional):
 
 This repository never includes, fetches or builds that repository. Its drivers are
 installed by the user from an opt-in channel to `/Library/Extensions`, loaded from the
-auxiliary collection (S09) or `rvdriverhost`, never placed in the shipped image or boot
+auxiliary collection (S09) or `driverhost`, never placed in the shipped image or boot
 collection. The opt-in channel is published only after a legal review of loading GPL
 modules into the APSL kernel; that review is a requirement of the channel, not of this
 repository's waves.
@@ -2604,8 +2604,8 @@ repository's waves.
 - Artifact `driverkit-sdk-<major>.<minor>.tar.zst`:
   `include/{core,freebsd,openbsd,linux}/`, `lib/symbolsets/*.plist`, `bin/kobjgen`,
   `bin/personalities`, `share/rules.ninja`.
-- `RV80211Family` user-client methods and notifications: specified in
-  `Docs/spec/S11/rv80211.md` before implementation.
+- `WirelessFamily` user-client methods and notifications: specified in
+  `Docs/spec/S11/wireless.md` before implementation.
 
 **Sources.** Ours (BSD-2-Clause). FreeBSD drivers (BSD-2-Clause), OpenBSD drivers and
 `net80211` (ISC, BSD), NetBSD drivers (BSD-2-Clause) vendored pristine. FreeBSD's
@@ -2617,25 +2617,25 @@ PureDarwin seeds (fbsdkpi and FreeBSD/Wi-Fi drivers): see [PUREDARWIN-SEEDS.md](
 
 **Location.** `Kernel/ForeignKPI/{core,freebsd,openbsd,linux,bridges}/` (names
 `kpi-core`, `kpi-freebsd`, `kpi-openbsd`, `kpi-linux`, `kpi-bridges`),
-`Kernel/Extensions/ForeignDrivers/<driver>/`, `Kernel/Extensions/RV80211Family/`,
+`Kernel/Extensions/ForeignDrivers/<driver>/`, `Kernel/Extensions/WirelessFamily/`,
 `Tools/kobjgen/` (kind `host-tool`, `cargo = "Cargo.toml"`), `Tools/driverkit-sdk/`,
-`Server/rvdriverhost/`, `Tests/kpi/<class>/`;
+`Server/driverhost/`, `Tests/kpi/<class>/`;
 layers kernel, server, build-toolchain.
 
 **Build and test.**
 
-- `rv build -t x86_64-ravynos kpi-core kpi-freebsd vtnet` and the same with
-  `-t arm64-ravynos`.
-- Each test is `Tests/kpi/<name>/test.toml`, run with `rv test <name>`.
-- `rv test kpi-core` (DMA, IOMMU, work queue ordering, timers, locks);
-  `rv test kpi-network-vtnet` (in-kernel echo against a host peer, offloads, multicast,
+- `forge build -t x86_64-graphyx kpi-core kpi-freebsd vtnet` and the same with
+  `-t arm64-graphyx`.
+- Each test is `Tests/kpi/<name>/test.toml`, run with `forge test <name>`.
+- `forge test kpi-core` (DMA, IOMMU, work queue ordering, timers, locks);
+  `forge test kpi-network-vtnet` (in-kernel echo against a host peer, offloads, multicast,
   link change, unload under traffic).
-- `rv test kpi-network-em` (FreeBSD `em`/iflib on QEMU `e1000e`, same checks).
-- `rv test kpi-drm-virtio` or `kpi-drm-bochs` (mode set, buffer objects, fences).
-- `rv test kpi-80211` (`Tests/kpi/80211/test.toml`): host-side `net80211` state-machine
+- `forge test kpi-network-em` (FreeBSD `em`/iflib on QEMU `e1000e`, same checks).
+- `forge test kpi-drm-virtio` or `kpi-drm-bochs` (mode set, buffer objects, fences).
+- `forge test kpi-80211` (`Tests/kpi/80211/test.toml`): host-side `net80211` state-machine
   tests in the OpenBSD environment; on a physical machine with an Intel AX200 or AX210,
   `iwx` scans, associates (WPA2) and passes traffic.
-- `rv build -t host driverkit-sdk` produces the artifact; `rv test kpi-abi` diffs it
+- `forge build -t host driverkit-sdk` produces the artifact; `forge test kpi-abi` diffs it
   against the previous minor.
 
 **Done when.** Stages (a)–(c) pass on x86_64 and arm64 in QEMU.
@@ -2644,14 +2644,14 @@ layers kernel, server, build-toolchain.
 - (b) The Linux environment with an MIT DRM driver sets a mode on virtio-gpu or bochs.
 - (c) FreeBSD `em` (iflib) passes `kpi-network-em` on QEMU `e1000e`, built only from
   this repository.
-- (d) OpenBSD `iwx` through `RV80211Family` passes `kpi-80211` on the physical test
+- (d) OpenBSD `iwx` through `WirelessFamily` passes `kpi-80211` on the physical test
   machine (later).
 - (e) Optional, gates nothing: the separate GPL repository builds one GPL-only Ethernet
   driver from the published kit alone and it passes traffic in QEMU while this
   repository's license gate stays green.
 
 **Depends on.** S05 (symbol sets); S09 (auxiliary collection, personalities); S10
-(families, `IOUserServer` host); S20 (CoreWLAN and `wifid` over `RV80211Family`); S28
+(families, `IOUserServer` host); S20 (CoreWLAN and `wifid` over `WirelessFamily`); S28
 (GPU family user client); S01 (artifact publishing).
 
 **Start here.**
@@ -2732,7 +2732,7 @@ registrations must therefore be done before `startup.c:867`:
   parser implementing `CEKernelAPI_t` (`EXTERNAL_HEADERS/CoreEntitlements/`).
 
 The registration code and the trust-cache library are kernel-linked from
-`Kernel/port/common/rvpolicy_early.c` and `Kernel/port/common/trustcache/`, because the
+`Kernel/port/common/policy_early.c` and `Kernel/port/common/trustcache/`, because the
 kernel calls `trustCacheInitializeRuntime` itself and a kext from the boot collection
 is not started before `:867` unless it starts synchronously inside `PE_init_iokit`. The
 policy kext later attaches its MACF policy to the same state.
@@ -2742,10 +2742,10 @@ includes `<TrustCache/API.h>`, which is not in the tree. S12 writes that header
 clean-room from its uses in `kern_trustcache.c`, `pmap_cs.h` and `amfi.h` (`amfi.h:138`
 onward) and supplies it to S05 for the W1 kernel link. The loader passes a static trust
 cache in `/chosen/memory-map` `TrustCache` as a `DTTrustCacheRange`
-(`kern_trustcache.c:1170-1193`); `rv image` generates it from the CDHashes of every
+(`kern_trustcache.c:1170-1193`); `forge image` generates it from the CDHashes of every
 system binary. Entries there are platform binaries.
 
-*Our policy kext `RVCodeSigningPolicy` (AMFI's role, `Kernel/Extensions/RVPolicy/`).*
+*Our policy kext `CodeSigningPolicy` (AMFI's role, `Kernel/Extensions/Policy/`).*
 - Registers a MACF policy named `AMFI` with `mpo_vnode_check_signature`,
   `mpo_cred_label_update_execve`, `mpo_file_check_library_validation`
   (`security/mac_policy.h:957`), `mpo_proc_check_get_task*`, `mpo_file_check_mmap`.
@@ -2757,7 +2757,7 @@ system binary. Entries there are platform binaries.
   as listed above; `get-task-allow` controls `task_for_pid` from non-root debuggers.
 - Unsigned arm64 code is refused (as on macOS); unsigned x86_64 code runs.
 
-*Sandbox.* `RVSandbox` MACF policy registered as `Sandbox` so `__mac_syscall("Sandbox",
+*Sandbox.* `Sandbox` MACF policy registered as `Sandbox` so `__mac_syscall("Sandbox",
 ...)` reaches it (`security/mac_base.c:1586-1594`). `Foundation/libsandbox` compiles a
 subset of the SBPL profile language (`version`, `deny`, `allow`, `import`, `literal`,
 `subpath`, `regex`, `file-read*`, `file-write*`, `mach-lookup`, `network*`,
@@ -2780,7 +2780,7 @@ are built by S13 with `HAVE_SYSTEM_SECINIT` and `HAVE_SYSTEM_CONTAINERMANAGER`.
 tccd through S29's interface for file-access decisions on protected folders; S12 adds
 no TCC state of its own.
 
-*Quarantine and Gatekeeper equivalent.* `RVQuarantine` MACF policy named `Quarantine`
+*Quarantine and Gatekeeper equivalent.* `Quarantine` MACF policy named `Quarantine`
 propagates `com.apple.quarantine` to files an app writes when the app is quarantine-
 enabled (`LSFileQuarantineEnabled`); `libquarantine` exports the `qtn_file_*` API
 (verify). Attribute value format `<flags>;<hex time>;<agent>;<UUID>` (verify). Policy:
@@ -2797,7 +2797,7 @@ changing it is only possible from the recovery environment, which S33 owns.
 *Endpoint Security.* Out of scope until after W7; `es_new_client` returns the
 "not permitted" result (verify the enum name).
 
-*Signing tool `Tools/codesign`, run by `rv codesign` (Rust).* Writes embedded signatures
+*Signing tool `Tools/codesign`, run by `forge codesign` (Rust).* Writes embedded signatures
 (`CSMAGIC_EMBEDDED_SIGNATURE` `0xfade0cc0`, `cs_blobs.h:95`) with a SHA-256 code
 directory (plus SHA-1 for older deployment targets), requirements (`0xfade0c01`),
 XML and DER entitlements (`0xfade7171`, `0xfade7172`), resource directory
@@ -2810,7 +2810,7 @@ XML and DER entitlements (`0xfade7171`, `0xfade7172`), resource directory
 `img4_interface_t` and `amfi_t` registrations before `startup.c:867`;
 `TrustCache/API.h` (supplied to S05);
 `sandbox_*` exports in `/usr/lib/system/libsystem_sandbox.dylib` (verify install name);
-`~/Library/Containers/<bundle-id>/Data`; `com.apple.quarantine` format; `rv codesign
+`~/Library/Containers/<bundle-id>/Data`; `com.apple.quarantine` format; `forge codesign
 [--entitlements <plist>] [--options runtime] <path>`.
 
 **Sources.**
@@ -2825,28 +2825,28 @@ PureDarwin seeds (libsandbox): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS.md), A
 - Everything else ours (BSD-2-Clause), from TN3126, TN3127, XNU headers and observed
   behavior (section 2.3).
 
-**Location.** `Kernel/port/common/` (`rvpolicy_early.c`, `trustcache/`, the
-`TrustCache/API.h` header; layer kernel); `Kernel/Extensions/RVPolicy/`
-(`RVCodeSigningPolicy`, `RVSandbox`, `RVQuarantine`; names `RVPolicy`, `RVSandbox`,
-`RVQuarantine`; layer kernel), `Foundation/libsandbox/`, `Foundation/libquarantine/`
+**Location.** `Kernel/port/common/` (`policy_early.c`, `trustcache/`, the
+`TrustCache/API.h` header; layer kernel); `Kernel/Extensions/Policy/`
+(`CodeSigningPolicy`, `Sandbox`, `Quarantine`; names `Policy`, `Sandbox`,
+`Quarantine`; layer kernel), `Foundation/libsandbox/`, `Foundation/libquarantine/`
 (layer foundation), `Server/{secinitd,containermanagerd}/` (layer server),
 `Tools/codesign/` (`name = "codesign"`, kind `host-tool`, `cargo = "Cargo.toml"`; layer
 build-toolchain).
 
 **Build and test.**
 
-- `rv build -t host codesign`; `rv test codesign` (`Tests/rv/codesign/test.toml`):
+- `forge build -t host codesign`; `forge test codesign` (`Tests/forge/codesign/test.toml`):
   output byte-equal to
   golden signatures for fixed inputs; `codesign -dv` style dump parses Apple-signed
   fixtures from public open-source releases.
-- `rv test early-policy` (`Tests/boot/early-policy/test.toml`, both arches): the kernel
+- `forge test early-policy` (`Tests/boot/early-policy/test.toml`, both arches): the kernel
   passes `trust_cache_runtime_init` and `load_static_trust_cache`; a system binary is
   reported as platform binary from the static trust cache.
-- `rv test cs-enforcement` (`Tests/probes/codesign/test.toml`): ad-hoc arm64 binary
+- `forge test cs-enforcement` (`Tests/probes/codesign/test.toml`): ad-hoc arm64 binary
   runs; unsigned arm64 refused; a binary with one altered page is killed on page-in;
   hardened binary without `allow-jit` fails `MAP_JIT`; library validation refuses a
   foreign team's dylib.
-- `rv test sandbox` (`Tests/probes/sandbox/test.toml`): `sandbox_init` with Chromium's
+- `forge test sandbox` (`Tests/probes/sandbox/test.toml`): `sandbox_init` with Chromium's
   profile succeeds; denied operations return `EPERM`.
 
 **Done when.**
@@ -2854,7 +2854,7 @@ build-toolchain).
 - (a, W1) `TrustCache/API.h`, the trust-cache library, the `img4_interface_t` and the
   CoreEntitlements implementation satisfy the kernel link and register before
   `startup.c:867`; `early-policy` passes; the policy kext accepts ad-hoc signatures on
-  x86_64 and arm64; T0 binaries signed by `rv codesign` run.
+  x86_64 and arm64; T0 binaries signed by `forge codesign` run.
 - (b, W3) `secinitd` and `containermanagerd` create containers for a sandboxed test app
   on the T2 image; `sandbox` passes.
 - (c, W6) Every T5 binary runs signed as shipped, a tampered copy does not, sandbox and
@@ -2872,12 +2872,12 @@ for signing identities); S33 (recovery environment for `csrutil`).
 
 1. Write `TrustCache/API.h` from the uses in `kern_trustcache.c`, `pmap_cs.h`, `amfi.h`;
    hand it to S05 for the W1 link.
-2. Write `Kernel/port/common/rvpolicy_early.c`: register `img4_interface_t`, `amfi_t`
+2. Write `Kernel/port/common/policy_early.c`: register `img4_interface_t`, `amfi_t`
    (`TrustCache.version` 2) and `CEKernelAPI_t`; boot until `load_static_trust_cache`
    returns.
-3. Write `RVCodeSigningPolicy` accepting ad-hoc signatures.
-4. Write `Tools/codesign` for ad-hoc Mach-O signatures; sign T0 with `rv codesign`.
-5. Read GAP-25, GAP-16, GAP-12. No interim signer: `rv codesign` is part of stage a.
+3. Write `CodeSigningPolicy` accepting ad-hoc signatures.
+4. Write `Tools/codesign` for ad-hoc Mach-O signatures; sign T0 with `forge codesign`.
+5. Read GAP-25, GAP-16, GAP-12. No interim signer: `forge codesign` is part of stage a.
 
 **Open questions.**
 
@@ -3093,17 +3093,17 @@ a sibling or the umbrella declares it in `deps.upward = [...]`, links against th
 
 **Build and test.**
 
-- `rv build -t x86_64-ravynos libSystem` and `rv build -t arm64-ravynos libSystem`.
-- `rv test libsystem-reexports` (`Tests/rv/libsystem/test.toml`, kind `host`): every
+- `forge build -t x86_64-graphyx libSystem` and `forge build -t arm64-graphyx libSystem`.
+- `forge test libsystem-reexports` (`Tests/forge/libsystem/test.toml`, kind `host`): every
   install name, version pair and re-export matches
   `Tests/fixtures/libsystem/reexports-27.2.1.txt`; `llvm-nm` export lists match the
   census.
 - Vendored test suites where the project ships them (`Libc` tests, `libdispatch`
-  tests, `libmalloc` tests) run in QEMU as `rv test libc`, `rv test libdispatch`,
-  `rv test libmalloc` (kind `qemu`, `arches = ["x86_64", "arm64"]`).
-- `rv test libsystem-initorder` (`Tests/probes/libsystem/initorder/`): records the
+  tests, `libmalloc` tests) run in QEMU as `forge test libc`, `forge test libdispatch`,
+  `forge test libmalloc` (kind `qemu`, `arches = ["x86_64", "arm64"]`).
+- `forge test libsystem-initorder` (`Tests/probes/libsystem/initorder/`): records the
   initializer order through `kdebug` tracepoints and checks it against the list above.
-- `rv test t1` (S15) is the integration test.
+- `forge test t1` (S15) is the integration test.
 
 **Done when.**
 
@@ -3180,7 +3180,7 @@ build the dyld shared cache that holds the system libraries.
   strings) come from XNU unchanged.
 - Slice policy, both primary architectures:
   - x86_64 kernel: `x86_64h` then `x86_64`. `arm64` and `arm64e` slices are never run.
-  - arm64 kernel: `arm64` only. ravynOS builds `arm64` (ADR-11). In a universal binary
+  - arm64 kernel: `arm64` only. GRAPHYX builds `arm64` (ADR-11). In a universal binary
     with `arm64e` and `arm64` slices, `arm64` is chosen. An `arm64e`-only third-party
     binary is refused with `EBADARCH`, as on macOS without the preview boot argument.
     The kernel side is S07's; S14 makes dyld's dylib slice choice agree.
@@ -3193,18 +3193,18 @@ build the dyld shared cache that holds the system libraries.
   - Stage b (W2–W3): `Tools/dyld-cache` is the dyld project's cache builder
     (`cache-builder/`, the `dyld_shared_cache_builder` driver) ported to a Linux host.
     The port replaces Darwin-only host calls (`mach_absolute_time`, `dispatch` on the
-    host, CoreFoundation plist parsing) with portable code in patches. `rv image`
+    host, CoreFoundation plist parsing) with portable code in patches. `forge image`
     runs it per architecture over the image's `/usr/lib` and `/System/Library`.
   - Stage c (W3): the root image ships the cache and removes the cached dylib files
     from disk, keeping framework bundle directories and their `Resources`, as macOS
     does.
-- Cache location on ravynOS: `/System/Library/dyld/` until S19's Preboot volume
+- Cache location on GRAPHYX: `/System/Library/dyld/` until S19's Preboot volume
   exists, then the macOS 13+ cryptex path (verify that apps never read the path).
 - `DYLD_*` restrictions follow macOS exactly. The entitlement and
   hardened-runtime checks read code-signing state from S12; until S12 stage b, every
   process is unrestricted except setuid/setgid ones.
 - `dyld_info`, `dyld_shared_cache_util` and `dsc_extractor` from the same project are
-  built for ravynOS and for the Linux host.
+  built for GRAPHYX and for the Linux host.
 - **Optional packages** (ADR-23, ADR-14): LGPL WebKit (S30), GPL drivers' user-space
   parts and glibc (S35) install under `/Library/Optional/<package>/`. When an install
   name under `/System/Library/Frameworks/` is absent from the system (neither on disk
@@ -3235,9 +3235,9 @@ is reference only; its `cachebuilder` shows the older builder.
 
 **Build and test.**
 
-- `rv build -t arm64-ravynos dyld`, `rv build -t x86_64-ravynos dyld`,
-  `rv build -t host dyld-cache`.
-- `Tests/probes/dyld/<probe>/test.toml`, run as `rv test dyld-<probe>`: `rpath/` (nested
+- `forge build -t arm64-graphyx dyld`, `forge build -t x86_64-graphyx dyld`,
+  `forge build -t host dyld-cache`.
+- `Tests/probes/dyld/<probe>/test.toml`, run as `forge test dyld-<probe>`: `rpath/` (nested
   `@rpath`, `@loader_path`), `chained/` (chained fixups, both pointer formats for each
   architecture), `weak/`, `reexport/`, `fat/` (universal binary with `x86_64`,
   `x86_64h`, `arm64`, `arm64e`: checks the chosen slice), `dyldenv/`
@@ -3245,14 +3245,14 @@ is reference only; its `cachebuilder` shows the older builder.
   `cachepath/` (stage c: `dlopen` of a cached path succeeds, `stat` fails), `optional/`
   (a framework present only under `/Library/Optional/test/` loads; a same-named system
   framework wins when both exist).
-- `rv test dyld-cache` builds a cache on the host and checks it with
+- `forge test dyld-cache` builds a cache on the host and checks it with
   `dyld_shared_cache_util -list`.
 
 **Done when.**
 
 - a (W2): T1 passes on x86_64 and arm64 with no cache; the `rpath`, `chained`, `weak`,
   `reexport`, `fat`, `dyldenv`, `optional` probes pass.
-- b (W3): `rv image` produces a cache per architecture on a Linux host; T2 boots with
+- b (W3): `forge image` produces a cache per architecture on a Linux host; T2 boots with
   it; `cachepath` passes; budget P8 is measured with the cache.
 
 **Depends on.** S02 (Apple `ld64` from W1, `ld64.lld`), S05 (XNU shared-region syscalls,
@@ -3292,7 +3292,7 @@ uses: CoreFoundation (C) and Foundation (Objective-C).
 - `CFPreferences` and `NSUserDefaults` talk to `cfprefsd` (S18).
 - `NSKeyedArchiver` writes binary property lists with `$archiver`, `$version`
   (100000), `$top`, `$objects` keys; `$null` at index 0; class info in `$classes` and
-  `$classname`. Archives written on macOS must decode on ravynOS and the reverse.
+  `$classname`. Archives written on macOS must decode on GRAPHYX and the reverse.
 - `NSXPCConnection` sends `NSSecureCoding` objects over XPC (S17).
 - `NSProcessInfo.operatingSystemVersion` returns the product version (S18).
 
@@ -3386,13 +3386,13 @@ read-write (S19 stage b).
 
 **Build and test.**
 
-- `rv build -t <target> objc4 CoreFoundation Foundation t1` for `x86_64-ravynos` and
-  `arm64-ravynos`.
-- objc4's own test suite (`objc4/test/`) under `rv test objc4`.
-- `Tests/probes/foundation/<Class>/test.toml` per class (`rv test foundation-<Class>`);
-  `rv test cf-runloop` (`Tests/probes/cf/runloop/`: Mach port source, timer,
+- `forge build -t <target> objc4 CoreFoundation Foundation t1` for `x86_64-graphyx` and
+  `arm64-graphyx`.
+- objc4's own test suite (`objc4/test/`) under `forge test objc4`.
+- `Tests/probes/foundation/<Class>/test.toml` per class (`forge test foundation-<Class>`);
+  `forge test cf-runloop` (`Tests/probes/cf/runloop/`: Mach port source, timer,
   main-queue drain).
-- `rv test t1` (`Tests/apps/t1/test.toml`, kind `qemu`, `arches = ["x86_64",
+- `forge test t1` (`Tests/apps/t1/test.toml`, kind `qemu`, `arches = ["x86_64",
   "arm64"]`, image `Tests/images/t1/image.toml`).
 
 **Done when.**
@@ -3446,8 +3446,8 @@ S02's.
 **Design.**
 
 - Runtime and standard library from `swiftlang/swift` at the release whose runtime
-  ships in macOS 27.2.1 (verify version), built for `x86_64-ravynos-macosx` and
-  `arm64-ravynos-macosx`, installed in `/usr/lib/swift/` with Apple's install names.
+  ships in macOS 27.2.1 (verify version), built for `x86_64-graphyx-macosx` and
+  `arm64-graphyx-macosx`, installed in `/usr/lib/swift/` with Apple's install names.
 - The open overlays in the `swift` repository (Darwin, Dispatch, ObjectiveC,
   Concurrency, Observation, Distributed, StringProcessing, RegexBuilder,
   Synchronization) are built from it. Their Clang module imports use our SDK (S03).
@@ -3492,13 +3492,13 @@ overlays, Combine.
 
 **Build and test.**
 
-- `rv build -t <target> swift-runtime swift-foundation Combine`.
+- `forge build -t <target> swift-runtime swift-foundation Combine`.
 - The `swift` repository's runtime and stdlib tests (`test/stdlib`, `validation-test`)
-  run host-cross with execution in QEMU via `rv test swift-runtime` (subset listed in
+  run host-cross with execution in QEMU via `forge test swift-runtime` (subset listed in
   `Foundation/swift/tests.txt`).
-- `rv test t1-swift` (`Tests/apps/t1-swift/`, `main.swift`): the T1 checks written in
+- `forge test t1-swift` (`Tests/apps/t1-swift/`, `main.swift`): the T1 checks written in
   Swift, plus one `async` function on the main actor and one `@Observable` class.
-- `rv test combine` (`Tests/probes/combine/`): operator semantics checked against
+- `forge test combine` (`Tests/probes/combine/`): operator semantics checked against
   fixtures recorded on macOS 27.2.1.
 
 **Done when.**
@@ -3608,8 +3608,8 @@ Clean-room, BSD-2-Clause: domain model, `xpcproxy`, ServiceManagement, wire form
 
 **Build and test.**
 
-- `rv build -t <target> launchd libxpc ServiceManagement`.
-- Probes are `Tests/probes/<group>/<probe>/test.toml`, run as `rv test
+- `forge build -t <target> launchd libxpc ServiceManagement`.
+- Probes are `Tests/probes/<group>/<probe>/test.toml`, run as `forge test
   <group>-<probe>`.
 - `Tests/probes/launchd/`: `ondemand` (lookup starts a job), `keepalive` (crash
   restarts), `bootstrap-bootout`, `print`, `gui-domain`.
@@ -3758,12 +3758,12 @@ reporting and OS version reporting.
   - `__isPlatformVersionAtLeast` and `@available` therefore pass for 27.2.1 gates.
 - **Branding decision.** Every value an API returns that applications compare is
   macOS-compatible: `ProductName` is `macOS`, versions are macOS numbers, `uname -s` is
-  `Darwin`. User-visible branding is ravynOS: About This Mac, the boot and login
-  screens, System Settings, the installer, and `sw_vers` output on a ravynOS-specific
+  `Darwin`. User-visible branding is GRAPHYX: About This Mac, the boot and login
+  screens, System Settings, the installer, and `sw_vers` output on a GRAPHYX-specific
   extra line. Branding reads its own file
-  `/System/Library/CoreServices/ravynOSVersion.plist` (keys `ProductName` =
-  `ravynOS`, `ProductVersion`, `ProductBuildVersion`, `CompatibleMacOSVersion`).
-  `old:SystemLibrary/SystemVersion.plist.in` sets `ProductName` to `ravynOS`; that
+  `/System/Library/CoreServices/GRAPHYXVersion.plist` (keys `ProductName` =
+  `GRAPHYX`, `ProductVersion`, `ProductBuildVersion`, `CompatibleMacOSVersion`).
+  `old:SystemLibrary/SystemVersion.plist.in` sets `ProductName` to `GRAPHYX`; that
   value moves to the new file.
 
 **Contracts.** `os/log.h`, `os/activity.h`, `os/signpost.h`; `/usr/bin/log`;
@@ -3792,8 +3792,8 @@ Layer `frameworks`: `Frameworks/{SystemConfiguration,OpenDirectory}/`. Data:
 
 **Build and test.**
 
-- `rv build -t <target> <name>` per component.
-- `Tests/probes/services/<probe>/test.toml` per probe, run as `rv test
+- `forge build -t <target> <name>` per component.
+- `Tests/probes/services/<probe>/test.toml` per probe, run as `forge test
   services-<probe>`: `oslog-roundtrip`, `prefs-search-order`, `prefs-byhost`,
   `notify-post`, `distnote`, `scdynamicstore`, `getpwnam`, `dscl-create-user`,
   `pam-login`, `fsevents-stream`, `tz-convert`, `sntp` (against an SNTP server the
@@ -3881,7 +3881,7 @@ BSD-3-Clause) is reference material (ADR-27).
   the Linux host without mounting: volume header, catalog and extents B-trees,
   allocation bitmap, journal (empty), case-insensitive by default, files, directories,
   symlinks, modes, uid/gid and xattrs from the image manifest. No host `newfs_hfs` is
-  built. `rv image -t <target> <name>` calls it for `Tests/images/<name>/image.toml`
+  built. `forge image -t <target> <name>` calls it for `Tests/images/<name>/image.toml`
   and `Images/<name>/image.toml`. `fsck_hfs` on the guest checks its output.
 - **HFS+.** Apple's `hfs` kext (APSL-1.2/2.0), read-only for T0, read-write from T1.
   The tree is re-vendored at the current `hfs` tag into
@@ -3953,20 +3953,20 @@ PureDarwin seeds (root mount, ext4 (license pending)): see [PUREDARWIN-SEEDS.md]
 
 **Build and test.**
 
-- `rv build -t <target> hfs vndisk libapfs hdiutil diskutil`; `rv build -t host
-  hfsimage`; `rv image -t <target> <name>` builds a ramdisk or disk image.
-- `rv test hfsimage` (`Tests/rv/hfsimage/`, kind `host`): images it writes match
-  golden catalog and volume-header dumps. `rv test hfsimage-fsck` (kind `qemu`, W3)
+- `forge build -t <target> hfs vndisk libapfs hdiutil diskutil`; `forge build -t host
+  hfsimage`; `forge image -t <target> <name>` builds a ramdisk or disk image.
+- `forge test hfsimage` (`Tests/forge/hfsimage/`, kind `host`): images it writes match
+  golden catalog and volume-header dumps. `forge test hfsimage-fsck` (kind `qemu`, W3)
   runs the guest `fsck_hfs` on them.
-- `rv test boot-ramdisk` (`Tests/boot/ramdisk/`): boots T0 from `md0`, read-only.
-- `rv test t1` (S15) boots from `md0` mounted read-write.
-- `Tests/probes/fs/<probe>/test.toml` (`rv test fs-<probe>`): `xattr`, `rsrcfork`,
+- `forge test boot-ramdisk` (`Tests/boot/ramdisk/`): boots T0 from `md0`, read-only.
+- `forge test t1` (S15) boots from `md0` mounted read-write.
+- `Tests/probes/fs/<probe>/test.toml` (`forge test fs-<probe>`): `xattr`, `rsrcfork`,
   `acl`, `clonefile`, `fullfsync`, `case-insensitive`, `getattrlist`.
-- `rv test udif` (`Tests/probes/udif/`): attach each fixture in
+- `forge test udif` (`Tests/probes/udif/`): attach each fixture in
   `Tests/fixtures/udif/`, compare file hashes.
-- `rv test diskutil` (`Tests/probes/diskutil/`): `list -plist`, `eraseVolume`, `mount`
+- `forge test diskutil` (`Tests/probes/diskutil/`): `list -plist`, `eraseVolume`, `mount`
   and `unmount` on a second virtual disk.
-- `rv test libapfs`: corpus read tests on the host; write tests verified by reading
+- `forge test libapfs`: corpus read tests on the host; write tests verified by reading
   back and by `fsck_apfs`.
 - Crash tests: power off QEMU mid-write, then `fsck` (HFS+ journal; APFS checkpoint).
 
@@ -3984,7 +3984,7 @@ PureDarwin seeds (root mount, ext4 (license pending)): see [PUREDARWIN-SEEDS.md]
 
 **Depends on.** S04 (ramdisk loading, APFS read in the loader), S05 (VFS), S09 (kexts in
 the kernelcache), S10 (storage drivers, IOMedia), S11 (ext2fs bridge), S13 (copyfile),
-S17 (launchd for diskarbitrationd), S01 (`host-tool` kind and `rv image`).
+S17 (launchd for diskarbitrationd), S01 (`host-tool` kind and `forge image`).
 
 **Start here.**
 
@@ -3994,7 +3994,7 @@ S17 (launchd for diskarbitrationd), S01 (`host-tool` kind and `rv image`).
 3. Re-vendor `hfs` into `Kernel/Extensions/hfs/upstream/` with its VENDORS entry and
    manifest.
 4. Add the `RAMDisk` property in the loader's memory map; boot T0 from `md0`.
-5. Build the `hfs` kext for both targets into the kernelcache (`rv kernelcache`).
+5. Build the `hfs` kext for both targets into the kernelcache (`forge kernelcache`).
 
 Interim: none needed.
 
@@ -4077,8 +4077,8 @@ Reference: `old:Frameworks/CFNetwork` (APSL headers), swift-corelibs-foundation.
 
 **Build and test.**
 
-- `rv build -t <target> CFNetwork Network NetworkExtension CoreWLAN wifid`.
-- Probes are `Tests/probes/net/<probe>/test.toml`, run as `rv test net-<probe>`.
+- `forge build -t <target> CFNetwork Network NetworkExtension CoreWLAN wifid`.
+- Probes are `Tests/probes/net/<probe>/test.toml`, run as `forge test net-<probe>`.
 - Stage a: `dhcp4`, `dhcp6-slaac`, `dns-getaddrinfo` (QEMU user network on both
   architectures); S18's `dhcp`, `getaddrinfo`, `dnssd-browse` cover the same daemons.
 - Stage b: `https-get` (against a local test server in the QEMU user network with a
@@ -4169,23 +4169,23 @@ architecture policy for single-architecture applications.
 - **hw.\* sysctls**: XNU's values from CPU detection (S06, S07). arm64 non-Apple CPUs
   must fill `hw.optional.arm.FEAT_*` from ID registers (S07 verifies).
 - **sysctl.proc_translated**: a patch in `Kernel/patches` registers the OID
-  unconditionally; it always returns 0 because ravynOS has no translator.
+  unconditionally; it always returns 0 because GRAPHYX has no translator.
 - **Platform identity**, stable per machine and never Apple's:
-  - Model identifier: `RavynVirtual1,1` (QEMU), `RavynPC1,1` (x86_64 PCs),
-    `RavynArm1,1` (arm64 boards); format `<Name><major>,<minor>` so parsers that split
+  - Model identifier: `Virtual1,1` (QEMU), `PC1,1` (x86_64 PCs),
+    `Arm1,1` (arm64 boards); format `<Name><major>,<minor>` so parsers that split
     on the comma work. Supplied in the device tree (`/product`, `model`) by S04.
   - `IOPlatformUUID`: the SMBIOS system UUID (type 1) on x86_64 and on UEFI arm64
     machines. When SMBIOS has none, or a placeholder, a random UUID is generated at
     first boot and stored in NVRAM, which is UEFI runtime variables on both
     architectures (S06 `EFINVRAM`, S07).
   - `IOPlatformSerialNumber`: SMBIOS serial if present and not a placeholder, else 12
-    characters `[0-9A-Z]` derived from a hash of `IOPlatformUUID`, prefixed `RV`.
+    characters `[0-9A-Z]` derived from a hash of `IOPlatformUUID`, prefixed `FORGE`.
 - **Architecture policy** (no Rosetta, no translator):
   - Universal apps run natively on both architectures.
   - An x86_64-only app on arm64, or arm64-only on x86_64: `execve` fails with
     `EBADARCH` (`bsd/kern/kern_exec.c:1953`); shells print "Bad CPU type in
     executable". LaunchServices (S25) shows: "<App> cannot open on this computer
-    because it is built only for <arch>. ravynOS does not translate applications."
+    because it is built only for <arch>. GRAPHYX does not translate applications."
 
 **Contracts.** `IOKit/*.h`, `IOKit/pwr_mgt/IOPMLib.h`, `IOKit/ps/IOPowerSources.h`,
 `IOKit/hid/IOHIDManager.h`; `/usr/bin/caffeinate`, `/usr/bin/pmset`; sysctl names and
@@ -4199,13 +4199,13 @@ missing powerd pieces. Reference: `old:Frameworks/IOKit`.
 
 **Location.** Layer `frameworks`: `Frameworks/IOKit/` (name `IOKit`). Layer `server`:
 `Server/powerd/` (name `powerd`). Layer `apps`: `Userland/pmtools/` (`caffeinate`,
-`pmset`). Layer `kernel`: `Kernel/Extensions/RavynPowerSource/`,
+`pmset`). Layer `kernel`: `Kernel/Extensions/PowerSource/`,
 `Kernel/patches/NNNN-proc-translated.patch` (header `why:`/`fate: permanent`).
 
 **Build and test.**
 
-- `rv build -t <target> IOKit powerd pmtools`.
-- Probes are `Tests/probes/<group>/<probe>/test.toml`, run as `rv test
+- `forge build -t <target> IOKit powerd pmtools`.
+- Probes are `Tests/probes/<group>/<probe>/test.toml`, run as `forge test
   <group>-<probe>`.
 - `Tests/probes/iokit/`: `matching` (finds the PCI root and a disk), `registry-path`,
   `hid-manager` (QEMU virtio keyboard), `user-client`.
@@ -4377,19 +4377,19 @@ server: `Server/WindowServer/` (`WindowServer`).
 
 **Build and test.**
 
-- `rv build IOSurface-kext IOSurface SkyLight WindowServer -t <target>` for
-  `x86_64-ravynos` and `arm64-ravynos`.
+- `forge build IOSurface-kext IOSurface SkyLight WindowServer -t <target>` for
+  `x86_64-graphyx` and `arm64-graphyx`.
 - `cargo test` inside `Server/WindowServer` runs compositor, hit-test and Spaces unit
   tests on the host with the CPU backend and a headless display.
-- `rv test ws-scene` (`Tests/apps/ws-scene/test.toml`, kind qemu) boots QEMU,
+- `forge test ws-scene` (`Tests/apps/ws-scene/test.toml`, kind qemu) boots QEMU,
   composites a fixed scene and compares the scan-out with
   `Tests/fixtures/golden/S22/scene-<arch>.png`.
-- `rv test iosurface` (`Tests/probes/S22/iosurface/test.toml`, kind qemu) runs
+- `forge test iosurface` (`Tests/probes/S22/iosurface/test.toml`, kind qemu) runs
   cross-process sharing, locking and seed tests.
-- `rv test s22-probes` (`Tests/probes/S22/test.toml`, kind qemu) runs the window-level,
-  `CGWindowListCopyWindowInfo` key and capture-denial probes on ravynOS; the same
+- `forge test s22-probes` (`Tests/probes/S22/test.toml`, kind qemu) runs the window-level,
+  `CGWindowListCopyWindowInfo` key and capture-denial probes on GRAPHYX; the same
   probes run on a Mac to produce the spec.
-- `rv test t3` is the tier test this subsystem must pass.
+- `forge test t3` is the tier test this subsystem must pass.
 
 **Done when.** (all W4)
 
@@ -4592,15 +4592,15 @@ to `/System/Library/Fonts`).
 
 **Build and test.**
 
-- `rv build CoreGraphics CoreText ImageIO ColorSync CoreVideo fontd SystemFonts`.
-- `rv test cg-draw` (`Tests/probes/S23/draw/test.toml`, kind qemu) runs the `draw-*`
-  probes on ravynOS and compares with the goldens the same probes produce on macOS.
-- `rv test ct-text` (`Tests/probes/S23/text/test.toml`, kind qemu) compares line
+- `forge build CoreGraphics CoreText ImageIO ColorSync CoreVideo fontd SystemFonts`.
+- `forge test cg-draw` (`Tests/probes/S23/draw/test.toml`, kind qemu) runs the `draw-*`
+  probes on GRAPHYX and compares with the goldens the same probes produce on macOS.
+- `forge test ct-text` (`Tests/probes/S23/text/test.toml`, kind qemu) compares line
   breaks, typographic bounds and glyph positions with probe JSON.
-- `rv test imageio` (`Tests/probes/S23/imageio/test.toml`, kind qemu) decodes the
+- `forge test imageio` (`Tests/probes/S23/imageio/test.toml`, kind qemu) decodes the
   corpus in `Tests/fixtures/images/` and compares pixels and metadata with probe
   output, including the HEIC unsupported-format results.
-- `rv test imageio-fuzz` (`Tests/probes/S23/fuzz/test.toml`, kind host) runs a fuzz
+- `forge test imageio-fuzz` (`Tests/probes/S23/fuzz/test.toml`, kind host) runs a fuzz
   target for every codec entry point.
 
 **Done when.**
@@ -4723,14 +4723,14 @@ PureDarwin seeds (QuartzCore renderer (study)): see [PUREDARWIN-SEEDS.md](PUREDA
 
 **Build and test.**
 
-- `rv build QuartzCore CoreImage WindowServer`.
-- `rv test ca-tree` (`Tests/probes/S24/tree/test.toml`, kind qemu): layer-tree probes
+- `forge build QuartzCore CoreImage WindowServer`.
+- `forge test ca-tree` (`Tests/probes/S24/tree/test.toml`, kind qemu): layer-tree probes
   compare model/presentation values at fixed media times with macOS probe output;
   implicit action lookup order; transaction nesting and completion-block order.
-- `rv test ca-render` (`Tests/probes/S24/render/test.toml`, kind qemu): fixed
+- `forge test ca-render` (`Tests/probes/S24/render/test.toml`, kind qemu): fixed
   animations sampled at given timestamps by a test hook in WindowServer, compared with
   goldens.
-- `rv test ca-hosting` (`Tests/probes/S24/hosting/test.toml`, kind qemu): process A
+- `forge test ca-hosting` (`Tests/probes/S24/hosting/test.toml`, kind qemu): process A
   exports a `CAContext`, process B hosts it, pixel check.
 
 **Done when.**
@@ -4888,16 +4888,16 @@ Layer apps: `Userland/open/` (`open`). SystemUIServer is S32's.
 
 **Build and test.**
 
-- `rv build AppKit LaunchServices pboard lsd CoreUI Bom open`.
-- `rv test appkit-probes` (`Tests/probes/S25/appkit/test.toml`, kind qemu): class
+- `forge build AppKit LaunchServices pboard lsd CoreUI Bom open`.
+- `forge test appkit-probes` (`Tests/probes/S25/appkit/test.toml`, kind qemu): class
   probes in `Tests/probes/S25/appkit/<Class>/` compared with macOS output; nib loading
   of every nib in the fixture app set (`Tests/apps/`).
-- `rv test coreui` (`Tests/probes/S25/coreui/test.toml`, kind qemu): decode every
+- `forge test coreui` (`Tests/probes/S25/coreui/test.toml`, kind qemu): decode every
   `Assets.car` in the fixture set; compare renditions with probe output of
   `NSImage imageNamed:` on macOS.
-- `rv test launchservices` (`Tests/probes/S25/launchservices/test.toml`, kind qemu):
+- `forge test launchservices` (`Tests/probes/S25/launchservices/test.toml`, kind qemu):
   UTI conformance, handler resolution, `open` behavior.
-- Tier tests: `rv test t3`, `rv test t4-<app>`, `rv test t5-<app>`.
+- Tier tests: `forge test t3`, `forge test t4-<app>`, `forge test t5-<app>`.
 
 **Done when.**
 
@@ -4907,7 +4907,7 @@ Layer apps: `Userland/open/` (`open`). SystemUIServer is S32's.
    catalogs load; copy-paste between them works; `open file.ext` picks the declared app.
 3. (W5) `Docs/spec/S25/swiftui-scope.md` lists the SwiftUI symbols the T5 SwiftUI app
    imports.
-4. (W6) `rv test t5-<app>` passes for the T5 small AppKit app and the SwiftUI app.
+4. (W6) `forge test t5-<app>` passes for the T5 small AppKit app and the SwiftUI app.
 
 **Depends on.**
 
@@ -5049,16 +5049,16 @@ PureDarwin seeds (Carbon text input): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS
 
 **Build and test.**
 
-- `rv build UIFoundation InputMethodKit HIServices KeyboardLayouts SpellCheckKit`.
-- `rv test keyboard-layouts` (`Tests/probes/S26/layouts/test.toml`, kind qemu):
+- `forge build UIFoundation InputMethodKit HIServices KeyboardLayouts SpellCheckKit`.
+- `forge test keyboard-layouts` (`Tests/probes/S26/layouts/test.toml`, kind qemu):
   `UCKeyTranslate` over every key and modifier combination compared with macOS probe
   output for the US, German, French and Japanese Kana layouts.
-- `rv test textkit` (`Tests/probes/S26/textkit/test.toml`, kind qemu): TextKit probes
+- `forge test textkit` (`Tests/probes/S26/textkit/test.toml`, kind qemu): TextKit probes
   (line fragments, glyph ranges, selection).
-- `rv test ax-client` (`Tests/probes/S26/ax/test.toml`, kind qemu): an AX client reads
+- `forge test ax-client` (`Tests/probes/S26/ax/test.toml`, kind qemu): an AX client reads
   the T3 app's window, button and text field attributes and receives
   `kAXValueChangedNotification`.
-- `rv test speech-interim` (`Tests/probes/S26/speech/test.toml`, kind qemu): the
+- `forge test speech-interim` (`Tests/probes/S26/speech/test.toml`, kind qemu): the
   speech APIs return the defined interim results.
 
 **Done when.**
@@ -5067,7 +5067,7 @@ PureDarwin seeds (Carbon text input): see [PUREDARWIN-SEEDS.md](PUREDARWIN-SEEDS
    and key repeat.
 2. (W5) The T4 apps accept text through a Japanese and a Chinese input method; spell
    checking underlines English misspellings; `AXUIElement` reads their controls and
-   `AXIsProcessTrusted` honors TCC; `rv test speech-interim` passes.
+   `AXIsProcessTrusted` honors TCC; `forge test speech-interim` passes.
 
 **Depends on.**
 
@@ -5204,24 +5204,24 @@ PureDarwin seeds (audio frameworks and coreaudiod): see [PUREDARWIN-SEEDS.md](PU
 
 **Build and test.**
 
-- `rv build coreaudiod MIDIServer CoreAudio AudioToolbox AudioUnit CoreMIDI CoreMedia
+- `forge build coreaudiod MIDIServer CoreAudio AudioToolbox AudioUnit CoreMIDI CoreMedia
   VideoToolbox AVFoundation AVFAudio CoreAudioKit`.
-- `rv test coreaudiod` (`Tests/probes/S27/coreaudiod/test.toml`, kind qemu): QEMU
+- `forge test coreaudiod` (`Tests/probes/S27/coreaudiod/test.toml`, kind qemu): QEMU
   `intel-hda` + `hda-duplex` with a WAV capture backend; a test tone played by
   `AudioQueue` is compared with the captured file (frequency, level, dropouts).
-- `rv test videotoolbox` (`Tests/probes/S27/vt/test.toml`, kind qemu): decode
+- `forge test videotoolbox` (`Tests/probes/S27/vt/test.toml`, kind qemu): decode
   conformance streams in `Tests/fixtures/media/`, compare frame hashes with reference
   decodes.
-- `rv test avplayer` (`Tests/probes/S27/avplayer/test.toml`, kind qemu): `AVPlayer`
+- `forge test avplayer` (`Tests/probes/S27/avplayer/test.toml`, kind qemu): `AVPlayer`
   plays a fixture to completion; A/V sync within 45 ms.
-- `rv test codec-unsupported` (`Tests/probes/S27/unsupported/test.toml`, kind qemu):
+- `forge test codec-unsupported` (`Tests/probes/S27/unsupported/test.toml`, kind qemu):
   H.264, HEVC and AAC fixtures return the defined errors.
 
 **Done when.** (all W5 unless stated)
 
 1. The T4 apps play and record audio through HDA in QEMU and on the T3 rig.
 2. A third-party AudioServerPlugIn loads and appears as a device.
-3. `AVPlayer` plays AV1 and VP9 MP4/WebM fixtures; `rv test codec-unsupported`
+3. `AVPlayer` plays AV1 and VP9 MP4/WebM fixtures; `forge test codec-unsupported`
    passes.
 4. (W6) `AVCaptureSession` delivers frames from a USB UVC camera on the T3 rig after
    TCC consent, and fails with the TCC error without it.
@@ -5291,7 +5291,7 @@ many apps; plus OpenGL/CGL for older apps and Qt; plus compute frameworks by cen
   ours. Design in `Docs/spec/S28/msl-frontend.md`; the fixture shaders are its
   acceptance set. No flex or bison is involved.
 - **First GPU backend.** The Intel integrated GPU of the x86_64 T3 rig, through a
-  native IOKit GPU family (`RVGPUFamily`, S10) and Mesa's Intel compiler (MIT, per-file
+  native IOKit GPU family (`GPUFamily`, S10) and Mesa's Intel compiler (MIT, per-file
   check). GPL-only DRM drivers (amdgpu) live in the separate repository (ADR-14) as
   optional extras and do not count for the W6 exit. Command submission, memory mapping
   of IOSurfaces and fences go through the family's user client.
@@ -5337,19 +5337,19 @@ PureDarwin seeds (OpenGL/CGL (license pending)): see [PUREDARWIN-SEEDS.md](PURED
 **Location.** Layer frameworks: `Frameworks/Metal/` (`Metal`), `Frameworks/MetalKit/`,
 `Frameworks/MetalCompiler/`, `Frameworks/OpenGL/` (`OpenGL`),
 `Frameworks/MetalPerformanceShaders/`, vendored Mesa at `Frameworks/Mesa/vendor/mesa/`
-(`Mesa`). Layer kernel: `Kernel/Extensions/RVGPUFamily/` (S10). Layer build-toolchain:
+(`Mesa`). Layer kernel: `Kernel/Extensions/GPUFamily/` (S10). Layer build-toolchain:
 `Tools/metal/` (`metal` and `metallib` command replacements, S34).
 
 **Build and test.**
 
-- `rv build Metal MetalKit MetalCompiler OpenGL`.
-- `rv test metal-samples` (`Tests/apps/metal-samples/test.toml`, kind qemu): the
+- `forge build Metal MetalKit MetalCompiler OpenGL`.
+- `forge test metal-samples` (`Tests/apps/metal-samples/test.toml`, kind qemu): the
   subset of Apple's Metal sample code that needs no hardware-only feature, built with
   our SDK, runs unmodified; output frames compared with goldens rendered on a Mac.
-- `rv test metallib` (`Tests/probes/S28/metallib/test.toml`, kind qemu): every fixture
+- `forge test metallib` (`Tests/probes/S28/metallib/test.toml`, kind qemu): every fixture
   `.metallib` loads; per-function reflection matches the probe output; shader results
   match on a compute test grid.
-- `rv test opengl` (`Tests/probes/S28/opengl/test.toml`, kind qemu): a GL 2.1 and a
+- `forge test opengl` (`Tests/probes/S28/opengl/test.toml`, kind qemu): a GL 2.1 and a
   4.1 core sample render matching goldens.
 
 **Done when.**
@@ -5357,12 +5357,12 @@ PureDarwin seeds (OpenGL/CGL (license pending)): see [PUREDARWIN-SEEDS.md](PURED
 1. (W5) The Metal sample subset passes on the CPU backend on both architectures;
    WindowServer's Metal compositor runs on the CPU backend.
 2. (W5) A GL 2.1 app renders through llvmpipe.
-3. (W6) `rv test metal-samples` passes on the T3 rig's Intel GPU; the T5 Qt and
+3. (W6) `forge test metal-samples` passes on the T3 rig's Intel GPU; the T5 Qt and
    Electron apps render through Metal or GL there.
 
 **Depends on.**
 
-- S10: `RVGPUFamily` for the Intel GPU, and display.
+- S10: `GPUFamily` for the Intel GPU, and display.
 - S22: IOSurface. S24: `CAMetalLayer`.
 - S02: LLVM libraries (bitcode reader, JIT).
 - S34: `metal`/`metallib` tools (W5 stage) for building test shaders.
@@ -5445,7 +5445,7 @@ privacy database that gates protected resources.
   crashes the app as macOS does (verify by probe).
 - **Minimal tccd (W4).** The same daemon and client API without prompts or databases:
   it answers screen-capture, Accessibility, Input Monitoring and file-access checks from
-  a policy file (`/Library/Preferences/com.ravynos.tcc-policy.plist`, default deny).
+  a policy file (`/Library/Preferences/org.graphyx.tcc-policy.plist`, default deny).
   The full TCC replaces the policy file in W5.
 
 **Contracts.**
@@ -5480,22 +5480,22 @@ Layer apps: `Userland/security/` (`security` command), `Userland/tccutil/`.
 
 **Build and test.**
 
-- `rv build boringssl Security securityd secd trustd authd tccd`.
-- `rv test security` (`Tests/probes/S29/security/test.toml`, kind qemu): SecItem round
+- `forge build boringssl Security securityd secd trustd authd tccd`.
+- `forge test security` (`Tests/probes/S29/security/test.toml`, kind qemu): SecItem round
   trips per class; trust evaluation over `Tests/fixtures/x509/` chains (valid, expired,
   wrong host, untrusted root) compared with probe results; Apple's own `SecurityTests`
   where they build.
-- `rv test tccd-minimal` (`Tests/probes/S29/tccd-minimal/test.toml`, kind qemu):
+- `forge test tccd-minimal` (`Tests/probes/S29/tccd-minimal/test.toml`, kind qemu):
   screen capture and AX are refused under the default policy and allowed by a policy
   entry.
-- `rv test tccd` (`Tests/probes/S29/tccd/test.toml`, kind qemu): consent prompt,
+- `forge test tccd` (`Tests/probes/S29/tccd/test.toml`, kind qemu): consent prompt,
   denial, reset; capture and AX refuse without consent.
-- `rv test codesign-api` (`Tests/probes/S29/codesign-api/test.toml`, kind qemu):
+- `forge test codesign-api` (`Tests/probes/S29/codesign-api/test.toml`, kind qemu):
   `SecStaticCodeCheckValidity` on signed and tampered bundles.
 
 **Done when.**
 
-1. (W4) `rv test tccd-minimal` passes on both architectures.
+1. (W4) `forge test tccd-minimal` passes on both architectures.
 2. (W5) The T4 apps store and read keychain items, and validate TLS certificates via
    S20 against the `security_certificates` roots.
 3. (W5) A signed app's `SecCodeCheckValidity` on itself succeeds; a tampered copy
@@ -5594,7 +5594,7 @@ an optional package from a separate repository.
   by census; its `JSContext` bridge is not provided.
 - **Staging.** Stage a (W5): JavaScriptCore API. Stage b (W6): `WKWebView` on
   LibWeb; the W6 exit requires stage b.
-- **Optional package.** The separate repository (`ravynos-webkit`) may build Apple's
+- **Optional package.** The separate repository (`graphyx-webkit`) may build Apple's
   WebKit and JavaScriptCore (LGPL) against our SDK. The user installs it under
   `/Library/Optional/<package>/` (S33); dyld (S14) resolves install names there only
   when the system lacks them. No tier, wave exit or default image depends on it.
@@ -5628,11 +5628,11 @@ and network processes are XPC services built by the `WebKit` manifest.
 
 **Build and test.**
 
-- `rv build JavaScriptCore WebKit`.
-- `rv test jsc-api` (`Tests/probes/S30/jsc/test.toml`, kind qemu): API probes compared
+- `forge build JavaScriptCore WebKit`.
+- `forge test jsc-api` (`Tests/probes/S30/jsc/test.toml`, kind qemu): API probes compared
   with macOS output: value conversion, `JSExport`, exceptions, protect/unprotect, GC
   callbacks; plus the test262 subset the engine passes, as a regression floor.
-- `rv test wkwebview` (`Tests/apps/wkwebview/test.toml`, kind qemu): a fixture app
+- `forge test wkwebview` (`Tests/apps/wkwebview/test.toml`, kind qemu): a fixture app
   loads an HTML string and a local URL, runs `evaluateJavaScript:`, receives a script
   message and navigation callbacks; rendered output compared with goldens within
   tolerance.
@@ -5641,10 +5641,10 @@ and network processes are XPC services built by the `WebKit` manifest.
 
 1. (W5, stage a) The T4 apps that link JavaScriptCore run their scripts; API probes
    pass on x86_64 and arm64.
-2. (W6, stage b) `rv test wkwebview` passes on LibWeb; the T4/T5 apps that use
+2. (W6, stage b) `forge test wkwebview` passes on LibWeb; the T4/T5 apps that use
    `WKWebView` show their embedded pages (help, sign-in pages in the census) and
    exchange script messages.
-3. (W6) The default image contains no LGPL file; `rv audit license` passes.
+3. (W6) The default image contains no LGPL file; `forge audit license` passes.
 
 **Depends on.**
 
@@ -5779,23 +5779,23 @@ server: `Server/usernoted/`, `Server/mds/`, `Server/cupsd/` (`cups`),
 
 **Build and test.**
 
-- `rv build CoreData UserNotifications usernoted mds cups PrintCore GameController
+- `forge build CoreData UserNotifications usernoted mds cups PrintCore GameController
   IOBluetooth CoreBluetooth bluetoothd CoreML`.
-- `rv test coredata` (`Tests/probes/S31/coredata/test.toml`, kind qemu): open SQLite
+- `forge test coredata` (`Tests/probes/S31/coredata/test.toml`, kind qemu): open SQLite
   stores created on macOS by probes (`Tests/fixtures/coredata/`), read and write them;
-  the schema and metadata of stores ravynOS writes match the macOS probe dump.
-- `rv test no-account` (`Tests/probes/S31/no-account/test.toml`, kind qemu): each
+  the schema and metadata of stores GRAPHYX writes match the macOS probe dump.
+- `forge test no-account` (`Tests/probes/S31/no-account/test.toml`, kind qemu): each
   account-gated API returns the documented result.
-- `rv test interim-apis` (`Tests/probes/S31/interim/test.toml`, kind qemu): SwiftData,
+- `forge test interim-apis` (`Tests/probes/S31/interim/test.toml`, kind qemu): SwiftData,
   Core ML and Spotlight importer behaviors match `interim.md`.
-- `rv test printing` (`Tests/probes/S31/printing/test.toml`, kind qemu): print a page
+- `forge test printing` (`Tests/probes/S31/printing/test.toml`, kind qemu): print a page
   to a CUPS PDF virtual printer; compare with golden.
 
 **Done when.**
 
 1. (W5) T4 apps using Core Data open and save their stores; notifications show; the
-   no-account and permission-denied behaviors match the spec; `rv test interim-apis`
-   and `rv test printing` pass.
+   no-account and permission-denied behaviors match the spec; `forge test interim-apis`
+   and `forge test printing` pass.
 2. (W6) `NSMetadataQuery` finds files by name and type; Quick Look previews images,
    PDF and text; `GCController` reports a USB Xbox controller on the T3 rig and its
    button events.
@@ -5911,13 +5911,13 @@ project (manifest names `file_cmds`, …), `Userland/freebsd-<tool>/` for FreeBS
 
 **Build and test.**
 
-- `rv build zsh file_cmds shell_cmds Finder Dock Terminal SystemUIServer -t <target>`
-  for `x86_64-ravynos` and `arm64-ravynos`; further `*_cmds` projects and apps by
+- `forge build zsh file_cmds shell_cmds Finder Dock Terminal SystemUIServer -t <target>`
+  for `x86_64-graphyx` and `arm64-graphyx`; further `*_cmds` projects and apps by
   manifest name.
-- `rv test userland` (`Tests/probes/S32/userland/test.toml`, kind qemu): per-command
+- `forge test userland` (`Tests/probes/S32/userland/test.toml`, kind qemu): per-command
   tests ported from the projects' own suites plus option/output probes from macOS.
-- `rv test t2`: boot to a login prompt and run a zsh script exercising the commands.
-- `rv test sysapps` (`Tests/apps/sysapps/test.toml`, kind qemu): drives each system app
+- `forge test t2`: boot to a login prompt and run a zsh script exercising the commands.
+- `forge test sysapps` (`Tests/apps/sysapps/test.toml`, kind qemu): drives each system app
   through the AX API (S26) and checks the Done-when conditions below.
 
 **Done when.**
@@ -5954,7 +5954,7 @@ S19 (disks), S22–S26 (GUI), S29 (TCC UI), S21 (battery, power).
 
 ### S33 — Installing apps and the operating system
 
-**Purpose.** Getting software onto a ravynOS machine: app bundles, disk images,
+**Purpose.** Getting software onto a GRAPHYX machine: app bundles, disk images,
 installer packages, in-app updaters, uninstalling, optional packages, and installing,
 updating and recovering the OS.
 
@@ -5994,8 +5994,8 @@ updating and recovering the OS.
   for `.pkg` updates.
 - **Uninstall.** Moving to Trash; LaunchServices unregisters on removal; `pkgutil`
   lists files for package removal.
-- **OS installer.** `rv image -t <target> installer` builds a bootable installer image
-  from `Images/installer/image.toml` for `x86_64-ravynos` and `arm64-ravynos`. The
+- **OS installer.** `forge image -t <target> installer` builds a bootable installer image
+  from `Images/installer/image.toml` for `x86_64-graphyx` and `arm64-graphyx`. The
   installer creates the APFS container and volume group (System, Data,
   Preboot, Recovery, VM) through S19, copies and seals the system volume, installs the
   bootloader (S04).
@@ -6033,17 +6033,17 @@ updating and recovering the OS.
 `Frameworks/Bom/` (S25). Layer apps: `Userland/installer/`, `Userland/pkgutil/`,
 `Apps/Installer/`, `Apps/OSInstaller/`. Layer server: `Server/installd/` (`installd`,
 privileged install helper). OS images: `Images/installer/`, `Images/recovery/`, built
-by `rv image` (S01).
+by `forge image` (S01).
 
 **Build and test.**
 
-- `rv build PackageKit installer pkgutil installd`.
-- `rv test installer` (`Tests/probes/S33/installer/test.toml`, kind qemu): install
+- `forge build PackageKit installer pkgutil installd`.
+- `forge test installer` (`Tests/probes/S33/installer/test.toml`, kind qemu): install
   fixture packages in `Tests/fixtures/pkg/` (flat, scripts, distribution with choices,
   signed and unsigned), compare installed files and receipts with macOS probe results.
-- `rv test sparkle` (`Tests/apps/sparkle/test.toml`, kind qemu): a fixture app with
+- `forge test sparkle` (`Tests/apps/sparkle/test.toml`, kind qemu): a fixture app with
   Sparkle updates itself from a local feed.
-- `rv test os-install` (`Tests/boot/os-install/test.toml`, kind qemu, W7): install from
+- `forge test os-install` (`Tests/boot/os-install/test.toml`, kind qemu, W7): install from
   the installer image to a blank QEMU disk, boot, update, force a failed boot, check
   fallback, then force two failed boots and check that recovery boots.
 
@@ -6054,10 +6054,10 @@ by `rv image` (S01).
 2. (W5) A Sparkle app updates itself.
 3. (W5) A fixture optional package installs under `/Library/Optional/<package>/` and
    an app linking a framework only that package provides launches.
-4. (W7) `rv test os-install` passes on x86_64 and arm64: the OS installs from its
+4. (W7) `forge test os-install` passes on x86_64 and arm64: the OS installs from its
    image, survives a failed update, and boots the recovery environment.
 
-**Depends on.** S01 (`rv image`), S04 (bootloader, boot counter, recovery boot), S12
+**Depends on.** S01 (`forge image`), S04 (bootloader, boot counter, recovery boot), S12
 (Gatekeeper, signatures), S14 (optional-package search), S17 (XPC), S19 (disk images,
 APFS volume groups, `diskutil`), S25 (LaunchServices, Bom), S29 (trust,
 authorization).
@@ -6074,7 +6074,7 @@ authorization).
 
 ### S34 — Developer tools
 
-**Purpose.** Building and debugging software for ravynOS, on ravynOS itself and on
+**Purpose.** Building and debugging software for GRAPHYX, on GRAPHYX itself and on
 other hosts, with tools shaped like Apple's command-line tools.
 
 **How macOS behaves.** Not applicable as a runtime behavior. Build scripts expect
@@ -6083,8 +6083,8 @@ other hosts, with tools shaped like Apple's command-line tools.
 
 **Design.**
 
-- **rv sdk** (host) and **xcrun** (on ravynOS). `rv sdk --show-sdk-path`,
-  `rv sdk --find <tool>`, `rv sdk <tool> …`; `/usr/bin/xcrun` implements
+- **forge sdk** (host) and **xcrun** (on GRAPHYX). `forge sdk --show-sdk-path`,
+  `forge sdk --find <tool>`, `forge sdk <tool> …`; `/usr/bin/xcrun` implements
   `--sdk macosx`, `--show-sdk-path`, `--show-sdk-version`, `--find`, and runs tools;
   `xcode-select -p` prints the developer directory. Both read the SDK's
   `SDKSettings.json`.
@@ -6110,9 +6110,9 @@ other hosts, with tools shaped like Apple's command-line tools.
   `.iconset`).
 - **Crash symbolication.** `Tools/symbolicate.py` and `Tools/crash-analyzer.py` run the
   host `nm` and a fixed table of known patterns. They stay as interim tools; the
-  replacement is `rv symbolicate` (Rust, `llvm-symbolizer` plus dSYM UUID matching)
-  on the host and `atos` on ravynOS, both reading `.ips` crash reports (S18).
-- **CMake:** a toolchain file inside the SDK at `usr/share/cmake/ravynOS.cmake` (S03)
+  replacement is `forge symbolicate` (Rust, `llvm-symbolizer` plus dSYM UUID matching)
+  on the host and `atos` on GRAPHYX, both reading `.ips` crash reports (S18).
+- **CMake:** a toolchain file inside the SDK at `usr/share/cmake/GRAPHYX.cmake` (S03)
   setting `CMAKE_OSX_SYSROOT`, `CMAKE_OSX_ARCHITECTURES` (`arm64;x86_64`) and
   `CMAKE_OSX_DEPLOYMENT_TARGET`. **SwiftPM:** with the S02 Swift toolchain.
 - **No IDE.** `xcodebuild` and `.xcodeproj` are not supported: no `xcodebuild` command
@@ -6121,57 +6121,57 @@ other hosts, with tools shaped like Apple's command-line tools.
 
 **Contracts.**
 
-- Commands on ravynOS: `/usr/bin/xcrun`, `/usr/bin/xcode-select`, `/usr/bin/codesign`,
+- Commands on GRAPHYX: `/usr/bin/xcrun`, `/usr/bin/xcode-select`, `/usr/bin/codesign`,
   `/usr/bin/lipo`, `/usr/bin/lldb`, `/usr/bin/dsymutil`, `/usr/bin/actool`,
   `/usr/bin/ibtool`, `/usr/bin/atos`, `/usr/bin/plutil`, `/usr/bin/iconutil`.
-- Host: `rv sdk`, `rv codesign`, `rv symbolicate`, `rv abi-census`.
-- SDK files: `SDKSettings.json`, `usr/share/cmake/ravynOS.cmake` (S03).
-- Census output: `Docs/spec/<Sxx>/*-demand.md` lists, regenerated by `rv abi-census`.
+- Host: `forge sdk`, `forge codesign`, `forge symbolicate`, `forge abi-census`.
+- SDK files: `SDKSettings.json`, `usr/share/cmake/GRAPHYX.cmake` (S03).
+- Census output: `Docs/spec/<Sxx>/*-demand.md` lists, regenerated by `forge abi-census`.
 
 **Sources.**
 
 - LLVM tools (lipo, dsymutil, lldb, debugserver, symbolizer): from S02, Apache-2.0
   with LLVM exception.
-- codesign, actool, ibtool, xcrun, atos, abi-census, plutil, iconutil, rv subcommands:
+- codesign, actool, ibtool, xcrun, atos, abi-census, plutil, iconutil, forge subcommands:
   clean-room, ours, BSD-2-Clause.
 - `old:Developer/Default.xctoolchain/cctools` (APSL, has `lipo`, `otool`): reference
   only; LLVM equivalents preferred.
-- CMake (BSD-3-Clause) runs on ravynOS as a user-installed package; SwiftPM
+- CMake (BSD-3-Clause) runs on GRAPHYX as a user-installed package; SwiftPM
   (Apache-2.0) ships with the S02 Swift toolchain.
 
 **Location.** Layer build-toolchain: `Tools/codesign/` (`codesign`),
 `Tools/abi-census/` (`abi-census`), `Tools/actool/`, `Tools/ibtool/`, `Tools/metal/`,
-`Tools/rv/` (sdk, symbolicate subcommands). Layer apps (on-device builds of the same
+`Tools/forge/` (sdk, symbolicate subcommands). Layer apps (on-device builds of the same
 tools): `Userland/xcrun/`, `Userland/atos/`, `Userland/plutil/`, `Userland/iconutil/`,
 `Userland/devtools-llvm/` (`lldb`, `lipo`, `dsymutil`).
 
 **Build and test.**
 
-- `rv build codesign abi-census actool ibtool metal xcrun plutil iconutil -t <target>`
-  (`host` for the build-toolchain tools; `x86_64-ravynos`, `arm64-ravynos` for on-device
+- `forge build codesign abi-census actool ibtool metal xcrun plutil iconutil -t <target>`
+  (`host` for the build-toolchain tools; `x86_64-graphyx`, `arm64-graphyx` for on-device
   builds).
-- `rv test codesign` (`Tests/rv/codesign/test.toml`, kind host): sign and verify
+- `forge test codesign` (`Tests/forge/codesign/test.toml`, kind host): sign and verify
   fixtures; compare `codesign -d -vvv` output with macOS on the same input.
-- `rv test actool` and `rv test ibtool` (`Tests/rv/actool/test.toml`,
-  `Tests/rv/ibtool/test.toml`, kind host): compile fixture catalogs and xibs; S25's
+- `forge test actool` and `forge test ibtool` (`Tests/forge/actool/test.toml`,
+  `Tests/forge/ibtool/test.toml`, kind host): compile fixture catalogs and xibs; S25's
   readers load the results.
-- `rv test abi-census` (`Tests/rv/abi-census/test.toml`, kind host): the census of the
+- `forge test abi-census` (`Tests/forge/abi-census/test.toml`, kind host): the census of the
   fixture bundles matches a stored expected list.
-- `rv test metal-tool` (`Tests/rv/metal/test.toml`, kind host): compile the S28
+- `forge test metal-tool` (`Tests/forge/metal/test.toml`, kind host): compile the S28
   fixture shaders; S28's AIR reader loads the output.
-- `rv test devtools` (`Tests/apps/cmake-hello/test.toml`, kind qemu): a CMake project
-  builds a universal, signed `.app` with the SDK on Linux and on ravynOS; lldb
+- `forge test devtools` (`Tests/apps/cmake-hello/test.toml`, kind qemu): a CMake project
+  builds a universal, signed `.app` with the SDK on Linux and on GRAPHYX; lldb
   attaches and sets a breakpoint.
 
 **Done when.**
 
-1. (W4) `rv test actool`, `rv test ibtool` and `rv test abi-census` pass; the census
+1. (W4) `forge test actool`, `forge test ibtool` and `forge test abi-census` pass; the census
    covers the T3 and T4 app sets.
-2. (W5) `rv test metal-tool` passes.
+2. (W5) `forge test metal-tool` passes.
 3. (W7) A CMake project builds a universal, signed `.app` with the SDK on Linux and the
-   same project builds on ravynOS.
-4. (W7) lldb debugs a process on ravynOS on both architectures.
-5. (W7) A crash report symbolicates with `atos` and `rv symbolicate`.
+   same project builds on GRAPHYX.
+4. (W7) lldb debugs a process on GRAPHYX on both architectures.
+5. (W7) A crash report symbolicates with `atos` and `forge symbolicate`.
 
 **Depends on.** S01 (`host-tool` manifests), S02 (LLVM, Swift toolchain), S03 (SDK,
 CMake toolchain file), S12 (signature format), S18 (crash reports), S25 (asset and nib
@@ -6180,9 +6180,9 @@ formats), S28 (MSL front end, metallib format).
 **Start here.**
 
 1. Create `Tools/abi-census` as a `host-tool` crate; run it over one fixture app.
-2. Implement `rv sdk` over the SDK layout from S03.
+2. Implement `forge sdk` over the SDK layout from S03.
 3. Move codesign logic into `Tools/codesign` with S12's format tests.
-4. Write `ravynOS.cmake` and build `Tests/apps/cmake-hello`.
+4. Write `GRAPHYX.cmake` and build `Tests/apps/cmake-hello`.
 5. Read GAP-06, GAP-25, GAP-29. Interim: `Tools/symbolicate.py` for crash work.
 
 **Open questions.** None.
@@ -6190,7 +6190,7 @@ formats), S28 (MSL front end, metallib format).
 ### S35 — Linux and FreeBSD binaries (later track)
 
 **Purpose.** Run unmodified Linux (and later FreeBSD) ELF programs natively on
-ravynOS. This track gates no tier.
+GRAPHYX. This track gates no tier.
 
 **How macOS behaves.** Not applicable: macOS does not run ELF binaries. Behavior to
 reproduce is Linux's system-call ABI as observed by programs.
@@ -6218,8 +6218,8 @@ is the root of the Linux userland.
 **Location.** Layer compat: `Compat/linux/` (`linux-compat`), kernel patches in
 `Kernel/patches/`.
 
-**Build and test.** `rv build linux-compat xnu -t <target>` for `x86_64-ravynos` and
-`arm64-ravynos`; `rv test linux-compat` (`Tests/probes/S35/test.toml`, kind qemu) runs
+**Build and test.** `forge build linux-compat xnu -t <target>` for `x86_64-graphyx` and
+`arm64-graphyx`; `forge test linux-compat` (`Tests/probes/S35/test.toml`, kind qemu) runs
 static and dynamic musl test binaries and our own syscall tests (LTP is GPL and not
 used).
 
@@ -6241,7 +6241,7 @@ ABI is targeted here).
 
 **Design.**
 
-- Board ports under `Kernel/port/arm64-<board>/` following the RVVIRT pattern (ADR-11).
+- Board ports under `Kernel/port/arm64-<board>/` following the VIRTBOARD pattern (ADR-11).
 - Touch input through IOHIDFamily digitizer events into WindowServer (S22) as pointer
   and gesture events.
 - Power management: aggressive idle, display power, battery (S21).
@@ -6255,8 +6255,8 @@ ABI is targeted here).
 **Location.** `Kernel/port/arm64-<board>/`, `Kernel/Extensions/<driver>/`,
 `Apps/OnScreenKeyboard/`.
 
-**Build and test.** `rv build xnu -t arm64-ravynos` with the board added to the xnu
-configuration; `rv test t3` run on the device.
+**Build and test.** `forge build xnu -t arm64-graphyx` with the board added to the xnu
+configuration; `forge test t3` run on the device.
 
 **Done when.** One tablet boots to the login window, and a touch on a button in the
 T3 app activates it.
@@ -6291,7 +6291,7 @@ them.
 
 T0 and T1 run before launchd, the disk drivers or the login stack exist. The harness:
 
-- `rv image --test t0` (or `t1`) builds a kernelcache whose boot collection holds the
+- `forge image --test t0` (or `t1`) builds a kernelcache whose boot collection holds the
   HFS kext (S09, S19) and an HFS image used as a memory-disk root (`rd=md0`).
 - The image is described by `Tests/images/t0/image.toml` (or `t1`): kernel, kexts,
   the files and directories of the root (including `/dev`), and the command line.
@@ -6300,12 +6300,12 @@ T0 and T1 run before launchd, the disk drivers or the login stack exist. The har
   runs.
 - T0 is freestanding: no libc, raw system calls (x86_64: `syscall` with `0x2000000 | n`;
   arm64: `svc #0x80` with the number in `x16`). It opens `/dev/console`, prints
-  `RVTEST BEGIN t0`, its argv, environment and checks, then `RVTEST PASS t0` or
-  `RVTEST FAIL t0 <reason>`, and halts with `reboot(RB_HALT)`. It is linked static by
-  Apple's ld64 and signed ad hoc by `rv codesign`.
+  `TESTKERNEL BEGIN t0`, its argv, environment and checks, then `TESTKERNEL PASS t0` or
+  `TESTKERNEL FAIL t0 <reason>`, and halts with `reboot(RB_HALT)`. It is linked static by
+  Apple's ld64 and signed ad hoc by `forge codesign`.
 - T1 is a normal dynamic program; it prints the same protocol through `NSLog` and
   `stdout`, then halts the same way.
-- `rv test t0` (and `t1`) boots the image in QEMU and passes when the serial log
+- `forge test t0` (and `t1`) boots the image in QEMU and passes when the serial log
   contains the PASS line within the time limit; QEMU is stopped after it.
 
 The T0 program is `Tests/apps/t0/main.c`. The T1 program is `Tests/apps/t1/main.m`; the
@@ -6354,8 +6354,8 @@ and tested. It reads applications, never Apple's libraries. Output:
 | P6 input to photon | ≤ 16.6 ms | WindowServer instrumentation |
 | P7 frame pacing | < 0.5 % dropped in 60 s | WindowServer instrumentation |
 | P8 cold launch, small app | ≤ 500 ms | `Tests/perf/app_launch` |
-| P9 full kernel build, 8 cores | ≤ 5 min | `rv build xnu` timing |
-| P10 per-file compile, p95 | ≤ 1 s | `rv` timing |
+| P9 full kernel build, 8 cores | ≤ 5 min | `forge build xnu` timing |
+| P10 per-file compile, p95 | ≤ 1 s | `forge` timing |
 
 Under QEMU, P3–P5 gate as ratios against a recorded baseline; absolute values are
 measured on hardware. A budget fails the build when a change regresses it more than 5 %
@@ -6366,10 +6366,10 @@ against the baseline recorded when its gate was armed.
 Every push runs, inside the container built from `Tools/ci/Containerfile`, with QEMU in
 software emulation (TCG) for both architectures:
 
-- `cargo test`, `cargo clippy -- -D warnings` and the negative tests in `Tests/rv/`;
-- `rv build` for x86_64 and arm64, and for riscv64 where its track has components;
+- `cargo test`, `cargo clippy -- -D warnings` and the negative tests in `Tests/forge/`;
+- `forge build` for x86_64 and arm64, and for riscv64 where its track has components;
 - the Mach-O assertion on every linked user-space output;
-- `rv audit license` over the whole tree and the host-tool gate over every script;
+- `forge audit license` over the whole tree and the host-tool gate over every script;
 - the format check;
 - the boot smokes and the tier harness for every tier reached, on x86_64 and arm64;
 - the mig and generated-file comparisons;
@@ -6401,16 +6401,16 @@ FreeBSD binaries, S36 phone and tablet.
 
 **Exit criteria.**
 
-- **W0.** `rv` produces Mach-O for x86_64 and arm64 with the triples of ADR-03; the
+- **W0.** `forge` produces Mach-O for x86_64 and arm64 with the triples of ADR-03; the
   negative tests fail as designed in CI; the license audit and host-tool gate cover the
   whole tree; `VENDORS` exists at the root; every vendored tree has a correct
   `_PROVENANCE`; CI runs every gate in section 5.6 that has something to check.
-- **W1.** `rv build xnu` links the kernel with no stubs on x86_64 and arm64 from a
+- **W1.** `forge build xnu` links the kernel with no stubs on x86_64 and arm64 from a
   pristine tree plus patches, with Apple's ld64 in the stage-1 toolchain; the loader
   boots it to its banner under QEMU on both;
   T0 passes on both through the early-tier harness; P2, P9 and P10 are recorded; and the tree has no
   directory outside the section 3.2 layout.
-- **W2.** The SDK is built by `rv build sdk`; T1 passes on both architectures; a
+- **W2.** The SDK is built by `forge build sdk`; T1 passes on both architectures; a
   dynamically linked Swift program runs.
 - **W3.** T2 passes on both architectures from an HFS+ disk image, with all CPUs online
   and timers calibrated; S17 and S18 services answer their probes.

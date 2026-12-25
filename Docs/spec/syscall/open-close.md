@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: open and close
 
@@ -68,7 +68,7 @@ not a file flag.
 
 ## Tests
 
-`Tests/probes/syscall/open-close` becomes a ravynOS test asserting each line as
+`Tests/probes/syscall/open-close` becomes a GRAPHYX test asserting each line as
 observed. T0 exercises `open` of `/dev/console` on every boot.
 
 ## Open points

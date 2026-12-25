@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # <Subsystem>: <topic>
 
@@ -33,7 +33,7 @@ relevant.
 
 ## Tests
 
-The probes that become ravynOS tests, and what each asserts.
+The probes that become GRAPHYX tests, and what each asserts.
 
 ## Open points
 

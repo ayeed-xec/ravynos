@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the VENDORS pin of one fetched tree as three lines: upstream, tag and
 # commit. The build-tools fetch and cache key read their pins through this
 # script. (The LLVM pin is also written in Tools/toolchain/llvm/_PROVENANCE,
-# which llvm/fetch.sh reads; `rv vendors check` checks that the two agree.)
+# which llvm/fetch.sh reads; `forge vendors check` checks that the two agree.)
 # VENDORS is read by Tools/ci/vendors.sh, the one shell reader of it.
 #
 # usage: vendor-pin.sh <name>

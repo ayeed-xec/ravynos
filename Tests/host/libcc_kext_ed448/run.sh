@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # X448 (RFC 7748) and Ed448 (RFC 8032 section 7.4) in Kernel/libcc_kext: the
 # published vectors, an X448 Diffie-Hellman round trip, and the rejections the
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_ed448.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_ed448.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: read and write
 
@@ -56,7 +56,7 @@ None.
 
 ## Tests
 
-`Tests/probes/syscall/read-write` becomes a ravynOS test asserting each line as
+`Tests/probes/syscall/read-write` becomes a GRAPHYX test asserting each line as
 observed. T0 exercises `write` to `/dev/console` on every boot.
 
 ## Open points

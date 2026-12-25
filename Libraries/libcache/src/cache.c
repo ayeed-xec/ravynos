@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libcache: an in-memory key/value cache with client reference counts.
  * An entry removed while a client still holds a reference is finalized when

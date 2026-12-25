@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # S04: Boot/include/boot_args.h matches XNU's x86_64 boot_args field for field.
 name   = "boot-args-layout"

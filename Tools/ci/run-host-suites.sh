@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Run every Tests/host/libcc_kext*/, Tests/host/apfs_core/,
 # Tests/host/apfs_read/, Tests/host/apfs_codec/ and
@@ -78,12 +78,12 @@ for suite in "$root"/Tests/host/libcc_kext*/ "$root"/Tests/host/apfs_core/ \
 	echo "run-host-suites: $name"
 	log="$out/$name.log"
 	if command -v timeout >/dev/null 2>&1; then
-		RV_BUILD_DIR="$out/$name" timeout 2400 bash "$suite/run.sh" >"$log" 2>&1
+		BUILD_DIR="$out/$name" timeout 2400 bash "$suite/run.sh" >"$log" 2>&1
 	else
-		RV_BUILD_DIR="$out/$name" bash "$suite/run.sh" >"$log" 2>&1
+		BUILD_DIR="$out/$name" bash "$suite/run.sh" >"$log" 2>&1
 	fi
 	status=$?
-	# 77 is a suite saying a leg could not run here (rv test counts it as a
+	# 77 is a suite saying a leg could not run here (forge test counts it as a
 	# skip); its marker below decides whether that was partial or whole.
 	said_skip=0
 	if [ "$status" -eq 77 ]; then

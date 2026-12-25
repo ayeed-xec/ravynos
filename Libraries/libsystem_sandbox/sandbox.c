@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
- * sandbox_check() for ravynOS, which has no sandbox subsystem: nothing is
+ * sandbox_check() for GRAPHYX, which has no sandbox subsystem: nothing is
  * blocked, so every check returns 0 (allowed). Docs/spec/sandbox-private.md.
  */
 #include <sandbox/private.h>

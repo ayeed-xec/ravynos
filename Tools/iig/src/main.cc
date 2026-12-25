@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // iig: the interface generator for the .iig dialect. See Docs/spec/iig.md for
 // the command line, the generated names and what each one answers in

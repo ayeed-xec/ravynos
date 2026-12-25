@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
-#ifndef RAVYNOS_KEYMGR_GLOBALS_H
-#define RAVYNOS_KEYMGR_GLOBALS_H
+#ifndef KEYMGR_GLOBALS_H
+#define KEYMGR_GLOBALS_H
 
 #include <stddef.h>
 

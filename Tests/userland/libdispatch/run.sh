@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libdispatch component for x86_64 and arm64 and, for each, checks
 # that libdispatch.dylib:
@@ -11,7 +11,7 @@
 #   2. links only the declared sibling dylibs (libsystem_platform,
 #      libsystem_pthread, libsystem_malloc, libsystem_c, libsystem_kernel,
 #      libsystem_blocks, libcompiler_rt, libdyld);
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency or named in the known-gap list;
 #   4. exports exactly the symbols in Docs/spec/libdispatch-exports.md for both
 #      targets and the target's own paragraph;
@@ -20,18 +20,18 @@
 #   6. syntax-checks the public dispatch/ and os/ headers against the staged
 #      sysroot.
 #
-# Each rv invocation writes into a fresh directory under
-# ${RV_BUILD_DIR:-$root/build}/tests (AGENTS.md).
+# Each forge invocation writes into a fresh directory under
+# ${BUILD_DIR:-$root/build}/tests (AGENTS.md).
 
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "libdispatch: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "libdispatch: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libdispatch.XXXXXX")
 
@@ -135,7 +135,7 @@ export_list() {
 # and os headers for the target.
 headers_probe() {
     local arch=$1 build=$2 sysroot=$2/sysroot dir probe=$out/probe.c
-    local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks -std=gnu11)
+    local -a flags=(--target="$arch-graphyx-macosx26.5" -nostdlibinc -fblocks -std=gnu11)
     flags+=(-isystem "$build/libdispatch/gen")
     for dir in "$sysroot"/*; do
         [ -d "$dir/usr/include" ] && flags+=(-isystem "$dir/usr/include")
@@ -174,17 +174,17 @@ EOF
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libdispatch >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libdispatch >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libdispatch: rv build -t $arch-ravynos failed" >&2
+        echo "libdispatch: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 6))
         continue
     fi
-    dylib=$out/$arch-ravynos/libdispatch/libdispatch.dylib
+    dylib=$out/$arch-graphyx/libdispatch/libdispatch.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links only the eight declared siblings" links_lower "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libdispatch
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libdispatch
     check "$arch: export list matches Docs/spec/libdispatch-exports.md" \
         export_list "$root/Docs/spec/libdispatch-exports.md" "$arch" "$dylib"
     check "$arch: core exports" exports "$dylib" \
@@ -205,7 +205,7 @@ for arch in x86_64 arm64; do
         _dispatch_set_target_queue _dispatch_suspend _dispatch_resume \
         _dispatch_activate _os_workgroup_create _os_workgroup_join \
         _os_workgroup_interval_start
-    check "$arch: public dispatch headers probe" headers_probe "$arch" "$out/$arch-ravynos"
+    check "$arch: public dispatch headers probe" headers_probe "$arch" "$out/$arch-graphyx"
 done
 
 echo "libdispatch: $passed passed, $failed failed"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # compiler-rt -> libcompiler_rt.dylib, the compiler builtins: the generic
 # integer and floating-point routines, the Atomically helpers and the x86_64 /
@@ -10,7 +10,7 @@
 # apple_versioning (ADR-105). BF16 and SME sources are not built.
 # Imports not exported by a declared link dependency (Libc, Libm, dyld,
 # libdispatch, libunwind) are listed as known gaps in Manifests/known-gaps.toml
-# and rv allows only those names with -U (ADR-115).
+# and forge allows only those names with -U (ADR-115).
 
 name    = "compiler-rt"
 layer   = "foundation"
@@ -175,7 +175,7 @@ umbrella              = "System"
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libcompiler_rt.dylib"]
@@ -202,7 +202,7 @@ internal = [
     "libdyld",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 sources = [
     "cpu_model/x86.c",
     "i386/fp_mode.c",
@@ -235,7 +235,7 @@ cflags = [
     "-D__DARWIN_VERS_1050=1", "-D_FORTIFY_SOURCE=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 sources = [
     "aarch64/fp_mode.c",
     "cpu_model/aarch64.c",

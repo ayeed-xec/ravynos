@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: libsystem_asl.tproj/src/asl.c includes <os/activity.h> and calls
 # os_activity_get_identifier to set the ASL_KEY_OS_ACTIVITY_ID auxiliary key.
 # os/activity.h and os_activity_* are not in the tree's libplatform, and the

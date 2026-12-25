@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# Known link gaps read by `rv check-links` (ADR-110). Each entry lists symbols
+# Known link gaps read by `forge check-links` (ADR-110). Each entry lists symbols
 # a built dylib still imports that no declared link dependency exports, grouped
 # by the library that will export them. A check passes only when the remaining
 # undefined symbols equal its listed gaps; a symbol not listed here fails the
@@ -9,7 +9,7 @@
 
 [[gap]]
 component = "libmalloc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libc"
 symbols = [
     "__NSGetEnviron", "___assert_rtn", "_abort", "_arc4random",
@@ -22,7 +22,7 @@ symbols = [
 
 [[gap]]
 component = "libmalloc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libclosure"
 symbols = [
     "__Block_object_assign", "__Block_object_dispose", "__NSConcreteGlobalBlock",
@@ -31,7 +31,7 @@ symbols = [
 
 [[gap]]
 component = "libmalloc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "Libc"
 symbols = [
     "__NSGetEnviron", "___assert_rtn", "_abort", "_arc4random",
@@ -44,7 +44,7 @@ symbols = [
 
 [[gap]]
 component = "libmalloc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libclosure"
 symbols = [
     "__Block_object_assign", "__Block_object_dispose", "__NSConcreteGlobalBlock",
@@ -53,7 +53,7 @@ symbols = [
 
 [[gap]]
 component = "libclosure"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "__os_assert_log", "__os_crash", "_abort",
@@ -61,7 +61,7 @@ symbols = [
 
 [[gap]]
 component = "libclosure"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libunwind"
 symbols = [
     "__Unwind_Resume",
@@ -69,7 +69,7 @@ symbols = [
 
 [[gap]]
 component = "libclosure"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "objc4"
 symbols = [
     "_OBJC_CLASS_$_NSObject", "_OBJC_METACLASS_$_NSObject", "__objc_empty_cache",
@@ -78,7 +78,7 @@ symbols = [
 
 [[gap]]
 component = "libclosure"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "__os_assert_log", "__os_crash", "_abort",
@@ -86,7 +86,7 @@ symbols = [
 
 [[gap]]
 component = "libclosure"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libunwind"
 symbols = [
     "__Unwind_Resume",
@@ -94,7 +94,7 @@ symbols = [
 
 [[gap]]
 component = "libclosure"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "objc4"
 symbols = [
     "_OBJC_CLASS_$_NSObject", "_OBJC_METACLASS_$_NSObject", "__objc_empty_cache",
@@ -103,7 +103,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "___stderrp", "__availability_version_check", "_abort",
@@ -114,7 +114,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libm"
 symbols = [
     "_fmaxl", "_logbl", "_scalbnl",
@@ -122,7 +122,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libdispatch"
 symbols = [
     "_dispatch_once_f",
@@ -130,7 +130,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libunwind"
 symbols = [
     "__Unwind_GetIP", "__Unwind_GetLanguageSpecificData", "__Unwind_GetRegionStart",
@@ -139,7 +139,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "___stderrp", "__availability_version_check", "_abort",
@@ -150,7 +150,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libdispatch"
 symbols = [
     "_dispatch_once_f",
@@ -158,7 +158,7 @@ symbols = [
 
 [[gap]]
 component = "compiler-rt"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libunwind"
 symbols = [
     "__Unwind_GetIP", "__Unwind_GetLanguageSpecificData", "__Unwind_GetRegionStart",
@@ -175,7 +175,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libdispatch"
 symbols = [
     "_dispatch_get_global_queue", "_dispatch_group_async_f",
@@ -184,7 +184,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libplatform"
 symbols = [
     "_ffs", "_flsl", "_index",
@@ -192,7 +192,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_asl"
 symbols = [
     "_asl_append", "_asl_get", "_asl_match", "_asl_new", "_asl_next",
@@ -202,7 +202,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_info"
 symbols = [
     "_freeifaddrs", "_getgrgid", "_getgrnam", "_getgroupcount", "_getgrouplist",
@@ -212,7 +212,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_notify"
 symbols = [
     "_notify_cancel", "_notify_check", "_notify_monitor_file", "_notify_post",
@@ -221,7 +221,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_trace"
 symbols = [
     "__os_log_default", "_os_log_pack_send_and_compose",
@@ -230,7 +230,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "_bootstrap_parent",
@@ -238,7 +238,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libdispatch"
 symbols = [
     "_dispatch_get_global_queue", "_dispatch_group_async_f",
@@ -247,7 +247,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libplatform"
 symbols = [
     "_ffs", "_flsl", "_index",
@@ -255,7 +255,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_asl"
 symbols = [
     "_asl_append", "_asl_get", "_asl_match", "_asl_new", "_asl_next",
@@ -265,7 +265,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_info"
 symbols = [
     "_freeifaddrs", "_getgrgid", "_getgrnam", "_getgroupcount", "_getgrouplist",
@@ -275,7 +275,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_notify"
 symbols = [
     "_notify_cancel", "_notify_check", "_notify_monitor_file", "_notify_post",
@@ -284,7 +284,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_trace"
 symbols = [
     "__os_log_default", "_os_log_pack_send_and_compose",
@@ -293,7 +293,7 @@ symbols = [
 
 [[gap]]
 component = "Libc"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "_bootstrap_parent",
@@ -301,7 +301,7 @@ symbols = [
 
 [[gap]]
 component = "libdispatch"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libpthread"
 symbols = [
     "_work_interval_instance_alloc", "_work_interval_instance_clear",
@@ -315,7 +315,7 @@ symbols = [
 
 [[gap]]
 component = "libdispatch"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libpthread"
 symbols = [
     "_work_interval_instance_alloc", "_work_interval_instance_clear",
@@ -329,7 +329,7 @@ symbols = [
 
 [[gap]]
 component = "libdyld"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "launchd"
 symbols = [
     "_vproc_swap_integer",
@@ -337,7 +337,7 @@ symbols = [
 
 [[gap]]
 component = "libdyld"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "launchd"
 symbols = [
     "_vproc_swap_integer",
@@ -345,7 +345,7 @@ symbols = [
 
 [[gap]]
 component = "libunwind"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "___stack_chk_fail", "___stack_chk_guard", "___stderrp",
@@ -354,7 +354,7 @@ symbols = [
 
 [[gap]]
 component = "libunwind"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "dyld"
 symbols = [
     "__dyld_find_unwind_sections", "__dyld_register_func_for_remove_image",
@@ -363,7 +363,7 @@ symbols = [
 
 [[gap]]
 component = "libunwind"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libpthread"
 symbols = [
     "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
@@ -371,7 +371,7 @@ symbols = [
 
 [[gap]]
 component = "libunwind"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "Libc"
 symbols = [
     "___assert_rtn", "___stack_chk_fail", "___stack_chk_guard", "___stderrp",
@@ -380,7 +380,7 @@ symbols = [
 
 [[gap]]
 component = "libunwind"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "dyld"
 symbols = [
     "__dyld_find_unwind_sections", "__dyld_register_func_for_remove_image",
@@ -389,7 +389,7 @@ symbols = [
 
 [[gap]]
 component = "libunwind"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libpthread"
 symbols = [
     "_pthread_rwlock_rdlock", "_pthread_rwlock_unlock", "_pthread_rwlock_wrlock",
@@ -397,7 +397,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "dyld"
 symbols = [
     "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
@@ -406,7 +406,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_collections"
 symbols = [
     "_os_map_64_init",
@@ -420,7 +420,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_darwin"
 symbols = [
     "_os_variant_has_internal_diagnostics",
@@ -428,7 +428,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "_bootstrap_look_up2",
@@ -436,7 +436,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "dyld"
 symbols = [
     "__dyld_get_image_uuid", "__dyld_get_shared_cache_range",
@@ -445,7 +445,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_collections"
 symbols = [
     "_os_map_64_init",
@@ -459,7 +459,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_darwin"
 symbols = [
     "_os_variant_has_internal_diagnostics",
@@ -467,7 +467,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_notify"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "_bootstrap_look_up2",
@@ -475,7 +475,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "dyld"
 symbols = [
     "_dlclose", "_dlerror", "_dlopen", "_dlsym"
@@ -483,7 +483,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libplatform"
 symbols = [
     "_ffs", "_index"
@@ -491,7 +491,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_dnssd"
 symbols = [
     "_DNSServiceCreateConnection", "_DNSServiceProcessResult",
@@ -501,7 +501,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_darwin"
 symbols = [
     "_os_variant_allows_internal_security_policies"
@@ -509,7 +509,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_create_from_plist"
@@ -517,7 +517,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "dyld"
 symbols = [
     "_dlclose", "_dlerror", "_dlopen", "_dlsym"
@@ -525,7 +525,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libplatform"
 symbols = [
     "_ffs", "_index"
@@ -533,7 +533,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_dnssd"
 symbols = [
     "_DNSServiceCreateConnection", "_DNSServiceProcessResult",
@@ -543,7 +543,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_darwin"
 symbols = [
     "_os_variant_allows_internal_security_policies"
@@ -551,7 +551,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_info"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_create_from_plist"
@@ -566,7 +566,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_connection_create_mach_service", "_xpc_pipe_create",
@@ -575,7 +575,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_info"
 symbols = [
     "_configuration_profile_copy_property_list",
@@ -583,7 +583,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_darwin"
 symbols = [
     "_os_variant_is_basesystem",
@@ -591,7 +591,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libc"
 symbols = [
     "_bootstrap_look_up2", "_fls",
@@ -599,7 +599,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libunwind"
 symbols = [
     "__Unwind_Resume",
@@ -607,7 +607,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_connection_create_mach_service", "_xpc_pipe_create",
@@ -616,7 +616,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_info"
 symbols = [
     "_configuration_profile_copy_property_list",
@@ -624,7 +624,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_darwin"
 symbols = [
     "_os_variant_is_basesystem",
@@ -632,7 +632,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "Libc"
 symbols = [
     "_bootstrap_look_up2", "_fls",
@@ -640,7 +640,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_asl"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libunwind"
 symbols = [
     "__Unwind_Resume",
@@ -653,7 +653,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "dyld"
 symbols = [
     "__dyld_get_image_slide", "_getsectdatafromheader_64",
@@ -661,7 +661,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "Libc"
 symbols = [
     "_bootstrap_strerror",
@@ -669,7 +669,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libsystem_trace"
 symbols = [
     "__os_trace_basesystem_storage_available",
@@ -677,7 +677,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_create_from_plist",
@@ -685,7 +685,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "dyld"
 symbols = [
     "__dyld_get_image_slide", "_getsectdatafromheader_64",
@@ -693,7 +693,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "Libc"
 symbols = [
     "_bootstrap_strerror",
@@ -701,7 +701,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libsystem_trace"
 symbols = [
     "__os_trace_basesystem_storage_available",
@@ -709,7 +709,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_darwin"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_create_from_plist",
@@ -721,7 +721,7 @@ symbols = [
 
 [[gap]]
 component = "libcopyfile"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "__xpc_runtime_is_app_sandboxed",
@@ -729,7 +729,7 @@ symbols = [
 
 [[gap]]
 component = "libcopyfile"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "__xpc_runtime_is_app_sandboxed",
@@ -740,7 +740,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_configuration"
-target = "x86_64-ravynos"
+target = "x86_64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_connection_create_mach_service",
@@ -748,7 +748,7 @@ symbols = [
 
 [[gap]]
 component = "libsystem_configuration"
-target = "arm64-ravynos"
+target = "arm64-graphyx"
 provider = "libxpc"
 symbols = [
     "_xpc_connection_create_mach_service",

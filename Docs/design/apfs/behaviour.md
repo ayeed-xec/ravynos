@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS behaviour beyond the on-disk format
 
@@ -218,7 +218,7 @@ What the sources say (APSL xnu):
 
 The work splits into two parts. The file system stores the xattr, the resource fork
 and the flag. Decompression happens in xnu's decmpfs, through decompressors
-registered with `register_decmpfs_decompressor` (`decmpfs.h:278`). ravynOS will
+registered with `register_decmpfs_decompressor` (`decmpfs.h:278`). GRAPHYX will
 need its own decompressor kext for zlib, LZVN and LZFSE.
 
 - UNVERIFIED-memory: the types are 3/4 zlib (xattr/rsrc), 7/8 LZVN, 11/12 LZFSE,

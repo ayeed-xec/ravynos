@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The cross-architecture differential corpus in
 # Tests/host/libcc_kext_xarch: one source, one set of committed digests, run on

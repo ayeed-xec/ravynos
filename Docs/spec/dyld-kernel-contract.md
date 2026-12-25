@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # dyld: kernel contract
 
-What the ravynOS kernel (pinned `Kernel/xnu`, built by `Kernel/make.sh` with
+What the GRAPHYX kernel (pinned `Kernel/xnu`, built by `Kernel/make.sh` with
 the patch series in `Manifests/xnu/patches`) does for `/usr/lib/dyld` when it
 executes a Mach-O program, and what dyld in turn reads from the kernel: how
 the kernel maps an `MH_DYLINKER` image, what it puts on the initial stack,
 which `apple[]` strings it passes, what the comm page holds and which calls
 dyld and its static dependencies make. Everything below is read from the
-pinned sources; the "Missing pieces" section lists what ravynOS does not have
+pinned sources; the "Missing pieces" section lists what GRAPHYX does not have
 yet.
 
 ## Sources
@@ -92,7 +92,7 @@ yet.
    statically linked libsyscall/libplatform/Libc pieces; libdyld and other
    programs reach them through `libsystem_kernel.dylib`.
 
-## What ravynOS must provide
+## What GRAPHYX must provide
 
 - A kernel built by `Kernel/make.sh` whose `kern_exec`/`mach_loader` are the
   pinned xnu code above (the `Manifests/xnu/patches` series has no
@@ -107,7 +107,7 @@ yet.
 
 - **No boot run yet.** The dyld binary is checked as a Mach-O on the build
   host (`MH_DYLINKER`, `LC_ID_DYLINKER`, entry `__dyld_start`, no
-  `LC_LOAD_DYLIB`); running it under the ravynOS kernel is
+  `LC_LOAD_DYLIB`); running it under the GRAPHYX kernel is
   "Not verified: runs at boot".
 - **No prebuilt shared cache.** dyld is built in no-cache mode (the shared
   cache builder is a separate target not built here); it starts programs from
@@ -117,7 +117,7 @@ yet.
   message cell (`Docs/spec/crash-reporter-client.md`); the kernel has no
   reader for it yet.
 - **Rosetta paths** (`CONFIG_ROSETTA` dyld fd on the stack, S2) do not apply
-  to ravynOS and are not built.
+  to GRAPHYX and are not built.
 - **No code-signing enforcement check.** The kernel may pass
   `executable_cdhash=` and `executable_boothash=`; dyld accepts their
   absence.

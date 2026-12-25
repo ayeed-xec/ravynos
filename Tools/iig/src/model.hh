@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // The parsed model. One Unit per .iig input; the header and impl emitters and
 // --dump-model all read only this, so the three cannot drift (Docs/spec/iig.md).

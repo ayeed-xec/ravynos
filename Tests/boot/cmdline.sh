@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# rv_cmdline_from_utf16() on the host: OVMF boots the smoke images with no
+# cmdline_from_utf16() on the host: OVMF boots the smoke images with no
 # LoadOptions, so the conversion from the firmware's UTF-16 arguments into
 # boot_args.CommandLine is proven here with the regular C flags.
 set -euo pipefail

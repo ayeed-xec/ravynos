@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the content hash of every stage-1 tool and library in an install
 # directory, as "sha256  bin/name" lines in the fixed order of the list, then
@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-# The stage-1 tool set: what stage 2 and the rv build need, and nothing else
+# The stage-1 tool set: what stage 2 and the forge build need, and nothing else
 # (SYSTEM-DESIGN.md S02 stage-1/D8). A glob over bin/ would also hash clang-21,
 # clang-cl, clang-cpp and llvm-objcopy and would print "./clang" where the
 # recorded list says "bin/clang", so a rebuild could never match.

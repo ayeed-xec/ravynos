@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Probe requests
 
@@ -42,17 +42,17 @@ On a Mac running macOS on Apple hardware, as your normal user (not root, not `su
 1. If `xcrun clang --version` fails, install the Command Line Tools:
    `xcode-select --install`
 2. Get the tree (the probes need nothing else built):
-   `git clone --depth 1 --branch darwin-clean https://github.com/ayeed-xec/ravynos.git`
-   then `cd ravynos`.
+   `git clone --depth 1 --branch main https://github.com/ayeed-xec/GRAPHYX.git`
+   then `cd graphyx`.
 3. Run every probe on the Mac's own disk: `Tests/probes/run.sh`
    It prints `results: <path>`. That file is the result of the run.
 4. Run the path probe again on an HFS+ volume, the file system the T1 image uses. These
    commands use fresh temporary paths, so they can be repeated:
 
    ```
-   img="$(mktemp -d)/rvprobe.dmg"
+   img="$(mktemp -d)/bootprobe.dmg"
    mnt="$(mktemp -d)"
-   hdiutil create -size 64m -fs HFS+ -volname rvprobe -o "$img"
+   hdiutil create -size 64m -fs HFS+ -volname bootprobe -o "$img"
    hdiutil attach -nobrowse -mountpoint "$mnt" "$img"
    Tests/probes/run.sh --workdir "$mnt" syscall/files
    hdiutil detach "$mnt"
@@ -183,7 +183,7 @@ status.
   does not settle it.
 
 The next request is about a libSystem member, not a system call. Apple's keymgr source
-is GPL, so ravynOS writes its own from the names in Apple's open-source order files and
+is GPL, so GRAPHYX writes its own from the names in Apple's open-source order files and
 from what this probe sees (ADR-48, ADR-117). The probe calls keymgr only in child
 processes with a time limit: a check that blocks or ends in a signal prints
 `outcome=timeout` or `outcome=signal:<name>(<number>)`, and that is its answer.

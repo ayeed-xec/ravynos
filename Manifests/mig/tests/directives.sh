@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The # lines migcom reads after cpp, as lexxer.l treats them: a line marker
 # sets the line number, #pragma is skipped without touching it, and any other
@@ -29,7 +29,7 @@ fi
 MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 
 [ -x "$MIG" ] || {
-	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
+	echo "error: $MIG is not built; run 'forge bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
 # the fixtures are run from another directory, so the path must be absolute

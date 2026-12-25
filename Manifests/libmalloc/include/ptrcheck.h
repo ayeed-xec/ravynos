@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Stand-in for <ptrcheck.h>, the bounds-safety compiler header, which the
  * host clang release does not ship. Bounds safety is off, so the attributes
  * and the ABI pragma expand to nothing, matching malloc/_ptrcheck.h's own
  * fallback when the header is absent.
  */
-#ifndef RV_PTRCHECK_H
-#define RV_PTRCHECK_H
+#ifndef PTRCHECK_H
+#define PTRCHECK_H
 #define __has_ptrcheck 0
 #define __single
 #define __unsafe_indexable

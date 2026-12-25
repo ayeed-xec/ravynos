@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /* Host-test subset of mach-o/reloc.h. */
-#ifndef RV_HOST_MACH_O_RELOC_H
-#define RV_HOST_MACH_O_RELOC_H
+#ifndef HOST_MACH_O_RELOC_H
+#define HOST_MACH_O_RELOC_H
 
 #include <stdint.h>
 

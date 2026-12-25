@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # ccvrf: ECVRF-EDWARDS25519-SHA512-TAI of RFC 9381. The checks pin the
 # standard's Appendix B.3 vectors (Examples 16-18: public key, proof and

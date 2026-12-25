@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -25,7 +25,7 @@ S3=""
 # --no-probe: run the machine and leave the serial log to the caller.
 PROBE=1
 # --kernelcache: the image holds a boot collection, whose test kernel also
-# starts its kext member and logs RVTEST kc kext-start-ok.
+# starts its kext member and logs TESTKERNEL kc kext-start-ok.
 KERNELCACHE=0
 
 while [[ $# -gt 0 ]]; do
@@ -126,7 +126,7 @@ timeout --foreground "$TIMEOUT" qemu-system-x86_64 \
 	-cpu max \
 	-m "$MEM" \
 	-display none \
-	-vga "${RV_QEMU_VGA:-none}" \
+	-vga "${QEMU_VGA:-none}" \
 	-serial "file:$LOG" \
 	-monitor none \
 	-no-reboot \

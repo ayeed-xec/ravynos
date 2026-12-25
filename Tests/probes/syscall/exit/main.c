@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // Which exit status a parent sees for each value a child passes to exit, through
 // libc and through a raw trap. Spec: Docs/spec/syscall/exit.md.

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsyscall source coverage
 
@@ -16,8 +16,8 @@ manifest builds 170 sources into `libsystem_kernel.dylib` on both targets:
   `wrappers/string/` 8; `wrappers/unix03/` 6.
 
 Generated and staged inputs: the MIG internal headers from the project's
-"Generate MIG Headers" phase (`rv mig`), the system-call stubs generated
-from the kernel's `syscalls.master` (`rv syscalls stubs`, one `stubs.S`),
+"Generate MIG Headers" phase (`forge mig`), the system-call stubs generated
+from the kernel's `syscalls.master` (`forge syscalls stubs`, one `stubs.S`),
 the Mach traps and exc server side, and the staged XNU headers
 `architecture/i386/asm_help.h`, `architecture/i386/reg_help.h`,
 `arm64/machine_machdep.h` and `ptrcheck.h`.

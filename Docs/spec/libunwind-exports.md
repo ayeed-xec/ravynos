@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libunwind exports
 
-Expected symbol list for `libunwind.dylib`, built by rv from the pinned
+Expected symbol list for `libunwind.dylib`, built by forge from the pinned
 LLVM 21.1.6 libunwind tree `Libraries/libunwind` (ADR-153). The list was
 recorded from the built dylib with `llvm-nm -gUj` and is the contract the
 component test enforces; Mach-O names carry a leading underscore. The built
-dylib has **42** exports on `x86_64-ravynos` and **42** on `arm64-ravynos`
+dylib has **42** exports on `x86_64-graphyx` and **42** on `arm64-graphyx`
 (measured with `llvm-nm -gUj`), the same set on both targets.
 
 ## Exports
@@ -41,4 +41,4 @@ provide, so ADR-153 leaves it out.
 
 The link gaps are not exports: see the `libunwind` entries in
 `Manifests/known-gaps.toml` (Libc 9, dyld 3, libpthread 3 on each target),
-which `rv check-links` reports until Libc and libpthread are built.
+which `forge check-links` reports until Libc and libpthread are built.

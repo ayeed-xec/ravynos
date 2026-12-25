@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The P3 probe kext (design-platform-kexts P3, milestone E2-lite): run xnu's
 # installhdrs pass (Kernel/make.sh), then build Tests/kexts/probe with
@@ -9,7 +9,7 @@
 # KPI set (plus what xnu's own C++ start objects are allowed to pull in), it
 # is an MH_KEXT_BUNDLE, and its Info.plist is in place.
 #
-# Needs what Kernel/make.sh needs: RV, and the stage-1 build tools and LLVM
+# Needs what Kernel/make.sh needs: FORGE, and the stage-1 build tools and LLVM
 # on PATH. Every check that can fail is counted; the last line is the count
 # (test.toml's expect).
 
@@ -17,7 +17,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 here=$root/Tests/kexts/probe
-base=${RV_BUILD_DIR:-$root/.scratch}/kext-probe
+base=${BUILD_DIR:-$root/.scratch}/kext-probe
 mkdir -p "$base"
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 
@@ -37,13 +37,13 @@ for tool in clang clang++ llvm-nm; do
         exit 1
     }
 done
-[ -n "${RV:-}" ] || {
-    echo "kext-probe: RV is not set (Kernel/make.sh needs it)" >&2
+[ -n "${FORGE:-}" ] || {
+    echo "kext-probe: FORGE is not set (Kernel/make.sh needs it)" >&2
     exit 1
 }
 
 run=$base/headers
-framework=$run/x86_64-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework/Versions/A
+framework=$run/x86_64-graphyx/xnu/dst/System/Library/Frameworks/Kernel.framework/Versions/A
 if [ ! -d "$framework/PrivateHeaders" ]; then
     bash "$root/Kernel/make.sh" x86_64 "$run" installhdrs >"$work/installhdrs.log" 2>&1
 fi

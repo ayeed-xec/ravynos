@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
-# why: libnotify.c and notify_client.c include <xpc/private.h> for SPIs ravynOS
+# Copyright (c) 2026 The GRAPHYX Authors
+# why: libnotify.c and notify_client.c include <xpc/private.h> for SPIs GRAPHYX
 # libxpc does not implement (they are undocumented and outside its documented
 # export list): xpc_event_publisher_*, xpc_get_service_identifier_for_token,
 # xpc_copy_entitlement_for_token and XPC_BOOL_TRUE. The XPC event registration
 # and delivery paths are used only by the unbuilt notifyd service; the
 # entitlement lookups (loopback-mode and root-access) have no provider on
-# ravynOS. Use the public <xpc/xpc.h>, drop the event publisher path with a
+# GRAPHYX. Use the public <xpc/xpc.h>, drop the event publisher path with a
 # failure status, and return "no entitlement". (ADR-138)
 
 --- a/libnotify.h
@@ -140,7 +140,7 @@
 -	}
 -
 -	return result;
-+	/* ravynOS has no entitlement provider for the undocumented
++	/* GRAPHYX has no entitlement provider for the undocumented
 +	 * xpc_copy_entitlement_for_token SPI (ADR-138): no process carries the
 +	 * loopback or root-access entitlements. */
 +	(void)entitlement;

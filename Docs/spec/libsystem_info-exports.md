@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_info exports
 
-Expected symbol list for `libsystem_info.dylib`, built by rv from the pinned
+Expected symbol list for `libsystem_info.dylib`, built by forge from the pinned
 Libinfo-600 tree in `Libraries/libsystem_info` (APSL-2.0;
 `Docs/spec/libsystem_info.md`, ADR-140). Every function the pinned sources
 mark `LIBINFO_EXPORT` is visible; the build uses `-fvisibility=hidden` so the
 rest stay private. Mach-O names carry a leading underscore. The built dylib
-exports **420** symbols on `x86_64-ravynos` and **420** on
-`arm64-ravynos`, the same set on both targets. Install name
+exports **420** symbols on `x86_64-graphyx` and **420** on
+`arm64-graphyx`, the same set on both targets. Install name
 `/usr/lib/system/libsystem_info.dylib`, current version `600.0.0`,
 compatibility version `1.0.0`, umbrella `System`.
 
@@ -144,7 +144,7 @@ The count and names above are measured from our built dylib with
 (`ds_module.c`), DarwinDirectory (`darwin_directory.c`) and `muser_module.c`
 compile empty because their private frameworks are not in the tree (ADR-155),
 so their entry points are not provided. Symbols the library imports but
-ravynOS does not yet provide are listed under `component = "libsystem_info"`
+GRAPHYX does not yet provide are listed under `component = "libsystem_info"`
 in `Manifests/known-gaps.toml` (dyld `dl*`, libplatform `_ffs`/`_index`,
 libsystem_dnssd, libsystem_configuration, libsystem_darwin `os_variant_*`,
 libxpc `_xpc_create_from_plist`). The private failover attribute

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSControl and NSButton.
@@ -13,8 +13,8 @@
  * NSString and NSButtonType arrive with Foundation and replace the UTF-8 title
  * and the NSInteger type; the names here say so rather than pretending.
  */
-#ifndef RV_APPKIT_NSCONTROL_H
-#define RV_APPKIT_NSCONTROL_H
+#ifndef APPKIT_NSCONTROL_H
+#define APPKIT_NSCONTROL_H
 
 #import <AppKit/NSView.h>
 
@@ -54,4 +54,4 @@
 
 @end
 
-#endif /* RV_APPKIT_NSCONTROL_H */
+#endif /* APPKIT_NSCONTROL_H */

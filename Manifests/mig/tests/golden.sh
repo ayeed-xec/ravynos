@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Golden-output test: mig over each Tests/fixtures/mig/*.defs must reproduce
 # the committed header, user and server sources byte for byte, and say
@@ -32,7 +32,7 @@ fi
 MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 
 [ -x "$MIG" ] || {
-	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
+	echo "error: $MIG is not built; run 'forge bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
 

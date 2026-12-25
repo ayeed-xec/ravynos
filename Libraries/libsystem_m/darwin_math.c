@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Apple-only libsystem_m entry points, clean-room from the exports spec
  * (Docs/spec/libsystem_m-exports.md, ADR-121). Accuracy notes:

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <vproc_priv.h>: the vproc_gsk_t keys and vproc_swap_integer()
  * that dyld queries through launchd. Docs/spec/vproc-priv.md records the

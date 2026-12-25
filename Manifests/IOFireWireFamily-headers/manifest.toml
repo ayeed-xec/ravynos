@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # IOFireWireFamily's IOFireWireLib.plugin target installs these into
 # IOKit.framework's firewire folders. libsyscall's mach/err_iokit.sub
@@ -16,5 +16,5 @@ kind    = "data"
 sources = []
 source_root  = "Kernel/Extensions/IOFireWireFamily"
 install_list = "Manifests/IOFireWireFamily-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 deps.internal = ["IOKitUser-headers", "CoreFoundation-headers", "xnu-headers", "Libc-headers", "AvailabilityVersions", "TargetConditionals"]

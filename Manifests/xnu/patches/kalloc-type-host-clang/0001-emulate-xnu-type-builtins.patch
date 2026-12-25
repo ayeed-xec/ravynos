@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: kalloc.h:862,1660 and IOLib.h:100 are built on Apple clang's
 #      __builtin_xnu_type_summary, __builtin_xnu_types_compatible and
 #      __builtin_xnu_type_signature, which inspect a type's layout while it
@@ -18,7 +18,7 @@
  #endif /* XNU_KERNEL_PRIVATE */
 +
 +/*
-+ * ravynOS: kalloc_type's signatures come from Apple clang's
++ * GRAPHYX: kalloc_type's signatures come from Apple clang's
 + * __builtin_xnu_type_* family, which inspects a type's layout while it
 + * compiles. No other clang has them, and a preprocessor cannot see layout,
 + * so these fallbacks keep the API compiling and say plainly what is known:

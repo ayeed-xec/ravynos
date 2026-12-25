@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libxpc component for x86_64 and arm64 and, for each, checks that
 # libxpc.dylib:
@@ -9,25 +9,25 @@
 #      3102.120.13, compatibility version 1.0.0 and umbrella System
 #      (MH_DYLIB);
 #   2. loads exactly the eight declared sibling dylibs and no other;
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency;
 #   4. exports exactly the symbols in Docs/spec/libxpc-exports.md for both
 #      targets;
 #   5. exports the named core XPC entry points;
 #   6. syntax-checks the public xpc headers against the staged sysroot.
 #
-# Each rv invocation writes into a fresh directory under
-# ${RV_BUILD_DIR:-$root/build}/tests (AGENTS.md).
+# Each forge invocation writes into a fresh directory under
+# ${BUILD_DIR:-$root/build}/tests (AGENTS.md).
 
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "libxpc: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "libxpc: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libxpc.XXXXXX")
 
@@ -140,7 +140,7 @@ export_list() {
 # headers for the target.
 headers_probe() {
     local arch=$1 sysroot=$2/sysroot dir probe=$out/probe.c
-    local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks -std=gnu11)
+    local -a flags=(--target="$arch-graphyx-macosx26.5" -nostdlibinc -fblocks -std=gnu11)
     for dir in "$sysroot"/*; do
         [ -d "$dir/usr/include" ] && flags+=(-isystem "$dir/usr/include")
         [ -d "$dir/usr/local/include" ] && flags+=(-isystem "$dir/usr/local/include")
@@ -168,17 +168,17 @@ EOF
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libxpc >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libxpc >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libxpc: rv build -t $arch-ravynos failed" >&2
+        echo "libxpc: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 6))
         continue
     fi
-    dylib=$out/$arch-ravynos/libxpc/libxpc.dylib
+    dylib=$out/$arch-graphyx/libxpc/libxpc.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links exactly the declared siblings" links_siblings "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libxpc
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libxpc
     check "$arch: export list matches Docs/spec/libxpc-exports.md" \
         export_list "$root/Docs/spec/libxpc-exports.md" "$arch" "$dylib"
     check "$arch: core exports" exports "$dylib" \
@@ -209,7 +209,7 @@ for arch in x86_64 arm64; do
         _xpc_connection_get_context _xpc_connection_set_finalizer_f \
         _xpc_connection_copy_invalidation_reason \
         _xpc_endpoint_create _xpc_main
-    check "$arch: public xpc headers probe" headers_probe "$arch" "$out/$arch-ravynos"
+    check "$arch: public xpc headers probe" headers_probe "$arch" "$out/$arch-graphyx"
 done
 
 echo "libxpc: $passed passed, $failed failed"

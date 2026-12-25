@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: asl_msg_list_match returns asl_msg_list_t * but returned the match
 # count n in two stop conditions (count reached, timeout), which does not
 # compile and would discard the matched list; return the built list out, as

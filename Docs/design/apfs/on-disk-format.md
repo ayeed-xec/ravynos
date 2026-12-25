@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS on-disk format
 
 This is the on-disk format of the Apple File System, written in our own words
-for the ravynOS clean-room implementation. It goes structure by structure and
+for the GRAPHYX clean-room implementation. It goes structure by structure and
 gives each field's offset, size, type and rules.
 
 ## Basis and conventions
@@ -2113,6 +2113,6 @@ These are the gaps that block implementation, in priority order:
 |---|---|---|---|
 | Apple Inc., *Apple File System Reference*, revision 2020-06-22, 181 pp., <https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf> (SHA-256 `74c3db584971aea2b11549ca25799ead824e1bd8994e94cd3f8665ce5aea79cc`; server Last-Modified 2026-01-30) | 2026-12-20, read in full | Apple published developer documentation. Field names and constants used for interoperability; prose rewritten in our own words. | Every structure in this file. |
 | OBSERVED-26.3: an APFS container made on this machine with `hdiutil create -size 40m -fs APFS -layout NONE` (macOS 26.3 build 25D125; formatter `newfs_apfs (2632.80.1.0.1)`), read raw with our own scripts | 2026-12-20 | Our own observation of Apple's software output, with no disassembly | Fletcher-64 confirmation; storage classes; omap and tree flags; checkpoint ring layout; `nx_ephemeral_info`; `cp_key_os_version_t` encoding; spaceman sizes; the omap-tree, snapshot-meta-tree and `nx_fs_oid` errata |
-| ravynOS `Docs/design/apfs/test-plan.md`, `security.md`, `behaviour.md`, `roadmap.md`, `architecture.md` (sibling deliverables) | — | BSD-2-Clause | Cross-references only |
+| GRAPHYX `Docs/design/apfs/test-plan.md`, `security.md`, `behaviour.md`, `roadmap.md`, `architecture.md` (sibling deliverables) | — | BSD-2-Clause | Cross-references only |
 
 No GPL-licensed material was consulted for this file.

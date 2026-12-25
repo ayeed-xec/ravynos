@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libapfs phase 0 core: Fletcher-64, name hash probes, container open
 # rejection and, when hdiutil is present, a read of a freshly made APFS image.
-# Without an image it exits 77, which rv test counts as skipped.
+# Without an image it exits 77, which forge test counts as skipped.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/apfs_core.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/apfs_core.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libapfs"

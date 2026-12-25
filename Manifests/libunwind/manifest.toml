@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libunwind -> libunwind.dylib, the unwind runtime, built from the pinned
 # LLVM 21.1.6 libunwind tree (ADR-153). The source list is the shared
@@ -39,7 +39,7 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libunwind.dylib"]
@@ -61,14 +61,14 @@ internal = [
     "AppleFeatures",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-funwind-tables", "-fno-rtti", "-fno-exceptions",
     "-nostdinc++", "-D_LIBUNWIND_IS_NATIVE_ONLY",
     "-Wno-availability", "-Wno-deprecated-declarations",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-funwind-tables", "-fno-rtti", "-fno-exceptions",
     "-nostdinc++", "-D_LIBUNWIND_IS_NATIVE_ONLY",

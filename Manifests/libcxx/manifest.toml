@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libc++.a: the static C++ standard library dyld and libdyld link. It is
 # built with upstream's library settings: C++23 (libcxx/CMakeLists.txt sets
@@ -46,18 +46,18 @@ sources = [
     "src/ryu/f2s.cpp",
 ]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 # -D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES is what upstream's CMake passes to
 # make sure the sources include what they use; _LIBCPP_BUILDING_LIBRARY tells
 # the headers they are building the library itself.
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-std=c++23", "-Os", "-fno-exceptions", "-fno-rtti",
     "-D_LIBCPP_BUILDING_LIBRARY", "-D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-std=c++23", "-Os", "-fno-exceptions", "-fno-rtti",
     "-D_LIBCPP_BUILDING_LIBRARY", "-D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES",

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # WP0.4: the gate image has no compiler of its own, so a restored stage-1 LLVM
 # entry that is missing, unfinished or whose files no longer match its hashes

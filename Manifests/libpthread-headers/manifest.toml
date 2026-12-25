@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers libpthread installs on macOS: what the Headers build phase and
 # the two header scripts of its libsystem_pthread target put under
@@ -22,4 +22,4 @@ kind    = "data"
 sources = []
 source_root  = "Libraries/libpthread"
 install_list = "Manifests/libpthread-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]

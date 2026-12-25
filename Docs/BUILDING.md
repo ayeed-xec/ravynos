@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The GraphyxOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Building
 
@@ -32,8 +32,8 @@ forge bootstrap
 Build a component, or everything for a target:
 
 ```sh
-forge build -t x86_64-graphyxos libdispatch
-forge build -t x86_64-graphyxos
+forge build -t x86_64-graphyx libdispatch
+forge build -t x86_64-graphyx
 ```
 
 Set `BUILD_DIR` to put the output somewhere other than `build/`.
@@ -50,4 +50,4 @@ nothing else, never vendored or shipped:
 `sed` and `awk` come from the build tools (`libexec/bsdutils`, FreeBSD sed and the
 one true awk), not from the host. Then:
 
-* Run: `RV=<rv> PATH=$(Tools/toolchain/buildtools.sh --print-bin):$PATH Kernel/make.sh x86_64 .scratch/xnu-make/<run>`
+* Run: `FORGE=<forge> PATH=$(Tools/toolchain/buildtools.sh --print-bin):$PATH Kernel/make.sh x86_64 .scratch/xnu-make/<run>`

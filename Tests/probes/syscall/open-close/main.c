@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // open and close: descriptor numbering, creation mode, and the errno for each
 // refusal the T0 and T1 programs can meet. Spec: Docs/spec/syscall/open-close.md.

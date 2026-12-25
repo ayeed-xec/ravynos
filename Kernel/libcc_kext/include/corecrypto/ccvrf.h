@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * <ccvrf.h>, the VRF the kernel links: ECVRF-EDWARDS25519-SHA512-TAI of

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: lookup.subproj/mdns_module.c includes <dns.h> and <dns_util.h>, private
 # Libinfo headers that are not part of the published source, only to pass
 # kDNSServiceAttrAllowFailover to DNSServiceQueryRecordWithAttribute. The

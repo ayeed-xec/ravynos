@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * ccrsa_make_pub() and ccrsa_make_pub_exp_mod() for Kernel/libcc_kext.
  *
  * The vectors come from a locally generated 2048-bit key:
  *   openssl genrsa -out key.pem 2048
- *   printf 'ravynOS libcc_kext ccrsa_make_pub test vector' > msg.bin
+ *   printf 'GRAPHYX libcc_kext ccrsa_make_pub test vector' > msg.bin
  *   openssl rsa -in key.pem -pubout -outform DER -out pub.der
  *   openssl dgst -sha256 -sign key.pem -out sig.bin msg.bin
  *   openssl dgst -sha256 -binary -out dig.bin msg.bin

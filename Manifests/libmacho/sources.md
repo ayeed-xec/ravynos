@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libmacho sources
 
@@ -23,6 +23,6 @@ Headers: `include/mach-o/arch.h`, `swap.h` and the rewritten
 `getsect.h` staged from `Manifests/libSystem-headers`; `<mach-o/reloc.h>`
 staged from the pinned xnu `EXTERNAL_HEADERS`.
 
-Links Libc (for `_NSGetMachExecuteHeader`); `rv check-links` reports no
+Links Libc (for `_NSGetMachExecuteHeader`); `forge check-links` reports no
 gaps. Expected exports are in `Docs/spec/libmacho-exports.md` (72 names,
 both targets); the component test is `Tests/userland/libmacho/`.

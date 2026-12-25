@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# libdispatch.dylib, built by rv from the pinned libdispatch tree (C members)
+# libdispatch.dylib, built by forge from the pinned libdispatch tree (C members)
 # for both targets: its identity, declared sibling links, link subset, exact
 # export list from Docs/spec/libdispatch-exports.md, core dispatch exports,
 # and a syntax probe of the public dispatch and os headers. run.sh lists the

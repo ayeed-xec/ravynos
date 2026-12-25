@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The out-of-line memcpy, memmove, memset and memcmp the freestanding corecrypto
 # dylib supplies for itself: <corecrypto/ccmem.h> sends the four names to

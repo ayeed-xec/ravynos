@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libmacho exports
 
@@ -54,5 +54,5 @@ names declared in Apple's open-source cctools headers (`mach-o/arch.h`,
 `mach-o/getsect.h`, `mach-o/swap.h`) are recorded here; 18 further names are
 not declared there and are not listed (count: 18, to be rerun under ADR-13). `swap_ranlib`/`swap_ranlib_64` and a
 64-bit `NXFindBestFatArch_64` are not in those headers and are not built.
-`rv check-links` reports no undefined symbols (Libc provides
+`forge check-links` reports no undefined symbols (Libc provides
 `_NSGetMachExecuteHeader`).

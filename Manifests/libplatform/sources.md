@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libplatform source coverage
 
@@ -11,7 +11,7 @@ for libplatform; the xcconfigs (`libplatform.xcconfig`, `perarch.xcconfig`,
 libstring libucontext libtimingsafe`, and each library's sources are the
 architecture directories selected by `perarch.xcconfig` under `src/`.
 
-Targets built: `x86_64-ravynos` and `arm64-ravynos` (ADR-97).
+Targets built: `x86_64-graphyx` and `arm64-graphyx` (ADR-97).
 
 ## Built for both targets
 
@@ -28,7 +28,7 @@ Targets built: `x86_64-ravynos` and `arm64-ravynos` (ADR-97).
 
 ## Per-target sources
 
-| Group | x86_64-ravynos | arm64-ravynos |
+| Group | x86_64-graphyx | arm64-graphyx |
 |---|---|---|
 | libatomics | `src/atomics/x86_64/OSAtomic.s`, `src/atomics/x86_64/OSAtomicFifo.c`, `src/atomics/x86_64/pfz.s` | `src/atomics/arm64/OSAtomic.c` |
 | libcachecontrol | `src/cachecontrol/x86_64/cache.s` | `src/cachecontrol/arm64/cache.s` |
@@ -41,9 +41,9 @@ Targets built: `x86_64-ravynos` and `arm64-ravynos` (ADR-97).
 
 | Source | Reason |
 |---|---|
-| `src/atomics/common/MKGetTimeBaseInfo.c` | Its entire body is `#if defined(i386) || defined(__arm__)`; it builds empty on both ravynOS targets (16-bit base-time helper for 32-bit systems) |
-| `src/atomics/i386/OSAtomic.s`, `src/atomics/i386/pfz.s`, `src/cachecontrol/i386/cache.s`, `src/cachecontrol/arm/cache.s` | 32-bit i386/arm architectures; ravynOS targets only x86_64 and arm64 (ADR-97) |
-| `src/setjmp/arm/_longjmp.s`, `src/setjmp/arm/_setjmp.s`, `src/setjmp/arm/longjmp.s`, `src/setjmp/arm/setjmp.s`, `src/setjmp/i386/_setjmp.s`, `src/setjmp/i386/_sigtramp.s`, `src/setjmp/i386/setjmp.s`, `src/ucontext/i386/_ctx_start.s`, `src/ucontext/i386/_setcontext.s`, `src/ucontext/i386/getcontext.s` | 32-bit i386/arm setjmp and i386 ucontext assembly; ravynOS targets only x86_64 and arm64 (ADR-97) |
+| `src/atomics/common/MKGetTimeBaseInfo.c` | Its entire body is `#if defined(i386) || defined(__arm__)`; it builds empty on both GRAPHYX targets (16-bit base-time helper for 32-bit systems) |
+| `src/atomics/i386/OSAtomic.s`, `src/atomics/i386/pfz.s`, `src/cachecontrol/i386/cache.s`, `src/cachecontrol/arm/cache.s` | 32-bit i386/arm architectures; GRAPHYX targets only x86_64 and arm64 (ADR-97) |
+| `src/setjmp/arm/_longjmp.s`, `src/setjmp/arm/_setjmp.s`, `src/setjmp/arm/longjmp.s`, `src/setjmp/arm/setjmp.s`, `src/setjmp/i386/_setjmp.s`, `src/setjmp/i386/_sigtramp.s`, `src/setjmp/i386/setjmp.s`, `src/ucontext/i386/_ctx_start.s`, `src/ucontext/i386/_setcontext.s`, `src/ucontext/i386/getcontext.s` | 32-bit i386/arm setjmp and i386 ucontext assembly; GRAPHYX targets only x86_64 and arm64 (ADR-97) |
 | `src/os/apt_private.c` | Contains only `#define NEED_STUB 1` placeholder `os_apt_msg_async_task_*_4swift` functions for configs without APT; not part of the macOS libSystem runtime surface (ADR-108) |
 | `src/exclavekit/lock.c` | ExclaveKit variant of `os/lock.c`; ExclaveKit is a separate SDK target (ADR-108) |
 | `src/string/{x86_64,arm64}` | Not present in Apple's published libplatform-375.120.2 tag; upstream ships only `src/string/generic/`, and no per-architecture `_platform_mem*`/`_platform_str*` sources are published (ADR-108) |
@@ -52,7 +52,7 @@ Targets built: `x86_64-ravynos` and `arm64-ravynos` (ADR-97).
 | `man/**` | Manual pages, not compiled |
 
 The manifest lists 40 common sources plus 11 x86_64-only and 8 arm64-only
-sources (51 files on x86_64-ravynos and 48 on arm64-ravynos, plus 2/1 generated
+sources (51 files on x86_64-graphyx and 48 on arm64-graphyx, plus 2/1 generated
 headers). Both libraries
 link with no `-undefined dynamic_lookup`; every import is exported by the
 declared sibling `libsystem_kernel`.

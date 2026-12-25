@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: path operations
 
@@ -83,7 +83,7 @@ headers.
 
 ## Tests
 
-`Tests/probes/syscall/files` becomes a ravynOS test on the T1 image's HFS+ root,
+`Tests/probes/syscall/files` becomes a GRAPHYX test on the T1 image's HFS+ root,
 asserting each line of O2 except `filesystem`, whose expected value there is
 `type=hfs`.
 

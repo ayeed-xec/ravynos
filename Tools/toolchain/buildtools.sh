@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# Stage-1 build tools: byacc, unifdef, rvpatch, mkfat, elf2pe, mig and migcom,
+# Stage-1 build tools: byacc, unifdef, patchseries, mkfat, elf2pe, mig and migcom,
 # cached in build/toolchain/buildtools-<key>/ under their own key
 # (buildtools/key.sh). This is a separate component from LLVM (stage1.sh):
 # the two keys share only the fetch and host-tool helpers, so either
@@ -82,7 +82,7 @@ fetch_sources() {
 
 if [ "$VERIFY" -eq 1 ]; then
     built || {
-        echo "error: build tools $KEY are not built; run 'rv bootstrap' first" >&2
+        echo "error: build tools $KEY are not built; run 'forge bootstrap' first" >&2
         exit 1
     }
     fetch_sources

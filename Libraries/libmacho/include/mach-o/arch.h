@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room declarations for libmacho (Docs/spec/libmacho.md, ADR-148).
  * Apple's open-source cctools header include/mach-o/arch.h declares this API;
  * the implementation here is our own.
  */
-#ifndef RV_MACH_O_ARCH_H
-#define RV_MACH_O_ARCH_H
+#ifndef MACH_O_ARCH_H
+#define MACH_O_ARCH_H
 
 #include <architecture/byte_order.h>
 #include <mach-o/fat.h>

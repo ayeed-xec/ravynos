@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 4,5,6,7 pw-key-4660 fresh-null=1 locks=1 set-ret=0 set-releases=1 other-saw-value=1 other-unlocked=1 reread-same=1 unlock-ret=0 kept-after-unlock=1 clears=1 outcome=exit:0
 8 pw-key-0 fresh-null=1 locks=1 set-ret=0 set-releases=1 other-saw-value=1 other-unlocked=1 reread-same=1 unlock-ret=0 kept-after-unlock=1 clears=1 outcome=exit:0
 8 pw-key-302 fresh-null=1 locks=1 set-ret=0 set-releases=1 other-saw-value=1 other-unlocked=1 reread-same=1 unlock-ret=0 kept-after-unlock=1 clears=1 outcome=exit:0

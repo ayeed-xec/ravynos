@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # What the stage-1 cache keys record of a host tool. Sourced by llvm/key.sh
 # and buildtools/key.sh, never run.

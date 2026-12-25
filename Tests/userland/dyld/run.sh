@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds dyld, libdyld, libc++ and libc++abi for x86_64 and arm64 from the
 # pinned Libraries/dyld (dyld-1378), Libraries/libcxx and Libraries/libcxxabi
 # trees, together with libdyld's upward link dependencies, whose built outputs
-# rv check-links reads, and, for each target, checks that:
+# forge check-links reads, and, for each target, checks that:
 #
-#   1. rv build exits 0, rv's Mach-O check reports dyld/dyld (MH_DYLINKER)
+#   1. forge build exits 0, forge's Mach-O check reports dyld/dyld (MH_DYLINKER)
 #      and libdyld/libdyld.dylib (MH_DYLIB), and both are staged as
 #      /usr/lib/dyld and /usr/lib/system/libdyld.dylib;
 #   2. dyld is an MH_DYLINKER for the target with LC_ID_DYLINKER
@@ -20,24 +20,24 @@
 #      LC_LOAD_UPWARD_DYLIB (ADR-133);
 #   6. libdyld exports the dyld API entry points (image lookup, dlopen,
 #      dladdr, thread-local exit, shared-cache query);
-#   7. rv check-links passes for libdyld (ADR-133, ADR-134);
+#   7. forge check-links passes for libdyld (ADR-133, ADR-134);
 #   8. libc++.a and libc++abi.a are non-empty static archives.
 #
 # That is eight checks per target, sixteen in all.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR (default: the generated build/) and
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR (default: the generated build/) and
 # deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "dyld: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "dyld: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/dyld.XXXXXX")
 
@@ -119,7 +119,7 @@ exact_exports() {
 
 # link_subset <arch> <component>
 link_subset() {
-    RV_BUILD_DIR=$out "$RV" --root "$root" check-links -t "$1-ravynos" "$2"
+    BUILD_DIR=$out "$FORGE" --root "$root" check-links -t "$1-graphyx" "$2"
 }
 
 # static_archives <build-dir>
@@ -135,13 +135,13 @@ for arch in x86_64 arm64; do
         x86_64) cpu=X86_64 ;;
         arm64) cpu=ARM64 ;;
     esac
-    build=$out/$arch-ravynos
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" \
+    build=$out/$arch-graphyx
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" \
         dyld libdyld libcxx libcxxabi \
         Libc libclosure libdispatch libmalloc libplatform libpthread \
         libsyscall >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "dyld: rv build -t $arch-ravynos failed" >&2
+        echo "dyld: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 8))
         continue
     fi

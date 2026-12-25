@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # WP1.1: an arm64 Mach-O kernel, placed by mkkernel and entered through an
 # ARM_THREAD_STATE64 LC_UNIXTHREAD, boots end to end under the arm64 loader.
-# It asserts what smoke-arm64.sh asserts for the ELF kernel (the RVTEST fields
+# It asserts what smoke-arm64.sh asserts for the ELF kernel (the TESTKERNEL fields
 # line, the hand-off and the deliberate panic), and that the loader took the
 # Mach-O path.
 set -euo pipefail
@@ -79,13 +79,13 @@ bash "$BOOT/image.sh" \
 	--test-kernel "$KERNEL" \
 	--output "$BUILD/esp-macho-a64.img"
 
-# run-arm64.sh ends in expect-probe.sh, which requires the RVTEST fields line,
-# the RVTEST handoff-ok line and the deliberate probe-reached panic.
+# run-arm64.sh ends in expect-probe.sh, which requires the TESTKERNEL fields line,
+# the TESTKERNEL handoff-ok line and the deliberate probe-reached panic.
 bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-macho-a64.img" \
 	--log "$BUILD/serial-macho-a64.log"
 
-if ! grep -aq 'RVLOADER parsed kind=0x00000002' "$BUILD/serial-macho-a64.log"; then
+if ! grep -aq 'LOADER parsed kind=0x00000002' "$BUILD/serial-macho-a64.log"; then
 	echo "smoke-macho-arm64: the loader did not parse the kernel as Mach-O" >&2
 	exit 1
 fi

@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_dnssd exports
 
-Expected symbol list for `libsystem_dnssd.dylib`, built by rv from the pinned
+Expected symbol list for `libsystem_dnssd.dylib`, built by forge from the pinned
 mDNSResponder-2881.120.11 tree (`Services/mDNSResponder/mDNSShared`,
 Apache-2.0 with BSD-3-Clause parts; ADR-147). Measured with `llvm-nm -gUj`
 on the built dylib for each target; both targets export the same **76**
@@ -50,6 +50,6 @@ Both targets: `_ConvertHeaderBytes`, `_DNSServiceAddRecord`,
 
 ## Gaps
 
-No gaps: `rv check-links` reports every undefined symbol resolved by the
+No gaps: `forge check-links` reports every undefined symbol resolved by the
 linked libSystem libraries. `dnssd_clientstub.c` needs a running
 mDNSResponder for any lookup; that daemon is not part of this library.

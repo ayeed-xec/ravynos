@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libmacho: architecture table, Mach-O swaps and section lookup
 
@@ -80,7 +80,7 @@ byteorder, description}` and `enum NXByteOrder` comes from
 ## Tests
 
 `Tests/userland/libmacho/` builds the library for both targets and checks
-the install identity, the link against Libc, `rv check-links`, the full
+the install identity, the link against Libc, `forge check-links`, the full
 export list against `Docs/spec/libmacho-exports.md`, and a key-export set.
 It also compiles `src/sect.c` on the host and runs `getsectbynamefromheader_64`,
 `getsectiondata` and `getsegmentdata` on the two built `libmacho.dylib` files.

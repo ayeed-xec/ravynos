@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 #include "cmdline.h"
 
 static int is_space(uint16_t c)
@@ -7,8 +7,8 @@ static int is_space(uint16_t c)
     return c == ' ' || c == '\t' || c == '\r';
 }
 
-int rv_cmdline_from_utf16(const uint16_t *opts, uint64_t bytes, char *out, uint32_t cap,
-                          const char *fallback)
+int cmdline_from_utf16(const uint16_t *opts, uint64_t bytes, char *out, uint32_t cap,
+                       const char *fallback)
 {
     if (cap == 0)
         return 0;
@@ -28,7 +28,7 @@ int rv_cmdline_from_utf16(const uint16_t *opts, uint64_t bytes, char *out, uint3
     return 0;
 }
 
-static int rv_starts_with(const char *text, uint32_t at, uint32_t len, const char *word)
+static int starts_with(const char *text, uint32_t at, uint32_t len, const char *word)
 {
     uint32_t i = 0;
     for (; word[i] != 0; i++) {
@@ -38,7 +38,7 @@ static int rv_starts_with(const char *text, uint32_t at, uint32_t len, const cha
     return 1;
 }
 
-int rv_cmdline_from_config(const char *text, uint32_t len, char *out, uint32_t cap)
+int cmdline_from_config(const char *text, uint32_t len, char *out, uint32_t cap)
 {
     if (text == 0 || cap == 0)
         return 0;
@@ -52,7 +52,7 @@ int rv_cmdline_from_config(const char *text, uint32_t len, char *out, uint32_t c
         uint32_t at = line;
         while (at < end && is_space((uint8_t)text[at]))
             at++;
-        if (at < end && text[at] != '#' && rv_starts_with(text, at, end, "boot-args")) {
+        if (at < end && text[at] != '#' && starts_with(text, at, end, "boot-args")) {
             at += 9; // strlen("boot-args")
             while (at < end && is_space((uint8_t)text[at]))
                 at++;

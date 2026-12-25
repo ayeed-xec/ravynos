@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d link path: from "all translation units compile" to "a kernel Mach-O exists"
 
-Scope: xnu-12377.121.6 at `/home/user/ravynos/Kernel/xnu` (pristine) as driven by
-`/home/user/ravynos/Kernel/make.sh`. Read-only survey; nothing in the repo was edited or built.
+Scope: xnu-12377.121.6 at `Kernel/xnu` (pristine) as driven by
+`Kernel/make.sh`. Read-only survey; nothing in the repo was edited or built.
 Scratch experiments ran only under `/tmp/claude-0/s/158806692692/scratchpad/`.
 
 Conventions: **VERIFIED** = I read the code or ran the quoted command in this task.
 **INFERENCE** = reasoned from verified facts, not directly observed. **Not verified:** = not checked.
-Paths under `makedefs/`, `config/`, `libsa/`, `osfmk/`, `SETUP/` are relative to `/home/user/ravynos/Kernel/xnu/`.
+Paths under `makedefs/`, `config/`, `libsa/`, `osfmk/`, `SETUP/` are relative to `Kernel/xnu/`.
 
 ---
 
@@ -17,7 +17,7 @@ Paths under `makedefs/`, `config/`, `libsa/`, `osfmk/`, `SETUP/` are relative to
 
 1. **No link has ever been attempted.** `Kernel/make.sh` seeds `kextsymboltool`, `setsegname`, `installfile`
    with `/bin/false` (make.sh:71-73) and the last observed x86_64 run
-   (`/home/user/ravynos/.scratch/xnu-make/w2d-x86-2`) ended with 913 units compiled, 111 unit failures and
+   (`.scratch/xnu-make/w2d-x86-2`) ended with 913 units compiled, 111 unit failures and
    none of `version.o`, `lastkerneldataconst.o`, `nonlto.o`, `.LDFLAGS`, `link.filelist` present. (VERIFIED)
 2. **ld64.lld 21.1.6 cannot do the kernel link.** `-kernel` is a hard error; `-static`, `-r`, `-alias_list`,
    `-image_base`, `-segaddr`, `-seg_page_size`, `-segment_order`, `-no_zero_fill_sections` are accepted and
@@ -37,7 +37,7 @@ Paths under `makedefs/`, `config/`, `libsa/`, `osfmk/`, `SETUP/` are relative to
 6. **Required host tools that do not exist today:** `setsegname` (no variable skips it), `plutil`
    (hard-coded `/usr/bin/plutil`; its absence already kills `symbolsets.plist`, a link input), `strip`
    (Mach-O capable), `newvers.pl` replacement (perl; ADR-69 says not supplied), `kextsymboltool` (only for
-   `config_all`), `libtool` (arm64 only). `rv sdk -find nm|strip` currently returns GNU binutils from
+   `config_all`), `libtool` (arm64 only). `forge sdk -find nm|strip` currently returns GNU binutils from
    `/usr/bin`. (VERIFIED)
 7. **Missing link inputs:** `libfirehose_kernel.a` (+ header `os/firehose_buffer_private.h`),
    `libclang_rt.cc_kext.a`, the corecrypto archive wired by path, and on arm64 the closed Apple board
@@ -126,7 +126,7 @@ Each component's `conf/Makefile.template` produces `$(COMPONENT).filelist` (a li
   `symbolsets.plist` is embedded with `-sectcreate __LINKINFO __symbolsets` (MakeInc.def:1131-1143) and is a
   prerequisite of the link (`LDFILES_KERNEL_ONLY`, MakeInc.def:1145).
   **Fails today**: `make[4]: /usr/bin/plutil: No such file or directory`, Error 127 at config/Makefile:117
-  in `/home/user/ravynos/.scratch/xnu-make/w2d-x86-2/x86_64-ravynos/make.log`.
+  in `.scratch/xnu-make/w2d-x86-2/x86_64-graphyx/make.log`.
 - `config/Makefile:72-87`: System.kext pseudo-kext symbol sets:
   `$(KEXT_CREATE_SYMBOL_SET) $(ARCH_FLAGS_…) -import $(TARGET)/allsymbols $(MY_EXPORTS_ARGS) -output $@`;
   `:123-124` `allsymbols` = `$(NM) -gj $(OBJPATH)/$(KERNEL_FILE_NAME) | sort -u`; `:126-140`
@@ -142,7 +142,7 @@ Each component's `conf/Makefile.template` produces `$(COMPONENT).filelist` (a li
 ### 1.5 The exact x86_64 link command (VERIFIED flag-by-flag from MakeInc.def; assembled by me)
 
 ```
-clang++ --target=x86_64-ravynos-macosx -nostdlib                       # LD, MakeInc.def:890 + make.sh CXX
+clang++ --target=x86_64-graphyx-macosx -nostdlib                       # LD, MakeInc.def:890 + make.sh CXX
   -nostdlib -fapple-kext -Wl,-e,__start                                 # LDFLAGS_KERNEL_GEN :899-912
   -Wl,-sectalign,__TEXT,__text,0x1000 -Wl,-sectalign,__DATA,__common,0x1000 -Wl,-sectalign,__DATA,__bss,0x1000
   -Wl,-sectcreate,__PRELINK_TEXT,__text,/dev/null -Wl,-segprot,__PRELINK_TEXT,r-x,r-x
@@ -196,7 +196,7 @@ clang++ --target=x86_64-ravynos-macosx -nostdlib                       # LD, Mak
   `-Wl,-exported_symbols_list,$(TARGET)/all-kpi.exp`.
 - `:1122-1129`: `LDFLAGS_KERNEL_ONLY_SUBARCH_arm64e = -Wl,-add_split_seg_info -Wl,-kernel`. **There is no
   `LDFLAGS_KERNEL_ONLY_SUBARCH_arm64`.** ADR-11 wants plain arm64 (no PAC); a plain-arm64 ARCH string would
-  get neither `-kernel` nor split-seg info. Needs an rvpatch.
+  get neither `-kernel` nor split-seg info. Needs a patchseries.
 - `:1154-1156`: for any machine config other than NONE:
   `LDFLAGS_KERNEL_ONLY += -rdynamic -Wl,-force_load,$(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a`.
   That archive is closed Apple code (KDK). It must be replaced, never used (licence rule; ADR-11; GAP-19).
@@ -209,9 +209,9 @@ clang++ --target=x86_64-ravynos-macosx -nostdlib                       # LD, Mak
   `-threaded_starts_section` in `makedefs/` (INFERENCE: the standalone kernel link does not ask for chained
   fixups; a booter that loads the bare kernel at its link address with slide 0 needs none. Not verified:
   how an unslid `-pie -static` arm64 kernel's absolute pointers are represented by ld64 957.1.)
-- MH_FILESET: xnu's makefiles never produce one. The repo's `rv kernelcache`
-  (`/home/user/ravynos/Tools/rv/src/kernelcache.rs`; STATUS GAP-21/WP1.10) writes MH_FILESET collections and
-  the loader accepts them (per `/home/user/ravynos/Docs/STATUS.md:1102-1108, 1870-1904`; I did not re-read
+- MH_FILESET: xnu's makefiles never produce one. The repo's `forge kernelcache`
+  (`Tools/forge/src/kernelcache.rs`; STATUS GAP-21/WP1.10) writes MH_FILESET collections and
+  the loader accepts them (per `Docs/STATUS.md:1102-1108, 1870-1904`; I did not re-read
   kernelcache.rs in this task).
 
 ### 1.7 LTO (VERIFIED)
@@ -224,8 +224,8 @@ clang++ --target=x86_64-ravynos-macosx -nostdlib                       # LD, Mak
 - make.sh passes `KERNEL_CONFIGS=RELEASE` and no `BUILD_LTO` (make.sh:86-98) => objects are bitcode.
 - cctools-port ld64 guards LTO with `#ifdef LTO_SUPPORT` (`ld64/src/ld/Options.cpp:4515, 4546`,
   `parsers/lto_file.cpp:25`, read from the pinned commit) and uses the libLTO C API.
-  `/home/user/ravynos/Tools/toolchain/ld64/build.sh` defines only `HAVE_BCMP/BZERO/BCOPY/INDEX/RINDEX`.
-  `/home/user/ravynos/Tools/toolchain/llvm/build.sh:59-60` lists no LTO library component.
+  `Tools/toolchain/ld64/build.sh` defines only `HAVE_BCMP/BZERO/BCOPY/INDEX/RINDEX`.
+  `Tools/toolchain/llvm/build.sh:59-60` lists no LTO library component.
 - Decision needed: `BUILD_LTO=0` on the make line (smallest, objects become Mach-O, and `llvm-nm` then sees
   real undefined libcalls), or build libLTO + `-DLTO_SUPPORT` + `-lto_library`. INFERENCE: take `BUILD_LTO=0`
   for first link and first boot; LTO is an optimisation, not architecture, and can be a later WP.
@@ -236,7 +236,7 @@ clang++ --target=x86_64-ravynos-macosx -nostdlib                       # LD, Mak
 
 Tool lookup (VERIFIED): `makedefs/MakeInc.cmd:227-298` resolves tools with `$(XCRUN) -sdk $(SDKROOT) -find <tool>`
 only when the variable's `origin` is undefined, so **each is overridable on the make command line**.
-make.sh sets `XCRUN="$RV sdk -t $target"`; `/home/user/ravynos/Tools/rv/src/xcrun.rs` answers `-find` by
+make.sh sets `XCRUN="$FORGE sdk -t $target"`; `Tools/forge/src/xcrun.rs` answers `-find` by
 scanning PATH and prints nothing (exit 1) when absent. `MakeInc.cmd:323-329` fixes the SETUP tool paths under
 `$(OBJROOT)/SETUP/…`; `:332-352` hard-codes BSD tool paths including `PLUTIL = /usr/bin/plutil` (`:350`);
 `:358-378` host tool variables.
@@ -258,15 +258,15 @@ dsymutil; **no llvm-libtool-darwin**).
 | installfile (`INSTALL`) | headers, kernel install | Replaced: `INSTALL=install` | `/bin/false` seed + `INSTALL=install` override | coreutils-style `install` from buildtools | nothing for the link; see note below |
 | decomment, replacecontents | MakeInc.rule:85-121; MakeInc.kernel:109-112 | Required | built from xnu SETUP by make.sh hostcompat | works | nothing |
 | config | setup | Required | seeded with the real `config` | works | nothing |
-| newvers.pl (`NEWVERS`) | version.c (MakeInc.kernel:278-287), kext Info.plists (config/Makefile:91-101), kernel Info.plist (:557-563) | **Required** for `version.o`; `NEWVERS=` overridable | not replaced; ADR-69: "version.c does not compile and counts as a failure" | perl exists on this host | native replacement (planned as an `rv` hook in the archived design) |
-| plutil (`PLUTIL`) | config/Makefile:108,119; MakeInc.kernel:292-309,557-563 | **Required** for `symbolsets.plist` (link input); `PLUTIL=` overridable; `-extract` use avoided by `RC_DARWIN_KERNEL_VERSION` | not set => `/usr/bin/plutil` missing => Error 127 | nothing | native `-lint` and `-convert binary1` (or an rvpatch that keeps XML and lints natively) |
-| strip (`STRIP`) | MakeInc.kernel:137-154 | Required for `$(TARGET)/kernel`; `STRIP=` overridable | not set => `rv sdk -find strip` => GNU `/usr/bin/strip` | llvm-strip in stage 1 | pass `STRIP=llvm-strip`. `llvm-strip -S -x a.o -o out` exit 0 on a Mach-O object (VERIFIED); not verified on a `-kernel` image |
+| newvers.pl (`NEWVERS`) | version.c (MakeInc.kernel:278-287), kext Info.plists (config/Makefile:91-101), kernel Info.plist (:557-563) | **Required** for `version.o`; `NEWVERS=` overridable | not replaced; ADR-69: "version.c does not compile and counts as a failure" | perl exists on this host | native replacement (planned as a `forge` hook in the archived design) |
+| plutil (`PLUTIL`) | config/Makefile:108,119; MakeInc.kernel:292-309,557-563 | **Required** for `symbolsets.plist` (link input); `PLUTIL=` overridable; `-extract` use avoided by `RC_DARWIN_KERNEL_VERSION` | not set => `/usr/bin/plutil` missing => Error 127 | nothing | native `-lint` and `-convert binary1` (or a patchseries that keeps XML and lints natively) |
+| strip (`STRIP`) | MakeInc.kernel:137-154 | Required for `$(TARGET)/kernel`; `STRIP=` overridable | not set => `forge sdk -find strip` => GNU `/usr/bin/strip` | llvm-strip in stage 1 | pass `STRIP=llvm-strip`. `llvm-strip -S -x a.o -o out` exit 0 on a Mach-O object (VERIFIED); not verified on a `-kernel` image |
 | nm (`NM`) | config/Makefile:123-124 (`-gj`) | Only `config_all`; `NM=` overridable | GNU `/usr/bin/nm` | llvm-nm | pass `NM=llvm-nm`; `llvm-nm -gj` works (VERIFIED) |
 | lipo (`LIPO`) | install of 2nd arch; config/Makefile:158-169 | Not needed for a single-arch build dir; `LIPO=` overridable | absent | llvm-lipo | `llvm-lipo -create` works; **`-detailed_info` is not implemented** ("unknown argument", VERIFIED) and config/Makefile calls a bare `lipo` |
 | libtool (`LIBTOOL`) | MakeInc.kernel:252-269 | Only `BUILD_STATIC_LINK=1` (arm64, forced at MakeInc.def:379 with `:=`; a command-line `BUILD_STATIC_LINK=0` overrides it) | absent | llvm-libtool-darwin only in the local full LLVM | **`llvm-libtool-darwin -ca` fails: "unknown argument '-ca'"** (VERIFIED). Use cctools `libtool` (in the pinned tree, not built by build.sh) or skip the static-link archive |
 | dsymutil (`DSYMUTIL`) | MakeInc.kernel:173-181 | `BUILD_DSYM=0` on the command line skips (default `:= 1`, MakeInc.def:408-409) | found on PATH | stage-1 component | nothing; Not verified on a kernel image |
 | ctfconvert/ctfmerge/ctf_insert/ctfdump | MakeInc.kernel:129-171 | Auto-skipped: `DO_CTFMERGE := 0` when ctfmerge is not found (MakeInc.cmd:281-286); ADR-21 says no CTF | skipped | n/a | nothing |
-| codesign | SETUP tools only | `HOST_CODESIGN=true` | skipped | `rv` has codesign.rs (not needed here) | nothing |
+| codesign | SETUP tools only | `HOST_CODESIGN=true` | skipped | `forge` has codesign.rs (not needed here) | nothing |
 | nmedit, otool, vtable/kxld | not in the kernel link rules | n/a (`CONFIG_KXLD` is a kernel option, config/MASTER:541, not a build tool) | n/a | n/a | nothing |
 | unifdef | headers, syscalls.master (MakeInc.rule:89-99,553-559) | Required (pre-link) | on PATH | works | nothing |
 | json compilation db | MakeInc.kernel:102-106, `-MJ` in rules | not a link dependency | works with clang | - | nothing |
@@ -277,9 +277,9 @@ Note on `INSTALL=install`: xnu's defaults are `-c -S -m …` (MakeInc.def:1356-1
 flag variables to plain `-m` forms (make.sh:86-98), so the non-installfile `install` works. That is a sound
 substitution, not a stub.
 
-**Licence hazard (VERIFIED mechanism):** `rv sdk -find nm`/`-find strip` return the first PATH hit, which on
+**Licence hazard (VERIFIED mechanism):** `forge sdk -find nm`/`-find strip` return the first PATH hit, which on
 this host is GNU binutils. They must never be reached: pass `NM=`, `STRIP=`, `LIPO=`, `LIBTOOL=`,
-`DSYMUTIL=`, `PLUTIL=`, `NEWVERS=`, `LD=` explicitly from make.sh, or make `rv sdk -find` map the Apple tool
+`DSYMUTIL=`, `PLUTIL=`, `NEWVERS=`, `LD=` explicitly from make.sh, or make `forge sdk -find` map the Apple tool
 names to the stage-1 LLVM/cctools tools and refuse anything outside the toolchain cache.
 
 ### 2.1 Can xnu's own SETUP tools be built for a Linux host? (VERIFIED by reading the sources)
@@ -298,7 +298,7 @@ sign with `$(HOST_CODESIGN)`; make.sh already neutralises those and supplies `ho
   `swap_mach_header_64` / `swap_segment_command_64` / `swap_symtab_command` / `swap_uuid_command` /
   `swap_nlist(_64)` (only executed for foreign byte order, but they must link). Makefile adds `-lstdc++`.
 - `SETUP/installfile/installfile.c`: `<copyfile.h>` `fcopyfile(…, COPYFILE_DATA)`, `futimes`, `sysexits.h`.
-- Header availability: `/home/user/ravynos/Kernel/xnu/EXTERNAL_HEADERS/mach-o/` has `fat.h`,
+- Header availability: `Kernel/xnu/EXTERNAL_HEADERS/mach-o/` has `fat.h`,
   `fixup-chains.h`, `loader.h`, `nlist.h`, `reloc.h`, `stab.h`, `arm/`, `arm64/`, `x86_64/` but **no
   `swap.h` or `arch.h`**; `EXTERNAL_HEADERS/architecture/byte_order.h` exists. cctools-port carries
   `include/mach-o/swap.h`, `arch.h` and libmacho (APSL-2.0) but is not fetched (`build/vendor` holds only
@@ -311,9 +311,9 @@ BSD-3-Clause, or generate from `getrandom`), (c) libmacho `swap_*` and `NXGetLoc
 INFERENCE / recommendation: two sound options. (A) Build the pristine xnu sources against a small host
 compatibility layer (extend `hostcompat/` with a self-contained `mach-o/swap.h`, `mach-o/arch.h`,
 `mach/mach_init.h`, `uuid/uuid.h` written by us, BSD-2). (B) Implement them as our own tools, which the
-archived design already names: `/home/user/ravynos/Docs/design/archive/SYSTEM-DESIGN.md:887-898` plans
-`Tools/xnu-setup/` (kextsymboltool, setsegname, decomment, installfile, replacecontents). `rv` already has a
-Mach-O reader (`/home/user/ravynos/Tools/rv/src/macho.rs`), so `setsegname` is a small, fully-real tool
+archived design already names: `Docs/design/archive/SYSTEM-DESIGN.md:887-898` plans
+`Tools/xnu-setup/` (kextsymboltool, setsegname, decomment, installfile, replacecontents). `forge` already has a
+Mach-O reader (`Tools/forge/src/macho.rs`), so `setsegname` is a small, fully-real tool
 either way. (A) keeps Apple's exact semantics and tracks upstream; (B) removes perl/`libc.h` shims. Either
 is a real implementation; seeding `false` is not.
 
@@ -332,7 +332,7 @@ is a real implementation; seeding `false` is not.
 - Not listed: `-kernel`, `-static`, `-r`, `-alias_list`, `-segaddr`, `-image_base`, `-seg1addr`,
   `-seg_page_size`, `-segment_order`, `-version_load_command`, `-no_zero_fill_sections`,
   `-add_split_seg_info`, `-preload`, `-kext`.
-- Empirical, on a tiny `x86_64-ravynos-macosx` object built with `-mkernel -nostdlibinc -ffreestanding`:
+- Empirical, on a tiny `x86_64-graphyx-macosx` object built with `-mkernel -nostdlibinc -ffreestanding`:
   - `-kernel` => `error: unknown argument '-kernel'`, exit 1.
   - `-static`, `-r`, `-alias_list`, `-image_base`, `-segaddr`, `-seg_page_size`, `-no_zero_fill_sections`,
     `-segment_order`, `-preload` => `warning: Option … is not yet implemented. Stay tuned...`, exit 0,
@@ -340,7 +340,7 @@ is a real implementation; seeding `false` is not.
   - `-version_load_command`, `-add_split_seg_info`, `-kext` => "undocumented. Should lld implement it?".
 - Conclusion: it cannot place `__HIB` at a fixed address, cannot set the image base, cannot produce a static
   kernel image, cannot apply the alias list, and rejects `-kernel`. This matches ADR-34
-  (`/home/user/ravynos/Docs/DECISIONS.md:396-425`) and `Boot/mkkernel/mkkernel.c:4-10`, which exists only to
+  (`Docs/DECISIONS.md:396-425`) and `Boot/mkkernel/mkkernel.c:4-10`, which exists only to
   move ld64.lld-linked *test* kernels and "is removed when Apple ld64 links the test kernels".
   Using mkkernel on real xnu would be a forbidden shortcut: it refuses any image with absolute pointers.
 
@@ -348,7 +348,7 @@ is a real implementation; seeding `false` is not.
 
 - ADR-04 (`Docs/DECISIONS.md:47-53`): Apple ld64 "for fully static executables and for the kernel and
   kernelcache links". `Kernel/README.md` says the kernel link "needs Apple ld64 (-kernel, -alias_list)".
-- Pin (`/home/user/ravynos/VENDORS`): cctools-port tag `1035.1.102-ld64-957.1`, commit
+- Pin (`VENDORS`): cctools-port tag `1035.1.102-ld64-957.1`, commit
   `ef969083aecf77dee1814d6961a06b88af23edef`, `fetch = true`, path `build/vendor/cctools-port`;
   libdispatch `swift-6.4.3-RELEASE`, commit `2017c8a7ed86a201604cec55cd648b725afadab5`.
 - I fetched `ld64/src/ld/Options.cpp` at that commit (scratch only). Every option xnu passes is parsed:
@@ -362,18 +362,18 @@ is a real implementation; seeding `false` is not.
   `-kext` 2683, `-lto_library` 2734. Parsing is not proof of a correct kernel link; that is only shown by
   doing it.
 - State in the repo:
-  - `/home/user/ravynos/Tools/toolchain/ld64/manifest.toml`: `state = "incomplete"`, no `recipe`.
-  - `/home/user/ravynos/Tools/toolchain/ld64/build.sh` (118 lines): compiles `cctools/ld64` only
+  - `Tools/toolchain/ld64/manifest.toml`: `state = "incomplete"`, no `recipe`.
+  - `Tools/toolchain/ld64/build.sh` (118 lines): compiles `cctools/ld64` only
     (`src/**/*.cpp` except `src/other`, `src/**/*.c`), `-std=gnu++20 -fblocks -O2 -w`, requires
     `DISPATCH_INCLUDE`/`DISPATCH_LIB`, installs only `bin/ld64`. No `-DLTO_SUPPORT`. No cctools `misc/`
     tools (`libtool`, `lipo`, `strip`, `nmedit`, `seg_hack`, `ctf_insert`), which need libmacho + libstuff.
-  - `/home/user/ravynos/Tools/toolchain/ld64/_PROVENANCE` still says "The tree is not fetched or built yet".
-  - `/home/user/ravynos/Tools/toolchain/libdispatch/manifest.toml`: `incomplete` ("builds and runs … but it
+  - `Tools/toolchain/ld64/_PROVENANCE` still says "The tree is not fetched or built yet".
+  - `Tools/toolchain/libdispatch/manifest.toml`: `incomplete` ("builds and runs … but it
     is not wired into a cache entry").
-  - `/home/user/ravynos/Tools/toolchain/stage1.sh` builds only LLVM into `build/toolchain/<key>`.
-  - `/home/user/ravynos/Docs/STATUS.md:1917-1950` (WP1.4a): with libdispatch, `ld64 -arch x86_64 -static -e _main`
+  - `Tools/toolchain/stage1.sh` builds only LLVM into `build/toolchain/<key>`.
+  - `Docs/STATUS.md:1917-1950` (WP1.4a): with libdispatch, `ld64 -arch x86_64 -static -e _main`
     produced a static x86_64 executable and `-kext` a kext bundle; "Still open: wiring the pair into a cache
-    entry, the kext bundle link inside rv, and Tests/rv/upward-link (GAP-66)".
+    entry, the kext bundle link inside forge, and Tests/forge/upward-link (GAP-66)".
   - Locally: `build/vendor` has neither cctools-port nor libdispatch; `build/toolchain` has only the
     buildtools entry. So nothing of ld64 exists on this machine right now.
 - Interesting detail: cctools `misc/` contains `seg_hack`, the ancestor of xnu's `setsegname`
@@ -382,11 +382,11 @@ is a real implementation; seeding `false` is not.
 
 ### 3.3 What remains to wire ld64 (INFERENCE, ordered)
 
-1. `rv` vendor fetch of cctools-port and libdispatch at the pinned commits (network needed).
+1. `forge` vendor fetch of cctools-port and libdispatch at the pinned commits (network needed).
 2. libdispatch cache entry (`libdispatch.a` + headers + BlocksRuntime) keyed by `key.sh`.
-3. ld64 cache entry consuming it; add `recipe` and flip both manifests when `Tests/rv/upward-link` passes.
+3. ld64 cache entry consuming it; add `recipe` and flip both manifests when `Tests/forge/upward-link` passes.
 4. Extend stage 1 so `clang` finds it: either install as `<toolchain>/bin/ld64` and pass
-   `--ld-path=<abs>` in `LD` (VERIFIED honoured for an existing path), or teach the wrapper/`rv sdk -find ld`.
+   `--ld-path=<abs>` in `LD` (VERIFIED honoured for an existing path), or teach the wrapper/`forge sdk -find ld`.
 5. Decide LTO (section 1.7).
 6. Build cctools `libtool` (needed for arm64 `.link/kernel.a`, since `llvm-libtool-darwin` rejects `-ca`)
    or override `BUILD_STATIC_LINK=0`.
@@ -403,13 +403,13 @@ is a real implementation; seeding `false` is not.
   `register_crypto_functions()` (`libkern/libkern/crypto/register_crypto.h:284`) to fill `g_crypto_funcs`
   (`libkern/crypto/register_crypto.c:35-44`, NULL until registered) and `register_and_init_prng()`
   (`osfmk/prng/prng_random.c:332-349`).
-- ravynOS: `/home/user/ravynos/VENDORS` prunes `osfmk/corecrypto/*` (44 files) and
+- GRAPHYX: `VENDORS` prunes `osfmk/corecrypto/*` (44 files) and
   `EXTERNAL_HEADERS/corecrypto/*` (42); patch `osfmk-conf-without-corecrypto` in
-  `/home/user/ravynos/Manifests/xnu/patches/series` removes the 29 lines with the stated reason "the kernel
+  `Manifests/xnu/patches/series` removes the 29 lines with the stated reason "the kernel
   gets its corecrypto symbols from that component's objects at link time".
-  `/home/user/ravynos/Manifests/xnu/manifest.toml` lists `deps internal = ["libcc_kext"]`.
+  `Manifests/xnu/manifest.toml` lists `deps internal = ["libcc_kext"]`.
   ADR-12 / ADR-63 (`Docs/DECISIONS.md:116-157, 693-761`): own implementation, interface =
-  `/home/user/ravynos/Kernel/libcc_kext/include/corecrypto/`, gate `Tools/ci/check-corecrypto-contract.sh`.
+  `Kernel/libcc_kext/include/corecrypto/`, gate `Tools/ci/check-corecrypto-contract.sh`.
 - So the contract has three parts:
   1. **Static definitions** for everything the 29 pruned units defined and the kernel references directly:
      `cc_clear`, `cc_cmp_safe`, `cc_abort`/`cc_try_abort`, `cccbc_*`, `ccdrbg_*` + `ccdrbg_factory_nisthmac`,
@@ -423,11 +423,11 @@ is a real implementation; seeding `false` is not.
   2. **Runtime registration**: something must call `register_crypto_functions(&table)` and
      `register_and_init_prng(ctx, funcs)` during startup, because libkern's wrappers dereference
      `g_crypto_funcs` (56 function/descriptor fields, `register_crypto.h`). libcc_kext exposes the table
-     (`/home/user/ravynos/Kernel/libcc_kext/src/table/g_crypto_funcs.c`, behind
+     (`Kernel/libcc_kext/src/table/g_crypto_funcs.c`, behind
      `cckeckext_crypto_functions()` in `<corecrypto/cckext.h>`) but **I found no call to either
      registration function anywhere in `Kernel/libcc_kext/src`** (grep hit only comments). With the provider
      linked in rather than loaded as a kext, no kext start routine exists to do it.
-  3. **Freestanding closure**: `/home/user/ravynos/Docs/design/LIBCC_KEXT-PROGRESS.md:27` states the
+  3. **Freestanding closure**: `Docs/design/LIBCC_KEXT-PROGRESS.md:27` states the
      archive's undefined set is `memcmp memcpy memmove memset strlen` only, all of which xnu defines.
      `Kernel/libcc_kext/src/glue/stack_guard.c:34` has an `__attribute__((constructor))`; with
      `-rename_section __DATA,__mod_init_func` (arm64) and xnu's own constructor walk this needs a look by
@@ -474,7 +474,7 @@ is a real implementation; seeding `false` is not.
   Archived plan (`Docs/design/archive/SYSTEM-DESIGN.md:1422-1462`): `Kernel/libfirehose_kernel` compiling
   `firehose_buffer.c` with `-DKERNEL=1 -DDISPATCH_USE_DTRACE=0 -DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1`.
   Not verified: that the open libdispatch's `firehose_buffer.c` matches the firehose chunk ABI of
-  xnu-12377 headers; expect a small rvpatch series on our side of the library.
+  xnu-12377 headers; expect a small patchseries series on our side of the library.
 - **compiler-rt builtins**: section 4.2.
 - **libkmod.a**: not a kernel link input (section 1.1). Needed later for kexts (`_start`/`_stop` glue).
 - **lastkerneldataconst / lastkernelconstructor / nonlto / version**: sources present; blocked only by
@@ -489,11 +489,11 @@ is a real implementation; seeding `false` is not.
   Not a link verdict; rerun with `BUILD_LTO=0` once the compile frontier is closed. The archived design's
   acceptance artifact is an `undefs.txt` that must be empty.
 - **arm64 board library** `lib$(MACHINE).os.$(CONFIG).a`: section 1.6. ADR-11
-  (`Docs/DECISIONS.md:102-114`): RVVIRT board derived from VMAPPLE, arm64 not arm64e, no PAC, classic pmap,
+  (`Docs/DECISIONS.md:102-114`): VIRTBOARD board derived from VMAPPLE, arm64 not arm64e, no PAC, classic pmap,
   own code in place of Apple's closed board library. The archive's required symbol set is unknown until an
   arm64 link is attempted and its undefined list read (Not verified: which symbols; candidates include the
   `rorgn_*` family declared in `osfmk/arm64/amcc_rorgn.h:42-45`, INFERENCE).
-- **Booter contract for the product** (`/home/user/ravynos/Boot/loader/macho.c:36-51, 177-203`): PA = VA -
+- **Booter contract for the product** (`Boot/loader/macho.c:36-51, 177-203`): PA = VA -
   `0xffffff8000000000` (x86_64) / VA - `0xfffffe0000000000` (arm64), image below 4 GB, entry from
   `LC_UNIXTHREAD`. xnu's default link addresses satisfy this with slide 0 (x86_64 `__HIB` at
   `0xffffff8000100000`, text at `0xffffff8000200000`; arm64 at `0xfffffe0007004000`). The x86_64 kernel is
@@ -509,7 +509,7 @@ is a real implementation; seeding `false` is not.
    and the bsd/libkern crypto wrappers. Add `BUILD_LTO=0` to `Kernel/make.sh` so objects are Mach-O and the
    undefined census is exact.
 2. **Stage-1 Apple ld64**: fetch cctools-port + libdispatch at the pins; libdispatch cache entry; ld64 cache
-   entry; manifests get `recipe`, flip state on `Tests/rv/upward-link`; refresh `_PROVENANCE`.
+   entry; manifests get `recipe`, flip state on `Tests/forge/upward-link`; refresh `_PROVENANCE`.
    Pass `LD="clang++ --target=$target-macosx -nostdlib --ld-path=<cache>/bin/ld64"` from make.sh.
    Gate: a `clang -###` check that the linker path is inside the toolchain cache, never `/usr/bin/ld`.
 3. **Native host tools replacing the `false` seeds** (`Tools/xnu-setup/` per the archived design):
@@ -517,7 +517,7 @@ is a real implementation; seeding `false` is not.
    `kextsymboltool`. Remove the `false` seeds from make.sh:71-73 in the same change.
 4. **Native `newvers` and `plutil`**: `NEWVERS=` (token substitution into version.c and Info.plists from
    `xnuVersion` and the RC_* environment) and `PLUTIL=` (`-lint`, `-convert binary1`); natural homes are
-   `rv` subcommands. Unblocks `version.o` and `symbolsets.plist`.
+   `forge` subcommands. Unblocks `version.o` and `symbolsets.plist`.
 5. **Explicit tool variables in make.sh**: `NM=llvm-nm STRIP=llvm-strip LIPO=llvm-lipo DSYMUTIL=dsymutil`
    (or `BUILD_DSYM=0` for the first link), so GNU binutils are unreachable. Add a check that fails the run
    if any resolved tool lives outside the toolchain/buildtools caches.
@@ -527,7 +527,7 @@ is a real implementation; seeding `false` is not.
    `register_crypto_functions()` + `register_and_init_prng()`; correct the manifest comment.
 8. **libfirehose_kernel**: new component from pinned libdispatch `src/firehose`, installs
    `usr/local/lib/kernel/libfirehose_kernel.a` and `usr/local/include/kernel/os/firehose_buffer_private.h`
-   into the SDK root that make.sh's `rv sdk` reports.
+   into the SDK root that make.sh's `forge sdk` reports.
 9. **First link with goal `build`** (skips `config_all`): iterate the ld64 undefined list to empty; record
    it as the gate artifact. Check the product: `MH_EXECUTE`, `LC_UNIXTHREAD`, `__HIB` at
    `0xffffff8000100000`, `__TEXT` at `0xffffff8000200000`, `__KLD`/`__LAST` segments present.
@@ -538,17 +538,17 @@ is a real implementation; seeding `false` is not.
 
 ### B. Then arm64
 
-12. **RVVIRT machine config** (ADR-11) as an rvpatch: plain `arm64` ARCH string (stop the `arm64` ->
+12. **VIRTBOARD machine config** (ADR-11) as a patchseries: plain `arm64` ARCH string (stop the `arm64` ->
     `arm64e` rewrite at MakeInc.def:372-374), add `LDFLAGS_KERNEL_ONLY_SUBARCH_arm64 = -Wl,-add_split_seg_info -Wl,-kernel`,
     select `config_pmap_ppl` off / classic pmap, SPTM and Exclaves off.
-13. **`librvvirt.a`**: our board library; rvpatch MakeInc.def:1154-1156 so the `-force_load` points at it
+13. **`librvvirt.a`**: our board library; patchseries MakeInc.def:1154-1156 so the `-force_load` points at it
     instead of `$(KDKROOT)/…/lib$(MACHINE).os.$(CONFIG).a`. Symbol set comes from the first arm64 undefined list.
 14. **Static-link archive**: build cctools `libtool` (`-ca -filelist`) or pass `BUILD_STATIC_LINK=0`;
     `llvm-libtool-darwin` is not a drop-in.
 15. **arm64 link flags on ld64**: `-exported_symbols_list all-kpi.exp` (RELEASE), `-segment_order`, 16K
     alignment, `__TEXT_EXEC` renames; verify the product against `Boot/loader/macho.c` (LC_UNIXTHREAD,
     base `0xfffffe0007004000`).
-16. **Kernel collection**: package with `rv kernelcache` (MH_FILESET) once kexts exist; decide whether the
+16. **Kernel collection**: package with `forge kernelcache` (MH_FILESET) once kexts exist; decide whether the
     bare kernel or a fileset is what the loader boots first.
 
 ---
@@ -557,7 +557,7 @@ is a real implementation; seeding `false` is not.
 
 - `ld64.lld --help` (exit 0); `ld64.lld -arch x86_64 -kernel …` => `error: unknown argument '-kernel'` (exit 1);
   the "not yet implemented" options (exit 0 with warnings).
-- `clang --target=x86_64-ravynos-macosx -### -nostdlib -fapple-kext … -lcc_kext -lfirehose_kernel` with and
+- `clang --target=x86_64-graphyx-macosx -### -nostdlib -fapple-kext … -lcc_kext -lfirehose_kernel` with and
   without `--ld-path=` and with two `-resource-dir` variants (exit 0).
 - `llvm-strip -S -x a.o -o a.stripped.o` (exit 0); `llvm-nm -gj a.o` (exit 0);
   `llvm-libtool-darwin -ca -filelist fl.txt -o k.a` => `unknown argument '-ca'` (exit 1);

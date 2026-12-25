@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The release table bsd/sys/make_symbol_aliasing.sh reads. It asks
 # `availability.pl --macosx` and `availability.pl --ios` for one release per

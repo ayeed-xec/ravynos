@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_asl exports
 
@@ -111,7 +111,7 @@ Both targets: `_ASL_LEVEL_TO_STRING`, `__asl_evaluate_send`, `__asl_fork_child`,
 ## Gaps
 
 `libsystem_asl.dylib` leaves 9 symbols undefined per target
-(`Manifests/known-gaps.toml`, `rv check-links`): the Mach-service creation and
+(`Manifests/known-gaps.toml`, `forge check-links`): the Mach-service creation and
 privileged pipe entries the messagetracer shim needs (`_xpc_connection_create_mach_service`,
 `_xpc_pipe_create`, `_xpc_pipe_invalidate`, `_xpc_pipe_routine`; libxpc),
 the configuration-profile reader (`_configuration_profile_copy_property_list`;

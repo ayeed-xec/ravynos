@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers libsyscall installs on macOS. libsyscall is the user side of the
 # kernel interface and is published inside xnu (Kernel/xnu/libsyscall); its
@@ -9,7 +9,7 @@
 #
 # installhdrs.txt is the list. Seventeen of the mach headers and
 # servers/netname.h are not in the tree: mig writes each from its .defs file,
-# as xcodescripts/mach_install_mig.sh does, and `rv syscalls mig-attributes`
+# as xcodescripts/mach_install_mig.sh does, and `forge syscalls mig-attributes`
 # (a port of xcodescripts/filter_mig.awk) then puts the availability
 # attributes of mach/add_attributes_to_mig.txt before the functions it names.
 #
@@ -28,7 +28,7 @@ kind    = "data"
 sources = []
 source_root  = "Kernel/xnu/libsyscall"
 install_list = "Manifests/libsyscall-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 # mach_install_mig.sh, "special case because we only have one to do here":
 # no -DLIBSYSCALL_INTERFACE and no attribute filter.
@@ -45,7 +45,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/clock.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/clock.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -56,7 +56,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/clock_priv.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/clock_priv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -67,7 +67,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/clock_reply.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/clock_reply.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -78,7 +78,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/exc.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/exc.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -89,7 +89,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/host_priv.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/host_priv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -100,7 +100,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/host_security.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/host_security.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -111,7 +111,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/mach_eventlink.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/mach_eventlink.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -122,7 +122,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/mach_host.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/mach_host.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -133,7 +133,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/mach_port.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/mach_port.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -144,7 +144,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/mach_voucher.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/mach_voucher.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -155,7 +155,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/memory_entry.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/memory_entry.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -166,7 +166,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/processor.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/processor.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -177,7 +177,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/processor_set.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/processor_set.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -188,7 +188,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/task.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/task.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -199,7 +199,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/thread_act.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/thread_act.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -210,7 +210,7 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/vm_map.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/vm_map.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]
 
 [[generate]]
@@ -221,5 +221,5 @@ argv    = ["mig", "-novouchers", "-arch", "armv7", "-header", "$out", "-user", "
 [[generate]]
 outputs = ["mach/mach_vm.h"]
 inputs  = ["mach/add_attributes_to_mig.txt", "gen:mig/mach_vm.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "mig-attributes", "$in", "$out"]

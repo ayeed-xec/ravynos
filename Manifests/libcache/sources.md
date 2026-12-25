@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcache sources
 
@@ -22,6 +22,6 @@ Translation units:
 
 Headers: `include/cache.h` and `include/cache_callbacks.h` (ours). Links
 Libc, libsyscall, libpthread, libmalloc and libplatform (`strlen`/`strcmp`);
-`rv check-links` reports no gaps. Expected exports are in
+`forge check-links` reports no gaps. Expected exports are in
 `Docs/spec/libcache-exports.md` (14 names, both targets); the component
 test is `Tests/userland/libcache/`.

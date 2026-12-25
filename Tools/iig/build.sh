@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds Tools/iig, the interface generator for the .iig dialect (ADR-61).
 # It is C++17 linked to libclang's C API; the clang-c headers are vendored in

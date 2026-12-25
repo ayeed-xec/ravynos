@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Phase 0 libapfs host suite: Fletcher-64, name hash probes, apfs_nx_open
 # rejections, and a read of a fresh APFS image (superblock, omap lookup,

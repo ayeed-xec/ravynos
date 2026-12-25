@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSString — the Objective-C side of the string bridge.
@@ -39,8 +39,8 @@
  * shared guard; C11 would allow the duplicate, but the guard keeps the two
  * headers honest when either order is included.
  */
-#ifndef RV_CF_STRING_REF_DEFINED
-#define RV_CF_STRING_REF_DEFINED
+#ifndef CF_STRING_REF_DEFINED
+#define CF_STRING_REF_DEFINED
 typedef const struct __CFString *CFStringRef;
 #endif
 
@@ -53,25 +53,25 @@ typedef struct NSString NSString;
  * casts): a runtime reads `generic` and dispatches, while the typed members
  * document what the implementation expects.
  */
-typedef union rv_objc_imp {
+typedef union objc_imp {
     void (*generic)(void);
     long (*length)(const void *self);
     const char *(*utf8_string)(const void *self);
     bool (*is_equal_to_string)(const void *self, const void *selector, const void *other);
     unsigned long (*hash)(const void *self);
-} rv_objc_imp;
+} objc_imp;
 
-typedef struct rv_objc_method {
+typedef struct objc_method {
     const char *name;
     const char *types;
-    rv_objc_imp imp;
-} rv_objc_method;
+    objc_imp imp;
+} objc_method;
 
-typedef struct rv_objc_method_list {
-    const struct rv_objc_method_list *next;
+typedef struct objc_method_list {
+    const struct objc_method_list *next;
     int count;
-    rv_objc_method methods[4];
-} rv_objc_method_list;
+    objc_method methods[4];
+} objc_method_list;
 
 /*
  * The classic objc2 class_t shape, 80 bytes on a 64-bit target. Kept identical
@@ -79,27 +79,27 @@ typedef struct rv_objc_method_list {
  * keep the framework dependency one-way (Foundation may use CoreFoundation,
  * never the reverse). The static assertions in both files pin the offsets.
  */
-typedef struct rv_objc_class {
-    const struct rv_objc_class *isa;
-    const struct rv_objc_class *superclass;
+typedef struct objc_class {
+    const struct objc_class *isa;
+    const struct objc_class *superclass;
     const char *name;
     long version;
     unsigned long info;
     long instance_size;
     void *ivars;
-    const struct rv_objc_method_list *methods;
+    const struct objc_method_list *methods;
     void *cache;
     void *protocols;
-} rv_objc_class;
+} objc_class;
 
-extern rv_objc_class rv_NSStringClass;
+extern objc_class NSStringClass;
 
 /*
  * The strong definition of the literal-isa target. A program that links
  * Foundation gets this object; CoreFoundation's weak fallback is discarded by
  * the linker.
  */
-extern rv_objc_class __CFConstantStringClassReference;
+extern objc_class __CFConstantStringClassReference;
 
 /*
  * Toll-free: the returned NSString is the CFString pointer itself, and no

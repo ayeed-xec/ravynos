@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
-// Host-side tests for rv_exit_boot_services() against a scripted firmware
+// Host-side tests for leave_boot_services() against a scripted firmware
 // (BUG-04). After the first ExitBootServices call, failed or not, a loader may
 // call only GetMemoryMap (UEFI 2.10, 7.4); the map the kernel receives must be
 // the one whose key ExitBootServices accepted; and a map that no longer fits
@@ -127,7 +127,7 @@ static void check(int cond, const char *name)
 }
 
 static efi_status run(efi_uintn descriptors, int exit_failures, efi_uintn grow_on_failure,
-                      struct rv_memory_map *map)
+                      struct firmware_memory_map *map)
 {
     memset(&fw, 0, sizeof(fw));
     fw.descriptors = descriptors;
@@ -135,12 +135,12 @@ static efi_status run(efi_uintn descriptors, int exit_failures, efi_uintn grow_o
     fw.exit_failures = exit_failures;
     fw.grow_on_failure = grow_on_failure;
     memset(map, 0, sizeof(*map));
-    return rv_exit_boot_services(&bs, (efi_handle)0, map);
+    return leave_boot_services(&bs, (efi_handle)0, map);
 }
 
 int main(void)
 {
-    struct rv_memory_map map;
+    struct firmware_memory_map map;
     efi_status status;
 
     status = run(40, 0, 0, &map);

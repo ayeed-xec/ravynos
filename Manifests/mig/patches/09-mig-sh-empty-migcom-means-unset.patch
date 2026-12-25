@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: makedefs exports MIGCOM from `xcrun -find migcom`, and on a host that
 #      builds its own sysroot that lookup answers nothing, so MIGCOM is
 #      exported empty. `${MIGCOM-...}` substitutes only when the variable is

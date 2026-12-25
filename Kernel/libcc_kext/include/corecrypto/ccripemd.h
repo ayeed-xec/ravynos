@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /* RIPEMD-160 (Dobbertin, Bosselaers, Preneel 1996), the digest Apple's
  * corecrypto exposes as `ccripemd160_di`. Nothing in the kernel calls it

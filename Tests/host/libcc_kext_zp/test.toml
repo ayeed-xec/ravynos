@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # cczp and ccprime in Kernel/libcc_kext: add, sub, mul, sqr, pow and the Fermat
 # inverse in the RFC 5054 1024-bit, RFC 3526 2048-bit and P-256 fields against

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The private headers libSystem (Libraries/libSystem/Libsystem.xcodeproj)
 # installs: its Headers build phase copies alloc_once_private.h with

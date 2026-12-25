@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcache: in-memory cache with retained values
 
@@ -55,7 +55,7 @@ and our copy is clean-room BSD-2-Clause code in `Libraries/libcache`
 ## Tests
 
 `Tests/userland/libcache/` builds the dylib for both targets and checks
-identity, the Libc link, `rv check-links`, the export list, and a host
+identity, the Libc link, `forge check-links`, the export list, and a host
 compile checking Behavior 1-8 (set/get/retain/release/remove/destroy,
 missing keys, callbacks, thread-safe lock is exercised by a two-thread
 probe). Not verified: running the dylib on target.

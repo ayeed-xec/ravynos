@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 SHA-1 96a1585c8b3531ee0dd951aae747bd7026470b7cfc4d69dc7c669c8e77c40209
 SHA-256 db58a0ff6bcf4a6126c7b3ac6a1bc8b118a2b383e3dbe0ecd0dc1e5c355b8690
 SHA-384 779e8077e9955f52f0cbec7df3eb2b47a28f5e85bb4be5ad296f587aedaf013c

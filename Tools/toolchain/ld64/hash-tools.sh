@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print "sha256  path" for every tool of the ld64 cache entry, in a fixed
 # order, so the recorded tools.sha256 and a --verify rebuild list the same

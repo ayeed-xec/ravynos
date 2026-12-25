@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSApplication.
@@ -9,8 +9,8 @@
  * the run loop. +sharedApplication hands out the same object every time, in the
  * Darwin way, and it is never released.
  */
-#ifndef RV_APPKIT_NSAPPLICATION_H
-#define RV_APPKIT_NSAPPLICATION_H
+#ifndef APPKIT_NSAPPLICATION_H
+#define APPKIT_NSAPPLICATION_H
 
 #import <AppKit/NSResponder.h>
 
@@ -38,4 +38,4 @@ enum { NSDefaultRunLoopMode = 0, NSModalPanelRunLoopMode = 1 };
 
 @end
 
-#endif /* RV_APPKIT_NSAPPLICATION_H */
+#endif /* APPKIT_NSAPPLICATION_H */

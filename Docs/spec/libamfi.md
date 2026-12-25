@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # dyld: amfi_check_dyld_policy_self
 
 How dyld learns which library-loading policies the platform allows, and what
-ravynOS's replacement for Apple's AMFI answers. dyld calls the query when it is
-built with `BUILDING_DYLD` and is not on a simulator; ravynOS has no AMFI
+GRAPHYX's replacement for Apple's AMFI answers. dyld calls the query when it is
+built with `BUILDING_DYLD` and is not on a simulator; GRAPHYX has no AMFI
 service, so an unrestricted process allows every policy and a restricted one
 allows only what cannot redirect a library load.
 
@@ -18,7 +18,7 @@ allows only what cannot redirect a library load.
 | D3 | `Libraries/dyld/dyld/DyldProcessConfig.cpp:63-65`, `DyldDelegates.cpp:75-77`, `dyldMain.cpp:61`, `DyldRuntimeState.cpp:53` | the `<libamfi.h>` include and the compile guards that need it |
 | D4 | `Kernel/xnu/bsd/sys/codesign.h:41, 72`, `Kernel/xnu/osfmk/kern/cs_blobs.h:47` | `csops(CS_OPS_STATUS)` returns the process's code-signing flags; `CS_RESTRICT` = 0x800 tells dyld to treat the process as restricted |
 | D5 | `Kernel/xnu/bsd/kern/kern_cs.c:1739-1742`, `Kernel/xnu/bsd/kern/kern_exec.c:8627` | restricted means `CS_RESTRICT` or `issetugid`; setuid/setgid processes are treated as restricted |
-| D6 | `Libraries/libmalloc/src/malloc_common.c:195`, `Libraries/Libc/include/unistd.h:835` | how ravynOS code calls `csops` and `issetugid` |
+| D6 | `Libraries/libmalloc/src/malloc_common.c:195`, `Libraries/Libc/include/unistd.h:835` | how GRAPHYX code calls `csops` and `issetugid` |
 
 D1 gives the output flag values 1<<0 to 1<<7. D2 gives 1<<8 and 1<<9. D1
 gives `AMFI_DYLD_INPUT_PROC_IN_SIMULATOR` = 1<<0; the other two input flags
@@ -88,7 +88,7 @@ Output flags are `1 << 0` through `1 << 9` as listed in
 
 ## Open points
 
-- When ravynOS gains a code-signing or policy service, this implementation
+- When GRAPHYX gains a code-signing or policy service, this implementation
   should consult it instead of computing the restricted mask locally.
 - The values of the two input flags 1<<1 and 1<<2 are inferred (no published
   header is in the pinned trees); 1<<1 is used as the `__RESTRICT` flag.

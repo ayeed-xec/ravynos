@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 //! C++ vtable patching, following the six kxld rules in
 //! `Docs/design/w2d/design-kernel-collection.md` section 2.5. The caller

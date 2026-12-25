@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # `Kernel/libcc_kext/include/corecrypto/` is the corecrypto interface the kernel
 # compiles against (ADR-12): Apple's corecrypto sources and headers are pruned
@@ -124,7 +124,7 @@ done
 if [ "$write" -eq 1 ]; then
 	{
 		printf '# SPDX-License-Identifier: BSD-2-Clause\n'
-		printf '# Copyright (c) 2026 The ravynOS Authors\n'
+		printf '# Copyright (c) 2026 The GRAPHYX Authors\n'
 		printf '#\n'
 		printf '# libcc_kext units that do not compile against the shipped\n'
 		printf '# corecrypto headers in %s alone.\n' "$own/corecrypto"

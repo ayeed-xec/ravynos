@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS and xnu: the kernel and userland interfaces
 
@@ -161,7 +161,7 @@ volume).
   waits for the `boot-uuid-media` resource (`:850-866`, `IOUUIDMatching()`
   `:228`). **There is no APFS default here**: on real Macs the booter passes
   the root device, and Apple's closed APFS kext publishes the volume media
-  (see 8). For ravynOS we must pass `rd=` or `rd=uuid boot-uuid=` from our
+  (see 8). For GRAPHYX we must pass `rd=` or `rd=uuid boot-uuid=` from our
   booter, or match our own published media.
 - After mount, xnu authenticates a sealed root with
   `VNOP_IOCTL(rootvnode, FSIOC_KERNEL_ROOTAUTH, ...)` (`bsd/kern/bsd_init.c:949`;
@@ -320,7 +320,7 @@ and `ioreg -l` on macOS 26.3 (25D125), 2026-12-20: media classes
 everything on 26.5. Nothing in xnu requires those names; but
 `diskutil`, `DiskArbitration` and the booter look for them.
 
-For ravynOS: the kext should be an `IOMedia` filter that matches content hint
+For GRAPHYX: the kext should be an `IOMedia` filter that matches content hint
 `7C3457EF-...`, and publishes one `IOMedia` per volume (BSD names
 `diskNsM`), whose I/O it passes to the container device. Each volume media
 must answer `DKIOCISSOLIDSTATE`, `DKIOCISVIRTUAL`, `DKIOCGETFEATURES`
@@ -430,7 +430,7 @@ DiskArbitration and `fsck -p` find `fsck_apfs`/`newfs_apfs`/`apfs.util`.
 with `-mkernel -fapple-kext -Wall -Wextra -Werror`, include paths
 `Kernel.framework/{Headers,PrivateHeaders}`, `Kernel/xnu/EXTERNAL_HEADERS` and
 `$src/include`; generates `kmod_info` with bundle id
-`org.ravynos.driver.<Name>` and requires `<Name>_start`/`<Name>_stop`
+`org.graphyx.driver.<Name>` and requires `<Name>_start`/`<Name>_stop`
 (lines 85-91); adds `cplus_start/stop` from
 `Kernel/xnu/libkern/kmod/` (lines 101-110); links with ld64 `-kext`
 (line 113). Consequences for APFS:
@@ -443,7 +443,7 @@ with `-mkernel -fapple-kext -Wall -Wextra -Werror`, include paths
   headers), with a thin platform layer for allocation, locking and I/O.
 - The kext sits under `Kernel/Extensions/` (README there), and links
   against `Kernel/libcc_kext` for crypto (milestone 5).
-- The bundle id `org.ravynos.driver.apfs` is fixed by the script; Apple's is
+- The bundle id `org.graphyx.driver.apfs` is fixed by the script; Apple's is
   `com.apple.filesystems.apfs`. SPEC-SILENT whether anything in userland
   keys on the bundle id; DiskArbitration keys on the `.fs` bundle and fs
   name instead.

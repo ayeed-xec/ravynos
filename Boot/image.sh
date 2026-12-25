@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -109,27 +109,27 @@ if [[ -n "$KERNEL_FILE" ]]; then
 	ESP_FILES+=("KERNEL.ELF" "$KERNEL_FILE")
 fi
 if [[ -n "$KERNELCACHE" ]]; then
-	# The loader opens \ravynos\kernelcache before the plain kernel paths.
+	# The loader opens \system\kernelcache before the plain kernel paths.
 	[[ -f "$KERNELCACHE" ]] || {
 		echo "image.sh: --kernelcache $KERNELCACHE is not a file" >&2
 		exit 2
 	}
-	ESP_FILES+=("RAVYNOS/KERNELCACHE" "$KERNELCACHE")
+	ESP_FILES+=("SYSTEM/KERNELCACHE" "$KERNELCACHE")
 fi
 if [[ -n "$RAMDISK" ]]; then
 	[[ -f "$RAMDISK" ]] || {
 		echo "image.sh: no ramdisk at $RAMDISK" >&2
 		exit 2
 	}
-	ESP_FILES+=("RAVYNOS/RAMDISK.DMG" "$RAMDISK")
+	ESP_FILES+=("SYSTEM/RAMDISK.DMG" "$RAMDISK")
 fi
 if [[ -n "$CONFIG" ]]; then
-	# The loader reads \rvynos.cfg from this volume for its boot arguments.
+	# The loader reads \boot.cfg from this volume for its boot arguments.
 	[[ -f "$CONFIG" ]] || {
 		echo "image.sh: --config $CONFIG is not a file" >&2
 		exit 2
 	}
-	ESP_FILES+=("RVYNOS.CFG" "$CONFIG")
+	ESP_FILES+=("BOOT.CFG" "$CONFIG")
 fi
 if [[ -n "$STARTUP" ]]; then
 	STARTUP_SCRIPT="$BUILD/startup.nsh"

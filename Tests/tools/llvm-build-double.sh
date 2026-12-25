@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Test double for Tools/toolchain/llvm/build.sh. Tests/tools/run.sh copies it
 # over build.sh in its scratch trees, so that stage1.sh's cache handling runs

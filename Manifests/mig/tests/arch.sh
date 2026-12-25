@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # `mig -arch arm64` on an x86_64 host must preprocess for arm64 (BUG-32): the
 # driver turns -arch into a target triple, and never passes Apple clang's -arch
@@ -30,14 +30,14 @@ fi
 MIG=${1:-$("$ROOT/Tools/toolchain/buildtools.sh" --print-bin)/mig}
 DEFS=$ROOT/Tests/fixtures/mig/trivial.defs
 DEPLOYMENT=""
-read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
+read -r DEPLOYMENT <"$ROOT/Tools/forge/deployment-version" || true
 [ -n "$DEPLOYMENT" ] || {
-	echo "error: Tools/rv/deployment-version holds no version" >&2
+	echo "error: Tools/forge/deployment-version holds no version" >&2
 	exit 1
 }
 
 [ -x "$MIG" ] || {
-	echo "error: $MIG is not built; run 'rv bootstrap' or Tools/toolchain/buildtools.sh" >&2
+	echo "error: $MIG is not built; run 'forge bootstrap' or Tools/toolchain/buildtools.sh" >&2
 	exit 1
 }
 # mig runs from the work directory below, so a relative path is made absolute.
@@ -87,9 +87,9 @@ shim_args() {
 
 args=$(shim_args arm64 -- -arch arm64)
 case $args in
-*"--target=arm64-ravynos-macosx$DEPLOYMENT "*) ;;
+*"--target=arm64-graphyx-macosx$DEPLOYMENT "*) ;;
 *)
-	echo "error: mig did not preprocess for arm64-ravynos-macosx$DEPLOYMENT: $args" >&2
+	echo "error: mig did not preprocess for arm64-graphyx-macosx$DEPLOYMENT: $args" >&2
 	exit 1
 	;;
 esac
@@ -110,7 +110,7 @@ esac
 # one: `target` in the environment once overrode -arch.
 args=$(shim_args inherited "target=--target=x86_64-unknown-linux-gnu" -- -arch arm64)
 case $args in
-*"--target=arm64-ravynos-macosx$DEPLOYMENT "*) ;;
+*"--target=arm64-graphyx-macosx$DEPLOYMENT "*) ;;
 *)
 	echo "error: an inherited target overrode -arch arm64: $args" >&2
 	exit 1
@@ -137,4 +137,4 @@ if (cd "$WORK" && "$MIG" -I"$ROOT/Manifests/mig/include" -I"$ROOT/Kernel/xnu/osf
 	exit 1
 fi
 
-echo "mig arch test OK: -arch arm64 became --target=arm64-ravynos-macosx$DEPLOYMENT, whatever the environment holds, and no -arch means no target; a preprocessor error fails mig"
+echo "mig arch test OK: -arch arm64 became --target=arm64-graphyx-macosx$DEPLOYMENT, whatever the environment holds, and no -arch means no target; a preprocessor error fails mig"

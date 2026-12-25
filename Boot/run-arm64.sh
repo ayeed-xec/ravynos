@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -78,9 +78,9 @@ truncate -s 64M "$VARS"
 
 : >"$LOG"
 STATUS=0
-DISPLAY_ARGS=(-display none -vga "${RV_QEMU_VGA:-none}")
-if [[ -n "${RV_QEMU_DEVICE:-}" ]]; then
-	DISPLAY_ARGS+=(-device "$RV_QEMU_DEVICE")
+DISPLAY_ARGS=(-display none -vga "${QEMU_VGA:-none}")
+if [[ -n "${QEMU_DEVICE:-}" ]]; then
+	DISPLAY_ARGS+=(-device "$QEMU_DEVICE")
 fi
 timeout --foreground "$TIMEOUT" qemu-system-aarch64 \
 	-machine "$MACHINE" \

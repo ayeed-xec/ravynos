@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # T0: a static Mach-O that opens /dev/console, reads argv and envp off the
 # stack the kernel built, prints both and exits 42. This harness builds it for
@@ -13,7 +13,7 @@
 # LLVM's ld64.lld cannot link such a program: it ignores -static and always
 # emits LC_MAIN and LC_LOAD_DYLINKER (ADR-34). The linker is therefore Apple's
 # ld64, built as a stage-1 tool (Tools/toolchain/ld64.sh). It is taken from
-# RV_LD64 when that is set and else from the tool's cache entry; when neither
+# APPLE_LD64 when that is set and else from the tool's cache entry; when neither
 # is there the run fails and says so, because a T0 linked any other way is
 # not the program the boot needs.
 #
@@ -25,35 +25,35 @@
 # any other cputype only when the kernel is built DEVELOPMENT or DEBUG; a
 # RELEASE kernel (Kernel/make.sh builds KERNEL_CONFIGS=RELEASE) returns
 # LOAD_FAILURE. The arm64 artifact therefore runs only under a DEVELOPMENT
-# kernel, or with an rvpatch from the kernel lane that admits static arm64
+# kernel, or with a patchseries from the kernel lane that admits static arm64
 # executables; until one of those exists the arm64 checks prove the file's
 # form, not that our kernel would exec it.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-[ -n "${BUILD_DIR:-}" ] || BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/t0.XXXXXX")
-mkdir -p "$BUILD_DIR"
+[ -n "${T0_BUILD_DIR:-}" ] || T0_BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/t0.XXXXXX")
+mkdir -p "$T0_BUILD_DIR"
 
-stage1=${HOME}/.cache/ravynos/LLVM-22.1.6-macOS-ARM64/bin
-compiler=${RV_CC:-$stage1/clang}
+stage1=${HOME}/.cache/graphyx/LLVM-22.1.6-macOS-ARM64/bin
+compiler=${STAGE1_CC:-$stage1/clang}
 [ -x "$compiler" ] || compiler=$(command -v clang)
-dumper=${RV_OBJDUMP:-$stage1/llvm-objdump}
+dumper=${OBJDUMP:-$stage1/llvm-objdump}
 [ -x "$dumper" ] || dumper=$(command -v llvm-objdump)
 
-linker=${RV_LD64:-}
+linker=${APPLE_LD64:-}
 if [ -z "$linker" ]; then
 	tools=$(bash "$ROOT/Tools/toolchain/ld64.sh" --print-bin 2>/dev/null) || tools=""
 	linker=${tools:+$tools/ld64}
 fi
 if [ -z "$linker" ] || [ ! -x "$linker" ]; then
 	echo "t0: linker not built: no ld64 at ${linker:-the cache entry Tools/toolchain/ld64.sh names}" >&2
-	echo "t0: build it with Tools/toolchain/ld64.sh, or set RV_LD64 to an Apple ld64" >&2
+	echo "t0: build it with Tools/toolchain/ld64.sh, or set APPLE_LD64 to an Apple ld64" >&2
 	echo "t0: 0 checks passed, 1 failed"
 	exit 1
 fi
 
-read -r version <"$ROOT/Tools/rv/deployment-version"
+read -r version <"$ROOT/Tools/forge/deployment-version"
 
 passed=0
 failed=0
@@ -82,10 +82,10 @@ lacks() {
 }
 
 for arch in arm64 x86_64; do
-	target=$arch-ravynos-macosx$version
-	bin=$BUILD_DIR/t0-$arch
+	target=$arch-graphyx-macosx$version
+	bin=$T0_BUILD_DIR/t0-$arch
 	if [ "$arch" = arm64 ]; then
-		echo "t0: arm64: exec of a static MH_EXECUTE needs a DEVELOPMENT/DEBUG kernel or a kernel-lane rvpatch (mach_loader.c); RELEASE refuses it"
+		echo "t0: arm64: exec of a static MH_EXECUTE needs a DEVELOPMENT/DEBUG kernel or a kernel-lane patchseries (mach_loader.c); RELEASE refuses it"
 	fi
 
 	# -Wl,-Z: without it ld64 searches the build host's own library

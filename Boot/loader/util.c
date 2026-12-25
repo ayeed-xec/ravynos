@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 #include <stdint.h>
 
 static inline void outb(uint16_t port, uint8_t value)
@@ -14,59 +14,59 @@ static inline uint8_t inb(uint16_t port)
     return value;
 }
 
-#define RV_SERIAL_PORT 0x3f8
+#define SERIAL_PORT 0x3f8
 
-void rv_serial_init(void)
+void serial_init(void)
 {
-    outb(RV_SERIAL_PORT + 1, 0x00);
-    outb(RV_SERIAL_PORT + 3, 0x80);
-    outb(RV_SERIAL_PORT, 0x01);
-    outb(RV_SERIAL_PORT + 1, 0x00);
-    outb(RV_SERIAL_PORT + 3, 0x03);
-    outb(RV_SERIAL_PORT + 2, 0xc7);
-    outb(RV_SERIAL_PORT + 4, 0x0b);
+    outb(SERIAL_PORT + 1, 0x00);
+    outb(SERIAL_PORT + 3, 0x80);
+    outb(SERIAL_PORT, 0x01);
+    outb(SERIAL_PORT + 1, 0x00);
+    outb(SERIAL_PORT + 3, 0x03);
+    outb(SERIAL_PORT + 2, 0xc7);
+    outb(SERIAL_PORT + 4, 0x0b);
 }
 
-void rv_serial_putc(char c)
+void serial_putc(char c)
 {
-    while (!(inb(RV_SERIAL_PORT + 5) & 0x20))
+    while (!(inb(SERIAL_PORT + 5) & 0x20))
         ;
-    outb(RV_SERIAL_PORT, (uint8_t)c);
+    outb(SERIAL_PORT, (uint8_t)c);
 }
 
-void rv_serial_puts(const char *s)
+void serial_puts(const char *s)
 {
     while (*s) {
         if (*s == '\n')
-            rv_serial_putc('\r');
-        rv_serial_putc(*s++);
+            serial_putc('\r');
+        serial_putc(*s++);
     }
 }
 
-void rv_serial_hex16(uint32_t value)
+void serial_hex16(uint32_t value)
 {
     static const char digits[] = "0123456789abcdef";
-    rv_serial_puts("0x");
+    serial_puts("0x");
     for (int i = 28; i >= 0; i -= 4)
-        rv_serial_putc(digits[(value >> i) & 0xf]);
+        serial_putc(digits[(value >> i) & 0xf]);
 }
 
-void rv_serial_hex64(uint64_t value)
+void serial_hex64(uint64_t value)
 {
     static const char digits[] = "0123456789abcdef";
-    rv_serial_puts("0x");
+    serial_puts("0x");
     for (int i = 60; i >= 0; i -= 4)
-        rv_serial_putc(digits[(value >> i) & 0xf]);
+        serial_putc(digits[(value >> i) & 0xf]);
 }
 
-void rv_memset(void *dst, uint8_t value, uint64_t size)
+void fill_bytes(void *dst, uint8_t value, uint64_t size)
 {
     uint8_t *d = dst;
     while (size--)
         *d++ = value;
 }
 
-void rv_memcpy(void *dst, const void *src, uint64_t size)
+void copy_bytes(void *dst, const void *src, uint64_t size)
 {
     uint8_t *d = dst;
     const uint8_t *s = src;
@@ -74,7 +74,7 @@ void rv_memcpy(void *dst, const void *src, uint64_t size)
         *d++ = *s++;
 }
 
-int rv_streq(const char *a, const char *b)
+int streq(const char *a, const char *b)
 {
     while (*a && *b && *a == *b) {
         a++;
@@ -83,7 +83,7 @@ int rv_streq(const char *a, const char *b)
     return *a == *b;
 }
 
-uint64_t rv_strlen(const char *s)
+uint64_t string_length(const char *s)
 {
     uint64_t n = 0;
     while (s[n])

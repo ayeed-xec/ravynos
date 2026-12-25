@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <dirhelper_priv.h> for libsystem_coreservices: the per-user directory
  * entry points declared by their callers and Apple's dirhelper(8) manual

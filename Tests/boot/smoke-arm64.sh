@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -89,21 +89,21 @@ bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64-collection.img" \
 	--log "$BUILD/serial-a64-collection.log" \
 	--aavmf "$AAVMF_CODE"
-grep -a 'RVLOADER kernel \\ravynos\\kernelcache' "$BUILD/serial-a64-collection.log"
-grep -a 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-a64-collection.log"
-grep -a 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-a64-collection.log"
-grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-collection.log"
+grep -a 'LOADER kernel \\system\\kernelcache' "$BUILD/serial-a64-collection.log"
+grep -a 'LOADER fileset com.apple.kernel' "$BUILD/serial-a64-collection.log"
+grep -a 'LOADER fileset kexts=0x00000001' "$BUILD/serial-a64-collection.log"
+grep -a 'TESTKERNEL handoff-ok' "$BUILD/serial-a64-collection.log"
 echo "smoke-arm64: kernel collection booted"
 
 # S04: boot_args.Video on the arm64 layout comes from the firmware's GOP. AAVMF
 # has no driver for a PCI stdvga, so the headless runs above can only show the
 # empty case; ramfb is the display device it does drive, and the mode it
 # publishes must reach the kernel intact.
-RV_QEMU_DEVICE=ramfb bash "$BOOT/run-arm64.sh" \
+QEMU_DEVICE=ramfb bash "$BOOT/run-arm64.sh" \
 	--image "$BUILD/esp-a64.img" \
 	--log "$BUILD/serial-a64-gop.log" \
 	--aavmf "$AAVMF_CODE"
-grep -a 'RVLOADER video width=' "$BUILD/serial-a64-gop.log"
-grep -a 'RVTEST handoff-ok' "$BUILD/serial-a64-gop.log"
-grep -a 'RVLOADER video none' "$BUILD/serial-a64.log"
+grep -a 'LOADER video width=' "$BUILD/serial-a64-gop.log"
+grep -a 'TESTKERNEL handoff-ok' "$BUILD/serial-a64-gop.log"
+grep -a 'LOADER video none' "$BUILD/serial-a64.log"
 echo "smoke-arm64: boot_args.Video is the firmware's GOP mode"

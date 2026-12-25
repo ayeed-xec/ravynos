@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libsystem_notify.dylib: Apple's notification centre client library, built
 # from the pinned Libnotify tree in Services/Libnotify (APSL-2.0). The patch
@@ -28,12 +28,12 @@ current_version       = "348.120.4"
 compatibility_version = "1.0.0"
 umbrella              = "System"
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 include_dirs = ["."]
 private_headers = true
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fno-builtin", "-fno-common",
     "-std=gnu11", "-D__DARWIN_NON_CANCELABLE=1",
@@ -42,7 +42,7 @@ cflags = [
     "-fvisibility=hidden",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fno-builtin", "-fno-common",
     "-std=gnu11", "-D__DARWIN_NON_CANCELABLE=1",
@@ -81,16 +81,16 @@ internal = [
 ]
 
 [[generate]]
-tool    = "rv"
+tool    = "forge"
 outputs = ["notify_probes.h"]
 argv    = ["stage", "$tree/Manifests/libsystem_notify/notify_probes.h", "$out"]
 
 [[generate]]
-tool    = "rv"
+tool    = "forge"
 outputs = ["bootstrap_priv.h"]
 argv    = ["stage", "$tree/Manifests/Libc/include/bootstrap_priv.h", "$out"]
 
 [[generate]]
-tool    = "rv"
+tool    = "forge"
 outputs = ["servers/bootstrap.h"]
 argv    = ["stage", "$tree/Manifests/Libc/include/servers/bootstrap.h", "$out"]

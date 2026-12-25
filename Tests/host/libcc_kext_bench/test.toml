@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Quality-bar item 7's local baseline: one known vector per primitive, then a
 # 64 KiB throughput measurement through the public entry points. It records

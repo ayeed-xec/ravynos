@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Declarations the newer libdispatch (1542.100.32) expects from headers
  * that are newer than the pinned xnu (12377.121.6) / libpthread:
@@ -20,8 +20,8 @@
  * This header is force-included (-include dispatch_compat.h) and staged
  * into gen/ by the manifest's [[generate]] step (ADR-125).
  */
-#ifndef __DISPATCH_RAVYN_COMPAT__
-#define __DISPATCH_RAVYN_COMPAT__
+#ifndef __DISPATCH_COMPAT_OVERLAY__
+#define __DISPATCH_COMPAT_OVERLAY__
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -87,4 +87,4 @@ int work_interval_instance_get_telemetry_data(struct work_interval_instance *wii
 
 #endif /* __APPLE__ && !TARGET_OS_SIMULATOR */
 
-#endif /* __DISPATCH_RAVYN_COMPAT__ */
+#endif /* __DISPATCH_COMPAT_OVERLAY__ */

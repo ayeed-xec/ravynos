@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libsystem_m component for x86_64 and arm64 and, for each, checks
 # that libsystem_m.dylib:
@@ -8,25 +8,25 @@
 #   1. has install name /usr/lib/system/libsystem_m.dylib, version 1.0.0,
 #      compatibility version 1.0.0 and umbrella System (MH_DYLIB);
 #   2. links only the declared sibling libsystem_platform.dylib;
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency;
 #   4. exports exactly the symbols in Docs/spec/libsystem_m-exports.md for both
 #      targets;
 #   5. exports the named core math, complex and fenv entry points;
 #   6. syntax-checks the public math headers against the staged sysroot.
 #
-# Each rv invocation writes into a fresh directory under
-# ${RV_BUILD_DIR:-$root/build}/tests (AGENTS.md).
+# Each forge invocation writes into a fresh directory under
+# ${BUILD_DIR:-$root/build}/tests (AGENTS.md).
 
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "libsystem_m: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "libsystem_m: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libsystem_m.XXXXXX")
 
@@ -126,7 +126,7 @@ export_list() {
 # headers and their clean-room extensions for the target.
 headers_probe() {
     local arch=$1 build=$2 sysroot=$2/sysroot dir probe=$out/probe.c
-    local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks -std=gnu11)
+    local -a flags=(--target="$arch-graphyx-macosx26.5" -nostdlibinc -fblocks -std=gnu11)
     flags+=(-isystem "$build/libsystem_m/gen")
     for dir in "$sysroot"/*; do
         [ -d "$dir/usr/include" ] && flags+=(-isystem "$dir/usr/include")
@@ -150,17 +150,17 @@ EOF
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libsystem_m >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libsystem_m >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libsystem_m: rv build -t $arch-ravynos failed" >&2
+        echo "libsystem_m: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 6))
         continue
     fi
-    dylib=$out/$arch-ravynos/libsystem_m/libsystem_m.dylib
+    dylib=$out/$arch-graphyx/libsystem_m/libsystem_m.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links only libsystem_platform" links_lower "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libsystem_m
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libsystem_m
     check "$arch: export list matches Docs/spec/libsystem_m-exports.md" \
         export_list "$root/Docs/spec/libsystem_m-exports.md" "$arch" "$dylib"
     check "$arch: core exports" exports "$dylib" \
@@ -171,7 +171,7 @@ for arch in x86_64 arm64; do
         _tgamma _lgamma _erf _j0 _y0 _ccos _csin _cpow _csqrt _clog _cexp \
         _feclearexcept _fetestexcept _fegetround _fesetround _fegetenv \
         _fesetenv _feraiseexcept
-    check "$arch: public math headers probe" headers_probe "$arch" "$out/$arch-ravynos"
+    check "$arch: public math headers probe" headers_probe "$arch" "$out/$arch-graphyx"
 done
 
 echo "libsystem_m: $passed passed, $failed failed"

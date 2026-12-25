@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_trace: the unified logging library
 
 `libsystem_trace.dylib` implements the `<os/log.h>` interface of
 `Docs/spec/os-log.md` and its private `os/log_private.h` entry points for
-ravynOS. Apple does not publish its source (ADR-160), so the implementation is
+GRAPHYX. Apple does not publish its source (ADR-160), so the implementation is
 ours: `Libraries/libsystem_trace/src/trace.c`, written from `os-log.md` and
 this spec (ADR-139). It is not a stub: messages are formatted and handed to
 libsystem_platform's simple ASL transport, the path Apple's own `syslog`
@@ -25,7 +25,7 @@ shim uses.
   `1.0.0`. Current version `1.0.0`: Apple's version is not published in an
   allowed source, so this is our own version
   (`Libraries/libsystem_trace/manifest.toml`).
-- Umbrella `System`. Built for `x86_64-ravynos` and `arm64-ravynos`.
+- Umbrella `System`. Built for `x86_64-graphyx` and `arm64-graphyx`.
 
 ## Behavior
 
@@ -36,7 +36,7 @@ shim uses.
    it returns `OS_LOG_DISABLED` (NULL) if allocation fails. Objects live for
    the process lifetime; this subset has no release entry point. (T1)
 2. **Types.** `os_log_type_enabled(log, type)` is true for every type when
-   `log` is not `OS_LOG_DISABLED`, false for `OS_LOG_DISABLED`; ravynOS has no
+   `log` is not `OS_LOG_DISABLED`, false for `OS_LOG_DISABLED`; GRAPHYX has no
    log configuration store that would turn INFO or DEBUG off. (T1)
 3. **Sink.** A non-disabled message is sent with
    `_os_log_simple_shim(type, subsystem, message)` from libsystem_platform,

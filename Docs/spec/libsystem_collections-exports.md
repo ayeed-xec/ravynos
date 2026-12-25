@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_collections exports
 
-Expected symbol list for `libsystem_collections.dylib`, built by rv from the
+Expected symbol list for `libsystem_collections.dylib`, built by forge from the
 pinned Libc collections sources (`Libraries/Libc/collections`). The names
 come from those sources (`collections_map.in.c`, `collections_set.in.c`) and
 are the map and set families macOS's `libsystem_collections.dylib` exports

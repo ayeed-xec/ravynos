@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # NSGeometry (Frameworks/Foundation): constructors and accessors, negative
 # extents, the empty rules of union and intersection, integral rounding that

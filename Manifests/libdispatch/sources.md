@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libdispatch source coverage
 
@@ -9,11 +9,11 @@ Pinned tree: `Libraries/libdispatch` (apple-oss-distributions/libdispatch
 | wc -l`), kept pristine; the manifest selects the sources per target
 (`Manifests/libdispatch/manifest.toml`).
 
-Survey: `rv xcode survey Libraries/libdispatch/libdispatch.xcodeproj/project.pbxproj
+Survey: `forge xcode survey Libraries/libdispatch/libdispatch.xcodeproj/project.pbxproj
 libdispatch --platform macosx --arch x86_64` and `--arch arm64`. The
 `libdispatch` native target lists 32 build files; the manifest follows that
 list and excludes the members that need Objective-C or C++ runtime support
-that ravynOS does not have yet (ADR-125).
+that GRAPHYX does not have yet (ADR-125).
 
 Counts from the manifest and the tree:
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <IOKit/IODeviceTreeSupport.h>
 #include <IOKit/IOLib.h>
@@ -107,7 +107,7 @@ uint64_t ACPIPlatformExpert::findRSDP(IOService *provider)
 
 uint32_t ACPIPlatformExpert::bspAPICID(void)
 {
-    return rv_bsp_apic_id();
+    return bsp_apic_id();
 }
 
 bool ACPIPlatformExpert::start(IOService *provider)
@@ -132,8 +132,8 @@ bool ACPIPlatformExpert::start(IOService *provider)
     IOLog("ACPIPlatform: %u CPUs (MADT type 0 enabled)\n", _acpi.ncpus);
 
     if (_acpi.madt_flags & 1) {
-        rv_outb(0x21, 0xff);
-        rv_outb(0xa1, 0xff);
+        port_write8(0x21, 0xff);
+        port_write8(0xa1, 0xff);
     }
     if (_acpi.ncpus == 0) {
         IOLog("ACPIPlatform: MADT lists no enabled CPUs\n");
@@ -388,7 +388,7 @@ int ACPIPlatformExpert::haltRestart(unsigned int type)
     if (type == kPERestartCPU) {
         if ((_acpi.fadt_flags & (1u << 10)) && _acpi.reset_reg_present &&
             _acpi.reset_reg.space_id == 1) {
-            rv_outb((uint16_t)_acpi.reset_reg.address, _acpi.reset_value);
+            port_write8((uint16_t)_acpi.reset_reg.address, _acpi.reset_value);
             return 0;
         }
         IOLog("ACPIPlatform: FADT has no usable reset register\n");

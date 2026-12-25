@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build XNU's `config` (Kernel/xnu/SETUP/config) as a stage-1 host tool:
 # parser.y through the already-built byacc, lexer.c is the hand-written

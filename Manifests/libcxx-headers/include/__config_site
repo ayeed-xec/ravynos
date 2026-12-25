@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
-// libc++ configuration for ravynOS. Upstream generates this file from
-// __config_site.in with CMake; ravynOS stages this one instead. The values
+// libc++ configuration for GRAPHYX. Upstream generates this file from
+// __config_site.in with CMake; GRAPHYX stages this one instead. The values
 // match the defaults of a libc++ build with threads (pthread), filesystem,
 // localization, unicode, wide characters, random device and the time zone
 // database, ABI version 1 and the default (unstable-free) hardening mode.

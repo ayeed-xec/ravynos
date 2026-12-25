@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Crash log message cell and setters used by dyld, libdyld, libc++ and
  * libplatform. Written from the pinned callers as described in

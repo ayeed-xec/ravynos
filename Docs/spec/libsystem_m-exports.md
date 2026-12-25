@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_m exports
 
@@ -8,12 +8,12 @@ Expected symbol list for `libsystem_m.dylib` from the pinned tree
 clean-room Darwin layer in `Libraries/libsystem_m` (ADR-121). The list was
 recorded from the built dylib with `llvm-nm -gUj` and is the contract the
 component test enforces; Mach-O names carry a leading underscore. The built
-dylib has **397** exports on `x86_64-ravynos` and **376** on
-`arm64-ravynos` (measured with `llvm-nm -gUj`). Both targets export the
-**375** symbols listed under Both targets; `x86_64-ravynos` additionally
+dylib has **397** exports on `x86_64-graphyx` and **376** on
+`arm64-graphyx` (measured with `llvm-nm -gUj`). Both targets export the
+**375** symbols listed under Both targets; `x86_64-graphyx` additionally
 exports 22 x86_64-only symbols (the 80-bit long double tables and kernels,
 `fegetexcept`/`fesetexcept` and `__FE_DFL_DISABLE_SSE_DENORMS_ENV`), and
-`arm64-ravynos` exports one arm64-only symbol, `__FE_DFL_DISABLE_DENORMS_ENV`.
+`arm64-graphyx` exports one arm64-only symbol, `__FE_DFL_DISABLE_DENORMS_ENV`.
 
 Besides Apple's public API the dylib also exports the FreeBSD msun internals the
 sources define (`___ieee754_rem_pio2`, the `__kernel_*` helpers, the
@@ -109,7 +109,7 @@ the arm64 ones, in these families:
 
 - `$fenv_access_off` variants (238, x86_64 only):
   Apple's clang emits `_acos$fenv_access_off` and similar when
-  `FENV_ACCESS` is on; msun has no such variants and ravynOS does not
+  `FENV_ACCESS` is on; msun has no such variants and GRAPHYX does not
   build them.
 - `__simd_*` vector math (234 on x86_64,
   94 on arm64): Apple's SIMD vector ABI

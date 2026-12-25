@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_darwin exports
 
-Expected symbol list for `libsystem_darwin.dylib`, built by rv from the
+Expected symbol list for `libsystem_darwin.dylib`, built by forge from the
 pinned Libc `libdarwin` sources (`Libraries/Libc/libdarwin`, APSL-2.0;
 ADR-143). Measured with `llvm-nm -gUj` on the built dylib for each target;
 both targets export the same **75** names, and `private_headers = true` keeps
@@ -44,7 +44,7 @@ Both targets: `___libdarwin_init`, `___os_temporary_resource_shortage`,
 ## Gaps
 
 `libsystem_darwin.dylib` leaves 5 symbols undefined per target
-(`Manifests/known-gaps.toml`, `rv check-links`): the dyld image-slide and
+(`Manifests/known-gaps.toml`, `forge check-links`): the dyld image-slide and
 section-data lookups `ctl.c` uses to find its subcommand section
 (`__dyld_get_image_slide`, `_getsectdatafromheader_64`; dyld), Libc's
 bootstrap error text (`_bootstrap_strerror`; Libc), libsystem_trace's

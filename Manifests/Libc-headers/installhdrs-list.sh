@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: APSL-2.0
 # Copyright (c) Apple Inc. All rights reserved.
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The `features` function below restates the part of Libc's
 # xcodescripts/generate_features.pl that headers.sh asks for, so this file
 # carries Libc's licence (ADR-39). That script has no notice of its own; the
 # licence is the one Libc's sources state.
 
-# Writes Manifests/Libc-headers/installhdrs.txt, the install list rv stages
+# Writes Manifests/Libc-headers/installhdrs.txt, the install list forge stages
 # Libc's headers from, out of Apple's own description of the install. Run it
 # when the Libc pin moves; nothing in a build runs it.
 #
@@ -26,7 +26,7 @@
 #     `features` function below answers both from the same file under
 #     Platforms/. It does not write libc-features.h.
 #   - ed and unifdef do nothing, so the trace names their files and the
-#     flags, and rv does both when it stages: the list's `strip` line is what
+#     flags, and forge does both when it stages: the list's `strip` line is what
 #     ed does (delete the lines from //Begin-Libc to //End-Libc,
 #     strip-header.ed), and the list names the headers ed was given in a
 #     comment.
@@ -298,10 +298,10 @@ fi
 
 cat <<'HEADER'
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The headers Apple's Libc installs on macOS, as `rv` stages them
-# (Tools/rv/src/install.rs has the format). Written by
+# The headers Apple's Libc installs on macOS, as `forge` stages them
+# (Tools/forge/src/install.rs has the format). Written by
 # Manifests/Libc-headers/installhdrs-list.sh from what Libc's own
 # xcodescripts/headers.sh does and from the Headers build phases of
 # Libc.xcodeproj; do not edit by hand.

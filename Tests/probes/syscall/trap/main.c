@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // How a BSD system call made by a raw trap reports success and failure, as the
 // freestanding T0 program sees it. Spec: Docs/spec/syscall/trap.md.

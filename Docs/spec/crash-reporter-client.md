@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libCrashReporterClient: crash log message cell and setters
 
@@ -7,7 +7,7 @@ The small C library Apple's dyld project links statically on macOS
 (`/usr/local/lib/libCrashReporterClient.a`, `-lCrashReporterClient` in
 `Libraries/dyld/configs/libdyld.xcconfig`, and the optional last line of
 `Libraries/dyld/build-scripts/configure-dyld-archives.sh`). dyld, libdyld,
-libc++ and libplatform record a message for the crash reporter in it. ravynOS
+libc++ and libplatform record a message for the crash reporter in it. GRAPHYX
 implements the declarations its callers use, in `Libraries/libCrashReporterClient`
 (BSD-2-Clause).
 
@@ -63,5 +63,5 @@ const char *__crashreporter_info2__;  /* secondary message */
   arises today. When libSystem's `init.c` is built into a libSystem piece
   that libdyld links, that definition replaces ours and libCrashReporterClient
   should reference it instead of defining it.
-- Apple's crash reporter reads the cells only on macOS; ravynOS has no crash
+- Apple's crash reporter reads the cells only on macOS; GRAPHYX has no crash
   reporter yet, so the cells are only observable by the library's own API.

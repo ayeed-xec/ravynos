@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: OS_PTRAUTH_SIGNED_PTR_AUTH_NULL passes `__ptrauth` a fourth argument,
 #      the option string "authenticates-null-values". Only the clang Apple
 #      ships in Xcode parses it. No published clang does: LLVM 21.1.6 (the

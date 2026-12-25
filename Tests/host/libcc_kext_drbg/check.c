@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * HMAC_DRBG (NIST SP 800-90A Rev 1 section 10.1.2) and the ccrng interface,
@@ -10,10 +10,11 @@
  * There is no published instantiate/generate vector for HMAC_DRBG, so every
  * HMAC_DRBG expected value below was produced by an independent Python
  * implementation of section 10.1.2 built only on hashlib.sha256/sha512 and
- * hmac.new -- not on this C code -- and pasted in as a constant. The inputs are:
+ * hmac.new -- not on this C code -- and pasted in as a constant. OpenSSL's
+ * HMAC-DRBG gives the same values for the additional-input case. The inputs are:
  *   entropy   = 00 01 02 .. 1f
  *   nonce     = 01 02 .. 10
- *   personal  = "ravynOS M6"
+ *   personal  = "GRAPHYX M6"
  *   reseed    = 20 21 .. 3f
  * (the SHA-512 case uses 64 entropy bytes, 00 01 .. 3f), and the outputs are
  * labelled by the step that produced them in the comment above each test.
@@ -93,7 +94,7 @@ static void fill(unsigned char *out, size_t len, unsigned char first)
     }
 }
 
-static const char personal[] = "ravynOS M6";
+static const char personal[] = "GRAPHYX M6";
 
 static void test_instantiate_generate(void)
 {
@@ -115,13 +116,13 @@ static void test_instantiate_generate(void)
     expect_status("generate 64", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect("first 64 bytes",
-           "0250b163b7eb12de806a1db452c935238e137a45f9588ddc1fc19e3c1d3f755e"
-           "99ddc32b07a677ea1af94ee86f085987d159303ef16121f38c7d650eda8a2fb0",
+           "40d6aa443dc45ce6eeb039a4b6c3bcfcdaeb29ebc405057836ddc5bf1f53c695"
+           "d4b6f8fec64a50fb61ab84af77ddbb251fbb6d9fcd75e90ac3c5822d70b3be88",
            out, sizeof(out));
     /* The same instance continues its sequence. */
     expect_status("generate 32 more", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, sizeof(next), next, 0, NULL));
-    expect("next 32 bytes", "8f17d0246dcaca6117c4c7b073a552076d91f9f0159b08117812f022fa521312",
+    expect("next 32 bytes", "28b8640c3d97ab4ab6a1b5884f90236b0cc5491fd69afee3c124d6db374183e6",
            next, sizeof(next));
     expect_true("reseed counter counts requests", state.reseed_counter == 3);
     ccdrbg_uninstantiate(&state);
@@ -148,12 +149,12 @@ static void test_additional_input(void)
                   ccdrbg_generate(&info, &state, sizeof(out), out, sizeof("additional input") - 1,
                                   "additional input"));
     expect("additional input output",
-           "f9c4dc2a39dbd63a37f2397036195d57190d810874d9353581ed22c374a20c53", out, sizeof(out));
+           "d6a9b022a9c6e8b0c603cf8459de34759b4123b5432d4c8e44a0bae527dc5fe4", out, sizeof(out));
     /* Generate(16, additional="second"). */
     expect_status(
         "generate with second additional input", CCDRBG_STATUS_OK,
         ccdrbg_generate(&info, &state, sizeof(next), next, sizeof("second") - 1, "second"));
-    expect("second additional input output", "4fda2f8bc3c9e38a4dca871295715bdf", next,
+    expect("second additional input output", "a5270286537507b065c783e172e24e84", next,
            sizeof(next));
     expect_true("additional: reseed counter", state.reseed_counter == 3);
     ccdrbg_uninstantiate(&state);
@@ -185,8 +186,8 @@ static void test_reseed(void)
     expect_status("reseed: generate 48", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect("output after reseed",
-           "386e7b0d110fd0decfaf090fb5fbcd6f16e3b4604ed33c739d992faba5785e94"
-           "a8db19746b8ab01ef9ed8161fde40826",
+           "2a171bb2d236feeb9d905b407cec59f5a2a27a4fb077ab99a86854bc0800488c"
+           "f5c4a31799b1e6e9c9ae75ba91e11d98",
            out, sizeof(out));
     expect_true("reseed resets the counter", state.reseed_counter == 2);
     ccdrbg_uninstantiate(&state);
@@ -239,14 +240,14 @@ static void test_request_limit(void)
                               sizeof(personal) - 1, personal));
     expect_status("limit: generate 16", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, sizeof(first), first, 0, NULL));
-    expect("limit: baseline 16", "0250b163b7eb12de806a1db452c93523", first, sizeof(first));
+    expect("limit: baseline 16", "40d6aa443dc45ce6eeb039a4b6c3bcfc", first, sizeof(first));
     /* One byte over 2^19 bits must be refused without advancing the state. */
     expect_status(
         "limit: 65537 bytes refused", CCDRBG_STATUS_ERR_REQUEST,
         ccdrbg_generate(&info, &state, (size_t)CCDRBG_MAX_REQUEST_BYTES + 1, big, 0, NULL));
     expect_status("limit: 16 after refusal", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, sizeof(next), next, 0, NULL));
-    expect("limit: state unchanged by refusal", "70c72375973c54c0c63298ce44d49c2b", next,
+    expect("limit: state unchanged by refusal", "8644d957289458db549c1319fb338b62", next,
            sizeof(next));
     expect_status("limit: exactly 65536 bytes allowed", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, CCDRBG_MAX_REQUEST_BYTES, big, 0, NULL));
@@ -339,9 +340,9 @@ static void test_sha512(void)
     expect_status("sha512: generate 96", CCDRBG_STATUS_OK,
                   ccdrbg_generate(&info, &state, sizeof(out), out, 0, NULL));
     expect("sha512 output",
-           "15beacaf897d77abd882321a76c668a26c794ba9af5787481cf1fbbbc8be04bd"
-           "ebaa138ace8480442512b08b5b2ffa9bfcde8916b402ec63e121d87596c915f6"
-           "6e13e93f8d8191616d46e7a0c50efe431d3274d902c2445fc6417454003b68e5",
+           "71fbc4989ebeacd20f883da0cd42f6b0f2acea45dd32cce84a0b901c9f788073"
+           "daf6742d2e2b2cbf01eca43527cb1002d80e4c090a6e5f8e0e87ab17911d08ac"
+           "c80377f974506819e57b18539a12b6e97a196f90a11ebd96f4e490309a2294b6",
            out, sizeof(out));
     expect_status("sha512: entropy shorter than the digest refused", CCDRBG_STATUS_ERR_PARAM,
                   ccdrbg_init(&info, &state, 32, entropy, 0, NULL, 0, NULL));

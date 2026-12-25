@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
-    echo "usage: RV=<rv> $0 <x86_64|arm64> <run-dir> [make arguments...]" >&2
+    echo "usage: FORGE=<forge> $0 <x86_64|arm64> <run-dir> [make arguments...]" >&2
     exit 2
 fi
 arch=$1
@@ -24,7 +24,7 @@ case "$arch" in
         exit 2
         ;;
 esac
-target=$arch-ravynos
+target=$arch-graphyx
 
 bsdutils=$(dirname "$(command -v byacc)")/../libexec/bsdutils
 PATH=$bsdutils:$PATH
@@ -60,9 +60,9 @@ cc_kext=$(bash Tools/toolchain/compiler-rt-kext.sh --print-archive)
 xs=$run/$target/xnu-setup/bin
 bash Tools/xnu-setup/build.sh "$xs"
 
-# Our corecrypto (ADR-12, ADR-63): the archive is built by rv into this run and
+# Our corecrypto (ADR-12, ADR-63): the archive is built by forge into this run and
 # linked by path. The name -lcc_kext belongs to the compiler builtins above.
-RV_BUILD_DIR=$run "$RV" build -t "$target" libcc_kext >"$run/libcc_kext.log" 2>&1 || {
+BUILD_DIR=$run "$FORGE" build -t "$target" libcc_kext >"$run/libcc_kext.log" 2>&1 || {
     echo "error: building libcc_kext failed; see $run/libcc_kext.log" >&2
     exit 1
 }
@@ -113,8 +113,8 @@ for tool in "$ld64_bin"/* "$nm_tool" "$lipo_tool" "$dsym_tool"; do
     fi
 done
 
-RV_BUILD_DIR=$run "$RV" build xnu -t "$target" --ninja-only
-"$RV" sdk -t "$target" >/dev/null
+BUILD_DIR=$run "$FORGE" build xnu -t "$target" --ninja-only
+"$FORGE" sdk -t "$target" >/dev/null
 
 src=$run/$target/xnu/src
 # xnu's config generator is a csh script with #!/bin/csh; hosts without
@@ -169,7 +169,7 @@ yacc_parser() {
         done <"$tab"
         [ "$hook" -eq 1 ] || {
             echo "error: $(command -v byacc) writes parsers without YYSTACK_REALLOC (byacc series entry 02);" \
-                "rebuild the build tools (rv bootstrap buildtools, or Tools/toolchain/buildtools/build.sh)" \
+                "rebuild the build tools (forge bootstrap buildtools, or Tools/toolchain/buildtools/build.sh)" \
                 "and put build/toolchain/buildtools-$(bash "$root/Tools/toolchain/buildtools/key.sh")/bin first on PATH" >&2
             exit 1
         }
@@ -226,7 +226,7 @@ vars=(SRCROOT="$src" OBJROOT="$obj" DSTROOT="$run/$target/xnu/dst"
     RC_DARWIN_KERNEL_VERSION=12377.121.6
     MIGCC="$(type -P clang)" CC="clang --target=$target-macosx" CXX="clang++ --target=$target-macosx"
     OTHER_IIG_FLAGS="--target=$target-macosx"
-    XCRUN="$RV sdk -t $target" HOST_SDKROOT_RESOLVED=/ HOST_OS_VERSION=26.0
+    XCRUN="$FORGE sdk -t $target" HOST_SDKROOT_RESOLVED=/ HOST_OS_VERSION=26.0
     HOST_CC="clang -fuse-ld=lld -idirafter $obj/hostcompat -include $obj/hostcompat/host.h" HOST_CODESIGN=true
     SYSCTL_HW_PHYSICALCPU=8 SYSCTL_HW_LOGICALCPU=8 MEMORY_SIZE=17179869184
     INSTALL=install INSTALL_FLAGS="-m 0444" DATA_INSTALL_FLAGS="-m 0644"
@@ -247,7 +247,7 @@ code=0
 hdrs=0
 (
     cd "$src"
-    export AVAILABILITY_PL=$root/Tools/toolchain/availability.pl RV_SDK_VERSION=26.0
+    export AVAILABILITY_PL=$root/Tools/toolchain/availability.pl SDK_VERSION=26.0
     make -k -j"$jobs" --output-sync=target "${vars[@]}" exporthdrs || exit 3
     bash "$root/Manifests/libfirehose_kernel/build.sh" archive "$arch" "$root/build/vendor/apple-libdispatch" \
         "$src" "$obj" "$ksdk" || exit 4

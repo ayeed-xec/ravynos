@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSResponder, and the root class every AppKit object inherits from.
  *
  * NSObject itself belongs to the Objective-C runtime, not to AppKit: Darwin
- * declares it in <objc/NSObject.h> and implements it in libobjc, and on ravynOS
+ * declares it in <objc/NSObject.h> and implements it in libobjc, and on GRAPHYX
  * it arrives with objc4. It is declared here with its isa ivar because a root
  * class declared without ivars puts every subclass ivar at offset 0 over the
  * class pointer -- the object's own class is then read from the first ivar, and
  * the first message send after that reads whatever was stored there.
  */
-#ifndef RV_APPKIT_NSRESPONDER_H
-#define RV_APPKIT_NSRESPONDER_H
+#ifndef APPKIT_NSRESPONDER_H
+#define APPKIT_NSRESPONDER_H
 
 #include <CoreGraphics/CoreGraphics.h>
 #include <objc/objc.h>
@@ -47,4 +47,4 @@ __attribute__((objc_root_class))
 
 @end
 
-#endif /* RV_APPKIT_NSRESPONDER_H */
+#endif /* APPKIT_NSRESPONDER_H */

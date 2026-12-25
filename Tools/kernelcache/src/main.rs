@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 //! `kernelcache` (ADR-84, S09, WP1.10): pack a kernel and its kexts into one
 //! `MH_FILESET` collection, the boot collection the loader looks through for the

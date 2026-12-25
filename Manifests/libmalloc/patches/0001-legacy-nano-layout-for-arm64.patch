@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: src/internal.h includes nano_zone.h on every 64-bit target and arm64
 # fails with "#error Unknown Architecture". _nano_common_init_pick_mode only
 # ever selects NANO_V2 or NANO_NONE (src/nano_malloc_common.c), so the legacy

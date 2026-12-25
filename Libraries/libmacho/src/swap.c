@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libmacho: byte-order swaps for the Mach-O structures (ADR-148).
  * Written from Docs/spec/libmacho.md; Apple's cctools swap.h names the set.

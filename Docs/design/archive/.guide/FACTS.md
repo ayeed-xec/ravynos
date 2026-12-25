@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Verified facts for the design docs (checked 2026-11-26)
 
@@ -36,9 +36,8 @@ If you need a fact that is not here, either omit it or mark it clearly as an est
   models on our system (MLX has C++/C/Python/Swift bindings and PyTorch backend integration
   exists for Mac per developer.apple.com/metal).
 
-## ravynOS filesystem decision
-- ravynOS moved to the Darwin base (xnu) in Discussion #529 (2025-10-29,
-  https://github.com/ravynsoft/ravynos/discussions/529). XNU expects APFS for the boot volume;
+## GRAPHYX filesystem decision
+- GRAPHYX moved to the Darwin base (xnu) on 2025-10-29. XNU expects APFS for the boot volume;
   the project gave up ZFS as root for that reason and chose APFS. HFS+ read and other
   filesystems (FAT, NTFS, ext4) remain useful as secondary filesystems.
 - Today's install script still sets up ZFS on the old FreeBSD base — that is the old path.
@@ -116,5 +115,5 @@ x86_64 + arm64 + riscv).
 - Most Linux kernel drivers are GPL-2.0-only. Permissive exceptions used by FreeBSD's
   drm-kmod: the amdgpu, i915 and nouveau DRM drivers (MIT). FreeBSD keeps GPL-licensed
   LinuxKPI pieces in a separate linuxkpi_gplv2 module.
-- Stock clang emits ELF for an unknown OS: --target=x86_64-ravynos and
-  --target=x86_64-apple-ravynos both produce ELF objects (verified locally).
+- Stock clang emits ELF for an unknown OS: --target=x86_64-graphyx and
+  --target=x86_64-apple-graphyx both produce ELF objects (verified locally).

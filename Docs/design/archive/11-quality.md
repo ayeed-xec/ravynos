@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 11 — Quality: the bar, the gates, the review
 
@@ -33,7 +33,7 @@ before they can judge it.
 ### Formatting
 
 Formatting is mechanical and therefore not negotiable in review. Our own new
-code — the RVOS overlay, `rv`, kite, the window server, tools — follows the one
+code — the GRAPHYX overlay, `forge`, kite, the window server, tools — follows the one
 project `.clang-format` at the tree root (LLVM-based, 4-space indent, 100
 columns, DESIGN.md §14.1) and `rustfmt` for Rust; the format check
 (`Tools/ci/check-format.sh`) fails CI on a diff. Vendored trees are excluded
@@ -154,7 +154,7 @@ The test requirements scale with how wrong a silent failure can go.
 **Unit tests for anything that parses or formats.** A component that reads a
 format (APFS structures, Mach-O, plists, the boot log, a wire protocol) or
 writes one ships unit tests over its parser and formatter in the same PR as
-the code. These run host-side under `rv test <component>`
+the code. These run host-side under `forge test <component>`
 ([05-build-system.md](05-build-system.md)) on every build, and they run on
 the corpus, below. The reasoning: format code fails quietly — a wrong field
 offset reads garbage, not an error — and it fails at the worst possible
@@ -325,7 +325,7 @@ domain acceptable — is enforced as a build gate, not a convention.
 them are checked by `Tools/ci/check-host-tools.sh`, which fails when any script under
 `Boot/`, `Tools/`, `Tests/` or `.github/`, or the harness source, invokes a GPL program: `gcc`,
 `bison`, GNU `patch`, GNU `m4`, `make`, `objcopy`, `nm`, `readelf`, `ar`, `ld`. What
-replaces them is ours or LLVM's: `rvpatch` applies the patch series, byacc builds the
+replaces them is ours or LLVM's: `patchseries` applies the patch series, byacc builds the
 parser, the lexer is hand-written (`Tools/mig/scanner/`), clang compiles, `ld.lld` links, `llvm-ar` archives.
 QEMU is the one GPL program left in the loop, and it lives only in the test harness.
 
@@ -405,4 +405,4 @@ asking anyone.
   pinned entries land, the gates that reference them cannot arm.
 - The build states this document uses (`working`, `experimental`) are now
   specified in 05-build-system.md's manifest schema but not yet parsed by
-  `rv`; until they are, the no-stubs states are enforced by review only.
+  `forge`; until they are, the no-stubs states are enforced by review only.

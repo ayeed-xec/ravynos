@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libdispatch exports
 
@@ -10,11 +10,11 @@ Expected symbol list for `libdispatch.dylib` from the pinned tree
 in `Manifests/libdispatch/sources.md` (ADR-124, ADR-125). The list was recorded
 from the built dylib with `llvm-nm -gUj` and is the contract the component test
 enforces; Mach-O names carry a leading underscore. The built dylib has
-**682** exports on `x86_64-ravynos` and **684** on `arm64-ravynos`
+**682** exports on `x86_64-graphyx` and **684** on `arm64-graphyx`
 (measured with `llvm-nm -gUj`). Both targets export the **682** symbols
-listed under Both targets; `arm64-ravynos` additionally exports 2
+listed under Both targets; `arm64-graphyx` additionally exports 2
 arm64-only symbols (`__dispatch_host_time_mach2nano`,
-`__dispatch_host_time_nano2mach`); `x86_64-ravynos` exports no x86_64-only
+`__dispatch_host_time_nano2mach`); `x86_64-graphyx` exports no x86_64-only
 symbols.
 
 The list includes the three `$ld$hide$os10.12$_dispatch_*` linker directives
@@ -428,7 +428,7 @@ This dylib is built from the C members and `src/block.cpp` of the
 - `src/provider.d`: the DTrace provider is compiled out
   (`DISPATCH_USE_DTRACE=0`), so no `___dtrace_*` probe symbols exist.
 
-`rv check-links` passes on both targets: the dylib's undefined symbols are
+`forge check-links` passes on both targets: the dylib's undefined symbols are
 either exported by its eight declared siblings (`libsystem_platform.dylib`,
 `libsystem_pthread.dylib`, `libsystem_malloc.dylib`, `libsystem_c.dylib`,
 `libsystem_kernel.dylib`, `libsystem_blocks.dylib`, `libcompiler_rt.dylib`,

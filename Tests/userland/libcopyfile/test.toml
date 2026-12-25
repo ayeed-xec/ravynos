@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# libcopyfile.dylib, built by rv from the pinned copyfile-240 tree for
+# libcopyfile.dylib, built by forge from the pinned copyfile-240 tree for
 # x86_64 and arm64 (ADR-144).
 name    = "libcopyfile"
 kind    = "script"

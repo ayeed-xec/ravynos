@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # keymgr: pointers under integer keys, process-wide and per thread
 
@@ -11,7 +11,7 @@ do: their start-up code calls `__keymgr_dwarf2_register_sections` before `main` 
 so they cannot start without the library. It is an optional member of libSystem (S8;
 [SYSTEM-DESIGN](../design/archive/SYSTEM-DESIGN.md) S13).
 
-ravynOS writes its own keymgr under BSD-2-Clause. Apple's keymgr source is GPL and was
+GRAPHYX writes its own keymgr under BSD-2-Clause. Apple's keymgr source is GPL and was
 not opened for this spec or for the code, in any copy. Neither were GCC's Darwin files,
 Apple's SDK headers, or Apple's binary, apart from calling its exports from the probe
 (ADR-13, ADR-48, ADR-117). Every claim cites a public source or a check line of the
@@ -235,7 +235,7 @@ is used here: to keymgr a key is an opaque `int`.
 ## Design
 
 Point 3 is macOS's own way, taken from S7, S9 and claim 25. The other points are
-ravynOS's choices, because only Apple's source could show how it does them; what they
+GRAPHYX's choices, because only Apple's source could show how it does them; what they
 have to produce is fixed by claims 1 to 24, line for line (point 9). Nothing here comes
 from Apple's keymgr source.
 
@@ -318,11 +318,11 @@ The library and its two tests were added after this spec and its probe (ADR-136)
   `expected.txt` gives, for each check line, the claims the line tests and the line
   itself.
 - `Tests/userland/libkeymgr` checks claim 2 and design point 3 on both targets: the
-  built dylib's identity, the libraries it links, `rv check-links`, its imports of
+  built dylib's identity, the libraries it links, `forge check-links`, its imports of
   `_os_alloc_once` and `_os_alloc_once_table`, and an exact match of its exports
   against [libkeymgr-exports.md](libkeymgr-exports.md).
-- The probe becomes a ravynOS test that compares each line with the results file once
-  ravynOS can run a dylib; today nothing can, because there is no dyld.
+- The probe becomes a GRAPHYX test that compares each line with the results file once
+  GRAPHYX can run a dylib; today nothing can, because there is no dyld.
 
 ## Open points
 
@@ -351,7 +351,7 @@ The library and its two tests were added after this spec and its probe (ADR-136)
   content in such a field, that field is the one thing the comparison of design point 9
   leaves out, and this spec will name each one.
 - Slot 9 off Darwin. `once-slot-pw-first` and `once-slot-td-first` read
-  `_os_alloc_once_table`, which exists only where our dylib runs. Until ravynOS can run
+  `_os_alloc_once_table`, which exists only where our dylib runs. Until GRAPHYX can run
   a dylib, claim 25 is checked for our library only by its imports of `_os_alloc_once`
   and `_os_alloc_once_table` (`Tests/userland/libkeymgr`); `globals_darwin.c` is
   linked but run by no test.

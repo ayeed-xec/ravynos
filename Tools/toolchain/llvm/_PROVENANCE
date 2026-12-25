@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Fetched from GitHub: llvm/llvm-project.git (fetch=true, never committed)
 * Tag: llvmorg-21.1.6
 * Commit: a832a5222e489298337fbb5876f8dcaf072c5cca
@@ -12,7 +12,7 @@
 * Pruned: four files that carry GNU-family licence text, listed under `prune`
   in VENDORS. llvm/fetch.sh never downloads them, not even into the checkout's
   .git (ADR-41), and refuses a checkout that differs from the commit by
-  anything else or holds any GNU-family text; `rv vendors check` fails if one
+  anything else or holds any GNU-family text; `forge vendors check` fails if one
   is in build/vendor/llvm-project.
   - llvm/cmake/config.guess: GPL-2.0-or-later with the Autoconf exception.
     cmake ran it on every configure to guess the host triple; build.sh now

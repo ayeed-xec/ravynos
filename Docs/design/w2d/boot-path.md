@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d boot path: from "a linked xnu Mach-O exists" to "T0 exits 42 under QEMU"
 
-Survey date: 2026-12-17. Repository `/home/user/ravynos`, branch `wave-2d-boot`.
+Survey date: 2026-12-17. Repository `the repository root`, branch `wave-2d-boot`.
 xnu is `Kernel/xnu` (xnu-12377.121.6). This survey was read-only: nothing in the
 repository was edited, built or deleted. Two scratch T0 binaries were linked outside
 the repository (section 3.4) and QEMU's version was queried; no kernel was booted.
@@ -13,7 +13,7 @@ Conventions:
 - **[V]** = verified, I read the code or ran the quoted command in this task.
 - **[I]** = inference from verified facts, not demonstrated by a run.
 - **[U]** = not determined; needs a check before it is relied on.
-- Paths without a prefix are relative to `/home/user/ravynos`; `xnu/` means
+- Paths without a prefix are relative to `the repository root`; `xnu/` means
   `Kernel/xnu/`.
 
 Nothing below was verified by booting. Every "the kernel will stop at X" statement is
@@ -42,7 +42,7 @@ refuse it [V].
 
 arm64: the `VMAPPLE` kernel that `Kernel/make.sh` builds cannot run on QEMU `virt`.
 Its first PAC hypercall is `hvc #0; cbnz x0, .` [V] and nothing answers it. The design
-already decided this (ADR-11: a new `RVVIRT` board), but none of it exists in the
+already decided this (ADR-11: a new `VIRTBOARD` board), but none of it exists in the
 patch series yet [V].
 
 ---
@@ -80,23 +80,23 @@ patch series yet [V].
   mode, disables paging and PAE, loads flat selectors, puts `boot_args` in `eax` and
   jumps.
 - `Boot/include/boot_args.h` (129 lines) matches the xnu layout on both architectures;
-  `RV_BOOT_ARGS_REVISION 1`.
-- `rv_build_boot_args` (`Boot/loader/main.c:227-316`) sets Version 2, Revision 1,
+  `BOOT_ARGS_REVISION 1`.
+- `build_boot_args` (`Boot/loader/main.c:227-316`) sets Version 2, Revision 1,
   `efiMode` 64, `CommandLine`, `kaddr`, `ksize` (covering a 17-page arena,
-  `RV_LOADER_ARENA_PAGES`), `efiSystemTable`, `kslide = 0`, `bootMemStart/Size`,
+  `LOADER_ARENA_PAGES`), `efiSystemTable`, `kslide = 0`, `bootMemStart/Size`,
   `pciConfigSpace*` from ACPI MCFG, and after `ExitBootServices` the memory-map fields
   and `PhysicalMemorySize` (`main.c:486-498`).
-- `rv_build_device_tree` (`main.c:189-219`) builds exactly three nodes: `/`
-  (`compatible = "ravynos,vm"`), `/chosen` (`boot-args`, `firmware-vendor`),
+- `build_device_tree` (`main.c:189-219`) builds exactly three nodes: `/`
+  (`compatible = "graphyx,vm"`), `/chosen` (`boot-args`, `firmware-vendor`),
   `/cpus/cpu@0` (`reg`, `device-type = "cpu"`).
 - The emitter `Boot/loader/dtree.c` (209 lines) produces the correct Apple format.
 - `macho_phys` (`Boot/loader/macho.c:38-59`) places segments at VA minus
-  `0xffffff8000000000`; `rv_alloc_copy` (`main.c:106-135`) asks firmware for exactly
+  `0xffffff8000000000`; `alloc_copy` (`main.c:106-135`) asks firmware for exactly
   that address with `EFI_ALLOCATE_ADDRESS`.
 - Fileset handling (`macho.c:242-318`) parses only the `com.apple.kernel` member and
   counts the others; there is no relocation or fixup code anywhere in the loader.
-- Default command line: `rvynos w1-harness debug=0x14e` (`main.c:137`).
-- Kernel file names tried: `\ravynos\kernel`, `\ravynos\kernel.elf`, `\kernel.elf`,
+- Default command line: `bootline w1-harness debug=0x14e` (`main.c:137`).
+- Kernel file names tried: `\system\kernel`, `\system\kernel.elf`, `\kernel.elf`,
   `\kernel` (`main.c:391-392`). No ramdisk file is read.
 
 ### 1.3 Gaps, point by point
@@ -109,8 +109,8 @@ patch series yet [V].
 | G4 | E15 | `Boot/loader/memmap.c` never writes `VirtualStart`; `main.c:227-316` never sets `efiRuntimeServicesPageStart/PageCount/VirtualPageStart` | `efi_init` maps each runtime region at `0 | 0xffffff8000000000 | phys`-style addresses, that is, on top of the low part of the kernel's static mapping; `bootloader_valid_page` has an empty range | V both sides; effect I |
 | G5 | E16 | no `/chosen/memory-map` node at all (`main.c:189-219`) | no RAMDisk root, no `DeviceTree` entry, no `Driver-*`; `readBooterExtensions` logs "Can't read booter memory map." (non-fatal) | V |
 | G6 | E7 | `KC_hdrs_vaddr` never set although Revision 1 is declared (`main.c:227-316`); `macho.c:242-318` maps only the kernel member | a real kernel collection cannot be booted: kext segments are not in memory and nothing applies fixups | V |
-| G7 | E2 | `rv_alloc_copy` (`main.c:106-135`) needs the fixed range starting at PA 0x100000 for the whole kernel (xnu is tens of MB) | OVMF may already own pages in that range; allocation would fail | I, check by dumping the EFI memory map from the loader |
-| G8 | E5 | arena is 17 pages (`RV_LOADER_ARENA_PAGES`) | too small once the tree carries a memory map, a seed and runtime remap bookkeeping; a ramdisk must also sit inside `[kaddr, kaddr+ksize)` (section 3.2) | V sizes; I need |
+| G7 | E2 | `alloc_copy` (`main.c:106-135`) needs the fixed range starting at PA 0x100000 for the whole kernel (xnu is tens of MB) | OVMF may already own pages in that range; allocation would fail | I, check by dumping the EFI memory map from the loader |
+| G8 | E5 | arena is 17 pages (`LOADER_ARENA_PAGES`) | too small once the tree carries a memory map, a seed and runtime remap bookkeeping; a ramdisk must also sit inside `[kaddr, kaddr+ksize)` (section 3.2) | V sizes; I need |
 | G9 | E19 | default command line has no `serial=`, `-v` (`main.c:137`) | no console switch to COM1; early kprintf needs `debug=0x8` class bits | V |
 | G10 | E8 | `device-type` (hyphen) in `/cpus/cpu@0` (`main.c:189-219`); xnu and IOKit use `device_type` | harmless on x86 today, wrong name for any consumer | V |
 | G11 | - | `Boot/loader/dtree.c` comment cites `pexpert/wide/device_tree.c`, which does not exist (the file is `pexpert/gen/device_tree.c`) | documentation error | V |
@@ -140,7 +140,7 @@ kernel patch:
   ratio from QEMU's source but did not read it here).
 
 The design of record takes a different, cleaner route: ADR-20
-(`Docs/DECISIONS.md:221-227`) and S06 (`SYSTEM-DESIGN.md:1578-1761`) plan an rvpatch
+(`Docs/DECISIONS.md:221-227`) and S06 (`SYSTEM-DESIGN.md:1578-1761`) plan a patchseries
 series `x86-cpu-vendor` that reads `/efi/platform` `TSCFrequency` supplied by the
 loader and accepts non-Intel vendors. That patch is not in
 `Manifests/xnu/patches/series` today [V]. Recommendation: do the patch, because it
@@ -235,9 +235,9 @@ intended milestone: it proves early init, VM, the scheduler and IOKit matching w
 - `Docs/DESIGN.md` section 3.2 puts our IOKit drivers in `Kernel/Extensions/` and our
   sources that belong to an upstream component in `Manifests/<component>/` [V].
 - S06 (`Docs/design/archive/SYSTEM-DESIGN.md:1578-1761`) names the x86 set:
-  RVACPIPlatform, ACPICPU, AppleAPIC (re-vendored APSL), ACPIPCIBridge, ACPIRTC,
+  ACPIPlatform, ACPICPU, AppleAPIC (re-vendored APSL), ACPIPCIBridge, ACPIRTC,
   EFINVRAM, and a "Minimal W1 slice": the `x86-cpu-vendor` patch, loader
-  `TSCFrequency`, RVACPIPlatform parsing MADT/FADT/MCFG only (no AML), ACPICPU for
+  `TSCFrequency`, ACPIPlatform parsing MADT/FADT/MCFG only (no AML), ACPICPU for
   the boot CPU, COM1 serial, ramdisk root. ACPICA (BSD-3 licensed option) is the AML
   answer later. [V that the document says this.]
 
@@ -245,12 +245,12 @@ intended milestone: it proves early init, VM, the scheduler and IOKit matching w
 
 [I, derived from 2.2]
 
-1. **Platform expert kext** (`Kernel/Extensions/RVACPIPlatform/`): an
+1. **Platform expert kext** (`Kernel/Extensions/ACPIPlatform/`): an
    `IODTPlatformExpert` (or `IOPlatformExpert`) subclass whose personality matches
    `IOPlatformExpertDevice` with a probe score above 0, so `IOPanicPlatform` loses.
    It reads the ACPI tables the loader already locates (MADT for the CPU list and
    LAPIC ids, FADT, MCFG) and publishes the nubs.
-2. **Boot CPU driver** (same kext or `Kernel/Extensions/RVACPICPU/`): an `IOCPU`
+2. **Boot CPU driver** (same kext or `Kernel/Extensions/ACPICPU/`): an `IOCPU`
    subclass that calls `ml_processor_register` (exported:
    `xnu/config/Unsupported.exports:154`) and an `IOCPUInterruptController` whose
    `initCPUInterruptController(1)` leads to `ml_set_max_cpus`. Single CPU first; SMP
@@ -286,7 +286,7 @@ they must arrive as kexts, which makes section 4 a prerequisite.
   is the device size (`mockfs_fsnode.c:81`). `mockfs_mountroot` does not validate the
   image and uses `DKIOCGETMEMDEVINFO` (`mockfs_vfsops.c:65-140`), so the root device
   must be a memory device and its raw content must be the Mach-O.
-- [I] Enabling it needs an rvpatch that adds `mockfs` to the option lists in
+- [I] Enabling it needs a patchseries that adds `mockfs` to the option lists in
   `config/MASTER.x86_64` and `config/MASTER.arm64` (and `MASTER.arm64.MacOSX` if the
   list is overridden there). It is a configuration patch, in
   `Manifests/xnu/patches/`. Because the memory device is page-granular, the file
@@ -308,7 +308,7 @@ they must arrive as kexts, which makes section 4 a prerequisite.
   `BSD root: md0, major %d, minor %d` (`IOKitBSDInit.cpp:801-830`).
 - [V] `vmd0=`/`pmd0=` boot-args exist only under `CONFIG_MEMDEV_INSECURE`
   (`xnu/bsd/dev/memdev.c`), so the memory-map entry is the right route.
-- [V] The planned file name is `\ravynos\ramdisk.dmg` (`Docs/STATUS.md:1741-1742`,
+- [V] The planned file name is `\system\ramdisk.dmg` (`Docs/STATUS.md:1741-1742`,
   WP1.10). Nothing reads it today (G12).
 
 ### 3.3 bsd_init and exec constraints
@@ -429,14 +429,14 @@ Consequences:
   With `kslide = 0` and a collection built with fully resolved pointers and no
   chained-fixups command, the walk returns 0 immediately and the question does not
   arise. That is the smallest correct first target.
-- [V] `Tools/rv/src/kernelcache.rs` is a container writer: it packs the kernel and
+- [V] `Tools/forge/src/kernelcache.rs` is a container writer: it packs the kernel and
   kexts into an `MH_FILESET` and rewrites file offsets; it does no symbol
   resolution, emits no `__PRELINK_INFO` and no fixups. `Docs/STATUS.md:1870-1901`
   (WP1.10) says the loader validates kext members but does not map them.
 
 What a real kernel collection needs [I]:
 
-1. `rv kernelcache` becomes a prelinker: assign each kext a VA range after the
+1. `forge kernelcache` becomes a prelinker: assign each kext a VA range after the
    kernel, resolve each kext's undefined symbols against the kernel's exports and
    the KPI lists in `xnu/config/*.exports`, apply the kext's relocations, patch
    C++ vtables where the kext subclasses kernel classes (the kxld vtable-patching
@@ -504,7 +504,7 @@ What a real kernel collection needs [I]:
   option on the Linux CI hosts. I did not verify the exact version.
 - [V] ADR-11 (`Docs/DECISIONS.md:102-113`) already rejects booting VMAPPLE unchanged
   ("it calls Apple's hypervisor, which QEMU on Linux does not provide") and chooses
-  a new board `RVVIRT` with `-cpu max`.
+  a new board `VIRTBOARD` with `-cpu max`.
 - [V] `Boot/run-arm64.sh:86-87` uses `-machine "$MACHINE" -cpu cortex-a57`.
   [I] Cortex-A57 does not advertise the 16K translation granule that
   `__ARM_16K_PG__` needs; ADR-11's `-cpu max` does. The run script and
@@ -532,20 +532,20 @@ What a real kernel collection needs [I]:
 
 [I] Follow ADR-11/S07, in this order:
 
-1. rvpatch series `arm64-rvvirt` in `Manifests/xnu/patches/`: add `RVVIRT` to
-   `SUPPORTED_ARM64_MACHINE_CONFIGS` and a `pexpert/pexpert/arm64/RVVIRT.h` derived
+1. patchseries series `arm64-virtboard` in `Manifests/xnu/patches/`: add `VIRTBOARD` to
+   `SUPPORTED_ARM64_MACHINE_CONFIGS` and a `pexpert/pexpert/arm64/VIRTBOARD.h` derived
    from `VMAPPLE.h` without `CPU_HAS_APPLE_PAC`, `HAS_PARAVIRTUALIZED_PAC`,
    `HAS_PARAVIRTUALIZED_CTRR`, SME; build as `arm64`, not `arm64e`; machine flags
    without `+sme2`. `Manifests/xnu/patches/series` already carries
    `arm64-without-implicit-sme`.
 2. Our board library, built to the name the link expects
-   (`libRVVIRT.os.<CONFIG>.a`), providing the functions Apple's closed archive
+   (`libVIRTBOARD.os.<CONFIG>.a`), providing the functions Apple's closed archive
    supplies (S07 lists the `rorgn_*` set and puts the sources in
    `Kernel/port/arm64-virt/`; under the current layout rule in `Docs/DESIGN.md` 3.2
    that is `Manifests/xnu/` sources or a directory beside `Kernel/libcc_kext`; the
    layout document should say which). The exact undefined-symbol list comes from
-   the first RVVIRT link attempt.
-3. `Kernel/make.sh`: `MACHINE_CONFIGS=RVVIRT`, and a kernel configuration that can
+   the first VIRTBOARD link attempt.
+3. `Kernel/make.sh`: `MACHINE_CONFIGS=VIRTBOARD`, and a kernel configuration that can
    exec T0. RELEASE on arm64 refuses static executables and enforces signed code
    (section 3.3). Either build `DEVELOPMENT` for the T0 gate or give T0 a real
    dyld-less path that RELEASE accepts; the first is the honest short route and
@@ -555,7 +555,7 @@ What a real kernel collection needs [I]:
    and redistributor, PL011, timer frequency from `CNTFRQ_EL0`, PSCI method);
    `random-seed`; `memory-map` with `RAMDisk`.
 5. `Boot/run-arm64.sh`: `-machine virt,gic-version=3 -cpu max`.
-6. Platform kext `Kernel/Extensions/RVVirtPlatform/` (platform expert matching the
+6. Platform kext `Kernel/Extensions/VirtualBoardPlatform/` (platform expert matching the
    tree's `compatible`), then GIC and RTC drivers as S07 names them. arm64 has no
    `IOPanicPlatform`-free shortcut either: the personality table is shared
    (`KernelConfigTables.cpp:35-47`).
@@ -565,7 +565,7 @@ What a real kernel collection needs [I]:
 ## 6. Ordered work list
 
 Each step is small, has one observable result on COM1/PL011, and names where the
-code belongs. "New" = new native code of ours; "Patch" = rvpatch on pristine xnu;
+code belongs. "New" = new native code of ours; "Patch" = patchseries on pristine xnu;
 "Cfg" = script or configuration.
 
 ### 6.1 x86_64
@@ -575,13 +575,13 @@ code belongs. "New" = new native code of ours; "Patch" = rvpatch on pristine xnu
 | X1 | Loader prints the EFI memory map before exit (debug option) to settle G7; decide staging copy versus fixed allocation | `Boot/loader/memmap.c`, `main.c` | New | map dump showing whether 0x100000..end-of-kernel is free under OVMF |
 | X2 | Device tree: `/chosen/random-seed` (64 bytes from `EFI_RNG_PROTOCOL`, with RDRAND/RDSEED mixed in; refuse to boot rather than pass a constant), `/chosen/memory-map` with `DeviceTree`, `/efi/platform` with `FSBFrequency`, `TSCFrequency`, `InitialTSC`; fix `device_type`; grow the arena | `Boot/loader/main.c`, new `Boot/loader/rng.c`, `Boot/loader/tsc.c` (calibrate against ACPI PM timer or HPET); extend `Boot/testkernel` to print the new properties | New | test kernel reports the new fields; `Tests/boot` checks added |
 | X3 | Runtime services: reserve a VA window, write `VirtualStart` per runtime descriptor, set `efiRuntimeServicesPageStart/Count/VirtualPageStart`, typed `SetVirtualAddressMap` call after exit with correct argument order | `Boot/loader/memmap.c`, `Boot/loader/efi.h:134`, `main.c:486-498` | New | test kernel prints remapped runtime ranges; closes the open part of BUG-05/BUG-25 |
-| X4 | CPU and timebase: rvpatch `x86-cpu-vendor` (accept the CPU, take TSC frequency from `/efi/platform` `TSCFrequency`); Intel model in the run script | `Manifests/xnu/patches/` + `series`; `Boot/run.sh:76`; update `Docs/spec/QEMU-MINIMAL-PLATFORM.md` | Patch, Cfg | with `debug=0x8`-class bits: kprintf TSC/bus frequency lines |
+| X4 | CPU and timebase: patchseries `x86-cpu-vendor` (accept the CPU, take TSC frequency from `/efi/platform` `TSCFrequency`); Intel model in the run script | `Manifests/xnu/patches/` + `series`; `Boot/run.sh:76`; update `Docs/spec/QEMU-MINIMAL-PLATFORM.md` | Patch, Cfg | with `debug=0x8`-class bits: kprintf TSC/bus frequency lines |
 | X5 | Boot bare xnu with `serial=3 -v debug=0x14e keepsyms=1`; add an xnu boot mode to the run script that matches kernel strings instead of the test-kernel protocol | `Boot/run.sh`, `Boot/image.sh`, new `Tests/boot/xnu-banner` | Cfg | `Darwin Kernel Version ... xnu-12377.121.6` |
 | X6 | Record the expected zero-kext stop as a test | `Tests/boot/xnu-banner` | Cfg | `Unable to find driver for this platform` panic |
-| X7 | Real kernel collection: prelink in `rv kernelcache` (symbol resolution against kernel exports, relocations, vtable patching, `__PRELINK_INFO`); loader maps all members and sets `KC_hdrs_vaddr` | `Tools/rv/src/kernelcache.rs`, `Boot/loader/macho.c:242-318`, `main.c:227-316` | New | OSKext load lines with `-v`; a trivial test kext's start message |
-| X8 | Platform kexts: platform expert (MADT/FADT/MCFG, no AML), boot-CPU `IOCPU` + interrupt controller, CMOS RTC, NVRAM provider | `Kernel/Extensions/RVACPIPlatform/` and siblings | New | no platform panic; boot proceeds past `PE_lockdown_iokit` into `bsd_init` without the 2 x 30 s waits |
-| X9 | mockfs: configuration rvpatch adding `mockfs` to the arch option lists | `Manifests/xnu/patches/` | Patch | (with X10) root mount attempt |
-| X10 | Ramdisk: loader reads `\ravynos\ramdisk.dmg` above the kernel inside `ksize`, writes `RAMDisk` (2 x u64); image script adds the file; command line adds `rd=md0` | `Boot/loader/main.c`, `Boot/image.sh` | New, Cfg | `BSD root: md0, major N, minor 0`, then `load_init_program: attempting to load /sbin/launchd` |
+| X7 | Real kernel collection: prelink in `forge kernelcache` (symbol resolution against kernel exports, relocations, vtable patching, `__PRELINK_INFO`); loader maps all members and sets `KC_hdrs_vaddr` | `Tools/forge/src/kernelcache.rs`, `Boot/loader/macho.c:242-318`, `main.c:227-316` | New | OSKext load lines with `-v`; a trivial test kext's start message |
+| X8 | Platform kexts: platform expert (MADT/FADT/MCFG, no AML), boot-CPU `IOCPU` + interrupt controller, CMOS RTC, NVRAM provider | `Kernel/Extensions/ACPIPlatform/` and siblings | New | no platform panic; boot proceeds past `PE_lockdown_iokit` into `bsd_init` without the 2 x 30 s waits |
+| X9 | mockfs: configuration patchseries adding `mockfs` to the arch option lists | `Manifests/xnu/patches/` | Patch | (with X10) root mount attempt |
+| X10 | Ramdisk: loader reads `\system\ramdisk.dmg` above the kernel inside `ksize`, writes `RAMDisk` (2 x u64); image script adds the file; command line adds `rd=md0` | `Boot/loader/main.c`, `Boot/image.sh` | New, Cfg | `BSD root: md0, major N, minor 0`, then `load_init_program: attempting to load /sbin/launchd` |
 | X11 | T0 made truly static: `LC_UNIXTHREAD`, no `MH_DYLDLINK`, no dyld commands, valid `__PAGEZERO`; T0 opens `/dev/console` before writing; harness rejects `LC_LOAD_DYLINKER`/`LC_MAIN`; real `--boot` mode | `Tests/boot/t0/{t0.c,start.S,run.sh,test.toml}`; post-link tool beside `Boot/mkkernel` or the ADR-04 linker work | New | `t0: begin`, `argv[0]=/sbin/launchd`, `t0: exit 42` |
 | X12 | Gate: match the init-exit panic line | `Tests/boot/t0/run.sh` | Cfg | `initproc failed to start -- no exit reason available -- (signal 0, exit status 42 )` |
 
@@ -594,18 +594,18 @@ verifiable now without booting.
 
 | # | Step | Where | Kind | Serial milestone |
 |---|---|---|---|---|
-| A1 | `RVVIRT` board patch series (no PAC hypercalls, arm64 ABI, classic pmap, no SME) | `Manifests/xnu/patches/` | Patch | kernel links for RVVIRT up to the board-library undefined list |
-| A2 | Board library for the force-load hook | location to fix in `Docs/DESIGN.md` 3.2 (S07 says `Kernel/port/arm64-virt/`) | New | RVVIRT kernel links |
+| A1 | `VIRTBOARD` board patch series (no PAC hypercalls, arm64 ABI, classic pmap, no SME) | `Manifests/xnu/patches/` | Patch | kernel links for VIRTBOARD up to the board-library undefined list |
+| A2 | Board library for the force-load hook | location to fix in `Docs/DESIGN.md` 3.2 (S07 says `Kernel/port/arm64-virt/`) | New | VIRTBOARD kernel links |
 | A3 | Loader: free physical placement with `virtBase`/`physBase`; FDT-to-ADT conversion; `random-seed`; `memory-map` | `Boot/loader/macho.c:38-59`, `main.c`, new `Boot/loader/fdt.c` | New | arm64 test kernel prints the converted tree; then xnu banner on PL011 |
 | A4 | Run script: `virt,gic-version=3 -cpu max` | `Boot/run-arm64.sh:86-87` | Cfg | same banner under the 16K granule |
-| A5 | `RVVirtPlatform` kext (plus GIC/RTC as needed), in the collection from X7 | `Kernel/Extensions/` | New | past platform match into `bsd_init` |
+| A5 | `VirtualBoardPlatform` kext (plus GIC/RTC as needed), in the collection from X7 | `Kernel/Extensions/` | New | past platform match into `bsd_init` |
 | A6 | Kernel configuration able to exec T0 (DEVELOPMENT, or a decided alternative), mockfs, ramdisk | `Kernel/make.sh`, patches | Cfg, Patch | `BSD root: md0`, T0 lines, `exit status 42` panic |
 
 ### 6.3 Decisions the work list needs recorded (ADR candidates)
 
 1. TSC source: `x86-cpu-vendor` patch (design) versus unpatched Penryn path.
 2. Kernel placement under OVMF: staging copy after exit versus slide.
-3. Kext delivery: prelinked collection built by `rv kernelcache` versus
+3. Kext delivery: prelinked collection built by `forge kernelcache` versus
    `CONFIG_KXLD` + `Driver-*`.
 4. arm64 kernel configuration for the T0 gate (RELEASE cannot exec a static T0).
 5. Home of the arm64 board library in the section 3.2 layout.

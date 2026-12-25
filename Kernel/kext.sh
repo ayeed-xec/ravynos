@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Build one kernel extension (ADR-P7, design-platform-kexts 7.1): compile the
 # component's sources against the Kernel.framework that Kernel/make.sh's
@@ -117,7 +117,7 @@ printf '%s\n' \
     '#include <mach/kmod.h>' \
     "extern kern_return_t ${module}_start(struct kmod_info *ki, void *data);" \
     "extern kern_return_t ${module}_stop(struct kmod_info *ki, void *data);" \
-    "KMOD_EXPLICIT_DECL(org.ravynos.driver.$name, \"1.0.0\", ${module}_start, ${module}_stop);" \
+    "KMOD_EXPLICIT_DECL(org.graphyx.driver.$name, \"1.0.0\", ${module}_start, ${module}_stop);" \
     >"$kmod_info_c"
 clang --target="$arch"-apple-macos26.5 -mkernel -fapple-kext -nostdinc \
     -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT -DPRIVATE \

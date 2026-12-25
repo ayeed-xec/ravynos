@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libclosure -> libsystem_blocks.dylib, the Blocks runtime, from the pinned
 # tree (libclosure-96). Builds for both targets.
@@ -9,7 +9,7 @@
 # way Apple's macOS build does. The six Blocks.alias names are exported with
 # ld64.lld -alias; data.m is patched to default visibility so the aliases
 # export. Imports not exported by a declared link dependency (Libc, libunwind,
-# objc4) are listed as known gaps in Manifests/known-gaps.toml and rv allows
+# objc4) are listed as known gaps in Manifests/known-gaps.toml and forge allows
 # only those names with -U (ADR-114).
 
 name    = "libclosure"
@@ -40,7 +40,7 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libsystem_blocks.dylib"]
@@ -66,7 +66,7 @@ internal = [
     "libdyld",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-momit-leaf-frame-pointer",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -84,7 +84,7 @@ ldflags = [
     "-alias", "_OBJC_CLASS_$___NSBlockVariable__", "__NSConcreteWeakBlockVariable",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fexceptions",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",

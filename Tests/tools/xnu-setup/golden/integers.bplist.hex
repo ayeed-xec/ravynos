@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # integers.plist in binary, assembled by hand: every integer width, a count
 # of 16 (which no longer fits the marker), and a repeated value written once.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Small Darwin entry points that Apple's libsystem_m.tbd exports and FreeBSD
  * msun does not: the _FE_DFL_ENV handles, __Libm_version, the __inf/__nan/

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # AES-GCM streaming against one call (Tests/host/libcc_kext_gcm_stream): every
 # length from 0 to 300 blocks with four partial tails, every AAD length 0..100,
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_gcm_stream.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_gcm_stream.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

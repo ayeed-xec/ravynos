@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
 // S04: enter the kernel at EL1 with the MMU and caches off, x0 = boot_args PA.
-// The caller (Boot/loader/main.c, rv_arm64_flush) has already cleaned the data
+// The caller (Boot/loader/main.c, arm64_flush) has already cleaned the data
 // cache to the point of coherency over every loaded range and invalidated the
 // I-cache, so nothing here touches memory.
 //
@@ -12,10 +12,10 @@
 // firmware. Exceptions stay masked throughout (DAIF set here, and DAIF masked
 // in the SPSR), so no interrupt can arrive in the middle of the sequence.
 	.text
-	.globl	rv_macho_handoff
-	.globl	rv_elf_handoff
-rv_macho_handoff:
-rv_elf_handoff:
+	.globl	macho_handoff
+	.globl	elf_handoff
+macho_handoff:
+elf_handoff:
 	mov	x3, x0			// x3 = entry PA
 	mov	x0, x1			// x0 = boot_args PA
 	msr	daifset, #0xf

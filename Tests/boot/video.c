@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
-// Host-side tests for rv_video_from_gop() and rv_video_init(): boot_args.Video
+// Host-side tests for video_from_gop() and video_init(): boot_args.Video
 // must describe the firmware's framebuffer exactly (S04), and the ways a GOP
 // mode cannot be handed over — blit-only, no framebuffer, a base the x86_64
 // layout cannot hold — are proven here, where a QEMU smoke cannot see them.
@@ -28,25 +28,25 @@ static void check(int ok, const char *what)
 // read back the line it would have printed.
 static char printed[256];
 
-void rv_serial_puts(const char *s)
+void serial_puts(const char *s)
 {
     size_t used = strlen(printed);
     if (used < sizeof(printed) - 1)
         strncat(printed, s, sizeof(printed) - 1 - used);
 }
 
-void rv_serial_hex16(uint32_t value)
+void serial_hex16(uint32_t value)
 {
     char text[16];
     snprintf(text, sizeof(text), "0x%08x", value);
-    rv_serial_puts(text);
+    serial_puts(text);
 }
 
-void rv_serial_hex64(uint64_t value)
+void serial_hex64(uint64_t value)
 {
     char text[32];
     snprintf(text, sizeof(text), "0x%016llx", (unsigned long long)value);
-    rv_serial_puts(text);
+    serial_puts(text);
 }
 
 // One GOP mode as the firmware would describe it.
@@ -75,7 +75,7 @@ static efi_status fake_locate_missing(const uint8_t *protocol, void *registratio
     return EFI_NOT_FOUND;
 }
 
-static void reset(struct rv_boot_args *ba)
+static void reset(struct xnu_boot_args *ba)
 {
     memset(ba, 0, sizeof(*ba));
     memset(&info, 0, sizeof(info));
@@ -86,7 +86,7 @@ static void reset(struct rv_boot_args *ba)
 }
 
 // A 1024x768 32-bit framebuffer, the shape OVMF's GOP reports.
-static void gop_rgb(struct rv_boot_args *ba)
+static void gop_rgb(struct xnu_boot_args *ba)
 {
     reset(ba);
     info.horizontal_resolution = 1024;
@@ -102,9 +102,9 @@ static void gop_rgb(struct rv_boot_args *ba)
 
 int main(void)
 {
-    struct rv_gop_mode gm;
-    struct rv_video_mode vm;
-    struct rv_boot_args ba;
+    struct gop_mode_info gm;
+    struct video_mode vm;
+    struct xnu_boot_args ba;
 
     memset(&gm, 0, sizeof(gm));
     gm.base = 0x80000000u;
@@ -113,7 +113,7 @@ int main(void)
     gm.pixels_per_scan_line = 1024;
 
     gm.pixel_format = PixelRedGreenBlueReserved8BitPerColor;
-    check(rv_video_from_gop(&gm, &vm) == 1, "an RGB 32-bit mode converts");
+    check(video_from_gop(&gm, &vm) == 1, "an RGB 32-bit mode converts");
     check(vm.display == 1, "the display code is GRAPHICS_MODE");
     check(vm.depth == 32, "an RGB mode is 32 bits per pixel");
     check(vm.row_bytes == 4096, "rowBytes is pixelsPerScanLine * depth / 8");
@@ -121,74 +121,74 @@ int main(void)
           "the geometry and the base are kept as given");
 
     gm.pixel_format = PixelBlueGreenRedReserved8BitPerColor;
-    check(rv_video_from_gop(&gm, &vm) == 1 && vm.depth == 32,
+    check(video_from_gop(&gm, &vm) == 1 && vm.depth == 32,
           "a BGR 32-bit mode converts the same way");
 
     gm.pixel_format = PixelBitMask;
     gm.red_mask_size = 5;
     gm.green_mask_size = 6;
     gm.blue_mask_size = 5;
-    check(rv_video_from_gop(&gm, &vm) == 1 && vm.depth == 16,
+    check(video_from_gop(&gm, &vm) == 1 && vm.depth == 16,
           "a 5:6:5 bitmask mode is 16 bits per pixel");
     check(vm.row_bytes == 2048, "a 16-bit mode has two bytes per pixel");
 
     gm.pixels_per_scan_line = 1920;
-    check(rv_video_from_gop(&gm, &vm) == 1 && vm.row_bytes == 3840,
+    check(video_from_gop(&gm, &vm) == 1 && vm.row_bytes == 3840,
           "row padding follows pixelsPerScanLine, not width");
 
     gm.red_mask_size = 5;
     gm.green_mask_size = 5;
     gm.blue_mask_size = 5;
-    check(rv_video_from_gop(&gm, &vm) == 0, "a 15-bit mask layout is refused");
+    check(video_from_gop(&gm, &vm) == 0, "a 15-bit mask layout is refused");
 
     gm.pixels_per_scan_line = 1024;
     gm.red_mask_size = 5;
     gm.green_mask_size = 6;
     gm.blue_mask_size = 5;
     gm.pixel_format = PixelBltOnly;
-    check(rv_video_from_gop(&gm, &vm) == 0, "a blit-only mode is refused");
+    check(video_from_gop(&gm, &vm) == 0, "a blit-only mode is refused");
 
     gm.pixel_format = PixelRedGreenBlueReserved8BitPerColor;
     gm.base = 0;
-    check(rv_video_from_gop(&gm, &vm) == 0, "a mode with no framebuffer is refused");
+    check(video_from_gop(&gm, &vm) == 0, "a mode with no framebuffer is refused");
 
     gm.base = 0x80000000u;
     gm.pixels_per_scan_line = 512;
-    check(rv_video_from_gop(&gm, &vm) == 0, "a row shorter than the width is refused");
+    check(video_from_gop(&gm, &vm) == 0, "a row shorter than the width is refused");
 
     gm.width = 0;
-    check(rv_video_from_gop(&gm, &vm) == 0, "an empty mode is refused");
+    check(video_from_gop(&gm, &vm) == 0, "an empty mode is refused");
 
-    // rv_video_init(): what the loader hands the kernel, on the x86_64 layout.
+    // video_init(): what the loader hands the kernel, on the x86_64 layout.
     gop_rgb(&ba);
-    check(rv_video_init(&boot_services, &ba) == 1, "the GOP is found and recorded");
+    check(video_init(&boot_services, &ba) == 1, "the GOP is found and recorded");
     check(ba.Video.v_display == 1, "boot_args.Video carries the display code");
     check(ba.Video.v_width == 1024 && ba.Video.v_height == 768, "boot_args.Video has the size");
     check(ba.Video.v_depth == 32 && ba.Video.v_rowBytes == 4096,
           "boot_args.Video has the depth and the row");
     check(ba.VideoV1.v_baseAddr == 0x80000000u && ba.VideoV1.v_width == 1024,
           "boot_args.VideoV1 matches Video");
-    check(strstr(printed, "RVLOADER video width=0x00000400 height=0x00000300 depth=0x00000020 "
+    check(strstr(printed, "LOADER video width=0x00000400 height=0x00000300 depth=0x00000020 "
                           "base=0x0000000080000000") != 0,
           "the loader prints the mode it handed over");
 
     gop_rgb(&ba);
     gop_mode.frame_buffer_base = 0x100000000u;
-    check(rv_video_init(&boot_services, &ba) == 0, "a framebuffer above 4 GiB is refused");
+    check(video_init(&boot_services, &ba) == 0, "a framebuffer above 4 GiB is refused");
     check(ba.Video.v_baseAddr == 0 && ba.VideoV1.v_baseAddr == 0,
           "a refused framebuffer leaves Video empty rather than truncated");
-    check(strstr(printed, "RVLOADER video above-4g") != 0, "the refusal is printed");
+    check(strstr(printed, "LOADER video above-4g") != 0, "the refusal is printed");
 
     gop_rgb(&ba);
     info.pixel_format = PixelBltOnly;
-    check(rv_video_init(&boot_services, &ba) == 0, "a blit-only firmware records no mode");
-    check(strstr(printed, "RVLOADER video unsupported") != 0, "the unsupported mode is printed");
+    check(video_init(&boot_services, &ba) == 0, "a blit-only firmware records no mode");
+    check(strstr(printed, "LOADER video unsupported") != 0, "the unsupported mode is printed");
 
     reset(&ba);
     boot_services.locate_protocol = fake_locate_missing;
-    check(rv_video_init(&boot_services, &ba) == 0, "a firmware with no GOP records no mode");
+    check(video_init(&boot_services, &ba) == 0, "a firmware with no GOP records no mode");
     check(ba.Video.v_width == 0 && ba.VideoV1.v_width == 0, "no GOP leaves Video empty");
-    check(strstr(printed, "RVLOADER video none") != 0, "no GOP is printed as none");
+    check(strstr(printed, "LOADER video none") != 0, "no GOP is printed as none");
 
     if (failures) {
         printf("video tests: %d failed\n", failures);

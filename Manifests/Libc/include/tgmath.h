@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <tgmath.h>: the C99 type-generic mathematics macros (ISO/IEC
  * 9899:1999 7.22). The choice is made with C11 _Generic on the argument

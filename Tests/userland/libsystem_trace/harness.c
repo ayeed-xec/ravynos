@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026 The ravynOS Authors
+ * Copyright (c) 2026 The GRAPHYX Authors
  *
  * Host behaviour harness for Libraries/libsystem_trace/src/trace.c
  * (Docs/spec/libsystem_trace.md, Docs/spec/os-log.md). It replaces
@@ -72,7 +72,7 @@ int main(void)
     CHECK(!os_log_type_enabled(OS_LOG_DISABLED, OS_LOG_TYPE_ERROR));
 
     {
-        char sub[] = "com.ravyn.test";
+        char sub[] = "org.graphyx.test";
         char cat[16] = "unit";
         log = os_log_create(sub, cat);
         strcpy(sub, "mutated");
@@ -85,7 +85,7 @@ int main(void)
     _os_log_internal(NULL, log, OS_LOG_TYPE_ERROR, "value %d %s", 42, "ok");
     CHECK(sent == 1);
     CHECK(last_type == OS_LOG_TYPE_ERROR);
-    CHECK(!last_subsystem_null && strcmp(last_subsystem, "com.ravyn.test") == 0);
+    CHECK(!last_subsystem_null && strcmp(last_subsystem, "org.graphyx.test") == 0);
     CHECK(strcmp(last_message, "value 42 ok") == 0);
 
     reset();
@@ -169,7 +169,7 @@ int main(void)
     call_4syslog(log, OS_LOG_TYPE_INFO, "sys %d %s", 42, "ok");
     CHECK(sent == 1 && strcmp(last_message, "sys 42 ok") == 0);
     CHECK(last_type == OS_LOG_TYPE_INFO);
-    CHECK(!last_subsystem_null && strcmp(last_subsystem, "com.ravyn.test") == 0);
+    CHECK(!last_subsystem_null && strcmp(last_subsystem, "org.graphyx.test") == 0);
 
     if (failures != 0) {
         fprintf(stderr, "harness: %d failures\n", failures);

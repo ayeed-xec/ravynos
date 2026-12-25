@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
-#ifndef RV_LOADER_MEMMAP_H
-#define RV_LOADER_MEMMAP_H
+// Copyright (c) 2026 The GRAPHYX Authors
+#ifndef LOADER_MEMMAP_H
+#define LOADER_MEMMAP_H
 
 #include "efi.h"
 
 // The UEFI memory map the kernel receives: the exact map whose key
 // ExitBootServices accepted, in a buffer below 4 GB that outlives boot
 // services (boot_args.MemoryMap is a 32-bit physical address).
-struct rv_memory_map {
+struct firmware_memory_map {
     struct efi_memory_descriptor *buf;
     efi_uintn capacity;
     efi_uintn size;
@@ -26,13 +26,13 @@ struct rv_memory_map {
 
 // The firmware's descriptors may be longer than the structure this loader
 // knows (UEFI 2.10, 7.2: step by DescriptorSize), so they are reached by index.
-static inline efi_uintn rv_memory_map_count(const struct rv_memory_map *map)
+static inline efi_uintn memory_map_count(const struct firmware_memory_map *map)
 {
     return map->descriptor_size == 0 ? 0 : map->size / map->descriptor_size;
 }
 
-static inline struct efi_memory_descriptor *rv_memory_map_at(const struct rv_memory_map *map,
-                                                             efi_uintn index)
+static inline struct efi_memory_descriptor *memory_map_at(const struct firmware_memory_map *map,
+                                                          efi_uintn index)
 {
     return (struct efi_memory_descriptor *)(uintptr_t)((uint8_t *)map->buf +
                                                        index * map->descriptor_size);
@@ -41,17 +41,17 @@ static inline struct efi_memory_descriptor *rv_memory_map_at(const struct rv_mem
 // Reads the current map into map->buf without exiting boot services, growing
 // the buffer when the map is not fixed. The loader sizes its arena and decides
 // where the kernel can go from this snapshot.
-efi_status rv_memory_map_read(struct efi_boot_services *bs, struct rv_memory_map *map);
+efi_status memory_map_read(struct efi_boot_services *bs, struct firmware_memory_map *map);
 
-efi_status rv_exit_boot_services(struct efi_boot_services *bs, efi_handle image,
-                                 struct rv_memory_map *map);
+efi_status leave_boot_services(struct efi_boot_services *bs, efi_handle image,
+                               struct firmware_memory_map *map);
 
 // boot_args.PhysicalMemorySize: every byte the firmware describes as RAM,
 // summed from the map that was handed to the kernel. The types are the ones
 // XNU itself counts as RAM (osfmk/i386/i386_vm_init.c, sane_size).
-uint64_t rv_physical_memory_size(const struct rv_memory_map *map);
+uint64_t physical_memory_size(const struct firmware_memory_map *map);
 
 // End of the same memory: arm64's memSize is the span from physBase up to it.
-uint64_t rv_physical_memory_top(const struct rv_memory_map *map);
+uint64_t physical_memory_top(const struct firmware_memory_map *map);
 
 #endif

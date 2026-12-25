@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers IOKitUser installs into IOKit.framework and
 # usr/local/include: IOKitLib.h, IOCFPlugIn.h and the subprojects'.
@@ -15,5 +15,5 @@ kind    = "data"
 sources = []
 source_root  = "Frameworks/IOKitUser"
 install_list = "Manifests/IOKitUser-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 deps.internal = ["CoreFoundation-headers", "xnu-headers", "Libc-headers", "AvailabilityVersions", "TargetConditionals"]

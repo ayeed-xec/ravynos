@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libkeymgr exports
 
-Expected symbol list for `libkeymgr.dylib`, built from ravynOS's own `Libraries/libkeymgr`.
+Expected symbol list for `libkeymgr.dylib`, built from GRAPHYX's own `Libraries/libkeymgr`.
 It is the contract `Tests/userland/libkeymgr` enforces with `llvm-nm -gUj`; Mach-O names
 carry a leading underscore. The list is the part of claim 2 of [keymgr.md](keymgr.md) that is
-built so far: **5** exports on `x86_64-ravynos` and **5** on `arm64-ravynos`. It becomes final
+built so far: **5** exports on `x86_64-graphyx` and **5** on `arm64-graphyx`. It becomes final
 when the results of probe `keymgr/api` (request R8) show which names macOS 26 exports on each
 architecture.
 

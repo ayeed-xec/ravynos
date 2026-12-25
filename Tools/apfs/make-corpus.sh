@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Build the APFS parity corpus (Docs/design/apfs/test-plan.md, "Corpus"):
 # raw UDIF-free APFS images made with hdiutil and diskutil only, each with a
@@ -280,7 +280,7 @@ normalization_populate() {
 xattrs_populate() {
 	local mnt=$1 big i
 	: >"$mnt/f"
-	xattr -w com.ravynos.test.small "tiny value" "$mnt/f"
+	xattr -w org.graphyx.test.small "tiny value" "$mnt/f"
 	big=""
 	i=0
 	while [ $i -lt 1000 ]; do
@@ -288,7 +288,7 @@ xattrs_populate() {
 		i=$((i + 1))
 	done
 	# A value this large is stored stream-backed (out of line), not inline.
-	xattr -w com.ravynos.test.big "$big" "$mnt/f"
+	xattr -w org.graphyx.test.big "$big" "$mnt/f"
 	xattr -w com.apple.probe.manifest "finder info stand-in" "$mnt/f"
 	: >"$mnt/no-xattrs.txt"
 }
@@ -391,7 +391,7 @@ EOF
 roles_populate() {
 	local mnt=$1 attach_out=$2 container
 	container=$(image_container "$mnt" "$attach_out") || exit 1
-	diskutil apfs addVolume "$container" APFS ravynos-data -role D -nomount
+	diskutil apfs addVolume "$container" APFS graphyx-data -role D -nomount
 	plain_populate "$mnt"
 }
 

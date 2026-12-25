@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * CFString — the string object behind Foundation's `NSString *const` symbols.
@@ -28,7 +28,7 @@
  * at byte 16 and the length at byte 24. The structure is 32 bytes with 8-byte
  * alignment. Verified with:
  *
- *     clang -target arm64-ravynos-darwin -x objective-c -S -emit-llvm ...
+ *     clang -target arm64-graphyx-darwin -x objective-c -S -emit-llvm ...
  *     otool -s __DATA __cfstring ...
  *     nm -m ...
  *
@@ -104,8 +104,8 @@ enum {
  * objc2 class_t shape, recorded in Foundation/NSString.h; nothing dispatches
  * messages through it yet (see that header).
  */
-struct rv_objc_class;
-extern struct rv_objc_class __CFConstantStringClassReference;
+struct objc_class;
+extern struct objc_class __CFConstantStringClassReference;
 
 /* Copies the bytes; the caller keeps ownership of its buffer. */
 extern CFStringRef CFStringCreateWithCString(CFAllocatorRef allocator, const char *cString,
@@ -160,7 +160,7 @@ extern CFHashCode CFHash(CFTypeRef cf);
 extern CFTypeID CFStringGetTypeID(void);
 
 /*
- * ravynOS extension, not an Apple API: the number of created (non-constant)
+ * GRAPHYX extension, not an Apple API: the number of created (non-constant)
  * strings alive right now. It exists so a test can prove that a release frees
  * exactly once without interposing free(); it is not a count of references.
  */

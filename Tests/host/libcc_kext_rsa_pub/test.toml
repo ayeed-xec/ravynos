@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # RSA public-key import in Kernel/libcc_kext: a real RSA-2048 SPKI DER parses
 # to a 2048-bit modulus and exponent 65537 and verifies its signature, while a

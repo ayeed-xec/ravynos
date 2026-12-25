@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <mach-o/ldsyms.h>: the link-editor-defined symbols for a Mach-O header.
  * Written from the published cctools header as described in

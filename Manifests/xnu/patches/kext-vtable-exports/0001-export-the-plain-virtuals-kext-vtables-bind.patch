@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: Every C++ kext vtable carries a slot for each virtual of its base
 #      classes, and the compiler points inherited slots at the base class's
 #      plain implementation (IOService::Start(IOService*) and the other

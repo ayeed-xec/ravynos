@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # ChaCha20, Poly1305 and the ChaCha20-Poly1305 AEAD (Kernel/libcc_kext) against
 # the RFC 8439 vectors, including SHA-1 and the 255*HashLen output limit, plus
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_chacha.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_chacha.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

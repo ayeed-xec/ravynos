@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# rv_parse_macho() on the host: the boot loader runs before there is a kernel
+# parse_macho() on the host: the boot loader runs before there is a kernel
 # to report a bad image, so the malformed Mach-O cases are proven here (BUG-02,
 # BUG-24) with the regular C flags rather than only inside a QEMU smoke.
 set -euo pipefail

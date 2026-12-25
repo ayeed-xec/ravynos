@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build swift-corelibs-libdispatch for the host, without GNU make or cmake:
 # those are denied host tools (ADR-17, Tools/ci/check-host-tools.sh), so the

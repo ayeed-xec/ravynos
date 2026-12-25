@@ -1,27 +1,27 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_c source coverage
 
 Pinned tree: `Libraries/Libc` (Libc-1752.120.2, APSL-2.0). Surveyed with
-`rv xcode survey Libraries/Libc/Libc.xcodeproj/project.pbxproj libsystem_c.dylib --platform macosx --arch x86_64`
+`forge xcode survey Libraries/Libc/Libc.xcodeproj/project.pbxproj libsystem_c.dylib --platform macosx --arch x86_64`
 for `macosx` on `x86_64` and `arm64` (ADR-118); outputs `.scratch/survey-x86.json`
 and `.scratch/survey-arm64.json`. Apple builds twelve static archives
 (`BUILD_ARCHIVES` in `Libraries/Libc/xcodescripts/libc.xcconfig`) and links
-`libsystem_c.dylib` from all of them. rv has no archive step: the manifest
+`libsystem_c.dylib` from all of them. forge has no archive step: the manifest
 compiles every archive source directly into `libsystem_c.dylib` (ADR-119).
 
 The manifest builds **564** sources on both targets, plus `x86_64/gen/mcount.s`
-on `x86_64-ravynos` only (`flags.x86_64-ravynos.sources` in the manifest),
-and compiles **31** variant sources on `x86_64-ravynos` (CANCELABLE 13,
-DARWINEXTSN 5, INODE32 12, PRE1050 1) and **18** on `arm64-ravynos`
+on `x86_64-graphyx` only (`flags.x86_64-graphyx.sources` in the manifest),
+and compiles **31** variant sources on `x86_64-graphyx` (CANCELABLE 13,
+DARWINEXTSN 5, INODE32 12, PRE1050 1) and **18** on `arm64-graphyx`
 (CANCELABLE 13, DARWINEXTSN 5). One variant file, `sys/getgroups.c`, is
 compiled only as a variant (`$DARWIN_EXTSN`); the other variant files are
 also compiled in the base pass with the base macro set.
 
-## Archives and what rv builds
+## Archives and what forge builds
 
-| Apple archive or target | Sources | rv |
+| Apple archive or target | Sources | forge |
 | --- | --- | --- |
 | `Platform` | `darwin/forceLibcToBuild.c` and `$(ARCH_FAMILY)/gen/*.s` (`x86_64/gen/mcount.s`; no arm64 file) | compiled into the dylib; `x86_64/gen/mcount.s` via `flags` |
 | `Base` | 98 in project, 3 excluded by `EXCLUDED_SOURCE_FILE_NAMES` (`gen/nlist.c`, `darwin/kvm.c`, `sys/OSMemoryNotification.c`) = 95 | compiled into the dylib |
@@ -32,14 +32,14 @@ also compiled in the base pass with the base macro set.
 | `vCancelable` | 13 (`VARIANT_CANCELABLE_INCLUDE`) | `[[variant]]` CANCELABLE |
 | `vDarwinExtsn` | 5 (`VARIANT_DARWINEXTSN_INCLUDE`) | `[[variant]]` DARWINEXTSN |
 | `vDarwinExtsnCancelable` | 0 on both targets (`VARIANT_DARWINEXTSN_CANCELABLE_INCLUDE` is not set and the macro has no include list) | no manifest entry |
-| `vPre1050` | 1 on `x86_64` (`daemon.c`), 0 on `arm64` (`VARIANT_PRE1050_INCLUDE_macosx_x86_64`) | `[[variant]]` PRE1050, `targets = ["x86_64-ravynos"]` |
+| `vPre1050` | 1 on `x86_64` (`daemon.c`), 0 on `arm64` (`VARIANT_PRE1050_INCLUDE_macosx_x86_64`) | `[[variant]]` PRE1050, `targets = ["x86_64-graphyx"]` |
 | `vLegacy` | 0 on both (`VARIANT_LEGACY_INCLUDE_macosx_i386` only) | no manifest entry |
-| `vInode32` | 12 on `x86_64`, 0 on `arm64` (`VARIANT_INODE32_INCLUDE_macosx_x86_64`; the `_i386` list is the same 12) | `[[variant]]` INODE32, `targets = ["x86_64-ravynos"]` |
+| `vInode32` | 12 on `x86_64`, 0 on `arm64` (`VARIANT_INODE32_INCLUDE_macosx_x86_64`; the `_i386` list is the same 12) | `[[variant]]` INODE32, `targets = ["x86_64-graphyx"]` |
 | `libsystem_c.dylib` target | 2: `darwin/forceLibcToBuild.c` (shared with Platform) and `darwin/compatibility_hacks.c` | compiled into the dylib |
 | `Variant_DYLD` (static `libc.a`) | 27 listed, 1 absent (`reallocf.c`), see below | not built (dyld not ported); listed for completeness |
 
 Apple links with `-all_load`, `-umbrella System`, `-interposable_list`
-(`build_linklists.sh`) and `-unexported_symbols_list` for `$VARIANT` names; rv
+(`build_linklists.sh`) and `-unexported_symbols_list` for `$VARIANT` names; forge
 links the objects and exports the variant names directly, following the
 symbols in `Docs/spec/libsystem_c-exports.md` (ADR-120).
 
@@ -49,12 +49,12 @@ The survey of the `libsystem_c.dylib` target and the archive/variant targets
 found these shell and archive phases that run scripts from
 `Libraries/Libc/xcodescripts/`:
 
-| Phase | Script | What Apple does | rv handling |
+| Phase | Script | What Apple does | forge handling |
 | --- | --- | --- | --- |
-| Enforce SUPPORTED_PLATFORMS | `abort_unsupported.sh` | aborts a build for an SDK platform not in `SUPPORTED_PLATFORMS` | not ported: rv builds only `macosx` targets and has no iOS/watchOS/etc. SDKs |
-| Generate libc-features.h | `generate_features.pl` | writes `libc-features.h` from the `Platforms/macosx/Makefile*.inc` feature lists | `rv libc-features` (`[[generate]]` in the manifest, ADR-106) |
+| Enforce SUPPORTED_PLATFORMS | `abort_unsupported.sh` | aborts a build for an SDK platform not in `SUPPORTED_PLATFORMS` | not ported: forge builds only `macosx` targets and has no iOS/watchOS/etc. SDKs |
+| Generate libc-features.h | `generate_features.pl` | writes `libc-features.h` from the `Platforms/macosx/Makefile*.inc` feature lists | `forge libc-features` (`[[generate]]` in the manifest, ADR-106) |
 | Patch Headers for Variants (variant targets) | `patch_headers_variants.pl` | copies headers into a variant include tree with `__DARWIN_ALIAS` wrapped in `LIBC_ALIAS_<NAME>` so each variant object gets the right symbol suffix | not ported: the manifest passes compile the pinned headers with `-DBUILDING_VARIANT` and the `VARIANT_*` macros; the pinned `include/sys/cdefs.h` and source guards select the suffixes, and per-file `LIBC_ALIAS_*` flags are in `[[file_flags]]` |
-| Build Link Lists | `build_linklists.sh` | runs `nm` over each `lib*.a` to write `normal.linklist`, `debug.linklist`, `interposable.list` and `unexport.list`, and touches `deps.c` | not ported: no static archives and no linklist; rv links the objects itself |
+| Build Link Lists | `build_linklists.sh` | runs `nm` over each `lib*.a` to write `normal.linklist`, `debug.linklist`, `interposable.list` and `unexport.list`, and touches `deps.c` | not ported: no static archives and no linklist; forge links the objects itself |
 | Remove deps.c | inline shell | `rm -f "$DERIVED_FILES_DIR/deps.c"` | not ported: `deps.c` is only a timestamp file for `build_linklists.sh` |
 | Install Headers | `headers.sh` | installs the project headers into the SDK | not ported: header installation is out of scope of the dylib; the headers Libc needs are staged by the manifest (below) |
 | Sanitise Headers | `sanitise_headers.sh` (`strip-header.ed`) | strips visibility macros from installed headers with a sed script | not ported: SDK header installation is out of scope |
@@ -73,25 +73,25 @@ _FORTIFY_SOURCE=0`).
 
 ### CANCELABLE
 
-Targets: `x86_64-ravynos` and `arm64-ravynos`. Flags: `-DBUILDING_VARIANT`, `-DVARIANT_CANCELABLE`, `-U__DARWIN_NON_CANCELABLE`, `-D__DARWIN_NON_CANCELABLE=0`.
+Targets: `x86_64-graphyx` and `arm64-graphyx`. Flags: `-DBUILDING_VARIANT`, `-DVARIANT_CANCELABLE`, `-U__DARWIN_NON_CANCELABLE`, `-D__DARWIN_NON_CANCELABLE=0`.
 
 `compat-43/FreeBSD/creat.c`, `compat-43/sigcompat.c`, `gen/FreeBSD/lockf.c`, `gen/nanosleep.c`, `gen/FreeBSD/pause.c`, `gen/FreeBSD/sleep.c`, `gen/FreeBSD/termios.c`, `gen/FreeBSD/usleep.c`, `gen/FreeBSD/wait.c`, `gen/FreeBSD/waitpid.c`, `net/FreeBSD/recv.c`, `net/FreeBSD/send.c`, `stdlib/FreeBSD/system.c`.
 
 ### DARWINEXTSN
 
-Targets: `x86_64-ravynos` and `arm64-ravynos`. Flags: `-DBUILDING_VARIANT`, `-DVARIANT_DARWINEXTSN`.
+Targets: `x86_64-graphyx` and `arm64-graphyx`. Flags: `-DBUILDING_VARIANT`, `-DVARIANT_DARWINEXTSN`.
 
 `gen/FreeBSD/popen.c`, `stdio/FreeBSD/fdopen.c`, `stdio/FreeBSD/fopen.c`, `stdlib/FreeBSD/realpath.c`, `sys/getgroups.c`.
 
 ### INODE32
 
-Targets: `x86_64-ravynos`. Flags: `-DBUILDING_VARIANT`, `-U__DARWIN_64_BIT_INO_T`, `-D__DARWIN_64_BIT_INO_T=0`, `-DVARIANT_INODE32`.
+Targets: `x86_64-graphyx`. Flags: `-DBUILDING_VARIANT`, `-U__DARWIN_64_BIT_INO_T`, `-D__DARWIN_64_BIT_INO_T=0`, `-DVARIANT_INODE32`.
 
 `gen/fts.c`, `gen/FreeBSD/getmntinfo.c`, `gen/FreeBSD/glob.c`, `gen/nftw.c`, `gen/FreeBSD/opendir.c`, `gen/FreeBSD/readdir.c`, `gen/FreeBSD/rewinddir.c`, `gen/FreeBSD/scandir.c`, `gen/FreeBSD/seekdir.c`, `gen/FreeBSD/telldir.c`, `gen/FreeBSD/scandir_b.c`, `sys/statx_np.c`.
 
 ### PRE1050
 
-Targets: `x86_64-ravynos`. Flags: `-DBUILDING_VARIANT`, `-U__DARWIN_VERS_1050`, `-D__DARWIN_VERS_1050=0`, `-DVARIANT_PRE1050`.
+Targets: `x86_64-graphyx`. Flags: `-DBUILDING_VARIANT`, `-U__DARWIN_VERS_1050`, `-D__DARWIN_VERS_1050=0`, `-DVARIANT_PRE1050`.
 
 `gen/FreeBSD/daemon.c`.
 
@@ -115,7 +115,7 @@ not ported:
 
 `[[generate]]` entries in `Manifests/Libc/manifest.toml`:
 
-- `libc-features.h`: `rv libc-features $src macosx $out` (reads `Platforms/macosx/Makefile.inc` and `Platforms/macosx/Makefile.x86_64.inc`).
+- `libc-features.h`: `forge libc-features $src macosx $out` (reads `Platforms/macosx/Makefile.inc` and `Platforms/macosx/Makefile.x86_64.inc`).
 - `architecture/i386/asm_help.h` and `architecture/i386/reg_help.h`: staged from `Kernel/xnu/EXTERNAL_HEADERS` (XNU).
 - `mach-o/getsect.h`: staged from `Manifests/libSystem-headers/include`.
 - `notify.h` and `notify_keys.h`: staged from `Services/Libnotify`.
@@ -123,7 +123,7 @@ not ported:
 
 ## Local patches
 
-`Manifests/Libc/patches/series` (applied by `rvpatch` to the build copy) holds:
+`Manifests/Libc/patches/series` (applied by `patchseries` to the build copy) holds:
 
 - `0001-assumes-includes.patch`
 - `0002-arc4random-corecrypto-api.patch`
@@ -741,8 +741,8 @@ listed `.s` file. `stdlib/FreeBSD/realpath.c` is built with
 - `secure/vsnprintf_chk.c`
 - `stdio/stdio_init.c`
 
-Per-target source: `x86_64/gen/mcount.s` (in `Platform`; `x86_64-ravynos` only,
-from `flags.x86_64-ravynos.sources`).
+Per-target source: `x86_64/gen/mcount.s` (in `Platform`; `x86_64-graphyx` only,
+from `flags.x86_64-graphyx.sources`).
 
 ## Not built
 

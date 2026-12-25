@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Every crate a Cargo.lock resolves must be under a licence ADR-24 accepts
 # (GAP-09). `cargo tree --locked` is the resolution the build itself uses, so a
@@ -14,7 +14,7 @@ root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root" || exit 1
 
 # The rule and the lists come from licence-policy.sh and licence-policy.txt,
-# which `rv audit` reads as well: a crate is judged exactly as a source header
+# which `forge audit` reads as well: a crate is judged exactly as a source header
 # is, and a copyleft term fails it however it is combined, OR included.
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
@@ -53,7 +53,7 @@ else
 	trap '[ -z "$made_cargo_home" ] || rm -rf "$made_cargo_home"' EXIT
 	# A new directory per run that is kept, not a temporary file removed on
 	# exit (AGENTS.md).
-	run_dir=${RV_BUILD_DIR:-$root/build}/crates
+	run_dir=${BUILD_DIR:-$root/build}/crates
 	mkdir -p "$run_dir" && run_dir=$(mktemp -d "$run_dir/run.XXXXXX") || exit 1
 	n=0
 	while IFS= read -r lock; do

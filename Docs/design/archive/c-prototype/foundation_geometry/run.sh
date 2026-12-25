@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # NSGeometry (Frameworks/Foundation) behaviour on the host: the rectangle
 # algebra Foundation puts under AppKit, compiled with CoreGraphics so the NS
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/foundation_geometry.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/foundation_geometry.XXXXXX")}
 mkdir -p "$dir"
 
 clang -std=c11 -Wall -Wextra -Werror -Wshadow \

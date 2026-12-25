@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <apfs/apfs.h>
 #include <apfs/inflate.h>
@@ -42,7 +42,7 @@ static uint32_t next(void)
 
 static void fill(uint8_t *p, size_t n, int pat)
 {
-    static const char *words[] = {"apfs ", "ravynOS ", "decmpfs ", "chunk ", "lzvn ", "lzfse\n"};
+    static const char *words[] = {"apfs ", "GRAPHYX ", "decmpfs ", "chunk ", "lzvn ", "lzfse\n"};
     size_t i = 0;
 
     while (i < n) {

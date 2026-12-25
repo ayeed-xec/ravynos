@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # SHA3-224/256/384/512 and SHAKE128/256 (Kernel/libcc_kext) against FIPS 202:
 # the empty message, "abc" and the million-'a' case for each digest, streaming
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_sha3.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_sha3.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

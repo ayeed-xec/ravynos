@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libclosure_static.a: the Blocks runtime for the dyld executable's static
 # link (Xcode target Blocks-staticlib). libc's atexit.c registers Block-based
@@ -28,7 +28,7 @@ include_dirs = [
     "private",
 ]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libclosure_static.a"]
@@ -48,7 +48,7 @@ internal = [
     "AppleFeatures",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fexceptions", "-momit-leaf-frame-pointer",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -58,7 +58,7 @@ cflags = [
     "-DHAVE_OBJC=0", "-DHAVE_UNWIND=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fexceptions",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",

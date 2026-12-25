@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The host tools of Tools/xnu-setup (setsegname, kextsymboltool, installfile,
 # newvers, plutil), built by their build.sh and checked against independent

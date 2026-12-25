@@ -1,19 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The shell reader of Tests/**/test.toml. It is sourced, never run:
 #
 #   . "$root/Tools/ci/testspec.sh"
 #   testspec_read Tests/tools/test.toml    # sets spec_name, spec_kind, ...
 #
-# rv parses these files as TOML into its Spec (S01). This reader takes the
+# forge parses these files as TOML into its Spec (S01). This reader takes the
 # TOML a spec can hold on one line per key: comments, blank lines and
 # `key = value`, where the value is a basic string ("…" with the \" \\ \t \n
 # \r escapes), a literal string ('…'), an integer or an array of strings,
 # each optionally followed by a comment. Anything else — a table, a quoted or
 # dotted key, a multi-line string, another escape, an unknown or repeated key
-# — is an error naming the file and line, so no spec rv runs can be read here
+# — is an error naming the file and line, so no spec forge runs can be read here
 # as one it does not. The gates are shell, and CPython is not build tooling
 # outside LLVM and Swift (SYSTEM-DESIGN.md 2.2), so tomllib is not an option.
 #
@@ -126,7 +126,7 @@ testspec_read() {
 
 # testspec_names <kind to leave out> <test.toml>...: the name of every test
 # whose kind is set and is not the one given, one per line. A file with no
-# kind is a schema fixture, which rv test skips as well.
+# kind is a schema fixture, which forge test skips as well.
 testspec_names() {
 	local skip=$1 file
 	shift

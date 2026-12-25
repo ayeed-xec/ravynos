@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # ccecies: P-256 ECIES (HKDF-SHA256 key schedule, AES-128-GCM DEM).
 # Round trip with a fixed ephemeral, tamper refusal on each composite

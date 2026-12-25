@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: libc_dyld.a (-DVARIANT_STATIC) links into dyld with no libsystem_trace
 # (ADR-133).  The crash path that formats through os_log and the os_log
 # redirect section it looks up through getsectiondata stay out of the static

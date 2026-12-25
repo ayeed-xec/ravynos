@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
-// Host-side tests for rv_parse_elf(): every offset and size in the image is
+// Host-side tests for parse_elf(): every offset and size in the image is
 // attacker-shaped input to a loader that copies with no MMU between it and
 // firmware memory, so an image whose ranges wrap, overlap or leave what
-// boot_args can describe must be refused before rv_alloc_copy() runs.
+// boot_args can describe must be refused before alloc_copy() runs.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "kernelimg.h"
 
-// Big enough for the ELF header and RV_MAX_SEGMENTS + 1 program headers, so the
+// Big enough for the ELF header and MAX_SEGMENTS + 1 program headers, so the
 // segment-limit tests below run at whatever limit kernelimg.h sets.
 // An ELF image holds at most the smaller of the parser's program-header cap and
 // the loader's segment table.
-#define ELF_LIMIT (RV_MAX_ELF_PHDRS < RV_MAX_SEGMENTS ? RV_MAX_ELF_PHDRS : RV_MAX_SEGMENTS)
+#define ELF_LIMIT (MAX_ELF_PHDRS < MAX_SEGMENTS ? MAX_ELF_PHDRS : MAX_SEGMENTS)
 #define IMAGE_MIN 8192u
 #define IMAGE_NEED (64u + (ELF_LIMIT + 1u) * 56u + 0x1000u)
 #define IMAGE_SIZE (IMAGE_NEED > IMAGE_MIN ? IMAGE_NEED : IMAGE_MIN)
@@ -46,7 +46,7 @@ static void put64(uint8_t *p, uint64_t v)
     put32(p + 4, (uint32_t)(v >> 32));
 }
 
-// build() lays out an ELF64 executable for RV_ELF_MACHINE whose program headers follow the
+// build() lays out an ELF64 executable for ELF_MACHINE whose program headers follow the
 // ELF header, phnum of them, initially zero; load() fills one as PT_LOAD.
 static void build(uint16_t phnum, uint64_t entry)
 {
@@ -59,7 +59,7 @@ static void build(uint16_t phnum, uint64_t entry)
     img[5] = 1;
     img[6] = 1;
     put16(img + 16, 2);
-    put16(img + 18, (uint16_t)RV_ELF_MACHINE);
+    put16(img + 18, (uint16_t)ELF_MACHINE);
     put32(img + 20, 1);
     put64(img + 24, entry);
     put64(img + 32, PHDR_OFF);
@@ -91,10 +91,10 @@ static void load(uint16_t i, uint64_t offset, uint64_t paddr, uint64_t filesz, u
     load_at(img + PHDR_OFF + (size_t)i * PHDR_SIZE, offset, paddr, filesz, memsz);
 }
 
-static int parse(struct rv_kernel_image *image)
+static int parse(struct kernel_image *image)
 {
     memset(image, 0, sizeof(*image));
-    return rv_parse_elf(img, IMAGE_SIZE, image);
+    return parse_elf(img, IMAGE_SIZE, image);
 }
 
 static int passed;
@@ -114,7 +114,7 @@ static void check(int cond, const char *name)
 
 int main(void)
 {
-    struct rv_kernel_image image;
+    struct kernel_image image;
 
     // The control: two adjacent segments, the shape of the x86_64 test kernel.
     build(2, 0x100000);
@@ -138,7 +138,7 @@ int main(void)
     check(parse(&image) < 0, "a segment whose file range wraps is refused");
 
     // The second segment's end wraps past 2^64; the old maximum ignored it, so
-    // the image passed with a segment that rv_alloc_copy() would clear from
+    // the image passed with a segment that alloc_copy() would clear from
     // 0xfffffffffffff000 on.
     build(2, 0x100000);
     load(0, 0x1000, 0x100000, 0x1000, 0x1000);
@@ -156,7 +156,7 @@ int main(void)
     // it states no such limit for arm64 or riscv64.
     build(1, 0xfffff000ull);
     load(0, 0x1000, 0xfffff000ull, 0x1000, 0x2000);
-    if (RV_ELF_BELOW_4G)
+    if (ELF_BELOW_4G)
         check(parse(&image) < 0, "x86_64: a segment that ends above 4 GB is refused");
     else
         check(parse(&image) == 0 && image.end_paddr == 0x100001000ull,
@@ -164,7 +164,7 @@ int main(void)
 
     build(1, 0xfffff000ull);
     load(0, 0x1000, 0xfffff000ull, 0x1000, 0x1000);
-    check(parse(&image) == 0 && image.end_paddr == RV_PHYS_LIMIT_32,
+    check(parse(&image) == 0 && image.end_paddr == PHYS_LIMIT_32,
           "a segment that ends exactly at 4 GB is accepted");
 
     // ELF test kernels link VA = PA. The old check compared the (virtual)
@@ -224,46 +224,43 @@ int main(void)
     // parser from corrupting the test's stack.
     {
         static struct {
-            struct rv_kernel_image image;
-            struct rv_segment spare[2];
+            struct kernel_image image;
+            struct image_segment spare[2];
         } wide;
         build(ELF_LIMIT, 0x100000);
         for (uint16_t i = 0; i < ELF_LIMIT; i++)
             load(i, 0x1000, 0x100000 + (uint64_t)i * 0x1000, 0x10, 0x1000);
         memset(&wide, 0, sizeof(wide));
-        check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) == 0 &&
-                  wide.image.segment_count == ELF_LIMIT,
+        check(parse_elf(img, IMAGE_SIZE, &wide.image) == 0 && wide.image.segment_count == ELF_LIMIT,
               "ELF_LIMIT PT_LOAD segments are accepted");
         build(ELF_LIMIT + 1, 0x100000);
         for (uint16_t i = 0; i < ELF_LIMIT + 1; i++)
             load(i, 0x1000, 0x100000 + (uint64_t)i * 0x1000, 0x10, 0x1000);
         memset(&wide, 0, sizeof(wide));
-        check(rv_parse_elf(img, IMAGE_SIZE, &wide.image) < 0,
-              "one PT_LOAD past ELF_LIMIT is refused");
+        check(parse_elf(img, IMAGE_SIZE, &wide.image) < 0, "one PT_LOAD past ELF_LIMIT is refused");
     }
 
-    // rv_boot_args_range(): what main.c writes into boot_args' 32-bit fields.
+    // boot_args_range(): what main.c writes into boot_args' 32-bit fields.
     uint32_t kaddr = 0, ksize = 0;
     memset(&image, 0, sizeof(image));
     image.base_paddr = 0x100000;
-    image.end_paddr = RV_PHYS_LIMIT_32;
-    check(rv_boot_args_range(&image, &kaddr, &ksize) == 0 && kaddr == 0x100000 &&
-              ksize == 0xfff00000u,
+    image.end_paddr = PHYS_LIMIT_32;
+    check(boot_args_range(&image, &kaddr, &ksize) == 0 && kaddr == 0x100000 && ksize == 0xfff00000u,
           "boot_args: an image ending exactly at 4 GB above base 1 MB fits");
     image.base_paddr = 0;
-    check(rv_boot_args_range(&image, &kaddr, &ksize) < 0,
+    check(boot_args_range(&image, &kaddr, &ksize) < 0,
           "boot_args: a 4 GB span from base 0 is refused (ksize would be 0)");
-    image.base_paddr = RV_PHYS_LIMIT_32;
-    image.end_paddr = RV_PHYS_LIMIT_32 + 0x1000;
-    check(rv_boot_args_range(&image, &kaddr, &ksize) < 0, "boot_args: a base at 4 GB is refused");
+    image.base_paddr = PHYS_LIMIT_32;
+    image.end_paddr = PHYS_LIMIT_32 + 0x1000;
+    check(boot_args_range(&image, &kaddr, &ksize) < 0, "boot_args: a base at 4 GB is refused");
 
-    // rv_phys32(): the efiSystemTable field is 32 bits.
+    // phys32(): the efiSystemTable field is 32 bits.
     uint32_t table = 0;
-    check(rv_phys32(0xffffffffull, &table) == 0 && table == 0xffffffffu,
+    check(phys32(0xffffffffull, &table) == 0 && table == 0xffffffffu,
           "boot_args: a system table just below 4 GB fits");
-    check(rv_phys32(RV_PHYS_LIMIT_32, &table) < 0, "boot_args: a system table at 4 GB is refused");
+    check(phys32(PHYS_LIMIT_32, &table) < 0, "boot_args: a system table at 4 GB is refused");
 
-    printf("elf parse tests (e_machine %u): %d passed, %d failed\n", (unsigned)RV_ELF_MACHINE,
-           passed, failed);
+    printf("elf parse tests (e_machine %u): %d passed, %d failed\n", (unsigned)ELF_MACHINE, passed,
+           failed);
     return failed == 0 ? 0 : 1;
 }

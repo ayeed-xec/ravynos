@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libsystem_asl.dylib: Apple's syslog(3)/ASL library from the pinned
 # syslog-406 tree (Libraries/libsystem_asl, ADR-152, ADR-141). The asl_ipc.defs
@@ -47,66 +47,66 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["notify.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/Libnotify/notify.h", "$out"]
 
 [[generate]]
 outputs = ["notify_keys.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/Libnotify/notify_keys.h", "$out"]
 
 [[generate]]
 outputs = ["membership.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/membership.h", "$out"]
 
 [[generate]]
 outputs = ["membershipPriv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/membershipPriv.h", "$out"]
 
 [[generate]]
 outputs = ["bootstrap_priv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/bootstrap_priv.h", "$out"]
 
 [[generate]]
 outputs = ["servers/bootstrap.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/servers/bootstrap.h", "$out"]
 
 [[generate]]
 outputs = ["os/variant_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/os/variant_private.h", "$out"]
 
 [[generate]]
 outputs = ["os/assumes.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/os/assumes.h", "$out"]
 
 [[generate]]
 outputs = ["os/lock_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libplatform/private/os/lock_private.h", "$out"]
 
 [[generate]]
 outputs = ["pwd.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/pwd.h", "$out"]
 
 [[generate]]
 outputs = ["configuration_profile.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/gen.subproj/configuration_profile.h", "$out"]
 
 [[generate]]
 outputs = ["xpc/private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/xpc/private.h", "$out"]
 
 [exports]
@@ -141,14 +141,14 @@ internal = [
     "compiler-rt",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin", "-fno-common",
     "-Wno-availability", "-Wno-deprecated-declarations",
     "-Wno-unused-function", "-Wno-format", "-Wno-unused-variable",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin", "-fno-common",
     "-Wno-availability", "-Wno-deprecated-declarations",

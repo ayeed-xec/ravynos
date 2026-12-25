@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Every CI gate of SYSTEM-DESIGN.md 5.6 except the boot smokes (CI's boot job
 # runs those), in one place, meant to run inside the gates target of
 # Tools/ci/Containerfile. Everything is compiled and linked by the stage-1
-# LLVM component, which `rv bootstrap llvm` builds into build/toolchain/<key>/
+# LLVM component, which `forge bootstrap llvm` builds into build/toolchain/<key>/
 # (CI restores it from the cache). CI runs this script; so can anyone with the
 # image and that directory:
 #
-#   docker run --rm -v "$PWD:/src" -w /src ravynos-gates \
+#   docker run --rm -v "$PWD:/src" -w /src graphyx-gates \
 #       Tools/ci/gates.sh build/toolchain/<key> <range>
 #
 # usage: gates.sh <stage-1 LLVM directory> <commit-range>
@@ -64,18 +64,18 @@ case "$have" in
         ;;
 esac
 
-step "stage-1 build tools (byacc, unifdef, rvpatch, mkfat, elf2pe, mig)"
+step "stage-1 build tools (byacc, unifdef, patchseries, mkfat, elf2pe, mig)"
 Tools/toolchain/buildtools.sh
 bin=$(Tools/toolchain/buildtools.sh --print-bin)
 PATH="$bin:$PATH"
-for tool in byacc unifdef rvpatch mig; do
+for tool in byacc unifdef patchseries mig; do
     [ "$(command -v "$tool")" = "$bin/$tool" ] || {
         echo "error: $tool resolves to $(command -v "$tool"), not stage 1" >&2
         exit 1
     }
 done
 
-# dyld and libdyld link with Apple's ld64 (ADR-133), and rv looks it up on PATH.
+# dyld and libdyld link with Apple's ld64 (ADR-133), and forge looks it up on PATH.
 # The entry's tools are named ld64 and cctools-*, never ld, so clang does not
 # pick one up by itself. The xnu step below reuses the same cache entry.
 step "stage-1 Apple linker (ld64)"
@@ -86,10 +86,10 @@ step "lint the CI and boot scripts"
 step "byacc's skeleton survives a three-argument realloc macro (S02)"
 Tests/toolchain/byacc-realloc/run.sh
 
-for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh; do
+for f in Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/forge/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh; do
     bash -n "$f"
 done
-shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh
+shellcheck Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh Tests/tools/*/*.sh Tests/forge/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/boot/t0/run.sh Tests/toolchain/*/*.sh Tests/iig/*.sh Tests/kexts/*/*.sh Manifests/mig/tests/*.sh Manifests/libfirehose_kernel/*.sh Tools/xnu-setup/*.sh Manifests/xnu-headers/*.sh Manifests/Libc-headers/*.sh Tests/userland/*/*.sh Boot/*.sh Kernel/make.sh Kernel/kext.sh
 
 step "host-tool, SPDX, format, layout and commit-subject gates"
 Tools/ci/check-host-tools.sh
@@ -138,40 +138,40 @@ step "boot loader: placement, arena, runtime regions, frequencies and seed (S04)
 Tests/boot/handoff-units.sh
 
 # AGENTS.md: a run builds into a new directory and reuses none, so cargo
-# writes into one of its own under RV_BUILD_DIR (or build/). rv has no such
+# writes into one of its own under BUILD_DIR (or build/). forge has no such
 # option: S01 has it write build/<target>/build.ninja in the tree it builds,
-# so the rv builds below update build/<arch>-ravynos as ninja does, and the
+# so the forge builds below update build/<arch>-graphyx as ninja does, and the
 # checks read build.ninja there.
-out_base=${RV_BUILD_DIR:-$ROOT/build}/gates
+out_base=${BUILD_DIR:-$ROOT/build}/gates
 mkdir -p "$out_base"
 cargo_out=$(mktemp -d "$out_base/run.XXXXXX")
 
-step "rv: tests, lints"
-cargo test --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
-cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv" --all-targets -- -D warnings
+step "forge: tests, lints"
+cargo test --locked --manifest-path Tools/forge/Cargo.toml --target-dir "$cargo_out/forge"
+cargo clippy --locked --manifest-path Tools/forge/Cargo.toml --target-dir "$cargo_out/forge" --all-targets -- -D warnings
 
 step "kernelcache: tests, lints (ADR-84)"
 cargo test --locked --manifest-path Tools/kernelcache/Cargo.toml --target-dir "$cargo_out/kernelcache"
 cargo clippy --locked --manifest-path Tools/kernelcache/Cargo.toml --target-dir "$cargo_out/kernelcache" --all-targets -- -D warnings
 
-# S02: rv links statically against musl, so no glibc is linked into it
+# S02: forge links statically against musl, so no glibc is linked into it
 # (GAP-08). Every gate below runs this binary, not a glibc build.
-step "rv is a static musl binary"
-cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/rv/Cargo.toml --target-dir "$cargo_out/rv"
-RV="$cargo_out/rv/x86_64-unknown-linux-musl/release/rv"
-kind=$(file -b "$RV")
+step "forge is a static musl binary"
+cargo build --locked --release --target x86_64-unknown-linux-musl --manifest-path Tools/forge/Cargo.toml --target-dir "$cargo_out/forge"
+FORGE="$cargo_out/forge/x86_64-unknown-linux-musl/release/forge"
+kind=$(file -b "$FORGE")
 case "$kind" in
-    *"static-pie linked"* | *"statically linked"*) echo "$RV: $kind" ;;
+    *"static-pie linked"* | *"statically linked"*) echo "$FORGE: $kind" ;;
     *)
-        echo "error: $RV is not static: $kind" >&2
+        echo "error: $FORGE is not static: $kind" >&2
         exit 1
         ;;
 esac
 # Every test.toml but the qemu ones: the boot job runs the smokes, and a smoke
-# run here as well would boot the same kernel twice per push. rv test has no
+# run here as well would boot the same kernel twice per push. forge test has no
 # kind filter, so the names are read from the manifests; a new test is picked
 # up without a change here. Tests/tools (host-tools) runs the host-tool tests
-# and Tests/gates/planted.sh. testspec.sh reads TOML as rv does and stops on
+# and Tests/gates/planted.sh. testspec.sh reads TOML as forge does and stops on
 # a spec it cannot read, so `kind = 'script'` is not dropped.
 # shellcheck disable=SC1091
 . Tools/ci/testspec.sh
@@ -192,35 +192,35 @@ for triple in aarch64-linux-gnu riscv64-linux-gnu; do
     ln -s "$llvm_bin/clang" "$cargo_out/cross/$triple-clang"
 done
 PATH="$PATH:$cargo_out/cross" CC_AARCH64=aarch64-linux-gnu-clang CC_RISCV64=riscv64-linux-gnu-clang \
-    "$RV" test "${tests[@]}"
+    "$FORGE" test "${tests[@]}"
 
 step "parity ratchet: our headers do not shrink against Docs/spec/parity"
-RV="$RV" Tools/ci/check-parity.sh
+FORGE="$FORGE" Tools/ci/check-parity.sh
 
-# ADR-36: the build tools' manifests name buildtools.sh as their recipe; rv
+# ADR-36: the build tools' manifests name buildtools.sh as their recipe; forge
 # runs it (a cache hit after the build-tools step). LLVM's recipe needs the stage0
 # image, so the gates do not run it.
-step "rv builds the stage-1 build tools from their manifests"
-"$RV" build -t host byacc unifdef
+step "forge builds the stage-1 build tools from their manifests"
+"$FORGE" build -t host byacc unifdef
 
 step "commands whose tool is not built yet exit 3"
 not_built() {
     local code=0
-    "$RV" "$@" || code=$?
+    "$FORGE" "$@" || code=$?
     [ "$code" -eq 3 ] || {
-        echo "error: rv $* exited $code, expected 3 (E-NOT-BUILT)" >&2
+        echo "error: forge $* exited $code, expected 3 (E-NOT-BUILT)" >&2
         exit 1
     }
 }
 not_built symbolicate
-not_built build -t riscv64-ravynos
+not_built build -t riscv64-graphyx
 not_built build sdk
 
 step "vendored trees match their pins"
-# rv checks HEAD's tree id against VENDORS, which an uncommitted edit does not
+# forge checks HEAD's tree id against VENDORS, which an uncommitted edit does not
 # change; the shell check reads the working tree as well (WP1.3).
 Tools/ci/check-xnu-pristine.sh
-"$RV" vendors check
+"$FORGE" vendors check
 
 step "libcorecrypto links freestanding for arm64 and x86_64"
 # libcorecrypto is the only component built with CCGLUE_FREESTANDING and no
@@ -228,23 +228,23 @@ step "libcorecrypto links freestanding for arm64 and x86_64"
 # see until the whole-tree build reaches it.
 Tools/ci/check-libcorecrypto-link.sh
 
-step "rv build of the whole tree, which runs the S02 Mach-O assertion after every link"
+step "forge build of the whole tree, which runs the S02 Mach-O assertion after every link"
 # hello and hello-cli are Mach-O files that make Linux system calls, not
 # Darwin programs (GAP-07); the assertion checks their format only. xnu is
-# built by Kernel/make.sh, not rv (ADR-69), so the whole-tree build has no
-# error. Each link output must pass the assertion, which rv prints as a
-# "mach-o ok" line. The outputs expected are the link edges rv wrote into
+# built by Kernel/make.sh, not forge (ADR-69), so the whole-tree build has no
+# error. Each link output must pass the assertion, which forge prints as a
+# "mach-o ok" line. The outputs expected are the link edges forge wrote into
 # build.ninja, so a new component needs no change here.
 for arch in x86_64 arm64; do
     code=0
-    out=$("$RV" build -t "$arch-ravynos" 2>&1) || code=$?
+    out=$("$FORGE" build -t "$arch-graphyx" 2>&1) || code=$?
     printf '%s\n' "$out"
     errors=$(grep '^error' <<<"$out" || true)
     linked=$(while read -r word path rule _; do
         if [ "$word" = build ] && [[ $rule == link_* ]]; then
             printf '%s\n' "${path%:}"
         fi
-    done <"build/$arch-ravynos/build.ninja" | sort)
+    done <"build/$arch-graphyx/build.ninja" | sort)
     checked=$(grep '^mach-o ok: ' <<<"$out" | while read -r _ _ path _; do
         printf '%s\n' "$path"
     done | sort)
@@ -258,33 +258,33 @@ for arch in x86_64 arm64; do
     [ -z "$unlinked" ] || problems+=("checked but not a link edge: ${unlinked//$'\n'/ }")
     if [ "${#problems[@]}" -ne 0 ]; then
         for problem in "${problems[@]}"; do
-            printf 'error: rv build -t %s-ravynos: %s\n' "$arch" "$problem" >&2
+            printf 'error: forge build -t %s-graphyx: %s\n' "$arch" "$problem" >&2
         done
         exit 1
     fi
 done
 
-step "rv codesign embeds an ad-hoc signature and --verify recomputes its pages"
+step "forge codesign embeds an ad-hoc signature and --verify recomputes its pages"
 # Sign a copy of what the whole-tree build just linked: a real link output, with
 # the build's own copies left as linked. A flipped byte then has to make
 # --verify fail, or its page check is a rubber stamp.
 macho=$(while read -r word path rule _; do
     if [ "$word" = build ] && [[ $rule == link_* ]]; then
-        printf '%s\n' "build/x86_64-ravynos/${path%:}"
+        printf '%s\n' "build/x86_64-graphyx/${path%:}"
         break
     fi
-done <"build/x86_64-ravynos/build.ninja")
+done <"build/x86_64-graphyx/build.ninja")
 [ -n "$macho" ] || {
-    echo "error: no link output under build/x86_64-ravynos to sign" >&2
+    echo "error: no link output under build/x86_64-graphyx to sign" >&2
     exit 1
 }
 signed=$(mktemp -d)/$(basename "$macho")
 cp "$macho" "$signed"
-"$RV" codesign --identifier com.ravyn.gates "$signed"
-"$RV" codesign --verify "$signed"
+"$FORGE" codesign --identifier org.graphyx.gates "$signed"
+"$FORGE" codesign --verify "$signed"
 printf '\377' | dd of="$signed" bs=1 seek=200 conv=notrunc status=none
-if "$RV" codesign --verify "$signed" 2>/dev/null; then
-    echo "error: rv codesign --verify accepted a tampered page" >&2
+if "$FORGE" codesign --verify "$signed" 2>/dev/null; then
+    echo "error: forge codesign --verify accepted a tampered page" >&2
     exit 1
 fi
 
@@ -307,7 +307,7 @@ step "xnu compiles through its own Makefiles no worse than its floor (ADR-69)"
 while read -r arch floor; do
     case $arch in "" | "#"*) continue ;; esac
     xnu_run=$(mktemp -d "$out_base/xnu.XXXXXX")
-    out=$(RV="$RV" Kernel/make.sh "$arch" "$xnu_run")
+    out=$(FORGE="$FORGE" Kernel/make.sh "$arch" "$xnu_run")
     printf '%s\n' "$out"
     result=$(tail -n 1 <<<"$out")
     read -r _ _ _ units _ <<<"$result"
@@ -342,7 +342,7 @@ while read -r arch floor; do
         # Boot/run-xnu.sh place on the machine, with nothing undefined and the
         # xnu version banner string in it. The boot job boots the same file, so
         # it is kept with link-facts.txt for the artifact upload.
-        facts="$xnu_run/$arch-ravynos/link-facts.txt"
+        facts="$xnu_run/$arch-graphyx/link-facts.txt"
         [ -f "$facts" ] || {
             echo "error: xnu $arch wrote no link facts at $facts" >&2
             exit 1
@@ -376,42 +376,42 @@ FACTS
         # Wave 2 lane C: a kernel collection carrying ACPIPlatform.kext and the
         # pseudo kexts, packed with the kernelcache built above. The boot job
         # boots the same collection with Tests/boot/smoke-acpiplatform.sh.
-        # Wave 2 lane D: RavynImage4.kext rides in the same collection and
+        # Wave 2 lane D: Image4.kext rides in the same collection and
         # registers the Image4 and AMFI interfaces before the trust cache
-        # runtime starts; RavynPthread.kext registers the pthread function
+        # runtime starts; Pthread.kext registers the pthread function
         # table before bsd_init calls pthread_init() (ADR-128).
         hdrs_run=$(mktemp -d "$out_base/xnu-hdrs.XXXXXX")
-        RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
-        kframework="$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework"
-        xnu_src="$xnu_run/$arch-ravynos/xnu/src"
+        FORGE="$FORGE" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
+        kframework="$hdrs_run/$arch-graphyx/xnu/dst/System/Library/Frameworks/Kernel.framework"
+        xnu_src="$xnu_run/$arch-graphyx/xnu/src"
         kext_out=$boot_out/ACPIPlatform.kext
-        image4_out=$boot_out/RavynImage4.kext
-        pthread_out=$boot_out/RavynPthread.kext
-        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+        image4_out=$boot_out/Image4.kext
+        pthread_out=$boot_out/Pthread.kext
+        FORGE="$FORGE" bash Kernel/kext.sh --arch "$arch" \
             --kernel-framework "$kframework" \
             --xnu-src "$xnu_src" \
             --src Kernel/Extensions/ACPIPlatform/src \
             --plist Kernel/Extensions/ACPIPlatform/Info.plist \
             --out "$kext_out"
-        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+        FORGE="$FORGE" bash Kernel/kext.sh --arch "$arch" \
             --kernel-framework "$kframework" \
             --xnu-src "$xnu_src" \
-            --src Kernel/Extensions/RavynImage4/src \
-            --plist Kernel/Extensions/RavynImage4/Info.plist \
+            --src Kernel/Extensions/Image4/src \
+            --plist Kernel/Extensions/Image4/Info.plist \
             --out "$image4_out"
-        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+        FORGE="$FORGE" bash Kernel/kext.sh --arch "$arch" \
             --kernel-framework "$kframework" \
             --xnu-src "$xnu_src" \
             --src Libraries/libpthread/kern \
-            --plist Kernel/Extensions/RavynPthread/Info.plist \
+            --plist Kernel/Extensions/Pthread/Info.plist \
             --module pthread \
             --include Libraries/libpthread --include Libraries/libpthread/include \
             --include Libraries/libpthread/private --private-first \
             --define __PTHREAD_EXPOSE_INTERNALS__=1 --cflag -Wno-int-conversion \
             --out "$pthread_out"
-        pseudo=$(find "$xnu_run/$arch-ravynos/xnu/obj" -type d -path '*/config/System.kext/PlugIns' | head -n 1)
+        pseudo=$(find "$xnu_run/$arch-graphyx/xnu/obj" -type d -path '*/config/System.kext/PlugIns' | head -n 1)
         [ -d "$pseudo" ] || {
-            echo "error: xnu $arch wrote no pseudo kexts under $xnu_run/$arch-ravynos/xnu/obj" >&2
+            echo "error: xnu $arch wrote no pseudo kexts under $xnu_run/$arch-graphyx/xnu/obj" >&2
             exit 1
         }
         "$KC" -o "$boot_out/boot.kc" --kernel "$boot_out/kernel" --pseudo "$pseudo" \
@@ -419,23 +419,23 @@ FACTS
         # Wave 2 lane D: T0 as the ramdisk root (/sbin/launchd, mockfs, md0).
         # The xnu build above left ld64 in build/toolchain, which T0 links
         # with; the boot job boots the x86_64 image with Tests/boot/smoke-xnu.sh.
-        BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
+        T0_BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
     fi
     step "iig: the DriverKit headers it generates compile for $arch (WP1.9)"
-    RV="$RV" RV_EXPORT_HDRS="$xnu_run/$arch-ravynos/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh
+    FORGE="$FORGE" KERNEL_EXPORT_HDRS="$xnu_run/$arch-graphyx/xnu/obj/EXPORT_HDRS" Tests/iig/driverkit-headers.sh
 done <Tools/ci/xnu-compile-floor.txt
 
 step "the read-only S01 commands answer for the built tree"
-# grep reads to the end (no -q), so rv never writes into a closed pipe.
-"$RV" graph libhello | grep -x 'libhello (foundation)' >/dev/null
-read -r deployment <Tools/rv/deployment-version
-"$RV" shell -t arm64-ravynos --print libhello | grep -- "--target=arm64-ravynos-macosx$deployment " >/dev/null
-"$RV" sdk -t x86_64-ravynos
-[ -f build/x86_64-ravynos/sysroot/usr/lib/libhello.dylib ]
-"$RV" audit size -t x86_64-ravynos | grep 'total (x86_64-ravynos)' >/dev/null
+# grep reads to the end (no -q), so forge never writes into a closed pipe.
+"$FORGE" graph libhello | grep -x 'libhello (foundation)' >/dev/null
+read -r deployment <Tools/forge/deployment-version
+"$FORGE" shell -t arm64-graphyx --print libhello | grep -- "--target=arm64-graphyx-macosx$deployment " >/dev/null
+"$FORGE" sdk -t x86_64-graphyx
+[ -f build/x86_64-graphyx/sysroot/usr/lib/libhello.dylib ]
+"$FORGE" audit size -t x86_64-graphyx | grep 'total (x86_64-graphyx)' >/dev/null
 
-# The negative fixtures ran above as `rv test rv-negative`.
+# The negative fixtures ran above as `forge test forge-negative`.
 step "license audit"
-"$RV" audit license
+"$FORGE" audit license
 
 printf '\nall gates passed\n'

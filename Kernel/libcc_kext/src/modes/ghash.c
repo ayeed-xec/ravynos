@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * GHASH (SP 800-38D section 6.4). A 128-bit block is two big-endian 64-bit
@@ -262,7 +262,7 @@ void ccghash_blocks(const uint64_t h[2], uint64_t y[2], size_t nblocks, const un
     }
 #endif
 #if defined(__riscv) && (__riscv_xlen == 64) && defined(__riscv_zvbc)
-    if (cc_cpu_has(CC_CPU_RV_ZVBC)) {
+    if (cc_cpu_has(CC_CPU_ZVBC)) {
         ccghash_zvbc_blocks(h, y, nblocks, data);
         return;
     }

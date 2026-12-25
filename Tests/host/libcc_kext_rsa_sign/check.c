@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * RSA signing tests for Kernel/libcc_kext: RSASSA-PKCS1-v1_5 and RSASSA-PSS
@@ -8,8 +8,8 @@
  * The 2048-bit key and its signature vectors were made once, outside the
  * tree, with:
  *   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out key.pem
- *   printf 'ravynOS M7 RSA signing test vector, PKCS#1 v1.5 message one\n' > msg_pkcs1.bin
- *   printf 'ravynOS M7 RSA signing test vector, RSASSA-PSS message two\n' > msg_pss.bin
+ *   printf 'GRAPHYX M7 RSA signing test vector, PKCS#1 v1.5 message one\n' > msg_pkcs1.bin
+ *   printf 'GRAPHYX M7 RSA signing test vector, RSASSA-PSS message two\n' > msg_pss.bin
  *   openssl dgst -sha256 -sign key.pem -out sig_pkcs1.bin msg_pkcs1.bin
  *   openssl dgst -sha256 -sign key.pem \
  *       -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 \

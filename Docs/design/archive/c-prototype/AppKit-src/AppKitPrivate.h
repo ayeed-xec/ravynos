@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /* Shared layout of the AppKit objects: not installed, not exported. */
 #ifndef APP_KIT_PRIVATE_H
@@ -48,7 +48,7 @@ typedef struct NSControlState {
     NSFontRef font;
 } NSControlState;
 
-struct RVView {
+struct View {
     CGRect frame;
     NSView *superview;
     NSView **subviews;
@@ -61,21 +61,21 @@ struct RVView {
     void *drawInfo;
     NSControlState *control;
 
-    /* RVBridge.c's RVDrawFunc box; rvb_view_release frees it. */
+    /* Bridge.c's DrawFunc box; bridge_view_release frees it. */
     void *drawBridge;
 
     /* The Objective-C NSView that owns this object, or NULL. Not owned. */
     void *object;
 };
 
-struct RVEvent {
+struct Event {
     NSEventType type;
     CGPoint location;
     uint16_t keyCode;
     char characters[16];
 };
 
-struct RVWindow {
+struct Window {
     CGRect frame;
     char title[128];
     bool visible;
@@ -87,7 +87,7 @@ struct RVWindow {
     void *object;
 };
 
-struct RVApplication {
+struct Application {
     NSApplicationDelegate delegate;
     NSWindow **windows;
     size_t windowCount;

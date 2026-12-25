@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The private vproc header dyld includes, staged so dyld and libdyld compile
 # against it (Docs/spec/vproc-priv.md).

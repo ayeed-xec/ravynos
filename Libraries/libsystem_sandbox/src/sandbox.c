@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libsystem_sandbox: applies no sandbox because this kernel has no sandbox
  * policy. Every request that would install a sandbox or issue an extension

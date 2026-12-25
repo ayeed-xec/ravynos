@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# Patch series for Apple XNU, applied in this order by rvpatch onto
+# Patch series for Apple XNU, applied in this order by patchseries onto
 # build/<target>/xnu/src/ (the pristine Kernel/xnu copy). Every patch carries
 # why:/fate: headers (SYSTEM-DESIGN.md 2.5, ADR-10).
 
@@ -27,6 +27,6 @@ x86-bare-kernel-kalloc-type
 kalloc-type-empty-budget
 kext-vtable-exports
 kext-version-five-digit-major
-kec-ravyn-prefix
+kec-project-prefix
 iomedia-class-guard
 mockfs-memdev-base-64

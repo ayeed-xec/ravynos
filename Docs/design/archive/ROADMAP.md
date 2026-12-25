@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Roadmap
 
-This document says how ravynOS gets built: what the system can do at the end of each
+This document says how GRAPHYX gets built: what the system can do at the end of each
 wave, which lanes of parallel work produce it, and the work packages each lane takes on
 in each wave. It turns [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) section 6 into assignable
 work. Read it to pick up a work package, to see what blocks what, or to understand what
@@ -29,7 +29,7 @@ belongs to the wave whose exit needs it; it may start earlier if its inputs exis
 | W4 | T3 | an AppKit app opens a window and takes input |
 | W5 | T4 | twenty open-source Mac apps run as downloaded |
 | W6 | T5 | closed-source Mac apps run, through Electron |
-| W7 | distribution | ravynOS installs, updates and runs SwiftUI apps |
+| W7 | distribution | GRAPHYX installs, updates and runs SwiftUI apps |
 
 ### 1.2 Lanes
 
@@ -119,8 +119,8 @@ has work packages.
 
 The longest chain of dependent work decides how fast the project moves:
 
-1. `rv` produces Mach-O and dylibs (WP0.1–WP0.3).
-2. The kernel builds inside `rv` and links without stubs (WP1.3–WP1.6).
+1. `forge` produces Mach-O and dylibs (WP0.1–WP0.3).
+2. The kernel builds inside `forge` and links without stubs (WP1.3–WP1.6).
 3. The loader hands off correctly and XNU reaches its banner (WP1.1, WP1.2, WP1.7).
 4. The early-tier harness runs T0 (WP1.12).
 5. Libsystem, dyld and objc4 build, and the SDK exists (WP2.1–WP2.6).
@@ -143,37 +143,37 @@ material, and the tree holds only the SYSTEM-DESIGN section 3.2 layout (ADR-30).
   `Kernel/IOKitUser/`, `Kernel/Makefile`, `Kernel/_PROVENANCE` and every directory in
   `Kernel/Extensions/` (each is re-vendored from its Apple tag or written new when its
   subsystem starts); `Tools/{Makefile,build.sh,make.conf,xcparse.pl,symbolicate.py,
-  crash-analyzer.py,clrBuilder.m,copyClr.m,ravynOS_install.sh,SYMBOLICATION.md,
+  crash-analyzer.py,clrBuilder.m,copyClr.m,GRAPHYX_install.sh,SYMBOLICATION.md,
   mig-mvtmp}`; `Tests/{build.sh,*.m}`; `Apps/.tmp_bad_manifest`. Move `Apps/hello` and
   `Apps/hello-cli` to `Tests/apps/hello` and `Tests/apps/hello-cli`, the second renamed
   `hello-cli` (BUG-09). Remove references to the deleted paths from scripts, gates and
-  CI. Kept: `Kernel/xnu`, `Boot/`, `Foundation/libhello`, `Tools/{rv,mig,toolchain,ci}`,
-  `Tests/{rv,boot,tools,apps}`, `Docs/`. Done: every top-level directory is in the
-  section 3.2 layout; `rv graph` and CI pass; STATUS.md records it.
+  CI. Kept: `Kernel/xnu`, `Boot/`, `Foundation/libhello`, `Tools/{forge,mig,toolchain,ci}`,
+  `Tests/{forge,boot,tools,apps}`, `Docs/`. Done: every top-level directory is in the
+  section 3.2 layout; `forge graph` and CI pass; STATUS.md records it.
 - **WP0.1** (L1, S01) Manifest schema: kinds, versions, re-exports, install path,
   external source roots, hook; unknown keys and duplicate names rejected; same-layer
-  edges allowed. Done: `Tests/rv/` schema tests pass.
+  edges allowed. Done: `Tests/forge/` schema tests pass.
 - **WP0.2** (L1, S01, S02) Target table: Darwin triples (ADR-03), `ld64.lld`, UEFI and
   test-kernel targets; Mach-O assertion in CI. Needs WP0.1. Done: `hello` builds as
   Mach-O for both architectures.
 - **WP0.3** (L1, S01) Compile rules for `.c .m .mm .cpp .S`, depfiles, dylib, framework,
-  executable, kext and bundle outputs; sysroot assembly; `rv shell` fixed. Needs
+  executable, kext and bundle outputs; sysroot assembly; `forge shell` fixed. Needs
   WP0.1. Done: header edit rebuilds dependents only; a two-dylib test links.
 - **WP0.4** (L1, S02) Stage-1 toolchain, first part: LLVM from `llvm/llvm-project`
-  (clang, lld, LLVM tools, libclang), byacc, unifdef, migcom, rvpatch, mkfat, elf2pe;
-  `rv bootstrap`; `rust-toolchain.toml`; `rv` built static with musl; CI container from
-  `Tools/ci/Containerfile` without bison, flex or m4. Done: `rv bootstrap --verify`
+  (clang, lld, LLVM tools, libclang), byacc, unifdef, migcom, patchseries, mkfat, elf2pe;
+  `forge bootstrap`; `rust-toolchain.toml`; `forge` built static with musl; CI container from
+  `Tools/ci/Containerfile` without bison, flex or m4. Done: `forge bootstrap --verify`
   reproduces its hashes (weekly job); CI uses the cached stage 1. The pin is upstream
   `llvmorg-21.1.6`, not the Swift fork, whose lld refuses every Mach-O input (ADR-31,
   BUG-29); the tree builds `X86;AArch64;RISCV` so clang can target `riscv64-unknown-e`.
 - **WP0.5** (L14) License audit over the whole tree, every file type; crate scanning;
   host-tool gate over every script with the full deny list. Done: planted cases in
-  `Tests/rv/` fail as designed.
+  `Tests/forge/` fail as designed.
 - **WP0.6** (L14) Remove GPL material from the vendored trees' build paths (the old
   tree's files leave with WP0.0); record
   regeneration rules for Bison outputs (ADR-17). Needs WP0.5. Done: the audit is green.
 - **WP0.7** (L1, L14) `VENDORS` at the root with every pin; correct `_PROVENANCE` for
-  every vendored tree. Done: `rv vendors check` passes.
+  every vendored tree. Done: `forge vendors check` passes.
 - **WP0.8** (L14) CI matrix: `cargo test`, clippy, both architectures, loader build,
   mig build, boot smokes, pristine checks. Needs WP0.2. Done: every job runs on push.
 - **WP0.9** (L2, S04) Fix BUG-01 to BUG-04 and BUG-13; add a Mach-O test kernel. Can
@@ -185,7 +185,7 @@ material, and the tree holds only the SYSTEM-DESIGN section 3.2 layout (ADR-30).
 ## 4. W1 — The kernel boots and runs T0
 
 **At the end of W1** our loader boots the vendored XNU, built from a pristine tree plus
-patches entirely inside `rv`, on QEMU for x86_64 and arm64; the kernel mounts a
+patches entirely inside `forge`, on QEMU for x86_64 and arm64; the kernel mounts a
 memory-disk root and runs a static Mach-O program that reports its result on serial.
 
 - **WP1.1** (L2, S04) x86_64 hand-off: the device tree builder with every required
@@ -197,29 +197,29 @@ memory-disk root and runs a static Mach-O program that reports its result on ser
 - **WP1.3** (L3, S05) Restore `Kernel/xnu` to its pristine tag; move the in-tree edits
   into `Kernel/patches` or generated outputs. Done: the pristine check passes.
 - **WP1.4** (L1, L3, S02, S05) XNU host tools (ADR-21): `config` with byacc and a
-  hand-written scanner, `doconf` logic in `rv`, `kextsymboltool`, `newvers`; the
+  hand-written scanner, `doconf` logic in `forge`, `kextsymboltool`, `newvers`; the
   system-call and libsyscall generators re-implemented in Rust in `Tools/xnuhook`.
-  Needs WP0.4. Done: configuration and generated tables for x86_64 and RVVIRT match
+  Needs WP0.4. Done: configuration and generated tables for x86_64 and VIRTBOARD match
   golden files.
 - **WP1.4a** (L1, S02) Apple `ld64` and `cctools` in stage 1. Needs WP0.4 and the S01
   `.tbd` staging (GAP-65). Done: a static Mach-O and a kext bundle link, and
-  `Tests/rv/upward-link` links on both architectures with `LC_LOAD_UPWARD_DYLIB` (ADR-38).
+  `Tests/forge/upward-link` links on both architectures with `LC_LOAD_UPWARD_DYLIB` (ADR-38).
 - **WP1.5** (L3, S05) The kernel hook: compile and link plan into ninja; mig and
   system-call generation; Bison outputs regenerated with byacc. Needs WP1.3, WP1.4,
   WP1.9.
-  Done: `rv build xnu` compiles every selected file.
+  Done: `forge build xnu` compiles every selected file.
 - **WP1.6** (L3, S05) Vendor libdispatch for `libfirehose_kernel` and BoringSSL for
   `libcc_kext` (ADR-12); zero-stub link with `ld64`. Needs WP1.5, WP1.4a, WP1.11. Done:
   the link report shows no undefined symbols on both architectures.
 - **WP1.7** (L4, S06) x86_64 minimum: AMD and TCG timing patch (ADR-20), CPU and
   interrupt bring-up for one CPU. Needs WP1.6, WP1.1. Done: XNU prints its banner
   under QEMU.
-- **WP1.8** (L5, S07) RVVIRT minimum: board patches, arm64 not arm64e, PAC hypercalls
+- **WP1.8** (L5, S07) VIRTBOARD minimum: board patches, arm64 not arm64e, PAC hypercalls
   removed, `rorgn_*`, GIC and timer, board library replacement. Needs WP1.6, WP1.2.
   Done: XNU prints its banner under QEMU `virt`.
 - **WP1.9** (L6, S10) `Tools/iig` from the public `.iig` files. Done: XNU's DriverKit
   headers generate and compile (needed by WP1.5).
-- **WP1.10** (L3, S09) `rv kernelcache`: `MH_FILESET` boot collection with the HFS kext.
+- **WP1.10** (L3, S09) `forge kernelcache`: `MH_FILESET` boot collection with the HFS kext.
   Needs WP1.6. Done: a kernelcache boots on both architectures.
 - **WP1.11** (L3, S12) Boot-time policy hooks: `TrustCache/API.h`; the `img4`
   interface, the AMFI trust-cache interface and CoreEntitlements registered from
@@ -227,10 +227,10 @@ memory-disk root and runs a static Mach-O program that reports its result on ser
   Done: XNU passes trust-cache initialization; a signed static binary loads and a
   tampered one is refused.
 - **WP1.12** (L9, L14, S19, section 5.2) Early-tier harness: `Tools/hfsimage`, image
-  manifests in `Tests/images/`, the `RVTEST` protocol, `rv image` and `rv test t0`.
+  manifests in `Tests/images/`, the `TESTKERNEL` protocol, `forge image` and `forge test t0`.
   Needs WP1.10. Done: the harness runs in CI under TCG.
 - **WP1.13** (L1, S02) The freestanding T0 program, linked static with `ld64` and signed
-  by `rv codesign`. Needs WP1.4a. Done: **T0 passes on x86_64 and arm64.**
+  by `forge codesign`. Needs WP1.4a. Done: **T0 passes on x86_64 and arm64.**
 - **WP1.14** (L14) Budgets P2, P9, P10 armed; GRUB rig and `Kernel/build/` deleted.
   Needs WP1.13.
 
@@ -250,8 +250,8 @@ CoreFoundation, a first slice of Foundation and the Swift runtime work.
 - **WP2.4** (L7, S15) objc4 and CoreFoundation. Needs WP2.3. Done: objc4 and CF tests.
 - **WP2.5** (L7, L13, S15) Foundation slice for the T1 program's classes, with specs
   and the seed audit. Needs WP2.4. Done: Foundation probes for those classes pass.
-- **WP2.6** (L1, S03) `rv build sdk`: headers, `.tbd` stubs, framework bundles,
-  `SDKSettings.json`, Availability macros, `rv sdk`. Needs WP2.1–WP2.4. Done: T1
+- **WP2.6** (L1, S03) `forge build sdk`: headers, `.tbd` stubs, framework bundles,
+  `SDKSettings.json`, Availability macros, `forge sdk`. Needs WP2.1–WP2.4. Done: T1
   builds against the SDK alone.
 - **WP2.7** (L1, L7, S02, S16) Swift compiler in stage 1 (interim: the pinned swift.org
   release); Swift runtime and stdlib. Needs WP2.3. Done: a Swift command-line program
@@ -260,13 +260,13 @@ CoreFoundation, a first slice of Foundation and the Swift runtime work.
 
 ## 6. W3 — Boot to a login prompt
 
-**At the end of W3** ravynOS boots from an HFS+ disk image on QEMU and on one PC and one
+**At the end of W3** GRAPHYX boots from an HFS+ disk image on QEMU and on one PC and one
 arm64 machine, all CPUs online, launchd running the system services, and a console
 login with the BSD userland.
 
 - **WP3.1** (L4, S06) Full x86_64 platform: ACPI platform expert, all CPUs, I/O APIC,
   MSI, PCI, RTC, NVRAM, SMBIOS identity, shutdown and reboot. Done: all CPUs online.
-- **WP3.2** (L5, S07) Full RVVIRT: GICv3 kext, PSCI secondary CPUs, PL011, timer.
+- **WP3.2** (L5, S07) Full VIRTBOARD: GICv3 kext, PSCI secondary CPUs, PL011, timer.
   Done: all CPUs online under QEMU.
 - **WP3.3** (L6, S10) Storage and basic devices: virtio block and net, AHCI, NVMe,
   xHCI with HID keyboard. Done: QEMU tests per driver.
@@ -351,7 +351,7 @@ a Qt app, a SwiftUI app, an Electron app — and one GPU backend runs Metal.
 
 ## 10. W7 — An installable system
 
-**At the end of W7** ravynOS installs from its own image onto an APFS volume group,
+**At the end of W7** GRAPHYX installs from its own image onto an APFS volume group,
 updates through an A/B scheme, includes its system applications, and runs a stock
 SwiftUI application out of the box.
 
@@ -359,7 +359,7 @@ SwiftUI application out of the box.
 - **WP7.2** (L12, S32) System applications: Finder, Terminal, System Settings,
   TextEdit, Console, Activity Monitor.
 - **WP7.3** (L12, S33) OS installer and A/B updates.
-- **WP7.4** (L1, S34) Developer tools on ravynOS.
+- **WP7.4** (L1, S34) Developer tools on GRAPHYX.
 - **WP7.5** (L14) `LICENSES.md`, final performance report against every budget.
   Done: **W7 exit criteria in SYSTEM-DESIGN section 6.**
 

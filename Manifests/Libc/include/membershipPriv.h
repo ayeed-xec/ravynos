@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <membershipPriv.h>: the private extensions of the membership API
  * (name lookup and group-membership by id) that Apple's libsystem_info uses

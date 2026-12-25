@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Luby-Rackoff over AES in Kernel/libcc_kext pinned to vectors from an
 # independent construction of the same definition (F(r, R) = first half of

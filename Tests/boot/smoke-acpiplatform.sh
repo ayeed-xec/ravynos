@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Wave 2 lane C: the x86_64 kernel collection built by the gates job carries
 # ACPIPlatform.kext and the pseudo kexts next to the linked kernel. Under QEMU
@@ -46,7 +46,7 @@ bash "$BOOT/run-xnu.sh" \
 	--until 'CPUs (MADT type 0 enabled)'
 
 LOG=$OUT/serial.log
-for want in 'RVLOADER kc hdr=' \
+for want in 'LOADER kc hdr=' \
 	'Darwin Kernel Version 12377\.121\.6' \
 	'ACPIPlatform: RSDP 0x[0-9a-f]+ rev 2, MADT cpus=[1-9]' \
 	'CPUs \(MADT type 0 enabled\)'; do

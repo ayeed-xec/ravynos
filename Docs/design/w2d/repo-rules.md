@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d repo rules: what an implementer must follow so work on `wave-2d-boot` passes CI
 
-Survey date 2026-12-17. Read-only survey of `/home/user/ravynos`, branch `wave-2d-boot`,
+Survey date 2026-12-17. Read-only survey of `the repository root`, branch `wave-2d-boot`,
 HEAD `34f8afce` = `origin/darwin-clean` (shallow clone, 1 commit). No file in the repo was
 edited. Gate runs quoted below wrote only into the session scratchpad.
 
@@ -13,8 +13,8 @@ exit status). **[I]** = inference, not machine-checked or not verifiable here.
 State of the tree while surveying: the working tree is dirty and is being edited by other
 sessions at the same time (uncommitted: `Docs/DECISIONS.md` (adds ADR-72), `Docs/STATUS.md`,
 `Kernel/README.md`, `Kernel/make.sh`, five `Kernel/libcc_kext/include/corecrypto/*.h`,
-`Tools/iig/src/*`, `Tools/rv/src/{bootstrap,host,license,main,manifest,ninja,xcrun}.rs`,
-`Tests/rv/negative/*`, untracked `Tests/rv/positive-schema/hosttool/`). Line numbers for
+`Tools/iig/src/*`, `Tools/forge/src/{bootstrap,host,license,main,manifest,ninja,xcrun}.rs`,
+`Tests/forge/negative/*`, untracked `Tests/forge/positive-schema/hosttool/`). Line numbers for
 those files are as read at survey time and may shift.
 
 ---
@@ -70,7 +70,7 @@ those files are as read at survey time and may shift.
 |---|---|---|
 | `.github/workflows/ci.yml` | push `main`/`darwin-clean`/`wp/**`; PR to `main`/`darwin-clean`/`wave-2-t0-boot`; `workflow_run` after `stage1-llvm` (20-29) | jobs `rerun` (36-55), `llvm` (57-98, computes key, requires cache entry), `gates` (100-156), `boot` (158-191) |
 | `stage1-llvm.yml` | push/PR with path filters (32-62), weekly, manual | builds + verifies the stage-1 LLVM cache entry, 350 min timeout per job (75, 134) |
-| `stage1-buildtools.yml` | push only (`darwin`,`main`,`darwin-clean`,`wp/**`) with path filters (21-39), weekly, manual | `rv bootstrap [--verify] buildtools` |
+| `stage1-buildtools.yml` | push only (`darwin`,`main`,`darwin-clean`,`wp/**`) with path filters (21-39), weekly, manual | `forge bootstrap [--verify] buildtools` |
 | `corecrypto.yml` | push (same branches) and **any PR** touching `Kernel/libcc_kext/**`, `Manifests/libcorecrypto/**`, `Manifests/libcc_kext/**`, `Tests/host/libcc_kext*/**` and six `Tools/ci` files (17-47) | host matrix clang-18/gcc-14/arm64/macOS-15, freestanding link, contract gate, benchmark vs parent (fails on a repeated slowdown) |
 | `.github/actions/ci-image/action.yml` | composite | loads/builds a `Tools/ci/Containerfile` target; cache key = hash of `Tools/ci/Containerfile` + `action.yml` (line 38); only `darwin-clean` saves (70, 82) |
 
@@ -82,7 +82,7 @@ Runs inside the `gates` image target with the stage-1 LLVM `bin` first on PATH
 | Lines | Step |
 |---|---|
 | 39-61 | rustc version equals `rust-toolchain.toml` channel (`1.97.0`) |
-| 63-72 | `Tools/toolchain/buildtools.sh` builds byacc, unifdef, rvpatch, mkfat, elf2pe, mig (and `config`, bmake, chimerautils sed/awk); each must resolve to stage 1 |
+| 63-72 | `Tools/toolchain/buildtools.sh` builds byacc, unifdef, patchseries, mkfat, elf2pe, mig (and `config`, bmake, chimerautils sed/awk); each must resolve to stage 1 |
 | 75-76 | `Tests/toolchain/byacc-realloc/run.sh` |
 | 78-81 | `bash -n` and `shellcheck` over a fixed glob list (section 2.4) |
 | 84-91 | `check-host-tools.sh`, `check-spdx.sh`, `check-format.sh`, `check-layout.sh`, `check-crate-licenses.sh`, `check-vendored-licenses.sh`, `check-corecrypto-contract.sh`, `check-commit-subjects.sh "$RANGE"` |
@@ -91,20 +91,20 @@ Runs inside the `gates` image target with the stage-1 LLVM `bin` first on PATH
 | 100 | `Tests/tools/run.sh` (host-tool tests; its last case runs `Tests/gates/planted.sh`, `run.sh:1016`) |
 | 103 | `Tests/gates/bench-compare-test.sh` |
 | 106-121 | loader unit tests: `Tests/boot/{elf-parse,macho-parse,cmdline,acpi-mcfg,video,exit-boot}.sh` |
-| 133-134 | `cargo test` and `cargo clippy --all-targets -- -D warnings` for `Tools/rv` |
-| 139-148 | rv built for `x86_64-unknown-linux-musl`, must be static |
-| 155-170 | `rv test <every test.toml name whose kind is not qemu>` (names read by `Tools/ci/testspec.sh`) |
+| 133-134 | `cargo test` and `cargo clippy --all-targets -- -D warnings` for `Tools/forge` |
+| 139-148 | forge built for `x86_64-unknown-linux-musl`, must be static |
+| 155-170 | `forge test <every test.toml name whose kind is not qemu>` (names read by `Tools/ci/testspec.sh`) |
 | 173 | `check-parity.sh` |
-| 179 | `rv build -t host byacc unifdef` |
-| 190-192 | `rv symbolicate`, `rv build -t riscv64-ravynos`, `rv build sdk` must exit 3 |
-| 197-198 | `check-xnu-pristine.sh`, `rv vendors check` |
+| 179 | `forge build -t host byacc unifdef` |
+| 190-192 | `forge symbolicate`, `forge build -t riscv64-graphyx`, `forge build sdk` must exit 3 |
+| 197-198 | `check-xnu-pristine.sh`, `forge vendors check` |
 | 204 | `check-libcorecrypto-link.sh` |
-| 213-240 | `rv build -t {x86_64,arm64}-ravynos`: exit 0, no `^error`, every `link_*` edge has a `mach-o ok:` line |
-| 246-264 | `rv codesign` sign/verify/tamper |
-| 269-276 | `rv kernelcache` refusals |
+| 213-240 | `forge build -t {x86_64,arm64}-graphyx`: exit 0, no `^error`, every `link_*` edge has a `mach-o ok:` line |
+| 246-264 | `forge codesign` sign/verify/tamper |
+| 269-276 | `forge kernelcache` refusals |
 | 279-293 | **xnu compile floor** + `Tests/iig/driverkit-headers.sh` per arch (section 2.9) |
-| 297-302 | read-only rv commands (`graph`, `shell --print`, `sdk`, `audit size`) |
-| 306 | `rv audit license` |
+| 297-302 | read-only forge commands (`graph`, `shell --print`, `sdk`, `audit size`) |
+| 306 | `forge audit license` |
 
 `check-quality.sh` is **not** called by `gates.sh` or any `test.toml` [V: grep found only
 self-references]; it is only linted. GAP-70 (`Docs/STATUS.md`, "GAP-70 Open, for the CI
@@ -117,8 +117,8 @@ owner") records that its baseline drifts.
 PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
 Tests/boot/smoke.sh; smoke-macho.sh; smoke-kernelcache.sh; smoke-arm64.sh; smoke-riscv64.sh
 ```
-(`bash -eu -c`, lines 184-190). Only the stage-1 LLVM is on PATH: no rv, no build tools;
-a smoke builds what it needs (`smoke-kernelcache.sh:45-47` builds rv with `cargo build -q`).
+(`bash -eu -c`, lines 184-190). Only the stage-1 LLVM is on PATH: no forge, no build tools;
+a smoke builds what it needs (`smoke-kernelcache.sh:45-47` builds forge with `cargo build -q`).
 `Tests/boot/smoke-macho-arm64.sh` exists but is **not** in the job list. All five boot the
 test kernels (`Boot/testkernel`), never xnu. QEMU is TCG (job name, line 159). Neither
 `gates` nor `boot` sets `timeout-minutes` (only `stage1-llvm.yml:75,134` = 350 and
@@ -163,8 +163,8 @@ Gate: `Tools/ci/check-commit-subjects.sh` (118 lines), called at `gates.sh:91`.
 
 ### 2.2 SPDX headers [V]
 
-Gate: `Tools/ci/check-spdx.sh`; the same rule in `rv audit license`
-(`Tools/rv/src/license.rs:253` `judge_owned`).
+Gate: `Tools/ci/check-spdx.sh`; the same rule in `forge audit license`
+(`Tools/forge/src/license.rs:253` `judge_owned`).
 
 - Scope: every **tracked** file (`git ls-files`, line 139) outside the `path` of a VENDORS
   entry. Untracked files are invisible until `git add`.
@@ -172,7 +172,7 @@ Gate: `Tools/ci/check-spdx.sh`; the same rule in `rv audit license`
   lines 30, 112); a shebang takes line 1, SPDX goes on line 2. The expression is judged by
   `Tools/ci/licence-policy.txt`.
 - Our own files: `BSD-2-Clause` (ADR-26, `DECISIONS.md:273-278`). Every existing file
-  also carries `Copyright (c) 2026 The ravynOS Authors` on the next line (convention; the
+  also carries `Copyright (c) 2026 The GRAPHYX Authors` on the next line (convention; the
   gate does not check it).
 - Comment syntax per type (ADR-37, `DECISIONS.md:491-501`): `<!-- -->` Markdown/SVG; `#`
   shell, TOML, YAML, `.gitignore`, `.clang-format`, `series`, `_PROVENANCE`/`PROVENANCE`,
@@ -193,7 +193,7 @@ Gate: `Tools/ci/check-spdx.sh`; the same rule in `rv audit license`
 
 Gate: `Tools/ci/check-format.sh`. There is **no shfmt gate** (no reference anywhere).
 
-- `rustfmt --check --edition 2021` over `Tools/rv/src/**/*.rs` and `Tools/*/tests/**/*.rs`
+- `rustfmt --check --edition 2021` over `Tools/forge/src/**/*.rs` and `Tools/*/tests/**/*.rs`
   (lines 74, 85).
 - `clang-format --dry-run -Werror` over every tracked `*.c *.h *.m *.mm` outside VENDORS
   paths, `Kernel/xnu/*`, `Tools/mig/*`, `Tests/fixtures/mig/golden/*`, `build/*`
@@ -211,7 +211,7 @@ Gate: `Tools/ci/check-format.sh`. There is **no shfmt gate** (no reference anywh
 `gates.sh:78-81`: `bash -n` then `shellcheck` (default severity, no `.shellcheckrc`, any
 finding fails) over exactly:
 `Tools/ci/*.sh Tools/toolchain/*.sh Tools/toolchain/*/*.sh Tests/gates/*.sh Tests/tools/run.sh
-Tests/rv/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh
+Tests/forge/*/*.sh Tests/probes/run.sh Tests/boot/*.sh Tests/toolchain/*/*.sh Tests/iig/*.sh
 Manifests/mig/tests/*.sh Boot/*.sh Kernel/make.sh`.
 
 - A new `Tests/boot/<name>.sh` or `Boot/<name>.sh` is linted automatically.
@@ -315,25 +315,25 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
   (55-67); `git rev-parse HEAD:Kernel/xnu` = pinned tree (69-72); and
   `git status --porcelain --ignored=matching --untracked-files=all -- Kernel/xnu` is empty
   except ignored `.DS_Store` (74-91). **Any stray, untracked or ignored file under
-  `Kernel/xnu` fails**, including build droppings. `rv vendors check` (`gates.sh:198`)
+  `Kernel/xnu` fails**, including build droppings. `forge vendors check` (`gates.sh:198`)
   repeats the tree-id and provenance comparison and that pruned paths stay absent.
 - **Adding a patch**:
   1. Put it in `Manifests/xnu/patches/` either as one file (precedent:
      `arm64-without-implicit-sme`, no extension) or as a directory of `NNNN-*.patch` files
      (only `*.patch` files in a directory are applied, sorted by name:
-     `Tools/rv/src/patch.rs:157-166`).
+     `Tools/forge/src/patch.rs:157-166`).
   2. Add its name (file or directory, relative to the patches dir) to
      `Manifests/xnu/patches/series`, one per line, apply order; `#` lines and blanks are
      ignored; an entry that does not exist is `E-PATCH` (`patch.rs:146-173`).
   3. Head the patch with `# SPDX-License-Identifier: <licence of patched file>` and
      `# Copyright ...` in the first two lines, then `# why:` and `# fate:` lines (ADR-10;
      archive SYSTEM-DESIGN 2.5 lines 216-219). Everything before the first `--- ` line is
-     ignored by rvpatch. **No gate checks for `why:`/`fate:`** (grep for `fate` in
-     `Tools/rv/src`, `Tools/ci`, `Tests/gates`, `Tests/tools`, `Tests/rv` finds nothing);
+     ignored by patchseries. **No gate checks for `why:`/`fate:`** (grep for `fate` in
+     `Tools/forge/src`, `Tools/ci`, `Tests/gates`, `Tests/tools`, `Tests/forge` finds nothing);
      it is a review rule that all nine existing patches follow.
   4. Do not put generated or GPL-tool output in a patch; generated files are build outputs
      (ADR-10, ADR-17).
-- **rvpatch format** (`Manifests/mig/rvpatch.c`, 369 lines; applied as `rvpatch -p1
+- **patchseries format** (`Manifests/mig/patchseries.c`, 369 lines; applied as `patchseries -p1
   <patch>` in the copy, `patch.rs:95-99`):
   - unified diff only: a `--- ` line directly followed by `+++ ` (line 358); target path
     from the `+++` line, one component stripped;
@@ -350,8 +350,8 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
     starts `--- `) also ends the hunk;
   - zero-context hunks are accepted (see `kalloc-type-host-clang`, `@@ -70,1 +70,19 @@`).
 - **Verification of patches**: there is no separate "patch gate". They are exercised when
-  `rv build xnu --ninja-only` makes the patched copy (`Kernel/make.sh:48`, run by the
-  compile-floor step `gates.sh:282`, and by `rv test byacc-grammars`); a patch that does
+  `forge build xnu --ninja-only` makes the patched copy (`Kernel/make.sh:48`, run by the
+  compile-floor step `gates.sh:282`, and by `forge test byacc-grammars`); a patch that does
   not apply is `E-PATCH` and fails the run. They are also SPDX-checked as owned files.
 - The copy carries a stamp of pinned tree id + patch hashes (`patch.rs:53-63`). A copy
   made with a different series is refused with `E-STALE-COPY ... move it aside and build
@@ -376,7 +376,7 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
   --locked` resolves), `check-vendored-licenses.sh` (fingerprints in
   `Tools/ci/vendored-licenses.txt`: a new licence file/header, a changed sha256 or a
   vanished licence in a vendored tree fails; whole-tree scan for prohibited texts),
-  `rv audit license` (`gates.sh:306`), `rv vendors check`.
+  `forge audit license` (`gates.sh:306`), `forge vendors check`.
 - Source rules not expressible as a gate: no Apple proprietary SDK input (ADR-13,
   `DECISIONS.md:159-163`); no closed Apple code; Apple's corecrypto is not redistributable
   and the MPL-2.0 NeoDarwinOS/PureDarwin corecrypto is a design reference only, no file
@@ -390,7 +390,7 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
 
 - File `Tools/ci/xnu-compile-floor.txt`: `<arch> <floor>` lines, currently `x86_64 900`,
   `arm64 55`.
-- `gates.sh:279-293`: for each line, `out=$(RV="$RV" Kernel/make.sh "$arch" "$xnu_run")`
+- `gates.sh:279-293`: for each line, `out=$(FORGE="$FORGE" Kernel/make.sh "$arch" "$xnu_run")`
   into a fresh `build/gates/xnu.XXXXXX`; the **last stdout line** is parsed with
   `read -r _ _ _ units _`, i.e. the 4th word of
   `xnu make <arch>: <units> units compiled, <failed> failed, make exit <code>, log <path>`
@@ -413,19 +413,19 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
     1 if a parser output already exists in the copy, so the script cannot be re-run in the
     same run directory.
 - The same loop then runs `Tests/iig/driverkit-headers.sh` against
-  `$xnu_run/<arch>-ravynos/xnu/obj/EXPORT_HDRS` (`gates.sh:291-292`).
+  `$xnu_run/<arch>-graphyx/xnu/obj/EXPORT_HDRS` (`gates.sh:291-292`).
 
 ### 2.10 Other gates that W2d work can trip [V]
 
 - `Tests/**/test.toml` schema is strict (`Tools/ci/testspec.sh:72-125`): only keys `name
   kind run expect timeout arches`, single-line values; anything else is fatal for the
-  gates. `expect` must equal one whole output line (`Tools/rv/src/testrun.rs:231`). Kinds
+  gates. `expect` must equal one whole output line (`Tools/forge/src/testrun.rs:231`). Kinds
   other than `qemu` run inside the gates job; `qemu` kinds are skipped there
   (`gates.sh:149-158`).
 - Counted expectations that must be updated with the code: `Tests/tools/test.toml:9`
   (`host tool tests: 241 passed, 0 failed`; "update it with every case run.sh adds or
   removes"), `Tests/boot/t0/test.toml:10` (`t0: 16 checks passed, 0 failed`),
-  `Tests/rv/negative/test.toml` (18 in the working tree), `Tests/rv/codesign/test.toml`
+  `Tests/forge/negative/test.toml` (18 in the working tree), `Tests/forge/codesign/test.toml`
   (20).
 - `Tests/boot/t0` is `kind = "script"` (`test.toml:8`): it only builds and inspects the
   static Mach-O; `run.sh:9-13` says `--boot` stays out "until GAP-12..GAP-16 and GAP-07 are
@@ -441,18 +441,18 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
   expected values from the standard (`.mlai/CONVENTIONS.md:21`).
 - `check-parity.sh`: framework `@interface`/`@protocol` counts may not shrink (not a
   kernel concern).
-- `cargo clippy -- -D warnings` and `cargo test` for any `Tools/rv` change. ADR-50
-  (`DECISIONS.md:1131-1138`) freezes `Tools/rv` ("No new `rv` subcommands, flags or
+- `cargo clippy -- -D warnings` and `cargo test` for any `Tools/forge` change. ADR-50
+  (`DECISIONS.md:1131-1138`) freezes `Tools/forge` ("No new `forge` subcommands, flags or
   manifest schema"); ADR-62, ADR-71 and the uncommitted ADR-72 still cite it as in force
-  and justify themselves as removals. New rv capability for W2d therefore needs its own
+  and justify themselves as removals. New forge capability for W2d therefore needs its own
   ADR [I on how strictly the owner applies it].
-- Whole-tree `rv build -t <arch>-ravynos` must exit 0 with a `mach-o ok:` line per link
+- Whole-tree `forge build -t <arch>-graphyx` must exit 0 with a `mach-o ok:` line per link
   edge (`gates.sh:213-240`): a new component manifest that does not build breaks the gate.
 
 ### 2.11 Planted tests [V]
 
 - `Tests/gates/planted.sh` (972 lines; run by `Tests/tools/run.sh:1016`, hence by
-  `gates.sh:100` and `rv test host-tools`): plants each defect in a throwaway git tree and
+  `gates.sh:100` and `forge test host-tools`): plants each defect in a throwaway git tree and
   requires the gate to fail **and name the planted file**. Covered: host-tool gate (+
   forms from `host-tool-plants.txt`, + the full deny matrix 675-702), testspec, SPDX,
   format, commit, pristine, crate licence, vendored licence, layout.
@@ -483,12 +483,12 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
   (dated amendments exist, e.g. ADR-12). Format `### ADR-NN — title`, `**Accepted
   (date[, owner decision]).**`, body, `*Rejected:*` alternatives. Entries are not in
   numeric order in the file (63-68 sit between 41 and 42).
-  - Committed: ADR-01..ADR-71. The working tree already adds **ADR-72** ("rv's build hook
+  - Committed: ADR-01..ADR-71. The working tree already adds **ADR-72** ("forge's build hook
     contract is removed", uncommitted, `DECISIONS.md:1481`). Next free: **ADR-73**
     (coordinate with the session that owns ADR-72).
   - Decisions that need an ADR by the documents' own words: a new licence id
     (`licence-policy.txt:17`); a second user of GNU make (ADR-60); an SPDX exemption
-    (`spdx-exempt.txt` header); MPL/CC-BY-SA admission (`DESIGN.md:173`); new rv capability
+    (`spdx-exempt.txt` header); MPL/CC-BY-SA admission (`DESIGN.md:173`); new forge capability
     (ADR-50).
 - `Docs/DESIGN.md` 3.2 must change with `Tools/ci/layout.txt`.
 - `Tests/tools/run.sh:353-364` checks a few document paths; `Kernel/README.md` and
@@ -503,8 +503,8 @@ SYSTEM-DESIGN 2.2 (lines 146-173).
 
 `AGENTS.md:6-24`: build/test/check commands must not delete or overwrite (no `rm`, no
 `clean`, no `>` onto an existing file); every run builds into a new `.scratch/<what>/<run>`
-(`RV_BUILD_DIR`, `--root`, `cargo --target-dir`); never reuse `build/` or
-`Tools/rv/target/`; root-owned leftovers are fixed with `chown`, not deletion; report
+(`BUILD_DIR`, `--root`, `cargo --target-dir`); never reuse `build/` or
+`Tools/forge/target/`; root-owned leftovers are fixed with `chown`, not deletion; report
 something as passing only after running it in the same task, quoting command and exit
 status, otherwise write "Not verified:".
 
@@ -551,7 +551,7 @@ Even a comment or SPDX-header edit in 1-9 moves the key (that is why
 
 Files that only **start** `stage1-llvm.yml` (path filter lines 35-46) without moving the
 key, so the cached entry is found and the verify is skipped on push/PR (130-132):
-`Tools/rv/src/bootstrap.rs` (already modified in the working tree), `Tools/ci/Containerfile`,
+`Tools/forge/src/bootstrap.rs` (already modified in the working tree), `Tools/ci/Containerfile`,
 `.github/actions/ci-image/**`, `.github/workflows/stage1-llvm.yml`,
 `Tools/toolchain/llvm/manifest.toml` is excluded.
 
@@ -565,7 +565,7 @@ the LLVM key unchanged, because all versions are pinned to `SNAPSHOT`; confirm b
 
 Build-tools key (`Tools/toolchain/buildtools/key.sh:31-43`): `Tools/toolchain/buildtools/**`,
 `buildtools.sh`, `fetch-pruned.sh`, `host-tool.sh`, `Manifests/mig/{build.sh,PROVENANCE,
-rvpatch.c,patches/**,scanner/**,include/**}`, `Tools/mig/**`, `Tools/rv/deployment-version`,
+patchseries.c,patches/**,scanner/**,include/**}`, `Tools/mig/**`, `Tools/forge/deployment-version`,
 `Boot/mkfat/mkfat.c`, `Boot/elf2pe/elf2pe.c`, the byacc/unifdef/bmake/chimerautils pins and
 the clang/ld.lld bytes. Moving it is cheap: the gates build these tools themselves on every
 run (`stage1-buildtools.yml:9-11`).
@@ -599,7 +599,7 @@ anything (lines 164-165).
 Facts:
 - The existing pattern is a script `Tests/boot/smoke-<what>.sh` listed in `ci.yml:186-190`,
   plus optionally a `test.toml` with `kind = "qemu"`, `arches`, `timeout`, `expect`
-  (`Tests/boot/test.toml`) so `rv test <name>` runs it locally; the gates job skips qemu
+  (`Tests/boot/test.toml`) so `forge test <name>` runs it locally; the gates job skips qemu
   kinds.
 - A `Tests/boot/*.sh` or `Boot/*.sh` script is shellchecked and host-tool-scanned
   automatically; `ci.yml` is host-tool-scanned too.
@@ -607,16 +607,16 @@ Facts:
   -no-reboot`, pflash OVMF, an IDE raw disk, `timeout --foreground 90` (lines 13-15,
   74-86), accepts status 124 and then judges the serial log with `Boot/expect-probe.sh`
   for the test kernel's probe line (90-98). It is test-kernel specific.
-- The boot job has no rv and no build tools on PATH, and shares nothing with the gates job
+- The boot job has no forge and no build tools on PATH, and shares nothing with the gates job
   (separate runners, no artifacts).
 - Smokes build into `build/boot-smoke*.XXXXXX` or `$BOOT_BUILD_DIR`, never over an earlier
   run (`smoke.sh:8-18`).
 
 Plan that fits those facts:
 1. `Tests/boot/smoke-xnu.sh` (x86_64 first): run `Tools/toolchain/buildtools.sh`, put
-   `$(Tools/toolchain/buildtools.sh --print-bin)` on PATH, build rv with cargo into the run
+   `$(Tools/toolchain/buildtools.sh --print-bin)` on PATH, build forge with cargo into the run
    directory, call `Kernel/make.sh x86_64 <run>` (the only place make may run) extended to
-   link, wrap with `rv kernelcache` if the loader needs a collection, build the ESP with
+   link, wrap with `forge kernelcache` if the loader needs a collection, build the ESP with
    `Boot/image.sh`, boot with a new `Boot/run-xnu.sh` (or new options on `Boot/run.sh`)
    and assert the T0 serial lines and exit status 42.
 2. Add it to the `boot` job list in `.github/workflows/ci.yml` (not an LLVM key input, not
@@ -625,7 +625,7 @@ Plan that fits those facts:
    and flip `Tests/boot/t0` from artifact-only to booted as its own header promises.
 4. Update STATUS (GAP-15, GAP-07, new GAP numbers from 71), and add an ADR (from 73) for
    whatever changes a recorded decision (link assertion replacing/adding to the floor,
-   any new rv capability, any new host tool).
+   any new forge capability, any new host tool).
 
 Time budget [I unless cited]:
 - The gates job already compiles xnu for both arches on each run (`make -k -j$(nproc)`,
@@ -648,13 +648,13 @@ Local facts [V]: docker CLI exists but no daemon; `/usr/bin/clang-format` is 18.
 `/home/user/toolchains/llvm/bin/clang-format` is 21.1.6; rustc/clippy 1.97.0 with musl
 targets; shellcheck 0.9.0; GNU Make 4.3; `csh`/`tcsh`; QEMU 8.2.2 (x86_64, aarch64);
 `/usr/share/OVMF/OVMF_CODE_4M.fd`; no `/dev/kvm`; 4 CPUs; build tools already at
-`build/toolchain/buildtools-025d14c4.../bin`; `RV=/home/user/ravynos/Tools/rv/target/release/rv`.
+`build/toolchain/buildtools-025d14c4.../bin`; `FORGE=Tools/forge/target/release/forge`.
 
 `Tools/ci/gates.sh` cannot run as a whole here: `/home/user/toolchains/llvm` is not a
 stage-1 cache entry (no `.stage1-ok`/`tools.sha256`), so `stage1-llvm-bin.sh` refuses it
 (`stage1-llvm-bin.sh:29-44`). Run the gates one by one.
 
-Commands I ran (from `/home/user/ravynos`, **without** sourcing `env.sh`, with
+Commands I ran (from `the repository root`, **without** sourcing `env.sh`, with
 `S=/tmp/claude-0/s/158806692692/scratchpad`), all exit 0 against the working tree as it was
 at that moment:
 
@@ -664,10 +664,10 @@ at that moment:
 | `TMPDIR=$S/tmp Tools/ci/check-layout.sh` | `layout gate: OK`, exit 0, 2.6 s |
 | `Tools/ci/check-commit-subjects.sh origin/darwin-clean..HEAD` | `holds no commit to check`, exit 0 |
 | `Tools/ci/check-xnu-pristine.sh` | `Kernel/xnu is clean and matches VENDORS tree d789f639...`, exit 0 |
-| `RV_BUILD_DIR=$S/gates Tools/ci/check-spdx.sh` | `SPDX gate: OK`, exit 0, 10.5 s |
+| `BUILD_DIR=$S/gates Tools/ci/check-spdx.sh` | `SPDX gate: OK`, exit 0, 10.5 s |
 | `Tools/ci/check-format.sh` | `format gate: OK`, exit 0, 2.6 s |
 | `bash -n` + `shellcheck` over the `gates.sh:78-81` glob list | both exit 0, 10.9 s |
-| `RV_BUILD_DIR=$S/gates TMPDIR=$S/tmp bash Tests/gates/planted.sh` | `planted gate tests: 134 passed, 0 failed, 0 notice`, exit 0, 29 s |
+| `BUILD_DIR=$S/gates TMPDIR=$S/tmp bash Tests/gates/planted.sh` | `planted gate tests: 134 passed, 0 failed, 0 notice`, exit 0, 29 s |
 
 Notes:
 - `check-format.sh` **fails after `source /home/user/toolchains/env.sh`**: I ran it that
@@ -679,7 +679,7 @@ Notes:
   or they are not checked (and a new directory is not seen by the layout gate).
 - For implementers, use a fresh directory per run under `.scratch/` instead of the
   scratchpad, e.g. `S=$PWD/.scratch/gates/$(date +%Y%m%dT%H%M%S); mkdir -p "$S/tmp"`
-  (AGENTS.md). Without `RV_BUILD_DIR`, `check-spdx.sh` and `planted.sh` write under
+  (AGENTS.md). Without `BUILD_DIR`, `check-spdx.sh` and `planted.sh` write under
   `build/`; `Tests/tools/run.sh` writes to `${TMPDIR:-/tmp}`.
 
 Not verified here (commands as the scripts document them; heavier, or need the stage-1
@@ -689,21 +689,21 @@ tools on PATH via `source /home/user/toolchains/env.sh`):
 - `Tools/ci/check-vendored-licenses.sh` (bash >= 4; hashes every vendored licence file).
 - `Tools/ci/check-corecrypto-contract.sh`, `Tools/ci/check-libcorecrypto-link.sh`,
   `Tools/ci/check-arch.sh` (compile with `clang`; `CC` selectable).
-- `Tests/tools/run.sh` (compiles rvpatch/mkfat/elf2pe/mkkernel with clang, runs
+- `Tests/tools/run.sh` (compiles patchseries/mkfat/elf2pe/mkkernel with clang, runs
   `planted.sh`; expects `host tool tests: 241 passed, 0 failed`).
 - `Tests/boot/{elf-parse,macho-parse,cmdline,acpi-mcfg,video,exit-boot}.sh` and the smokes
   (`BOOT_BUILD_DIR=$S/boot Tests/boot/smoke.sh`).
-- rv: `cargo test --locked --manifest-path Tools/rv/Cargo.toml --target-dir $S/rv` and
-  `cargo clippy --locked --manifest-path Tools/rv/Cargo.toml --target-dir $S/rv
+- forge: `cargo test --locked --manifest-path Tools/forge/Cargo.toml --target-dir $S/forge` and
+  `cargo clippy --locked --manifest-path Tools/forge/Cargo.toml --target-dir $S/forge
   --all-targets -- -D warnings`; then
-  `cargo build --locked --release --target x86_64-unknown-linux-musl ... --target-dir $S/rv`
-  and `$S/rv/x86_64-unknown-linux-musl/release/rv test <names>`, `rv vendors check`,
-  `rv audit license`.
+  `cargo build --locked --release --target x86_64-unknown-linux-musl ... --target-dir $S/forge`
+  and `$S/forge/x86_64-unknown-linux-musl/release/forge test <names>`, `forge vendors check`,
+  `forge audit license`.
 - xnu floor (heavy; one is already running in the background):
-  `RV=<rv> PATH=$(Tools/toolchain/buildtools.sh --print-bin):$PATH Kernel/make.sh x86_64
+  `FORGE=<forge> PATH=$(Tools/toolchain/buildtools.sh --print-bin):$PATH Kernel/make.sh x86_64
   .scratch/xnu-make/<new-run>` (`Docs/BUILDING.md:50`), then compare the 4th word of the
   last line with `Tools/ci/xnu-compile-floor.txt`.
-- `Tools/ci/check-parity.sh` with `RV=<rv>`.
+- `Tools/ci/check-parity.sh` with `FORGE=<forge>`.
 
 ---
 
@@ -721,7 +721,7 @@ tools on PATH via `source /home/user/toolchains/env.sh`):
   first and falls back to PATH `clang`.
 - `Tests/boot/smoke-macho-arm64.sh` is linted but run by no job.
 - `ci.yml` PR bases still list `wave-2-t0-boot`; `wave-2d-boot` is not a push branch.
-- ADR-09 and ADR-21 (kernel builds inside rv; doconf re-implemented in rv) are overtaken by
+- ADR-09 and ADR-21 (kernel builds inside forge; doconf re-implemented in forge) are overtaken by
   ADR-60/62/69 without a "superseded" note on the old entries.
 
 ---
@@ -738,7 +738,7 @@ tools on PATH via `source /home/user/toolchains/env.sh`):
 - Put `SPDX-License-Identifier:` in line 1 or 2 of every new tracked file
   (`BSD-2-Clause` for ours; the patched file's licence for a patch).
 - Make every xnu change a patch in `Manifests/xnu/patches` + a `series` line, with
-  `# why:` and `# fate:`, exact line numbers and exact context (rvpatch has no fuzz), blank
+  `# why:` and `# fate:`, exact line numbers and exact context (patchseries has no fuzz), blank
   context lines kept as a single space.
 - Route every use of xnu's Makefiles through `Kernel/make.sh`; keep its last output line
   format; raise `Tools/ci/xnu-compile-floor.txt` in the commit that raises the count.
@@ -780,7 +780,7 @@ tools on PATH via `source /home/user/toolchains/env.sh`):
   components `state = "incomplete"` and return real errors.
 - Don't lower the compile floor, weaken an assertion, delete a STATUS/DECISIONS entry or
   renumber GAP/BUG/ADR ids.
-- Don't add rv subcommands, flags or manifest keys without an ADR (ADR-50 freeze).
+- Don't add forge subcommands, flags or manifest keys without an ADR (ADR-50 freeze).
 - Don't use `rm`, `clean` targets or `>` onto existing files in build/test/check commands,
-  and don't reuse `build/` or `Tools/rv/target/` from an earlier run.
+  and don't reuse `build/` or `Tools/forge/target/` from an earlier run.
 - Don't mention AI tools, models or how a change was produced in any commit message.

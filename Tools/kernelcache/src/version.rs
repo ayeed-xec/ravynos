@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 //! OSKext version strings (`OSKextParseVersionString` in libkern). A version is
 //! encoded as major (12 decimal digits) + minor (8) + revision (4) + stage (1) +

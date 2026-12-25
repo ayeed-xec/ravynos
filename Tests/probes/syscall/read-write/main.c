@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // read and write: counts at end of file, zero-length transfers, append mode and
 // the errno for each refusal. Spec: Docs/spec/syscall/read-write.md.

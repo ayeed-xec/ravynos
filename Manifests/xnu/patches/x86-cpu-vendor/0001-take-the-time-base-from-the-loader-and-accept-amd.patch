@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: XNU x86 boot panics on a processor whose vendor is not Intel and
 #      derives the TSC frequency from Intel-only model-specific registers
 #      (ADR-20). The loader measures TSCFrequency and FSBFrequency and
@@ -18,7 +18,7 @@
 +	uint64_t        efi_bus;
 +
 +	/*
-+	 * ravynOS: prefer the TSC and bus frequencies the loader measured and
++	 * GRAPHYX: prefer the TSC and bus frequencies the loader measured and
 +	 * published in /efi/platform.  This is the only path that works on
 +	 * processors the Intel model-specific registers do not cover (ADR-20).
 +	 */
@@ -53,7 +53,7 @@
  	}
  
 +	/*
-+	 * ravynOS: accept modern AMD processors (ADR-20).  The loader supplies
++	 * GRAPHYX: accept modern AMD processors (ADR-20).  The loader supplies
 +	 * the time base (tsc.c), and the nearest Intel family gives the rest of
 +	 * the kernel a scheduler and cache model to use.
 +	 */

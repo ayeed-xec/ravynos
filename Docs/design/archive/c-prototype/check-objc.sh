@@ -1,20 +1,20 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds and runs the Objective-C object model (G-5) on the build host.
 #
 # What this proves, and what it does not: the classes in Frameworks/AppKit/src/objc
-# compile against the frozen bridge (src/RVBridge.h), send real messages, and the
+# compile against the frozen bridge (src/Bridge.h), send real messages, and the
 # window, view and control they wrap behave through the C core. It does NOT prove
-# the ravynOS side: there is no Objective-C runtime in the tree yet -- objc4's
+# the GRAPHYX side: there is no Objective-C runtime in the tree yet -- objc4's
 # runtime proper is vendored but never built -- so the host's libobjc stands in
 # for it. When the runtime core lands, this script keeps its shape and the
 # -lobjc becomes our libobjc4.a; until then the target is the host alone.
 #
 # Every include is checked against the same list Tests/apps/ui-runtime/run-host.sh
 # enforces, because an Objective-C header that reaches for Apple's AppKit would
-# pass here and fail on ravynOS.
+# pass here and fail on GRAPHYX.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,7 +32,7 @@ sysinc="-I$root/Libraries/libSystem/include -I$root/Frameworks/CoreFoundation/in
 # the search path.
 objcsysinc=${sysinc% -nostdinc}
 
-allowed='System/rv_system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\.h|CoreText/[A-Za-z]+\.h|AppKit/[A-Za-z]+\.h|Foundation/[A-Za-z]+\.h|stddef\.h|stdint\.h|stdbool\.h|stdarg\.h|objc/[A-Za-z]+\.h'
+allowed='System/system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\.h|CoreText/[A-Za-z]+\.h|AppKit/[A-Za-z]+\.h|Foundation/[A-Za-z]+\.h|stddef\.h|stdint\.h|stdbool\.h|stdarg\.h|objc/[A-Za-z]+\.h'
 bad=""
 seen="|"
 while IFS= read -r line; do

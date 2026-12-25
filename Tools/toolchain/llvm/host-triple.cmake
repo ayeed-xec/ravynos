@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Loaded by build.sh as CMAKE_PROJECT_LLVM_INCLUDE, right after project(LLVM).
 #

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # ccxof: the FIPS 202 XOF state machine over the kernel's Keccak sponge.
 # The checks pin SHAKE128/256 example outputs through the one-shot calls,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # FIPS 113 (X9.9) CBC-MAC (Kernel/libcc_kext) against OpenSSL's CBC output for
 # the same keys and bytes, plus the refusals and the degenerate EDE schedule.
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_des_cksum.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_des_cksum.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

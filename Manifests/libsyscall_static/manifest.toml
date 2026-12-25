@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libsystem_kernel.a: the static variant of libsyscall, the archive Apple's
-# Libsyscall_static target builds and dyld links. rv builds the same sources
+# Libsyscall_static target builds and dyld links. forge builds the same sources
 # as the dylib without the Libsyscall_dynamic wrappers (string/memory
 # fallbacks, _libc_funcptr, system-version-compat, posix_spawn_filtering),
 # which exist only to shape libsystem_kernel.dylib's exports.
@@ -210,12 +210,12 @@ deps.internal = [
     "libdispatch-headers",
 ]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libsystem_kernel.a"]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-std=gnu11", "-Os",
     "-fno-common", "-fno-stack-protector", "-fno-stack-check",
@@ -225,7 +225,7 @@ cflags = [
     "-Wmost", "-Wformat=2", "-Wno-int-conversion", "-Werror",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-std=gnu11", "-Os",
     "-fno-common", "-fno-stack-protector", "-fno-stack-check",
@@ -304,7 +304,7 @@ outputs = [
     "syscalls/__thread_selfusage.S",
     "syscalls/__vfork.S",
 ]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "stubs", "$tree/Kernel/xnu/bsd/kern/syscalls.master", "$src", "MacOSX", "$out"]
 
 # Headers Apple's build finds outside the project: asm_help.h and reg_help.h
@@ -315,20 +315,20 @@ argv    = ["syscalls", "stubs", "$tree/Kernel/xnu/bsd/kern/syscalls.master", "$s
 # and staged nowhere.
 [[generate]]
 outputs = ["architecture/i386/asm_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/asm_help.h", "$out"]
 
 [[generate]]
 outputs = ["architecture/i386/reg_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/reg_help.h", "$out"]
 
 [[generate]]
 outputs = ["arm64/machine_machdep.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/osfmk/arm64/machine_machdep.h", "$out"]
 
 [[generate]]
 outputs = ["ptrcheck.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/ptrcheck.h", "$out"]

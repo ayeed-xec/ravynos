@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 /*
  * newvers: stamp the kernel version into a file. xnu's build runs it (as
@@ -26,7 +26,7 @@
  * named below. It differs from the script in four places, all deliberate:
  *
  *  - it never asks git for a tag. The script puts "git describe" output into
- *    the build path when the checkout is tagged xnu-<version>; a ravynOS
+ *    the build path when the checkout is tagged xnu-<version>; a GRAPHYX
  *    checkout is not, and a version string must not depend on what tags a
  *    clone happens to carry;
  *  - SRCROOT and OBJROOT are compared as paths, where the script uses them

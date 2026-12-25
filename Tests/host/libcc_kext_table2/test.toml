@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The remaining g_crypto_funcs fields that needed a bridge: CTS3 through the
 # six-argument table signature (with the carried-forward IV being C_{n-1}),

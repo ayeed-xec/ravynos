@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
- * objc/isa.h -- the packed isa word, for the three architectures ravynOS
+ * objc/isa.h -- the packed isa word, for the three architectures GRAPHYX
  * builds (arm64, x86_64, riscv64).
  *
  * The arm64 and x86_64 layouts are the ones Apple's objc4 uses (runtime/isa.h)
@@ -14,8 +14,8 @@
  * written without a C suffix; the bitfield union is hidden from the assembler.
  */
 
-#ifndef RAVYNOS_OBJC_ISA_H
-#define RAVYNOS_OBJC_ISA_H
+#ifndef OBJC_ISA_OVERLAY_H
+#define OBJC_ISA_OVERLAY_H
 
 #if defined(__arm64__) || defined(__aarch64__)
 
@@ -45,7 +45,7 @@
 #define ISA_EXTRA_RC_BITS 16
 
 #else
-#error "ravynOS objc: unknown architecture for the packed isa"
+#error "GRAPHYX objc: unknown architecture for the packed isa"
 #endif
 
 /* The cache lives at this offset in every class; a bucket is two words. */
@@ -70,8 +70,8 @@ typedef union {
         uintptr_t has_sidetable_rc : 1;
         uintptr_t extra_rc : ISA_EXTRA_RC_BITS;
     };
-} rv_isa_t;
+} isa_t;
 
 #endif /* !__ASSEMBLER__ */
 
-#endif /* RAVYNOS_OBJC_ISA_H */
+#endif /* OBJC_ISA_OVERLAY_H */

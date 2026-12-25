@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # amfi_check_dyld_policy_self: unrestricted and restricted processes, and
 # fail-closed on a csops failure.

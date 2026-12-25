@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Host test for libmacho section lookup: runs Libraries/libmacho/src/sect.c
- * on Mach-O files built for ravynOS (the libmacho.dylib of each target).
+ * on Mach-O files built for GRAPHYX (the libmacho.dylib of each target).
  */
 #include <mach-o/getsect.h>
 #include <mach-o/swap.h>

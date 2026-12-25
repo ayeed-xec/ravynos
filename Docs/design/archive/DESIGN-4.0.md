@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System Design & Wave Roadmap (Roadmap 4.0)
 
@@ -53,14 +53,14 @@ falsifiable — for contributors and for ourselves.
 | **T0** | Exec format: we load and run a static Mach-O | A static Mach-O (`clang -static`) built **by our stage-1 toolchain** runs on our kernel; correct exit status, argv, env. An equivalent Apple-SDK-built binary is a *test fixture* for cross-checking, never a build input | W1 |
 | **T1** | Dynamic linkage: dyld + objc runtime work | A trivial *dynamic* Objective-C app (Foundation only) built by our toolchain links via dyld,objc4 and runs to completion | W2 |
 | **T2** | POSIX/BSD surface: real userland lives on us | launchd starts from disk; our shell + a ported set of BSD userland tools run a full boot-to-login cycle with no stub syscalls on the hot path | W3 |
-| **T3** | Graphics: window server + AppKit slice | An AppKit app built by our toolchain against `rv build sdk` output shows a window, responds to mouse/keyboard at ≥ 60 fps within budgets P6/P7 (§5) | W4 |
+| **T3** | Graphics: window server + AppKit slice | An AppKit app built by our toolchain against `forge build sdk` output shows a window, responds to mouse/keyboard at ≥ 60 fps within budgets P6/P7 (§5) | W4 |
 | **T4** | Frameworks width: the 20-app set | A fixed set of 20 real-world open-source Mac apps (chosen in W4, licenses permitting) launch and function at the level their AppKit usage requires | W6 |
 | **T5** | Closed-source Mac apps | A designated commercial app (POC candidate: an Electron- or Qt-based app, then a native AppKit app) installs and runs | W7 |
 
 Rules that follow from the tiers:
 
 - **Depth before width.** No framework work starts before the tier below it exits. Upstream
-  ravynOS's core failure mode — hand-writing giant framework surfaces with unresolved
+  GRAPHYX's core failure mode — hand-writing giant framework surfaces with unresolved
   symbols, on an unfinished ABI — is explicitly banned here. A component that cannot be
   linked without `-undefined dynamic_lookup` or stub symbols does not ship.
 - **The test app is the exit criterion.** Each tier names the binary that proves it, before
@@ -83,14 +83,14 @@ Rules that follow from the tiers:
 +---------------------------------------------------------------------+
 | Frameworks:     AppKit · CoreGraphics · CoreText · Foundation       |
 |                 (clean-room, spec-driven; reuse of in-tree BSD/MIT  |
-|                  ravynOS framework code where the audit passes)     |
+|                  GRAPHYX framework code where the audit passes)     |
 +---------------------------------------------------------------------+
 | Core runtime:   dyld · objc4 · Libsystem · libdispatch · XPC        |
 +---------------------------------------------------------------------+
 | Userland core:  launchd · WindowServer · IOKit user lib             |
 +---------------------------------------------------------------------+
 | Kernel:         xnu-12377.121.6 (vendored, pristine)                |
-|                 + RVOS overlay: platform ports, config, kext shim   |
+|                 + GRAPHYX overlay: platform ports, config, kext shim   |
 +---------------------------------------------------------------------+
 | Driver layer:   IOKit families (IONetworkingFamily, ...)            |
 |                 + FreeBSDPort shim (FreeBSD 11.4 drop-in drivers)   |
@@ -110,7 +110,7 @@ parallel lanes never block on each other's internals.
 One boot chain shape, four platform backends:
 
 ```
-firmware → RVOS loader (Mach-O/img4-capable) → guest_kernel (Mach-O) → launchd
+firmware → GRAPHYX loader (Mach-O/img4-capable) → guest_kernel (Mach-O) → launchd
 ```
 
 - **x86_64 QEMU (dev rig):** GRUB 2.12 multiboot2 → 64-bit loader → Mach-O at
@@ -196,8 +196,8 @@ surface end to end.
 ### 2.6 Frameworks and UI architecture
 
 - **Strategy: spec-driven clean-room implementations, reusing licensed code where the
-  audit passes.** The clone already carries ravynOS's own framework trees (AppKit,
-  CoreGraphics, CoreText, Foundation, CoreFoundation, ...). ravynOS's stated practice is
+  audit passes.** The clone already carries GRAPHYX's own framework trees (AppKit,
+  CoreGraphics, CoreText, Foundation, CoreFoundation, ...). GRAPHYX's stated practice is
   clean-room-from-public-docs with FreeBSD/MIT release — consistent with our rule — but
   every file we reuse passes the license audit (§6.3) and a quality gate; everything else
   is reimplemented from the functional spec.
@@ -210,7 +210,7 @@ surface end to end.
 
 ### 2.7 Distro architecture
 
-`ISO/`, `SysApps/Installer`, `installravynos/` become the W8 deliverable: a bootable ISO,
+`ISO/`, `SysApps/Installer`, `installgraphyx/` become the W8 deliverable: a bootable ISO,
 a disk installer, an OS-update path (A/B slot swap so a failed update cannot brick the
 machine — mandatory for bare-metal credibility), and a Mac VM demo package. Filesystem layout matches macOS conventions (`/Library`, `/System`, app
 bundles) so app installers and NSBundle lookups behave as apps expect.
@@ -234,9 +234,9 @@ test that proves each behavior claim). A subsystem without a verified spec is no
 
 ## 4. Language and toolchain choices
 
-- Core set, matching ravynOS community practice and keeping the contributor pool wide:
+- Core set, matching GRAPHYX community practice and keeping the contributor pool wide:
   **C, C++, Objective-C, Objective-C++** for kernel, drivers and frameworks; **Rust** for
-  the build harness `rv` per §14 (rationale on evidence:
+  the build harness `forge` per §14 (rationale on evidence:
   [design/13-toolchain-sdk.md](design/13-toolchain-sdk.md) §2.2); **Python 3** for test
   and spec tooling (never the top-level build driver); **shell** only for thin
   orchestration (`build.sh` entry points); Swift considered only after the runtime can
@@ -318,10 +318,10 @@ later:
 
 Apple's APSL 2.0 is OSI-approved and is the license Apple itself ships Darwin under;
 the kernel staying APSL is both unavoidable and correct. **Our** original code — kernel
-additions, drivers, shims, build tools, `rv`, scripts, test harnesses — is released under
+additions, drivers, shims, build tools, `forge`, scripts, test harnesses — is released under
 **BSD-2-Clause**, which matches the BSD heritage and keeps the whole OS redistributable
 under one license for everything ours. This mirrors
-ravynOS community practice (their FAQ: clean-room originals "released under the FreeBSD
+GRAPHYX community practice (their FAQ: clean-room originals "released under the FreeBSD
 license or the MIT license") and yields an OS whose combined license story is: APSL
 kernel + BSD-2-Clause everything ours. A final `LICENSES.md` at W8 states the whole picture
 for distribution.
@@ -332,15 +332,15 @@ for distribution.
   tag/commit, license, local modifications. The pattern already exists for xnu
   (`Kernel/_PROVENANCE/`); W0 extends it to all of `Libraries/`, `Frameworks/`, `BSD/`.
 - Every original file carries an SPDX header (`SPDX-License-Identifier: BSD-2-Clause`).
-- CI license gate (`Tools/ci/check-spdx.sh` for headers, `rv audit licenses` for
+- CI license gate (`Tools/ci/check-spdx.sh` for headers, `forge audit licenses` for
   manifests): scans SPDX tags + a filename/blocklist
   heuristic; a new file without an SPDX tag or matching a forbidden-license fingerprint
   fails the build. Content-level fingerprinting (n-gram match against known GPL sources)
   is a W1 addition so GPL-derived *rewrites* are caught too.
 
-### 6.3 Reuse audit for the in-tree ravynOS frameworks
+### 6.3 Reuse audit for the in-tree GRAPHYX frameworks
 
-The clone inherited ravynOS's framework sources. Before any of that code is built into
+The clone inherited GRAPHYX's framework sources. Before any of that code is built into
 our system (W5+), each framework passes: (a) license check — upstream states clean-room
 + BSD/MIT; (b) quality gate — compiles clean, no unresolved symbols, benchmarks where
 hot-path; (c) spec coverage — a functional spec exists. Fail any of the three and that
@@ -418,7 +418,7 @@ process:
 ### 8.3 Style inside the series
 
 Patches read like xnu code, because a future merge depends on it: BSD KNF layout, xnu
-naming, no decorative comments — a one-line `/* rvos: why */` only where the reason is
+naming, no decorative comments — a one-line `/* GRAPHYX: why */` only where the reason is
 non-obvious. No diff contains formatting churn.
 
 ### 8.4 Upgrade procedure
@@ -486,8 +486,8 @@ P0–P6: W1 ≈ P2 completion, W2 ≈ P4 (runtime), W3 ≈ P2 userland, W4 ≈ P
 records exist for every vendored tree.
 - **E:** build harness 2.0 skeleton — declarative component graph + batch engine
   (design already agreed: graph of components, generic engine, ninja emission, cache
-  hooks); build scopes from one component to one bootable image (`rv build <component>`,
-  `rv image`; the harness builds the whole system and any single part of it through the
+  hooks); build scopes from one component to one bootable image (`forge build <component>`,
+  `forge image`; the harness builds the whole system and any single part of it through the
   same graph — `Docs/design/05-build-system.md`, "Build scopes");
   `Tools/ci/check-spdx.sh` with content fingerprinting; `.clang-format` + style
   checker; CI pipeline (build matrix, license gate, perf smoke).
@@ -613,7 +613,7 @@ switching there gains nothing and loses compatibility.
 | IOKit-compatible drivers | C++ (Apple's driver model); Rust for new self-contained drivers | Precedent: Asahi Linux's Apple GPU driver is Rust |
 | objc4, AppKit-style frameworks | Objective-C/C++ only | Running Mac apps unchanged is the product; sanitizers + fuzzing cover the safety gap |
 | WindowServer, new system services | Rust first | New code with no Apple heritage — the highest safety per line |
-| `rv`, mig tooling, CLI tools, tests | Rust | Entirely our own code |
+| `forge`, mig tooling, CLI tools, tests | Rust | Entirely our own code |
 
 The evidence: Android's memory-safety vulnerabilities fell from 76% of the total in 2019 to
 24% in 2024 as new code moved to Rust, with zero memory-safety bugs found in its Rust code —
@@ -689,10 +689,10 @@ communities and future hires judge the project by its diffs.
 - **Kernel and anything touching xnu:** the style of the file you are in. xnu's `bsd/`
   follows BSD KNF (tabs for indent, braces as the file does, `/* */` comments), `osfmk/`
   follows Apple's kernel style. Never reformat, never mix styles in one diff.
-- **Our own new code (RVOS overlay, tools, WindowServer):** one checked-in `.clang-format`
+- **Our own new code (GRAPHYX overlay, tools, WindowServer):** one checked-in `.clang-format`
   (LLVM-based, 4-space, 100-col) plus `.editorconfig`; formatting is what CI enforces so
   humans never argue about it.
-- **ravynOS community practice** (their FAQ/wiki): the C family preferred for
+- **GRAPHYX community practice** (their FAQ/wiki): the C family preferred for
   frameworks and apps, clean-room originals, no proprietary assets, resources reached via
   NSBundle/CFBundle relative paths rather than fixed paths. We adopt the same practices.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers Apple's libplatform installs on macOS: the public ones under
 # usr/include (setjmp.h, ucontext.h, libkern/OSAtomic*.h, os/lock.h) and the
@@ -17,4 +17,4 @@ kind    = "data"
 sources = []
 source_root  = "Libraries/libplatform"
 install_list = "Manifests/libplatform-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]

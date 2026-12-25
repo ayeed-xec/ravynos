@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "libkeymgr: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "libkeymgr: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libkeymgr.XXXXXX")
 
@@ -102,17 +102,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libkeymgr >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libkeymgr >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libkeymgr: rv build -t $arch-ravynos failed" >&2
+        echo "libkeymgr: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libkeymgr/libkeymgr.dylib
+    dylib=$out/$arch-graphyx/libkeymgr/libkeymgr.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links only the five declared siblings" links_lower "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libkeymgr
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libkeymgr
     check "$arch: globals come from the alloc-once slot" once_slot "$dylib"
     check "$arch: export list matches Docs/spec/libkeymgr-exports.md" \
         export_list "$root/Docs/spec/libkeymgr-exports.md" "$arch" "$dylib"

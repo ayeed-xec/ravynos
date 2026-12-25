@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <sandbox/private.h>: the private sandbox_check() dyld calls.
  * Clean-room header from the published dyld sources; see

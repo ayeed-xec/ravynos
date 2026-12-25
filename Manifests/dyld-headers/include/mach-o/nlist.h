@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * SDK <mach-o/nlist.h>: the pinned xnu nlist.h (staged as
  * <mach-o/nlist_xnu.h>) plus N_COLD_FUNC, the n_desc bit dyld's
@@ -8,8 +8,8 @@
  * header as described in Docs/spec/mach-o-sdk-compat.md.
  */
 
-#ifndef _MACHO_NLIST_RAVYNOS_H_
-#define _MACHO_NLIST_RAVYNOS_H_
+#ifndef _MACHO_NLIST_OVERLAY_H_
+#define _MACHO_NLIST_OVERLAY_H_
 
 #include <mach-o/nlist_xnu.h>
 
@@ -17,4 +17,4 @@
 #define N_COLD_FUNC 0x0400
 #endif
 
-#endif /* _MACHO_NLIST_RAVYNOS_H_ */
+#endif /* _MACHO_NLIST_OVERLAY_H_ */

@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# SwiftUI feasibility for ravynOS
+# SwiftUI feasibility for GRAPHYX
 
-Research date: 2026-11-24. Scope: architecture and source review, not a successful native execution test. Research was carried out in a parallel session without access to the ravynOS clone and integrated here. Assume the project requires native application compatibility and permissive-only shipped code; confirm these policy boundaries before integration.
+Research date: 2026-11-24. Scope: architecture and source review, not a successful native execution test. Research was carried out in a parallel session without access to the GRAPHYX clone and integrated here. Assume the project requires native application compatibility and permissive-only shipped code; confirm these policy boundaries before integration.
 
 ## Verdict
 
-Recommend a clean-room implementation in narrowly tested increments as the distributable direction. Loading user-supplied Apple frameworks is potentially the shortest route to a fidelity experiment, but only after legal approval and substantial loader/runtime work. It is not a freely redistributable solution. HTML rendering is a source-porting alternative, not native binary compatibility. No option is demonstrated working on ravynOS by this audit.
+Recommend a clean-room implementation in narrowly tested increments as the distributable direction. Loading user-supplied Apple frameworks is potentially the shortest route to a fidelity experiment, but only after legal approval and substantial loader/runtime work. It is not a freely redistributable solution. HTML rendering is a source-porting alternative, not native binary compatibility. No option is demonstrated working on GRAPHYX by this audit.
 
 ## What a SwiftUI application depends on
 
@@ -31,7 +31,7 @@ The SDK files cited below are third-party mirrors, not Apple compatibility guara
 - Run a real window, text layout, state update, input, resize, accessibility and shutdown scenario; record failures as well as successes.
 - Keep proprietary-binary experiments separate from distributable artifacts and require explicit permission before starting them.
 
-Not verified: any native SwiftUI binary on ravynOS, the complete macOS 26.x dependency graph, or permission to run Apple's binaries there. No implementation or timing estimate is warranted from this research alone.
+Not verified: any native SwiftUI binary on GRAPHYX, the complete macOS 26.x dependency graph, or permission to run Apple's binaries there. No implementation or timing estimate is warranted from this research alone.
 
 ## Sources
 

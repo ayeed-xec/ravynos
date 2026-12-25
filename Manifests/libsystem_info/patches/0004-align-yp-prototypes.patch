@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the nis.subproj XDR encoders in the pinned tree were written against
 # the system <rpcsvc/yp_prot.h>, not the FreeBSD copy kept in nis.subproj:
 # they read ypresp_*.stat/val/key, ypmaplist.map/next, ypbind_resp_u and a

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds each probe, Tests/probes/<group>/<probe>/main.c, with the macOS SDK's
 # clang, runs it, and writes its output and the facts of the machine into one
@@ -101,7 +101,7 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 [ ! -e "$out" ] || die "$out exists; every run writes a new directory"
 mkdir -p "$out/bin" || die "cannot create $out"
 if [ -n "$workdir" ]; then
-    work="$workdir/rvprobe-$stamp"
+    work="$workdir/bootprobe-$stamp"
     volume=workdir
 else
     work="$out/work"
@@ -141,8 +141,8 @@ read -r clang_first <<<"$clang_version"
 # the fields are named one by one.
 {
     echo "# SPDX-License-Identifier: BSD-2-Clause"
-    echo "# Copyright (c) 2026 The ravynOS Authors"
-    echo "format: ravynos-probe-results 1"
+    echo "# Copyright (c) 2026 The GRAPHYX Authors"
+    echo "format: graphyx-probe-results 1"
     echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "commit: $commit"
     if [ -n "$changed" ]; then

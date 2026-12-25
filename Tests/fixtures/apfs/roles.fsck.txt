@@ -15,7 +15,7 @@
 ** The volume /dev/rdisk7s1 with UUID 9D504C24-1CD3-4A46-9772-5FED239AE79C appears to be OK.
 ** Checking volume /dev/rdisk7s2.
 ** Checking the APFS volume superblock.
-   The volume ravynos-data was formatted by storagekitd (2632.80.1.0.1) and last modified by .
+   The volume graphyx-data was formatted by storagekitd (2632.80.1.0.1) and last modified by .
 ** Checking the object map.
 ** Checking the snapshot metadata tree.
 ** Checking the snapshot metadata.

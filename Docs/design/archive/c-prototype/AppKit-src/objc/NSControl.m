@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #import <AppKit/NSControl.h>
 
-#include "../../src/RVBridge.h"
+#include "../../src/Bridge.h"
 
 #include <objc/message.h>
 
@@ -51,52 +51,52 @@
         return nil;
     /* The core makes the button half of the control and its view half in one
      * object; adopting its view here would mean two C views for one button. */
-    void *button = rvb_button_create(frame, title != NULL ? title : "");
+    void *button = bridge_button_create(frame, title != NULL ? title : "");
     if (button == NULL) {
         [self release];
         return nil;
     }
-    rvb_view_release(self->_impl);
+    bridge_view_release(self->_impl);
     self->_impl = button;
-    rvb_view_set_object(button, self);
+    bridge_view_set_object(button, self);
     return self;
 }
 
 - (const char *)titleUTF8
 {
-    return rvb_button_title(_impl);
+    return bridge_button_title(_impl);
 }
 
 - (void)setTitleUTF8:(const char *)title
 {
     if (title != NULL)
-        rvb_button_set_title(_impl, title);
+        bridge_button_set_title(_impl, title);
 }
 
 - (NSInteger)state
 {
-    return rvb_button_get_state(_impl) ? 1 : 0;
+    return bridge_button_get_state(_impl) ? 1 : 0;
 }
 
 - (void)setState:(NSInteger)state
 {
-    rvb_button_set_state(_impl, state != 0);
+    bridge_button_set_state(_impl, state != 0);
 }
 
 - (void)setButtonType:(NSInteger)type
 {
     /* 3 is Darwin's NSButtonTypeSwitch, the checkbox. */
-    rvb_button_set_checkbox(_impl, type == 3);
+    bridge_button_set_checkbox(_impl, type == 3);
 }
 
 - (BOOL)isEnabled
 {
-    return rvb_button_is_enabled(_impl) ? YES : NO;
+    return bridge_button_is_enabled(_impl) ? YES : NO;
 }
 
 - (void)setEnabled:(BOOL)enabled
 {
-    rvb_button_set_enabled(_impl, enabled != NO);
+    bridge_button_set_enabled(_impl, enabled != NO);
 }
 
 @end

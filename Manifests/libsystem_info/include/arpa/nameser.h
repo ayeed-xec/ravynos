@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <arpa/nameser.h> for libsystem_info: the DNS header constants,
  * query types, classes, opcodes and response codes of RFC 1035 and the

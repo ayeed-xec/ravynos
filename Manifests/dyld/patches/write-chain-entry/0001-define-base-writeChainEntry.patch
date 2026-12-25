@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: ChainedFixups.h declares PointerFormat::writeChainEntry() as a virtual
 # with a default body, but dyld-1378 ships no definition of it. Formats that
 # do not override the method need the default body to return an Error naming

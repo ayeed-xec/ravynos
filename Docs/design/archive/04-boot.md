@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# 04 — Boot: `kite`, the ravynOS bootloader
+# 04 — Boot: `kite`, the GRAPHYX bootloader
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
@@ -85,9 +85,9 @@ at this specific job.
 | Driver model | Modular design with loadable pieces; core plus modules, embedded in the binary at build time first, with an on-disk module directory as a later step | Storage and filesystem support can be added per platform without rebuilding the core; keeps the deterministic single binary for Secure Boot in v1 |
 | Filesystems | FAT for the ESP first, then an APFS reader, then an ext4 reader | The ESP alone is enough to boot — no separate `/boot` partition. XNU expects APFS for the boot volume, so the APFS reader is the one that makes "boot straight off the root volume" possible |
 | Partitioning | GPT and MBR | Old installs and odd OEM disks still exist |
-| Menu | OS selection, including other installed operating systems detected on the disk | ravynOS machines are also Linux and Windows machines; the bootloader should not pretend otherwise |
+| Menu | OS selection, including other installed operating systems detected on the disk | GRAPHYX machines are also Linux and Windows machines; the bootloader should not pretend otherwise |
 | Console | Graphical (framebuffer via UEFI GOP or DT-provided fb) and serial | Serial is how bring-up actually gets debugged; graphical is what users see |
-| Secure Boot | Our own keys, with a real enrollment story: the machine owner installs ravynOS keys into firmware or a shim-less first-stage path | Boot must be verifiable end to end without trusting a third party's key hierarchy |
+| Secure Boot | Our own keys, with a real enrollment story: the machine owner installs GRAPHYX keys into firmware or a shim-less first-stage path | Boot must be verifiable end to end without trusting a third party's key hierarchy |
 | Measured boot | TPM measurement of the loaded kernel and configuration, plus a measured-boot event log the OS can read later | Attestation and disk-unlock keys that depend on boot state |
 | Network boot | HTTP and TFTP — later, after the first release | Diskless and lab machines; not on the critical path for 1.0 |
 | Hibernate / resume | Detect a valid sleep image and resume the kernel from it instead of a cold start | XNU's hibernate support is in the source we vendor, so the image format is something we can pin against our own tree rather than guess at |

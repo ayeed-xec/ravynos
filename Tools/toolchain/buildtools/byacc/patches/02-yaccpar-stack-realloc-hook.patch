@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the skeleton grows its parser stacks with the C library's two-argument
 #      realloc. A grammar that runs where no such function exists has nothing
 #      to give it: XNU's kernel allocator must be told the size of the block

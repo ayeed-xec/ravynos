@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * AppKit — the window, view and control layer of the UI runtime.
@@ -34,10 +34,10 @@
 
 #else
 
-typedef struct RVView NSView;
-typedef struct RVWindow NSWindow;
-typedef struct RVApplication NSApplication;
-typedef struct RVEvent NSEvent;
+typedef struct View NSView;
+typedef struct Window NSWindow;
+typedef struct Application NSApplication;
+typedef struct Event NSEvent;
 
 /* Colours and fonts ---------------------------------------------------- */
 

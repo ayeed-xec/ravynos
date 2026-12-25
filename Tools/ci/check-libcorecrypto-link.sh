@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The libcorecrypto dylib link gate. Libraries/libcorecrypto builds every unit
 # of Kernel/libcc_kext with -DCCGLUE_FREESTANDING=1 for both Darwin targets, and
@@ -22,7 +22,7 @@
 #
 # Environment: CC (default clang), LD and NM (default ld and nm on Darwin, and
 # the stage-1 ld64.lld and llvm-nm elsewhere: the gate image has no binutils),
-# RV_BUILD_DIR (a fresh directory; the run never writes outside it).
+# BUILD_DIR (a fresh directory; the run never writes outside it).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -38,7 +38,7 @@ else
 fi
 library=$root/Kernel/libcc_kext
 allow=$root/Tools/ci/libcorecrypto-symbols.txt
-deployment=$(cat "$root/Tools/rv/deployment-version")
+deployment=$(cat "$root/Tools/forge/deployment-version")
 
 for tool in "$cc" "$ld" "$nm"; do
 	if ! command -v "$tool" >/dev/null 2>&1; then
@@ -61,7 +61,7 @@ if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
 	exit 1
 fi
 
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcorecrypto_link.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcorecrypto_link.XXXXXX")}
 units=$(find "$library/src" -name '*.c' | LC_ALL=C sort)
 
 for arch in arm64 x86_64; do
@@ -70,7 +70,7 @@ for arch in arm64 x86_64; do
 	for unit in $units; do
 		obj=$dir/$arch/$(printf '%s' "${unit#"$library/"}" | tr '/' '_').o
 		if ! "$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Wshadow -Wconversion \
-			--target="$arch-ravynos-macosx$deployment" -ffreestanding -fno-builtin \
+			--target="$arch-graphyx-macosx$deployment" -ffreestanding -fno-builtin \
 			-fblocks -nostdinc -DCCGLUE_FREESTANDING=1 \
 			-isystem "$res" -I "$library/include" \
 			-c "$unit" -o "$obj"; then

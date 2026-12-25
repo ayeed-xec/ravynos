@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 720" width="900" height="720">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -87,7 +87,7 @@
     <line x1="420" y1="687" x2="460" y2="687" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow)"/>
     <text x="468" y="691">allowed dependency</text>
     <line x1="600" y1="687" x2="640" y2="687" stroke="#9a3412" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowNo)"/>
-    <text x="648" y="691">rejected by rv graph --forbid</text>
+    <text x="648" y="691">rejected by forge graph --forbid</text>
   </g>
 
   <text x="30" y="712" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1a1a1a">Layer rules are defined in 02-architecture.md; the harness rejects violating edges before any compiler runs.</text>

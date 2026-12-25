@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
-#ifndef RV_LOADER_PLACEMENT_H
-#define RV_LOADER_PLACEMENT_H
+// Copyright (c) 2026 The GRAPHYX Authors
+#ifndef LOADER_PLACEMENT_H
+#define LOADER_PLACEMENT_H
 
 #include "efi.h"
 #include "memmap.h"
@@ -21,27 +21,27 @@
  *  - anything else (runtime services, ACPI, reserved, memory-mapped I/O, or
  *    an address the map does not describe) stays the firmware's for good.
  */
-enum rv_placement_kind {
-    RV_PLACEMENT_FREE = 0,    // every page is conventional memory
-    RV_PLACEMENT_RECLAIM = 1, // usable, but some pages only after ExitBootServices
-    RV_PLACEMENT_BLOCKED = 2  // some page can never be the kernel's
+enum placement_kind {
+    PLACEMENT_FREE = 0,    // every page is conventional memory
+    PLACEMENT_RECLAIM = 1, // usable, but some pages only after ExitBootServices
+    PLACEMENT_BLOCKED = 2  // some page can never be the kernel's
 };
 
-#define RV_PLACEMENT_NO_DESCRIPTOR 0xffffffffu
+#define PLACEMENT_NO_DESCRIPTOR 0xffffffffu
 
-struct rv_placement {
-    enum rv_placement_kind kind;
+struct kernel_placement {
+    enum placement_kind kind;
     uint64_t free_pages;
     uint64_t reclaim_pages;
-    // For RV_PLACEMENT_BLOCKED: the first page that is in the way and the
-    // type of its descriptor, or RV_PLACEMENT_NO_DESCRIPTOR.
+    // For PLACEMENT_BLOCKED: the first page that is in the way and the
+    // type of its descriptor, or PLACEMENT_NO_DESCRIPTOR.
     uint64_t blocked_at;
     uint32_t blocked_type;
 };
 
 // Classifies [start, end), both page aligned, against the map.
-void rv_placement_check(const struct rv_memory_map *map, uint64_t start, uint64_t end,
-                        struct rv_placement *out);
+void placement_check(const struct firmware_memory_map *map, uint64_t start, uint64_t end,
+                     struct kernel_placement *out);
 
 /*
  * The arena: everything the kernel reads from the loader, directly above the
@@ -55,7 +55,7 @@ void rv_placement_check(const struct rv_memory_map *map, uint64_t start, uint64_
  * memory map and the runtime window, where the static map also covers them,
  * and records them in /chosen/memory-map.
  */
-struct rv_arena {
+struct boot_arena {
     uint64_t base; // == boot_args
     uint64_t boot_args;
     uint64_t device_tree;
@@ -73,7 +73,7 @@ struct rv_arena {
 
 // Lays the arena out from the sizes of its contents. Returns 0, or -1 when it
 // would not end at or below 4 GB, where boot_args' 32-bit fields stop.
-int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t memory_map_bytes,
-                    uint64_t ramdisk_bytes, uint64_t runtime_pages, struct rv_arena *out);
+int arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t memory_map_bytes,
+                 uint64_t ramdisk_bytes, uint64_t runtime_pages, struct boot_arena *out);
 
 #endif

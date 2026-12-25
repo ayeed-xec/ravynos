@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Text stub for link-only use (`deps.upward`, ADR-133): the exports in
 # Docs/spec/libsystem_malloc-exports.md.

@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * objc-msg-riscv64.s -- the riscv64 message-send substrate.
  *
  * This file is not derived from objc4: upstream has no riscv64 messenger.
  * It implements the same contract as objc4's arm64 and x86_64 substrates
- * against the ravynOS cache layout:
+ * against the GRAPHYX cache layout:
  *
  *   struct objc_class {
  *       uintptr_t isa;              // +0

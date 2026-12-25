@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSView.
@@ -15,8 +15,8 @@
  * -subviewAtIndex:), and -backgroundColor takes an NSColor (today:
  * -setBackgroundColorRed:green:blue:alpha:).
  */
-#ifndef RV_APPKIT_NSVIEW_H
-#define RV_APPKIT_NSVIEW_H
+#ifndef APPKIT_NSVIEW_H
+#define APPKIT_NSVIEW_H
 
 #import <AppKit/NSResponder.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -64,4 +64,4 @@
 
 @end
 
-#endif /* RV_APPKIT_NSVIEW_H */
+#endif /* APPKIT_NSVIEW_H */

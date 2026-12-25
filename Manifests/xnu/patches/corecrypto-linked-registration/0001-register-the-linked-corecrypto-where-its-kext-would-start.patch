@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: libkern's crypto wrappers dereference g_crypto_funcs, which stays NULL
 #      until register_crypto_functions() runs, and read_random() and
 #      random_cpu_init() need the PRNG register_and_init_prng() installs.
 #      Apple's corecrypto kext (com.apple.kec.corecrypto, a kernel external
 #      component) makes both calls from its start routine, which
 #      KLDBootstrap::loadKernelExternalComponents() runs during IOKit
-#      bootstrap. ravynOS links its own corecrypto, Kernel/libcc_kext
+#      bootstrap. GRAPHYX links its own corecrypto, Kernel/libcc_kext
 #      (ADR-12, ADR-63), into the kernel instead, so no kext starts; the patch
 #      makes the two registrations at the top of that function, the point the
 #      kext would have reached, with the table and the PRNG the library

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <resolv.h>: the resolver interface as documented in
  * resolver(5) and res_init(3). The functions are exported by libsystem_info,

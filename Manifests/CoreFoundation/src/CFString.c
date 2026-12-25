@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * CFString — Darwin's constant-string ABI plus an immutable string we own.
@@ -30,7 +30,7 @@
  */
 #include "../include/CoreFoundation/CFString.h"
 
-#include <System/rv_system.h>
+#include <System/surface.h>
 
 /*
  * The classic objc2 class_t shape. Kept byte-for-byte identical to
@@ -39,9 +39,9 @@
  * because the dependency runs the other way. Nothing dispatches through a
  * method table yet — that is B-A's objc4 job.
  */
-struct rv_objc_class {
-    const struct rv_objc_class *isa;
-    const struct rv_objc_class *superclass;
+struct objc_class {
+    const struct objc_class *isa;
+    const struct objc_class *superclass;
     const char *name;
     long version;
     unsigned long info;
@@ -69,11 +69,11 @@ _Static_assert(offsetof(struct __CFConstString, flags) == 8, "flags at byte 8");
 _Static_assert(offsetof(struct __CFConstString, bytes) == 16, "bytes at byte 16");
 _Static_assert(offsetof(struct __CFConstString, length) == 24, "length at byte 24");
 _Static_assert(sizeof(struct __CFConstString) == 32, "a literal entry is 32 bytes");
-_Static_assert(offsetof(struct rv_objc_class, superclass) == 8, "class superclass second");
-_Static_assert(offsetof(struct rv_objc_class, name) == 16, "class name third");
-_Static_assert(offsetof(struct rv_objc_class, methods) == 56, "class methods eighth");
+_Static_assert(offsetof(struct objc_class, superclass) == 8, "class superclass second");
+_Static_assert(offsetof(struct objc_class, name) == 16, "class name third");
+_Static_assert(offsetof(struct objc_class, methods) == 56, "class methods eighth");
 
-#define RV_CF_STRING_TYPE_ID 1u
+#define CF_STRING_TYPE_ID 1u
 
 static CFIndex live_created;
 
@@ -84,43 +84,51 @@ static CFIndex live_created;
  * A program that links CoreFoundation alone (the arch gate compiles it that way)
  * still gets a defined data symbol for the literal's isa relocation.
  */
-static struct rv_objc_class rv_cf_constant_metaclass = {
-    &rv_cf_constant_metaclass,
+static struct objc_class cf_constant_metaclass = {
+    &cf_constant_metaclass,
     NULL,
     "NSConstantString",
     0,
     0x2u,
-    (long)sizeof(struct rv_objc_class),
+    (long)sizeof(struct objc_class),
     NULL,
     NULL,
     NULL,
     NULL,
 };
 
-__attribute__((weak)) struct rv_objc_class __CFConstantStringClassReference = {
-    &rv_cf_constant_metaclass, NULL, "NSConstantString", 0, 0x1u, 32, NULL, NULL, NULL, NULL,
+__attribute__((weak)) struct objc_class __CFConstantStringClassReference = {
+    &cf_constant_metaclass, NULL, "NSConstantString", 0, 0x1u, 32, NULL, NULL, NULL, NULL,
 };
 
-static struct rv_objc_class rv_cf_string_metaclass = {
-    &rv_cf_string_metaclass,
+static struct objc_class cf_string_metaclass = {
+    &cf_string_metaclass,
     NULL,
     "__NSCFString",
     0,
     0x2u,
-    (long)sizeof(struct rv_objc_class),
+    (long)sizeof(struct objc_class),
     NULL,
     NULL,
     NULL,
     NULL,
 };
 
-static struct rv_objc_class rv_cf_string_class = {
-    &rv_cf_string_metaclass,         NULL, "__NSCFString", 0,    0x1u,
-    (long)sizeof(struct __CFString), NULL, NULL,           NULL, NULL,
+static struct objc_class cf_string_class = {
+    &cf_string_metaclass,
+    NULL,
+    "__NSCFString",
+    0,
+    0x1u,
+    (long)sizeof(struct __CFString),
+    NULL,
+    NULL,
+    NULL,
+    NULL,
 };
 
 /* MacRoman 0x80..0xFF to Unicode, the table CF's 8-bit storage implies. */
-static const uint16_t rv_macroman_high[128] = {
+static const uint16_t macroman_high[128] = {
     0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1, 0x00E0, 0x00E2, 0x00E4, 0x00E3,
     0x00E5, 0x00E7, 0x00E9, 0x00E8, 0x00EA, 0x00EB, 0x00ED, 0x00EC, 0x00EE, 0x00EF, 0x00F1, 0x00F3,
     0x00F2, 0x00F4, 0x00F6, 0x00F5, 0x00FA, 0x00F9, 0x00FB, 0x00FC, 0x2020, 0x00B0, 0x00A2, 0x00A3,
@@ -134,12 +142,12 @@ static const uint16_t rv_macroman_high[128] = {
     0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7,
 };
 
-static uint16_t rv_macroman_to_unicode(uint8_t byte)
+static uint16_t macroman_to_unicode(uint8_t byte)
 {
-    return byte < 0x80 ? (uint16_t)byte : rv_macroman_high[byte - 0x80];
+    return byte < 0x80 ? (uint16_t)byte : macroman_high[byte - 0x80];
 }
 
-static int rv_unicode_to_macroman(uint32_t scalar)
+static int unicode_to_macroman(uint32_t scalar)
 {
     int i;
 
@@ -147,35 +155,35 @@ static int rv_unicode_to_macroman(uint32_t scalar)
         return (int)scalar;
     }
     for (i = 0; i < 128; i++) {
-        if (rv_macroman_high[i] == scalar) {
+        if (macroman_high[i] == scalar) {
             return i + 0x80;
         }
     }
     return -1;
 }
 
-static bool rv_is_constant(CFStringRef string)
+static bool is_constant(CFStringRef string)
 {
     return ((const struct __CFConstString *)(const void *)string)->isa ==
            (const void *)&__CFConstantStringClassReference;
 }
 
-static struct __CFString *rv_mutable_string(CFStringRef string)
+static struct __CFString *mutable_string(CFStringRef string)
 {
     return (struct __CFString *)(uintptr_t)string;
 }
 
-static uint16_t rv_string_unit(CFStringRef string, CFIndex index)
+static uint16_t string_unit(CFStringRef string, CFIndex index)
 {
     const struct __CFConstString *constant = (const struct __CFConstString *)(const void *)string;
 
-    if (rv_is_constant(string)) {
+    if (is_constant(string)) {
         if ((constant->flags & kCFConstStringIsEightBitMask) != 0) {
-            return rv_macroman_to_unicode(((const uint8_t *)constant->bytes)[index]);
+            return macroman_to_unicode(((const uint8_t *)constant->bytes)[index]);
         }
         return ((const uint16_t *)constant->bytes)[index];
     }
-    return rv_mutable_string(string)->chars[index];
+    return mutable_string(string)->chars[index];
 }
 
 /*
@@ -184,7 +192,7 @@ static uint16_t rv_string_unit(CFStringRef string, CFIndex index)
  * than substituting U+FFFD: the caller (CFStringCreateWithBytes) reports the
  * bad input instead of silently changing it.
  */
-static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units, size_t *unit_count)
+static bool utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units, size_t *unit_count)
 {
     size_t i = 0;
     size_t n = 0;
@@ -276,8 +284,8 @@ static bool rv_utf8_decode(const uint8_t *bytes, size_t count, uint16_t *units, 
 
 /* Bytes in the requested UTF-16 byte order to code units; rejects an odd
  * length and a surrogate that is not part of a pair. */
-static bool rv_utf16_decode(const uint8_t *bytes, size_t count, CFStringEncoding encoding,
-                            uint16_t *units, size_t *unit_count)
+static bool utf16_decode(const uint8_t *bytes, size_t count, CFStringEncoding encoding,
+                         uint16_t *units, size_t *unit_count)
 {
     size_t i;
     size_t n;
@@ -319,7 +327,7 @@ static bool rv_utf16_decode(const uint8_t *bytes, size_t count, CFStringEncoding
 
 /* UTF-16 code units -> NUL-terminated UTF-8. The caller sizes the buffer at
  * three bytes per unit; a surrogate pair needs four bytes for two units. */
-static size_t rv_utf16_encode_utf8(const uint16_t *units, CFIndex length, char *out)
+static size_t utf16_encode_utf8(const uint16_t *units, CFIndex length, char *out)
 {
     CFIndex i;
     size_t o = 0;
@@ -355,7 +363,7 @@ static size_t rv_utf16_encode_utf8(const uint16_t *units, CFIndex length, char *
     return o;
 }
 
-static uint16_t *rv_units_alloc(size_t count)
+static uint16_t *units_alloc(size_t count)
 {
     if (count > (SIZE_MAX / sizeof(uint16_t)) - 1) {
         return NULL;
@@ -367,7 +375,7 @@ static uint16_t *rv_units_alloc(size_t count)
  * One malloc block: header, UTF-8 copy, then the 2-byte aligned UTF-16 copy.
  * `units` may be NULL when length is zero.
  */
-static CFStringRef rv_string_create(const uint16_t *units, CFIndex length)
+static CFStringRef string_create(const uint16_t *units, CFIndex length)
 {
     struct __CFString *string;
     size_t header;
@@ -394,13 +402,13 @@ static CFStringRef rv_string_create(const uint16_t *units, CFIndex length)
     if (string == NULL) {
         return NULL;
     }
-    string->isa = &rv_cf_string_class;
+    string->isa = &cf_string_class;
     string->flags = 0;
     string->refcount = 1;
     string->length = length;
     string->utf8 = (const char *)string + header;
     string->chars = (const uint16_t *)((const char *)string + chars_offset);
-    utf8_length = rv_utf16_encode_utf8(units, length, (char *)(uintptr_t)string->utf8);
+    utf8_length = utf16_encode_utf8(units, length, (char *)(uintptr_t)string->utf8);
     if (n > 0) {
         memcpy((void *)(uintptr_t)string->chars, units, n * sizeof(uint16_t));
     }
@@ -428,7 +436,7 @@ CFStringRef CFStringCreateWithBytes(CFAllocatorRef allocator, const uint8_t *byt
 
     switch (encoding) {
     case kCFStringEncodingUTF8: {
-        if (!rv_utf8_decode(bytes, count, NULL, &needed)) {
+        if (!utf8_decode(bytes, count, NULL, &needed)) {
             return NULL;
         }
         break;
@@ -457,14 +465,14 @@ CFStringRef CFStringCreateWithBytes(CFAllocatorRef allocator, const uint8_t *byt
     }
 
     if (needed > 0) {
-        units = rv_units_alloc(needed);
+        units = units_alloc(needed);
         if (units == NULL) {
             return NULL;
         }
     }
     switch (encoding) {
     case kCFStringEncodingUTF8:
-        (void)rv_utf8_decode(bytes, count, units, NULL);
+        (void)utf8_decode(bytes, count, units, NULL);
         break;
     case kCFStringEncodingASCII:
         for (size_t i = 0; i < count; i++) {
@@ -473,17 +481,17 @@ CFStringRef CFStringCreateWithBytes(CFAllocatorRef allocator, const uint8_t *byt
         break;
     case kCFStringEncodingMacRoman:
         for (size_t i = 0; i < count; i++) {
-            units[i] = rv_macroman_to_unicode(bytes[i]);
+            units[i] = macroman_to_unicode(bytes[i]);
         }
         break;
     default:
-        if (!rv_utf16_decode(bytes, count, encoding, units, NULL)) {
+        if (!utf16_decode(bytes, count, encoding, units, NULL)) {
             free(units);
             return NULL;
         }
         break;
     }
-    string = rv_string_create(units, (CFIndex)needed);
+    string = string_create(units, (CFIndex)needed);
     free(units);
     return string;
 }
@@ -509,10 +517,10 @@ CFIndex CFStringGetLength(CFStringRef string)
     if (string == NULL) {
         return 0;
     }
-    if (rv_is_constant(string)) {
+    if (is_constant(string)) {
         return (CFIndex)((const struct __CFConstString *)(const void *)string)->length;
     }
-    return rv_mutable_string(string)->length;
+    return mutable_string(string)->length;
 }
 
 CFIndex CFStringGetMaximumSizeForEncoding(CFIndex length, CFStringEncoding encoding)
@@ -541,19 +549,19 @@ CFIndex CFStringGetMaximumSizeForEncoding(CFIndex length, CFStringEncoding encod
     }
 }
 
-static Boolean rv_write_utf8(CFStringRef string, char *buffer, size_t capacity)
+static Boolean write_utf8(CFStringRef string, char *buffer, size_t capacity)
 {
     CFIndex length = CFStringGetLength(string);
     CFIndex i;
     size_t o = 0;
 
     for (i = 0; i < length; i++) {
-        uint32_t scalar = rv_string_unit(string, i);
+        uint32_t scalar = string_unit(string, i);
         char encoded[4];
         size_t n;
 
         if (scalar >= 0xD800 && scalar <= 0xDBFF && i + 1 < length) {
-            uint16_t low = rv_string_unit(string, i + 1);
+            uint16_t low = string_unit(string, i + 1);
 
             if (low >= 0xDC00 && low <= 0xDFFF) {
                 scalar = 0x10000 + (((scalar - 0xD800) << 10) | (uint32_t)(low - 0xDC00));
@@ -595,8 +603,7 @@ static Boolean rv_write_utf8(CFStringRef string, char *buffer, size_t capacity)
     return true;
 }
 
-static Boolean rv_write_single_byte(CFStringRef string, char *buffer, size_t capacity,
-                                    bool macroman)
+static Boolean write_single_byte(CFStringRef string, char *buffer, size_t capacity, bool macroman)
 {
     CFIndex length = CFStringGetLength(string);
     CFIndex i;
@@ -605,13 +612,13 @@ static Boolean rv_write_single_byte(CFStringRef string, char *buffer, size_t cap
         return false;
     }
     for (i = 0; i < length; i++) {
-        uint32_t scalar = rv_string_unit(string, i);
+        uint32_t scalar = string_unit(string, i);
         int byte;
 
         if (!macroman && scalar >= 0x80) {
             return false;
         }
-        byte = macroman ? rv_unicode_to_macroman(scalar) : (int)scalar;
+        byte = macroman ? unicode_to_macroman(scalar) : (int)scalar;
         if (byte < 0) {
             return false;
         }
@@ -621,8 +628,8 @@ static Boolean rv_write_single_byte(CFStringRef string, char *buffer, size_t cap
     return true;
 }
 
-static Boolean rv_write_utf16(CFStringRef string, char *buffer, size_t capacity,
-                              CFStringEncoding encoding)
+static Boolean write_utf16(CFStringRef string, char *buffer, size_t capacity,
+                           CFStringEncoding encoding)
 {
     CFIndex length = CFStringGetLength(string);
     CFIndex i;
@@ -631,7 +638,7 @@ static Boolean rv_write_utf16(CFStringRef string, char *buffer, size_t capacity,
         return false;
     }
     for (i = 0; i < length; i++) {
-        uint16_t unit = rv_string_unit(string, i);
+        uint16_t unit = string_unit(string, i);
 
         if (encoding == kCFStringEncodingUTF16BE) {
             buffer[2 * i] = (char)(unit >> 8);
@@ -661,15 +668,15 @@ Boolean CFStringGetCString(CFStringRef string, char *buffer, CFIndex bufferSize,
     capacity = (size_t)bufferSize;
     switch (encoding) {
     case kCFStringEncodingUTF8:
-        return rv_write_utf8(string, buffer, capacity);
+        return write_utf8(string, buffer, capacity);
     case kCFStringEncodingASCII:
-        return rv_write_single_byte(string, buffer, capacity, false);
+        return write_single_byte(string, buffer, capacity, false);
     case kCFStringEncodingMacRoman:
-        return rv_write_single_byte(string, buffer, capacity, true);
+        return write_single_byte(string, buffer, capacity, true);
     case kCFStringEncodingUTF16:
     case kCFStringEncodingUTF16BE:
     case kCFStringEncodingUTF16LE:
-        return rv_write_utf16(string, buffer, capacity, encoding);
+        return write_utf16(string, buffer, capacity, encoding);
     default:
         return false;
     }
@@ -680,8 +687,8 @@ const char *CFStringGetCStringPtr(CFStringRef string, CFStringEncoding encoding)
     if (string == NULL) {
         return NULL;
     }
-    if (!rv_is_constant(string)) {
-        const struct __CFString *created = rv_mutable_string(string);
+    if (!is_constant(string)) {
+        const struct __CFString *created = mutable_string(string);
         size_t i;
 
         if (encoding == kCFStringEncodingUTF8) {
@@ -723,7 +730,7 @@ const char *CFStringGetCStringPtr(CFStringRef string, CFStringEncoding encoding)
     }
 }
 
-static uint16_t rv_fold_case(uint16_t unit)
+static uint16_t fold_case(uint16_t unit)
 {
     return unit >= 'A' && unit <= 'Z' ? (uint16_t)(unit + ('a' - 'A')) : unit;
 }
@@ -755,12 +762,12 @@ CFComparisonResult CFStringCompareWithOptions(CFStringRef string1, CFStringRef s
         CFIndex index1 = backwards ? rangeToCompare.location + rangeToCompare.length - 1 - i
                                    : rangeToCompare.location + i;
         CFIndex index2 = backwards ? length2 - 1 - i : i;
-        uint16_t unit1 = rv_string_unit(string1, index1);
-        uint16_t unit2 = rv_string_unit(string2, index2);
+        uint16_t unit1 = string_unit(string1, index1);
+        uint16_t unit2 = string_unit(string2, index2);
 
         if (fold) {
-            unit1 = rv_fold_case(unit1);
-            unit2 = rv_fold_case(unit2);
+            unit1 = fold_case(unit1);
+            unit2 = fold_case(unit2);
         }
         if (unit1 != unit2) {
             return unit1 < unit2 ? kCFCompareLessThan : kCFCompareGreaterThan;
@@ -781,7 +788,7 @@ CFComparisonResult CFStringCompare(CFStringRef string1, CFStringRef string2,
 
 /* The four-unit step of Darwin's hash; doing it per unit in two shifts would
  * need unsafe signed arithmetic, so the constants are used as written. */
-static uint64_t rv_hash_four(uint64_t hash, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
+static uint64_t hash_four(uint64_t hash, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
 {
     return hash * 67503105u + (uint64_t)a * 16974593u + (uint64_t)b * 66049u + (uint64_t)c * 257u +
            (uint64_t)d;
@@ -808,30 +815,30 @@ CFHashCode CFStringHash(CFStringRef string)
         CFIndex start;
 
         for (i = 0; i < 32; i += 4) {
-            hash = rv_hash_four(hash, rv_string_unit(string, i), rv_string_unit(string, i + 1),
-                                rv_string_unit(string, i + 2), rv_string_unit(string, i + 3));
+            hash = hash_four(hash, string_unit(string, i), string_unit(string, i + 1),
+                             string_unit(string, i + 2), string_unit(string, i + 3));
         }
         start = (length >> 1) - 16;
         for (i = 0; i < 32; i += 4) {
-            hash = rv_hash_four(
-                hash, rv_string_unit(string, start + i), rv_string_unit(string, start + i + 1),
-                rv_string_unit(string, start + i + 2), rv_string_unit(string, start + i + 3));
+            hash =
+                hash_four(hash, string_unit(string, start + i), string_unit(string, start + i + 1),
+                          string_unit(string, start + i + 2), string_unit(string, start + i + 3));
         }
         start = length - 32;
         for (i = 0; i < 32; i += 4) {
-            hash = rv_hash_four(
-                hash, rv_string_unit(string, start + i), rv_string_unit(string, start + i + 1),
-                rv_string_unit(string, start + i + 2), rv_string_unit(string, start + i + 3));
+            hash =
+                hash_four(hash, string_unit(string, start + i), string_unit(string, start + i + 1),
+                          string_unit(string, start + i + 2), string_unit(string, start + i + 3));
         }
     }
     else {
         i = 0;
         for (; i + 3 < length; i += 4) {
-            hash = rv_hash_four(hash, rv_string_unit(string, i), rv_string_unit(string, i + 1),
-                                rv_string_unit(string, i + 2), rv_string_unit(string, i + 3));
+            hash = hash_four(hash, string_unit(string, i), string_unit(string, i + 1),
+                             string_unit(string, i + 2), string_unit(string, i + 3));
         }
         for (; i < length; i++) {
-            hash = hash * 257u + rv_string_unit(string, i);
+            hash = hash * 257u + string_unit(string, i);
         }
     }
     return (CFHashCode)(hash + (hash << (length & 31)));
@@ -847,7 +854,7 @@ CFHashCode CFHash(CFTypeRef cf)
 
 CFTypeID CFStringGetTypeID(void)
 {
-    return RV_CF_STRING_TYPE_ID;
+    return CF_STRING_TYPE_ID;
 }
 
 CFTypeID CFGetTypeID(CFTypeRef cf)
@@ -859,7 +866,7 @@ CFTypeID CFGetTypeID(CFTypeRef cf)
     }
     isa = *(const void *const *)cf;
     if (isa == (const void *)&__CFConstantStringClassReference ||
-        isa == (const void *)&rv_cf_string_class) {
+        isa == (const void *)&cf_string_class) {
         return CFStringGetTypeID();
     }
     return 0;
@@ -867,8 +874,8 @@ CFTypeID CFGetTypeID(CFTypeRef cf)
 
 CFTypeRef CFRetain(CFTypeRef cf)
 {
-    if (cf != NULL && !rv_is_constant((CFStringRef)cf)) {
-        rv_mutable_string((CFStringRef)cf)->refcount += 1;
+    if (cf != NULL && !is_constant((CFStringRef)cf)) {
+        mutable_string((CFStringRef)cf)->refcount += 1;
     }
     return cf;
 }
@@ -877,10 +884,10 @@ void CFRelease(CFTypeRef cf)
 {
     struct __CFString *string;
 
-    if (cf == NULL || rv_is_constant((CFStringRef)cf)) {
+    if (cf == NULL || is_constant((CFStringRef)cf)) {
         return;
     }
-    string = rv_mutable_string((CFStringRef)cf);
+    string = mutable_string((CFStringRef)cf);
     if (string->refcount == 0) {
         return;
     }

@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # PureDarwin as a seed source
 
 PureDarwin (github.com/PureDarwin/PureDarwin) builds an operating system on the same XNU
 line we vendor (xnu-12377) and boots it on PCs and arm64 machines. This document lists
-which parts of it ravynOS may take, which it should only study, and which it must avoid,
+which parts of it GRAPHYX may take, which it should only study, and which it must avoid,
 and why. It applies [DECISIONS.md](DECISIONS.md) ADR-27. Subsystem numbers refer to
 [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md).
 
@@ -20,7 +20,7 @@ The survey covered PureDarwin at commit `0c1990c8`, plus its external `xnu-loade
   CDDL, CC-BY-SA, or with no license header are not taken.
 - **Files with no header** are treated as unlicensed until their authors state a
   license (section 6).
-- **GPL and LGPL files** are not copied, and engineers who write the matching ravynOS
+- **GPL and LGPL files** are not copied, and engineers who write the matching GRAPHYX
   code do not read them (section 5).
 - **Taking code** means vendoring it like any upstream: the untouched tree in
   `<component>/upstream/`, changes as patches, and a `_PROVENANCE` file naming
@@ -28,7 +28,7 @@ The survey covered PureDarwin at commit `0c1990c8`, plus its external `xnu-loade
   states "based on PureDarwin", as PureDarwin's NOTICE asks of derived work. A seed
   comes back only as a new component in its section 3.2 layout directory, passing the
   seed audit (recorded in `Docs/spec/<subsystem>/AUDIT.md`) and gaining a manifest
-  that `rv` builds.
+  that `forge` builds.
 - **PureDarwin edits XNU in place**, without a patch series. Changes we want are
   re-cut, by topic, as patches in `Kernel/patches/<series>/` with `why:`/`fate:`
   headers, and reviewed one hunk at a time. Edits to Apple's files are APSL-2.0.
@@ -76,7 +76,7 @@ Notes:
 | FreeBSD em, igc, rge drivers | take | S11 |
 | Wi-Fi: iwlwifi, rtw89 (BSD side), iwn, rtwn, run | take | S11 |
 | virtio block, net, GPU, input (BSD-2 side) | take | S10 |
-| `RavynAHCIPort`, `RavynXHCIPort` (MIT) | take | S10 |
+| `AHCIPort`, `XHCIPort` (MIT) | take | S10 |
 | `PDRealtek8111` (BSD) | take | S10 |
 | Apple IOKit families with PD edits | take from Apple; diff edits | S06, S10 |
 | IOUSBFamily reconstruction, NVMe, GOP FB | study; no headers | S10 |
@@ -118,7 +118,7 @@ shared pieces in `kpi-core`, so the code is restructured as it comes in.
 
 Notes:
 
-- PureDarwin's AppKit descends from the same Cocotron and ravynOS code as our
+- PureDarwin's AppKit descends from the same Cocotron code as our
   `old:Frameworks/AppKit`, with several hundred lines of fixes per core class
   driven by Firefox. Its MIT files are a better seed than ours for those classes.
 - Several of PureDarwin's frameworks return fake success, for example an empty window
@@ -140,9 +140,9 @@ Notes:
 - `cmake/circular.cmake` (GPL-3).
 - Trenta icons under `src/Userspace/*/Resources` (CC-BY-SA-4.0).
 
-## 6. Taken by ravynOS before this survey
+## 6. Taken by GRAPHYX before this survey
 
-Upstream ravynOS took several PureDarwin pieces before this survey: the IOUSBFamily
+The earlier desktop tree took several PureDarwin pieces before this survey: the IOUSBFamily
 reconstruction (no license header, GAP-42), PureDarwin's changes to Apple's IOACPIFamily,
 AppleAPIC, ApplePS2Controller and IOPCIFamily (APSL), the CMake scripts and libkmod
 recorded in `Kernel/_PROVENANCE`, the toolchain import in
@@ -158,7 +158,7 @@ Sent before any affected file is taken:
    `PDACPIGlue.cpp`, `PDACPIPower.cpp`, the arm64 platform expert, `IONVMEFamily`,
    `IOGOPFramebuffer`, `PDHyperV`, the ext4 driver, the IOUSBFamily reconstruction, the
    new riscv64 files in XNU, the IOUSBFamily reconstruction files already in the
-   ravynOS tree (`IOUSBController*`, `IOUSBDevice.cpp`, `IOUSBInterface.cpp`), `CGL.c`, the QuartzCore files, and the AppKit additions
+   GRAPHYX tree (`IOUSBController*`, `IOUSBDevice.cpp`, `IOUSBInterface.cpp`), `CGL.c`, the QuartzCore files, and the AppKit additions
    (`NSStoryboard.m`, `NSAccessibility.m`, `NSNibArchiveUnarchiver.m`).
 2. Whether the MPL-2.0-only files (Foundation, CoreServices, HIServices, the EFI NVRAM,
    embedded controller, I2C and USB networking drivers) can be offered under

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
- * amfi_check_dyld_policy_self() for ravynOS, which has no AMFI policy
+ * amfi_check_dyld_policy_self() for GRAPHYX, which has no AMFI policy
  * service. A restricted process (setuid or setgid, __RESTRICT segment, or
  * CS_RESTRICT code-signing flag) gets no ALLOW flags: dyld then prunes
  * DYLD_* from the environment, ignores load-path and insertion variables,

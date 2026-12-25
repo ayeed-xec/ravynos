@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /* apfs_read: compare one corpus image against its manifest
  * (Docs/design/apfs/test-plan.md, schema apfs-corpus-manifest/1).

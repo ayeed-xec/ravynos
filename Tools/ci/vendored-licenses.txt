@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Licence fingerprints of the vendored trees pinned by VENDORS (GAP-65).
 # One tab-separated line per file and licence: kind, tree, licence id,
@@ -2662,7 +2662,7 @@ header	msun	BSD-4-Clause	9e7beef47c84dba0b87f909aec84022b06f8df0bb4296b4db0d167e
 header	msun	MIT	3013af22c07c523fe4ce95f8a42c0b4f63f6ae26766f94ff93f673bc14a4e0b2	Libraries/msun/src/s_scalbn.c
 header	msun	MIT	32be793e16c9d29c07278049d5b364683c3e06601e24ae47eefe748743c77371	Libraries/msun/src/s_scalbnl.c
 header	msun	MIT	b8b4f9de9602e402af23d957fc8ba9ceb8c290fceb730e5b81983a0dc76e1522	Libraries/msun/src/s_scalbnf.c
-header	objc4-adopt	Apache-2.0 WITH LLVM-exception	cafd65597b65226e1eed1c721ae80c2be5181381d37f7be67cc0eeba2e6a5634	Libraries/objc4/runtime/llvm-type_traits.h
+header	objc4	Apache-2.0 WITH LLVM-exception	cafd65597b65226e1eed1c721ae80c2be5181381d37f7be67cc0eeba2e6a5634	Libraries/objc4/runtime/llvm-type_traits.h
 header	shell-cmds	APSL-1.0	4042c5838bfd7ef2e30f97776e7bee863ed86b00770cf3efd50a912708270a54	Commands/shell_cmds/xargs/tests/apple_xargs_test.sh
 header	shell-cmds	APSL-1.0	947c27e865c2213ada63863d37a4fbd7f38ab64f76cf52f246d43d7aac8b6175	Commands/shell_cmds/su/tests/su_test.sh
 header	shell-cmds	APSL-1.0	fa6980a04f412989f717817bdd74fcca87ae317b462f003a9a4c140237eec574	Commands/shell_cmds/killall/tests/killall_test.sh
@@ -2902,10 +2902,9 @@ header	xnu	BSD-3-Clause	380308a7d6a60fb2b1feb7949d3cb5237b887a29397ef1e13cc83462
 licence-file	compiler-rt	Apache-2.0 WITH LLVM-exception	1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d	Libraries/compiler-rt/LICENSE.TXT
 licence-file	configd	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Services/configd/APPLE_LICENSE
 licence-file	copyfile	APSL-2.0	4407579a41ee5062dd5451539a05b495e699c4f1c4965c8ad65c9bc3b38d9860	Libraries/libcopyfile/APPLE_LICENSE
-licence-file	corefoundation-adopt	APSL-2.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Frameworks/CoreFoundation/APPLE_LICENSE
+licence-file	corefoundation	APSL-2.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Frameworks/CoreFoundation/APPLE_LICENSE
 licence-file	diskdev-cmds	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Commands/diskdev_cmds/APPLE_LICENSE
 licence-file	dyld	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Libraries/dyld/APPLE_LICENSE
-licence-file	foundation-adopt	MIT	c6870fedf8f008bb1a95610a4c17aa3b97c55503fb40d60906708bd2fa117ccb	Frameworks/Foundation/LICENSE.txt
 licence-file	iofirewirefamily	APSL-1.1	359a21ed59e82096455398ea10c5bc8c3ff28e7acf7935b77751d70e3630fc95	Kernel/Extensions/IOFireWireFamily/APPLE_LICENSE
 licence-file	iokituser	APSL-2.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Frameworks/IOKitUser/APPLE_LICENSE
 licence-file	iousbfamily	APSL-2.0	4606b714aa024061ce03df827f1415c13381beb814ca409858c7d96d8ea7fc73	Kernel/Extensions/IOUSBFamily/USBProberV2/TableViewWithCopying.h
@@ -2924,7 +2923,7 @@ licence-file	libunwind	Apache-2.0 WITH LLVM-exception	b5efebcaca80879234098e52d1
 licence-file	mdnsresponder	Apache-2.0	b46276a73da6301d2dd25a45b04f1b73ccb893a8e420070f49c7afc7f3b097d5	Services/mDNSResponder/LICENSE
 licence-file	migcom	APSL-2.0 AND APSL-1.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Tools/mig/APPLE_LICENSE
 licence-file	network-cmds	APSL-2.0	99ddf37269bd2cee75d02d89b443a137ec9899a50519a4af5fc0c6fd2fd18150	Commands/network_cmds/APPLE_LICENSE
-licence-file	objc4-adopt	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Libraries/objc4/APPLE_LICENSE
+licence-file	objc4	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Libraries/objc4/APPLE_LICENSE
 licence-file	removefile	APSL-2.0	d707244e7b68df28fe975001059545a265977936d31342e751054e7f3bfa6a7f	Libraries/libremovefile/LICENSE
 licence-file	security	APSL-2.0	212846e0145aa50fb3a5aef254a370311a93acf6c1e792e47e0068d64c8c3885	Frameworks/Security/OSX/APPLE_LICENSE
 licence-file	security	APSL-2.0	e5881019d8766c1e88a5fe1dbca4ba40c78011d41fcb18f6e9f50df60182685b	Frameworks/Security/libsecurity_smime/APPLE_LICENSE

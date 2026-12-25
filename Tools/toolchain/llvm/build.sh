@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build the stage-1 toolchain from the fetched llvm-project tree: clang with its
 # resource headers, libclang, lld (all flavors, ld64.lld included), the LLVM
@@ -52,7 +52,7 @@ case "$(uname -sm)" in
         ;;
 esac
 
-# The stage-1 tool set. These targets are what stage 2 and the rv build need;
+# The stage-1 tool set. These targets are what stage 2 and the forge build need;
 # building exactly these keeps the build small and the provenance tight.
 # clang-resource-headers puts stddef.h and the other compiler headers next to
 # clang; without them nothing that includes a C header compiles.

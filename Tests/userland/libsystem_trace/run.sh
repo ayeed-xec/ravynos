@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Runs the host behaviour harness over Libraries/libsystem_trace/src/trace.c,
 # then builds the libsystem_trace component for x86_64 and arm64 and, for
@@ -9,18 +9,18 @@
 #   1. has our identity: LC_ID_DYLIB /usr/lib/system/libsystem_trace.dylib,
 #      current and compatibility version 1.0.0, umbrella System;
 #   2. links the libSystem libraries it calls (libsystem_platform, Libc);
-#   3. passes rv check-links (ADR-110);
+#   3. passes forge check-links (ADR-110);
 #   4. exports exactly the symbols in Docs/spec/libsystem_trace-exports.md;
 #   5. exports the os/log.h and os/log_private.h entry points.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libsystem_trace.XXXXXX")
 
@@ -127,17 +127,17 @@ export_list() {
 check "host behaviour harness" host_harness
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libsystem_trace >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libsystem_trace >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libsystem_trace: rv build -t $arch-ravynos failed" >&2
+        echo "libsystem_trace: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libsystem_trace/libsystem_trace.dylib
+    dylib=$out/$arch-graphyx/libsystem_trace/libsystem_trace.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libSystem dependencies" links_deps "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libsystem_trace
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libsystem_trace
     check "$arch: export list matches Docs/spec/libsystem_trace-exports.md" \
         export_list "$root/Docs/spec/libsystem_trace-exports.md" "$arch" "$dylib"
     check "$arch: logging entry points" exports "$dylib" \

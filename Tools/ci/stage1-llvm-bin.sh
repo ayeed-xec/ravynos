@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Check a restored stage-1 LLVM cache entry and print its bin directory, for
 # the gates and the boot smokes to put first on PATH (WP0.4: CI builds with

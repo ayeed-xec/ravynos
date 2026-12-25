@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The Objective-C object model check (G-5).
@@ -47,13 +47,13 @@ static void check(int ok, const char *what)
 
 /* A target-action target that records its call, the way an NSObject delegate
  * would once NSObject grows an object model of its own. */
-@interface RVRecorder : NSObject {
+@interface Recorder : NSObject {
     int fired;
 }
 - (int)fired;
 @end
 
-@implementation RVRecorder
+@implementation Recorder
 - (int)fired
 {
     return fired;
@@ -110,7 +110,7 @@ int main(void)
     [button setButtonType:3];
     check([button state] == 1, "a checkbox keeps its state");
 
-    RVRecorder *recorder = [[RVRecorder alloc] init];
+    Recorder *recorder = [[Recorder alloc] init];
     [button setTarget:recorder];
     [button setAction:@selector(fireWithSender:)];
     check([button target] == recorder, "NSControl target round-trips");

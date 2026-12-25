@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: dyld/glue.c defines fallback fprintf, __stdoutp/__stderrp and
 # Block runtime symbols for builds whose static libSystem lacks them. The
 # dyld executable links the real libc_dyld (stdio fprintf, findfp) and

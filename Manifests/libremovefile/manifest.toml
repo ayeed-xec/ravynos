@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libremovefile -> libremovefile.dylib, Apple's removefile(3) library, built
 # from the pinned removefile-85.100.6 tree (Libraries/libremovefile) with one
@@ -34,7 +34,7 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libremovefile.dylib"]
@@ -58,14 +58,14 @@ internal = [
     "AppleFeatures",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin",
     "-Wno-availability", "-Wno-deprecated-declarations",
     "-Wno-unused-function", "-Wno-format",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin",
     "-Wno-availability", "-Wno-deprecated-declarations",

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libcache: the pre-defined callbacks of cache_callbacks(3). The hash is
  * 64-bit FNV-1a; purgeable values use libmalloc's purgeable zone calls.

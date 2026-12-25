@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libc++abi.a: the C++ ABI runtime dyld and libdyld link statically, built
 # without exceptions or RTTI like libc++ next to it. Upstream's source list
@@ -33,21 +33,21 @@ sources = [
     "src/stdlib_typeinfo.cpp",
 ]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 # System project: it sees the private headers under usr/local/include.
 private_headers = true
 
 # Two headers live in libc++'s src/include and are included as
-# "include/..."; rv search adds gen/ to the include path, so they are staged
+# "include/..."; forge search adds gen/ to the include path, so they are staged
 # there from the pinned libc++ tree.
 [[generate]]
 outputs = ["include/atomic_support.h"]
-tool = "rv"
+tool = "forge"
 argv = ["stage", "$tree/Libraries/libcxx/src/include/atomic_support.h", "$out"]
 
 [[generate]]
 outputs = ["include/refstring.h"]
-tool = "rv"
+tool = "forge"
 argv = ["stage", "$tree/Libraries/libcxx/src/include/refstring.h", "$out"]
 
 # libcxxabi's CMakeLists builds with C++23 and defines both
@@ -56,13 +56,13 @@ argv = ["stage", "$tree/Libraries/libcxx/src/include/refstring.h", "$out"]
 # is the implementation of dynamic_cast and typeid and cannot be compiled
 # without RTTI (upstream has no switch for it). No-RTTI consumers never pull
 # that member out of the archive.
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-std=c++23", "-Os", "-fno-exceptions",
     "-D_LIBCXXABI_BUILDING_LIBRARY", "-D_LIBCPP_BUILDING_LIBRARY",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-std=c++23", "-Os", "-fno-exceptions",
     "-D_LIBCXXABI_BUILDING_LIBRARY", "-D_LIBCPP_BUILDING_LIBRARY",

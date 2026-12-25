@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libamfi.a: amfi_check_dyld_policy_self(), the dyld policy query dyld makes
 # when BUILDING_DYLD. Unrestricted processes allow every policy; restricted
@@ -16,7 +16,7 @@ private_headers = true
 source_root = "Libraries/libamfi"
 sources = ["amfi.c"]
 include_dirs = ["include"]
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libamfi.a"]

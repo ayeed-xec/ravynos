@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Imported from GitHub: apple-oss-distributions/dyld.git
 * Tag: dyld-1378
 * Commit: fd8d0c4d52320ebf64db34f3cb280310d905c5ae
@@ -11,5 +11,5 @@
   - exclavekit-unavailable: include/mach-o/dyld.h uses
     DYLD_EXCLAVEKIT_UNAVAILABLE on about 36 declarations without defining it
     (Apple's SDK copy is post-processed by an unpublished step). ExclaveKit is
-    not a ravynOS platform, so the macro is defined empty next to
+    not a GRAPHYX platform, so the macro is defined empty next to
     DYLD_DRIVERKIT_UNAVAILABLE.

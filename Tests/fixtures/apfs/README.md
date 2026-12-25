@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS corpus fixtures
 
@@ -37,7 +37,7 @@ drop the mark once a run succeeds.
 
 ## Licence
 
-Every file in this directory is BSD-2-Clause, Copyright (c) 2026 The ravynOS
+Every file in this directory is BSD-2-Clause, Copyright (c) 2026 The GRAPHYX
 Authors: the `.raw.gz` images, the `.raw.manifest.json` manifests and the
 `.fsck.txt` outputs. They are our own test data; `make-corpus.sh` writes the
 files inside the images. The images and their companion files cannot carry an

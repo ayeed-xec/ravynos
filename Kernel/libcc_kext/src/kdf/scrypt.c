@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * scrypt (RFC 7914): PBKDF2-HMAC-SHA256, then ROMix's memory-hard mix, then

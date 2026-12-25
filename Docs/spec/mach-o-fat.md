@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Mach-O: universal (fat) file header
 
@@ -7,7 +7,7 @@ The big-endian archive that wraps several Mach-O slices, as read and written
 by dyld's `mach_o/Universal.cpp`, `common/MachOFile.cpp` and
 `mach_o_writer/UniversalWriter.cpp`. xnu's `EXTERNAL_HEADERS/mach-o/fat.h`
 only describes the 32-bit entry (`fat_arch`), which cannot address the slice
-offsets dyld's writer emits once a slice starts past 4 GiB, so ravynOS stages
+offsets dyld's writer emits once a slice starts past 4 GiB, so GRAPHYX stages
 its own `<mach-o/fat.h>` (BSD-2-Clause) with the 64-bit entry beside it.
 
 ## Sources

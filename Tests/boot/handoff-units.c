@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
 // Host-side tests for the parts of the x86_64 hand-off that are arithmetic
 // and bookkeeping (Docs/BootArgs.md): where the kernel can be placed, how the
@@ -22,22 +22,22 @@
 
 // The loader's own freestanding helpers (Boot/loader/util.c), which also
 // drive the serial port and so cannot be linked into a host program.
-void rv_memset(void *dst, uint8_t value, uint64_t size)
+void fill_bytes(void *dst, uint8_t value, uint64_t size)
 {
     memset(dst, value, size);
 }
 
-void rv_memcpy(void *dst, const void *src, uint64_t size)
+void copy_bytes(void *dst, const void *src, uint64_t size)
 {
     memcpy(dst, src, size);
 }
 
-int rv_streq(const char *a, const char *b)
+int streq(const char *a, const char *b)
 {
     return strcmp(a, b) == 0;
 }
 
-uint64_t rv_strlen(const char *s)
+uint64_t string_length(const char *s)
 {
     return strlen(s);
 }
@@ -58,7 +58,7 @@ static void check(const char *name, int ok)
 #define DESC_SIZE 48u
 #define MAX_DESC 16u
 static uint8_t map_bytes[MAX_DESC * DESC_SIZE];
-static struct rv_memory_map map;
+static struct firmware_memory_map map;
 
 static void map_reset(void)
 {
@@ -72,7 +72,7 @@ static void map_reset(void)
 
 static void map_add(uint32_t type, uint64_t start, uint64_t pages, uint64_t attribute)
 {
-    struct efi_memory_descriptor *d = rv_memory_map_at(&map, rv_memory_map_count(&map));
+    struct efi_memory_descriptor *d = memory_map_at(&map, memory_map_count(&map));
     d->type = type;
     d->pad = 0;
     d->physical_start = start;
@@ -99,75 +99,74 @@ static void map_ovmf(uint32_t type_at_8m)
 
 static void test_placement(void)
 {
-    struct rv_placement p;
+    struct kernel_placement p;
 
     map_ovmf(EfiACPIMemoryNVS);
-    rv_placement_check(&map, 0x100000, 0x800000, &p);
+    placement_check(&map, 0x100000, 0x800000, &p);
     check("placement: free range",
-          p.kind == RV_PLACEMENT_FREE && p.free_pages == 0x700 && p.reclaim_pages == 0);
-    rv_placement_check(&map, 0x100000, 0x801000, &p);
-    check("placement: ACPI NVS blocks", p.kind == RV_PLACEMENT_BLOCKED &&
-                                            p.blocked_at == 0x800000 &&
+          p.kind == PLACEMENT_FREE && p.free_pages == 0x700 && p.reclaim_pages == 0);
+    placement_check(&map, 0x100000, 0x801000, &p);
+    check("placement: ACPI NVS blocks", p.kind == PLACEMENT_BLOCKED && p.blocked_at == 0x800000 &&
                                             p.blocked_type == EfiACPIMemoryNVS);
-    rv_placement_check(&map, 0x900000, 0x1800000, &p);
+    placement_check(&map, 0x900000, 0x1800000, &p);
     check("placement: boot-services data is reclaimed",
-          p.kind == RV_PLACEMENT_RECLAIM && p.reclaim_pages == 0xe80 && p.free_pages == 0x80);
+          p.kind == PLACEMENT_RECLAIM && p.reclaim_pages == 0xe80 && p.free_pages == 0x80);
 
     map_ovmf(EfiBootServicesData);
-    rv_placement_check(&map, 0x100000, 0x2000000, &p);
-    check("placement: whole kernel range without S3", p.kind == RV_PLACEMENT_RECLAIM &&
+    placement_check(&map, 0x100000, 0x2000000, &p);
+    check("placement: whole kernel range without S3", p.kind == PLACEMENT_RECLAIM &&
                                                           p.free_pages == 0x700 + 0x880 &&
                                                           p.reclaim_pages == 0x100 + 0xe80);
-    rv_placement_check(&map, 0xa0000, 0x200000, &p);
-    check("placement: a hole in the map blocks", p.kind == RV_PLACEMENT_BLOCKED &&
+    placement_check(&map, 0xa0000, 0x200000, &p);
+    check("placement: a hole in the map blocks", p.kind == PLACEMENT_BLOCKED &&
                                                      p.blocked_at == 0xa0000 &&
-                                                     p.blocked_type == RV_PLACEMENT_NO_DESCRIPTOR);
-    rv_placement_check(&map, 0x7f00e000, 0x7f010000, &p);
-    check("placement: runtime memory blocks", p.kind == RV_PLACEMENT_BLOCKED &&
+                                                     p.blocked_type == PLACEMENT_NO_DESCRIPTOR);
+    placement_check(&map, 0x7f00e000, 0x7f010000, &p);
+    check("placement: runtime memory blocks", p.kind == PLACEMENT_BLOCKED &&
                                                   p.blocked_at == 0x7f00e000 &&
                                                   p.blocked_type == EfiRuntimeServicesData);
 
     // Loader memory that carries the runtime attribute is the firmware's.
     map_reset();
     map_add(EfiLoaderData, 0x100000, 0x10, EFI_MEMORY_RUNTIME | 0xf);
-    rv_placement_check(&map, 0x100000, 0x110000, &p);
-    check("placement: the runtime attribute blocks any type", p.kind == RV_PLACEMENT_BLOCKED);
+    placement_check(&map, 0x100000, 0x110000, &p);
+    check("placement: the runtime attribute blocks any type", p.kind == PLACEMENT_BLOCKED);
     map_reset();
     map_add(EfiLoaderCode, 0x100000, 0x8, 0xf);
     map_add(EfiLoaderData, 0x108000, 0x8, 0xf);
     map_add(EfiBootServicesCode, 0x110000, 0x10, 0xf);
-    rv_placement_check(&map, 0x100000, 0x120000, &p);
+    placement_check(&map, 0x100000, 0x120000, &p);
     check("placement: loader and boot-services code are reclaimed",
-          p.kind == RV_PLACEMENT_RECLAIM && p.reclaim_pages == 0x20);
-    rv_placement_check(&map, 0x100000, 0x100000, &p);
-    check("placement: an empty range is free", p.kind == RV_PLACEMENT_FREE && p.free_pages == 0);
+          p.kind == PLACEMENT_RECLAIM && p.reclaim_pages == 0x20);
+    placement_check(&map, 0x100000, 0x100000, &p);
+    check("placement: an empty range is free", p.kind == PLACEMENT_FREE && p.free_pages == 0);
 }
 
 static void test_arena(void)
 {
-    struct rv_arena a;
-    int ok = rv_arena_layout(0x211234, 0xd10, 0x1800, 0, 0x785, &a) == 0;
+    struct boot_arena a;
+    int ok = arena_layout(0x211234, 0xd10, 0x1800, 0, 0x785, &a) == 0;
     check("arena: layout",
           ok && a.base == 0x212000 && a.boot_args == 0x212000 && a.device_tree == 0x213000 &&
               a.device_tree_pages == 1 && a.memory_map == 0x214000 && a.memory_map_pages == 2 &&
               a.ramdisk == 0x216000 && a.ramdisk_pages == 0 && a.runtime == 0x216000 &&
               a.runtime_pages == 0x785 && a.end == 0x99b000 && a.content_pages == 4);
-    ok = rv_arena_layout(0x212000, 0x1001, 0x1000, 0x2345, 0, &a) == 0;
+    ok = arena_layout(0x212000, 0x1001, 0x1000, 0x2345, 0, &a) == 0;
     check("arena: sized from content, no window",
           ok && a.base == 0x212000 && a.device_tree_pages == 2 && a.memory_map == 0x215000 &&
               a.memory_map_pages == 1 && a.ramdisk == 0x216000 && a.ramdisk_pages == 3 &&
               a.runtime == a.end && a.end == 0x219000 && a.content_pages == 7);
     check("arena: ends exactly at 4 GB",
-          rv_arena_layout(0xfffff000ull - 0x3000, 0x1000, 0x1000, 0, 1, &a) == 0 &&
+          arena_layout(0xfffff000ull - 0x3000, 0x1000, 0x1000, 0, 1, &a) == 0 &&
               a.end == 0x100000000ull);
     check("arena: past 4 GB refused",
-          rv_arena_layout(0xfffff000ull - 0x3000, 0x1000, 0x1000, 0, 2, &a) != 0);
+          arena_layout(0xfffff000ull - 0x3000, 0x1000, 0x1000, 0, 2, &a) != 0);
     check("arena: absurd sizes refused",
-          rv_arena_layout(0x200000, UINT64_MAX, 0x1000, 0, 0, &a) != 0 &&
-              rv_arena_layout(0x200000, 0x1000, UINT64_MAX, 0, 0, &a) != 0 &&
-              rv_arena_layout(0x200000, 0x1000, 0x1000, UINT64_MAX, 0, &a) != 0 &&
-              rv_arena_layout(0x200000, 0x1000, 0x1000, 0, UINT64_MAX, &a) != 0 &&
-              rv_arena_layout(UINT64_MAX, 0x1000, 0x1000, 0, 0, &a) != 0);
+          arena_layout(0x200000, UINT64_MAX, 0x1000, 0, 0, &a) != 0 &&
+              arena_layout(0x200000, 0x1000, UINT64_MAX, 0, 0, &a) != 0 &&
+              arena_layout(0x200000, 0x1000, 0x1000, UINT64_MAX, 0, &a) != 0 &&
+              arena_layout(0x200000, 0x1000, 0x1000, 0, UINT64_MAX, &a) != 0 &&
+              arena_layout(UINT64_MAX, 0x1000, 0x1000, 0, 0, &a) != 0);
 }
 
 // SetVirtualAddressMap as a firmware sees it: the arguments, in the order the
@@ -197,13 +196,13 @@ static efi_status EFIAPI fake_svam(efi_uintn size, efi_uintn descriptor_size, ui
 static void test_runtime(void)
 {
     map_ovmf(EfiBootServicesData);
-    check("runtime: pages counted by attribute", rv_runtime_pages(&map) == 0xc1 + 0x100 + 0x400);
+    check("runtime: pages counted by attribute", count_runtime_pages(&map) == 0xc1 + 0x100 + 0x400);
 
-    struct rv_runtime_window w = {0x234000, 0xc1 + 0x100 + 0x400, KERNEL_BASE + 0x234000, 0, 0};
-    int ok = rv_runtime_assign(&map, &w) == 0;
-    const struct efi_memory_descriptor *data = rv_memory_map_at(&map, 5);
-    const struct efi_memory_descriptor *code = rv_memory_map_at(&map, 6);
-    const struct efi_memory_descriptor *mmio = rv_memory_map_at(&map, 7);
+    struct runtime_window w = {0x234000, 0xc1 + 0x100 + 0x400, KERNEL_BASE + 0x234000, 0, 0};
+    int ok = runtime_assign(&map, &w) == 0;
+    const struct efi_memory_descriptor *data = memory_map_at(&map, 5);
+    const struct efi_memory_descriptor *code = memory_map_at(&map, 6);
+    const struct efi_memory_descriptor *mmio = memory_map_at(&map, 7);
     check("runtime: regions packed into the window in map order",
           ok && w.regions == 3 && w.used == 0x5c1 &&
               data->virtual_start == KERNEL_BASE + 0x234000 &&
@@ -211,15 +210,14 @@ static void test_runtime(void)
               mmio->virtual_start == KERNEL_BASE + 0x234000 + 0x1c1 * 0x1000ull);
     int boot_zero = 1;
     for (efi_uintn i = 0; i < 5; i++)
-        boot_zero = boot_zero && rv_memory_map_at(&map, i)->virtual_start == 0;
+        boot_zero = boot_zero && memory_map_at(&map, i)->virtual_start == 0;
     check("runtime: other memory gets no virtual address", boot_zero);
     check("runtime: a table's new address",
-          rv_runtime_virtual(&map, 0x7f9ee018) == code->virtual_start + 0x1018 &&
-              rv_runtime_virtual(&map, 0xffffffff) == mmio->virtual_start + 0x3fffff);
+          runtime_virtual(&map, 0x7f9ee018) == code->virtual_start + 0x1018 &&
+              runtime_virtual(&map, 0xffffffff) == mmio->virtual_start + 0x3fffff);
     check("runtime: an address outside every runtime region has none",
-          rv_runtime_virtual(&map, 0x900000) == 0 &&
-              rv_runtime_virtual(&map, 0x7f9ed000 - 1) == 0 &&
-              rv_runtime_virtual(&map, 0x100000000ull) == 0);
+          runtime_virtual(&map, 0x900000) == 0 && runtime_virtual(&map, 0x7f9ed000 - 1) == 0 &&
+              runtime_virtual(&map, 0x100000000ull) == 0);
 
     struct efi_runtime_services rt;
     memset(&rt, 0, sizeof(rt));
@@ -227,47 +225,46 @@ static void test_runtime(void)
     memset(&svam, 0, sizeof(svam));
     svam.result = EFI_SUCCESS;
     check("runtime: SetVirtualAddressMap argument order",
-          rv_set_virtual_address_map(&rt, &map) == EFI_SUCCESS && svam.calls == 1 &&
+          apply_virtual_address_map(&rt, &map) == EFI_SUCCESS && svam.calls == 1 &&
               svam.size == 8 * DESC_SIZE && svam.descriptor_size == DESC_SIZE &&
               svam.version == EFI_MEMORY_DESCRIPTOR_VERSION && svam.buf == map.buf);
     svam.result = EFI_UNSUPPORTED;
     check("runtime: the firmware's refusal is reported",
-          rv_set_virtual_address_map(&rt, &map) == EFI_UNSUPPORTED);
+          apply_virtual_address_map(&rt, &map) == EFI_UNSUPPORTED);
     svam.calls = 0;
     rt.set_virtual_address_map = 0;
     check("runtime: no service, no call",
-          rv_set_virtual_address_map(&rt, &map) == EFI_INVALID_PARAMETER &&
-              rv_set_virtual_address_map(0, &map) == EFI_INVALID_PARAMETER && svam.calls == 0);
+          apply_virtual_address_map(&rt, &map) == EFI_INVALID_PARAMETER &&
+              apply_virtual_address_map(0, &map) == EFI_INVALID_PARAMETER && svam.calls == 0);
 
     // A window one page short changes nothing.
     map_ovmf(EfiBootServicesData);
-    struct rv_runtime_window small = {0x234000, 0x5c0, KERNEL_BASE + 0x234000, 0, 0};
+    struct runtime_window small = {0x234000, 0x5c0, KERNEL_BASE + 0x234000, 0, 0};
     check("runtime: window too small refused, map untouched",
-          rv_runtime_assign(&map, &small) != 0 &&
-              rv_memory_map_at(&map, 5)->virtual_start == 0x1111 &&
-              rv_memory_map_at(&map, 0)->virtual_start == 0x1111);
-    struct rv_runtime_window odd = {0x234000, 0x1000, KERNEL_BASE + 0x234800, 0, 0};
-    check("runtime: unaligned window refused", rv_runtime_assign(&map, &odd) != 0);
-    struct rv_runtime_window wrap = {0x234000, 0x1000, 0xfffffffffffff000ull, 0, 0};
-    check("runtime: window that wraps refused", rv_runtime_assign(&map, &wrap) != 0);
+          runtime_assign(&map, &small) != 0 && memory_map_at(&map, 5)->virtual_start == 0x1111 &&
+              memory_map_at(&map, 0)->virtual_start == 0x1111);
+    struct runtime_window odd = {0x234000, 0x1000, KERNEL_BASE + 0x234800, 0, 0};
+    check("runtime: unaligned window refused", runtime_assign(&map, &odd) != 0);
+    struct runtime_window wrap = {0x234000, 0x1000, 0xfffffffffffff000ull, 0, 0};
+    check("runtime: window that wraps refused", runtime_assign(&map, &wrap) != 0);
 
     map_reset();
     map_add(EfiConventionalMemory, 0x100000, 0x100, 0xf);
-    struct rv_runtime_window none = {0x234000, 0, KERNEL_BASE + 0x234000, 7, 7};
-    check("runtime: a firmware without runtime regions", rv_runtime_pages(&map) == 0 &&
-                                                             rv_runtime_assign(&map, &none) == 0 &&
+    struct runtime_window none = {0x234000, 0, KERNEL_BASE + 0x234000, 7, 7};
+    check("runtime: a firmware without runtime regions", count_runtime_pages(&map) == 0 &&
+                                                             runtime_assign(&map, &none) == 0 &&
                                                              none.used == 0 && none.regions == 0);
 }
 
 static void test_tsc(void)
 {
-    struct rv_tsc_result r;
+    struct tsc_result r;
     // 2.5 GHz TSC, PM timer at 3579545 Hz, a 50 ms window: 178977 counts
     // (rounded down) and 125 000 000 TSC ticks. Brackets of 2000 ticks.
-    struct rv_tsc_sample a = {1000000, 0xfffff0, 1002000, 0xffffffffu, 1004000};
-    struct rv_tsc_sample b = {126000000, (0xfffff0 + 178977) & 0xffffff, 126002000,
-                              0xffffffffu - 50000000u, 126004000};
-    int ok = rv_tsc_compute(&a, &b, 3579545, 0xffffff, 0, 1, &r) == 0;
+    struct tsc_sample a = {1000000, 0xfffff0, 1002000, 0xffffffffu, 1004000};
+    struct tsc_sample b = {126000000, (0xfffff0 + 178977) & 0xffffff, 126002000,
+                           0xffffffffu - 50000000u, 126004000};
+    int ok = tsc_compute(&a, &b, 3579545, 0xffffff, 0, 1, &r) == 0;
     // 125e6 * 3579545 / 178977 = 2 500 003 492: the count was rounded down.
     check("tsc: frequency from the PM timer across its 24-bit wrap",
           ok && r.tsc_hz == 2500003492ull && r.reference_ticks == 178977);
@@ -281,34 +278,34 @@ static void test_tsc(void)
                                                         r.bus_error_ppm >= r.tsc_error_ppm &&
                                                         r.bus_error_ppm <= r.tsc_error_ppm + 17);
 
-    ok = rv_tsc_compute(&a, &b, 3579545, 0xffffff, 0, 0, &r) == 0;
+    ok = tsc_compute(&a, &b, 3579545, 0xffffff, 0, 0, &r) == 0;
     check("tsc: no APIC, no bus frequency", ok && r.bus_hz == 0 && r.bus_error_ppm == 0);
 
-    ok = rv_tsc_compute(&a, &b, 0, 0, 2400000000ull, 1, &r) == 0;
+    ok = tsc_compute(&a, &b, 0, 0, 2400000000ull, 1, &r) == 0;
     check("tsc: a stated frequency is taken as is",
           ok && r.tsc_hz == 2400000000ull && r.tsc_error_ppm == 0 && r.bus_hz == 960000000ull);
-    check("tsc: nothing to go by is refused", rv_tsc_compute(&a, &b, 0, 0, 0, 1, &r) != 0);
+    check("tsc: nothing to go by is refused", tsc_compute(&a, &b, 0, 0, 0, 1, &r) != 0);
 
-    struct rv_tsc_sample stuck = b;
+    struct tsc_sample stuck = b;
     stuck.reference = a.reference;
     check("tsc: a reference that stood still is refused",
-          rv_tsc_compute(&a, &stuck, 3579545, 0xffffff, 0, 1, &r) != 0);
+          tsc_compute(&a, &stuck, 3579545, 0xffffff, 0, 1, &r) != 0);
     stuck = b;
     stuck.lapic = a.lapic;
     check("tsc: an APIC count that stood still is refused",
-          rv_tsc_compute(&a, &stuck, 3579545, 0xffffff, 0, 1, &r) != 0);
+          tsc_compute(&a, &stuck, 3579545, 0xffffff, 0, 1, &r) != 0);
     check("tsc: a window that runs backwards is refused",
-          rv_tsc_compute(&b, &a, 3579545, 0xffffff, 0, 0, &r) != 0);
-    struct rv_tsc_sample torn = a;
+          tsc_compute(&b, &a, 3579545, 0xffffff, 0, 0, &r) != 0);
+    struct tsc_sample torn = a;
     torn.tsc_b = torn.tsc_a - 1;
     check("tsc: a bracket that runs backwards is refused",
-          rv_tsc_compute(&torn, &b, 3579545, 0xffffff, 0, 0, &r) != 0);
-    struct rv_tsc_sample huge = b;
+          tsc_compute(&torn, &b, 3579545, 0xffffff, 0, 0, &r) != 0);
+    struct tsc_sample huge = b;
     huge.tsc_a = UINT64_MAX - 4000;
     huge.tsc_b = UINT64_MAX - 2000;
     huge.tsc_c = UINT64_MAX;
     check("tsc: a product that does not fit is refused",
-          rv_tsc_compute(&a, &huge, 3579545, 0xffffff, 0, 0, &r) != 0);
+          tsc_compute(&a, &huge, 3579545, 0xffffff, 0, 0, &r) != 0);
 }
 
 // EFI_RNG_PROTOCOL as a firmware offers it.
@@ -358,41 +355,41 @@ static void test_rng(void)
     bs.locate_protocol = fake_locate_protocol;
     rng_protocol.get_rng = fake_get_rng;
 
-    uint8_t cpu_only[RV_RANDOM_SEED_LENGTH], with_protocol[RV_RANDOM_SEED_LENGTH];
+    uint8_t cpu_only[RANDOM_SEED_LENGTH], with_protocol[RANDOM_SEED_LENGTH];
     memset(cpu_only, 0xee, sizeof(cpu_only));
     memset(&rng, 0, sizeof(rng));
-    uint32_t cpu = rv_random_seed(&bs, cpu_only);
+    uint32_t cpu = random_seed(&bs, cpu_only);
     check("rng: without a protocol only the processor contributes",
-          (cpu & RV_RNG_SOURCE_PROTOCOL) == 0 && rng.calls == 0);
+          (cpu & RNG_SOURCE_PROTOCOL) == 0 && rng.calls == 0);
     check("rng: no source means no seed, and zero bytes rather than stale ones",
-          cpu != 0 || all_zero(cpu_only, RV_RANDOM_SEED_LENGTH));
+          cpu != 0 || all_zero(cpu_only, RANDOM_SEED_LENGTH));
 
     rng.present = 1;
     rng.byte = 0x40;
-    uint32_t both = rv_random_seed(&bs, with_protocol);
+    uint32_t both = random_seed(&bs, with_protocol);
     check("rng: the firmware's generator is used when present",
-          both == (cpu | RV_RNG_SOURCE_PROTOCOL) && rng.calls == 1 &&
-              !all_zero(with_protocol, RV_RANDOM_SEED_LENGTH));
+          both == (cpu | RNG_SOURCE_PROTOCOL) && rng.calls == 1 &&
+              !all_zero(with_protocol, RANDOM_SEED_LENGTH));
     if (cpu == 0) {
         int same = 1;
-        for (uint32_t i = 0; i < RV_RANDOM_SEED_LENGTH; i++)
+        for (uint32_t i = 0; i < RANDOM_SEED_LENGTH; i++)
             same = same && with_protocol[i] == (uint8_t)(0x40 + i);
         check("rng: the protocol's bytes are the seed when nothing else answers", same);
     }
     else {
         // The processor's bytes are mixed in, so the seed is not what the
         // firmware returned and two seeds are not the same.
-        uint8_t again[RV_RANDOM_SEED_LENGTH];
-        rv_random_seed(&bs, again);
+        uint8_t again[RANDOM_SEED_LENGTH];
+        random_seed(&bs, again);
         check("rng: sources are mixed, seeds differ",
               memcmp(again, with_protocol, sizeof(again)) != 0);
     }
 
     rng.fail = 1;
-    uint8_t failed[RV_RANDOM_SEED_LENGTH];
-    uint32_t after = rv_random_seed(&bs, failed);
+    uint8_t failed[RANDOM_SEED_LENGTH];
+    uint32_t after = random_seed(&bs, failed);
     check("rng: a protocol that fails contributes nothing",
-          after == cpu && (cpu != 0 || all_zero(failed, RV_RANDOM_SEED_LENGTH)));
+          after == cpu && (cpu != 0 || all_zero(failed, RANDOM_SEED_LENGTH)));
 }
 
 // XNU's walk of a flattened tree (pexpert/pexpert/device_tree.h): a node is
@@ -448,67 +445,67 @@ static void test_dtree(void)
 {
     static uint64_t storage[512];
     static uint8_t flat[4096];
-    struct rv_dt dt;
+    struct device_tree dt;
     uint32_t len = 0;
 
-    rv_dt_init(&dt, storage, sizeof(storage), 8);
-    check("dtree: a node needs a root first", rv_dt_node(&dt, 0, "early") < 0);
-    rv_dt_init(&dt, storage, sizeof(storage), 8);
-    int root = rv_dt_root(&dt, "/");
-    int chosen = rv_dt_node(&dt, root, "chosen");
-    int map_node = rv_dt_node(&dt, chosen, "memory-map");
-    int efi = rv_dt_node(&dt, root, "efi");
+    dt_init(&dt, storage, sizeof(storage), 8);
+    check("dtree: a node needs a root first", dt_node(&dt, 0, "early") < 0);
+    dt_init(&dt, storage, sizeof(storage), 8);
+    int root = dt_root(&dt, "/");
+    int chosen = dt_node(&dt, root, "chosen");
+    int map_node = dt_node(&dt, chosen, "memory-map");
+    int efi = dt_node(&dt, root, "efi");
     char line[40];
     strcpy(line, "debug=0x14e");
     int ok = root == 0 && chosen > 0 && map_node > 0 && efi > 0 &&
-             rv_dt_string(&dt, chosen, "boot-args", line) == 0 &&
-             rv_dt_u64(&dt, efi, "table", 0) == 0 && rv_dt_u32(&dt, efi, "revision", 0x10000) == 0;
+             dt_string(&dt, chosen, "boot-args", line) == 0 && dt_u64(&dt, efi, "table", 0) == 0 &&
+             dt_u32(&dt, efi, "revision", 0x10000) == 0;
     // The builder keeps no pointer into the caller's memory.
     memset(line, 'x', sizeof(line) - 1);
     static const uint32_t range[2] = {0x213000, 0xd10};
-    ok = ok && rv_dt_prop(&dt, map_node, "DeviceTree", range, sizeof(range)) == 0;
+    ok = ok && dt_prop(&dt, map_node, "DeviceTree", range, sizeof(range)) == 0;
     check("dtree: build", ok);
-    check("dtree: a second root is refused", rv_dt_root(&dt, "/") < 0);
-    rv_dt_init(&dt, storage, sizeof(storage), 8);
-    root = rv_dt_root(&dt, "/");
-    chosen = rv_dt_node(&dt, root, "chosen");
-    map_node = rv_dt_node(&dt, chosen, "memory-map");
-    efi = rv_dt_node(&dt, root, "efi");
+    check("dtree: a second root is refused", dt_root(&dt, "/") < 0);
+    dt_init(&dt, storage, sizeof(storage), 8);
+    root = dt_root(&dt, "/");
+    chosen = dt_node(&dt, root, "chosen");
+    map_node = dt_node(&dt, chosen, "memory-map");
+    efi = dt_node(&dt, root, "efi");
     strcpy(line, "debug=0x14e");
-    rv_dt_string(&dt, chosen, "boot-args", line);
+    dt_string(&dt, chosen, "boot-args", line);
     memset(line, 'x', sizeof(line) - 1);
-    rv_dt_u64(&dt, efi, "table", 0);
-    rv_dt_u32(&dt, efi, "revision", 0x10000);
-    rv_dt_prop(&dt, map_node, "DeviceTree", range, sizeof(range));
+    dt_u64(&dt, efi, "table", 0);
+    dt_u32(&dt, efi, "revision", 0x10000);
+    dt_prop(&dt, map_node, "DeviceTree", range, sizeof(range));
     check("dtree: a duplicate property is refused",
-          rv_dt_u32(&dt, efi, "revision", 1) != 0 && rv_dt_size(&dt) == 0);
+          dt_u32(&dt, efi, "revision", 1) != 0 && dt_size(&dt) == 0);
 
     // A failed builder stays failed; start again for the rest.
-    rv_dt_init(&dt, storage, sizeof(storage), 8);
-    root = rv_dt_root(&dt, "/");
-    chosen = rv_dt_node(&dt, root, "chosen");
-    map_node = rv_dt_node(&dt, chosen, "memory-map");
-    efi = rv_dt_node(&dt, root, "efi");
+    dt_init(&dt, storage, sizeof(storage), 8);
+    root = dt_root(&dt, "/");
+    chosen = dt_node(&dt, root, "chosen");
+    map_node = dt_node(&dt, chosen, "memory-map");
+    efi = dt_node(&dt, root, "efi");
     strcpy(line, "debug=0x14e");
-    rv_dt_string(&dt, chosen, "boot-args", line);
+    dt_string(&dt, chosen, "boot-args", line);
     memset(line, 'x', sizeof(line) - 1);
-    rv_dt_u64(&dt, efi, "table", 0);
-    rv_dt_u32(&dt, efi, "revision", 0x10000);
-    rv_dt_prop(&dt, map_node, "DeviceTree", range, sizeof(range));
-    uint32_t size = rv_dt_size(&dt);
+    dt_u64(&dt, efi, "table", 0);
+    dt_u32(&dt, efi, "revision", 0x10000);
+    dt_prop(&dt, map_node, "DeviceTree", range, sizeof(range));
+    uint32_t size = dt_size(&dt);
     // Four nodes with a name each, plus four properties: 4 * 8 bytes of node
     // headers, 8 * 36 of property headers, and the padded values.
     uint32_t values = 4 /* "/" */ + 8 /* chosen */ + 12 /* memory-map */ + 4 /* efi */ +
                       12 /* boot-args */ + 8 + 4 + 8;
     check("dtree: size is the content's", size == 4 * 8 + 8 * 36 + values);
     check("dtree: a late value of the same length replaces the old one",
-          rv_dt_set_u64(&dt, efi, "table", 0xffffff80003f4b98ull) == 0 && rv_dt_size(&dt) == size);
+          dt_set_u64(&dt, efi, "table", 0xffffff80003f4b98ull) == 0 && dt_size(&dt) == size);
     check("dtree: a late value of another length is refused",
-          rv_dt_set(&dt, efi, "table", range, 4) != 0 &&
-              rv_dt_set(&dt, efi, "absent", range, 8) != 0 && rv_dt_size(&dt) == size);
-    check("dtree: a buffer that is too small gets nothing", rv_dt_build(&dt, flat, size - 1) == 0);
+          dt_set(&dt, efi, "table", range, 4) != 0 && dt_set(&dt, efi, "absent", range, 8) != 0 &&
+              dt_size(&dt) == size);
+    check("dtree: a buffer that is too small gets nothing", dt_build(&dt, flat, size - 1) == 0);
     memset(flat, 0xcc, sizeof(flat));
-    check("dtree: flatten", rv_dt_build(&dt, flat, sizeof(flat)) == size);
+    check("dtree: flatten", dt_build(&dt, flat, sizeof(flat)) == size);
     const uint8_t *f_chosen = flat_child(flat, "chosen");
     const uint8_t *f_efi = flat_child(flat, "efi");
     const uint8_t *f_map = f_chosen != 0 ? flat_child(f_chosen, "memory-map") : 0;
@@ -533,20 +530,20 @@ static void test_dtree(void)
 
     // Storage that runs out fails the builder for good, never a short tree.
     static uint64_t tiny[32];
-    rv_dt_init(&dt, tiny, sizeof(tiny), 2);
-    root = rv_dt_root(&dt, "/");
+    dt_init(&dt, tiny, sizeof(tiny), 2);
+    root = dt_root(&dt, "/");
     static const uint8_t blob[512];
     check("dtree: storage exhausted is an error",
-          root == 0 && rv_dt_prop(&dt, root, "blob", blob, sizeof(blob)) != 0 &&
-              rv_dt_size(&dt) == 0 && rv_dt_u32(&dt, root, "small", 1) != 0);
-    rv_dt_init(&dt, storage, sizeof(storage), 2);
-    root = rv_dt_root(&dt, "/");
+          root == 0 && dt_prop(&dt, root, "blob", blob, sizeof(blob)) != 0 && dt_size(&dt) == 0 &&
+              dt_u32(&dt, root, "small", 1) != 0);
+    dt_init(&dt, storage, sizeof(storage), 2);
+    root = dt_root(&dt, "/");
     check("dtree: the node table is bounded",
-          rv_dt_node(&dt, root, "a") > 0 && rv_dt_node(&dt, root, "b") < 0 && rv_dt_size(&dt) == 0);
-    rv_dt_init(&dt, storage, sizeof(storage), 4);
-    root = rv_dt_root(&dt, "/");
+          dt_node(&dt, root, "a") > 0 && dt_node(&dt, root, "b") < 0 && dt_size(&dt) == 0);
+    dt_init(&dt, storage, sizeof(storage), 4);
+    root = dt_root(&dt, "/");
     check("dtree: a property name must fit XNU's 32 bytes",
-          rv_dt_u32(&dt, root, "a-property-name-of-thirty-two-ch", 1) != 0);
+          dt_u32(&dt, root, "a-property-name-of-thirty-two-ch", 1) != 0);
 }
 
 int main(void)

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_c exports
 
@@ -7,9 +7,9 @@ Expected symbol list for `libsystem_c.dylib` from the pinned tree `Libraries/Lib
 (Libc-1752.120.2, ADR-120). The list was recorded from the built dylib with
 `llvm-nm -gUj` and is the contract the component test enforces; Mach-O names
 carry a leading underscore. The built dylib has **1347** exports on
-`x86_64-ravynos` and **1308** on `arm64-ravynos` (measured with `llvm-nm -gUj`).
-Both targets export the **1308** symbols listed under both targets; `x86_64-ravynos`
-additionally exports 39 x86_64-only symbols and `arm64-ravynos` none.
+`x86_64-graphyx` and **1308** on `arm64-graphyx` (measured with `llvm-nm -gUj`).
+Both targets export the **1308** symbols listed under both targets; `x86_64-graphyx`
+additionally exports 39 x86_64-only symbols and `arm64-graphyx` none.
 
 `$NOCANCEL`, `$INODE64`, `$1050` and `$DARWIN_EXTSN` suffixes come from the
 variant objects the manifest compiles (CANCELABLE, DARWINEXTSN, INODE32, PRE1050);
@@ -57,7 +57,7 @@ Both targets:  `$ld$weak$os10.11$_basename_r`,
   `___rec_fd`, `___rec_fmap`, `___rec_fpipe`, `___rec_get`, `___rec_iput`,
   `___rec_open`, `___rec_put`, `___rec_ret`, `___rec_search`, `___rec_seq`,
   `___rec_sync`, `___rec_vmap`, `___rec_vpipe`, `___reclaim_buf`,
-  `___rshift_D2A`, `___rv_alloc_D2A`, `___s2b_D2A`, `___sF`, `___sclose`,
+  `___rshift_D2A`, `___alloc_D2A`, `___s2b_D2A`, `___sF`, `___sclose`,
   `___sdidinit`, `___setonlyClocaleconv`, `___sflags`, `___sflush`, `___sfp`,
   `___sfvwrite`, `___sglue`, `___sinit`, `___slbexpand`, `___smakebuf`,
   `___snprintf_chk`, `___snprintf_object_size_chk`, `___split_page`,
@@ -331,7 +331,7 @@ The macOS 26.5 `libsystem_c.tbd` (current version 1752.120.2) lists 1370 symbols
   `_bcmp`, `_bzero`, `_index`, `_memccpy`, `_memchr`, `_memcmp`, `_memcpy`,
   `_memmove`, `_memset`, `_memset_pattern16`, `_memset_pattern4`,
   `_memset_pattern8`, `_strchr`, `_strcmp`, `_strcpy`, `_strlcat`, `_strlcpy`,
-  `_strlen`, `_strncmp`, `_strncpy`, `_strnlen`, `_strstr`. In ravynOS these are
+  `_strlen`, `_strncmp`, `_strncpy`, `_strnlen`, `_strstr`. In GRAPHYX these are
   exported by `libsystem_platform` (ADR-106, ADR-109) and `libsystem_c` imports them;
   ld64.lld cannot add an alias of an imported symbol (so `_index`, the legacy alias
   of `__platform_strchr`, is also a known gap, below).
@@ -358,7 +358,7 @@ reason in the entry); the component test requires the list to be exact:
   `_getgroupcount`, `_getgrouplist`, `_getifaddrs`, `_getpwnam`, `_getpwuid`,
   `_getpwuid_r`, `_if_nametoindex`, `_mbr_gid_to_uuid`, `_mbr_uid_to_uuid`,
   `_mbr_uuid_to_id`
-- `libsystem_m` (4 on `x86_64-ravynos`, 3 on `arm64-ravynos`): `_fegetenv`,
+- `libsystem_m` (4 on `x86_64-graphyx`, 3 on `arm64-graphyx`): `_fegetenv`,
   `_fegetround`, `_fesetenv`, and on x86_64 only `_fma`
 - `libsystem_notify` (5, both targets): `_notify_cancel`, `_notify_check`,
   `_notify_monitor_file`, `_notify_post`, `_notify_register_check`

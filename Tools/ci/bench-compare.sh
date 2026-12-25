@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Compare libcc_kext bench JSON files and fail when a primitive got more than
 # BENCH_SLOWDOWN_MAX percent slower (default 5) than OpenSSL, measured in each

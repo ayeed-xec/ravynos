@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libSystem.B.dylib: the umbrella library of libSystem (ADR-157, ADR-159).
-# rv reads Libraries/libSystem/{requiredlibs,optionallibs} itself and
+# forge reads Libraries/libSystem/{requiredlibs,optionallibs} itself and
 # re-exports every member that is built; the compatibility symlinks and the
 # System.framework links are install steps. Docs/spec/libSystem-members.md
 # lists the members and the ones still absent. init.c and CompatibilityHacks.c
 # take one local patch (Manifests/libSystem/patches) that guards the calls to
-# members the tree does not build yet behind RAVYN_HAVE_* defaults of 0, and
+# members the tree does not build yet behind HAVE_* defaults of 0, and
 # SYSTEM_VERSION_COMPAT_ENABLED is 0 while those guards are.
 
 name    = "libSystem"
@@ -29,16 +29,16 @@ compatibility_version = "1.0.0"
 umbrella              = "System"
 private_headers       = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fno-builtin", "-fno-common",
     "-fno-stack-protector", "-fvisibility=hidden", "-Wno-availability",
     "-DSYSTEM_VERSION_COMPAT_ENABLED=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fno-builtin", "-fno-common",
     "-fno-stack-protector", "-fvisibility=hidden", "-Wno-availability",

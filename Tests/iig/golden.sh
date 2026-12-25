@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # WP1.9: the generated output is checked in and byte-compared, so a change to
 # Tools/iig that alters a header is a visible diff rather than a silent one.

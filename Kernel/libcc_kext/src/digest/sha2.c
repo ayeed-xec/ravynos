@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /* SHA-256, SHA-384 and SHA-512 (FIPS 180-4). */
 
@@ -155,7 +155,7 @@ static void sha256_compress(ccdigest_state_t state, size_t nblocks, const void *
     }
 #endif
 #if defined(__riscv) && (__riscv_xlen == 64) && defined(__riscv_zknh)
-    if (cc_cpu_has(CC_CPU_RV_ZKNH)) {
+    if (cc_cpu_has(CC_CPU_ZKNH)) {
         ccsha256_compress_zknh(state, nblocks, data);
         return;
     }

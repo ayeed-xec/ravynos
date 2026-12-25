@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcopyfile sources
 
@@ -19,7 +19,7 @@ One local patch, `Manifests/libcopyfile/patches/0001-no-quarantine.patch`
 (series in `patches/series`): adds `!defined(COPYFILE_NO_QUARANTINE)` to the
 `#if !TARGET_OS_IPHONE` guard so the source's own no-quarantine fallback
 (`qtn_file_t` as `void *`, stub functions returning NULL/-1) is used and
-`<quarantine.h>` is not included. libquarantine is not part of ravynOS and
+`<quarantine.h>` is not included. libquarantine is not part of GRAPHYX and
 Apple does not publish its flag values; no constants were guessed.
 
 Headers staged by `[[generate]]` rules: `System/sys/fsctl.h` and

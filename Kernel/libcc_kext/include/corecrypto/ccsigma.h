@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Signed key exchange (ccsigma).
@@ -12,7 +12,7 @@
  * ChaCha20-Poly1305 under a key neither side transmits.
  *
  *     ss      = X coordinate of [own ephemeral] * (peer share)
- *     keys    = HKDF-SHA256(nil, ss, "ravynOS sigma v1" || context || shareA || shareB, 96)
+ *     keys    = HKDF-SHA256(nil, ss, "GRAPHYX sigma v1" || context || shareA || shareB, 96)
  *               -> k_enc_a (32) || k_enc_b (32) || k_auth (32)
  *     tag     = HMAC-SHA256(auth_key, transcript)
  *     nonce   = 4 zero bytes || 8-byte little-endian sequence number

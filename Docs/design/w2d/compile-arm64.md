@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # arm64 xnu compile lane (wave 2d) - working notes
 
@@ -7,8 +7,8 @@ Builds on the x86_64 lane (compile-x86.md). Build command, every run in a new
 directory:
 
     source /home/user/toolchains/env.sh && \
-      export PATH=/home/user/ravynos/build/toolchain/buildtools-5343a0402e4fb115c05dfb610ee4c9751f4c4ffe416403265b30338313ee636d/bin:$PATH && \
-      cd /home/user/ravynos && JOBS=4 Kernel/make.sh arm64 .scratch/xnu-make/<run>
+      export PATH=build/toolchain/buildtools-5343a0402e4fb115c05dfb610ee4c9751f4c4ffe416403265b30338313ee636d/bin:$PATH && \
+      cd the repository root && JOBS=4 Kernel/make.sh arm64 .scratch/xnu-make/<run>
 
 (`/home/user/toolchains/env.sh` still names the old build tools,
 buildtools-025d14c4...; the PATH line is the x86 lane's workaround and is
@@ -49,7 +49,7 @@ with pointer authentication on.
   `__has_feature(ptrauth_intrinsics)`; its own `<ptrauth.h>` tests
   `__has_feature(ptrauth_intrinsics) || defined(__PTRAUTH__)`. Checked here:
 
-      clang --target=arm64-ravynos-macosx -arch arm64e -E -dM t.c | grep -i ptrauth
+      clang --target=arm64-graphyx-macosx -arch arm64e -E -dM t.c | grep -i ptrauth
       #define __PTRAUTH__ 1          (no __PTRAUTH_INTRINSICS__)
 
   and `__has_feature(ptrauth_calls)`, `__has_feature(ptrauth_intrinsics)`,
@@ -66,8 +66,8 @@ with pointer authentication on.
   `arm64-without-implicit-sme` patch. x86_64 never takes the branch
   (`__has_feature(ptrauth_calls)` is false there).
 * Why a macOS host compiled ~1,000: not verified. STATUS.md's macOS recipe
-  passes no `CC=` and `XCRUN="rv sdk ..."`, and `rv sdk -find clang` answers
-  the first `clang` on PATH (Tools/rv/src/xcrun.rs:93); if that was Apple's
+  passes no `CC=` and `XCRUN="forge sdk ..."`, and `forge sdk -find clang` answers
+  the first `clang` on PATH (Tools/forge/src/xcrun.rs:93); if that was Apple's
   clang, both this macro and the option of fix 2 exist there. That is an
   inference from the recipe, not something I could run.
 * Change: `Manifests/xnu/patches/ptrauth-intrinsics-feature-test/0001-test-the-feature-not-the-apple-macro.patch`
@@ -174,7 +174,7 @@ and make reaches the link. arm64 is built with `-flto=full`, so the first
 link command is the LTO pre-link (MakeInc.kernel:223), not the kernel link:
 
     LD kernel.release.vmapple.unstripped.noctf
-    clang++ --target=arm64-ravynos-macosx -nostdlib -arch arm64e -r nonlto.o -filelist ltolink.filelist -Wl,-mllvm,-inline-threshold=100 -Wl,-object_path_lto,.../justlto.o -o .../justlto.tmp.o
+    clang++ --target=arm64-graphyx-macosx -nostdlib -arch arm64e -r nonlto.o -filelist ltolink.filelist -Wl,-mllvm,-inline-threshold=100 -Wl,-object_path_lto,.../justlto.o -o .../justlto.tmp.o
     /usr/bin/ld: unrecognised emulation mode: llvm
     clang++: error: linker command failed with exit code 1 (use -v to see invocation)
     make[3]: *** [src/makedefs/MakeInc.kernel:199: obj/RELEASE_ARM64_VMAPPLE//kernel.release.vmapple.unstripped.noctf] Error 1

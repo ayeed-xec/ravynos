@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # <corecrypto/ccder.h> as CoreEntitlements' der_vm.h consumes it: the tag stays
 # an unsigned long, the read blob stays a start/end pointer pair, both union

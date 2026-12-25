@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS security: encryption, FileVault and the signed system volume
 
@@ -355,7 +355,7 @@ Repo evidence:
   "boot from this snapshot", which `bless --create-snapshot` relies on
   (UNVERIFIED-memory; Apple's `bless` man page was not fetched this session).
 
-## 7. What ravynOS can and cannot do
+## 7. What GRAPHYX can and cannot do
 
 ### A. Reachable with our own code, our keys and corecrypto
 
@@ -411,7 +411,7 @@ What this enables:
    Apple's signature, LocalPolicy and boot policy, personalization (APTicket,
    IMG4), and the Apple-signed measurement checked at update time. We cannot
    produce Apple-signed seals. So:
-   - a ravynOS-written system volume can never pass Apple's secure boot as an
+   - a GRAPHYX-written system volume can never pass Apple's secure boot as an
      Apple-sealed volume;
    - we cannot "re-seal" a modified macOS system volume;
    - booting macOS from a volume we modified needs the user to lower security
@@ -461,9 +461,9 @@ cover the software encryption cases.
 | Apple File System Reference, ed. 2020-06-22, https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf (pp.98, 105, 127, 135–158, 169–171, superblock and omap sections) | 2026-12-20 | Apple published documentation | keybags, crypto state, flags, sealed volumes, rolling |
 | Apple Platform Security Guide, "Signed system volume security", https://support.apple.com/guide/security/signed-system-volume-security-secd698747c9/web | 2026-12-20 | Apple published documentation | SSV behaviour, seal verification |
 | Apple Platform Security Guide, "Volume encryption with FileVault in macOS", https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/web | 2026-12-20 | Apple published documentation | VEK/KEK, hardware UID, media key, recovery key |
-| `Kernel/libcc_kext` (ccxts.h, ccwrap.h, ccpbkdf2.h, ccsha2.h, LICENSE) | 2026-12-20 | BSD-2-Clause, ravynOS | available crypto primitives |
+| `Kernel/libcc_kext` (ccxts.h, ccwrap.h, ccpbkdf2.h, ccsha2.h, LICENSE) | 2026-12-20 | BSD-2-Clause, GRAPHYX | available crypto primitives |
 | `Kernel/xnu/bsd/sys/csr.h:54`, `Kernel/xnu/bsd/sys/snapshot.h:71,85` (xnu-12377.121.6) | 2026-12-20 | APSL-2.0 | the SIP authenticated-root bit, snapshot root |
-| `Docs/STATUS.md` GAP-15 | 2026-12-20 | ravynOS | libcc_kext link issue |
+| `Docs/STATUS.md` GAP-15 | 2026-12-20 | GRAPHYX | libcc_kext link issue |
 | apfs-fuse (design study only) | not re-read; UNVERIFIED-memory | GPL-2.0 | the GPL-observed notes in 3.3 and 4.3 only |
 
 Not fetched this session:

@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 05 · Build system
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
-This document specifies the ravynOS build harness: one tool, one manifest format, one graph,
+This document specifies the GRAPHYX build harness: one tool, one manifest format, one graph,
 from the bootloader to the last desktop app. It is for anyone who will build the system,
 port it to a new target, or add a component and wonder where the manifest, the sysroot and
 the license audit live. Companion pieces: `02-architecture.md` for the layer rules the
@@ -68,7 +68,7 @@ ninja file whose edges match the manifest graph, ninja gives us this for free. T
 is on our side — manifests must declare what they export, so a header not listed as exported
 does not leak into dependents' rebuild sets.
 
-**Honest test integration.** `rv test` exists per component and means what it says. Component
+**Honest test integration.** `forge test` exists per component and means what it says. Component
 tests run on the build host (unit tests, static checks) and, for components that need the
 target, inside QEMU with the cross-compiled userland. A component that claims a test suite in
 its manifest and cannot run it fails the gate, not a dashboard nobody reads.
@@ -85,15 +85,15 @@ regression in the error message.
 **Build scopes: one component to one bootable image.** The same graph and the same
 commands scale from a single directory to the whole system, with no special cases:
 
-- `rv build <component>` — one component and its dependency closure, nothing else.
-  `rv build kernel` is a first-class target, not a flag combination: the kernel is just
+- `forge build <component>` — one component and its dependency closure, nothing else.
+  `forge build kernel` is a first-class target, not a flag combination: the kernel is just
   the component whose manifest declares mig inputs, and building it alone must be as
-  fast and cacheable as building a daemon. `rv build dyld`, `rv build WindowServer`,
-  `rv build AppKit` are the same story at their layers.
-- `rv build <layer>` — every component in a layer (`rv build frameworks`), the natural
+  fast and cacheable as building a daemon. `forge build dyld`, `forge build WindowServer`,
+  `forge build AppKit` are the same story at their layers.
+- `forge build <layer>` — every component in a layer (`forge build frameworks`), the natural
   unit for a lane that owns several directories.
-- `rv build` — everything buildable for the target.
-- `rv image [-t <target>]` — the whole-system build: runs the full graph, then assembles
+- `forge build` — everything buildable for the target.
+- `forge image [-t <target>]` — the whole-system build: runs the full graph, then assembles
   the run-time artifacts from the outputs, in the formats each wave's exit criteria name
   — the boot image (kernel + bootloader + boot-args payload), the disk image launchd
   boots from in W3, the ISO and the Mac VM demo package in W8 (wave numbers per
@@ -102,34 +102,34 @@ commands scale from a single directory to the whole system, with no special case
   reproducible from source and auditable, never a hand-run script over build outputs.
 
 The rule this buys: any target a lane can describe — one file's rebuild, one component,
-one layer, one image — is `rv` plus a name, and CI uses exactly the commands a
+one layer, one image — is `forge` plus a name, and CI uses exactly the commands a
 developer uses, never a parallel build path that can drift.
 
-**Manual builds that work.** `rv shell` drops you into an environment with the sysroot,
+**Manual builds that work.** `forge shell` drops you into an environment with the sysroot,
 compiler flags, include paths and library paths of one component already set, where
 `ninja -C build/x86_64/AppKit` (or a plain clang invocation) works. This is the thing Nix
 never gave PureDarwin users, and it is a design goal, not a debugging escape hatch.
 
-## The harness: `rv`
+## The harness: `forge`
 
-One entry point, a statically linked Rust binary living at `Tools/rv/` (the language is
+One entry point, a statically linked Rust binary living at `Tools/forge/` (the language is
 decided on evidence in [13-toolchain-sdk.md](13-toolchain-sdk.md) §2.2: both reference
-builds — PureDarwin's Nix-driven tree and upstream ravynOS's bmake/CMake glue — keep the
+builds — PureDarwin's Nix-driven tree and the earlier desktop tree's bmake/CMake glue — keep the
 top-level driver out of the interpreted-scripting layer). Subcommands:
 
 ```
-rv build [-t <target>] [<component>|<layer>...]   # one component, a layer, or everything
-rv build sdk [-t <target>]                # assemble the SDK (13-toolchain-sdk.md §2.3)
-rv bootstrap                              # build and verify the stage-1 toolchain (13 §2.1)
-rv image [-t <target>]                    # whole-system build + image assembly (boot image, disk, ISO)
-rv test  [<component>...]                 # run component tests
-rv shell [<component>]                    # environment for manual builds
-rv graph [--reverse] [--forbid]           # print the dependency graph
-rv vendors [check|bump <name>]            # VENDORS file operations
-rv audit [license|size]                   # run the audit gates by hand
+forge build [-t <target>] [<component>|<layer>...]   # one component, a layer, or everything
+forge build sdk [-t <target>]                # assemble the SDK (13-toolchain-sdk.md §2.3)
+forge bootstrap                              # build and verify the stage-1 toolchain (13 §2.1)
+forge image [-t <target>]                    # whole-system build + image assembly (boot image, disk, ISO)
+forge test  [<component>...]                 # run component tests
+forge shell [<component>]                    # environment for manual builds
+forge graph [--reverse] [--forbid]           # print the dependency graph
+forge vendors [check|bump <name>]            # VENDORS file operations
+forge audit [license|size]                   # run the audit gates by hand
 ```
 
-Implemented today: `rv build`, `rv graph`, `rv shell` and `rv audit license`. The rest are
+Implemented today: `forge build`, `forge graph`, `forge shell` and `forge audit license`. The rest are
 specified here and tracked as W0 and later exit items in [12-roadmap.md](12-roadmap.md).
 
 Every component — kernel, bootloader, libc, dyld, launchd, each framework, each daemon,
@@ -147,7 +147,7 @@ exports.headers = ["include/**.h"]
 exports.libs    = ["libCoreFoundation.dylib"]
 deps.internal   = ["libdispatch", "Libc"]
 deps.system     = []                   # kernel-provided interfaces, named interfaces only
-targets   = ["x86_64-ravynos", "aarch64-ravynos", "riscv64-ravynos"]
+targets   = ["x86_64-graphyx", "aarch64-graphyx", "riscv64-graphyx"]
 tests     = ["Tests/**"]
 vendored  = { CoreFoundation = "opensource.apple.com:CoreFoundation-<tag>" }
 ```
@@ -155,7 +155,7 @@ vendored  = { CoreFoundation = "opensource.apple.com:CoreFoundation-<tag>" }
 Layer names are the ones the harness knows: `bootloader`, `kernel`, `foundation`,
 `frameworks`, `server`, `compat`, `apps`, plus `build-toolchain` for the stage-1 tools
 (13-toolchain-sdk.md §2.2). The `state` field is specified here and not yet parsed by
-`rv`; until it is, the no-stubs doctrine's build states are a review rule.
+`forge`; until it is, the no-stubs doctrine's build states are a review rule.
 
 A daemon's manifest is the same shape with fewer exports. The kernel's manifest adds mig
 inputs (below). Nothing else is declarative; build logic that is genuinely per-component
@@ -165,8 +165,8 @@ review bar for adding one is high.
 The harness reads all manifests, resolves the graph, checks it (layers, licenses, budgets),
 and emits a single ninja file — or the equivalent low-level format if we change our minds
 about ninja. It builds nothing itself; it describes the work and lets ninja schedule it. This
-keeps `rv` small and keeps the "build one component by hand" story real: the emitted file is
-the same file `rv build` uses.
+keeps `forge` small and keeps the "build one component by hand" story real: the emitted file is
+the same file `forge build` uses.
 
 **No component builds by invoking cmake directly.** That is the enforced rule, stated as
 strongly as PureDarwin states the reverse. CMake exists in our tree only where a vendored
@@ -183,7 +183,7 @@ include of a higher-layer header, present for three years. The check is one line
 the graph resolver and it fails loudly:
 
 ```
-$ rv build AppKit
+$ forge build AppKit
 error: AppKit -> WindowServer (private) violates layer rules
        frameworks may not depend on server layer
        (02-architecture.md, layer table)
@@ -213,13 +213,13 @@ Target triples, pinned:
 
 | Target                        | Notes                                            |
 |-------------------------------|--------------------------------------------------|
-| `x86_64-ravynos`              | the first working system; farm hardware matches  |
-| `aarch64-ravynos`             | cross-compiled; tests run under QEMU             |
-| `riscv64-ravynos`             | cross-compiled; QEMU for tests; least mature     |
+| `x86_64-graphyx`              | the first working system; farm hardware matches  |
+| `aarch64-graphyx`             | cross-compiled; tests run under QEMU             |
+| `riscv64-graphyx`             | cross-compiled; QEMU for tests; least mature     |
 
 These are the harness's target names. They are not yet valid LLVM triples for our
-purpose: stock clang does not know a `ravynos` OS and silently emits **ELF** for
-`x86_64-ravynos`, so today's W0 build produces ELF objects. The harness must map each
+purpose: stock clang does not know a `graphyx` OS and silently emits **ELF** for
+`x86_64-graphyx`, so today's W0 build produces ELF objects. The harness must map each
 name to a triple that emits Mach-O with the load commands we commit to — the open
 question in [13-toolchain-sdk.md](13-toolchain-sdk.md) — and CI asserts the object format
 so the mistake cannot return silently.
@@ -228,7 +228,7 @@ Each target gets a sysroot under `build/sysroots/<target>/`, assembled by the ha
 the manifests: headers and libraries from `exports.*` of components already built for that
 target, plus the imported external libraries the VENDORS file pins. The sysroot is a build
 output, not a checked-in binary blob, so it is reproducible from source and auditable.
-The sysroot is the internal, per-build view; the SDK that `rv build sdk` assembles under
+The sysroot is the internal, per-build view; the SDK that `forge build sdk` assembles under
 `build/sdk/<target>/` (13-toolchain-sdk.md §2.3) is the published view of the same
 outputs — headers, `.tbd` link stubs, module maps and `SDKSettings.json`. Components
 build against the sysroot; applications build against the SDK.
@@ -256,12 +256,12 @@ endpoint; a machine with no network does a full local build.
 
 ## Tests, license audit, budgets
 
-**Tests.** `rv test <component>` runs what the manifest declares: host-side unit tests as
+**Tests.** `forge test <component>` runs what the manifest declares: host-side unit tests as
 native binaries, target-side tests under QEMU with the component's cross-built dependencies
 in the sysroot. The gate is that declared tests run and pass in CI; a skipped test is a
 manifest change, reviewed like code.
 
-**License audit.** Every file carries an SPDX header; `rv audit license` checks each
+**License audit.** Every file carries an SPDX header; `forge audit license` checks each
 against the accept list today. The design adds a license header database (SPDX
 expressions plus the exact header texts we accept) and content fingerprinting, so that a
 GPL-derived rewrite with a false header is caught too (DESIGN.md §6.2). At build time,
@@ -272,7 +272,7 @@ every file is checked:
 - every vendored file keeps its upstream header; a stripped header fails the audit
 
 The audit runs as a build step, not a CI afterthought, so a bad import cannot enter the
-tree through a local build. `rv audit license` runs it by hand with a report of what and why.
+tree through a local build. `forge audit license` runs it by hand with a report of what and why.
 
 ## Tooling boundary
 
@@ -292,7 +292,7 @@ GRUB rig in `Kernel/build/boot/` was a violation, not an exception; it is gone, 
 with WP0.0, and the rule stands. The
 mechanical side exists: `Tools/ci/check-host-tools.sh` fails CI when a script under
 `Boot/`, `Tools/`, `Tests/` or `.github/` invokes a GPL program (11-quality.md, "Host
-tools are gated too"). Rust crates `rv` and kite depend on are build tooling and are
+tools are gated too"). Rust crates `forge` and kite depend on are build tooling and are
 scanned by the license gate.
 
 **Budgets.** `11-quality.md` owns the numbers; the harness owns the measurement. Per-target
@@ -300,16 +300,16 @@ artifact sizes and section sizes per component are recorded on every build, comp
 the budget table, and a regression fails the build with the old and new numbers in the error.
 Performance budgets are measured by the test runner on the reference hardware, not inferred.
 
-## `rv shell`
+## `forge shell`
 
 ```
-$ rv shell CoreFoundation
-[CoreFoundation x86_64-ravynos] $ ninja -C $RV_BUILD_DIR
+$ forge shell CoreFoundation
+[CoreFoundation x86_64-graphyx] $ ninja -C $BUILD_DIR
 [1/1] link libCoreFoundation.dylib
-[CoreFoundation x86_64-ravynos] $ clang -### -c Sources/CFString.c  # shows the exact flags
+[CoreFoundation x86_64-graphyx] $ clang -### -c Sources/CFString.c  # shows the exact flags
 ```
 
-The shell exports `CC`, `CFLAGS`, `--sysroot`, include and library paths, and `RV_BUILD_DIR`,
+The shell exports `CC`, `CFLAGS`, `--sysroot`, include and library paths, and `BUILD_DIR`,
 all derived from the same manifest and flag table the normal build uses. Manual builds and
 harness builds cannot disagree, because they read the same configuration; the shell is a
 view onto the emitted ninja file, not a parallel definition of the build. This is the
@@ -350,10 +350,10 @@ https://developer.apple.com/news/releases/?id=11092026d and
 https://macosdb.com/macos/release/27.2.1-26B131/) when Apple publishes the source. The
 VENDORS file is where that bump happens.
 
-**How updates happen.** Bump the tag, `rv build` the component and its dependents, run the
+**How updates happen.** Bump the tag, `forge build` the component and its dependents, run the
 component's diff test: a scripted comparison of exported symbols, mig-generated headers and
 public structure layouts before and after the bump. Symbol or layout changes that are not
-explained in the same commit fail review. `rv vendors check` reports pins that are stale
+explained in the same commit fail review. `forge vendors check` reports pins that are stale
 against the release index. The diff test exists because the dangerous part of an Apple
 source bump is not the code that stops compiling — it is the ABI that quietly changed.
 
@@ -372,12 +372,12 @@ source bump is not the code that stops compiling — it is the ABI that quietly 
 
 - Manifest format: TOML holds the shape we need, but a second opinion (JSON with comments?
   Starlark?) before the first hundred manifests is cheaper than a migration after.
-- How much of ninja's semantics do we rely on? If `rv` should also emit to another executor
+- How much of ninja's semantics do we rely on? If `forge` should also emit to another executor
   (a distributed build farm, Bazel's protocol), the emission boundary needs defining now.
 - The license header database will have false positives on vendored files with unusual
   formatting; the appeals process (who re-fingerprints a file by hand) is unwritten.
-- `rv graph --forbid` is accepted but does nothing distinct today: layer checks run on
+- `forge graph --forbid` is accepted but does nothing distinct today: layer checks run on
   every graph resolution. Keep the flag as a no-op alias, or give it a meaning (print every
   edge the fences would reject, without failing)?
-- Whether `rv graph` should gain a "what breaks if I change this header" query as a
+- Whether `forge graph` should gain a "what breaks if I change this header" query as a
   first-class command, or stay a filter on the printed graph.

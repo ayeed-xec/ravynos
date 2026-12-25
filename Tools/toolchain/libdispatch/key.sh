@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the libdispatch cache key: a hash over every input that decides what
 # gets built (the pin and prune list in VENDORS, this directory's scripts) and

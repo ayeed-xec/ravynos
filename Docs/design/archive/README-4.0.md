@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# ravynOS system design (4.0 index, archived)
+# GRAPHYX system design (4.0 index, archived)
 
 This was the entry page of the 4.0 design set. It is kept because it records what
 each chapter covered. For the current design read [DESIGN.md](../../DESIGN.md).
@@ -24,7 +24,7 @@ each chapter covered. For the current design read [DESIGN.md](../../DESIGN.md).
 | 2 | [02-architecture.md](02-architecture.md) | The full stack, project structure and dependency rules, runtime process architecture |
 | 3 | [03-kernel.md](03-kernel.md) | Vendored XNU, building on Linux, per-architecture ports, driver model, compute and memory |
 | 4 | [04-boot.md](04-boot.md) | Our UEFI bootloader: features, per-architecture boot paths, the hand-off contract |
-| 5 | [05-build-system.md](05-build-system.md) | The `rv` harness: manifests, hermetic cross-builds, license gate and tooling boundary |
+| 5 | [05-build-system.md](05-build-system.md) | The `forge` harness: manifests, hermetic cross-builds, license gate and tooling boundary |
 | 6 | [06-filesystem.md](06-filesystem.md) | APFS as the root filesystem and our clean-room implementation plan |
 | 7 | [07-graphics.md](07-graphics.md) | WindowServer design, the Metal implementation plan, GPU backends |
 | 8 | [08-frameworks.md](08-frameworks.md) | Framework strategy by sourcing tier, coverage inventory, the Xcode/toolchain story |

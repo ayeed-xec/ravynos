@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * CoreFoundation — the type base for the string substrate.
@@ -36,13 +36,13 @@ typedef struct {
     CFIndex length;
 } CFRange;
 
-#ifndef RV_CF_TYPE_REF_DEFINED
-#define RV_CF_TYPE_REF_DEFINED
+#ifndef CF_TYPE_REF_DEFINED
+#define CF_TYPE_REF_DEFINED
 typedef const void *CFTypeRef;
 #endif
 
-#ifndef RV_CF_STRING_REF_DEFINED
-#define RV_CF_STRING_REF_DEFINED
+#ifndef CF_STRING_REF_DEFINED
+#define CF_STRING_REF_DEFINED
 typedef const struct __CFString *CFStringRef;
 #endif
 
@@ -50,7 +50,7 @@ typedef const struct __CFAllocator *CFAllocatorRef;
 
 /*
  * Allocators are accepted and ignored: every created object is a single
- * libSystem malloc block (Manifests/libSystem/include/System/rv_system.h).
+ * libSystem malloc block (Manifests/libSystem/include/System/surface.h).
  * kCFAllocatorDefault is the only value that works, and NULL means it too.
  */
 #define kCFAllocatorDefault ((CFAllocatorRef)0)

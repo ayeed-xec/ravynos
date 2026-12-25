@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: APSL-2.0
 // Copyright (c) 2011 Apple Inc.  All Rights Reserved.
-// Portions Copyright (c) 2026 The ravynOS Authors
+// Portions Copyright (c) 2026 The GRAPHYX Authors
 //
 // Derived from objc4 runtime/Messengers.subproj/objc-msg-arm64.s.
 //
-// What changed for ravynOS:
+// What changed for GRAPHYX:
 //   * the cache constants and the packed mask come from our objc/isa.h;
 //   * pointer authentication (arm64e), tagged pointers, restartable
 //     ranges, the GETIMP/LOOKUP variants and the __LD,__compact_unwind

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 # Writes only into the directory build.sh made (AGENTS.md); noclobber (-C)
@@ -67,7 +67,7 @@ llvm-nm -n "$ELF" | while read -r addr type name; do
 	printf '%s %s\n' "$addr" "$name"
 done | sort -u >"$SYMBOLS"
 
-# Every RVFRAME is a return address: the instruction after a call. When the
+# Every FRAME is a return address: the instruction after a call. When the
 # call is a function's last instruction (arm64 and riscv64 tail position),
 # that address is already the next function's first byte, so the frame is
 # looked up at addr - 1, inside the call, and printed as an offset from the
@@ -103,11 +103,11 @@ names=()
 while IFS= read -r line; do
 	line=${line%$'\r'}
 	case "$line" in
-	RVPSTR\ *)
-		echo "reason: ${line#RVPSTR }" | tee -a "$SYMBOLICATED"
+	PSTR\ *)
+		echo "reason: ${line#PSTR }" | tee -a "$SYMBOLICATED"
 		;;
-	RVFRAME\ *)
-		addr=${line#RVFRAME }
+	FRAME\ *)
+		addr=${line#FRAME }
 		frame=$(symbolicate "$addr")
 		names+=("${frame%%+*}")
 		if [[ -n "$SYMBOLIZER" ]]; then

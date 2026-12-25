@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
 // The host row of the S01 flag table must compile against the host's own
 // headers and C library: <stdio.h> resolves only without -nostdinc, and the

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: Apple's newest published table (157.2) ends at macOS 14.3, iOS 17.3,
 #      and the trees pinned at macOS 26.5 compare against later releases
 #      (Libc's _regex.h uses __MAC_26_4 and __IPHONE_26_4). This adds every

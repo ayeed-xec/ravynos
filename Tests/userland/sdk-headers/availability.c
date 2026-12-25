@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
-// The headers `rv availability` writes from AvailabilityVersions' templates
+// The headers `forge availability` writes from AvailabilityVersions' templates
 // and release table: the numbers of the releases, and the macros that mark a
 // declaration, each taking as many platforms as the table has.
 

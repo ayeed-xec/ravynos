@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <fenv.h>: the C17 floating-point environment interface, with
- * the exception and rounding encodings of the two ravynOS targets.
+ * the exception and rounding encodings of the two GRAPHYX targets.
  */
 
 #ifndef _FENV_H_

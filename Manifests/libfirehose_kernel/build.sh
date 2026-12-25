@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build libfirehose_kernel from the fetched Apple libdispatch (fetch.sh), the
 # way the "libfirehose_kernel" target of libdispatch.xcodeproj does
@@ -152,11 +152,11 @@ case $command in
         # configurations Kernel/make.sh builds.
         case $arch in
             x86_64)
-                flags=(--target=x86_64-ravynos-macosx -arch x86_64 -Dx86_64 -DX86_64 -D__X86_64__
+                flags=(--target=x86_64-graphyx-macosx -arch x86_64 -Dx86_64 -DX86_64 -D__X86_64__
                     -DLP64 -DPAGE_SIZE_FIXED -mkernel -msoft-float)
                 ;;
             arm64)
-                flags=(--target=arm64-ravynos-macosx -arch arm64e -DARM64_BOARD_CONFIG_VMAPPLE
+                flags=(--target=arm64-graphyx-macosx -arch arm64e -DARM64_BOARD_CONFIG_VMAPPLE
                     -march=armv8.5a+sme2 -Darm64 -DARM64 -D__ARM64__ -DLP64 -DPAGE_SIZE_FIXED
                     -DXNU_BUILT_WITH_BTI -DARM_LARGE_MEMORY=1 -UARM_LARGE_MEMORY_KERNONLY
                     -momit-leaf-frame-pointer -fno-strict-aliasing -D__API__=v4 -mkernel)

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libCrashReporterClient.a: the crash log message cell dyld and libdyld link
 # statically (-lCrashReporterClient in libdyld.xcconfig). Apple's SDK library
-# has no source in the pinned trees; ravynOS's is written from the pinned
+# has no source in the pinned trees; GRAPHYX's is written from the pinned
 # callers (Docs/spec/crash-reporter-client.md).
 name    = "libCrashReporterClient"
 layer   = "foundation"
@@ -13,7 +13,7 @@ kind    = "static-lib"
 source_root = "Libraries/libCrashReporterClient"
 sources = ["CrashReporterClient.c"]
 include_dirs = ["include"]
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libCrashReporterClient.a"]

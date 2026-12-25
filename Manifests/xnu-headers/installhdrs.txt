@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The user headers xnu installs, as `rv` stages them (Tools/rv/src/install.rs
+# The user headers xnu installs, as `forge` stages them (Tools/forge/src/install.rs
 # has the format). Written by Manifests/xnu-headers/installhdrs-list.sh from
 # xnu's own `make installhdrs`; do not edit by hand. Tests/xnu-headers compares
 # what this list stages with what that make run installs.

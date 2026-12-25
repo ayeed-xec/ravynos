@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Stage-1 Apple linker: ld64 and the cctools static archiver and strip, built
 # from the cctools-port tree VENDORS pins and linked against the pinned libdispatch,
@@ -22,8 +22,8 @@
 #
 # The entry holds usr/bin/{ld64,cctools-libtool,cctools-strip}; ld64/build.sh
 # says why these three, why the prefix, and why not cctools' nm and lipo. The tools sit under usr/
-# and not in a bin/ of the entry itself: rv takes the newest
-# build/toolchain/*/bin for the build tools (Tools/rv/src/bootstrap.rs), and
+# and not in a bin/ of the entry itself: forge takes the newest
+# build/toolchain/*/bin for the build tools (Tools/forge/src/bootstrap.rs), and
 # this entry must never be mistaken for them. A caller passes the linker to
 # clang as --ld-path=<dir>/ld64; it is never put on PATH under the name the
 # driver would look up by itself.

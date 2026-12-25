@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * libsystem_coreservices: per-user directory lookup for confstr(3) and
  * Framework/Security callers. The directories live under
- * ~/.ravynos-folders/{0,T,C}; an optional suffix set by
+ * ~/.dirhelper/{0,T,C}; an optional suffix set by
  * _set_user_dir_suffix adds T/<suffix> and C/<suffix>. There is no
  * dirhelper daemon, so the directories are created on demand with mode 0700
  * (Docs/spec/libsystem_coreservices.md, ADR-150).
@@ -53,7 +53,7 @@ static int user_base(char *out, size_t len)
         errno = ENOENT;
         return -1;
     }
-    if (snprintf(out, len, "%s/.ravynos-folders", home) >= (int)len) {
+    if (snprintf(out, len, "%s/.dirhelper", home) >= (int)len) {
         errno = ENAMETOOLONG;
         return -1;
     }

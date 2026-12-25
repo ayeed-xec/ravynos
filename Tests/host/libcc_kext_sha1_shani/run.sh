@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # SHA-1 on the SHA extensions (Kernel/libcc_kext/src/digest/sha1_shani.c):
 # FIPS 180-4 digests through the public interface, the compression function
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_sha1_shani.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_sha1_shani.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

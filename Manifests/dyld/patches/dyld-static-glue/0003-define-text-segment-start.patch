@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the static libmalloc archive bounds its own __TEXT segment with
 # segment$start$__TEXT. With -dylinker ld64 synthesizes that boundary ahead
 # of __mach_header, which pushes __text out of the slot the dyld layout

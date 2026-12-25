@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Imported from GitHub: apple-oss-distributions/bootstrap_cmds.git
 * Tag: bootstrap_cmds-138
 * Commit: c71d2d72f48995baaea76148f61002e5299841de
@@ -19,14 +19,14 @@
 This is the pristine upstream copy; every Linux delta is a patch in
 Manifests/mig/patches/ applied by Manifests/mig/build.sh at build time
 (SYSTEM-DESIGN.md S01 and ADR-10: vendored trees stay pristine; changes live in
-patches/ and are applied by rvpatch).
+patches/ and are applied by patchseries).
 
 Manifests/mig/include/mach/ is not part of the vendored tree. Its five headers
 (boolean.h, kern_return.h, message.h, ndr.h, std_types.h) restate the subset
 of xnu's osfmk/mach headers of the same names (Kernel/xnu, pinned in VENDORS
 and Manifests/xnu/PROVENANCE) that migcom compiles against on Linux. Being excerpts
 of those files, each keeps the notices of the header it restates, beside The
-ravynOS Authors' line for the rest:
+GRAPHYX Authors' line for the rest:
 - every shim: its original's APSL-2.0 licence and Apple copyright line;
 - boolean.h, kern_return.h, message.h and std_types.h: the Carnegie Mellon
   University copyright and permission notice, copied verbatim, since that

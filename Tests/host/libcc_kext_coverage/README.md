@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcc_kext_coverage
 
@@ -18,7 +18,7 @@ libcc_kext_coverage: 1774 branches, 22 uncovered (98%); 3916 lines, 159 unexecut
 ```
 
 Build artifacts (objects, `.gcno`, `.gcda`, `.gcov`, `gcov.txt`) go to a
-`mktemp` directory, or `$RV_BUILD_DIR` when set. Nothing is written into the
+`mktemp` directory, or `$BUILD_DIR` when set. Nothing is written into the
 source tree and nothing is deleted.
 
 ## Current numbers
@@ -58,7 +58,7 @@ cannot paper over a broken implementation.
 
 ## Where it runs
 
-This is a developer-host check, not an `rv test` spec. It needs gcc, and the
+This is a developer-host check, not a `forge test` spec. It needs gcc, and the
 gate image is gcc-free by policy (stage-1 clang ships no compiler-rt), so
 `Tools/ci/check-host-tools.sh` names this script as an exemption. Run it
 before merging a change to `Kernel/libcc_kext` and compare the final numbers

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Mach-O: SDK `loader.h` and `nlist.h` constants
 
@@ -7,7 +7,7 @@ The platform, build-tool and `n_desc` constants that dyld 1378's
 `mach_o/Platform.cpp`, `mach_o/UnsafeHeader.cpp` and
 `mach_o/NListSymbolTable.cpp` take from the SDK's `<mach-o/loader.h>` and
 `<mach-o/nlist.h>`. The pinned xnu headers are older than the cctools headers
-those sources were written against, so ravynOS stages xnu's headers under
+those sources were written against, so GRAPHYX stages xnu's headers under
 private names (`<mach-o/loader_xnu.h>`, `<mach-o/nlist_xnu.h>`) and wraps them
 with the missing constants.
 

@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_configuration exports
 
-Expected symbol list for `libsystem_configuration.dylib`, built by rv from
+Expected symbol list for `libsystem_configuration.dylib`, built by forge from
 the pinned configd-1405.120.5 tree (`Services/configd`, APSL-2.0; ADR-145).
 Measured with `llvm-nm -gUj` on the built dylib for each target; both targets
 export the same **3** names. These are the three `_libSC_info_fork_*`

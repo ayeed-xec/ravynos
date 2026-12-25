@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The kernel archive link gate. Every unit of Kernel/libcc_kext is compiled
 # freestanding, with no host header on the include path, then linked with
@@ -18,7 +18,7 @@
 # Tools/ci/xnu-corecrypto-symbols.txt; a global definition that collides with
 # one of XNU's strong definitions fails the link with duplicate symbols.
 #
-# Environment: CC (default clang), LD (default ld), RV_BUILD_DIR (a fresh
+# Environment: CC (default clang), LD (default ld), BUILD_DIR (a fresh
 # directory; the run never writes outside it).
 set -euo pipefail
 
@@ -53,7 +53,7 @@ if [ -z "$res" ] || [ ! -f "$res/stddef.h" ]; then
 	exit 1
 fi
 
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_freestanding.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_freestanding.XXXXXX")}
 mkdir -p "$dir/obj"
 
 units=$(find "$library/src" -name '*.c' | LC_ALL=C sort)

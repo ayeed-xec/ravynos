@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libkeymgr source coverage
 
-`Libraries/libkeymgr` is ravynOS's own code, written from `Docs/spec/keymgr.md` (ADR-136).
+`Libraries/libkeymgr` is GRAPHYX's own code, written from `Docs/spec/keymgr.md` (ADR-136).
 It is not a pinned tree: it has no upstream, no `PROVENANCE` and no patch, and Apple's keymgr
 source was not opened for it.
 

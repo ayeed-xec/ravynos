@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: san/tools/validate_denylist.sh exits 1 for every denylisted path that is
 #      not in the tree, and both x86_64 denylists name osfmk/corecrypto and
 #      EXTERNAL_HEADERS/corecrypto files. ADR-12 made Kernel/libcc_kext the

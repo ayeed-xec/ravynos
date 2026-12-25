@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # /usr/lib/dyld: the dynamic linker, built from the pinned Libraries/dyld
 # (dyld-1378) target dyld-mighty. It links statically against libmach_o, the
@@ -64,20 +64,20 @@ sources = [
 include_dirs = ["dyld", "common", "mach_o", "lsl", "include", "include/mach-o", "cache_builder", "other-tools", "libdyld"]
 # Apple's build searches the SDK's usr/local/include too.
 private_headers = true
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 # build-scripts/prebuilt-loader-hash.sh needs Apple's clang against the macOS
-# SDK; ravynOS stages its own constant (Docs/spec/mach-o-fat.md precedent).
+# SDK; GRAPHYX stages its own constant (Docs/spec/mach-o-fat.md precedent).
 [[generate]]
 outputs = ["PrebuiltLoader_version.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/dyld/include/PrebuiltLoader_version.h", "$out"]
 
 # libCrashReporterClient's header is private to it (not exported, so the
 # __has_include-guarded users stay untouched); dyld stages a copy.
 [[generate]]
 outputs = ["CrashReporterClient.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libCrashReporterClient/include/CrashReporterClient.h", "$out"]
 
 # base.xcconfig / dyld.xcconfig: C++20, C2x, no exceptions, no RTTI.
@@ -93,7 +93,7 @@ cflags = ["-std=c2x"]
 files  = ["libdyld/ThreadLocalVariables.cpp"]
 cflags = ["-fblocks"]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = ["-Os", "-DDYLD_VERSION=1378", "-DBUILDING_DYLD=1", "-D_LIBCPP_NO_EXCEPTIONS=1", "-include", "TargetConditionals.h"]
 ldflags = [
     "-exported_symbol", "__dyld_start",
@@ -103,7 +103,7 @@ ldflags = [
 ]
 
 # dyld.xcconfig arm64 OTHER_CFLAGS: -Xclang -target-feature -Xclang +mte.
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-Xclang", "-target-feature", "-Xclang", "+mte",
     "-DDYLD_VERSION=1378", "-DBUILDING_DYLD=1", "-D_LIBCPP_NO_EXCEPTIONS=1",

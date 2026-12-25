@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560">
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
@@ -17,7 +17,7 @@
   <rect x="60" y="138" width="200" height="40" rx="8" fill="#f5f5f4" stroke="#444"/>
   <text x="160" y="163" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1a1a1a" text-anchor="middle">FreeBSD</text>
   <rect x="60" y="190" width="200" height="40" rx="8" fill="#f5f5f4" stroke="#444"/>
-  <text x="160" y="215" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1a1a1a" text-anchor="middle">ravynOS (self-host)</text>
+  <text x="160" y="215" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1a1a1a" text-anchor="middle">GRAPHYX (self-host)</text>
   <rect x="60" y="242" width="200" height="40" rx="8" fill="#f5f5f4" stroke="#444"/>
   <text x="160" y="267" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1a1a1a" text-anchor="middle">Windows</text>
   <rect x="60" y="294" width="200" height="40" rx="8" fill="#f5f5f4" stroke="#444"/>

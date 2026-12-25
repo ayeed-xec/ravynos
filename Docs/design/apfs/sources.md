@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS sources
 
@@ -75,4 +75,4 @@ below. Every claim that would rest on them is marked `UNVERIFIED-memory`.
 ### Image corpora
 
 - Digital Corpora (digitalcorpora.org) and NIST CFReDS (cfreds.nist.gov): named as the usual tool-testing sets by a 2024 DFRWS EU preprint (secondary, via search). SPEC-SILENT: no APFS image made by macOS 26.x was found in either; not browsed in full. A NIST paper on the topic exists at https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=956646 (not read).
-- Conclusion: ravynOS must build its own corpus on a Mac (see `test-plan.md`). Public images, where licence allows, are a secondary input for robustness only, since they come from older macOS releases.
+- Conclusion: GRAPHYX must build its own corpus on a Mac (see `test-plan.md`). Public images, where licence allows, are a secondary input for robustness only, since they come from older macOS releases.

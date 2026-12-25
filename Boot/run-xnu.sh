@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Boot an x86_64 XNU (a kernel or a kernel collection) under QEMU and OVMF on
 # the platform Docs/spec/QEMU-MINIMAL-PLATFORM.md describes for it. run.sh
@@ -33,7 +33,7 @@
 #                    good, in the middle of that range, and the loader
 #                    refuses the placement (Docs/BootArgs.md, "Placement").
 #
-# The kernel's command line is the `boot-args` line of \rvynos.cfg on the
+# The kernel's command line is the `boot-args` line of \boot.cfg on the
 # boot volume, which this script writes. The default is the smoke line of the
 # boot design: debug=0x4e (DB_PRT, DB_NMI, DB_KPRT and DB_ARP of
 # osfmk/kern/debug.h: panics and kprintf go to the serial port), serial=3
@@ -153,7 +153,7 @@ fi
 	exit 1
 }
 
-printf 'boot-args=%s\n' "$BOOT_ARGS" >"$OUT/rvynos.cfg"
+printf 'boot-args=%s\n' "$BOOT_ARGS" >"$OUT/boot.cfg"
 # The volume holds the loader, the kernel and the configuration; sized in MiB
 # from the kernel, with room for the file system's own tables.
 kernel_bytes=$(wc -c <"$KERNEL")
@@ -168,7 +168,7 @@ bash "$ROOT/image.sh" \
 	--loader "$LOADER" \
 	--kernel "$KERNEL" \
 	"${ramdisk_opt[@]}" \
-	--config "$OUT/rvynos.cfg" \
+	--config "$OUT/boot.cfg" \
 	--size "$image_mib" \
 	--ovmf-dir "$OVMF_DIR" \
 	--output "$OUT/esp.img" >/dev/null

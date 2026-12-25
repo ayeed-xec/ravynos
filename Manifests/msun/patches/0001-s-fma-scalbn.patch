@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: Darwin's ldexp() is a wrapper around scalbn() in libsystem_m
 # (darwin_math.c).  The static libsystem_m_static archive pulls s_fma.c for
 # libc_dyld's strtofp.c and has no room for all of darwin_math.c, so s_fma.c

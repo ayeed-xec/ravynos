@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The kernel's <corecrypto/ccsha.h> comes from Kernel/libcc_kext, which
 # implements SHA-1 and SHA-2 itself: this pins the digests to FIPS 180-4's

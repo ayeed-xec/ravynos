@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds libcache for x86_64 and arm64 and, for each, checks that
 # libcache.dylib:
@@ -8,19 +8,19 @@
 #   1. has our identity: LC_ID_DYLIB /usr/lib/system/libcache.dylib,
 #      current version 1.0.0, compatibility version 1.0.0, umbrella System;
 #   2. links Libc;
-#   3. passes rv check-links;
+#   3. passes forge check-links;
 #   4. exports exactly the symbols in Docs/spec/libcache-exports.md;
 #   5. exports the cache API;
 # and else checks Behavior 1-8 on the host.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 tests=$(cd "$tests" && pwd -P)
 out=$(mktemp -d "$tests/libcache.XXXXXX")
@@ -116,17 +116,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libcache >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libcache >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libcache: rv build -t $arch-ravynos failed" >&2
+        echo "libcache: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libcache/libcache.dylib
+    dylib=$out/$arch-graphyx/libcache/libcache.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links Libc" links_deps "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libcache
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libcache
     check "$arch: export list matches Docs/spec/libcache-exports.md" \
         export_list "$root/Docs/spec/libcache-exports.md" "$arch" "$dylib"
     check "$arch: cache entry-point exports" exports "$dylib" \

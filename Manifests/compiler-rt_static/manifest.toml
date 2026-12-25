@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libcompiler_rt.a: the compiler builtins as a static archive for dyld. Same
 # sources and flags as the libcompiler_rt.dylib manifest; Apple's dyld build
@@ -165,7 +165,7 @@ sources = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libcompiler_rt.a"]
@@ -186,7 +186,7 @@ internal = [
     "AppleFeatures",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 sources = [
     "cpu_model/x86.c",
     "i386/fp_mode.c",
@@ -219,7 +219,7 @@ cflags = [
     "-D__DARWIN_VERS_1050=1", "-D_FORTIFY_SOURCE=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 sources = [
     "aarch64/fp_mode.c",
     "cpu_model/aarch64.c",

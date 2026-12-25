@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libsystem_info.dylib: Apple's name, user, group, interface and RPC lookup
 # library, built from the pinned Libinfo-600 tree in Libraries/libsystem_info
@@ -29,7 +29,7 @@ install_name          = "/usr/lib/system/libsystem_info.dylib"
 current_version       = "600.0.0"
 compatibility_version = "1.0.0"
 umbrella              = "System"
-targets               = ["x86_64-ravynos", "arm64-ravynos"]
+targets               = ["x86_64-graphyx", "arm64-graphyx"]
 
 include_dirs = [
     "Libinfo",
@@ -48,147 +48,147 @@ private_headers = true
 # directory (the same pattern Libc uses for notify.h and asl.h).
 [[generate]]
 outputs = ["arpa/nameser.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/arpa/nameser.h", "$out"]
 
 [[generate]]
 outputs = ["nameser.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/nameser.h", "$out"]
 
 [[generate]]
 outputs = ["arpa/nameser_compat.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/include/arpa/nameser_compat.h", "$out"]
 
 [[generate]]
 outputs = ["notify.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/Libnotify/notify.h", "$out"]
 
 [[generate]]
 outputs = ["notify_keys.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/Libnotify/notify_keys.h", "$out"]
 
 [[generate]]
 outputs = ["asl.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/asl.h", "$out"]
 
 [[generate]]
 outputs = ["dnsinfo.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/configd/dnsinfo/dnsinfo.h", "$out"]
 
 [[generate]]
 outputs = ["dns_sd.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/mDNSResponder/mDNSShared/dns_sd.h", "$out"]
 
 [[generate]]
 outputs = ["dns_sd_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Services/mDNSResponder/mDNSShared/dns_sd_private.h", "$out"]
 
 [[generate]]
 outputs = ["servers/bootstrap.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/servers/bootstrap.h", "$out"]
 
 [[generate]]
 outputs = ["resolv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/resolv.h", "$out"]
 
 [[generate]]
 outputs = ["xpc/private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/xpc/private.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/auth.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/auth.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/auth_unix.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/auth_unix.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/clnt.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/clnt.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/pmap_clnt.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/pmap_clnt.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/pmap_prot.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/pmap_prot.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/pmap_rmt.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/pmap_rmt.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/rpc.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/rpc.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/rpc_msg.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/rpc_msg.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/svc.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/svc.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/svc_auth.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/svc_auth.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/types.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/types.h", "$out"]
 
 [[generate]]
 outputs = ["rpc/xdr.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/rpc.subproj/xdr.h", "$out"]
 
 [[generate]]
 outputs = ["rpcsvc/yp_prot.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$src/nis.subproj/yp_prot.h", "$out"]
 
 [[generate]]
 outputs = ["rpcsvc/ypclnt.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_info/nis.subproj/ypclnt.h", "$out"]
 
 [[generate]]
 outputs = ["rpcsvc/yp.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/rpcsvc/yp.h", "$out"]
 
 [[generate]]
 outputs = ["rpcsvc/yp_types.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/rpcsvc/yp_types.h", "$out"]
 
 [[generate]]
 outputs = ["rpcsvc/yppasswd.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/rpcsvc/yppasswd.h", "$out"]
 
 [deps]
@@ -219,7 +219,7 @@ internal = [
     "compiler-rt",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fno-builtin", "-fno-common", "-DINET6=1",
     "-fno-stack-protector", "-fvisibility=hidden",
@@ -228,7 +228,7 @@ cflags = [
     "-Wno-unused-function", "-Wno-parentheses", "-Wno-pointer-sign",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fno-builtin", "-fno-common", "-DINET6=1",
     "-fno-stack-protector", "-fvisibility=hidden",

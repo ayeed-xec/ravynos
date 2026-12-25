@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 15 — Lane B: Foundation, and how it lands in months, not years
 
@@ -111,7 +111,7 @@ not pedantry: a compiler that exits 0 having written the wrong object format
 would otherwise report a passing build of nothing, and for riscv64 that is
 exactly what every released compiler does (ADR-44 records the measurement:
 Apple clang 17 cannot target riscv64 at all, and LLVM 18.1.8, 21.1.6 and
-22.1.6 accept `-target riscv64-ravynos-darwin` (same bytes as the `apple` vendor,
+22.1.6 accept `-target riscv64-graphyx-darwin` (same bytes as the `apple` vendor,
 ADR-45) and write **ELF**,
 `7f 45 4c 46`).
 
@@ -123,7 +123,7 @@ So ADR-44 splits the target in two, and the gate follows the split:
   targets, so the compiler provides it.
 - **riscv64** — the ISA and the seam, at the object level the LLVM RISC-V
   backend has always produced: every source compiles for the bare-metal
-  triple `riscv64-ravynos-elf` and each object's ELF header is read back
+  triple `riscv64-graphyx-elf` and each object's ELF header is read back
   (ELFCLASS64, little-endian, `e_machine` `0xf3`), one `riscv-isa ok:` line
   per source. **LLVM is never asked for a riscv64 Mach-O container** — the
   measurement above says it would write ELF, and the RISC-V Mach-O object
@@ -132,8 +132,8 @@ So ADR-44 splits the target in two, and the gate follows the split:
   run. That container is written by this tree's own ELF-to-Mach-O converter
   (B-2), fed the objects this gate proves.
 
-The RISC-V-capable compiler resolves from `$RAVYNOS_LLVM`,
-`~/.cache/ravynos/*/bin/clang`, `build/toolchain/*/bin/clang` or Homebrew;
+The RISC-V-capable compiler resolves from `$HOST_LLVM`,
+`~/.cache/graphyx/*/bin/clang`, `build/toolchain/*/bin/clang` or Homebrew;
 when none is found the riscv64 leg prints one `skip:` line, and
 `--require-riscv64` turns that skip into a failure. `--allow-missing-backend`
 is accepted for compatibility with the older spelling and changes nothing.
@@ -222,7 +222,7 @@ never to another's.
 
 | Cut | Owns | Depends on | Its gate |
 |---|---|---|---|
-| B-V | `VENDORS` pins, `Tools/fetch/`, `Vendor/cocotron/foundation/`, `Vendor/apple-oss/corefoundation/`, `Vendor/apple-oss/objc4/` | W1's resolver for pins | `rv vendors check` holds every pinned tree; the vendored paths are skipped by every gate from VENDORS, not from a hardcoded list |
+| B-V | `VENDORS` pins, `Tools/fetch/`, `Vendor/cocotron/foundation/`, `Vendor/apple-oss/corefoundation/`, `Vendor/apple-oss/objc4/` | W1's resolver for pins | `forge vendors check` holds every pinned tree; the vendored paths are skipped by every gate from VENDORS, not from a hardcoded list |
 | B-S | `Foundation/libSystem/` (the seam) | — | `Tests/apps/ui-runtime` still builds with `-nostdinc` |
 | B-F1 | `Frameworks/Foundation/src/` | B-S, B-CF | every constant resolves in an outside link test — geometry pair **landed**, `NSDebugDescriptionErrorKey` and `NSKeyedArchiveRootObjectKey` **landed** on the CF/string substrate; the rest of the `NSString *const` set waits on `__NSCFString` |
 | B-F2 | `Frameworks/Foundation/src/classes/` | B-F1, B-S | per-class behaviour test, not a symbol-exists test |
@@ -239,7 +239,7 @@ pin the 32-byte layout, so a field moving is a compile error rather than a
 literal read as garbage. `Frameworks/Foundation/src/NSString.c` defines
 `__CFConstantStringClassReference` strongly (CoreFoundation defines it weakly),
 so in a Foundation program a literal's isa is our class object with
-`rv_NSStringClass` as its superclass. `Tests/apps/cf-string` (23 checks) compiles
+`NSStringClass` as its superclass. `Tests/apps/cf-string` (23 checks) compiles
 a real Objective-C translation unit with clang, links it against our objects
 with no Apple libobjc, and asserts both literal forms, the compare/hash
 behaviour, the refcount contract, and both landed keys.
@@ -248,13 +248,13 @@ behaviour, the refcount contract, and both landed keys.
 `objc-msg-x86_64.s` (derived from objc4's `Messengers.subproj`, APSL-2.0, deltas
 recorded in the file) and `objc-msg-riscv64.s`, which upstream does not have and
 which we wrote for the RISC-V calling convention. `check-arch.sh` assembles each
-for its triple — Mach-O for arm64/x86_64, ELF for `riscv64-ravynos-elf` — reads
+for its triple — Mach-O for arm64/x86_64, ELF for `riscv64-graphyx-elf` — reads
 the cputype or `e_machine` back from the bytes, and reads `objc_msgSend` back out
 of each symbol table, so an assembler that dropped `.globl` fails the gate.
 
 **B-V, adoption.** The three upstream trees are vendored verbatim under their
 component's `upstream/` and pinned in `VENDORS` by the tree id `origin/darwin`
-gives them, so `rv vendors check` proves the copy is byte-identical to upstream
+gives them, so `forge vendors check` proves the copy is byte-identical to upstream
 without fetching it again. No gate walks a vendored path by hand: each reads
 `VENDORS` through `Tools/ci/vendors.sh`.
 
@@ -281,7 +281,7 @@ every cut adds its sources to its own `manifest.toml` with `state =
 
 | Failure | Symptom | Response |
 |---|---|---|
-| Adoption compiles but will not link | undefined `_CFStringCreateWith…` from the adopted Foundation | B-S adds the seam symbols; if a symbol needs a service we own, it becomes an explicit `rv graph` edge, never a stub |
+| Adoption compiles but will not link | undefined `_CFStringCreateWith…` from the adopted Foundation | B-S adds the seam symbols; if a symbol needs a service we own, it becomes an explicit `forge graph` edge, never a stub |
 | A cut edits another cut's header | merge conflict in a shared comment | the ownership rule in §6; re-cut by directory |
 | riscv64 thunk is wrong | messages dispatch on arm64 but crash on riscv64 | gate is qemu-riscv64 execution in B-2, not a compile check |
 | Census grows with a new app | a fill list that is always behind | the census is re-run per release; B-F1's constants absorb most growth |
@@ -308,7 +308,7 @@ that either passes or names what it found:
 
 | Proof | What it establishes | Where it stands |
 |---|---|---|
-| P1 identity | The 346,045 lines are byte-identical to the pinned upstream trees | done — `rv vendors check`, 5 trees match their pins |
+| P1 identity | The 346,045 lines are byte-identical to the pinned upstream trees | done — `forge vendors check`, 5 trees match their pins |
 | P2 compile wall | Every adopted source compiles for the target runtime | 330 of 356 `.m`; 26 fail in 4 buckets (§3) |
 | P3 link wall | Every symbol the adopted trees need resolves to our seam or a declared cross-framework edge | not started; this is B-1 |
 | P4 behaviour | The code does what it claims, not merely that it builds | not started; upstream ships its own test trees |
@@ -364,9 +364,9 @@ adds to its own headers, never another's.
 
 | Cut | Owns | Depends on | Gate |
 |---|---|---|---|
-| P-1 | `Tools/rv` parity command, `Docs/spec/parity/` | — | emits the class/selector/protocol table above from the live SDK and our headers; a re-run reproduces it |
+| P-1 | `Tools/forge` parity command, `Docs/spec/parity/` | — | emits the class/selector/protocol table above from the live SDK and our headers; a re-run reproduces it |
 | P-2 | `Frameworks/Foundation/patches/` — the 26 compile failures | P-1 for the bucket list | 356 of 356 `.m` compile; each patch names its bucket, no patch silences a diagnostic with a cast |
-| P-3 | `Foundation/libSystem/` — the seam demand inventory | P-2 | adopted Foundation links; every undefined symbol is a seam function or a `rv graph` edge |
+| P-3 | `Foundation/libSystem/` — the seam demand inventory | P-2 | adopted Foundation links; every undefined symbol is a seam function or a `forge graph` edge |
 | P-4 | `Foundation/objc4/` spike and its `test/` runner | — | objc4 builds for the host triple and its own tests run under our messengers |
 | P-5 | `Frameworks/CoreFoundation/src/` — the 34 symbols in §5 | P-3 | per-family behaviour test, not a symbol-exists test |
 | P-6 | `Frameworks/Foundation/src/classes/` — §5's B-F2 | P-3, P-5 | per-class behaviour test; the census re-run shows the app count it unblocks |
@@ -377,5 +377,5 @@ disjoint trees). P-3 follows P-2, since its symbol list is P-2's residue. P-5
 and P-6 are independent of P-4.
 
 None of these cuts may vendor a copyleft dependency (ADR-17, ADR-43), and none
-may edit a vendored tree: deltas live in `patches/` and are applied by `rvpatch`
+may edit a vendored tree: deltas live in `patches/` and are applied by `patchseries`
 to a build copy (`VENDORS`, lines 5–7).

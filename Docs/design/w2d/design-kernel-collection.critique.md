@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Critique of design-kernel-collection.md (W2d, topic kernel-collection)
 
@@ -31,16 +31,16 @@ and nothing read from it after bootstrap removal (kext member `LC_SYMTAB` become
 dangling). Add these to 5.3, the checker, and an L3 negative (collection without
 `__LINKEDIT` -> that panic).
 
-D3 (medium, wrong references). `Boot/loader/main.c:227-316` and `rv_build_boot_args`
-do not exist. Boot args are filled by `rv_boot_args_begin`
+D3 (medium, wrong references). `Boot/loader/main.c:227-316` and `build_boot_args`
+do not exist. Boot args are filled by `boot_args_begin`
 (`Boot/loader/main.c:748-770`, Revision at 751, kaddr/ksize at 763-764);
-`RV_BOOT_ARGS_REVISION` is 1 except riscv (`Boot/include/boot_args.h:8-15`). The
+`BOOT_ARGS_REVISION` is 1 except riscv (`Boot/include/boot_args.h:8-15`). The
 loader is being rewritten in parallel (UEFI hand-off work), so section 8 must name
 the functions by contract and be coordinated, not by line range.
 
 D4 (medium, misread). `VM_KERNEL_LINK_ADDRESS = 0xfffffe0007004000` holds only for
 `PLATFORM=MacOSX` (`makedefs/MakeInc.def:437-447`); the default is
-`0xfffffff007004000`. The RVVIRT/VMAPPLE build's PLATFORM must be stated. The arm64
+`0xfffffff007004000`. The VIRTBOARD/VMAPPLE build's PLATFORM must be stated. The arm64
 kernel is also linked with `-segaddr __PRELINK_TEXT ARM64_PLKSEG_ADDR`
 (`MakeInc.def:1037-1038`), 48 MiB below the link address; the design's arm64 layout
 and the loader's linear `virtBase/physBase` mapping do not say what happens to that
@@ -57,7 +57,7 @@ D6 (medium, arm64 path coverage). The design reads `osfmk/arm/arm_init.c:230-300
 only; an SPTM variant exists (`osfmk/arm64/sptm/arm_init_sptm.c:766,1901`) with a
 different linkedit handling (`OSKext.cpp:7621-7626`). boot-path.md says vmapple is not
 on the SPTM list; the design must state that and cite it. Also the 2.7 constraints are
-`assert()`s: say whether MACH_ASSERT is on in the RVVIRT config, otherwise a wrong
+`assert()`s: say whether MACH_ASSERT is on in the VIRTBOARD config, otherwise a wrong
 layout fails silently later instead of at the assert.
 
 D7 (low). `_PrelinkExecutableSize` is read with `unsigned32BitValue()`
@@ -70,7 +70,7 @@ kernel's own minimal plist reader calling `start`: it validates the builder agai
 our own reader, not xnu's contract (circular); keep it as a smoke but do not count it
 as evidence for R1-R3/C5-C8, which only L2/L3 on real xnu prove.
 
-D9 (medium, test design). L4 matches `RVKCTest` (an `IOService`, not an
+D9 (medium, test design). L4 matches `KCTest` (an `IOService`, not an
 `IOPlatformExpert`) on `IOPlatformExpertDevice` with score 1000 and panics in
 `start`. The milestone proves the kext ran, but if it does not panic the boot has no
 platform expert; and whether it outranks `IOPanicPlatform` is INFERENCE (E6). State
@@ -83,7 +83,7 @@ the kernel's full symbol table; the member placed in the collection must be the 
 unstripped file (its symtab is read at boot, C7/C8, and its UUID must match the
 `--map`). Say the builder refuses a stripped kernel.
 
-D11 (low, process). ADR-50 freezes `Tools/rv` "for Wave 0" (`Docs/DECISIONS.md:1131-1138`);
+D11 (low, process). ADR-50 freezes `Tools/forge` "for Wave 0" (`Docs/DECISIONS.md:1131-1138`);
 the draft ADR-K1 should say whether the freeze is still in force rather than lifting
 it for one subcommand by assumption. Next free ADR number is 73 (last is ADR-72 at
 `Docs/DECISIONS.md:1481`) - correct as stated.
@@ -122,5 +122,5 @@ subset (ADR-K2) because `kernel_collection_slide` returns 0 without chained fixu
   `Libkern.exports:731,800`; split-seg only arm64e/x86_64 `MakeInc.def:1122-1129`.
 - arm64: KC header at `VM_KERNEL_LINK_ADDRESS + slide`, single base pointer
   (`arm_init.c:243-264`); the `arm_vm_init.c` inclusion asserts (2025-2075).
-- Repo: `kernelcache.rs` 359 lines; `layout.txt:101 part Tools/rv`; gates refusals
+- Repo: `kernelcache.rs` 359 lines; `layout.txt:101 part Tools/forge`; gates refusals
   `gates.sh:269-276`; `sha256` at `codesign.rs:408`.

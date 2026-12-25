@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Non-static forms of the __inline_* helpers that Manifests/Libc/include/math.h
  * spells as static inline. Apple's libsystem_m.tbd exports them as functions

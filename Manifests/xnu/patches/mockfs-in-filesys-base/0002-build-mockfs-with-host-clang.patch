@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: mockfs was never built before it was selected in FILESYS_BASE, and
 #      host clang rejects two upstream defects: mockfs_fsnode.c allocates
 #      kalloc_type(mockfs_fsnode_t) (the pointer typedef, 8 bytes) instead of

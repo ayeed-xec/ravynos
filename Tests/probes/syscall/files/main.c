@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // The path operations under the T1 program's NSFileManager and NSData checks:
 // stat, mkdir, rmdir, unlink, rename and directory listing.

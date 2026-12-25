@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Fetch tpoechtrager/cctools-port at the commit pinned in
 # Tools/toolchain/ld64/_PROVENANCE into build/vendor/cctools-port, without the

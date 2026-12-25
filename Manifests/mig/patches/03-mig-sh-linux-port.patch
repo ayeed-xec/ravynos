@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: mig.sh is the mig driver shell script; port for Linux:
 #      - /usr/bin/arch does not exist; leave the arch unset and turn an
 #        explicit -arch into a target triple, never the host's arch (BUG-32);
@@ -36,9 +36,9 @@ diff -u a/migcom.tproj/mig.sh b/migcom.tproj/mig.sh
  done
  
 +# -arch becomes the target triple unless -target was given; Manifests/mig/build.sh
-+# puts the line of Tools/rv/deployment-version in place of @RV_DEPLOYMENT@.
++# puts the line of Tools/forge/deployment-version in place of @DEPLOYMENT_VERSION@.
 +if [ -n "${arch}" ] && [ -z "${target+x}" ]; then
-+    target=( "--target=${arch}-ravynos-macosx@RV_DEPLOYMENT@" )
++    target=( "--target=${arch}-graphyx-macosx@DEPLOYMENT_VERSION@" )
 +fi
 +
  # process the rest as files

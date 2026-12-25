@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libmacho -> libmacho.dylib: the architecture table (NXGetArchInfoFromName and
 # friends), the Mach-O byte-order swap helpers and the section/segment lookup
@@ -29,22 +29,22 @@ include_dirs = [
     "include",
 ]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]
 
 [[generate]]
 outputs = ["mach-o/reloc.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/mach-o/reloc.h", "$out"]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = ["-Os", "-fno-builtin", "-fno-common", "-Wno-availability", "-Wno-unused-parameter"]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = ["-Os", "-fno-builtin", "-fno-common", "-Wno-availability", "-Wno-unused-parameter"]
 
 [deps]

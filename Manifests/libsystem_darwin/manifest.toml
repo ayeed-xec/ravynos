@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libsystem_darwin -> libsystem_darwin.dylib, the os_variant, os_bsd,
 # os_ctl, os_errno, os_stdio, os_stdlib and os_string helpers and directory
@@ -39,81 +39,81 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["dirstat.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/libdarwin/h/dirstat.h", "$out"]
 
 [[generate]]
 outputs = ["dirstat_collection.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/libdarwin/h/dirstat_collection.h", "$out"]
 
 [[generate]]
 outputs = ["System/sys/csr.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/bsd/sys/csr.h", "$out"]
 
 [[generate]]
 outputs = ["System/machine/cpu_capabilities.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/osfmk/machine/cpu_capabilities.h", "$out"]
 
 [[generate]]
 outputs = ["os/variant_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/os/variant_private.h", "$out"]
 
 [[generate]]
 outputs = ["os/boot_mode_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/os/boot_mode_private.h", "$out"]
 
 [[generate]]
 outputs = ["os/assumes.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/os/assumes.h", "$out"]
 
 [[generate]]
 outputs = ["os/lock_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libplatform/private/os/lock_private.h", "$out"]
 
 [[generate]]
 outputs = ["os/log_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_trace/include/os/log_private.h", "$out"]
 
 [[generate]]
 outputs = ["os/log.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/libsystem_trace/include/os/log.h", "$out"]
 
 [[generate]]
 outputs = ["mach-o/ldsyms.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_darwin/include/mach-o/ldsyms.h", "$out"]
 
 [[generate]]
 outputs = ["mach-o/loader.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/mach-o/loader.h", "$out"]
 
 [[generate]]
 outputs = ["architecture/byte_order.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/byte_order.h", "$out"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]
 
 [[generate]]
 outputs = ["darwin_internal_prefix.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_darwin/include/darwin_internal_prefix.h", "$out"]
 
 [[file_flags]]
@@ -135,32 +135,32 @@ cflags = ["-include", "darwin_internal_prefix.h"]
 
 [[generate]]
 outputs = ["servers/bootstrap.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/servers/bootstrap.h", "$out"]
 
 [[generate]]
 outputs = ["bootstrap_priv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/bootstrap_priv.h", "$out"]
 
 [[generate]]
 outputs = ["bsm/libbsm.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_darwin/include/bsm/libbsm.h", "$out"]
 
 [[generate]]
 outputs = ["os/transaction_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_darwin/include/os/transaction_private.h", "$out"]
 
 [[generate]]
 outputs = ["xpc/private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/xpc/private.h", "$out"]
 
 [[generate]]
 outputs = ["os/linker_set.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Libraries/Libc/os/linker_set.h", "$out"]
 
 [exports]
@@ -193,14 +193,14 @@ internal = [
     "AppleFeatures",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin",
     "-Wno-availability", "-Wno-deprecated-declarations",
     "-Wno-unused-function", "-Wno-format",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin",
     "-Wno-availability", "-Wno-deprecated-declarations",

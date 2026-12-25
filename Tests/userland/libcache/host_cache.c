@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Host test for libcache: compiles src/cache.c and src/cache_callbacks.c
  * with the host compiler and checks Behavior 1-8 of Docs/spec/libcache.md.

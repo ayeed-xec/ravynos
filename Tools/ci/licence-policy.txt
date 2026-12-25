@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The licence policy of the tree, in one place: SYSTEM-DESIGN.md 2.1 with
 # ADR-24 (permissive first), ADR-17 (no GPL anywhere), ADR-22 (APSL-1.x) and
-# ADR-33 (the expression rule). `rv audit license` and rv's manifest and source
-# checks (Tools/rv/src/license.rs) and the two shell gates
+# ADR-33 (the expression rule). `forge audit license` and forge's manifest and source
+# checks (Tools/forge/src/license.rs) and the two shell gates
 # (Tools/ci/licence-policy.sh) read this file and spell no id of their own, so
 # the manifest, source, crate and vendored checks cannot drift.
 #

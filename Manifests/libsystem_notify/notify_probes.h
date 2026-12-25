@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * The DTrace probe header notify_client.c includes. On builds without the
  * SystemConfiguration DTrace provider the probe predicates are constant 0, so

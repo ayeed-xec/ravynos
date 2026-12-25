@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # ASan/UBSan randomized-invariant lane for Kernel/libcc_kext.
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-"$root/.scratch/libcc_kext_sanitize/run.$$"}
+dir=${BUILD_DIR:-"$root/.scratch/libcc_kext_sanitize/run.$$"}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-# Critique: design-arm64-board.md (RVVIRT board for QEMU `virt`)
+# Critique: design-arm64-board.md (VIRTBOARD board for QEMU `virt`)
 
 Status: adversarial review, 2026-12-17. Design only: nothing in the repository was edited,
 xnu was not built. Line numbers are into `Kernel/xnu` (xnu-12377.121.6) unless a path says
@@ -35,21 +35,21 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
   `IOPlatformExpert` (`:155-157`) and then for a child interrupt controller to register
   with `PassthruInterruptController` (`:159-163`; `waitForChildController` blocks on a
   semaphore, `iokit/Kernel/PassthruInterruptController.cpp:100-107`). VERIFIED.
-- So with only `RVVirtPlatform`, the kernel hangs silently in `kperf_init_early`, with no
-  panic and no serial line. `RVVirtPMGR` is not needed for this wait (the `IOPMGR` wait
+- So with only `VirtualBoardPlatform`, the kernel hangs silently in `kperf_init_early`, with no
+  panic and no serial line. `VirtualBoardPMGR` is not needed for this wait (the `IOPMGR` wait
   comes after `ml_set_max_cpus`, `:169-172`). VERIFIED.
 - The design says the opposite: "Whether all three are needed before T0 with `-smp 1` is
-  unknown" (4.6), R10, and A8 "`RVVirtPlatform` first, observe". **Change:** state the
-  contract as VERIFIED. Put `RVGICv3`, registered as the Passthru child, on the T0
+  unknown" (4.6), R10, and A8 "`VirtualBoardPlatform` first, observe". **Change:** state the
+  contract as VERIFIED. Put `GICv3`, registered as the Passthru child, on the T0
   critical path. Change A8's milestone to "`cpu_boot_thread` passes `ml_set_max_cpus`"
   (a kprintf in the kext, or gdb on `ml_set_max_cpus`). Add the expected negative: without
-  `RVGICv3`, no serial output after `PE_lockdown_iokit`, and gdb shows
+  `GICv3`, no serial output after `PE_lockdown_iokit`, and gdb shows
   `kperf_init_early -> ml_wait_max_cpus`. The harness needs a timeout plus a gdb
   backtrace for that.
 
 ### D2 (high). IPI and CPU-nub contract missing; a wrong ADT panics as soon as a PMGR exists
 
-- `VMAPPLE.h` (and so `RVVIRT.h`) does not define `HAS_IPI`. Without it,
+- `VMAPPLE.h` (and so `VIRTBOARD.h`) does not define `HAS_IPI`. Without it,
   `ml_cpu_signal`, `ml_cpu_signal_deferred` and `ml_cpu_signal_retract` are `__dead2`
   panics ("Platform does not support ACC Fast IPI",
   `osfmk/arm64/machine_routines.c:253-330`). `PE_cpu_signal` uses the interrupt
@@ -65,7 +65,7 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
   `cancelDeferredIPI` (`iokit/IOKit/IOInterruptController.h:107-108`; exported,
   `config/IOKit.exports:1141,1147`). VERIFIED.
 - `register_aic_handlers` waits for an `IOPlatformDevice` with `device_type` `cpu` and a
-  matching `reg` (`AppleARMSMP.cpp:89-121`). So `RVVirtPlatform` must publish `/cpus`
+  matching `reg` (`AppleARMSMP.cpp:89-121`). So `VirtualBoardPlatform` must publish `/cpus`
   children as nubs, not only `/arm-io` children (design 4.6). IOKit turns
   `interrupts`/`interrupt-parent` into specifiers only when the parent has
   `interrupt-controller`, `#interrupt-cells` and `AAPL,phandle`
@@ -73,9 +73,9 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
 - **Change:** add to the ADT table: `/cpus/cpu0 interrupts` = three GIC SGI/PPI
   specifiers (IPI, PMI, deferred IPI), and on `/arm-io/gic` the properties
   `interrupt-controller`, `#interrupt-cells` and `AAPL,phandle`. Add `sendIPI` and
-  `cancelDeferredIPI` to the `RVGICv3` contract. ICC_SGI1R_EL1 has no deferred SGI, so
+  `cancelDeferredIPI` to the `GICv3` contract. ICC_SGI1R_EL1 has no deferred SGI, so
   emulating the deferred IPI with a timer needs a short ADR, not a silent immediate SGI.
-  Make `/cpus` nub publication part of `RVVirtPlatform`.
+  Make `/cpus` nub publication part of `VirtualBoardPlatform`.
 
 ### D3 (high). No arm64 kext delivery path; the placement rule is wrong for a fileset
 
@@ -110,7 +110,7 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
 - So every kext C++ method reached through a vtable, every kmod start routine, and any
   address-taken function in `libfirehose_kernel`, `libcc_kext` or the KernelSupport
   archive takes a Branch Target exception on `-cpu max`. D-7 puts the flag only in
-  `MACHINE_FLAGS_ARM64_RVVIRT`. **Change:** make BTI a property of the arm64 kernel ABI.
+  `MACHINE_FLAGS_ARM64_VIRTBOARD`. **Change:** make BTI a property of the arm64 kernel ABI.
   Kext builds (`Kernel/Extensions/*`), `libcc_kext`, `libfirehose_kernel` and
   `build.sh` must pass `-mbranch-protection=bti`, with an object check (`hint #34` at
   every exported or vtable symbol) in A2 and in each kext's test.
@@ -127,7 +127,7 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
   SCTLR bit silently RES0 or ignored. It does not hang. Under `APPLEVIRTUALPLATFORM`,
   EPAN is already optional (`osfmk/arm64/proc_reg.h:707-709`). **Change:** drop R3, the
   A0 `sctlr-readback` field and "SCTLR readback hang" as the first A6 suspect. A0 should
-  check each feature `RVVIRT.h` claims against the ID registers (TGran16, PAN/PAN3,
+  check each feature `VIRTBOARD.h` claims against the ID registers (TGran16, PAN/PAN3,
   BTI, SSBS, TLBI range) and refuse a mismatch. The real silent early failures are
   exceptions into the `b .` vectors (`start.s:113-123,246-279`) and the fileset `bne .`
   (`:568`).
@@ -138,7 +138,7 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
   needs `arm64/ppl/sart.h` and `start.s:36` needs `tunables.s`, and both come from A2's
   KernelSupport staging, so A1 is not verifiable on its own. Merge A1 and A2, or gate A1
   on "the 4 known failures and nothing else".
-- A6's milestone already expects `DEVELOPMENT_ARM64_RVVIRT` and `debug=` boot-args, but
+- A6's milestone already expects `DEVELOPMENT_ARM64_VIRTBOARD` and `debug=` boot-args, but
   the switch to DEVELOPMENT is A7, after A6. DEVELOPMENT also compiles units RELEASE
   never compiled: `config_xnupost` brings `osfmk/arm64/platform_tests.c` and
   `platform_tests_asm.s` (`osfmk/conf/files.arm64:111-112`), and `mach_assert` turns on
@@ -157,7 +157,7 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
   compile phase and before the link.
 - 4.4: "the patch directory and KernelSupport sources are hashed into the xnu copy stamp
   (`patch.rs:53-63`)". The stamp keys only the tree id and the series patches
-  (`Tools/rv/src/patch.rs:53-63`). KernelSupport is not hashed. VERIFIED. **Change:**
+  (`Tools/forge/src/patch.rs:53-63`). KernelSupport is not hashed. VERIFIED. **Change:**
   `build.sh` must rebuild the staged KDK whenever its inputs change (its own stamp).
 
 ### D8 (medium). Missing ADT property: `/chosen debug-enabled`
@@ -172,7 +172,7 @@ changes the loader's placement rule), and every kext must carry BTI landing pads
 ### D9 (medium). Section 2.5 "Every site was read" is not true
 
 Sites missing from the table (all `#if APPLEVIRTUALPLATFORM`, VERIFIED by grep):
-`osfmk/arm/arm_init.c:191,367` (`reset_vector_vaddr`, the PA `RVVirtPMGR` receives
+`osfmk/arm/arm_init.c:191,367` (`reset_vector_vaddr`, the PA `VirtualBoardPMGR` receives
 through `AppleARMSMP.cpp:277-280`), `osfmk/arm64/proc_reg.h:707-709` (EPAN optional,
 relevant to D5), `bsd/kern/mach_loader.c:119` (`ALLOW_FORCING_ARM64_32`) with
 `osfmk/kern/host.c:401`, `osfmk/arm/cpu_common.c:695` (no power-down poll),
@@ -180,7 +180,7 @@ relevant to D5), `bsd/kern/mach_loader.c:119` (`ALLOW_FORCING_ARM64_32`) with
 `osfmk/arm/memory_types.h:44` / `proc_reg.h:1802` / `loose_ends.c:380` (VM_WIMG_RT as
 write-combine), `osfmk/arm64/machine_routines.c:3224,3253` and `pac_asm.h:236-241`
 (MTE only), and `osfmk/arm/machine_routines_apple.c:46`. Most are benign. The
-`reset_vector_vaddr` contract belongs in the `RVVirtPMGR` interface (entry PA =
+`reset_vector_vaddr` contract belongs in the `VirtualBoardPMGR` interface (entry PA =
 `ml_vtophys(LowResetVectorBase)`, the vector at offset 0 branches to `reset_vector`,
 `start.s:103-113`).
 
@@ -188,7 +188,7 @@ write-combine), `osfmk/arm64/machine_routines.c:3224,3253` and `pac_asm.h:236-24
 
 - 2.7: "`NO_MONITOR` keeps `XNU_MONITOR` undefined". `XNU_MONITOR` is defined per board
   inside `board_config.h` blocks (`:63-65`, `:126-128`, `:146-148`). `NO_MONITOR` is
-  read only at `osfmk/arm64/cpu.c:1228`. The conclusion holds because the RVVIRT block
+  read only at `osfmk/arm64/cpu.c:1228`. The conclusion holds because the VIRTBOARD block
   does not define it. Say that instead. VERIFIED.
 - 2.2: `pmap_mark_page_for_cache_flush` is at `pmap_data.c:4181` (4180 is its return
   type), and nothing in the public tree calls it. The prototype patch is still right.
@@ -202,16 +202,16 @@ write-combine), `osfmk/arm64/machine_routines.c:3224,3253` and `pac_asm.h:236-24
 
 - `include/arm64/ppl/uat.h` with only an include guard exists so that `pmap.c:88`
   compiles. Nothing uses UAT. That is a placeholder for an Apple file, not a contract.
-  Prefer a one-line rvpatch that drops the include, or record the exception in D-3.
+  Prefer a one-line patchseries that drops the include, or record the exception in D-3.
   `tunables.s` with an empty macro is defensible (a generic ARMv8 board has no
   implementation tunables) only if its README says why.
-- If A5 shows the archive covers only the `nos_` sources, `libRVVIRT.os.<CONFIG>.a`
+- If A5 shows the archive covers only the `nos_` sources, `libVIRTBOARD.os.<CONFIG>.a`
   holds one function (`sart_bootstrap`, which panics on hardware that cannot exist). The
   KDK-directory interface is still the cleanest way to supply `tunables.s`. Re-decide
   the archive machinery (D7) after A5 rather than building it first.
-- `MASTER.arm64.rvvirt.MacOSX` as a 132-line copy of `MASTER.arm64.MacOSX` drifts at
+- `MASTER.arm64.virtboard.MacOSX` as a 132-line copy of `MASTER.arm64.MacOSX` drifts at
   every xnu bump. doconf already runs `unifdef -DSOC_CONFIG_${SOC_CONFIG}`
-  (`SETUP/config/doconf:212`), so a few lines (`#elif SOC_CONFIG_rvvirt`, with
+  (`SETUP/config/doconf:212`), so a few lines (`#elif SOC_CONFIG_virtboard`, with
   `ARM_EXTRAS_BASE` carrying `nos_arm_asm nos_arm_pmap`, an empty `CPU_COUNTERS_BASE`
   and an empty `PARAVIRT_BASE`) in the existing file give the same result. D-1 should
   weigh this alternative.
@@ -227,7 +227,7 @@ write-combine), `osfmk/arm64/machine_routines.c:3224,3253` and `pac_asm.h:236-24
   `CleanPoU_DcacheRegion` and the others into `dsb` only ("Fully Coherent",
   `osfmk/arm64/caches_asm.s:217-225,257-272`), and `cpu_idle` skips
   `platform_cache_idle_enter` (`cpu.c:588-590`). That is correct under TCG, but it would
-  corrupt memory under KVM or HVF on real hardware. Record RVVIRT as a TCG-only board,
+  corrupt memory under KVM or HVF on real hardware. Record VIRTBOARD as a TCG-only board,
   or add a risk.
 - `-cpu max` on QEMU 8.2 implements SME, PAuth and FPAC. With SME macros off and PAC
   keys disabled this is harmless, but A0 should record it.
@@ -271,7 +271,7 @@ reads. The 32 MiB congruence rule matches `create_bootstrap_mapping`'s L2 block 
 
 No GPL code is proposed. QEMU device-tree dumps are data. Writing our own FDT reader is
 fine (libfdt is GPL-2.0-or-later OR BSD-2-Clause and could also be vendored under its BSD
-option). `RVVIRT.h` as an APSL-2.0 derivative of `VMAPPLE.h` is correct under ADR-37. The
+option). `VIRTBOARD.h` as an APSL-2.0 derivative of `VMAPPLE.h` is correct under ADR-37. The
 clean-room risk is the KernelSupport files named after Apple's unpublished paths
 (`arm64/ppl/sart.h`, `arm64/tunables/tunables.s`): their contents must come only from
 the call sites in the public tree, never from a KDK. The design says so for `sart.h`, and
@@ -280,7 +280,7 @@ only.
 
 ## 4. Required changes, condensed
 
-1. Make `RVGICv3` (Passthru child) mandatory before `bsd_init` and add its milestone
+1. Make `GICv3` (Passthru child) mandatory before `bsd_init` and add its milestone
    (D1).
 2. Specify the CPU nub contract: 3 interrupt specifiers, `sendIPI`/`cancelDeferredIPI`,
    `/cpus` nubs, and the GIC node's `interrupt-controller`, `#interrupt-cells` and

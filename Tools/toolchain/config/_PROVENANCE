@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Not fetched: the source is already in this tree, at
   Kernel/xnu/SETUP/config (parser.y, main.c, mkheaders.c, mkioconf.c,
   mkmakefile.c, openp.c, searchp.c, externs.c, config.h). Its provenance is

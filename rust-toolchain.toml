@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The Rust that builds rv and the Rust host tools (SYSTEM-DESIGN.md S02,
+# The Rust that builds forge and the Rust host tools (SYSTEM-DESIGN.md S02,
 # stage 0). Tools/ci/Containerfile installs the same version; CI checks that
-# the two agree. rv itself links statically against musl (S02, GAP-08), so
+# the two agree. forge itself links statically against musl (S02, GAP-08), so
 # no glibc (LGPL) is linked into it: the musl target of each host arch.
 [toolchain]
 channel = "1.97.0"

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d link tools lane: working notes
 
@@ -48,7 +48,7 @@ final section "Result" is the summary of record.
   - ld64's default search path makes it print `ld: warning: directory not found for option
     '-F/System/Library/Frameworks/'` and, worse, search the build host's /usr/lib and
     /usr/local/lib for `-l` libraries. `-Wl,-Z` on the driver line removes both.
-  - rv's `buildtools_bin()` (Tools/rv/src/bootstrap.rs) returns the newest
+  - forge's `buildtools_bin()` (Tools/forge/src/bootstrap.rs) returns the newest
     `build/toolchain/*/bin`; the ld64 entry therefore keeps its tools in `usr/bin`, not `bin`.
 - Later the same day, ld64 entry finished:
   - The two cctools programs are installed as `usr/bin/cctools-libtool` and
@@ -96,7 +96,7 @@ final section "Result" is the summary of record.
     unset). Other formats are refused by name. Goldens are annotated hex written from the
     bplist00 layout (CFBinaryPList.c's published description) and XML written by hand.
   - Tests live in `Tests/tools/xnu-setup/` with their own test.toml, not inside
-    `Tests/tools/run.sh`: gates.sh runs every non-qemu test.toml through `rv test`
+    `Tests/tools/run.sh`: gates.sh runs every non-qemu test.toml through `forge test`
     (gates.sh:152-173), so the test is picked up with no change to run.sh, whose counted
     line (241) therefore stays as it is. gates.sh's shellcheck globs gained
     `Tests/tools/*/*.sh`.
@@ -148,7 +148,7 @@ final section "Result" is the summary of record.
   `bash Tools/ci/check-spdx.sh` exit 0 `SPDX gate: OK`; `bash Tools/ci/check-layout.sh`
   exit 0 `layout gate: OK`; `bash Tools/ci/check-format.sh` exit 0 `format gate: OK`.
   In the real tree: `bash Tools/ci/check-vendored-licenses.sh` exit 0 (`7 fetched trees
-  scanned whole, none with prohibited licence text`); `rv vendors check` exit 0 (`26
+  scanned whole, none with prohibited licence text`); `forge vendors check` exit 0 (`26
   vendored trees match their pins; 34 provenance files match VENDORS`); the shellcheck
   line of gates.sh:81 with its new globs: no output, exit 0.
 
@@ -171,12 +171,12 @@ final section "Result" is the summary of record.
 - `bash Tools/toolchain/ld64.sh --verify -j 2` exit 0, `ld64 verify: rebuild matches the recorded hashes`.
 - `bash Tools/toolchain/compiler-rt-kext.sh -j 2` exit 0 (key 90e35c039987...);
   `bash Tools/toolchain/compiler-rt-kext.sh --verify -j 2` exit 0, `compiler-rt-kext verify: rebuild matches the recorded hash`.
-- `bash Tests/toolchain/ld64-kernel-link/run.sh` exit 0, `ld64-kernel-link: 56 checks passed, 0 failed` (re-run after two checks were added; the four-test `rv test` run below was the 54-check version; `rv test ld64-kernel-link` alone was re-run afterwards: exit 0, `test: 1 passed, 0 failed, 0 skipped`).
+- `bash Tests/toolchain/ld64-kernel-link/run.sh` exit 0, `ld64-kernel-link: 56 checks passed, 0 failed` (re-run after two checks were added; the four-test `forge test` run below was the 54-check version; `forge test ld64-kernel-link` alone was re-run afterwards: exit 0, `test: 1 passed, 0 failed, 0 skipped`).
 - `bash Tests/toolchain/compiler-rt-kext/run.sh` exit 0, `compiler-rt-kext: 69 checks passed, 0 failed`.
 - `bash Tests/tools/xnu-setup/run.sh` exit 0, `xnu-setup: 221 checks passed, 0 failed`.
 - `JOBS=2 bash Tests/toolchain/libfirehose-kernel/run.sh` exit 0, `libfirehose-kernel: 54 checks passed, 0 failed`
   (with `build/toolchain/buildtools-5343a040.../bin` first on PATH; it runs `Kernel/make.sh <arch> <dir> exporthdrs` for both architectures).
-- `JOBS=2 rv test ld64-kernel-link compiler-rt-kext xnu-setup libfirehose-kernel` exit 0, `test: 4 passed, 0 failed, 0 skipped`.
+- `JOBS=2 forge test ld64-kernel-link compiler-rt-kext xnu-setup libfirehose-kernel` exit 0, `test: 4 passed, 0 failed, 0 skipped`.
 - `bash Tools/xnu-setup/build.sh <new dir>` exit 0 twice into different directories: the five binaries have identical sha256.
 - Gates: see the last Log entry.
 
@@ -212,7 +212,7 @@ extra+=(-I"$ksdk/usr/local/include/kernel")          # goes into CFLAGS_EXTRA
 #      LDFLAGS_KERNEL_SDK="-L$ksdk/usr/local/lib/kernel"
 #      KERNEL_BUILD_DATE=<fixed>  KERNEL_BUILD_OBJROOT=<fixed>   (environment, read by newvers; optional, for reproducible version strings)
 #    HOST_CC should gain -fuse-ld=lld (the SETUP programs it links would otherwise go through the host's default linker).
-#    Nothing is set for CTF: `rv sdk -find ctfmerge` prints nothing, so MakeInc.cmd:283 sets DO_CTFMERGE := 0.
+#    Nothing is set for CTF: `forge sdk -find ctfmerge` prints nothing, so MakeInc.cmd:283 sets DO_CTFMERGE := 0.
 #    INSTALL=install and the *_INSTALL_FLAGS overrides can stay, or be dropped so xnu's default
 #    ($(OBJROOT)/SETUP/installfile/installfile -c -S -m ...) runs our installfile.
 # 6. Two passes, because the archive needs xnu's exported headers:
@@ -262,7 +262,7 @@ the recipe is the buildtools bin directory.
 7. compiler-rt-kext: no second pin, narrow fetch, three slices, linked by explicit path.
 8. libfirehose_kernel from Apple's libdispatch at the release tag, built inside the
    kernel build against EXPORT_HDRS; manifest `state = "incomplete"`, `sources = []`
-   because rv cannot build it by itself.
+   because forge cannot build it by itself.
 9. No CTF: the design says so (S02: "the build sets no CTF variables"); ctfconvert/ctfmerge
    are CDDL, which is not an accepted licence.
 
@@ -369,7 +369,7 @@ All runs below used `source /home/user/toolchains/env.sh`; outputs in new direct
    Mutants (`.scratch/link-tools/corr-mut-1`): m0 unchanged 230/230 exit 0; m8 (`-i`
    ignored, the review's mutant) exit 1, `228 checks passed, 2 failed` (both -i checks).
 2. **ld64 test linked arm64, xnu links arm64e (medium).** `Tests/toolchain/ld64-kernel-link`
-   now compiles (`--target=arm64e-ravynos-macosx`), links and `-r`-links arm64e exactly as
+   now compiles (`--target=arm64e-graphyx-macosx`), links and `-r`-links arm64e exactly as
    MakeInc.def does (`-arch arm64e`). kernel.c gained a code pointer in constant data
    (`signed_function_pointer = target_function`). New checks (56 -> 65): object is
    `ARM64 E PAC00 OBJECT`; it carries an ARM64_RELOC_AUTHENTICATED_POINTER (type 11) to
@@ -430,9 +430,9 @@ pin."
 
 | Command | Exit | Summary line |
 |---|---|---|
-| `RV_BUILD_DIR=.scratch/link-tools/corr-1/xs-tests bash Tests/tools/xnu-setup/run.sh` | 0 | `xnu-setup: 230 checks passed, 0 failed` |
-| `RV_BUILD_DIR=.scratch/link-tools/corr-1/ld64-tests bash Tests/toolchain/ld64-kernel-link/run.sh` | 0 | `ld64-kernel-link: 65 checks passed, 0 failed` |
-| `JOBS=2 RV_BUILD_DIR=.scratch/link-tools/corr-2/fh-tests bash Tests/toolchain/libfirehose-kernel/run.sh` (buildtools-5343a040.../bin first on PATH) | 0 | `libfirehose-kernel: 60 checks passed, 0 failed` |
+| `BUILD_DIR=.scratch/link-tools/corr-1/xs-tests bash Tests/tools/xnu-setup/run.sh` | 0 | `xnu-setup: 230 checks passed, 0 failed` |
+| `BUILD_DIR=.scratch/link-tools/corr-1/ld64-tests bash Tests/toolchain/ld64-kernel-link/run.sh` | 0 | `ld64-kernel-link: 65 checks passed, 0 failed` |
+| `JOBS=2 BUILD_DIR=.scratch/link-tools/corr-2/fh-tests bash Tests/toolchain/libfirehose-kernel/run.sh` (buildtools-5343a040.../bin first on PATH) | 0 | `libfirehose-kernel: 60 checks passed, 0 failed` |
 | `bash Tools/xnu-setup/build.sh .scratch/link-tools/corr-1/xs-det/bin1` and `bin2` | 0, 0 | five sha256 identical across both (setsegname 2f1252ec..., kextsymboltool 45b64b51..., installfile fe8a621f..., newvers 6f398d31..., plutil d065b9f5...) |
 | gates on a git copy, `.scratch/link-tools/corr-gates-2/tree` (25270 files, Kernel/xnu excluded, env.sh not sourced): `check-host-tools.sh` | 0 | `host tool gate OK: 338 files scanned, no GPL program is invoked by the build` |
 | `check-spdx.sh` | 0 | `SPDX gate: OK` |

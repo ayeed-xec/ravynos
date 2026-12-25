@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Hash to curve on P-256 in Kernel/libcc_kext pinned to RFC 9380 Appendix
 # J.1.1 and J.1.2: expand_message_xmd's field elements, the simplified SWU

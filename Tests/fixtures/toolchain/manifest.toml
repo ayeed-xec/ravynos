@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The S02 toolchain fixture: one C, one Objective-C and one assembler source,
 # compiled and linked by the stage-1 clang and ld64.lld for both Darwin targets.
@@ -11,4 +11,4 @@ license = "BSD-2-Clause"
 state   = "working"
 kind    = "executable"
 sources = ["main.c", "protocol.m", "start.S"]
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]

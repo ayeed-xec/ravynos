@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # XNU-first plan: FreeBSD drivers, performance, UI stack, Claude Desktop POC
 
@@ -61,7 +61,7 @@ clang-syntax the shim + vtnet port, then wire the controller subclass.
 ## Workstream 3 — UI stack (Phase 2, kernel-agnostic)
 
 Unchanged by the kernel decision. Current state: `apps/first-window` builds
-and renders against GNUstep; the ravynOS-native path is the
+and renders against GNUstep; the GRAPHYX-native path is the
 AppKit→WindowServer.backend IPC glue (commit 3d7841f451), compile-verified
 only. Next: run that backend against the real WindowServer contract in the
 guest, then make `first-window` render through it.

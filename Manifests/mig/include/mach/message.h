@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: APSL-2.0
 // Copyright (c) 2000-2005 Apple Computer, Inc. All rights reserved.
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 /*
  * Mach Operating System
  * Copyright (c) 1991,1990,1989,1988,1987 Carnegie Mellon University

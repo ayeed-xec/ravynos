@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 #include "kernelimg.h"
 
-#define RV_MACHO_MAGIC64 0xfeedfacf
-#define RV_LC_SEGMENT64 0x19
-#define RV_LC_UNIXTHREAD 0x5
-#define RV_LC_MAIN 0x80000028
+#define MACHO_MAGIC64 0xfeedfacf
+#define LC_SEGMENT64 0x19
+#define MACHO_LC_UNIXTHREAD 0x5
+#define MACHO_LC_MAIN 0x80000028
 // mtw 0x35 | LC_REQ_DYLD: a member of a kernel collection (S04, WP1.10).
-#define RV_LC_FILESET_ENTRY 0x80000035
-#define RV_MACHO_FILETYPE_BUNDLE 0x8u
-#define RV_MACHO_FILETYPE_KEXT_BUNDLE 0xbu
-#define RV_MACHO_FILETYPE_FILESET 0xcu
+#define MACHO_LC_FILESET_ENTRY 0x80000035
+#define MACHO_FILETYPE_BUNDLE 0x8u
+#define MACHO_FILETYPE_KEXT_BUNDLE 0xbu
+#define MACHO_FILETYPE_FILESET 0xcu
 // mach-o/loader.h MH_DYLIB_IN_CACHE: every member of a collection is prelinked.
-#define RV_MACHO_FLAG_DYLIB_IN_CACHE 0x80000000u
-#define RV_LOADER_PAGE_SIZE 0x1000ull
+#define MACHO_FLAG_DYLIB_IN_CACHE 0x80000000u
+#define LOADER_PAGE_SIZE 0x1000ull
 
-#define RV_SEGNAME_TEXT "__TEXT"
+#define SEGNAME_TEXT "__TEXT"
 
 static uint32_t rd32(const uint8_t *p)
 {
@@ -27,13 +27,13 @@ static uint64_t rd64(const uint8_t *p)
     return (uint64_t)rd32(p) | ((uint64_t)rd32(p + 4) << 32);
 }
 
-#define RV_X86_THREAD_STATE64 4u
-#define RV_X86_THREAD_STATE64_COUNT 42u
-#define RV_X86_THREAD_STATE64_RIP 16
+#define X86_THREAD_STATE64_FLAVOR 4u
+#define X86_THREAD_STATE64_WORDS 42u
+#define X86_THREAD_STATE64_RIP_WORD 16
 // mach/arm/thread_status.h: ARM_THREAD_STATE64, 68 words; pc is word 32.
-#define RV_ARM_THREAD_STATE64 6u
-#define RV_ARM_THREAD_STATE64_COUNT 68u
-#define RV_ARM_THREAD_STATE64_PC 32
+#define ARM_THREAD_STATE64_FLAVOR 6u
+#define ARM_THREAD_STATE64_WORDS 68u
+#define ARM_THREAD_STATE64_PC_WORD 32
 
 // macho_phys() applies S04's VA-to-PA rule to [vaddr, vaddr + size): 0 on
 // success, -1 when the range breaks the rule, -2 when this architecture has no
@@ -44,13 +44,13 @@ static int macho_phys(uint64_t vaddr, uint64_t size, uint64_t *paddr)
     // PA = VA - 0xffffff8000000000 (MakeInc.def). The kernel is entered in
     // 32-bit mode and boot_args carries kaddr and ksize as 32-bit fields, so
     // the whole image must also lie below 4 GB.
-    return rv_kernel_slide(vaddr, size, RV_KERNEL_BASE_X86_64, paddr);
+    return kernel_slide(vaddr, size, KERNEL_BASE_X86_64, paddr);
 #elif defined(__aarch64__)
     // PA = VA - 0xfffffe0000000000 (MakeInc.def's ARM64_LINK_ADDR sits at
     // 0xfffffe0007004000, so the mach header lands at 0x7004000). The loader
     // still reports kaddr and ksize in 32-bit fields, so the image stays below
     // 4 GB.
-    return rv_kernel_slide(vaddr, size, RV_KERNEL_BASE_ARM64, paddr);
+    return kernel_slide(vaddr, size, KERNEL_BASE_ARM64, paddr);
 #else
     // riscv64 has no rule yet (WP1.2): the other arches' bases would load the
     // kernel at the wrong physical address.
@@ -65,7 +65,7 @@ static int segname_is_text(const uint8_t *seg)
 {
     const uint8_t *name = seg + 8;
     for (int i = 0; i < 7; i++) {
-        if (name[i] != (uint8_t)RV_SEGNAME_TEXT[i])
+        if (name[i] != (uint8_t)SEGNAME_TEXT[i])
             return 0;
     }
     return name[7] == 0;
@@ -86,17 +86,17 @@ static int segname_is_pagezero(const uint8_t *seg)
 // segments carry file offsets that are absolute in the collection file, not in
 // the member (kt-dump.cpp reads a member's section offsets that way), so the
 // offsets stay absolute here and only the header and its commands move.
-static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
-                       struct rv_kernel_image *image, int same_slide)
+static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr, struct kernel_image *image,
+                       int same_slide)
 {
     if (hdr > size || size - hdr < 32)
         return -1;
     const uint8_t *data = base + hdr;
-    if (rd32(data) != RV_MACHO_MAGIC64)
+    if (rd32(data) != MACHO_MAGIC64)
         return -1;
-    if (rd32(data + 4) != RV_MACHO_CPU_HOST)
+    if (rd32(data + 4) != MACHO_CPU_HOST)
         return -1;
-    if (rd32(data + 12) != RV_MACHO_FILETYPE_EXEC)
+    if (rd32(data + 12) != MACHO_FILETYPE_EXEC)
         return -1;
 
     uint32_t ncmds = rd32(data + 16);
@@ -126,7 +126,7 @@ static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
         if (cmdsize < 8 || cmdsize > cmds_end - offset)
             return -1;
 
-        if (cmd == RV_LC_SEGMENT64) {
+        if (cmd == LC_SEGMENT64) {
             // A segment_command_64 is 72 bytes; a shorter one cannot be
             // read, and skipping it would drop a segment from the image.
             if (cmdsize < 72)
@@ -147,7 +147,7 @@ static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
                 return -1;
             // A skipped segment would leave a hole in the image and the entry
             // point could land in it; refuse instead (macho.c, BUG-02).
-            if (image->segment_count >= RV_MAX_SEGMENTS)
+            if (image->segment_count >= MAX_SEGMENTS)
                 return -1;
             if (fileoff > size || filesize > size - fileoff)
                 return -1;
@@ -160,7 +160,7 @@ static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
             // collection's top-level __PRELINK_TEXT and the kext segments
             // inside it then describe the same file bytes at the same addresses.
             for (uint32_t j = 0; j < image->segment_count; j++) {
-                const struct rv_segment *other = &image->segments[j];
+                const struct image_segment *other = &image->segments[j];
                 if (paddr < other->paddr + other->mem_size && other->paddr < paddr + memsize &&
                     (!same_slide || paddr + other->file_offset != other->paddr + fileoff))
                     return -1;
@@ -175,36 +175,36 @@ static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
                 min_vaddr = vmaddr;
             if (paddr + memsize > max_addr)
                 max_addr = paddr + memsize;
-            struct rv_segment *seg = &image->segments[image->segment_count++];
+            struct image_segment *seg = &image->segments[image->segment_count++];
             seg->paddr = paddr;
             seg->file_offset = fileoff;
             seg->file_size = filesize;
             seg->mem_size = memsize;
         }
-        else if (cmd == RV_LC_UNIXTHREAD) {
+        else if (cmd == MACHO_LC_UNIXTHREAD) {
             // S04: the kernel's entry is LC_UNIXTHREAD's pc. A thread state of
             // another flavor or size is refused, not skipped, so that a later
             // entry command cannot stand in for it.
             if (have_entry)
                 return -1;
 #if defined(__x86_64__)
-            if (cmdsize < 16 + RV_X86_THREAD_STATE64_COUNT * 4 ||
-                rd32(data + offset + 8) != RV_X86_THREAD_STATE64 ||
-                rd32(data + offset + 12) != RV_X86_THREAD_STATE64_COUNT)
+            if (cmdsize < 16 + X86_THREAD_STATE64_WORDS * 4 ||
+                rd32(data + offset + 8) != X86_THREAD_STATE64_FLAVOR ||
+                rd32(data + offset + 12) != X86_THREAD_STATE64_WORDS)
                 return -1;
-            entry_vaddr = rd64(data + offset + 16 + RV_X86_THREAD_STATE64_RIP * 8);
+            entry_vaddr = rd64(data + offset + 16 + X86_THREAD_STATE64_RIP_WORD * 8);
 #elif !defined(__riscv)
-            if (cmdsize < 16 + RV_ARM_THREAD_STATE64_COUNT * 4 ||
-                rd32(data + offset + 8) != RV_ARM_THREAD_STATE64 ||
-                rd32(data + offset + 12) != RV_ARM_THREAD_STATE64_COUNT)
+            if (cmdsize < 16 + ARM_THREAD_STATE64_WORDS * 4 ||
+                rd32(data + offset + 8) != ARM_THREAD_STATE64_FLAVOR ||
+                rd32(data + offset + 12) != ARM_THREAD_STATE64_WORDS)
                 return -1;
-            entry_vaddr = rd64(data + offset + 16 + RV_ARM_THREAD_STATE64_PC * 8);
+            entry_vaddr = rd64(data + offset + 16 + ARM_THREAD_STATE64_PC_WORD * 8);
 #else
             return -1;
 #endif
             have_entry = 1;
         }
-        else if (cmd == RV_LC_MAIN) {
+        else if (cmd == MACHO_LC_MAIN) {
             // S04 allows LC_MAIN only for the arm64 test kernel; the x86_64
             // kernel and test kernel enter through LC_UNIXTHREAD.
 #if defined(__x86_64__)
@@ -231,14 +231,14 @@ static int parse_image(const uint8_t *base, uint64_t size, uint64_t hdr,
     // segments or a segment's zero-filled tail, which the loader only zeroes.
     int entry_loaded = 0;
     for (uint32_t i = 0; i < image->segment_count; i++) {
-        const struct rv_segment *seg = &image->segments[i];
+        const struct image_segment *seg = &image->segments[i];
         if (entry_paddr >= seg->paddr && entry_paddr - seg->paddr < seg->file_size)
             entry_loaded = 1;
     }
     if (!entry_loaded)
         return -1;
 
-    image->kind = RV_KERNEL_MACHO;
+    image->kind = KERNEL_MACHO;
     image->entry_paddr = entry_paddr;
     image->base_paddr = min_addr;
     image->base_vaddr = min_vaddr;
@@ -265,8 +265,8 @@ static int fileset_header_at(const uint8_t *data, uint64_t size, uint64_t hdr)
     if (hdr > size || size - hdr < 32)
         return 0;
     const uint8_t *h = data + hdr;
-    if (rd32(h) != RV_MACHO_MAGIC64 || rd32(h + 4) != RV_MACHO_CPU_HOST ||
-        rd32(h + 12) != RV_MACHO_FILETYPE_FILESET)
+    if (rd32(h) != MACHO_MAGIC64 || rd32(h + 4) != MACHO_CPU_HOST ||
+        rd32(h + 12) != MACHO_FILETYPE_FILESET)
         return 0;
     uint32_t ncmds = rd32(h + 16);
     uint32_t sizeofcmds = rd32(h + 20);
@@ -283,7 +283,7 @@ static int fileset_header_at(const uint8_t *data, uint64_t size, uint64_t hdr)
         uint32_t cmdsize = rd32(data + off + 4);
         if (cmdsize < 8 || cmdsize > end - off)
             return 0;
-        if (cmd == RV_LC_FILESET_ENTRY)
+        if (cmd == MACHO_LC_FILESET_ENTRY)
             entries++;
         off += cmdsize;
     }
@@ -292,7 +292,7 @@ static int fileset_header_at(const uint8_t *data, uint64_t size, uint64_t hdr)
 
 static int find_fileset_header(const uint8_t *data, uint64_t size, uint64_t *hdr_out)
 {
-    for (uint64_t hdr = 0; hdr <= size && size - hdr >= 32; hdr += RV_LOADER_PAGE_SIZE) {
+    for (uint64_t hdr = 0; hdr <= size && size - hdr >= 32; hdr += LOADER_PAGE_SIZE) {
         if (fileset_header_at(data, size, hdr)) {
             *hdr_out = hdr;
             return 0;
@@ -305,7 +305,7 @@ static int find_fileset_header(const uint8_t *data, uint64_t size, uint64_t *hdr
 // image and widens the image span. Overlaps are allowed only between segments
 // carrying the same slide, like parse_image with same_slide.
 static int collection_add_segment(const uint8_t *data, uint64_t size, uint64_t cmd,
-                                  struct rv_kernel_image *image, uint64_t *paddr_out)
+                                  struct kernel_image *image, uint64_t *paddr_out)
 {
     uint64_t vmaddr = rd64(data + cmd + 24);
     uint64_t memsize = rd64(data + cmd + 32);
@@ -317,7 +317,7 @@ static int collection_add_segment(const uint8_t *data, uint64_t size, uint64_t c
         return 0;
     if (filesize > memsize)
         return -1;
-    if (image->segment_count >= RV_MAX_SEGMENTS)
+    if (image->segment_count >= MAX_SEGMENTS)
         return -1;
     if (fileoff > size || filesize > size - fileoff)
         return -1;
@@ -326,12 +326,12 @@ static int collection_add_segment(const uint8_t *data, uint64_t size, uint64_t c
     if (rule != 0)
         return rule;
     for (uint32_t j = 0; j < image->segment_count; j++) {
-        const struct rv_segment *other = &image->segments[j];
+        const struct image_segment *other = &image->segments[j];
         if (paddr < other->paddr + other->mem_size && other->paddr < paddr + memsize &&
             paddr + other->file_offset != other->paddr + fileoff)
             return -1;
     }
-    struct rv_segment *seg = &image->segments[image->segment_count++];
+    struct image_segment *seg = &image->segments[image->segment_count++];
     seg->paddr = paddr;
     seg->file_offset = fileoff;
     seg->file_size = filesize;
@@ -353,7 +353,7 @@ static int collection_add_segment(const uint8_t *data, uint64_t size, uint64_t c
 // com.apple.kernel; its segments, every kext's segments and the top-level
 // segments are all mapped.
 static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
-                            struct rv_kernel_image *image)
+                            struct kernel_image *image)
 {
     uint32_t ncmds = rd32(data + hdr + 16);
     uint32_t sizeofcmds = rd32(data + hdr + 20);
@@ -374,7 +374,7 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
         uint32_t cmdsize = rd32(data + offset + 4);
         if (cmdsize < 8 || cmdsize > cmds_end - offset)
             return -1;
-        if (cmd == RV_LC_SEGMENT64) {
+        if (cmd == LC_SEGMENT64) {
             if (cmdsize < 72)
                 return -1;
             const uint8_t *seg = data + offset;
@@ -389,7 +389,7 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
                 have_linkedit = rd64(seg + 32) != 0;
             }
         }
-        else if (cmd == RV_LC_FILESET_ENTRY) {
+        else if (cmd == MACHO_LC_FILESET_ENTRY) {
             // fileset_entry_command: fileoff at 16, entry_id.offset at 24.
             if (cmdsize < 32)
                 return -1;
@@ -411,20 +411,19 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
             if (k == want) {
                 // A collection inside a collection is refused, not walked twice,
                 // and the kernel is named once.
-                if (type != RV_MACHO_FILETYPE_EXEC || have_kernel)
+                if (type != MACHO_FILETYPE_EXEC || have_kernel)
                     return -1;
                 have_kernel = 1;
                 kernel_off = fileoff;
-                if ((flags & RV_MACHO_FLAG_DYLIB_IN_CACHE) == 0)
+                if ((flags & MACHO_FLAG_DYLIB_IN_CACHE) == 0)
                     strict_members = 0;
             }
             else {
                 // Kexts are whole kext bundles; anything else is not what
                 // `kernelcache` wrote.
-                if (type != RV_MACHO_FILETYPE_KEXT_BUNDLE && type != RV_MACHO_FILETYPE_BUNDLE)
+                if (type != MACHO_FILETYPE_KEXT_BUNDLE && type != MACHO_FILETYPE_BUNDLE)
                     return -1;
-                if (type != RV_MACHO_FILETYPE_KEXT_BUNDLE ||
-                    (flags & RV_MACHO_FLAG_DYLIB_IN_CACHE) == 0)
+                if (type != MACHO_FILETYPE_KEXT_BUNDLE || (flags & MACHO_FLAG_DYLIB_IN_CACHE) == 0)
                     strict_members = 0;
                 kexts++;
             }
@@ -470,7 +469,7 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
     for (uint32_t i = 0; i < ncmds; i++) {
         uint32_t cmd = rd32(data + offset);
         uint32_t cmdsize = rd32(data + offset + 4);
-        if (cmd == RV_LC_SEGMENT64) {
+        if (cmd == LC_SEGMENT64) {
             const uint8_t *seg = data + offset;
             uint64_t paddr = 0;
             ret = collection_add_segment(data, size, offset, image, &paddr);
@@ -492,7 +491,7 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
                 image->linkedit_size = rd64(seg + 32);
             }
         }
-        else if (cmd == RV_LC_FILESET_ENTRY) {
+        else if (cmd == MACHO_LC_FILESET_ENTRY) {
             uint64_t fileoff = rd64(data + offset + 16);
             if (fileoff != kernel_off) {
                 uint32_t mncmds = rd32(data + fileoff + 16);
@@ -508,7 +507,7 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
                     uint32_t mcmdsize = rd32(data + moff + 4);
                     if (mcmdsize < 8 || mcmdsize > mend - moff)
                         return -1;
-                    if (mcmd == RV_LC_SEGMENT64) {
+                    if (mcmd == LC_SEGMENT64) {
                         if (mcmdsize < 72)
                             return -1;
                         if (!segname_is_pagezero(data + moff)) {
@@ -526,10 +525,10 @@ static int parse_collection(const uint8_t *data, uint64_t size, uint64_t hdr,
     return 0;
 }
 
-int rv_parse_macho(const uint8_t *data, uint64_t size, struct rv_kernel_image *image)
+int parse_macho(const uint8_t *data, uint64_t size, struct kernel_image *image)
 {
-    if (size >= 32 && rd32(data) == RV_MACHO_MAGIC64 && rd32(data + 4) == RV_MACHO_CPU_HOST &&
-        rd32(data + 12) == RV_MACHO_FILETYPE_EXEC)
+    if (size >= 32 && rd32(data) == MACHO_MAGIC64 && rd32(data + 4) == MACHO_CPU_HOST &&
+        rd32(data + 12) == MACHO_FILETYPE_EXEC)
         return parse_image(data, size, 0, image, 0);
     // A kernel collection's header is at K_end, not at file offset 0, so look
     // for it at page-aligned offsets.

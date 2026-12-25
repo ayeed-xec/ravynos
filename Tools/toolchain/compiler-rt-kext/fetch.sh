@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Fetch compiler-rt's builtins and the profile runtime at the llvm-project pin
 # of VENDORS into build/vendor/compiler-rt-builtins: a blobless clone of that

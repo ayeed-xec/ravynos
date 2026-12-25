@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room forward of the libbsm header libdarwin's internal.h includes.
  * libbsm is not published in the vendored trees and no libdarwin source uses

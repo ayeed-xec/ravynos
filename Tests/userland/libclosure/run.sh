@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libclosure component for x86_64 and arm64 and, for each, checks
 # that libsystem_blocks.dylib:
@@ -9,19 +9,19 @@
 #      current version 96.0.0, compatibility version 1.0.0, and LC_SUB_FRAMEWORK
 #      naming its umbrella, System;
 #   2. links libsystem_platform, libsystem_malloc and libcompiler_rt;
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency or listed as a known gap (ADR-111);
 #   4. exports the Blocks runtime, the byref helpers, and the six NSBlock class
 #      names the compiler emits as a block's isa (Blocks.alias, ADR-104).
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libclosure.XXXXXX")
 
@@ -117,17 +117,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libclosure >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libclosure >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libclosure: rv build -t $arch-ravynos failed" >&2
+        echo "libclosure: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libclosure/libsystem_blocks.dylib
+    dylib=$out/$arch-graphyx/libclosure/libsystem_blocks.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_platform, libsystem_malloc and libcompiler_rt" links_deps "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libclosure
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libclosure
     check "$arch: export list matches Docs/spec/libsystem_blocks-exports.md" \
         export_list "$root/Docs/spec/libsystem_blocks-exports.md" "$arch" "$dylib"
     check "$arch: Blocks runtime and NSBlock class exports" exports "$dylib" \

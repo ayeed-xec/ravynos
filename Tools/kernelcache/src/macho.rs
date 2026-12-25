@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 //! 64-bit little-endian Mach-O parsing and in-place field rewriting. The builder
 //! never re-encodes load commands it does not understand: it patches the exact

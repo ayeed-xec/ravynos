@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: exit and the status a parent sees
 
@@ -58,7 +58,7 @@ terminating signal, 0 for a normal exit (S4).
 
 ## Tests
 
-`Tests/probes/syscall/exit` becomes a ravynOS test asserting each line's `code=`.
+`Tests/probes/syscall/exit` becomes a GRAPHYX test asserting each line's `code=`.
 
 ## Open points
 

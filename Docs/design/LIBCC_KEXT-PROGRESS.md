@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcc_kext — phase progress
 
@@ -81,7 +81,7 @@ directly; both stay above the 98% branch / 95% line floor.
    `-nostdinc -DKERNEL`, the compiler resource directory, and a committed model
    of the two headers XNU provides (`Tools/ci/freestanding/include/`). Before,
    a unit could use a glibc-only declaration and still pass.
-6. **Coverage and sanitizer suites had no `test.toml`,** so `rv test` never ran
+6. **Coverage and sanitizer suites had no `test.toml`,** so `forge test` never ran
    them. Both now have one. Because the pinned gates image carries no compiler,
    the scripts print a skip line when gcc/gcov or a sanitizer runtime is absent;
    `LIBCC_REQUIRE_TOOLCHAIN=1` (set by the new matrix) turns that skip into a

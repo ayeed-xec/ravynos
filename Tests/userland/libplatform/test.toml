@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# libsystem_platform.dylib, built by rv from the pinned libplatform tree for
+# libsystem_platform.dylib, built by forge from the pinned libplatform tree for
 # both targets: its identity, no undefined symbol, the link subset check and
 # the string, atomic and timingsafe exports. run.sh lists the checks.
 name    = "libplatform"

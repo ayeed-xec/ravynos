@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: os/assumes.h uses size_t, strlcpy, kern_return_t and mach_port_t in the
 # OS_CRASH_ENABLE_EXPERIMENTAL_LIBTRACE path (os_crash/os_assert_log) that the
 # libsystem_c target compiles; its own includes do not provide them on this

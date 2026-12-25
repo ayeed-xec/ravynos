@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Host test for libsystem_sandbox: compiles src/sandbox.c with the host
  * compiler and checks the return value and errno of every entry point

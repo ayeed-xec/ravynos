@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libsystem_m.dylib: the math library of libSystem. FreeBSD msun (pinned at
 # Libraries/msun, release/14.5.0) compiled from source, plus the Darwin-only
@@ -14,7 +14,7 @@ kind    = "dylib"
 
 source_root = "Libraries"
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 include_dirs = [
     "gen",
@@ -92,7 +92,7 @@ current_version       = "1.0.0"
 compatibility_version = "1.0.0"
 umbrella              = "System"
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-include", "msun_compat.h",
     "-fno-math-errno",
@@ -118,7 +118,7 @@ sources = [
     "msun/src/s_tanl.c", "msun/ld80/s_tanpil.c", "msun/src/s_truncl.c", "msun/src/w_cabsl.c",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-include", "msun_compat.h",
     "-fno-math-errno",
@@ -150,20 +150,20 @@ internal = [
 # takes them from too (ADR-121).
 [[generate]]
 outputs = ["math.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/math.h", "$out"]
 
 [[generate]]
 outputs = ["fenv.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/fenv.h", "$out"]
 
 [[generate]]
 outputs = ["complex.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/complex.h", "$out"]
 
 [[generate]]
 outputs = ["tgmath.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/tgmath.h", "$out"]

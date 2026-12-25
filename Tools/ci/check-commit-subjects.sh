@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Check the commits in a revision range (GAP-59, SYSTEM-DESIGN.md 2.7): each
 # subject is LIMIT characters or fewer and starts with a lowercase scope, so a

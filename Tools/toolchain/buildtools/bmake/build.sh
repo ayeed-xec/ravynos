@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build bmake from its fetched tree with clang alone (SYSTEM-DESIGN.md S02):
 # no configure, no boot-strap, no make. Called as

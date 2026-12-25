@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# libsystem_info.dylib, built by rv from the pinned Libinfo-600 tree for
+# libsystem_info.dylib, built by forge from the pinned Libinfo-600 tree for
 # x86_64 and arm64 (ADR-140).
 name    = "libsystem_info"
 kind    = "script"

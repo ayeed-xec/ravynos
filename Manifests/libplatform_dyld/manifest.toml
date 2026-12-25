@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libplatform_dyld.a: libplatform's dyld static variant, the archive dyld
 # links. libplatform.xcconfig compiles the same sources as the dylib with
@@ -77,18 +77,18 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 # Apple's build finds the x86_64 assembly macros outside the project; stage
 # them from the pinned xnu the way libsyscall and libpthread do.
 [[generate]]
 outputs = ["architecture/i386/asm_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/asm_help.h", "$out"]
 
 [[generate]]
 outputs = ["architecture/i386/reg_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/reg_help.h", "$out"]
 
 [exports]
@@ -115,7 +115,7 @@ internal = [
 ]
 
 # Per-target assembly, atomics and timingsafe sources (ADR-97).
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 sources = [
     "src/atomics/x86_64/OSAtomic.s",
     "src/atomics/x86_64/OSAtomicFifo.c",
@@ -141,7 +141,7 @@ cflags = [
     "-Wno-macro-redefined", "-D_FORTIFY_SOURCE=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 sources = [
     "src/atomics/arm64/OSAtomic.c",
     "src/cachecontrol/arm64/cache.s",

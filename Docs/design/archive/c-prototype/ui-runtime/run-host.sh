@@ -1,16 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the UI runtime and its check on the build host with clang, runs it, and
-# leaves the rendered frames in .scratch/ui-runtime/<run>/frames. rv builds the
-# same sources for x86_64-ravynos and arm64-ravynos once a target sysroot exists;
+# leaves the rendered frames in .scratch/ui-runtime/<run>/frames. forge builds the
+# same sources for x86_64-graphyx and arm64-graphyx once a target sysroot exists;
 # this script is what CI runs today because the host toolchain needs no sysroot.
 #
 # The seam that makes that port possible is enforced here: the framework sources
 # compile with -nostdinc and may include only their own public headers, the
 # libSystem header set (S13) and the compiler's freestanding headers. A framework
-# that reaches for stdio fails this build instead of failing on ravynOS later.
+# that reaches for stdio fails this build instead of failing on GRAPHYX later.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,7 +28,7 @@ sysinc="-I$root/Libraries/libSystem/include -I$root/Frameworks/CoreFoundation/in
 # runtime's own two headers (objc4's), which the AppKit object model includes.
 # The framework names are spelled out so a new framework has to be added here
 # (and to the include paths above) on purpose.
-allowed='System/rv_system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\.h|CoreText/[A-Za-z]+\.h|AppKit/[A-Za-z]+\.h|Foundation/[A-Za-z]+\.h|objc/objc\.h|objc/message\.h|stddef\.h|stdint\.h|stdbool\.h|stdarg\.h'
+allowed='System/system\.h|CoreFoundation/[A-Za-z]+\.h|CoreGraphics/[A-Za-z]+\.h|CoreText/[A-Za-z]+\.h|AppKit/[A-Za-z]+\.h|Foundation/[A-Za-z]+\.h|objc/objc\.h|objc/message\.h|stddef\.h|stdint\.h|stdbool\.h|stdarg\.h'
 bad=""
 seen="|"
 while IFS= read -r line; do
@@ -48,7 +48,7 @@ if [ -n "$bad" ]; then
 	exit 1
 fi
 
-# Frameworks compile against the seam: -nostdinc, only System/rv_system.h and the
+# Frameworks compile against the seam: -nostdinc, only System/surface.h and the
 # compiler's freestanding headers. The app compiles normally (an app may use stdio;
 # a framework may not).
 objdir="$run/obj"

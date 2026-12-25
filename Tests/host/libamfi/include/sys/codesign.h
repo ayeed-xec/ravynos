@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /* Host stand-in for <sys/codesign.h>: only the constants libamfi uses. */
 #ifndef _TEST_SYS_CODESIGN_H_
 #define _TEST_SYS_CODESIGN_H_

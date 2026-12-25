@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The config.h byacc's autoconf script would write for a POSIX host with
  * clang. byacc builds without configure or make (SYSTEM-DESIGN.md 2.2), so
  * the answers are fixed here; every host we build on (Linux, macOS) has these.
  */
-#ifndef RAVYNOS_BYACC_CONFIG_H
-#define RAVYNOS_BYACC_CONFIG_H
+#ifndef BYACC_CONFIG_H
+#define BYACC_CONFIG_H
 
 #define HAVE_FCNTL_H 1
 #define HAVE_GETOPT 1

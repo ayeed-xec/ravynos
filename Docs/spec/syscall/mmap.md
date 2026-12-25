@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: mmap and munmap
 
@@ -69,7 +69,7 @@ None.
 
 ## Tests
 
-`Tests/probes/syscall/mmap` becomes a ravynOS test asserting each line as observed for
+`Tests/probes/syscall/mmap` becomes a GRAPHYX test asserting each line as observed for
 the architecture it runs on.
 
 ## Open points

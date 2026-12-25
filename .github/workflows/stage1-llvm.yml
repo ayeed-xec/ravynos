@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# Stage 1, LLVM component (SYSTEM-DESIGN.md S02): `rv bootstrap llvm` builds
+# Stage 1, LLVM component (SYSTEM-DESIGN.md S02): `forge bootstrap llvm` builds
 # clang, lld and the LLVM tools into build/toolchain/<key>/, and
-# `rv bootstrap --verify llvm` rebuilds them from source in a second job and
+# `forge bootstrap --verify llvm` rebuilds them from source in a second job and
 # compares hashes. It runs only when an LLVM input changes, weekly, or by hand,
 # never for a build-tools change (stage1-buildtools.yml), because a rebuild
-# takes hours. Tools/rv/src/bootstrap.rs and the image recipe trigger it because
+# takes hours. Tools/forge/src/bootstrap.rs and the image recipe trigger it because
 # they drive the LLVM build; they are not key inputs, so an edit to them that
 # leaves the key alone finds the cached entry and skips the verify (below).
 #
-# Both jobs run rv inside the stage0 target of Tools/ci/Containerfile (GAP-40),
+# Both jobs run forge inside the stage0 target of Tools/ci/Containerfile (GAP-40),
 # which .github/actions/ci-image builds once per recipe change and then loads
 # from the Actions cache: the gate image plus the stage-0 clang, lld and cmake,
 # every package at the Containerfile's SNAPSHOT. The key is computed in that
@@ -24,39 +24,39 @@
 # is fixed by the same SNAPSHOT.
 #
 # Actions caches are branch-scoped: a branch reads its own entries and those
-# of the default branch (darwin-clean). The weekly schedule also runs only on
+# of the default branch (main). The weekly schedule also runs only on
 # the default branch; a branch runs the same jobs by hand (workflow_dispatch)
-# and reuses darwin-clean's entry.
+# and reuses main's entry.
 name: stage1-llvm
 
 on:
   push:
-    branches: [darwin, main, darwin-clean, 'wp/**']
+    branches: [main, 'wp/**']
     paths:
       - 'Tools/toolchain/stage1.sh'
       - 'Tools/toolchain/fetch-pruned.sh'
       - 'Tools/toolchain/host-tool.sh'
       - 'Tools/toolchain/llvm/**'
-      # The manifest names the component for rv; it is not a key input. If it
+      # The manifest names the component for forge; it is not a key input. If it
       # ever becomes one (llvm/key.sh), this exclusion must go.
       - '!Tools/toolchain/llvm/manifest.toml'
-      - 'Tools/rv/src/bootstrap.rs'
+      - 'Tools/forge/src/bootstrap.rs'
       - 'Tools/ci/Containerfile'
       - '.github/actions/ci-image/**'
       - '.github/workflows/stage1-llvm.yml'
   # A pull request reads only the caches of its own ref and of its base, so an
   # entry for an LLVM input it changes has to be built here, in its scope.
   pull_request:
-    branches: [main, darwin-clean]
+    branches: [main]
     paths:
       - 'Tools/toolchain/stage1.sh'
       - 'Tools/toolchain/fetch-pruned.sh'
       - 'Tools/toolchain/host-tool.sh'
       - 'Tools/toolchain/llvm/**'
-      # The manifest names the component for rv; it is not a key input. If it
+      # The manifest names the component for forge; it is not a key input. If it
       # ever becomes one (llvm/key.sh), this exclusion must go.
       - '!Tools/toolchain/llvm/manifest.toml'
-      - 'Tools/rv/src/bootstrap.rs'
+      - 'Tools/forge/src/bootstrap.rs'
       - 'Tools/ci/Containerfile'
       - '.github/actions/ci-image/**'
       - '.github/workflows/stage1-llvm.yml'
@@ -70,7 +70,7 @@ concurrency:
 
 jobs:
   bootstrap:
-    name: rv bootstrap llvm
+    name: forge bootstrap llvm
     runs-on: ubuntu-latest
     timeout-minutes: 350
     outputs:
@@ -89,7 +89,7 @@ jobs:
         run: |
           key=$(docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
+            graphyx-stage0 bash Tools/toolchain/llvm/key.sh)
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore the LLVM component
@@ -101,12 +101,12 @@ jobs:
 
       # A warm entry is already built and its hashes are checked by the verify
       # job's rebuild; only a cold entry needs the hours-long build here.
-      - name: rv bootstrap llvm
+      - name: forge bootstrap llvm
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-stage0 cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap llvm
+            graphyx-stage0 cargo run --locked --quiet --manifest-path Tools/forge/Cargo.toml -- bootstrap llvm
 
       # stage1.sh builds in build/toolchain/stage1-runs/<key>.*/ and moves
       # only the installed tools into the entry, so the object tree and the
@@ -121,7 +121,7 @@ jobs:
         run: sudo chown -R "$(id -u):$(id -g)" build
 
   verify:
-    name: rv bootstrap --verify llvm
+    name: forge bootstrap --verify llvm
     needs: bootstrap
     # A push or pull request whose key already has an entry, verified by the run that built it
     # (an edit to the image or to this file that leaves the key alone), skips
@@ -144,7 +144,7 @@ jobs:
         run: |
           key=$(docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-stage0 bash Tools/toolchain/llvm/key.sh)
+            graphyx-stage0 bash Tools/toolchain/llvm/key.sh)
           test "$key" = "${{ needs.bootstrap.outputs.key }}"
 
       - name: Restore the LLVM component
@@ -154,11 +154,11 @@ jobs:
           key: stage1-llvm-${{ runner.arch }}-${{ needs.bootstrap.outputs.key }}
           fail-on-cache-miss: true
 
-      - name: rv bootstrap --verify llvm
+      - name: forge bootstrap --verify llvm
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
-            ravynos-stage0 cargo run --locked --quiet --manifest-path Tools/rv/Cargo.toml -- bootstrap --verify llvm
+            graphyx-stage0 cargo run --locked --quiet --manifest-path Tools/forge/Cargo.toml -- bootstrap --verify llvm
 
       - name: LLVM rebuild log
         if: failure()

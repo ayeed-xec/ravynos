@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Fetch swiftlang/swift-corelibs-libdispatch at the commit pinned in
 # Tools/toolchain/libdispatch/_PROVENANCE into build/vendor/libdispatch,

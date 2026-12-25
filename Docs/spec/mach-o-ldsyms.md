@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Mach-O: SDK `<mach-o/ldsyms.h>`
 
 The link-editor-defined header symbols dyld's `dyld/SharedCacheRuntime.cpp`
 includes `<mach-o/ldsyms.h>` for. Apple's cctools installs the header in the
-SDK; ravynOS takes no cctools (it bundles GNU as, GPL-2), so the header is
+SDK; GRAPHYX takes no cctools (it bundles GNU as, GPL-2), so the header is
 written fresh and staged by `dyld-headers` from a published description.
 
 ## Sources
@@ -48,7 +48,7 @@ extern const struct mach_header_64 _mh_dylinker_header;
 ## Tests
 
 - `dyld-headers` stages the header, and dyld's `dyld/SharedCacheRuntime.cpp`
-  compiles against it for x86_64-ravynos and arm64-ravynos.
+  compiles against it for x86_64-graphyx and arm64-graphyx.
 
 ## Open points
 

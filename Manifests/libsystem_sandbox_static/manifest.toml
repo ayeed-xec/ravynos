@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libsystem_sandbox.a: sandbox_check(), which dyld calls to ask whether the
-# file system sandbox blocks an open or a syscall. ravynOS has no sandbox
+# file system sandbox blocks an open or a syscall. GRAPHYX has no sandbox
 # subsystem, so it always allows (Docs/spec/sandbox-private.md). Clean-room
 # BSD-2-Clause code; statically linked into dyld. The dylib of the same name
 # is Manifests/libsystem_sandbox (ADR-149).
@@ -15,7 +15,7 @@ kind    = "static-lib"
 source_root = "Libraries/libsystem_sandbox"
 sources = ["sandbox.c"]
 include_dirs = ["include"]
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libsystem_sandbox.a"]

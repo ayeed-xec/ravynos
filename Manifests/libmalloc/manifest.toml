@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libmalloc -> libsystem_malloc.dylib, from the pinned tree (libmalloc-812.100.31).
 # The source list is the Sources phase of the libsystem_malloc target in
@@ -62,7 +62,7 @@ install_name    = "/usr/lib/system/libsystem_malloc.dylib"
 current_version = "812.100.31"
 compatibility_version = "1.0.0"
 umbrella              = "System"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libsystem_malloc.dylib"]
@@ -89,7 +89,7 @@ internal = [
     "libdyld",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-std=gnu11", "-Os",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -102,12 +102,12 @@ cflags = [
 ]
 
 # dyld, Libc and libclosure are not exported by a declared link dependency:
-# those imports are listed as known gaps in Manifests/known-gaps.toml and rv
+# those imports are listed as known gaps in Manifests/known-gaps.toml and forge
 # allows only those names with -U (ADR-113). libclosure is built, but it links
 # libmalloc, so declaring it here would make the build graph cyclic.
 
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-std=gnu11", "-Os",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -120,27 +120,27 @@ cflags = [
 ]
 
 # dyld, Libc and libclosure are not exported by a declared link dependency:
-# those imports are listed as known gaps in Manifests/known-gaps.toml and rv
+# those imports are listed as known gaps in Manifests/known-gaps.toml and forge
 # allows only those names with -U (ADR-113). libclosure is built, but it links
 # libmalloc, so declaring it here would make the build graph cyclic.
 
 
 [[generate]]
 outputs = ["ptrcheck.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libmalloc/include/ptrcheck.h", "$out"]
 
 [[generate]]
 outputs = ["os/feature_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libmalloc/include/os/feature_private.h", "$out"]
 
 [[generate]]
 outputs = ["magmallocProvider.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libmalloc/include/magmallocProvider.h", "$out"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]

@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS parity test plan
 
-Parity means: macOS 26.5 reads, writes and `fsck_apfs`-checks disks ravynOS
-writes, and ravynOS does the same with disks macOS writes. Every test below has
+Parity means: macOS 26.5 reads, writes and `fsck_apfs`-checks disks GRAPHYX
+writes, and GRAPHYX does the same with disks macOS writes. Every test below has
 a pass condition a script can check. Facts about CI come from the repo files cited
 and from https://github.com/actions/runner-images (read 2026-12-20).
 
@@ -12,7 +12,7 @@ and from https://github.com/actions/runner-images (read 2026-12-20).
 
 The repo already has the pieces to hang this on:
 
-- `Tests/**/test.toml` specs (`name`, `kind`, `run`, `expect`), read by `rv` and by
+- `Tests/**/test.toml` specs (`name`, `kind`, `run`, `expect`), read by `forge` and by
   the shell reader `Tools/ci/testspec.sh` (header, lines 1-20). Example:
   `Tests/tools/test.toml` runs `bash run.sh` and matches an `expect` count line.
 - Host suites under `Tests/host/<name>/run.sh`, run by `Tools/ci/run-host-suites.sh`,
@@ -91,7 +91,7 @@ with a gzip copy `<case>.raw.gz` and the `fsck_apfs -n` output in
     {"path": "docs", "type": "dir", "mode": 493, "inode": 1234, "size": 64,
      "uid": 501, "gid": 20, "nlink": 2, "flags": 0,
      "birth_ns": 1700000000.123456789, "mtime_ns": "...", "ctime_ns": "...",
-     "xattrs": ["com.ravynos.test.small"]},
+     "xattrs": ["org.graphyx.test.small"]},
     {"path": "docs/f1.txt", "type": "file", "mode": 420, "inode": 1235,
      "size": 8, "uid": 501, "gid": 20, "nlink": 1, "flags": 0,
      "birth_ns": "...", "mtime_ns": "...", "ctime_ns": "...",

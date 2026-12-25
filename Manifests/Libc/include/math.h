@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <math.h>: the C17 mathematics interface (ISO/IEC 9899:2018
  * 7.12), restated in the Libc component so Libc's own sources compile before

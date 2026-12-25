@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <xpc/private.h>: the libxpc private entries the tree calls.
  * libsystem_info's configuration_profile.c parses a binary plist into an xpc
  * object; libsystem_asl's asl_mt_shim.c talks to the messagetracer daemon
  * over a privileged xpc pipe. The pipe API is a known gap in libxpc
- * (Docs/spec/libxpc-exports.md); its flag values are ravynOS's own.
+ * (Docs/spec/libxpc-exports.md); its flag values are GRAPHYX's own.
  */
 
 #ifndef _XPC_PRIVATE_H_

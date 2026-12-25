@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Build the host tools xnu's build runs and Apple ships only for macOS:
 # setsegname, kextsymboltool, installfile, newvers and plutil (src/). The

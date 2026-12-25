@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 //! Property lists in the two forms xnu and kext bundles use: XML (plist 1.0)
 //! and binary (`bplist00`). Only plain values are supported; nothing is

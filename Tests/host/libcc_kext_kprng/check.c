@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <corecrypto/ccctrdrbg.h>
 #include <corecrypto/cckext.h>
@@ -83,7 +83,7 @@ static void model_reseed_gen(struct ccctrdrbg_info *info, struct ccctrdrbg_state
 
 static void model_boot(struct ccctrdrbg_info *info, struct ccctrdrbg_state *master)
 {
-    static const unsigned char ps[] = "ravynOS cckprng";
+    static const unsigned char ps[] = "GRAPHYX cckprng";
 
     ccctrdrbg_init_info(info, 32);
     if (ccctrdrbg_init(info, master, sizeof(seed), seed, sizeof(nonce), &nonce, sizeof(ps), ps) !=

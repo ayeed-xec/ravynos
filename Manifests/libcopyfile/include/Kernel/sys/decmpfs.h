@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room userspace subset of the decmpfs on-disk header (ADR-144).
  * The pinned xnu header (Kernel/xnu/bsd/sys/decmpfs.h) pulls in kernel-only
  * vnode and kdebug headers; copyfile.c only reads the magic, the attribute
  * name and the disk header, whose fields are fixed by the on-disk format.
  */
-#ifndef _RAVYN_DECMPFS_USER_H_
-#define _RAVYN_DECMPFS_USER_H_
+#ifndef _DECMPFS_USER_H_
+#define _DECMPFS_USER_H_
 
 #include <stdint.h>
 

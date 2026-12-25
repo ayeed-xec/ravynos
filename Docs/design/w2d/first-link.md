@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d first link of xnu: working notes
 
@@ -23,11 +23,11 @@ directly, so it is passed on here. I kept runs to what the steps needed.
 | fl-x86-03 | x86_64 | `1062 units compiled, 0 failed, make exit 2` | first link: 187 undefined |
 | fl-x86-04 | x86_64 | `1058 units compiled, 0 failed, make exit 2` (bootstrap.cpo failed; the old anchored count missed it in garbled output) | registration patch v1 (prng/random.h cannot be C++) |
 | fl-x86-05 | x86_64 | (script exit 1 after make: grep -o under pipefail) | count fixes |
-| fl-x86-06 | x86_64 | `xnu make x86_64: 1062 units compiled, 0 failed, make exit 2, log .../fl-x86-06/x86_64-ravynos/make.log` | 185 undefined |
-| fl-arm64-01 | arm64 | `xnu make arm64: 1023 units compiled, 0 failed, make exit 2, log .../fl-arm64-01/arm64-ravynos/make.log` | first arm64 link attempt |
+| fl-x86-06 | x86_64 | `xnu make x86_64: 1062 units compiled, 0 failed, make exit 2, log .../fl-x86-06/x86_64-graphyx/make.log` | 185 undefined |
+| fl-arm64-01 | arm64 | `xnu make arm64: 1023 units compiled, 0 failed, make exit 2, log .../fl-arm64-01/arm64-graphyx/make.log` | first arm64 link attempt |
 | fl-arm64-probe-01 | arm64 | probe link without the KDK archive, exit 1 | undefined census |
-| fl-x86-07 | x86_64 | `xnu make x86_64: 1062 units compiled, 0 failed, make exit 2, log /home/user/ravynos/.scratch/xnu-make/fl-x86-07/x86_64-ravynos/make.log` (script exit 0) | final: --output-sync=target |
-| fl-arm64-02 | arm64 | `xnu make arm64: 1023 units compiled, 0 failed, make exit 2, log /home/user/ravynos/.scratch/xnu-make/fl-arm64-02/arm64-ravynos/make.log` (script exit 0) | final |
+| fl-x86-07 | x86_64 | `xnu make x86_64: 1062 units compiled, 0 failed, make exit 2, log .scratch/xnu-make/fl-x86-07/x86_64-graphyx/make.log` (script exit 0) | final: --output-sync=target |
+| fl-arm64-02 | arm64 | `xnu make arm64: 1023 units compiled, 0 failed, make exit 2, log .scratch/xnu-make/fl-arm64-02/arm64-graphyx/make.log` (script exit 0) | final |
 
 (1062 x86_64 units = the 1057 of the compile lane + the four link-time units
 lastkerneldataconst.o, lastkernelconstructor.o, nonlto.o, version.o + the new
@@ -70,7 +70,7 @@ What it now does (Kernel/README.md says the same):
    compiler-rt-kext-90e35c03...), `Manifests/libfirehose_kernel/fetch.sh`,
    `Tools/xnu-setup/build.sh <run>/<target>/xnu-setup/bin`; the three SETUP seeds are
    now setsegname, kextsymboltool, installfile from there (no `false`).
-2. `RV_BUILD_DIR=<run> rv build -t <target> libcc_kext` (log `<run>/libcc_kext.log`).
+2. `BUILD_DIR=<run> forge build -t <target> libcc_kext` (log `<run>/libcc_kext.log`).
 3. Guard (fails the script): every link input (ld64, cctools-libtool, cctools-strip,
    llvm-nm, llvm-lipo, dsymutil, both archives, the five setup programs) must resolve
    under the stage-1 LLVM, `build/toolchain/` or the run; ld64 must say `PROJECT:ld64-`;
@@ -85,7 +85,7 @@ What it now does (Kernel/README.md says the same):
    `STRIP=<cctools-strip>`, `NM/LIPO/DSYMUTIL=<stage-1 llvm-nm/llvm-lipo/dsymutil>`,
    `NEWVERS/PLUTIL=<xnu-setup>`, `LD_KERNEL_LIBS="<libcc_kext.a> <libclang_rt.cc_kext.a>"`,
    `LDFLAGS_KERNEL_SDK=-L<kernel-sdk>/usr/local/lib/kernel`; `HOST_CC` gains
-   `-fuse-ld=lld`. CTF: nothing (DO_CTFMERGE is 0 because `rv sdk -find ctfmerge` is empty).
+   `-fuse-ld=lld`. CTF: nothing (DO_CTFMERGE is 0 because `forge sdk -find ctfmerge` is empty).
 5. Two make passes (`exporthdrs`, then `build.sh archive`, then the goal), one log,
    `--output-sync=target` on both.
 6. Counting: units exclude `obj/libfirehose_kernel`; failures are counted wherever
@@ -123,8 +123,8 @@ x86_64 except the new PRNG contract: libcc_kext.a (x86_64) supplies every symbol
 pruned osfmk/corecrypto units used to, and ld64 reported no duplicate symbol (so the
 feared collision with bsd/nfs/gss/ccrypto.c did not happen). ld64 warns 34 times
 `object file (...libcc_kext.a(...)) was built for newer macOS version (27.2) than being
-linked (26.0)`: rv compiles libcc_kext for `x86_64-ravynos-macosx27.2`; harmless for the
-link, a target-version mismatch for the rv/libcc_kext owner.
+linked (26.0)`: forge compiles libcc_kext for `x86_64-graphyx-macosx27.2`; harmless for the
+link, a target-version mismatch for the forge/libcc_kext owner.
 
 The iig group (182, by class: IOService 44, IODispatchQueue 16, IOUserClient 13,
 IOEventLink 13, IOExtensiblePaniclog 11, IODataQueueDispatchSource 9, IOWorkGroup 7,
@@ -201,7 +201,7 @@ programs (the link line consumed them), but `config_all` was not reached.
   starts both runtime halves empty and records allowSecondStaticTC/allowEngineeringTC
   (what load_static_trust_cache reads back); `TCTypeConfig[]` requires a distinct
   entitlement value for each type user space may load (LTRS "ltrs", DTRS "dtrs",
-  Cryptex1BootOS "cryptex1.boot.os", Cryptex1BootApp "cryptex1.boot.app"; ravynOS's
+  Cryptex1BootOS "cryptex1.boot.os", Cryptex1BootApp "cryptex1.boot.app"; GRAPHYX's
   names, not Apple's) and NULL for Invalid/Static/Engineering/Legacy, which the kernel
   refuses before reading the table.
 - Why minimal: on a kernel without a code signing monitor (x86_64) loading and querying
@@ -212,7 +212,7 @@ programs (the link line consumed them), but `config_all` was not reached.
 - Test: `Tests/host/trustcache-api` now applies both patches (copying
   Kernel/xnu/bsd/conf/files into its scratch tree), checks the files line, compiles
   check.c with the real runtime (its fake provider removed, -Wmissing-prototypes added),
-  7 new/changed checks: `RV_BUILD_DIR=.scratch/xnu-make/fl-tc-2 bash
+  7 new/changed checks: `BUILD_DIR=.scratch/xnu-make/fl-tc-2 bash
   Tests/host/trustcache-api/run.sh` exit 0, `trustcache api: 25 passed, 0 failed`
   (test.toml expect updated from 18 to 25; the committed file said 18 though the
   working tree's check.c already had 22 checks).
@@ -223,7 +223,7 @@ programs (the link line consumed them), but `config_all` was not reached.
 
 ## Step 4: arm64
 
-- fl-arm64-02 (final): `xnu make arm64: 1023 units compiled, 0 failed, make exit 2, log /home/user/ravynos/.scratch/xnu-make/fl-arm64-02/arm64-ravynos/make.log` (script exit 0). First blocker, exactly:
+- fl-arm64-02 (final): `xnu make arm64: 1023 units compiled, 0 failed, make exit 2, log .scratch/xnu-make/fl-arm64-02/arm64-graphyx/make.log` (script exit 0). First blocker, exactly:
   `ld: file not found: /System/Library/KernelSupport/libVMAPPLE.os.RELEASE.a`
   (MakeInc.def:1155 `-Wl,-force_load,$(KDKROOT)/System/Library/KernelSupport/lib$(CURRENT_MACHINE_CONFIG).os.$(CURRENT_KERNEL_CONFIG).a`).
   With BUILD_LTO=0 there is no LTO pre-link; the first link is the kernel link.
@@ -245,9 +245,9 @@ programs (the link line consumed them), but `config_all` was not reached.
     ccdrbg_init cchmac cchmac_final cchmac_init cchmac_update cckeckext_crypto_functions
     ccsha256_di ccsha256_ltc_di ccsha512_ltc_di`): ld64 says `ignoring file
     .../libcc_kext.a, building for macOS-arm64e but attempting to link with file built
-    for macOS-arm64`. rv builds libcc_kext for arm64; the kernel is arm64e. Contract for
-    the owner / rv: an arm64e slice (and `cckeckext_kprng_funcs`).
-- Not done: the RVVIRT board (ADR-11), an rvpatch for the -force_load, arm64 (non-e).
+    for macOS-arm64`. forge builds libcc_kext for arm64; the kernel is arm64e. Contract for
+    the owner / forge: an arm64e slice (and `cckeckext_kprng_funcs`).
+- Not done: the VIRTBOARD board (ADR-11), a patchseries for the -force_load, arm64 (non-e).
 
 ## Step 5: floor and README
 
@@ -274,9 +274,9 @@ unchanged); every other file of this lane is byte-identical to the copy (checked
 | check-format.sh (/usr/bin/clang-format 18.1.3) | 0 | `format gate: OK` |
 | shellcheck Kernel/make.sh Tests/host/trustcache-api/run.sh | 0 | no output |
 
-Tests (`source /home/user/toolchains/env.sh`; each `RV_BUILD_DIR` a new directory):
+Tests (`source /home/user/toolchains/env.sh`; each `BUILD_DIR` a new directory):
 
-| test | RV_BUILD_DIR | exit | summary |
+| test | BUILD_DIR | exit | summary |
 |---|---|---|---|
 | Tests/host/trustcache-api | .scratch/xnu-make/fl-tc-2 | 0 | `trustcache api: 25 passed, 0 failed` |
 | Tests/toolchain/byacc-grammars | .scratch/xnu-make/fl-tests-1/byacc-grammars | 0 | `byacc-grammars: 2 parsers regenerated` |
@@ -319,7 +319,7 @@ New GAPs:
   KLDBootstrap::loadKernelExternalComponents (patch corecrypto-linked-registration)."
 - "GAP-cc-kext-profile: libclang_rt.cc_kext.a lacks the compiler-rt profile sources
   OSKext.cpp's PGO path calls."
-- "GAP-libcc-arm64e: rv builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
+- "GAP-libcc-arm64e: forge builds libcc_kext for arm64; the arm64 kernel is arm64e and ld64
   ignores the archive."
 - "GAP-trustcache: no trust cache load/query provider (AMFI interface); xnu's
   trust_cache_runtime_init() panics at boot without Image4 and AMFI interfaces. The

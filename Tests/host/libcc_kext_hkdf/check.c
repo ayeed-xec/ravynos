@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * HKDF against RFC 5869 Appendix A: A.1 to A.3 are SHA-256, A.4 to A.7 are

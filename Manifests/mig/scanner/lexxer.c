@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: APSL-1.0
 // Copyright (c) 1999-2018 Apple, Inc. All rights reserved.
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
 // Derived from Tools/mig/migcom.tproj/lexxer.l: its rules and its
 // keyword table, written as C so the build needs no flex (ADR-17). The
@@ -99,8 +99,8 @@ struct keyword {
     int fold;
 };
 
-#define RV_STR2(x) #x
-#define RV_STR(x) RV_STR2(x)
+#define STR2(x) #x
+#define STR(x) STR2(x)
 /* The two clang-format 18 builds in use lay a brace-initialiser macro body
    out differently (18.1.8 keeps it on one line, 18.1.3 explodes it), so no
    text satisfies both. The gate image pins 18.1.3; the formatter is held off
@@ -110,9 +110,9 @@ struct keyword {
 #define KS(text, tok) {text, tok, KW_RETURN, 0, 0, 0, NULL, NULL, 0, 0}
 #define FL(text, val) {text, syIPCFlag, KW_FLAG, 0, 0, 0, NULL, NULL, val, 1}
 #define TP(text, inn, out, sz)                                                                     \
-    {text, sySymbolicType, KW_TP, inn, out, sz, RV_STR(inn), RV_STR(out), 0, 1}
+    {text, sySymbolicType, KW_TP, inn, out, sz, STR(inn), STR(out), 0, 1}
 #define TR(text, type, sz)                                                                         \
-    {text, sySymbolicType, KW_TP, type, type, sz, RV_STR(type), RV_STR(type), 0, 1}
+    {text, sySymbolicType, KW_TP, type, type, sz, STR(type), STR(type), 0, 1}
 // clang-format on
 
 static const struct keyword keywords[] = {

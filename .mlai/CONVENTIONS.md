@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Conventions
 
@@ -9,9 +9,9 @@
 - A build, test or check run must not delete anything: each run gets a fresh directory under `.scratch/`, never a reused `build/` or a `clean` target.
 
 ## Before pushing
-- `Tools/ci/check-format.sh`, `Tools/ci/check-spdx.sh`, `Tools/ci/check-layout.sh` and `Tools/ci/check-commit-subjects.sh origin/darwin-clean..HEAD` must all pass. `Tests/gates/planted.sh` proves the gates still catch what they claim.
+- `Tools/ci/check-format.sh`, `Tools/ci/check-spdx.sh`, `Tools/ci/check-layout.sh` and `Tools/ci/check-commit-subjects.sh origin/main..HEAD` must all pass. `Tests/gates/planted.sh` proves the gates still catch what they claim.
 - Commit subjects: a lowercase scope and a colon, then the change, at most 72 characters. The author line is the owner in `Tools/ci/commit-owner`.
-- `darwin-clean` is the integration branch. Work happens on `wp/w1-kernel-link`; a finished batch is fast-forwarded with `git branch -f darwin-clean HEAD` and pushed to both.
+- `main` is the integration branch. Work happens on `wp/w1-kernel-link`; a finished batch is fast-forwarded with `git branch -f main HEAD` and pushed to both.
 
 ## Layout
 - `Docs/design/SYSTEM-DESIGN.md` §3.2 is the only tree of record. `Tools/ci/layout.txt` is the machine copy of it; `check-layout.sh` fails on an undeclared directory, a component without a manifest, or any drift between the two. A new directory is added to both in the same commit.

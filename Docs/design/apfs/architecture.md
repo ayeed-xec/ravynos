@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# APFS for ravynOS: proposed architecture
+# APFS for GRAPHYX: proposed architecture
 
 Status: proposal (research-apfs, 2026-12-20). The decision it rests on is the
 ADR-117 in [Docs/DECISIONS.md](../../DECISIONS.md). Format facts are in
@@ -98,7 +98,7 @@ and marks the mount read-only).
   The kext manifest therefore first builds `Kernel/libapfs` into a static
   archive with the same flags and links it in. This needs a small `kext.sh`
   option (`--archive`) or a manifest step; which one is decided when the kext
-  lands. ADR-50 (`rv` frozen) applies only to `rv`, not to `kext.sh`.
+  lands. ADR-50 (`forge` frozen) applies only to `forge`, not to `kext.sh`.
 
 ## 4. User-space tools
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <rpcsvc/yp.h> for libsystem_info: the NIS protocol and binding structures
  * Apple's NIS sources include. They live in the pinned BSD header

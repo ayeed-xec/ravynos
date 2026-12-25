@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The CMOS real-time clock as ACPIRTC reads it (MC146818-compatible registers
@@ -12,8 +12,8 @@
  * the PM bit (0x80) in 12-hour mode. The century register is a separate byte
  * whose value 0 means the RTC has none and the year is 20xx.
  */
-#ifndef RV_CMOS_TIME_H
-#define RV_CMOS_TIME_H
+#ifndef CMOS_TIME_H
+#define CMOS_TIME_H
 
 #include <stdint.h>
 

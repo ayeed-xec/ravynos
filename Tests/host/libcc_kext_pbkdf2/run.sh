@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # PBKDF2 (Kernel/libcc_kext) against the RFC 6070 and RFC 7914 §11 vectors,
 # including the partial last block and the rejections. Host-only: it compiles
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_pbkdf2.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_pbkdf2.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

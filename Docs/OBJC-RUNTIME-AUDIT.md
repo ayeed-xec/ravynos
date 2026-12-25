@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Objective-C runtime: license and ABI audit
 
-> Superseded by [DECISIONS.md](DECISIONS.md) ADR-05: ravynOS uses Apple's objc4. Kept for reference.
+> Superseded by [DECISIONS.md](DECISIONS.md) ADR-05: GRAPHYX uses Apple's objc4. Kept for reference.
 
-Research date: 2026-11-24. Verdict: conditional acceptance of MIT-licensed libobjc2 source, subject to a permissive-only dependency/toolchain audit; no claim of macOS 26.x binary compatibility. The research session had no access to the ravynOS clone or its actual runtime build; integrated here.
+Research date: 2026-11-24. Verdict: conditional acceptance of MIT-licensed libobjc2 source, subject to a permissive-only dependency/toolchain audit; no claim of macOS 26.x binary compatibility. The research session had no access to the GRAPHYX clone or its actual runtime build; integrated here.
 
 ## Correct upstream and license
 
@@ -19,7 +19,7 @@ Project policy (user decision, 2026-11-24): no GPL or GPL-derived components in 
 
 The inspected CMake configuration has OLDABI_COMPAT, LEGACY_COMPAT, TYPE_DEPENDENT_DISPATCH, ENABLE_OBJCXX, EMBEDDED_BLOCKS_RUNTIME, shared/static and other options. No inspected option is documented as selecting a GPL backend. Enabling compatibility with the GCC *ABI* does not mean linking GCC's *runtime*. [R2-R3]
 
-- **Candidate baseline:** modern GNUstep ABI; OLDABI_COMPAT=OFF, LEGACY_COMPAT=OFF, ENABLE_OBJCXX=ON, EMBEDDED_BLOCKS_RUNTIME=ON; Clang plus a separately reviewed permissive C++ library, ABI library and unwinder. Keeping Objective-C++ enabled avoids silently dropping that capability. These are proposed settings, not a verified ravynOS build command.
+- **Candidate baseline:** modern GNUstep ABI; OLDABI_COMPAT=OFF, LEGACY_COMPAT=OFF, ENABLE_OBJCXX=ON, EMBEDDED_BLOCKS_RUNTIME=ON; Clang plus a separately reviewed permissive C++ library, ABI library and unwinder. Keeping Objective-C++ enabled avoids silently dropping that capability. These are proposed settings, not a verified GRAPHYX build command.
 - **Shared versus static:** neither choice changes libobjc2's MIT license. Audit all dynamic dependencies and all objects incorporated into static outputs; static linking is not a license exemption.
 - **Legacy/typed dispatch:** no identified GPL license switch; enable only when needed for the target code. Disabling OLDABI_COMPAT removes older ABI support, not copyleft obligations. Typed-selector behavior also needs semantic compatibility tests.
 - **Dependency gate:** CMake finds tsl-robin-map or fetches v1.4.0, whose LICENSE is MIT. Record the actually resolved version, including preinstalled packages. Inspect generated link lines and final dependencies for libstdc++, libgcc, external Blocks runtimes and all other components. Under the project's permissive-only policy, a GPL library with a runtime exception still requires explicit policy approval rather than being silently accepted. Do not assume choosing Clang selects a permissive standard library/unwinder. [R3-R4]
@@ -41,7 +41,7 @@ The README promises GCC, GNUstep 1.9 and GNUstep 2.0 ABIs, not Apple's current M
 
 ## Acceptance evidence still required
 
-1. Pin the ravynOS runtime revision, build flags, dependency revisions and target macOS images/architecture.
+1. Pin the GRAPHYX runtime revision, build flags, dependency revisions and target macOS images/architecture.
 2. Inventory undefined symbols and metadata formats from real target binaries; test only relevant calling conventions rather than assuming x86_64 and arm64e are interchangeable.
 3. Run image registration, inheritance/ivar-offset, category/protocol, relative-list, message-send/forwarding, ARC/weak/autorelease and exception/Blocks probes.
 4. Run the actual target framework's initialization and a representative UI flow, checking ownership failures and shutdown as well as launch.

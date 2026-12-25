@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: xnu's mach/exclaves.h marks declarations API_AVAILABLE(..., xros(26.4)),
 #      and Availability.h only knows the names the table gives a platform.
 #      Apple's table gives visionOS `xros` as a command-line alias only

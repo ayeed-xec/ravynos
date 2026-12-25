@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /* Host-test copy of the clean-room mach-o/getsect.h declarations. */
-#ifndef RV_GETSECT_H
-#define RV_GETSECT_H
+#ifndef GETSECT_H
+#define GETSECT_H
 
 #include <mach-o/loader.h>
 

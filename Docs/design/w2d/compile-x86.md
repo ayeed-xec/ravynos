@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # x86_64 xnu compile lane (wave 2d) - working notes
 
 Build command (every run in a new directory):
 
-    source /home/user/toolchains/env.sh && cd /home/user/ravynos && \
+    source /home/user/toolchains/env.sh && cd the repository root && \
       JOBS=4 Kernel/make.sh x86_64 .scratch/xnu-make/<run> [VERBOSE=YES]
 
 From build 02 on the byacc of the rebuilt build tools has to be first on PATH
-(see fix 9): `export PATH=/home/user/ravynos/build/toolchain/buildtools-5343a0402e4fb115c05dfb610ee4c9751f4c4ffe416403265b30338313ee636d/bin:$PATH`
+(see fix 9): `export PATH=build/toolchain/buildtools-5343a0402e4fb115c05dfb610ee4c9751f4c4ffe416403265b30338313ee636d/bin:$PATH`
 after sourcing env.sh. /home/user/toolchains/env.sh still names the old key
 (buildtools-025d14c4...) and was not edited.
 
@@ -112,7 +112,7 @@ the warning still prints and is counted):
     the skeleton grows through `YYSTACK_REALLOC(ptr, osize, nsize)`, default
     `(realloc)(ptr, nsize)` (the call patch 01 left), so other grammars get the
     same parser. Tests/toolchain/byacc-realloc gains a sized-allocator case
-    (`-DRV_SIZED`) that exits 1 on a wrong old size.
+    (`-DSIZED`) that exits 1 on a wrong old size.
   * Manifests/xnu/patches/libkern-grammars-byacc-stack: both grammars define
     `YYSTACK_REALLOC` as their own three-argument `realloc` in the KERNEL
     prologue.
@@ -217,7 +217,7 @@ segment renamer); nothing was changed for them.
   needs clang-format 18 (the image) and was not run.
 * Tests/iig/golden.sh needs `xcrun` (macOS) and was not run. The goldens (20
   files changed) and the 19 model snapshots were regenerated on Linux with the
-  same flags plus `--target=x86_64-ravynos-macosx`; the same recipe with the
+  same flags plus `--target=x86_64-graphyx-macosx`; the same recipe with the
   unmodified iig reproduces the committed goldens byte for byte. The committed
   model snapshots were already stale (no `const=` field) before this work.
 
@@ -231,7 +231,7 @@ unchanged; a probe, not a fix). make then compiles the four last units
 units, 0 failed), writes all eight filelists and reaches the kernel link:
 
     LD kernel.unstripped.noctf
-    clang++ --target=x86_64-ravynos-macosx -nostdlib -nostdlib -fapple-kext -Wl,-e,__start ...
+    clang++ --target=x86_64-graphyx-macosx -nostdlib -nostdlib -fapple-kext -Wl,-e,__start ...
     /usr/bin/ld: unrecognised emulation mode: llvm
     clang++: error: linker command failed with exit code 1 (use -v to see invocation)
     make[3]: *** [.../src/makedefs/MakeInc.kernel:236: .../obj/RELEASE_X86_64//kernel.unstripped.noctf] Error 1

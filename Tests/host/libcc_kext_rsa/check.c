@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * RSA PKCS#1 v1.5 verification tests for Kernel/libcc_kext.
  *
  * The vectors come from a locally generated 2048-bit key:
  *   openssl genrsa -out key.pem 2048
- *   printf 'ravynOS M7 RSA PKCS#1 v1.5 verification test vector, message one\n' > msg.bin
+ *   printf 'GRAPHYX M7 RSA PKCS#1 v1.5 verification test vector, message one\n' > msg.bin
  *   openssl dgst -sha256 -sign key.pem -out sig256.bin msg.bin
  *   openssl dgst -sha1   -sign key.pem -out sig1.bin   msg.bin
  *   openssl rsa -in key.pem -modulus -noout

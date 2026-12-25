@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Fetched from GitHub: arichardson/bmake.git (fetch = true, never committed)
 * Tag: master
 * Commit: 2804df52f8f85eeefed64670bbb44895cd703478
@@ -33,5 +33,5 @@
   (sys.mk)" before it reads any Makefile.
 
 Tools/toolchain/buildtools/build.sh compiles bmake with clang alone
-(SYSTEM-DESIGN.md S02). `rv vendors check` holds this file's upstream URL, tag,
+(SYSTEM-DESIGN.md S02). `forge vendors check` holds this file's upstream URL, tag,
 commit and licence to the VENDORS entry.

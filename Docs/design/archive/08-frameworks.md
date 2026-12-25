@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 08 — Frameworks
 
@@ -54,9 +54,9 @@ problematic file" — the audit either passes the whole directory or the
 adoption does not happen.
 
 The most important Tier 2 case is AppKit itself, and there are two candidate
-seeds. The first sat in the old tree: ravynOS's own framework sources there
+seeds. The first sat in the old tree: GRAPHYX's own framework sources there
 under `old:Frameworks/` (AppKit, Foundation, CoreGraphics, CoreText and more),
-which upstream ravynOS states were clean-room originals released under BSD or
+which the earlier desktop tree states were clean-room originals released under BSD or
 MIT terms. They are read only in history now, and DESIGN.md §6.3 makes them the
 first choice, each framework passing a license check, a quality gate (no
 unresolved symbols) and spec coverage before it is built in, and being
@@ -193,8 +193,8 @@ complete" is not a milestone, "enough AppKit for Terminal" is.
 | libpthread / libclosure | Apple releases, Tier 1 | APSL-2.0 | Same cross-build discipline as objc4 | Blocks and threads in the T1 test app |
 | dyld | Apple release, Tier 1 | APSL-2.0 | Agrees with the SDK's `.tbd` stubs and the linker ([13-toolchain-sdk.md](13-toolchain-sdk.md)) | A two-dylib `.app` loads and runs |
 | libc++ / libc++abi | LLVM releases | Apache-2.0 WITH LLVM-exception | Pinned with the stage-1 toolchain | C++ exceptions cross a dylib boundary |
-| Foundation | Tier 2 seed (in-tree ravynOS Foundation, audited) + our fills | BSD/MIT (seed) | Closed at Apple; seed re-bound to our stack | Our own daemons and tools link it |
-| AppKit | Tier 2 seed (in-tree ravynOS AppKit, audited; PureDarwin's file by file) | BSD/MIT (seed) | Re-bind to our window server; behavior gaps against stock apps | NSWindow + NSView + NSAlert enough for the T3 test app, then Terminal |
+| Foundation | Tier 2 seed (in-tree GRAPHYX Foundation, audited) + our fills | BSD/MIT (seed) | Closed at Apple; seed re-bound to our stack | Our own daemons and tools link it |
+| AppKit | Tier 2 seed (in-tree GRAPHYX AppKit, audited; PureDarwin's file by file) | BSD/MIT (seed) | Re-bind to our window server; behavior gaps against stock apps | NSWindow + NSView + NSAlert enough for the T3 test app, then Terminal |
 | CoreGraphics | Tier 3 (headers public in the SDK) | — | Closed at Apple; context and path semantics are the work | CGContext draws the text and rects Terminal needs |
 | CoreText | Tier 3 (headers public) | — | Closed internals; font parsing and shaping | Measure and draw Latin text without fallback surprises |
 | CoreAnimation (QuartzCore) | Tier 3 (headers public) | — | Client library plus server render-tree semantics | A committed layer tree composites in the window server |
@@ -276,7 +276,7 @@ products take for granted. Concretely:
   debugger experience — is a later, separate project. We name it here so the
   gap is a decision on the record, not a surprise.
 
-A developer on ravynOS builds with our toolchain (LLVM/clang per
+A developer on GRAPHYX builds with our toolchain (LLVM/clang per
 [03-kernel.md](03-kernel.md), driven by the harness in
 [05-build-system.md](05-build-system.md)) and produces artifacts that are
 indistinguishable in format from Mac-built ones. That is the commitment. The
@@ -322,11 +322,11 @@ The index tracks the current documentation generation, so a run is only
 comparable with a run of the same generation; the snapshot records which one it
 was.
 
-**The SDK source pins one release.** `rv parity --framework all --sdk <path>`
+**The SDK source pins one release.** `forge parity --framework all --sdk <path>`
 walks `<sdk>/System/Library/Frameworks/<Name>.framework` and diffs those names
 against ours, printing counts and the missing classes; it writes nothing.
 `Tools/ci/check-parity.sh` runs it automatically when `xcrun --sdk macosx
---show-sdk-path` answers, honours `RV_SDK` when that is set (and fails if the
+--show-sdk-path` answers, honours `MACOS_SDK` when that is set (and fails if the
 path is not an SDK), and prints `parity-sdk: no macOS SDK found` rather than
 passing quietly when neither is available.
 
@@ -408,7 +408,7 @@ Frameworks/AppKit/
     module.modulemap       # framework module, umbrella header
     NSWindow.h
   src/                     # implementation
-  patches/                 # deltas to the adopted seed, applied by rvpatch
+  patches/                 # deltas to the adopted seed, applied by patchseries
   Tests/                   # behaviour tests
 
 Vendor/cocotron/foundation/        # the MIT seed Foundation adopts from
@@ -424,7 +424,7 @@ rather than from a folder name.
 developer's unchanged build work:
 
 ```
-build/sdk/ravynos-27.2.sdk/
+build/sdk/graphyx-27.2.sdk/
   SDKSettings.json
   SDKSettings.plist
   System/Library/Frameworks/AppKit.framework/
@@ -440,17 +440,17 @@ build/sdk/ravynos-27.2.sdk/
   usr/lib/{libSystem.B.tbd,libobjc.A.tbd,libdispatch.tbd,...}
 ```
 
-Two rules fix the identity: `CanonicalName` is `ravynos-27.2` and never
+Two rules fix the identity: `CanonicalName` is `graphyx-27.2` and never
 `macosx*` (ADR-45, `13-toolchain-sdk.md` G4), and availability is expressed
 through clang's `availability` attribute under our own macro, so one header
 compiles here and on a Mac:
 
 ```c
-#define RV_API_AVAILABLE(_ver) __attribute__((availability(ravynos, introduced=_ver)))
+#define API_AVAILABLE(_ver) __attribute__((availability(graphyx, introduced=_ver)))
 ```
 
 Which flag, if any, silences clang's unknown-platform warning for the
-`ravynos` platform name is established in G-2 by building it, not assumed here.
+`graphyx` platform name is established in G-2 by building it, not assumed here.
 
 ### The cuts
 
@@ -461,8 +461,8 @@ which stay valid as its internal work list.
 
 | Cut | Owns | Depends on | Gate |
 |---|---|---|---|
-| G-1 parity engine | `Tools/rv/src/parity.rs`, `Tools/ci/check-parity.sh`, `Docs/spec/parity/` | — | `rv parity --framework foundation` reproduces the table above; adding a declared symbol raises the count and losing one fails the gate |
-| G-2 SDK shape | `Tools/rv/src/sdk.rs`, `Tools/rv/src/sdkfw.rs`, each component's `include/*/module.modulemap`, `Tools/ci/check-sdk.sh` | G-1 | a sample outside the tree compiles with `-isysroot build/sdk/ravynos-27.2.sdk -framework AppKit`; every framework has a versioned bundle and a `.tbd` |
+| G-1 parity engine | `Tools/forge/src/parity.rs`, `Tools/ci/check-parity.sh`, `Docs/spec/parity/` | — | `forge parity --framework foundation` reproduces the table above; adding a declared symbol raises the count and losing one fails the gate |
+| G-2 SDK shape | `Tools/forge/src/sdk.rs`, `Tools/forge/src/sdkfw.rs`, each component's `include/*/module.modulemap`, `Tools/ci/check-sdk.sh` | G-1 | a sample outside the tree compiles with `-isysroot build/sdk/graphyx-27.2.sdk -framework AppKit`; every framework has a versioned bundle and a `.tbd` |
 | G-3 Swift runtime spike | `Tools/swift/`, additions to `Foundation/libSystem/` | — | a Swift file with a struct, a class, a protocol and a Foundation call compiles and **runs** on the host against our seam, not the system one; timeboxed, go/no-go |
 | G-4 Foundation to the 27.2 surface | `Frameworks/Foundation/` | G-1, G-2 | 356 of 356 adopted `.m` compile; the link wall is green; every class in Apple's 27.2 Foundation index is present with a behaviour test (owner decision 2026-12-10: 27.2, not the 10.15 floor) |
 | G-5 AppKit object model | `Frameworks/AppKit/` | G-2, G-4 | `NSApplication`, `NSResponder`, `NSWindow`, `NSView`, `NSControl` are real ObjC classes; a window opens on the window-server seam; a nib loads |
@@ -486,8 +486,8 @@ which stay valid as its internal work list.
 | Cut | State | Evidence |
 |---|---|---|
 | G-1 | **Done.** | `check-parity.sh` exit 0 (foundation: 331 classes, 12 protocols supplied); a deleted `@interface NSArray` line moved supply to 330 and the gate exited 1; restored, it passed again. |
-| G-2 | **Done for headers and bundles; the executable link waits on a real libSystem.** | `rv sdk` emits `build/sdk/ravynos-27.2.sdk` (symlinked sysroot), `SDKSettings.json` clang parses without the "could not be parsed" warning, and versioned `Foundation.framework` bundles whose binary symlink resolves. A sample outside the tree compiles and links as a dylib against the SDK with `-framework Foundation -framework CoreGraphics`. Linking an **executable** still fails: ld rejects platform `ravynos` in `.tbd` targets and x86_64 wants `dyld_stub_binder`. `libSystem.tbd` is emitted from the seam header (15 symbols) so stub and seam cannot drift; the linker-side work is S13's, not a regression. |
-| G-3 | **Spike measured, no-go for now — go stays open.** | `libswiftCore.dylib` (host CLT, 5.0) demands 261 undefined symbols: objc4 64, libm 48, libc 26, pthread 25, stdio 20, ICU 20, CoreFoundation/Foundation 20, libc++ 19, compiler-rt 5, dyld 3, BlocksRuntime 2, unclassified 9. Our seam (`rv_system.h`) declares 15 functions and supplies 10 of the demand. The 20 ICU and 19 libc++ symbols are the two largest gaps and both have permissive-licence answers (icu4c, libc++). No-go is the *build* risk (R-1), not the symbol count. |
+| G-2 | **Done for headers and bundles; the executable link waits on a real libSystem.** | `forge sdk` emits `build/sdk/graphyx-27.2.sdk` (symlinked sysroot), `SDKSettings.json` clang parses without the "could not be parsed" warning, and versioned `Foundation.framework` bundles whose binary symlink resolves. A sample outside the tree compiles and links as a dylib against the SDK with `-framework Foundation -framework CoreGraphics`. Linking an **executable** still fails: ld rejects platform `graphyx` in `.tbd` targets and x86_64 wants `dyld_stub_binder`. `libSystem.tbd` is emitted from the seam header (15 symbols) so stub and seam cannot drift; the linker-side work is S13's, not a regression. |
+| G-3 | **Spike measured, no-go for now — go stays open.** | `libswiftCore.dylib` (host CLT, 5.0) demands 261 undefined symbols: objc4 64, libm 48, libc 26, pthread 25, stdio 20, ICU 20, CoreFoundation/Foundation 20, libc++ 19, compiler-rt 5, dyld 3, BlocksRuntime 2, unclassified 9. Our seam (`surface.h`) declares 15 functions and supplies 10 of the demand. The 20 ICU and 19 libc++ symbols are the two largest gaps and both have permissive-licence answers (icu4c, libc++). No-go is the *build* risk (R-1), not the symbol count. |
 
 Critical path is M-1 → M-2 → M-3 → M-6, with M-4 → M-5 running beside it.
 Full documented 27.2 coverage lands at **9–14 months** of parallel agents at the
@@ -500,7 +500,7 @@ why it is a timeboxed spike and not a milestone anyone plans around.
 |---|---|---|---|---|
 | R-1 | `swiftCore` will not build against a non-Darwin libSystem: the runtime makes intrusive assumptions about `_swift_stdlib_*`, the concurrency runtime and `dyld` | High | Fatal to parity by construction | G-3, first week: build the smallest thing first and stop the moment it needs a Darwin-private symbol |
 | R-2 | Prebuilt SwiftUI apps call SwiftUI's internal C++ attribute-graph symbols, not its public API, so ABI compatibility is a far larger job than source compatibility | High | "Runs SwiftUI apps" degrades to "recompiles them" | Dump what `fixtures/swiftui-probe.app` imports, read OpenSwiftUI's coverage against that list, decide at M-5 |
-| R-3 | The public index is not a pinned 27.2.1 specification; it follows the current beta | Medium | Parity numbers drift between runs and read as regressions | Snapshot per release and record the generation in the file (G-1); take the pinned name list from `rv parity --sdk` against an installed 27.2.1 SDK |
+| R-3 | The public index is not a pinned 27.2.1 specification; it follows the current beta | Medium | Parity numbers drift between runs and read as regressions | Snapshot per release and record the generation in the file (G-1); take the pinned name list from `forge parity --sdk` against an installed 27.2.1 SDK |
 | R-4 | CoreData has no permissive seed anywhere, in any project | High | 138 classes of clean-room work, or no CoreData | Owner decision, below |
 | R-5 | A transitive Swift package (`swift-collections`, `swift-syntax`, `swift-atomics`) drags a copyleft file in | Low | A copyleft file enters the tree | Every pin goes through `Tools/fetch/` and `check-vendored-licenses.sh`, exactly as today |
 | R-6 | The Swift layer has no riscv64 backend for our ABI, weakening the three-architecture claim (ADR-44, ADR-46) | Medium | riscv64 coverage becomes partial | Gate arm64 and x86_64 for Swift, and state riscv64 as unavailable for that layer until a backend lands — do not claim it |
@@ -516,7 +516,7 @@ why it is a timeboxed spike and not a milestone anyone plans around.
 3. **Xcode.** Is Xcode itself a 27.2.1 milestone, or does it follow parity?
    *Recommended: it follows; Xcode is a consumer of M-2 through M-6, not a
    prerequisite for them.*
-4. **The SDK's name.** `ravynos-27.2.sdk` states the API generation it targets
+4. **The SDK's name.** `graphyx-27.2.sdk` states the API generation it targets
    without claiming to be Apple's. *Recommended: keep it, and keep
    `CanonicalName` ours.*
 
@@ -526,7 +526,7 @@ why it is a timeboxed spike and not a milestone anyone plans around.
   what does the corecrypto per-file license audit permit? This gates the
   code-signing milestone and nothing else in the inventory moves until it is
   answered.
-- Which in-tree ravynOS frameworks pass the DESIGN.md §6.3 audit? Nobody has
+- Which in-tree GRAPHYX frameworks pass the DESIGN.md §6.3 audit? Nobody has
   run it yet, and the inventory's seed column is a hypothesis until someone
   does.
 - Where does Foundation cross from Tier 2 seed to Tier 3 rewrite — or does

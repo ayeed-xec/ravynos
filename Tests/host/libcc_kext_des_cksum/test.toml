@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # FIPS 113 (X9.9) CBC-MAC in Kernel/libcc_kext pinned to OpenSSL's CBC output
 # for the same keys and bytes, plus the refused lengths and the degenerate EDE

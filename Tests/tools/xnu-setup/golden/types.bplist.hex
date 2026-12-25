@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # types.plist as "plutil -convert binary1" must write it, assembled by hand
 # from the bplist00 format: the container first, then a dictionary's keys and

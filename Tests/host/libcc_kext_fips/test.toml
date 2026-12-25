@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # FIPS 140-3 style power-on self-tests in Kernel/libcc_kext: one published
 # known-answer test per algorithm (FIPS 197/180-4/203/204, SP 800-38A/C/D,

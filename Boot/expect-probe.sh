@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Decide whether a test-kernel serial log is a passing boot smoke.
 #
@@ -29,22 +29,22 @@ WHO=$2
 #               addresses the loader gave them.
 case "${4:-tree}" in
 tree)
-	handoff="RVTEST dt-ok nodes=0x00000005 props=0x0000000e"
+	handoff="TESTKERNEL dt-ok nodes=0x00000005 props=0x0000000e"
 	;;
 x86_64-elf)
-	handoff="RVTEST dt-ok x86_64
-RVTEST platform-ok"
+	handoff="TESTKERNEL dt-ok x86_64
+TESTKERNEL platform-ok"
 	;;
 x86_64-xnu)
-	handoff="RVTEST dt-ok x86_64
-RVTEST platform-ok
-RVTEST runtime-ok"
+	handoff="TESTKERNEL dt-ok x86_64
+TESTKERNEL platform-ok
+TESTKERNEL runtime-ok"
 	;;
 x86_64-xnu-kc)
-	handoff="RVTEST dt-ok x86_64
-RVTEST kc kext-start-ok
-RVTEST platform-ok
-RVTEST runtime-ok"
+	handoff="TESTKERNEL dt-ok x86_64
+TESTKERNEL kc kext-start-ok
+TESTKERNEL platform-ok
+TESTKERNEL runtime-ok"
 	;;
 *)
 	echo "expect-probe.sh: unknown hand-off ${4}" >&2
@@ -73,12 +73,12 @@ while IFS= read -r raw; do
 		line=${head}${tail:1}
 	done
 	case "$line" in
-	RVTEST\ * | RVPSTR\ * | RVPANIC\ *) ;;
+	TESTKERNEL\ * | PSTR\ * | PANIC\ *) ;;
 	*) continue ;;
 	esac
 	case "$line" in
-	"RVPANIC BEGIN"*) line="RVPANIC BEGIN" ;;
-	"RVPANIC END"*) line="RVPANIC END" ;;
+	"PANIC BEGIN"*) line="PANIC BEGIN" ;;
+	"PANIC END"*) line="PANIC END" ;;
 	esac
 	events+="${events:+$'\n'}${line}"
 done <"$LOG"
@@ -86,22 +86,22 @@ done <"$LOG"
 # The optional third argument is the arch's fields line: kernel.c prints one
 # naming what it validated, and the two arches name different fields. A caller
 # that does not name one (the host tests) is not held to it.
-fields=${3:+RVTEST fields=$3
+fields=${3:+TESTKERNEL fields=$3
 }
 
-expected="RVTEST boot
-RVTEST cmdline
+expected="TESTKERNEL boot
+TESTKERNEL cmdline
 ${fields}${handoff}
-RVTEST handoff-ok
-RVPANIC BEGIN
-RVPSTR probe-reached
-RVPANIC END"
+TESTKERNEL handoff-ok
+PANIC BEGIN
+PSTR probe-reached
+PANIC END"
 
 if [[ "$events" != "$expected" ]]; then
 	reasons=""
 	while IFS= read -r line; do
 		case "$line" in
-		"RVPSTR "*) reasons+="${line#RVPSTR } " ;;
+		"PSTR "*) reasons+="${line#PSTR } " ;;
 		esac
 	done <<<"$events"
 	echo "$WHO: not a passing boot (panic reason: ${reasons:-none})" >&2
@@ -114,6 +114,6 @@ if [[ "$events" != "$expected" ]]; then
 	exit 1
 fi
 
-# rv test matches this fixed line; the caller and log path vary per run.
+# forge test matches this fixed line; the caller and log path vary per run.
 echo "$WHO: deliberate probe panic captured in $LOG"
 echo "boot probe: hand-off validated"

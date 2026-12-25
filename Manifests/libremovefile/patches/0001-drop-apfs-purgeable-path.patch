@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: removefile_tree_walker.c includes <apfs/apfs_fsctl.h> and calls
 # APFSIOC_MARK_PURGEABLE, which no published Apple source defines. The fsctl
 # result is ignored and normal removal follows, so dropping the APFS-only

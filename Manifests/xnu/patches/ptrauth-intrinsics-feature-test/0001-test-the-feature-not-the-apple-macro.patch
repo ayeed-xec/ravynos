@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: EXTERNAL_HEADERS/ptrauth.h chooses between the real pointer
 #      authentication intrinsics and its no-op fallbacks with
 #      `#ifdef __PTRAUTH_INTRINSICS__`. Only Apple's clang predefines that

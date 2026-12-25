@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * FreeBSD's msun sources include <sys/limits.h>; Darwin spells the same
  * header <limits.h> (Docs/spec/libsystem_m-fpmath.md).

@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The GraphyxOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# GraphyxOS
+# GRAPHYX
 
-GraphyxOS is an open-source operating system that aims to run software built for macOS
+GRAPHYX is an open-source operating system that aims to run software built for macOS
 26.5. The idea is the one ReactOS applies to Windows: provide the same interfaces and
 the same behaviour from open code, so that existing programs run unmodified.
 
@@ -16,7 +16,7 @@ It is built from three kinds of code:
   allow redistribution: the boot loader, corecrypto, XPC, the APFS reader and the build
   tool among them.
 
-GraphyxOS contains no macOS binaries and no Apple internal-use code.
+GRAPHYX contains no macOS binaries and no Apple internal-use code.
 
 ## Where it stands
 
@@ -36,9 +36,9 @@ No dynamically linked program runs yet, and there is no shell or desktop.
 
 ## Licence
 
-Code written for GraphyxOS is under the BSD 2-Clause licence in [LICENSE](../LICENSE).
+Code written for GRAPHYX is under the BSD 2-Clause licence in [LICENSE](../LICENSE).
 Third-party code keeps its own licence and copyright notices; `VENDORS` and the
 `PROVENANCE` file of each component say what came from where.
 
-macOS and Apple are trademarks of Apple Inc. GraphyxOS is not affiliated with or
+macOS and Apple are trademarks of Apple Inc. GRAPHYX is not affiliated with or
 endorsed by Apple.

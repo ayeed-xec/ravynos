@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcc_kext — constant-time audit
 
@@ -201,7 +201,7 @@ class, alternates a fixed input with a random one, times one call per sample
 with a serialising barrier, and reports Welch's t-test and the maximum |t| over
 the sample window. A module is marked LEAK at |t| > 10. Command:
 
-    RV_BUILD_DIR=.scratch/libcc_kext_ct/run2 bash Tests/host/libcc_kext_ct/run.sh
+    BUILD_DIR=.scratch/libcc_kext_ct/run2 bash Tests/host/libcc_kext_ct/run.sh
 
 Host: Intel Xeon @ 2.90 GHz, shared VM, clang 21.1.8, -O2, single thread.
 

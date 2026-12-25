@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <CoreText/CoreText.h>
 
-#include <System/rv_system.h>
+#include <System/surface.h>
 
 /* 5x7 face, one byte per row, bit 4 is the leftmost column. */
 static const unsigned char glyphs[95][7] = {

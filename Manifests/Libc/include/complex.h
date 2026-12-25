@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <complex.h>: the C99 complex arithmetic interface (ISO/IEC
  * 9899:1999 7.3), with the C11 construction macros. The functions are

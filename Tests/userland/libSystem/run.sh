@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libSystem umbrella for x86_64 and arm64 and, for each, checks that
 # libSystem.B.dylib:
@@ -9,26 +9,26 @@
 #      compatibility version 1.0.0 and umbrella System (MH_DYLIB);
 #   2. re-exports exactly the built members of
 #      Libraries/libSystem/requiredlibs and loads no other dylib;
-#   3. passes rv check-links: every undefined symbol is exported by a
+#   3. passes forge check-links: every undefined symbol is exported by a
 #      re-exported member;
 #   4. installs the compatibility symlinks (libSystem.dylib, libc.dylib ...
 #      libgcc_s.1.dylib) and the System.framework links;
 #   5. a dylib linked only with -lSystem through the staged sysroot resolves
 #      one symbol from each re-exported member;
-#   6. syntax-checks the public System/rv_system.h header.
+#   6. syntax-checks the public System/surface.h header.
 #
-# Each rv invocation writes into a fresh directory under
-# ${RV_BUILD_DIR:-$root/build}/tests (AGENTS.md).
+# Each forge invocation writes into a fresh directory under
+# ${BUILD_DIR:-$root/build}/tests (AGENTS.md).
 
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "libSystem: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "libSystem: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libSystem.XXXXXX")
 
@@ -177,9 +177,9 @@ EOF
         [ -d "$d" ] || continue
         libdirs+=(-L"$d")
     done
-    clang --target="$arch-ravynos-macosx27.2" -ffreestanding -nostdlibinc \
+    clang --target="$arch-graphyx-macosx26.5" -ffreestanding -nostdlibinc \
         -isysroot "$sysroot" -c "$src" -o "$obj" || return 1
-    ld64.lld -arch "$arch" -platform_version macos 27.2 27.2 -fixup_chains \
+    ld64.lld -arch "$arch" -platform_version macos 26.5 26.5 -fixup_chains \
         -dylib -o "$dylib" "$obj" "${libdirs[@]}" -lSystem || return 1
     local load
     load=$(llvm-objdump --macho --private-headers "$dylib") || return 1
@@ -204,7 +204,7 @@ EOF
 header_probe() {
     local arch=$1 probe=$out/header-$1.c
     cat > "$probe" <<'EOF'
-#include <System/rv_system.h>
+#include <System/surface.h>
 double probe(double x)
 {
     char *p = malloc(16);
@@ -212,24 +212,24 @@ double probe(double x)
     return sin(x) + cos(x) + sqrt(fabs(floor(x))) + strlen("probe");
 }
 EOF
-    clang --target="$arch-ravynos-macosx27.2" -ffreestanding -nostdlibinc \
+    clang --target="$arch-graphyx-macosx26.5" -ffreestanding -nostdlibinc \
         -isystem "$root/Manifests/libSystem/include" -fsyntax-only "$probe"
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libSystem >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libSystem >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libSystem: rv build -t $arch-ravynos failed" >&2
+        echo "libSystem: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 6))
         continue
     fi
-    dylib=$out/$arch-ravynos/libSystem/libSystem.B.dylib
+    dylib=$out/$arch-graphyx/libSystem/libSystem.B.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: re-exports the built members" reexports "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libSystem
-    check "$arch: compatibility symlinks and framework links" layout "$out/$arch-ravynos"
-    check "$arch: link probe through -lSystem" link_probe "$arch" "$out/$arch-ravynos"
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libSystem
+    check "$arch: compatibility symlinks and framework links" layout "$out/$arch-graphyx"
+    check "$arch: link probe through -lSystem" link_probe "$arch" "$out/$arch-graphyx"
     check "$arch: public System header probe" header_probe "$arch"
 done
 

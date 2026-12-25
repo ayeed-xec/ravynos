@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The riscv64 GHASH backend (Kernel/libcc_kext/src/arch/riscv64, Zvbc) against
 # the specification's bit-at-a-time fold in src/modes/ghash.c, cross-compiled
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_riscv64_ghash.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_riscv64_ghash.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

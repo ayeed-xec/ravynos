@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #ifndef LIBCC_KEXT_ECC_P256_PRIV_H
 #define LIBCC_KEXT_ECC_P256_PRIV_H

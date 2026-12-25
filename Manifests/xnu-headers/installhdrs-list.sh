@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
-# Writes Manifests/xnu-headers/installhdrs.txt, the install list rv stages the
+# Writes Manifests/xnu-headers/installhdrs.txt, the install list forge stages the
 # kernel's user headers from, out of what xnu's own Makefiles did. Run it when
 # the xnu pin moves; nothing in a build runs it.
 #
-#   RV=<rv> Kernel/make.sh x86_64 <run> installhdrs VERBOSE=YES
-#   RV=<rv> Kernel/make.sh arm64  <run> installhdrs VERBOSE=YES
+#   FORGE=<forge> Kernel/make.sh x86_64 <run> installhdrs VERBOSE=YES
+#   FORGE=<forge> Kernel/make.sh arm64  <run> installhdrs VERBOSE=YES
 #   Manifests/xnu-headers/installhdrs-list.sh <run> ><new list>
 #
 # With VERBOSE=YES make prints each header's unifdef command, its flags, the
@@ -56,9 +56,9 @@ set_name() {
 }
 
 for arch in x86_64 arm64; do
-    log=$run/$arch-ravynos/make.log
-    src=$run/$arch-ravynos/xnu/src/
-    dst=$run/$arch-ravynos/xnu/dst/
+    log=$run/$arch-graphyx/make.log
+    src=$run/$arch-graphyx/xnu/src/
+    dst=$run/$arch-graphyx/xnu/dst/
     if [ ! -f "$log" ] || [ ! -d "$dst" ]; then
         echo "error: $run holds no installhdrs run for $arch" >&2
         exit 1
@@ -105,7 +105,7 @@ for arch in x86_64 arm64; do
                     from=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
                 done
                 ;;
-            # A file the build wrote beside the Makefile: rv generates it.
+            # A file the build wrote beside the Makefile: forge generates it.
             */*)
                 echo "error: $arch: $to is installed from $from, outside the sources" >&2
                 exit 1
@@ -128,9 +128,9 @@ names=$(while read -r name _; do printf '%s\n' "$name"; done <"$work/sets" | sor
 
 cat <<'HEADER'
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The user headers xnu installs, as `rv` stages them (Tools/rv/src/install.rs
+# The user headers xnu installs, as `forge` stages them (Tools/forge/src/install.rs
 # has the format). Written by Manifests/xnu-headers/installhdrs-list.sh from
 # xnu's own `make installhdrs`; do not edit by hand. Tests/xnu-headers compares
 # what this list stages with what that make run installs.

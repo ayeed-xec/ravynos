@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libxpc: object model, wire format and connections
 
-This spec is the clean-room definition of `libxpc.dylib` on ravynOS: the XPC
+This spec is the clean-room definition of `libxpc.dylib` on GRAPHYX: the XPC
 object model and containers, their serialization, and message-passing
 connections over Mach ports. Apple does not publish libxpc's source, so the
 behaviour here is specified from Apple's public XPC documentation and
@@ -244,9 +244,9 @@ invoked without that mutex held.
 ## Tests
 
 `Tests/userland/libxpc` builds the component for x86_64 and arm64 and checks
-identity, the declared sibling links, `rv check-links`, the exact export
+identity, the declared sibling links, `forge check-links`, the exact export
 list from `Docs/spec/libxpc-exports.md`, a set of core exports, and a syntax
-probe of the public headers with blocks. `rv test libxpc` runs it.
+probe of the public headers with blocks. `forge test libxpc` runs it.
 
 ## Open points
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # DES and Triple-DES EDE (Kernel/libcc_kext) against the FIPS 46-3 example, the
 # SP 800-67 three-key vectors and the FIPS 81 CBC example, plus weak-key and
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_des.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_des.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

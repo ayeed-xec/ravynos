@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * SDK <mach-o/loader.h>: the pinned xnu loader.h (staged as
  * <mach-o/loader_xnu.h>) plus the platform and tool numbers dyld's
@@ -8,8 +8,8 @@
  * header as described in Docs/spec/mach-o-sdk-compat.md.
  */
 
-#ifndef _MACHO_LOADER_RAVYNOS_H_
-#define _MACHO_LOADER_RAVYNOS_H_
+#ifndef _MACHO_LOADER_OVERLAY_H_
+#define _MACHO_LOADER_OVERLAY_H_
 
 #include <mach-o/loader_xnu.h>
 
@@ -53,4 +53,4 @@
 #define TOOL_LLD 4
 #endif
 
-#endif /* _MACHO_LOADER_RAVYNOS_H_ */
+#endif /* _MACHO_LOADER_OVERLAY_H_ */

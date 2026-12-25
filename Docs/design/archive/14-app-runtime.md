@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 14 — The application runtime: from a window to Xcode-built apps
 
@@ -10,7 +10,7 @@
 
 This document answers one question concretely: given the runtime that exists in the tree
 today, what has to be built, in what order, for a Mac application — first an AppKit one,
-then a SwiftUI one — to launch, draw and take input on ravynOS, and what makes that
+then a SwiftUI one — to launch, draw and take input on GRAPHYX, and what makes that
 possible without a single copyleft file. It is the application-runtime slice of the
 W4–W7 waves; it does not renumber them.
 
@@ -48,8 +48,8 @@ Measured in the tree, not remembered:
 
 | Component | Where | What it does | State |
 |---|---|---|---|
-| `rv` | `Tools/rv` | Manifest schema, layer fences, graph, licence and include audits, test runner | `cargo build --release --offline` green; `rv graph`, `rv test` green |
-| libSystem seam | `Foundation/libSystem` | The only header frameworks may include (`System/rv_system.h`): memory, string, file bytes, no stdio | `state = "incomplete"`; enforced by `run-host.sh` |
+| `forge` | `Tools/forge` | Manifest schema, layer fences, graph, licence and include audits, test runner | `cargo build --release --offline` green; `forge graph`, `forge test` green |
+| libSystem seam | `Foundation/libSystem` | The only header frameworks may include (`System/surface.h`): memory, string, file bytes, no stdio | `state = "incomplete"`; enforced by `run-host.sh` |
 | CoreGraphics | `Frameworks/CoreGraphics` | Geometry, colours, RGBA8 bitmaps, scanline rasteriser (fill, stroke, ellipse, clip, state stack), PNG writer with stored deflate | `state = "incomplete"` |
 | CoreText | `Frameworks/CoreText` | 5×7 bitmap face, scaling, measurement, drawing | `state = "incomplete"` |
 | AppKit | `Frameworks/AppKit` | `NSView` tree with hit testing, `NSWindow` with titlebar and traffic lights, button/checkbox/text field/slider/progress/label, `NSEvent`, `NSApplication` with delegate and run loop | `state = "incomplete"` |
@@ -59,7 +59,7 @@ Measured in the tree, not remembered:
 
 The seam matters more than the line count. `Tests/apps/ui-runtime/run-host.sh` compiles
 every framework with `-nostdinc` and fails if any file includes a header outside the
-allowlist (`Foundation/libSystem/include/System/rv_system.h`), so a framework cannot
+allowlist (`Foundation/libSystem/include/System/surface.h`), so a framework cannot
 quietly grow a libc dependency and the eventual libSystem ABI stays the single place
 where the host boundary lives. All eight framework objects build under
 `-std=c11 -Wall -Wextra -Werror`; the PNG writer hands back encoded bytes
@@ -120,7 +120,7 @@ The repository's `darwin` branch (fetched 2026-12-09, `FETCH_HEAD`) carries 24 f
 directories under `Frameworks/` — AppKit, Foundation, CoreGraphics, CoreText,
 CoreFoundation, CFNetwork, QuartzCore, Security and others — 1,469 Objective-C `.m`
 files in total. Licence census over the branch: **1,468 of the 1,469 files carry an MIT
-header** (`Permission is hereby granted …`, Cocotron lineage with ravynOS Onyx
+header** (`Permission is hereby granted …`, Cocotron lineage with later Onyx
 copyrights); every GPL/LGPL mention (306 files) lives in *bundled third-party*
 subtrees — `Security/OSX`, `Security/libsecurity_smime`, `CoreText/fontconfig`,
 `CoreText/gettext-tiny`, `CoreText/libxml2`, `Onyx2D/freetype` — not in first-party
@@ -136,7 +136,7 @@ That changes the AppKit plan, not the architecture:
 - **Not useful (GPL/LGPL-entangled).** `fontconfig`, `gettext-tiny`, `freetype` and the
   `Security` subtree stay out; CoreText's font backend must come from CoreText's own
   rasteriser plus vendored Apple sources, not fontconfig.
-- **The seam still rules.** Any file adopted from `darwin` binds to `System/rv_system.h`
+- **The seam still rules.** Any file adopted from `darwin` binds to `System/surface.h`
   and compiles under `run-host.sh`'s `-nostdinc` allowlist, which is the mechanism that
   keeps the C-layer promise of §3 while the class count grows.
 - **Order.** AR-1 and AR-2 are unchanged (dyld, libSystem, Foundation are prerequisites
@@ -172,7 +172,7 @@ from `origin/darwin` at `b11ffb453d`; `src` counts `.c`, `.h`, `.m` and `.mm`.
 
 Two consequences worth stating. `CoreFoundation` from the branch is ABI evidence, not a
 second implementation: shipping it beside the vendored CF would give one ABI two sources,
-and only the vendored pin is one `rv vendors check` can verify. And because darwin's
+and only the vendored pin is one `forge vendors check` can verify. And because darwin's
 `CFNetwork` has no `.c` at all, "CFNetwork support" means our own socket layer behind
 those headers, not imported Apple networking.
 
@@ -182,10 +182,10 @@ those headers, not imported Apple networking.
 
 ```mermaid
 flowchart LR
-  dev[Developer on ravynOS] -->|builds with| tc[LLVM toolchain + SDK]
+  dev[Developer on GRAPHYX] -->|builds with| tc[LLVM toolchain + SDK]
   tc -->|produces| art[".app / .framework / .dylib"]
   user[Person] -->|launches| art
-  art --> rt[ravynOS application runtime]
+  art --> rt[GRAPHYX application runtime]
   rt --> wsrv[WindowServer]
   wsrv --> fb[Framebuffer / GPU backend]
 ```
@@ -223,8 +223,8 @@ kernel noticing, and everything below the seam is out of scope for an app.
 
 ### 5.3 Dependency rules the build enforces
 
-`rv` already refuses a manifest that reaches across a layer fence
-(`Tools/rv/src/graph.rs`, `E-LAYER`), and `rv graph` on this tree prints exactly the
+`forge` already refuses a manifest that reaches across a layer fence
+(`Tools/forge/src/graph.rs`, `E-LAYER`), and `forge graph` on this tree prints exactly the
 edges the runtime has: `AppKit -> CoreGraphics, CoreText, libSystem`;
 `CoreText -> CoreGraphics, libSystem`; `CoreGraphics -> libSystem`;
 `ui-runtime -> AppKit, CoreGraphics, CoreText`. A new framework enters only with a
@@ -237,8 +237,8 @@ An app's path into the runtime is `dyld` → `libSystem` → the framework dylib
 names in its load commands. Two rules make that contract testable before dyld exists:
 
 - Every framework builds as a dylib with the install name Apple's `.tbd` stub carries:
-  `rv` already writes it from the manifest and emits the `Versions/Current` symlink pair
-  (`Tools/rv/src/ninja.rs:388-394`).
+  `forge` already writes it from the manifest and emits the `Versions/Current` symlink pair
+  (`Tools/forge/src/ninja.rs:388-394`).
 - The exported symbol set of each framework is compared with the census for its provider
   name. A framework is "enough" for a milestone when the milestone's probe resolves, not
   when its symbol table is large (08-frameworks.md, "How a framework knows it is done").
@@ -252,7 +252,7 @@ names in its load commands. Two rules make that contract testable before dyld ex
 | Swift metadata/version drift | `failed to demangle` or instantiation failure | Swift runtime pinned to the SDK generation and vendored as a unit | pin previous Swift tag |
 | No WindowServer | app hangs in first commit | the runtime runs headless in tests (pixels into a buffer); the server is a separate edge | app runs with the offscreen context |
 | Framework depends on stdio | build failure by construction | `-nostdinc` allowlist in `run-host.sh` | n/a — the build refuses |
-| Layer violation | `rv` `E-LAYER` | manifest fences | remove the edge |
+| Layer violation | `forge` `E-LAYER` | manifest fences | remove the edge |
 
 ## 7. Phased delivery
 
@@ -261,7 +261,7 @@ Each phase ends with something runnable and is reversible on its own.
 **AR-0 — Prove the seam (now).** Done when the frameworks build with no host headers and
 a window can be driven end to end offline. *Acceptance:* `Tests/apps/ui-runtime` prints
 25 passing checks and writes both frames; `run-host.sh` refuses a planted `#include
-<stdio.h>`; `rv graph` shows the four edges above. **State: done this session, see §2.**
+<stdio.h>`; `forge graph` shows the four edges above. **State: done this session, see §2.**
 
 **AR-1 — dyld and the C layer (W2).** Pin objc4, libdispatch, libc++ and CoreFoundation
 as `fetch = true` VENDORS entries with `_PROVENANCE`, together with their manifests;
@@ -324,7 +324,7 @@ Everything the plan needs is permissive; nothing in it requires a GPL or LGPL fi
 
 Refused on licence grounds: GNUstep's AppKit (LGPL — admissible only file by file, after
 audit, never as a directory import per 08-frameworks.md Tier 2), any GPL linker, and any
-"convenience" copy of an Apple closed binary. The `rv` licence gate (`E-LICENSE`) already
+"convenience" copy of an Apple closed binary. The `forge` licence gate (`E-LICENSE`) already
 enforces the ledger on every component that enters the tree.
 
 Two pins are ready to use when AR-1 starts, read from the upstream repositories on

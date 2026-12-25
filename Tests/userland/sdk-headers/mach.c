@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // The headers that reach into libsyscall's: mach.h pulls in the interfaces
 // mig writes (task.h, thread_act.h, vm_map.h, ...), unistd.h needs

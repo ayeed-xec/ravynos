@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 10 — Mobility: one OS, two faces
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
-This document covers the phone and tablet face of ravynOS: how the same
+This document covers the phone and tablet face of GRAPHYX: how the same
 kernel and core userland that drive the desktop drive a touch-first,
 arm64-first device, what the ios-sweet project proves about the
 approach, what we do differently and why, and where the honest limits
@@ -17,7 +17,7 @@ does not redefine them.
 
 ## The iOS alternative: one OS, two faces
 
-ravynOS is one operating system with two faces. The desktop face is the
+GRAPHYX is one operating system with two faces. The desktop face is the
 one this documentation mostly describes: WindowServer, a pointer and
 keyboard, Finder. The phone face is a configuration of the same
 system: the same XNU kernel, the same Darwin core userland, the same

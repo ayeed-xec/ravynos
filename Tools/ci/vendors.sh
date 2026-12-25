@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The one shell reader of VENDORS. It is sourced, never run:
 #
 #   . "$root/Tools/ci/vendors.sh"
 #   vendors_read "$root/VENDORS"
 #
-# VENDORS is TOML, and rv parses it as such. This reader accepts only the
+# VENDORS is TOML, and forge parses it as such. This reader accepts only the
 # subset the file uses: comments, blank lines, [[vendor]] headers and one-line
 # `key = value` pairs with a known key. Anything else, a key set twice and an
-# entry without a name, path or licence are errors that exit 1, so a line rv
+# entry without a name, path or licence are errors that exit 1, so a line forge
 # reads one way cannot be skipped here.
 #
 # After vendors_read, entry i is vendor_names[i], vendor_paths[i],
@@ -139,7 +139,7 @@ vendors_read() {
 		*" $key "*) vendors_die "$file:$lineno: $key is set twice in one entry" ;;
 		esac
 		seen="$seen $key"
-		# Each key has the TOML type rv's parser expects: a string, the bare
+		# Each key has the TOML type forge's parser expects: a string, the bare
 		# boolean `fetch`, or an array of strings. A backslash would be a TOML
 		# escape this reader does not decode, so it is refused.
 		[[ $raw != *\\* ]] || vendors_die "$file:$lineno: an escape this reader cannot decode: $line"

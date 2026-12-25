@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * The ACPI tables ACPIPlatformExpert reads before it publishes its nubs: the
@@ -8,8 +8,8 @@
  * found by physical address through the caller's map function and is checked
  * for bounds and checksum before a byte of it is trusted (ACPI 6.5 chapter 5).
  */
-#ifndef RV_ACPI_TABLES_H
-#define RV_ACPI_TABLES_H
+#ifndef ACPI_TABLES_H
+#define ACPI_TABLES_H
 
 #include <stdint.h>
 

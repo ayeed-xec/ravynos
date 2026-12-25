@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libpthread -> libsystem_pthread.dylib, the pthreads of libSystem's lower
 # half, from the pinned tree (ADR-101, ADR-102). Builds for both targets.
@@ -7,7 +7,7 @@
 # dependencies for now: Apple links both upward, but ld64.lld drops an
 # -upward_library (GAP-66). On arm64 it imports getsectiondata and
 # __dyld_register_for_bulk_image_loads from libdyld, not built yet, so that
-# target lists them as known gaps in Manifests/known-gaps.toml and rv allows
+# target lists them as known gaps in Manifests/known-gaps.toml and forge allows
 # only those names with -U (ADR-112).
 # pthread_internal_prefix.h restates the os_thread_self_restrict_rwx_*
 # prototypes and _os_xbs_chrooted, which no pinned header declares; the
@@ -54,7 +54,7 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 libs = ["libsystem_pthread.dylib"]
@@ -82,7 +82,7 @@ internal = [
     "libdyld",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-std=gnu11", "-Os",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -94,7 +94,7 @@ cflags = [
     "-DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-std=gnu11", "-Os",
     "-fno-builtin", "-fno-common", "-fno-stack-protector",
@@ -108,7 +108,7 @@ cflags = [
 
 # arm64 imports getsectiondata and __dyld_register_for_bulk_image_loads from
 # libdyld, which is not built yet; both are listed as known gaps in
-# Manifests/known-gaps.toml and rv allows only those names with -U (ADR-112).
+# Manifests/known-gaps.toml and forge allows only those names with -U (ADR-112).
 
 # Headers Apple's build finds outside the project, taken from the pinned xnu
 # the way libsyscall does (Manifests/libsyscall): asm_help.h for the x86_64
@@ -116,27 +116,27 @@ cflags = [
 # this component's gen/.
 [[generate]]
 outputs = ["architecture/i386/asm_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/asm_help.h", "$out"]
 
 [[generate]]
 outputs = ["architecture/i386/reg_help.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/EXTERNAL_HEADERS/architecture/i386/reg_help.h", "$out"]
 
 [[generate]]
 outputs = ["arm64/machine_machdep.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/osfmk/arm64/machine_machdep.h", "$out"]
 
 [[generate]]
 outputs = ["pthread_internal_prefix.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libpthread/include/pthread_internal_prefix.h", "$out"]
 
 [[generate]]
 outputs = ["pthread_self_restrict_impl.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libpthread/include/pthread_self_restrict_impl.h", "$out"]
 
 [[file_flags]]
@@ -162,5 +162,5 @@ cflags = ["-include", "pthread_self_restrict_impl.h"]
 
 [[generate]]
 outputs = ["mach-o/getsect.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libSystem-headers/include/mach-o/getsect.h", "$out"]

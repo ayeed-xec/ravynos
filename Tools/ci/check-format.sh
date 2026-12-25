@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Every C, header and Rust source we own is formatted by the tools the gate
 # image pins (SYSTEM-DESIGN.md 2.2, 5.6, GAP-56). Vendored trees keep upstream
@@ -43,8 +43,8 @@ have=${have%%.*}
 if [ -z "$pin" ] || [ "$pin" != "$have" ]; then
     echo "error: clang-format major $have, but Tools/ci/Containerfile pins $pin." >&2
     echo "       run the gate in the image: docker build -f Tools/ci/Containerfile --target gates \\" >&2
-    echo "       -t ravynos-gates Tools/ci && docker run --rm -v \"\$PWD:/src\" -w /src \\" >&2
-    echo "       ravynos-gates Tools/ci/check-format.sh" >&2
+    echo "       -t graphyx-gates Tools/ci && docker run --rm -v \"\$PWD:/src\" -w /src \\" >&2
+    echo "       graphyx-gates Tools/ci/check-format.sh" >&2
     exit 1
 fi
 
@@ -71,7 +71,7 @@ owned_c() {
 }
 
 echo "== format gate: rustfmt"
-if ! rs_list=$(collect ':(glob)Tools/rv/src/**/*.rs' ':(glob)Tools/*/tests/**/*.rs'); then
+if ! rs_list=$(collect ':(glob)Tools/forge/src/**/*.rs' ':(glob)Tools/*/tests/**/*.rs'); then
     echo "format gate: FAILED"
     exit 1
 fi

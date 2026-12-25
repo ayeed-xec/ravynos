@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 # Like the run scripts: a redirect never truncates an existing file.
 set -C
@@ -74,7 +74,7 @@ if [[ "$needs_link" == 1 ]]; then
 		"$BUILD"/loader-*.obj
 fi
 
-KTARGET=x86_64-ravynos
+KTARGET=x86_64-graphyx
 K_CFLAGS=(--target="$KTARGET"
 	-ffreestanding
 	-fno-builtin
@@ -110,8 +110,8 @@ fi
 # The x86_64 Mach-O test kernel is linked like XNU (S02, S04): high half at
 # 0xffffff8000200000, entered through LC_UNIXTHREAD. ld64.lld can do neither,
 # so it links at 0 and mkkernel moves the image (Boot/mkkernel/mkkernel.c).
-read -r MACHO_VERSION <"$ROOT/../Tools/rv/deployment-version"
-MACHO_TARGET=x86_64-ravynos-macosx$MACHO_VERSION
+read -r MACHO_VERSION <"$ROOT/../Tools/forge/deployment-version"
+MACHO_TARGET=x86_64-graphyx-macosx$MACHO_VERSION
 TK_KERNEL_BASE=0xffffff8000000000
 TK_IMAGE_BASE=0xffffff8000200000
 TK_IMAGE_PA=$(printf '0x%x' $((TK_IMAGE_BASE - TK_KERNEL_BASE)))
@@ -127,8 +127,8 @@ M64_CFLAGS=(--target="$MACHO_TARGET"
 	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
-	-DRV_KERNEL_VBASE="${TK_KERNEL_BASE}ull"
-	-DRV_IMAGE_PA="$TK_IMAGE_PA"
+	-DKERNEL_VBASE="${TK_KERNEL_BASE}ull"
+	-DIMAGE_PA="$TK_IMAGE_PA"
 )
 
 clang "${M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-macho-kernel.o"
@@ -141,7 +141,7 @@ if llvm-objdump -r "$BUILD/tk-macho-kernel.o" "$BUILD/tk-macho-util.o" |
 	echo "build.sh: the Mach-O test kernel's C code holds absolute or GOT relocations (above)" >&2
 	exit 1
 fi
-clang --target="$MACHO_TARGET" -DRV_IMAGE_PA="$TK_IMAGE_PA" \
+clang --target="$MACHO_TARGET" -DIMAGE_PA="$TK_IMAGE_PA" \
 	-c "$ROOT/testkernel/start-macho.S" -o "$BUILD/tk-macho-start.o"
 
 # The kernel member's symbol sets (design-kernel-collection.md 2.5): the
@@ -158,7 +158,7 @@ if [[ ! -f "$TK_SYMBOLSETS" ]]; then
 	<array>
 		<dict>
 			<key>CFBundleIdentifier</key>
-			<string>org.ravynos.testkernel.kpi</string>
+			<string>org.graphyx.testkernel.kpi</string>
 			<key>CFBundleVersion</key>
 			<string>1.0</string>
 			<key>OSBundleCompatibleVersion</key>
@@ -214,7 +214,7 @@ fi
 # kernel runs with the MMU off at that physical address, as the loader hands
 # it over, so every reference has to be PC-relative as well.
 TK_A64_MACHO_BASE=0xfffffe0040200000
-A64_M64_CFLAGS=(--target=aarch64-ravynos-macosx"$MACHO_VERSION"
+A64_M64_CFLAGS=(--target=aarch64-graphyx-macosx"$MACHO_VERSION"
 	-ffreestanding
 	-fno-builtin
 	-fno-stack-protector
@@ -226,7 +226,7 @@ A64_M64_CFLAGS=(--target=aarch64-ravynos-macosx"$MACHO_VERSION"
 	-Werror
 	-I"$ROOT/include"
 	-I"$ROOT/loader"
-	-DRV_KERNEL_VBASE=0xfffffe0000000000ull
+	-DKERNEL_VBASE=0xfffffe0000000000ull
 )
 
 clang "${A64_M64_CFLAGS[@]}" -c "$ROOT/testkernel/kernel.c" -o "$BUILD/tk-a64macho-kernel.o"
@@ -238,7 +238,7 @@ if llvm-objdump -r "$BUILD/tk-a64macho-kernel.o" "$BUILD/tk-a64macho-util.o" |
 	echo "build.sh: the arm64 Mach-O test kernel's C code holds absolute or GOT relocations (above)" >&2
 	exit 1
 fi
-clang --target=aarch64-ravynos-macosx"$MACHO_VERSION" \
+clang --target=aarch64-graphyx-macosx"$MACHO_VERSION" \
 	-c "$ROOT/testkernel/start-macho-arm64.S" -o "$BUILD/tk-a64macho-start.o"
 
 a64macho_needs_link=0
@@ -258,7 +258,7 @@ if [[ "$a64macho_needs_link" == 1 ]]; then
 fi
 
 # The arm64 kext member: the same source, linked for the arch it sits beside.
-clang --target=aarch64-ravynos-macosx"$MACHO_VERSION" -ffreestanding -fno-builtin \
+clang --target=aarch64-graphyx-macosx"$MACHO_VERSION" -ffreestanding -fno-builtin \
 	-O2 -Wall -Wextra -Werror -c "$ROOT/testkernel/kext.c" -o "$BUILD/tk-kext-a64.o"
 a64kext_needs_link=0
 [[ ! -f "$BUILD/testkext-macho-a64" ]] && a64kext_needs_link=1
@@ -304,7 +304,7 @@ if [[ "$a64_needs_link" == 1 ]]; then
 		"$BUILD"/a64-loader-*.o
 fi
 
-A64_KTARGET=aarch64-ravynos
+A64_KTARGET=aarch64-graphyx
 A64_K_CFLAGS=(--target="$A64_KTARGET"
 	-ffreestanding
 	-fno-builtin

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: libc_dyld.a (-DVARIANT_STATIC) links into dyld with no libsystem_trace
 # (ADR-133), so arc4random's failure report uses the plain os_crash path;
 # the libsystem_c dylib build is unchanged.

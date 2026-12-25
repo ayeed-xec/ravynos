@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSWindow.
@@ -14,8 +14,8 @@
  * Foundation's string substrate is still landing; -initWithContentRect:title:
  * takes its place as soon as it does.
  */
-#ifndef RV_APPKIT_NSWINDOW_H
-#define RV_APPKIT_NSWINDOW_H
+#ifndef APPKIT_NSWINDOW_H
+#define APPKIT_NSWINDOW_H
 
 #import <AppKit/NSResponder.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -51,4 +51,4 @@
 
 @end
 
-#endif /* RV_APPKIT_NSWINDOW_H */
+#endif /* APPKIT_NSWINDOW_H */

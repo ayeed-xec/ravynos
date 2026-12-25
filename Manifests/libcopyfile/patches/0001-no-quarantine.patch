@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
-# why: libquarantine is not part of ravynOS and its qtn_file flags are not
+# Copyright (c) 2026 The GRAPHYX Authors
+# why: libquarantine is not part of GRAPHYX and its qtn_file flags are not
 # published by Apple (QTN_FLAG_DO_NOT_TRANSLOCATE is only third-party sourced).
 # copyfile.c already carries its own no-quarantine fallback; selecting it with
 # COPYFILE_NO_QUARANTINE uses that authored path instead of guessing a header

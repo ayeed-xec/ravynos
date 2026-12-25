@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_notify exports
 
-Expected symbol list for `libsystem_notify.dylib`, built by rv from the pinned
+Expected symbol list for `libsystem_notify.dylib`, built by forge from the pinned
 Apple `Libnotify-348.120.4` tree in `Services/Libnotify`
 (`Manifests/libsystem_notify/sources.md`, ADR-138). The list is the public and
 private client interface `notify.h` and `notify_private.h` mark `OS_EXPORT`;
 the component test enforces it against the built dylib. Mach-O names carry a
-leading underscore. The built dylib exports **23** symbols on `x86_64-ravynos`
-and **23** on `arm64-ravynos` (measured with `llvm-nm -gUj`), the same set on
+leading underscore. The built dylib exports **23** symbols on `x86_64-graphyx`
+and **23** on `arm64-graphyx` (measured with `llvm-nm -gUj`), the same set on
 both targets. The install name is
 `/usr/lib/system/libsystem_notify.dylib`, current version `348.120.4`,
 compatibility version `1.0.0`, umbrella `System`.
@@ -35,5 +35,5 @@ publisher registration in `libnotify.c` returns `NOTIFY_STATUS_FAILED`
 
 The link gaps are not exports: see the `libsystem_notify` entries in
 `Manifests/known-gaps.toml` (dyld 4, libsystem_collections 16,
-libsystem_darwin 1, libxpc 1 on each target), which `rv check-links` reports
+libsystem_darwin 1, libxpc 1 on each target), which `forge check-links` reports
 until those members are built.

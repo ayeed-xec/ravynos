@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Host test for libsystem_coreservices: compiles src/dirhelper.c with the
  * host compiler and checks the paths, creation and errors of Behavior 2-3
@@ -52,18 +52,18 @@ int main(void)
     CHECK(_set_user_dir_suffix("..") == false, "reject dot-dot suffix");
 
     CHECK(_dirhelper(DIRHELPER_USER_LOCAL, path, sizeof(path)) == path, "local returns path");
-    snprintf(expected, sizeof(expected), "%s/.ravynos-folders/0", home);
+    snprintf(expected, sizeof(expected), "%s/.dirhelper/0", home);
     CHECK(strcmp(path, expected) == 0, "local path");
     CHECK(is_dir(path), "local directory created");
     CHECK((stat(path, &st) == 0 && (st.st_mode & 0777) == 0700), "local directory mode 0700");
 
     CHECK(_dirhelper(DIRHELPER_USER_LOCAL_TEMP, path, sizeof(path)) == path, "temp returns path");
-    snprintf(expected, sizeof(expected), "%s/.ravynos-folders/T/com.apple.example", home);
+    snprintf(expected, sizeof(expected), "%s/.dirhelper/T/com.apple.example", home);
     CHECK(strcmp(path, expected) == 0, "temp path with suffix");
     CHECK(is_dir(path), "temp directory created");
 
     CHECK(_dirhelper(DIRHELPER_USER_LOCAL_CACHE, path, sizeof(path)) == path, "cache returns path");
-    snprintf(expected, sizeof(expected), "%s/.ravynos-folders/C/com.apple.example", home);
+    snprintf(expected, sizeof(expected), "%s/.dirhelper/C/com.apple.example", home);
     CHECK(strcmp(path, expected) == 0, "cache path with suffix");
     CHECK(is_dir(path), "cache directory created");
 

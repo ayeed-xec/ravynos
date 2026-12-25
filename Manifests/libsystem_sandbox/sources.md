@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_sandbox sources
 
@@ -15,6 +15,6 @@ Translation units:
   sandbox or issue an extension fails with `ENOTSUP`, queries return 0.
 
 Headers: `include/sandbox.h` (ours). Links Libc, libsyscall and libmalloc;
-`rv check-links` reports no gaps. Expected exports are in
+`forge check-links` reports no gaps. Expected exports are in
 `Docs/spec/libsystem_sandbox-exports.md` (6 names, both targets); the
 component test is `Tests/userland/libsystem_sandbox/`.

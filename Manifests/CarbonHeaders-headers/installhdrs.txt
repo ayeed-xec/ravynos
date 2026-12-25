@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The headers CarbonHeaders installs, as `rv` stages them
-# (Tools/rv/src/install.rs has the format). Written from
+# The headers CarbonHeaders installs, as `forge` stages them
+# (Tools/forge/src/install.rs has the format). Written from
 # Libraries/CarbonHeaders/Makefile: its install_carbon_core_headers rule copies
 # CCFILES unchanged into usr/include. Its other list, FILES (Availability.h,
 # AvailabilityInternal.h, AvailabilityMacros.h, TargetConditionals.h,

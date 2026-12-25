@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libfirehose_kernel.a, the kernel half of the firehose log buffer: xnu's
 # link names it (makedefs/MakeInc.def LD_KERNEL_ARCHIVES) and three of its
@@ -13,7 +13,7 @@
 #   Manifests/libfirehose_kernel/build.sh archive <x86_64|arm64> <libdispatch>
 #       <xnu-src> <xnu-obj> <sdkroot> [-- <compiler flags>]
 #
-# state = "incomplete" with no sources: rv carries the component but does
+# state = "incomplete" with no sources: forge carries the component but does
 # not build it. The archive is compiled against the headers xnu's own build
 # exports (obj/EXPORT_HDRS), which exist only inside a kernel build, so the
 # kernel build has to run build.sh between xnu's exporthdrs pass and its link.

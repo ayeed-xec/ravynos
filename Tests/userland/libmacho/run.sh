@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds libmacho for x86_64 and arm64 and, for each, checks that
 # libmacho.dylib:
@@ -8,18 +8,18 @@
 #   1. has our identity: LC_ID_DYLIB /usr/lib/system/libmacho.dylib,
 #      current version 1.0.0, compatibility version 1.0.0, umbrella System;
 #   2. links Libc;
-#   3. passes rv check-links;
+#   3. passes forge check-links;
 #   4. exports exactly the symbols in Docs/spec/libmacho-exports.md;
 #   5. exports the architecture table, swap and section lookup API.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 tests=$(cd "$tests" && pwd -P)
 out=$(mktemp -d "$tests/libmacho.XXXXXX")
@@ -115,17 +115,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libmacho >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libmacho >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libmacho: rv build -t $arch-ravynos failed" >&2
+        echo "libmacho: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libmacho/libmacho.dylib
+    dylib=$out/$arch-graphyx/libmacho/libmacho.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links Libc" links_deps "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libmacho
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libmacho
     check "$arch: export list matches Docs/spec/libmacho-exports.md" \
         export_list "$root/Docs/spec/libmacho-exports.md" "$arch" "$dylib"
     check "$arch: arch, swap and section exports" exports "$dylib" \
@@ -144,7 +144,7 @@ host_lookup() {
         "$out/host_sect" "$@"
 }
 check "host section lookup on the built Mach-O files" host_lookup \
-    "$out/x86_64-ravynos/libmacho/libmacho.dylib" \
-    "$out/arm64-ravynos/libmacho/libmacho.dylib"
+    "$out/x86_64-graphyx/libmacho/libmacho.dylib" \
+    "$out/arm64-graphyx/libmacho/libmacho.dylib"
 
 echo "libmacho: $passed passed, $failed failed"

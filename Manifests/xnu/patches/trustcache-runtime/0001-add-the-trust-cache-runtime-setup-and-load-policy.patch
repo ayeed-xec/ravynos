@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: bsd/kern/kern_trustcache.c calls trustCacheInitializeRuntime() and reads
 #      TCTypeConfig[] (load_trust_cache_with_type), both declared by the
 #      trustcache-api header and defined by Apple's closed TrustCache library,
@@ -8,7 +8,7 @@
 #      written from that header and those call sites, and lists it in
 #      bsd/conf/files. Loading and querying caches stay with the AMFI
 #      interface kern_trustcache.c calls on a kernel without a code signing
-#      monitor; ravynOS has no provider of it yet (Docs/STATUS.md).
+#      monitor; GRAPHYX has no provider of it yet (Docs/STATUS.md).
 # fate: delete when a TrustCache library of ours (S12, WP1.11) is linked into
 #       the kernel and defines both names.
 --- a/bsd/conf/files
@@ -25,7 +25,7 @@
 +++ b/bsd/kern/trustcache_runtime.c
 @@ -0,0 +1,61 @@
 +/* SPDX-License-Identifier: BSD-2-Clause */
-+/* Copyright (c) 2026 The ravynOS Authors */
++/* Copyright (c) 2026 The GRAPHYX Authors */
 +
 +/*
 + * The trust cache runtime half the kernel calls directly: the runtime setup
@@ -35,7 +35,7 @@
 + *
 + * Loading and querying caches is not here. On a kernel without a code signing
 + * monitor kern_trustcache.c does both through the AMFI interface
-+ * (amfi->TrustCache.load/query/checkRuntimeForUUID), and ravynOS has no AMFI
++ * (amfi->TrustCache.load/query/checkRuntimeForUUID), and GRAPHYX has no AMFI
 + * provider yet, so the runtime set up here holds no cache.
 + */
 +
@@ -47,7 +47,7 @@
 + * (kern_trustcache.c, load_trust_cache_with_type). Every type the kernel lets
 + * user space load requires one, and each type its own value, so holding the
 + * entitlement for one kind of cache does not admit another. The values are
-+ * ravynOS's own names for the types, not Apple's.
++ * GRAPHYX's own names for the types, not Apple's.
 + *
 + * Static, engineering and legacy caches come from the boot loader or not at
 + * all: the kernel refuses them before it reads this table, so they carry

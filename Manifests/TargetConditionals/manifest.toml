@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # <TargetConditionals.h>: the TARGET_OS_*, TARGET_CPU_* and TARGET_RT_* macros
 # that nearly every header of libSystem tests. No project of the macOS 26.5
@@ -14,7 +14,7 @@ kind    = "data"
 source_root = "Libraries/TargetConditionals"
 sources = ["include/**.h"]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 headers = ["include/**.h"]

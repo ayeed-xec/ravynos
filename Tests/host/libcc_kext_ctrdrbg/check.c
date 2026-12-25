@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * CTR_DRBG with AES-128/AES-256 (NIST SP 800-90A Rev 1 section 10.2.1) and

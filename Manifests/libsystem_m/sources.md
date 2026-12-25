@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_m source coverage
 
@@ -38,7 +38,7 @@ unselected ones below.
   `exp`/`log`; `src/` versions are built).
 - `amd64/` (26), `i387/` (54), `arm/` (7), `aarch64/` (3), `powerpc/` (4),
   `riscv/` (4): FreeBSD's per-architecture fenv, asm and endian helpers.
-  ravynOS supplies the Darwin fenv in the clean-room `Libraries/libsystem_m/fenv.c`
+  GRAPHYX supplies the Darwin fenv in the clean-room `Libraries/libsystem_m/fenv.c`
   and builds only C, so these are not compiled.
 - `tests/` (22): upstream test programs, not library sources.
 - `man/` (60), `Makefile`, `Makefile.depend`, `Symbol.map`: documentation and
@@ -71,7 +71,7 @@ complex.h,tgmath.h}`) are staged into this component's sysroot by the
 
 The manifest links against `libplatform` only; the undefined imports are
 `_memset` (x86_64) and `_bzero` (arm64), both exported by
-`libsystem_platform.dylib`. `rv check-links` passes on both targets with no
+`libsystem_platform.dylib`. `forge check-links` passes on both targets with no
 gaps, and Libc's former `libsystem_m` gaps (`_fegetenv`, `_fegetround`,
 `_fesetenv`, `_fma`) are closed: Libc now declares `libsystem_m` in its
 `deps.internal` (ADR-123).

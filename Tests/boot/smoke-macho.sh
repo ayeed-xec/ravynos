@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -53,7 +53,7 @@ bash "$BOOT/run.sh" \
 	--log "$BUILD/serial-macho.log" \
 	--mem 6G
 
-placement=$(grep -a -o 'RVLOADER image=0x[0-9a-f]* handoff32=0x[0-9a-f]*' "$BUILD/serial-macho.log") || {
+placement=$(grep -a -o 'LOADER image=0x[0-9a-f]* handoff32=0x[0-9a-f]*' "$BUILD/serial-macho.log") || {
 	echo "smoke-macho: the loader did not report where it ran" >&2
 	exit 1
 }

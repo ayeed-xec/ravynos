@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * NSString.c — the Objective-C class object a @"..." literal points at, and the
@@ -8,7 +8,7 @@
  * CoreFoundation defines __CFConstantStringClassReference weakly so a
  * CoreFoundation-only program links; this file defines it strongly, so in every
  * Foundation program the literal's isa is this object and its superclass is
- * rv_NSStringClass. That is the whole of the bridge today: the class objects
+ * NSStringClass. That is the whole of the bridge today: the class objects
  * carry the classic objc2 metadata and real IMPs written against CFString, and
  * nothing dispatches through them until objc4 lands (Foundation/objc4/). They
  * are laid out so objc4 copies this metadata into class_rw_t rather than
@@ -49,7 +49,7 @@ static unsigned long ns_hash(const void *self)
 /* NSString's method list. The type encodings are the ones the Darwin runtime
  * records for these selectors; a runtime that registers them can be checked
  * against a real binary's.-[NSString length] is "q16@0:8" on a 64-bit target. */
-static const rv_objc_method_list ns_methods = {
+static const objc_method_list ns_methods = {
     .next = 0,
     .count = 4,
     .methods =
@@ -66,8 +66,8 @@ static const rv_objc_method_list ns_methods = {
  * objc_msgSend, not a warning. The metaclass's isa is the root metaclass, and
  * the root metaclass's isa is itself, which is the one cycle the runtime
  * expects. */
-static rv_objc_class rv_NSStringMeta = {
-    .isa = &rv_NSStringMeta,
+static objc_class NSStringMeta = {
+    .isa = &NSStringMeta,
     .superclass = 0,
     .name = "NSString",
     .version = 0,
@@ -79,8 +79,8 @@ static rv_objc_class rv_NSStringMeta = {
     .protocols = 0,
 };
 
-rv_objc_class rv_NSStringClass = {
-    .isa = &rv_NSStringMeta,
+objc_class NSStringClass = {
+    .isa = &NSStringMeta,
     .superclass = 0,
     .name = "NSString",
     .version = 0,
@@ -96,9 +96,9 @@ rv_objc_class rv_NSStringClass = {
  * name records what the object is (a constant string whose superclass is
  * NSString), and the runtime will rename it to __NSCFConstantString when the
  * __NSCFString layer lands; the Darwin class is private and apps never name it. */
-rv_objc_class __CFConstantStringClassReference = {
-    .isa = &rv_NSStringMeta,
-    .superclass = &rv_NSStringClass,
+objc_class __CFConstantStringClassReference = {
+    .isa = &NSStringMeta,
+    .superclass = &NSStringClass,
     .name = "NSConstantString",
     .version = 0,
     .info = 0,

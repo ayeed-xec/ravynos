@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Fingerprint the licence-bearing files of every vendored tree pinned by
 # VENDORS (GAP-65). The audit walks the code we own; before this gate nothing
@@ -16,7 +16,7 @@
 # id that escapes the tree, and any id ADR-22/ADR-24 does not accept.
 #
 # The `fetch = true` trees are not in the repository, so they cannot be
-# fingerprinted without the network; `rv vendors check` pins their commits.
+# fingerprinted without the network; `forge vendors check` pins their commits.
 # Where one has been fetched into the checkout (the gates fetch byacc and
 # unifdef; llvm/fetch.sh runs the same scan on llvm-project), every file in
 # it is scanned instead and any GNU-family or other prohibited licence text or
@@ -64,7 +64,7 @@ die() {
 }
 
 # The rule and the lists come from licence-policy.sh and licence-policy.txt,
-# which `rv audit` and check-crate-licenses.sh read as well, so a vendored tree
+# which `forge audit` and check-crate-licenses.sh read as well, so a vendored tree
 # is judged exactly as a crate or a source header is.
 # shellcheck source=Tools/ci/licence-policy.sh
 . "$root/Tools/ci/licence-policy.sh"
@@ -165,7 +165,7 @@ for i in "${!tree_names[@]}"; do
 	fetch=${tree_fetches[i]}
 	prunes=${tree_prunes[i]}
 
-	# Every entry's licence is judged, a fetched tree's too, as rv vendors
+	# Every entry's licence is judged, a fetched tree's too, as forge vendors
 	# check judges it (ADR-33: one reading).
 	check_licence "$name: VENDORS" "$lic"
 	if [ -n "${skip_tree[$name]:-}${skip_tree[$path]:-}" ]; then
@@ -253,7 +253,7 @@ for i in "${!tree_names[@]}"; do
 done
 
 # A third-party tree under Libraries, Frameworks or Services must be pinned in
-# VENDORS. Ours are the trees whose files name the ravynOS Authors; any other
+# VENDORS. Ours are the trees whose files name the GRAPHYX Authors; any other
 # tree is third-party whether or not its licence is accepted, and GNU-family
 # text inside any unpinned tree fails the gate as well.
 for area in Libraries Frameworks Services; do
@@ -275,7 +275,7 @@ for area in Libraries Frameworks Services; do
 		while IFS= read -r -d '' f; do
 			foreign=$f
 			break
-		done < <(grep -rILZ --exclude-dir=.git -- 'The ravynOS Authors' "$path")
+		done < <(grep -rILZ --exclude-dir=.git -- 'The GRAPHYX Authors' "$path")
 		if [ -n "$foreign" ]; then
 			echo "error: $foreign: third-party tree $path is not pinned in VENDORS" >&2
 			status=1
@@ -297,7 +297,7 @@ if [ "$mode" = write ]; then
 	trap 'rm -f "$tmp"' EXIT
 	{
 		printf '%s\n' '# SPDX-License-Identifier: BSD-2-Clause'
-		printf '%s\n' '# Copyright (c) 2026 The ravynOS Authors'
+		printf '%s\n' '# Copyright (c) 2026 The GRAPHYX Authors'
 		printf '%s\n' '#'
 		printf '%s\n' '# Licence fingerprints of the vendored trees pinned by VENDORS (GAP-65).'
 		printf '%s\n' '# One tab-separated line per file and licence: kind, tree, licence id,'

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers the kernel gives user space: what xnu's own `make installhdrs`
 # puts under usr/include, usr/local/include, System.framework's
@@ -11,7 +11,7 @@
 # xnu's Makefiles give it, written from a run of those Makefiles by
 # installhdrs-list.sh. Three headers are not in the tree and are generated
 # here the way xnu generates them: two by xnu's own shell scripts, and
-# sys/syscall.h by `rv syscalls`, a port of the part of makesyscalls.sh (awk)
+# sys/syscall.h by `forge syscalls`, a port of the part of makesyscalls.sh (awk)
 # that writes it.
 name    = "xnu-headers"
 layer   = "kernel"
@@ -21,7 +21,7 @@ kind    = "data"
 sources = []
 source_root  = "Kernel/xnu"
 install_list = "Manifests/xnu-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["sys/_posix_availability.h"]
@@ -39,5 +39,5 @@ argv    = ["env", "AVAILABILITY_PL=$tree/Tools/toolchain/availability.pl", "bash
 [[generate]]
 outputs = ["sys/syscall.h"]
 inputs  = ["bsd/kern/syscalls.master"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["syscalls", "header", "$in", "$out"]

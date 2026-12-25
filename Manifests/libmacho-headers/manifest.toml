@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers libmacho exports: <mach-o/arch.h> and <mach-o/swap.h>, ours,
 # written from Docs/spec/libmacho.md (ADR-148). A component of its own so the
@@ -15,7 +15,7 @@ sources = ["include/**.h"]
 
 deps.internal = ["xnu-headers", "dyld-headers"]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 headers = ["include/**.h"]

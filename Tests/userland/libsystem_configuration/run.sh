@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds libsystem_configuration for x86_64 and arm64 and, for each, checks
 # that libsystem_configuration.dylib:
@@ -10,19 +10,19 @@
 #      1405.120.5, compatibility version 1.0.0, umbrella System;
 #   2. links the libSystem libraries it calls (Libc, libsystem_trace,
 #      libxpc, libdispatch);
-#   3. passes rv check-links;
+#   3. passes forge check-links;
 #   4. exports exactly the symbols in
 #      Docs/spec/libsystem_configuration-exports.md;
 #   5. exports the three _libSC_info_fork_* callbacks.
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR and deletes nothing (AGENTS.md).
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR and deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 tests=$(cd "$tests" && pwd -P)
 out=$(mktemp -d "$tests/libsystem_configuration.XXXXXX")
@@ -121,17 +121,17 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libsystem_configuration >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libsystem_configuration >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libsystem_configuration: rv build -t $arch-ravynos failed" >&2
+        echo "libsystem_configuration: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 5))
         continue
     fi
-    dylib=$out/$arch-ravynos/libsystem_configuration/libsystem_configuration.dylib
+    dylib=$out/$arch-graphyx/libsystem_configuration/libsystem_configuration.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libSystem dependencies" links_deps "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libsystem_configuration
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libsystem_configuration
     check "$arch: export list matches Docs/spec/libsystem_configuration-exports.md" \
         export_list "$root/Docs/spec/libsystem_configuration-exports.md" "$arch" "$dylib"
     check "$arch: atfork callbacks exported" exports "$dylib" \

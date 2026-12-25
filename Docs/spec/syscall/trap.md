@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: the raw trap convention
 
@@ -83,7 +83,7 @@ None beyond the registers above.
 
 ## Tests
 
-`Tests/probes/syscall/trap` runs on ravynOS as a test once the early-tier harness can
+`Tests/probes/syscall/trap` runs on GRAPHYX as a test once the early-tier harness can
 run a dynamic program (S13 stage a). It asserts the lines the macOS run shows. On arm64
 those are O1's: `write-ok carry=0 value=2 second=0`, `write-ok-bytes match=1`,
 `pipe-two-results carry=0` with `pipe-two-results-connected … match=1`, `write-ebadf carry=1

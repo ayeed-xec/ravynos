@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <fpmath.h> for msun (Docs/spec/libsystem_m-fpmath.md): the
  * IEEE-754 binary32/binary64 bit-field unions and the per-architecture

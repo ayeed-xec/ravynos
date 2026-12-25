@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Wave 2 lane D: the x86_64 kernel collection built by the gates job carries
-# the linked xnu, ACPIPlatform.kext, RavynImage4.kext, RavynPthread.kext and the
+# the linked xnu, ACPIPlatform.kext, Image4.kext, Pthread.kext and the
 # pseudo kexts. Under QEMU and OVMF it boots past the ACPI platform expert, the
 # trust cache runtime and pthread_init, mounts the T0 ramdisk as md0 through
 # mockfs, starts T0 as /sbin/launchd, and xnu panics on the exit of init with

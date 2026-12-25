@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # W2d loader lane notes (X1, X2, X3, X11 static half, run-xnu)
 
@@ -49,11 +49,11 @@ source or by a command quoted with its exit status in this file. [I] = inference
 ## 2. Evidence gathered under QEMU 8.2.2 + OVMF_CODE_4M (TCG), 2026-12-17
 
 All runs: `qemu-system-x86_64 -machine q35 -cpu max -m <mem> ... if=pflash OVMF_CODE_4M.fd`
-(the arguments of `Boot/run.sh`), serial logs under `/home/user/ravynos/.scratch/boot/dev-*/`.
+(the arguments of `Boot/run.sh`), serial logs under `.scratch/boot/dev-*/`.
 
 ### 2.1 Memory map (X1) [V]
 
-`RVLOADER mmap` dump, 512 MB, S3 offered (the QEMU default), log
+`LOADER mmap` dump, 512 MB, S3 offered (the QEMU default), log
 `.scratch/boot/dev-2/run-elf-512/serial.log`:
 
     type=7  start=0x00000000 pages=0xa0       conventional
@@ -94,26 +94,26 @@ Conclusions:
 ### 2.2 Staged placement and refusal [V]
 
 - 6 GB, S3 off, Mach-O test kernel (linked at 0xffffff8000200000):
-  `RVLOADER placement reclaim start=0x200000 end=0x9b9000 free-pages=0x61e reclaim-pages=0x5ad`,
+  `LOADER placement reclaim start=0x200000 end=0x9b9000 free-pages=0x61e reclaim-pages=0x5ad`,
   then the kernel runs and validates the hand-off (`.scratch/boot/dev-6/run-macho-s3off`).
   The destination overlaps firmware boot-services data (0x806000, 0x80b000, 0x820000..).
 - 512 MB, S3 on, same image:
-  `RVLOADER ERR placement blocked start=0x200000 end=0x9c1000 at=0x800000 type=0x0000000a`
+  `LOADER ERR placement blocked start=0x200000 end=0x9c1000 at=0x800000 type=0x0000000a`
   and no kernel line (`.scratch/boot/dev-6/run-macho-s3on`).
 
 ### 2.3 SetVirtualAddressMap and runtime calls (X3) [V]
 
 `.scratch/boot/dev-6/run-macho-s3off/serial.log`:
 
-    RVLOADER rt type=6  phys=0x7f00e000 pages=0xc1  virt=0xffffff8000234000  (first region)
+    LOADER rt type=6  phys=0x7f00e000 pages=0xc1  virt=0xffffff8000234000  (first region)
     ...
-    RVLOADER svam-ok regions=5 pages=0x745 window=... window-pages=0x785 system-table=0xffffff80003f4018 ...
-    RVCHK runtime regions=0x5 pages=0x745 ...
-    RVCHK get-time status=0 year=0x7ea month=0xc day=0x11        (2026-12-17, the host date)
-    RVCHK get-next-variable-name status=0
-    RVCHK get-variable status=0 size=8 attributes=6
-    RVCHK get-variable-absent status=0x800000000000000e          (EFI_NOT_FOUND)
-    RVTEST runtime-ok
+    LOADER svam-ok regions=5 pages=0x745 window=... window-pages=0x785 system-table=0xffffff80003f4018 ...
+    CHECK runtime regions=0x5 pages=0x745 ...
+    CHECK get-time status=0 year=0x7ea month=0xc day=0x11        (2026-12-17, the host date)
+    CHECK get-next-variable-name status=0
+    CHECK get-variable status=0 size=8 attributes=6
+    CHECK get-variable-absent status=0x800000000000000e          (EFI_NOT_FOUND)
+    TESTKERNEL runtime-ok
 
 The test kernel maps each runtime descriptor at its VirtualStart, removes its own
 mapping of the firmware's memory at the physical addresses, checks signature and
@@ -122,9 +122,9 @@ that the table's function pointers are inside the window, and then calls the ser
 
 ### 2.4 Frequencies (X2) [V]
 
-`RVLOADER tsc source=1 (ACPI PM timer) hz=0x89176437 (2 300 011 575) error-ppm=0xf
+`LOADER tsc source=1 (ACPI PM timer) hz=0x89176437 (2 300 011 575) error-ppm=0xf
 bus-hz=0x3b9addd0 (1 000 005 072) bus-error-ppm=0x16`. The test kernel measures both
-again against the 8254 (independent of the PM timer): `RVCHK tsc-hz ... ppm=0x10` at
+again against the 8254 (independent of the PM timer): `CHECK tsc-hz ... ppm=0x10` at
 worst over the runs so far (0, 0x10, 0xf).
 
 ## 3. Resumption audit (second agent, 2026-12-17 19:35 UTC)
@@ -135,18 +135,18 @@ changed/new file was re-read. State found:
 
 | Item | State found | Where |
 |---|---|---|
-| X1 map dump | done | `rv_dump_memory_map` (main.c): one line per run, `mmap-end` summary with runs/printed so truncation shows |
-| X1 placement decision | done | `placement.{c,h}` classify free/reclaim/blocked; `rv_stage` refuses blocked before EBS, reserves the free pages, stages below 4 GB; re-checked after EBS; `handoff.S` copies with paging off |
+| X1 map dump | done | `dump_memory_map` (main.c): one line per run, `mmap-end` summary with runs/printed so truncation shows |
+| X1 placement decision | done | `placement.{c,h}` classify free/reclaim/blocked; `stage_kernel` refuses blocked before EBS, reserves the free pages, stages below 4 GB; re-checked after EBS; `handoff.S` copies with paging off |
 | X2 random-seed | done | `rng.{c,h}`: EFI_RNG_PROTOCOL xor RDSEED xor RDRAND; refusal with no source |
-| X2 /chosen/memory-map | done | `DeviceTree` {u32 addr, u32 len}; room documented (arena order in `rv_arena_layout`) |
+| X2 /chosen/memory-map | done | `DeviceTree` {u32 addr, u32 len}; room documented (arena order in `arena_layout`) |
 | X2 /efi/platform | done | `tsc.{c,h}`: PM timer (or HPET) after EBS, error bound computed; `InitialTSC` at efi_main entry; `ARTFrequency` only when CPUID 15H has a crystal |
 | X2 /efi nodes | done | firmware-vendor/-revision/-abi, runtime-services/table (patched after SVAM), configuration-table/<GUID>/{guid,table,alias} |
 | X2 arena from content | done | tree built in loader-image storage first, then sized; map + 64 descriptors; runtime window + 64 pages |
 | X2 boot_args fields | done | table in Docs/BootArgs.md "boot_args fields" |
-| X3 SVAM | done | `runtime.{c,h}`, `efi.h` typed prototype, `rv_runtime_handoff` |
-| X3 test kernel calls services | done, in CI | `Boot/testkernel/kernel.c` (RVCHK get-time/get-variable...); `expect-probe.sh ... x86_64-xnu` requires `RVTEST runtime-ok`; used by smoke-macho, smoke-kernelcache, smoke-xnu-handoff; the last is in ci.yml's boot job |
-| X11 static T0 | done | `Tests/boot/t0/*`, ld64 from `Tools/toolchain/ld64.sh --print-bin` or `RV_LD64`, clear failure when absent |
-| run-xnu.sh | done | Skylake-Client default, virtio-rng-pci, disable_s3, `debug=0x4e serial=3 -v keepsyms=1` via `\rvynos.cfg`; run.sh unchanged for `--entry elf` (default), S3 default still on there |
+| X3 SVAM | done | `runtime.{c,h}`, `efi.h` typed prototype, `runtime_handoff` |
+| X3 test kernel calls services | done, in CI | `Boot/testkernel/kernel.c` (CHECK get-time/get-variable...); `expect-probe.sh ... x86_64-xnu` requires `TESTKERNEL runtime-ok`; used by smoke-macho, smoke-kernelcache, smoke-xnu-handoff; the last is in ci.yml's boot job |
+| X11 static T0 | done | `Tests/boot/t0/*`, ld64 from `Tools/toolchain/ld64.sh --print-bin` or `APPLE_LD64`, clear failure when absent |
+| run-xnu.sh | done | Skylake-Client default, virtio-rng-pci, disable_s3, `debug=0x4e serial=3 -v keepsyms=1` via `\boot.cfg`; run.sh unchanged for `--entry elf` (default), S3 default still on there |
 
 Nothing was missing; this pass re-ran everything into new directories and wrote the
 ADRs and STATUS text below. No source file was changed in this pass.
@@ -160,12 +160,12 @@ Stock-kernel TSC fact [V] (`osfmk/i386/tsc.c:139-262`): outside the VMM path onl
 Skylake/Kabylake/Icelake/Cometlake (ART x CPUID 15H N/M) and Penryn (FSBFrequency x
 IA32_PERF_STS ratio) set `busFreq`; every other family panics "tsc_init: EFI not
 supported!". Under TCG Skylake-Client has no leaf 15H, so N=0 -> tscFreq=0 -> that
-panic; the x86-cpu-vendor rvpatch (a later lane) must take `/efi/platform`
+panic; the x86-cpu-vendor patchseries (a later lane) must take `/efi/platform`
 TSCFrequency/FSBFrequency. Untested alternative for the kernel lane: the VMM path at
 the top of `tsc_init` (CPUID 0x40000010 tsc/bus kHz); whether QEMU TCG exposes it
 (`vmware-cpuid-freq`, `tsc-frequency=`) is Not verified.
 
-## 4. Results of the resumption pass (all commands from /home/user/ravynos)
+## 4. Results of the resumption pass (all commands from the repository root)
 
 Host (script `/tmp/claude-0/s/158806692692/scratchpad/host.sh`, env.sh sourced, each
 test with its own `BOOT_BUILD_DIR=.scratch/boot/r7-host/<test>`):
@@ -179,7 +179,7 @@ test with its own `BOOT_BUILD_DIR=.scratch/boot/r7-host/<test>`):
     Tests/boot/exit-boot.sh       exit 0  exit boot services tests: 6 passed, 0 failed
     Tests/boot/video.sh           exit 0  video tests: 28 passed, 0 failed
     BUILD_DIR=.scratch/boot/r7-host/t0 Tests/boot/t0/run.sh  exit 0  t0: 28 checks passed, 0 failed
-    RV_LD64=/nonexistent/ld64 BUILD_DIR=.scratch/boot/r7-t0-nold Tests/boot/t0/run.sh  exit 1
+    APPLE_LD64=/nonexistent/ld64 BUILD_DIR=.scratch/boot/r7-t0-nold Tests/boot/t0/run.sh  exit 1
         t0: linker not built: no ld64 at /nonexistent/ld64 / t0: 0 checks passed, 1 failed
 
 QEMU (script `/tmp/claude-0/s/158806692692/scratchpad/qemu.sh`, sequential,
@@ -187,11 +187,11 @@ QEMU (script `/tmp/claude-0/s/158806692692/scratchpad/qemu.sh`, sequential,
 see section 6 of the final report (quoted there once all ran).
 
 smoke-xnu-handoff evidence (`.scratch/boot/r7-qemu/smoke-xnu-handoff/`):
-- refused: `RVLOADER ERR placement blocked start=0x200000 end=0x9c1000 at=0x800000 type=0xa`, 128 map lines, no RVTEST line.
+- refused: `LOADER ERR placement blocked start=0x200000 end=0x9c1000 at=0x800000 type=0xa`, 128 map lines, no TESTKERNEL line.
 - staged (`--cpu max`, AMD signature, seed sources=6): `placement reclaim ... free-pages=0x61e reclaim-pages=0x5a5`,
   `svam-ok regions=5 pages=0x745 window=0xffffff800023c000 window-pages=0x785 system-table=0xffffff80003fc018`,
-  `RVCHK get-time status=0 year=0x7ea month=0xc day=0x11`, `get-variable-absent status=0x800000000000000e`,
-  `tsc-hz ... ppm=3`, `bus-hz ... ppm=1`, `RVTEST runtime-ok`.
+  `CHECK get-time status=0 year=0x7ea month=0xc day=0x11`, `get-variable-absent status=0x800000000000000e`,
+  `tsc-hz ... ppm=3`, `bus-hz ... ppm=1`, `TESTKERNEL runtime-ok`.
 - run-xnu.sh Skylake-Client: `signature=0x506e3`, `random-seed sources=0x7`, runtime-ok, tsc ppm=5.
 - run-xnu.sh Penryn: `signature=0x10673`, `random-seed sources=0x1` (EFI_RNG_PROTOCOL only), runtime-ok.
 - three distinct seeds across the three boots (checked by the script).
@@ -275,7 +275,7 @@ its own git repo at `.scratch/boot/gates/g1` (list `.scratch/boot/gates/g1.list`
 ### ADR: T0 is linked with Apple ld64
 
 - (Already ADR-34's direction; draft only if not recorded.) Decision: T0 is linked
-  with the stage-1 Apple ld64 (`Tools/toolchain/ld64.sh --print-bin` or `RV_LD64`),
+  with the stage-1 Apple ld64 (`Tools/toolchain/ld64.sh --print-bin` or `APPLE_LD64`),
   `-static -nostdlib -e _start -Wl,-Z`; the harness judges MH_EXECUTE, no MH_DYLDLINK,
   LC_UNIXTHREAD at _start, no LC_MAIN/LC_LOAD_DYLINKER/dyld commands, 4 GB __PAGEZERO,
   a raw open(2) of /dev/console; it fails when ld64 is not built.
@@ -304,16 +304,16 @@ its own git repo at `.scratch/boot/gates/g1` (list `.scratch/boot/gates/g1.list`
 - W1 table row "loader boots XNU to its banner": remove BUG-05 and BUG-25 from the open
   list; still open BUG-02 (arm64), BUG-03, BUG-06, GAP-39 and the kernel link.
 - New open item (kernel lane): stock tsc_init panics under TCG with Skylake-Client (no
-  CPUID 15H); needs the x86-cpu-vendor rvpatch to read /efi/platform TSCFrequency, or
+  CPUID 15H); needs the x86-cpu-vendor patchseries to read /efi/platform TSCFrequency, or
   the VMM-leaf route (not verified). Boot/run-xnu.sh defaults to Skylake-Client for that
   reason; --cpu Penryn boots stock tsc_init with a time base at the wrong rate.
 
 ## 7. Room left for later lanes
 
-- RAM disk, Driver-<addr>, kernel-collection parts: add a part to `rv_arena_layout`
+- RAM disk, Driver-<addr>, kernel-collection parts: add a part to `arena_layout`
   between memory_map and runtime (static map covers it, still inside ksize), fill it in
   the stage before EBS, add `/chosen/memory-map/<name>` {u32 addr, u32 len} via
-  `rv_dt_prop` + `rv_dt_set` (same as DeviceTree). The arena and the placement check grow
+  `dt_prop` + `dt_set` (same as DeviceTree). The arena and the placement check grow
   automatically.
 - Kernel collection with XNU inside: set `KC_hdrs_vaddr` to the collection header's
   linked address (currently 0 with the reason in BootArgs.md).
@@ -322,8 +322,8 @@ its own git repo at `.scratch/boot/gates/g1` (list `.scratch/boot/gates/g1.list`
 QEMU results (`.scratch/boot/r7-qemu/summary`, each `BOOT_BUILD_DIR=.scratch/boot/r7-qemu/<name> bash Tests/boot/<name>.sh`):
 
     smoke.sh               exit 0  ==== smoke: end ==== (boot probe: hand-off validated)
-    smoke-macho.sh         exit 0  smoke-macho: high-half LC_UNIXTHREAD kernel booted (RVLOADER image=0x140000000 handoff32=0x7e1e0000)
-    smoke-kernelcache.sh   exit 0  smoke-kernelcache: collection booted (RVLOADER image=0x140000000 handoff32=0x7e188000)
+    smoke-macho.sh         exit 0  smoke-macho: high-half LC_UNIXTHREAD kernel booted (LOADER image=0x140000000 handoff32=0x7e1e0000)
+    smoke-kernelcache.sh   exit 0  smoke-kernelcache: collection booted (LOADER image=0x140000000 handoff32=0x7e188000)
     smoke-xnu-handoff.sh   exit 0  smoke-xnu-handoff: placement, runtime services and platform validated
     smoke-arm64.sh         exit 0  smoke-arm64: boot_args.Video is the firmware's GOP mode
     smoke-macho-arm64.sh   exit 0  smoke-macho-arm64: arm64 Mach-O LC_UNIXTHREAD kernel booted (pc 0xfffffe0040200b70)
@@ -332,16 +332,16 @@ QEMU results (`.scratch/boot/r7-qemu/summary`, each `BOOT_BUILD_DIR=.scratch/boo
 ## Corrections (after independent review, 2026-12-17)
 
 - C1 gates/boot-t0: `Tools/ci/gates.sh` now drops `boot-t0` by name from the
-  `rv test` list (grep -vx after testspec_names), with the reason in a comment:
+  `forge test` list (grep -vx after testspec_names), with the reason in a comment:
   neither CI job builds or restores the stage-1 ld64 cache entry, and the test
-  fails by design without it. Remove the filter once a step before `rv test`
+  fails by design without it. Remove the filter once a step before `forge test`
   builds ld64 (link-tools lane). `test.toml` says so too. The boot job is
   unaffected (it never ran boot-t0). Need for CI: `bash Tools/toolchain/ld64.sh -j 2`
   (or a cache restore of build/toolchain/ld64-*).
 - C2 arm64 static exec: `parse_machfile` (`bsd/kern/mach_loader.c:1330-1346`) allows
   a non-DYLDLINK MH_EXECUTE for CPU_TYPE_X86_64 always, other cputypes only in
   DEVELOPMENT/DEBUG; `Kernel/make.sh` builds RELEASE. The arm64 T0 therefore
-  needs a DEVELOPMENT config or a kernel-lane rvpatch. Stated in run.sh header,
+  needs a DEVELOPMENT config or a kernel-lane patchseries. Stated in run.sh header,
   printed by the harness's arm64 section (informational line, not a check),
   and in test.toml. X11 for arm64: artifact form done; exec acceptance blocked.
 - C3 tsc_init: corrected in Docs/BootArgs.md "Frequencies" and Boot/run-xnu.sh
@@ -352,8 +352,8 @@ QEMU results (`.scratch/boot/r7-qemu/summary`, each `BOOT_BUILD_DIR=.scratch/boo
   probe: platform_info=0, perf_sts=0x00000400000003e8) -> divide by zero at
   tsc.c:~287; Penryn: ratio 4 from IA32_PERF_STS -> wrong-rate time base. The
   earlier statement "every other family panics 'EFI not supported'" was wrong.
-- C4 CommandLine row: now lists LoadOptions, then \rvynos.cfg, then the built-in
-  "rvynos w1-harness debug=0x14e" (rv_set_command_line, main.c).
+- C4 CommandLine row: now lists LoadOptions, then \boot.cfg, then the built-in
+  "bootline w1-harness debug=0x14e" (set_command_line, main.c).
 - C5 Revision row: 1 = kBootArgsRevision1 "added KC_hdrs_addr"; i386_init.c:743
   reads KC_hdrs_vaddr only when Version>=2 && Revision>=1.
 - C6 /efi/platform system-id: recorded as deliberately absent in BootArgs.md's
@@ -364,7 +364,7 @@ QEMU results (`.scratch/boot/r7-qemu/summary`, each `BOOT_BUILD_DIR=.scratch/boo
   csrActiveConfig under kBootArgsFlagCSRActiveConfig).
 
 STATUS draft amendments: GAP-07 note must say "x86_64 T0 is exec-acceptable to a
-RELEASE kernel; arm64 T0 needs DEVELOPMENT/DEBUG or a kernel-lane rvpatch". The
+RELEASE kernel; arm64 T0 needs DEVELOPMENT/DEBUG or a kernel-lane patchseries". The
 new kernel-lane item reads: "stock tsc_init cannot run under TCG for any family
 cpuid.c accepts except Penryn (wrong rate): Skylake group lacks leaf 15H, the
 Nehalem..Broadwell path divides by MSR_PLATFORM_INFO's ratio (0 under TCG); needs

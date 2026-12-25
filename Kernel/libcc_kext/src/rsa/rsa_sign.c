@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * RSA signing (RFC 8017): EMSA-PKCS1-v1_5 (§9.2) and EMSA-PSS (§9.1), with

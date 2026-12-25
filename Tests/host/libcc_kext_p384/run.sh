@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # NIST P-384 and P-521 in Kernel/libcc_kext: the RFC 6979 A.2.6 and A.2.7
 # deterministic signatures, the RFC 5903 8.2 and 8.3 ECDH agreements, key
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_p384.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_p384.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

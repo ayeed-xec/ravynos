@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# ravynOS design of record
+# GRAPHYX design of record
 
 Parity target: macOS 26 (Darwin 25) and its SDK. Apple source comes from
 `github.com/apple-oss-distributions` at the macOS 26 release tags.
@@ -23,13 +23,13 @@ file. Clean-room behavioural notes live in [spec/](spec/).
 
 ## 1. Goal and users
 
-ravynOS runs unmodified Mac applications on Apple's open-source XNU kernel, with
+GRAPHYX runs unmodified Mac applications on Apple's open-source XNU kernel, with
 our own implementations of everything Apple keeps closed, and an SDK shaped like
 Apple's.
 
 The users are, in order: people running Mac apps that no longer run on a current
 Mac; developers who build against Apple's SDK and want another host; and the
-ravynOS contributors themselves, who need one tree whose parts install where an
+GRAPHYX contributors themselves, who need one tree whose parts install where an
 app expects them.
 
 "Working" is behavioral parity, not resemblance:
@@ -40,7 +40,7 @@ app expects them.
   associated objects behave as AppKit, Foundation and the Swift runtime expect.
 - The Swift ABI is swift.org's, unmodified.
 - A conformance test recorded on a real Mac produces the same observable
-  behavior on ravynOS.
+  behavior on GRAPHYX.
 - Each subsystem has a benchmark, and CI fails when it regresses.
 
 Hand-written framework surfaces without resolved behavior are the core failure
@@ -87,11 +87,11 @@ symbol.
 
 One directory per Apple project, named as Apple names it, grouped by where it
 installs. The folder is the upstream project root, as in Apple's own
-repositories; what ravynOS adds is in `Manifests/` (ADR-71). This tree is the layout of record; `Tools/ci/layout.txt` is its machine
+repositories; what GRAPHYX adds is in `Manifests/` (ADR-71). This tree is the layout of record; `Tools/ci/layout.txt` is its machine
 copy and `Tools/ci/check-layout.sh` fails when the two disagree.
 
 ```
-ravynos/
+graphyx/
 ├── Docs/                         DESIGN.md, STATUS.md, DECISIONS.md
 │   ├── design/apfs/              APFS research and design (clean-room, from Apple's reference)
 │   ├── design/archive/           superseded design and roadmap documents
@@ -107,8 +107,8 @@ ravynos/
 │   ├── libfirehose_kernel/       Apple's kernel firehose buffer; fetched, never in the tree
 │   └── Extensions/               our IOKit drivers (storage, net, GPU, input)
 │       ├── ACPIPlatform/         ACPI platform expert, CPU and RTC drivers
-│       ├── RavynImage4/         Image4 and AMFI interfaces, trust cache (ADR-127)
-│       ├── RavynPthread/         pthread kernel external component (ADR-128)
+│       ├── Image4/         Image4 and AMFI interfaces, trust cache (ADR-127)
+│       ├── Pthread/         pthread kernel external component (ADR-128)
 │       ├── IOUSBFamily/          Apple's, APSL, pinned; IOUSBFamily-headers
 │       └── IOFireWireFamily/     Apple's, APSL, pinned; IOFireWireFamily-headers
 │                                 (their IOKit.framework headers only, so far)
@@ -183,7 +183,7 @@ ravynos/
 ├── Tools/                        the build harness
 │   ├── apfs/                     the owner-run APFS corpus maker
 │   ├── ci/                       the gates
-│   ├── rv/                       the build orchestrator
+│   ├── forge/                       the build orchestrator
 │   ├── kernelcache/              the boot collection builder (ADR-84)
 │   ├── mig/  iig/                generators (mig's build is in Manifests/mig)
 │   ├── xnu-setup/                the host tools xnu's build runs: setsegname,
@@ -192,9 +192,9 @@ ravynos/
 │   └── toolchain/                buildtools, byacc, bmake, chimerautils, compiler-rt-kext,
 │                                 config, ld64, libdispatch, llvm, unifdef
 ├── Tests/
-│   ├── conformance/<Framework>/  behavior tests run on macOS and on ravynOS
+│   ├── conformance/<Framework>/  behavior tests run on macOS and on GRAPHYX
 │   ├── apps/                     the app corpus with launch scripts
-│   └── gates, host, kexts, rv, tools, boot, iig, probes, fixtures, toolchain, userland
+│   └── gates, host, kexts, forge, tools, boot, iig, probes, fixtures, toolchain, userland
 └── Images/                       not created yet: assembled OS images
 ```
 
@@ -224,8 +224,8 @@ Rules that keep it clean:
 - Objective-C (objc4 ABI) for Foundation, AppKit and the private frameworks.
 - Swift for SwiftUI and the newer frameworks, against the swift.org runtime.
 - Every adopted tree has a `PROVENANCE`: upstream URL, tag, commit, license,
-  and the list of local changes. `rv vendors check` holds the tree to its pin.
-- New code written for ravynOS is BSD-2-Clause.
+  and the list of local changes. `forge vendors check` holds the tree to its pin.
+- New code written for GRAPHYX is BSD-2-Clause.
 
 ## 5. Licenses and the clean-room boundary
 
@@ -254,7 +254,7 @@ Wave 5 is arm64 and Apple Silicon. STATUS.md records what each wave has left.
 
 ## 7. Keep, move, rewrite
 
-- **Keep:** xnu and its patch series, libcc_kext, the rv harness and its gates,
+- **Keep:** xnu and its patch series, libcc_kext, the forge harness and its gates,
   the boot chain, the ObjC object-model tests.
 - **Move:** `Foundation/*` to `Libraries/*`; adopting trees into their own
   component; the C framework prototypes to `Docs/design/archive/c-prototype/`.

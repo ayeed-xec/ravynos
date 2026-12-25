@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Coverage-only driver: calls library entry points that no other host suite
@@ -1512,10 +1512,10 @@ static void check_cpu_disable_parser(void)
         {"aes,,clmul", CC_CPU_AES | CC_CPU_CLMUL},
         {"aes,", CC_CPU_AES},
 #elif defined(__riscv) && __riscv_xlen == 64
-        {"v", CC_CPU_RV_V},
-        {" v\tzkn ", CC_CPU_RV_V | CC_CPU_RV_ZKN},
-        {"v,,zknh", CC_CPU_RV_V | CC_CPU_RV_ZKNH},
-        {"v,", CC_CPU_RV_V},
+        {"v", CC_CPU_V},
+        {" v\tzkn ", CC_CPU_V | CC_CPU_ZKN},
+        {"v,,zknh", CC_CPU_V | CC_CPU_ZKNH},
+        {"v,", CC_CPU_V},
 #endif
         {"all", 0xffffffffu},
         {"nosuchthing", 0xffffffffu},

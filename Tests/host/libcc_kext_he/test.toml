@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # cche (BFV homomorphic encryption) in Kernel/libcc_kext: the round trip,
 # homomorphic add, homomorphic plaintext multiply, a depth-3 chain and the

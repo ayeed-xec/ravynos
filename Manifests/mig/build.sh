@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build mig and migcom from the pristine bootstrap_cmds tree plus the patch
-# series. byacc and rvpatch come from the stage-1 build tools (`rv bootstrap`),
+# series. byacc and patchseries come from the stage-1 build tools (`forge bootstrap`),
 # never from the host's package manager.
 #
 # usage: build.sh --out <dir> [--cflag <flag>]... [--smoke]
@@ -13,10 +13,10 @@
 #   --cflag <flag>  one extra flag for the migcom compile; repeatable
 #   --smoke         run mig over Tests/fixtures/mig/trivial.defs after the build
 #
-# BYACC and RVPATCH name the tools when they are not on PATH.
+# BYACC and PATCHSERIES name the tools when they are not on PATH.
 #
-# The installed mig preprocesses for --target=<arch>-ravynos-macosx<v> when it is
-# given -arch <arch>, <v> being Tools/rv/deployment-version. Given neither
+# The installed mig preprocesses for --target=<arch>-graphyx-macosx<v> when it is
+# given -arch <arch>, <v> being Tools/forge/deployment-version. Given neither
 # -arch nor -target, clang preprocesses for the host it runs on (Linux), not
 # for Darwin: a .defs file that tests __APPLE__ or the arch reads differently,
 # so callers that build for a Darwin target pass -arch.
@@ -29,7 +29,7 @@ VENDORED="$ROOT/Tools/mig/migcom.tproj"
 PATCHES="$SCRIPT_DIR/patches"
 SHIM="$SCRIPT_DIR/include"
 BYACC=${BYACC:-byacc}
-RVPATCH=${RVPATCH:-rvpatch}
+PATCHSERIES=${PATCHSERIES:-patchseries}
 
 usage() {
     echo "usage: $0 --out <dir> [--cflag <flag>]... [--smoke]" >&2
@@ -64,9 +64,9 @@ if [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
     exit 1
 fi
 
-for tool in "$BYACC" "$RVPATCH" clang; do
+for tool in "$BYACC" "$PATCHSERIES" clang; do
     command -v "$tool" >/dev/null 2>&1 || {
-        echo "error: $tool not found; build the stage-1 tools with 'rv bootstrap'" >&2
+        echo "error: $tool not found; build the stage-1 tools with 'forge bootstrap'" >&2
         echo "       and put build/toolchain/buildtools-<key>/bin on PATH" >&2
         exit 1
     }
@@ -83,9 +83,9 @@ if [ -z "$TAG" ]; then
     exit 1
 fi
 DEPLOYMENT=""
-read -r DEPLOYMENT <"$ROOT/Tools/rv/deployment-version" || true
+read -r DEPLOYMENT <"$ROOT/Tools/forge/deployment-version" || true
 if ! [[ $DEPLOYMENT =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
-    echo "error: Tools/rv/deployment-version holds '$DEPLOYMENT', not a version such as 27.2" >&2
+    echo "error: Tools/forge/deployment-version holds '$DEPLOYMENT', not a version such as 26.5" >&2
     exit 1
 fi
 
@@ -105,7 +105,7 @@ while IFS= read -r entry; do
         exit 1
     }
     echo "== applying $entry"
-    "$RVPATCH" -p1 "$PATCHES/$entry" || {
+    "$PATCHSERIES" -p1 "$PATCHES/$entry" || {
         echo "error: $entry does not apply to the pristine tree; fix the series" >&2
         exit 1
     }
@@ -118,11 +118,11 @@ done <"$PATCHES/series"
 
 # The installed mig carries the version, so it needs nothing from the tree.
 driver=$(<"$WORK/migcom.tproj/mig.sh")
-[[ $driver == *'-ravynos-macosx@RV_DEPLOYMENT@"'* ]] || {
-    echo "error: mig.sh builds its target triple without @RV_DEPLOYMENT@ (03-mig-sh-linux-port.patch)" >&2
+[[ $driver == *'-graphyx-macosx@DEPLOYMENT_VERSION@"'* ]] || {
+    echo "error: mig.sh builds its target triple without @DEPLOYMENT_VERSION@ (03-mig-sh-linux-port.patch)" >&2
     exit 1
 }
-driver=${driver//'macosx@RV_DEPLOYMENT@'/macosx$DEPLOYMENT}
+driver=${driver//'macosx@DEPLOYMENT_VERSION@'/macosx$DEPLOYMENT}
 
 cd "$WORK/migcom.tproj"
 "$BYACC" -d -b y parser.y

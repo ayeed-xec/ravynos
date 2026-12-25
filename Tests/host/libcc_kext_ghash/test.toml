@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # GHASH pinned to SP 800-38D section 6.4: the published H and ciphertext block
 # of the GCM test vectors, the final GHASH recovered from tc2's tag, every

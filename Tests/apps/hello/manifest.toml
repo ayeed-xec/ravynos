@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 name = "hello"
 layer = "test"
@@ -11,4 +11,4 @@ exports.headers = []
 exports.libs = []
 deps.internal = []
 # riscv64 user space waits for the Mach-O target of ADR-03.
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]

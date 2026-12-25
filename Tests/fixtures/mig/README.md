@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # MIG fixtures
 
-`*.defs` are the inputs; `golden/` is the output `rv test mig` holds mig to,
+`*.defs` are the inputs; `golden/` is the output `forge test mig` holds mig to,
 byte for byte, with stderr required to be empty.
 
 ## Where the goldens come from

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The digest interface's ABI on both sides of the kernel/library boundary: the
 # same program is built against the contract's ccdigest.h and against

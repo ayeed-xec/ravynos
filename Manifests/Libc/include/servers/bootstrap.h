@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <servers/bootstrap.h>: the launchd bootstrap server interface as
  * documented on macOS. The functions are exported by liblaunch, not built yet

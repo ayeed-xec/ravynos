@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 13 · Toolchain, SDK and the native-build rule
 
@@ -13,7 +13,7 @@ nothing in our build may depend on Apple's proprietary SDK, on a macOS host, or 
 project to Apple-proprietary licensing.*
 
 The diagrams referenced here live in `diagrams/`:
-`toolchain-bootstrap.svg`, `rv-pipeline.svg`, `sdk-current-vs-target.svg`,
+`toolchain-bootstrap.svg`, `forge-pipeline.svg`, `sdk-current-vs-target.svg`,
 `sdk-legal-boundary.svg`.
 
 ---
@@ -34,7 +34,7 @@ graph as everything else.
 
 ### G2 — The inherited SDK is a checked-in artifact, assembled by hand, built outside the harness
 
-`old:Developer/ravynOS.sdk/_PROVENANCE` (read from history at `5112c72bc`) shows a
+`old:Developer/GRAPHYX.sdk/_PROVENANCE` (read from history at `5112c72bc`) shows a
 hand-curated import list
 (apple-oss-distributions/distribution-macOS, CarbonHeaders, …). `old:Developer/Makefile` builds
 it with BSD `bsd.subdir.mk` — the exact "component builds by invoking its own build system"
@@ -44,7 +44,7 @@ the design it sat inside.
 
 ### G3 — The SDK has headers but no link surface
 
-In the old SDK (`old:Developer/ravynOS.sdk`, from history at `5112c72bc`) there were no
+In the old SDK (`old:Developer/GRAPHYX.sdk`, from history at `5112c72bc`) there were no
 `*.tbd` files — 0 found — and no `usr/lib` either. An SDK
 that cannot state what a dylib exports cannot link an app the way the macOS SDK does —
 linking against framework sources directly is precisely the
@@ -54,9 +54,9 @@ from the built dylib, and the SDK links against stubs, never sources.
 
 ### G4 — The SDK impersonates Apple's SDK, which invites exactly the confusion the owner rejects
 
-`old:Developer/ravynOS.sdk/SDKSettings.json` declares itself platform `macosx`, triple vendor
+`old:Developer/GRAPHYX.sdk/SDKSettings.json` declares itself platform `macosx`, triple vendor
 `apple`, `MACOSX_DEPLOYMENT_TARGET`, and `CODE_SIGN_IDENTITY: "Apple Development"`.
-Display name: "ravynOS 0.7 (macOS 10.15 compatible)". None of this is a license problem by
+Display name: "GRAPHYX 0.7 (macOS 10.15 compatible)". None of this is a license problem by
 itself (the values are uncopyrightable ABI constants), but it *looks* like a counterfeit
 Apple SDK and it misleads contributors about which parts are claimed. Identity and ABI must
 be separated explicitly.
@@ -72,10 +72,10 @@ single largest gap between the docs and the owner's rule.
 
 ### G6 — Doc contradiction on the harness language
 
-`DESIGN.md` §14 language policy: "`rv`, mig tooling, CLI tools, tests → Rust. Entirely our
+`DESIGN.md` §14 language policy: "`forge`, mig tooling, CLI tools, tests → Rust. Entirely our
 own code." `05-build-system.md:109`: "a plain executable or Python program living at the
-tree root." §4 of DESIGN.md: "Python 3 for build tooling." The implemented `rv`
-(`Tools/rv/`, committed `118c8a66f8`) is Rust. The docs disagree; the code and §14 agree.
+tree root." §4 of DESIGN.md: "Python 3 for build tooling." The implemented `forge`
+(`Tools/forge/`, committed `118c8a66f8`) is Rust. The docs disagree; the code and §14 agree.
 The amendment fixes the stragglers.
 
 **Why Rust, decided on evidence from both reference builds:**
@@ -85,11 +85,11 @@ The amendment fixes the stragglers.
   hand inside the CMake tree is called out as a debugging escape hatch, not a workflow.
   The top-level driver is therefore a compiled, AOT-evaluated system (Nix + the C++ CMake
   engine) — never an interpreted script — and the toolchain/SDK are built and assembled by
-  the project itself from open sources. Our `rv` design reaches the same properties
+  the project itself from open sources. Our `forge` design reaches the same properties
   (one driver, project-built toolchain, project-assembled SDK) without importing the Nix
   package-manager dependency, which was the owner's stated requirement ("better by design
-  than Nix"): `rv` is one static binary, not an ecosystem.
-- **Upstream ravynOS** (this repo's ancestor) grew *two* coexisting harnesses — the
+  than Nix"): `forge` is one static binary, not an ecosystem.
+- **The earlier desktop tree** (this repo's ancestor) grew *two* coexisting harnesses — the
   top-level BSD-make `Makefile` (`world` target, bmake) and the CMake + Ninja path in
   `Docs/BUILDING.md` — plus `tools/build.sh` shell glue, with Python 3 listed as a host
   requirement. Nothing in either path is a Python program; Python appears only as inner
@@ -100,7 +100,7 @@ The amendment fixes the stragglers.
   `05-build-system.md` line was the outlier against both. And a Python harness would make
   the bootstrap problem (G1) worse: a CPython version would join the set of host
   requirements that must be pinned to reproduce a build. A statically linked Rust binary
-  has no interpreter to pin; rustc is needed only to *build* `rv` (a stage-0 host tool,
+  has no interpreter to pin; rustc is needed only to *build* `forge` (a stage-0 host tool,
   recorded not trusted, shippable as a prebuilt static binary), the same way PureDarwin's
   tree needs Nix and CMake installed to drive anything at all.
 
@@ -114,7 +114,7 @@ material — swiftlang/llvm-project
 (swift-6.0-RELEASE, Apache-2.0 WITH LLVM-exception), tapi (tapi-1600.0.11.8), cctools/ld64
 (APSL), mig, iig, rpcgen, xar, dtrace_ctf — plus darlings' xcbuild and cmake/make glue. That
 old tree was removed from the repository and is read only from history at `5112c72bc`. It
-was inherited upstream structure, not a component graph: no manifests, no `rv` entry, and
+was inherited upstream structure, not a component graph: no manifests, no `forge` entry, and
 its build glue (xcbuild, cmake) is on the banned list. The material is right; the packaging
 was not. The stage-1 toolchain in this design is built from `Tools/toolchain/<tool>/`
 components only.
@@ -134,18 +134,18 @@ components only.
 - **Stage 1 — our cross-toolchain, built from pinned open source.** LLVM+clang+lld
   (swiftlang/llvm-project swift-6.0-RELEASE), ld64/cctools (APSL), tapi, mig, iig, xar.
   Each is a component with a manifest and a VENDORS pin. Output: `clang`, `ld64.lld`
-  (Mach-O), `tapi`, `mig` for `x86_64-ravynos` and `aarch64-ravynos`,
+  (Mach-O), `tapi`, `mig` for `x86_64-graphyx` and `aarch64-graphyx`,
   published as content-addressed artifacts. Every target build uses *only* stage-1 tools.
 - **Stage 2 — the system builds itself.** Libc, Libsystem, dyld, objc4, libdispatch build
-  against the rv-assembled sysroot with stage-1 tools. Later (the self-hosting milestone,
+  against the forge-assembled sysroot with stage-1 tools. Later (the self-hosting milestone,
   after W8 per `12-roadmap.md`)
-  the same graph builds the stage-1 toolchain *on ravynOS* — the proof that the OS is a
+  the same graph builds the stage-1 toolchain *on GRAPHYX* — the proof that the OS is a
   development platform, matching the two-stage pattern `old:Developer/` already planned
   (`SourceMap.md:46`).
-- Each stage hashes its inputs and outputs; `rv bootstrap` runs and verifies the chain.
+- Each stage hashes its inputs and outputs; `forge bootstrap` runs and verifies the chain.
 - Stage-1 tools are subject to the tooling boundary in `05-build-system.md`: parser
   generators and every other tool whose output enters an artifact must be permissively
-  licensed (byacc for migcom's grammar, `rvpatch` for the patch series, `ld.lld` and
+  licensed (byacc for migcom's grammar, `patchseries` for the patch series, `ld.lld` and
   `llvm-ar` for linking and archiving). A
   stage whose hash changes without a VENDORS bump fails the build.
 
@@ -154,21 +154,21 @@ bootstrap" out of `05-build-system.md` and into scope.
 
 ### 2.2 Build pipeline and language (G6)
 
-![rv pipeline](diagrams/rv-pipeline.svg)
+![forge pipeline](diagrams/forge-pipeline.svg)
 
-- `rv` stays **Rust** (BSD-2-Clause like all our original code, `Tools/rv/`), manifests stay **TOML**, executor stays **ninja**.
+- `forge` stays **Rust** (BSD-2-Clause like all our original code, `Tools/forge/`), manifests stay **TOML**, executor stays **ninja**.
   Amendment text for `05-build-system.md:109`: "One entry point, a statically linked Rust
-  binary at `Tools/rv/`." Python 3 remains the language of test scripts and spec tooling —
+  binary at `Tools/forge/`." Python 3 remains the language of test scripts and spec tooling —
   not the harness.
 - The toolchain components (G7) join the graph as ordinary components: manifests under
   `Tools/toolchain/<tool>/`, vendored pins, `layer = build-toolchain`. xcbuild and the
-  cmake/make glue are dropped; `rv` owns the build steps for the SDK below.
+  cmake/make glue are dropped; `forge` owns the build steps for the SDK below.
 
-### 2.3 The SDK is a build output, assembled by `rv` (G2, G3, G4)
+### 2.3 The SDK is a build output, assembled by `forge` (G2, G3, G4)
 
 ![SDK: current vs target](diagrams/sdk-current-vs-target.svg)
 
-`rv build sdk` assembles, per target, into `build/sdk/<target>/`:
+`forge build sdk` assembles, per target, into `build/sdk/<target>/`:
 
 1. **Headers** — from the `exports.headers` of built components (xnu libsyscall, Libc,
    libdispatch, objc4, CoreFoundation, …). Nothing hand-copied; a header is in the SDK
@@ -181,9 +181,9 @@ bootstrap" out of `05-build-system.md` and into scope.
 4. **Identity** — (under review: [STATUS.md](STATUS.md) F1
    argues the SDK must declare the macOS platform so the apps it builds are Mac apps;
    [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) §9 is written that way)
-   `SDKSettings.json` regenerated with ravynOS identity: platform
-   `ravynos`, harness target `<arch>-ravynos` (the LLVM triple it maps to is the open
-   question in §4), display name ravynOS, no
+   `SDKSettings.json` regenerated with GRAPHYX identity: platform
+   `graphyx`, harness target `<arch>-graphyx` (the LLVM triple it maps to is the open
+   question in §4), display name GRAPHYX, no
    `CODE_SIGN_IDENTITY` from Apple. One field group stays macOS-compatible *on purpose*
    and is documented as such: the Mach-O `LC_BUILD_VERSION` platform/minos values our
    linker emits, because matching what macOS binaries carry **is** the ABI we committed to
@@ -193,7 +193,7 @@ bootstrap" out of `05-build-system.md` and into scope.
    compat sysroot gets a second view laid out like macOS (`/usr/include`,
    `/System/Library/Frameworks`) so Mac-built sources build unmodified against our sysroot.
 
-The `old:Developer/ravynOS.sdk` header snapshot (from history at `5112c72bc`) is retired
+The `old:Developer/GRAPHYX.sdk` header snapshot (from history at `5112c72bc`) is retired
 to test-fixture status; `_PROVENANCE` records it as historical.
 
 ### 2.4 Wave 0 lane F amended — the macOS SDK becomes a test fixture, never a build input (G5)
@@ -204,7 +204,7 @@ to test-fixture status; `_PROVENANCE` records it as historical.
   toolchain against our own SDK, on Linux**. They prove the native-build path from day one.
 - The *compatibility* claim — "a binary built by Apple's toolchain on macOS runs" — is
   proven with **test fixtures**: binaries that third parties built on macOS and released
-  (upstream open-source Mac app builds). We consume them as inputs to `rv test`; we never
+  (upstream open-source Mac app builds). We consume them as inputs to `forge test`; we never
   build with Apple's SDK, never redistribute it, never require Xcode or a Mac in CI.
 - W0 lane F exit text becomes: "tier test apps exist as binaries — ours, built by the
   native toolchain — plus the fixture set of macOS-built binaries the tier exits will run."
@@ -216,7 +216,7 @@ to test-fixture status; `_PROVENANCE` records it as historical.
 | Apple **open-source** code, pinned in VENDORS | xnu, dyld, objc4, Libc, libdispatch, CF, cctools/ld64, tapi, mig, llvm-project | Build input, always. APSL-2.0 / Apache-2.0, provenance-recorded |
 | Apple **proprietary** artifacts | macOS SDK (Xcode), proprietary frameworks, AppleInternal stubs, assets | Never a build input, never redistributed, never required |
 | macOS-built binaries from third parties | open-source Mac app builds | Test fixture only — executed, not derived from; satisfies tier exits without touching Apple licensing |
-| Our SDK | generated by `rv build sdk` from the above open-source inputs | Build output, BSD-2-Clause tooling, ravynOS identity |
+| Our SDK | generated by `forge build sdk` from the above open-source inputs | Build output, BSD-2-Clause tooling, GRAPHYX identity |
 
 `InternalSDK/` (the clean-room "AppleInternal-shaped" header set) stays — it is ours by
 construction and the README already says so.
@@ -229,9 +229,9 @@ All six are in force in `DESIGN.md` and `05-build-system.md` as of this revision
 
 1. `DESIGN.md` §10 W0 lane F — replace the "built with the macOS SDK" bullet with §2.4.
 2. `DESIGN.md` §4 — "Python 3 for build tooling" → "Python 3 for test and spec tooling;
-   the build harness `rv` is Rust per §14".
+   the build harness `forge` is Rust per §14".
 3. `05-build-system.md:109` — "a plain executable or Python program" → "a statically
-   linked Rust binary (`Tools/rv/`)".
+   linked Rust binary (`Tools/forge/`)".
 4. `05-build-system.md` "What this does not solve" — remove the bootstrap bullet; add a
    pointer to §2.1 here.
 5. `05-build-system.md` "Open questions" — the sysroot-layout question is answered by
@@ -247,20 +247,20 @@ stubs — the vendored header set has gaps that stall that compile, e.g.
 `BSD/include/mach/notify.h` includes `<sys/mach/notify.h>`, which is not
 vendored anywhere in the tree. Closing these gaps is sysroot-assembly work for
 the SDK (§2.3), not a mig bug. migcom's parser is generated with byacc and the
-Linux patches are applied by `rvpatch`, so no GPL program runs in this build. Also recorded: of the upstream
+Linux patches are applied by `patchseries`, so no GPL program runs in this build. Also recorded: of the upstream
 `mig.xcodeproj` sources, `handler.c` is legacy CMU code upstream no longer
 builds; the compiled set is the remaining ten files.
 
 ## 4. Open questions
 
 - **The target triple must emit Mach-O, and today it does not.** Stock clang does not know
-  a `ravynos` OS: `--target=x86_64-ravynos` and `--target=x86_64-apple-ravynos` both
-  produce ELF objects, and `rv` links with `ld.lld -m elf_x86_64` (likewise `aarch64elf`,
+  a `graphyx` OS: `--target=x86_64-graphyx` and `--target=x86_64-apple-graphyx` both
+  produce ELF objects, and `forge` links with `ld.lld -m elf_x86_64` (likewise `aarch64elf`,
   `elf64lriscv`), so `Apps/hello` is an ELF executable on all three architectures. The options are (a) map
-  the harness target to an existing Darwin triple (`x86_64-ravynos-macosx<ver>`, the
-  vendor field reading `ravynos` since ADR-45) and carry
-  ravynOS identity only in `SDKSettings.json` and our own driver defaults, accepting that
-  the compiler believes it targets macOS; (b) add a `ravynos` OS to our stage-1 LLVM as a
+  the harness target to an existing Darwin triple (`x86_64-graphyx-macosx<ver>`, the
+  vendor field reading `graphyx` since ADR-45) and carry
+  GRAPHYX identity only in `SDKSettings.json` and our own driver defaults, accepting that
+  the compiler believes it targets macOS; (b) add a `graphyx` OS to our stage-1 LLVM as a
   Darwin-family OS with Mach-O as its object format — a small, permanent patch to a
   vendored LLVM; or (c) use `x86_64-unknown-unknown-macho` and supply every Darwin default
   by hand. (b) is the honest end state and (a) is the fast start; the decision gates W0's
@@ -269,7 +269,7 @@ builds; the compiled set is the remaining ten files.
 - Exact VENDORS pins for llvm-project (swift-6.0-RELEASE is what the inherited tree
   carries; a newer mainline LLVM drop may serve better for clang 21 parity — decided at
   implementation, not now).
-- Whether `rv bootstrap` publishes stage-1 artifacts to the optional remote cache
+- Whether `forge bootstrap` publishes stage-1 artifacts to the optional remote cache
   (unauthenticated, like object cache) or keeps toolchain artifacts node-local.
 - arm64 stage-1 timing: with W1 or deferred to W5. Default: defer; the manifest shape does
   not change.

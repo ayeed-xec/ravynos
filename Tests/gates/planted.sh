@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # WP0.5: a gate that cannot fail proves nothing, so each gate is planted with
 # the defect it exists to catch, in a throwaway git tree of its own. Every gate
@@ -8,10 +8,10 @@
 set -uo pipefail
 
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
-# A fresh directory per run, under RV_BUILD_DIR when it is set; it is kept, so
+# A fresh directory per run, under BUILD_DIR when it is set; it is kept, so
 # a failed run can be read afterwards (AGENTS.md). Each plant goes into a copy
 # of its fixture tree, so nothing is ever removed to undo one.
-base=${RV_BUILD_DIR:-$root/build}/planted
+base=${BUILD_DIR:-$root/build}/planted
 mkdir -p "$base" || exit 1
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 
@@ -58,7 +58,7 @@ fresh() {
 	# would make every other plant pass on the wrong error.
 	printf '// SPDX-License-Identifier: BSD-2-Clause\n' >"$d/Manifests/mig/scanner/lexxer.c"
 	git init -q "$d"
-	git -C "$d" config user.email tests@ravynos.invalid
+	git -C "$d" config user.email tests@example.invalid
 	git -C "$d" config user.name tests
 	printf '%s\n' "$d"
 }
@@ -216,7 +216,7 @@ test_host_tool_forms() {
 }
 
 # test.toml is read by testspec.sh for the gates and the host-tool gate; it
-# must read every string form rv reads and stop on what it cannot.
+# must read every string form forge reads and stop on what it cannot.
 test_testspec() {
 	local d spec n=0
 	d=$work/specs
@@ -306,7 +306,7 @@ test_spdx_gate() {
 	p=$(spdx_plant licence-both LICENSE 'GNU GENERAL PUBLIC LICENSE\n\n(Some other Free Software Foundation software is covered by\nthe GNU Library General Public License instead.)\n')
 	expect_caught "$p/$gate" "SPDX gate names every family a text holds" "licence text names LGPL, GPL"
 
-	# rv reads the same bytes: a NUL in the window is refused, not dropped,
+	# forge reads the same bytes: a NUL in the window is refused, not dropped,
 	# and the two header lines must end within the first 8192 bytes.
 	p=$(spdx_plant nul nul.c '// SPDX-License-Identifier: BSD-2-Clause\n\0int x;\n')
 	expect_caught "$p/$gate" "SPDX gate refuses a NUL in the header window" "nul.c: a NUL byte"
@@ -359,13 +359,13 @@ test_format_gate() {
 	expect_caught "$d/Tools/ci/check-format.sh" "format gate catches an unformatted file" main.c
 	clang-format -i "$d/main.c"
 
-	mkdir -p "$d/Tools/rv/src"
-	printf 'fn main() {\n    println!("{}", 1);\n}\n' >"$d/Tools/rv/src/main.rs"
+	mkdir -p "$d/Tools/forge/src"
+	printf 'fn main() {\n    println!("{}", 1);\n}\n' >"$d/Tools/forge/src/main.rs"
 	commit_all "$d"
 	expect_clean "$d/Tools/ci/check-format.sh" "format gate passes a formatted Rust file"
-	printf 'fn main(){println!("{}",1);}\n' >"$d/Tools/rv/src/main.rs"
+	printf 'fn main(){println!("{}",1);}\n' >"$d/Tools/forge/src/main.rs"
 	commit_all "$d"
-	expect_caught "$d/Tools/ci/check-format.sh" "format gate catches a rustfmt diff" Tools/rv/src/main.rs
+	expect_caught "$d/Tools/ci/check-format.sh" "format gate catches a rustfmt diff" Tools/forge/src/main.rs
 }
 
 # commit <dir> <author> <message>: one empty commit; prints its hash.
@@ -434,7 +434,7 @@ test_commit_gate() {
 	expect_caught "$p/$gate" "commit gate refuses a committer who is not the owner" committer "$base..HEAD"
 }
 
-# WP1.3: Kernel/xnu is pristine and every local change is a patch. `rv vendors
+# WP1.3: Kernel/xnu is pristine and every local change is a patch. `forge vendors
 # check` compares HEAD's tree id with VENDORS, so an uncommitted edit passes
 # there; this gate reads the working tree as well, and holds the manifest and
 # provenance to the same pin.
@@ -446,7 +446,7 @@ test_pristine_gate() {
 	cp "$src/check-xnu-pristine.sh" "$src/vendors.sh" "$d/Tools/ci/"
 	printf 'int x;\n' >"$d/Kernel/xnu/bsd.c"
 	git init -q "$d"
-	git -C "$d" config user.email tests@ravynos.invalid
+	git -C "$d" config user.email tests@example.invalid
 	git -C "$d" config user.name tests
 	commit_all "$d"
 	# The fixture pins the tree it actually has, so the clean case is clean for
@@ -470,7 +470,7 @@ test_pristine_gate() {
 	expect_clean "$d/$gate" "pristine gate passes a clean vendored tree"
 
 	# An edit that is not committed leaves HEAD's tree id alone, which is the
-	# whole reason this gate exists next to `rv vendors check`.
+	# whole reason this gate exists next to `forge vendors check`.
 	local p
 	p=$(copy_of "$d" pristine-edit)
 	printf 'int x; /* local change */\n' >"$p/Kernel/xnu/bsd.c"
@@ -610,7 +610,7 @@ test_crate_licence_gate() {
 		cat "$out" >&2
 	fi
 
-	# The policy file has one reading: a line rv would skip must not count here.
+	# The policy file has one reading: a line forge would skip must not count here.
 	p=$(copy_of "$d" crates-indented)
 	printf '  allow SSPL-1.0\n' >>"$p/Tools/ci/licence-policy.txt"
 	crates=$(mktemp "$work/crates.XXXXXX")
@@ -618,7 +618,7 @@ test_crate_licence_gate() {
 	if CRATE_LICENSES_FILE="$crates" "$p/Tools/ci/check-crate-licenses.sh" >/dev/null 2>&1; then
 		bad "crate licence gate: read an indented policy line"
 	else
-		ok "crate licence gate refuses a policy line rv cannot read"
+		ok "crate licence gate refuses a policy line forge cannot read"
 	fi
 
 	# A CRLF listing leaves `\r` on the licence, which separates tokens on both
@@ -652,7 +652,7 @@ test_crate_licence_gate() {
 	# A path crate is the workspace's own code and carries no licence field;
 	# it must not be reported as an unjudged dependency.
 	crates=$(mktemp "$work/crates.XXXXXX")
-	printf 'rv v0.1.0 (/src/Tools/rv)|\nserde v1.0.229|MIT\n' >"$crates"
+	printf 'forge v0.1.0 (/src/Tools/forge)|\nserde v1.0.229|MIT\n' >"$crates"
 	if run_out env CRATE_LICENSES_FILE="$crates" "$d/Tools/ci/check-crate-licenses.sh"; then
 		ok "crate licence gate lets a path crate through"
 	else
@@ -733,7 +733,7 @@ test_vendored_licence_gate() {
 	}
 	vlic_clean "$d" "vendored licence gate passes a fingerprinted tree"
 
-	# VENDORS is TOML: a quoted `fetch` is a string, which rv refuses, and a
+	# VENDORS is TOML: a quoted `fetch` is a string, which forge refuses, and a
 	# comma inside a quoted prune path is part of the path.
 	p=$(copy_of "$d" vlic-fetch-string)
 	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "MIT"\nfetch    = "true"\n' \
@@ -750,7 +750,7 @@ test_vendored_licence_gate() {
 	vlic_clean "$p" "vendored licence gate reads a comma inside a quoted prune path"
 
 	# A fetched tree is not in the checkout, but its VENDORS licence is
-	# judged all the same, as rv vendors check judges it.
+	# judged all the same, as forge vendors check judges it.
 	p=$(copy_of "$d" vlic-fetched)
 	printf '\n[[vendor]]\nname     = "fetched"\npath     = "build/vendor/fetched"\nlicense  = "GPL-2.0-only"\nfetch    = true\n' \
 		>>"$p/VENDORS"
@@ -806,7 +806,7 @@ test_vendored_licence_gate() {
 	mkdir -p "$p/Frameworks/third" "$p/Services/third"
 	printf 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991\n' \
 		>"$p/Frameworks/third/COPYING"
-	printf '/* SPDX-License-Identifier: BSD-2-Clause */\n/* Copyright (c) 2026 The ravynOS Authors */\nint s;\n' \
+	printf '/* SPDX-License-Identifier: BSD-2-Clause */\n/* Copyright (c) 2026 The GRAPHYX Authors */\nint s;\n' \
 		>"$p/Services/third/s.c"
 	commit_all "$p"
 	expect_caught "$p/$gate" \
@@ -821,7 +821,7 @@ test_vendored_licence_gate() {
 		"vendored licence gate catches an unpinned tree under Services" \
 		"Services/third/s.c: third-party tree Services/third is not pinned in VENDORS"
 
-	# The header is read to the end of the line and the tag in any case, as rv
+	# The header is read to the end of the line and the tag in any case, as forge
 	# reads it; a narrower reader recorded these as MIT or never saw the file.
 	local hdr n=0
 	for hdr in 'SPDX-License-Identifier: MIT, GPL-2.0-only' \
@@ -900,7 +900,7 @@ test_layout_gate() {
 		printf 'name    = "%s"\n' "${path##*/}" >"$d/$meta/manifest.toml"
 	done <"$d/Tools/ci/layout.txt"
 	git init -q "$d"
-	git -C "$d" config user.email tests@ravynos.invalid
+	git -C "$d" config user.email tests@example.invalid
 	git -C "$d" config user.name tests
 	commit_all "$d"
 	expect_clean "$d/$gate" "layout gate passes the declared tree"
@@ -959,7 +959,7 @@ test_layout_gate() {
 	expect_caught "$p/$gate" "layout gate catches a tool without a manifest" \
 		"Tools/toolchain/nomanifest/ is declared a tool but has no manifest.toml"
 
-	# A manifest in a test subtree would make rv build a test as a component.
+	# A manifest in a test subtree would make forge build a test as a component.
 	p=$(copy_of "$d" layout-partmanifest)
 	printf 'name    = "host"\n' >"$p/Tests/host/manifest.toml"
 	commit_all "$p"

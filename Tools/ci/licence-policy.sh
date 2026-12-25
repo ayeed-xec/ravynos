@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The licence rule of the tree, for the shell gates. It is sourced, never run:
 #
 #   root=$(CDPATH="" cd -- "$(dirname -- "$0")/../.." && pwd)
 #   . "$root/Tools/ci/licence-policy.sh"
 #
-# The lists live in Tools/ci/licence-policy.txt, which `rv audit license` reads
+# The lists live in Tools/ci/licence-policy.txt, which `forge audit license` reads
 # too, and no id is spelled here, so a gate and the audit cannot disagree about
 # what is acceptable (GAP-56). The caller sets `root` before sourcing this file.
 # shellcheck disable=SC2154 # `root` comes from the gate that sources this file.
@@ -68,7 +68,7 @@ licence_policy_text_phrase=()
 # starting in column one, `<kind> <id>` with one space and nothing after, or
 # `text <family> <phrase>` whose phrase is words separated by single spaces.
 # Anything else is an error, so an indented or annotated line cannot mean one
-# thing here and another in rv.
+# thing here and another in forge.
 licence_lineno=0
 while IFS= read -r line || [ -n "$line" ]; do
 	licence_lineno=$((licence_lineno + 1))
@@ -303,7 +303,7 @@ spdx_value() {
 # licence_text <text>: whether the text names a prohibited family by one of the
 # policy's phrases, compared in ASCII upper case as prohibited_text in
 # license.rs compares it. `licence_text_family` lists every family found, in
-# policy order and each once, as rv lists them.
+# policy order and each once, as forge lists them.
 licence_text_family=''
 # shellcheck disable=SC2034 # the families are for the caller to report
 licence_text() {
@@ -322,7 +322,7 @@ licence_text() {
 }
 
 # licence_scan_tree <dir> [<pruned>...]: every file under <dir>, .git and the
-# given tree-relative pruned paths aside (whether one is present is rv vendors
+# given tree-relative pruned paths aside (whether one is present is forge vendors
 # check's question, and the fingerprint skips them too), that holds a
 # policy phrase (licence_text) or an SPDX header naming a prohibited family,
 # reported on stderr one per line. Returns 1 if there is one. A vendored tree

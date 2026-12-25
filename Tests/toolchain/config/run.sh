@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Test the hand-written scanner that replaces Kernel/xnu/SETUP/config/lexer.l,
 # and prove the built `config` parses a machine description and writes the

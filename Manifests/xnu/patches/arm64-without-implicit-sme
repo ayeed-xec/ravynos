@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: MakeInc.def:472 passes -mno-implicit-sme, an option only Apple's clang
 #      has; the stage-1 clang refuses it, so no arm64 file compiles. It stops
 #      the compiler from using SME on its own. The stage-1 clang emits SME only

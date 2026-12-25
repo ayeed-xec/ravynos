@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <rpcsvc/yppasswd.h> for libsystem_info: the NIS password-update request
  * and response types that nis.subproj/yppasswdd_xdr.c encodes. The server

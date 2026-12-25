@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libcc_kext_sanitize
 
@@ -24,7 +24,7 @@ After the binary passes, `run.sh` recompiles the library with
 so a fix cannot regress the project's warning bar.
 
 The build directory defaults to a fresh `.scratch/libcc_kext_sanitize/run.$$`;
-set `RV_BUILD_DIR` to place it elsewhere.
+set `BUILD_DIR` to place it elsewhere.
 
 ## The driver
 
@@ -77,7 +77,7 @@ DRBG/random output quality, and side-channel behaviour.
 
 ## Where it runs
 
-This is a developer-host check, not an `rv test` spec. It needs gcc, and the
+This is a developer-host check, not a `forge test` spec. It needs gcc, and the
 gate image is gcc-free by policy (stage-1 clang ships no compiler-rt), so
 `Tools/ci/check-host-tools.sh` names this script as an exemption. Run it
 before merging a change to `Kernel/libcc_kext`.

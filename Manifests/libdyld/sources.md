@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libdyld source coverage
 
@@ -12,8 +12,8 @@ which depends on the static archive targets `libmach_o`, `libdsc` and
 
 Survey commands (exit 0 for both architectures):
 
-    rv xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libdyld.dylib --platform macosx --arch x86_64
-    rv xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libdyld.dylib --platform macosx --arch arm64
+    forge xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libdyld.dylib --platform macosx --arch x86_64
+    forge xcode survey Libraries/dyld/dyld.xcodeproj/project.pbxproj libdyld.dylib --platform macosx --arch arm64
 
 Both architectures produce the same 21 sources. `libdyld.dylib` compiles
 `libdyld/*`, `libdyld_introspection/dyld_introspection.cpp`, its `common/*`

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 * Fetched from GitHub: ThomasDickey/byacc-snapshots.git (fetch = true, never
   committed)
 * Tag: t20260126
@@ -26,5 +26,5 @@
   Tested by Tests/toolchain/byacc-realloc/run.sh)
 
 Tools/toolchain/buildtools/build.sh compiles byacc with clang alone
-(SYSTEM-DESIGN.md S02). `rv vendors check` holds this file's tag, commit and
+(SYSTEM-DESIGN.md S02). `forge vendors check` holds this file's tag, commit and
 licence to the VENDORS entry.

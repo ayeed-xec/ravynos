@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room <mach-o/fat.h>: the universal (fat) Mach-O file header with
  * both the 32-bit and 64-bit arch entries. xnu's header has the 32-bit

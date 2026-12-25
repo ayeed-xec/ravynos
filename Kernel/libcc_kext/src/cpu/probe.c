@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * Fill the architecture feature word once, from the probe that matches the
@@ -78,7 +78,7 @@ static const struct cc_cpu_kill cc_cpu_kills[] = {
     {"vaes256", CC_CPU_VAES256},
     {"avx512ifma", CC_CPU_AVX512IFMA},
 #elif defined(__riscv) && __riscv_xlen == 64
-    {"v", CC_CPU_RV_V}, {"zkn", CC_CPU_RV_ZKN}, {"zknh", CC_CPU_RV_ZKNH}, {"zvbc", CC_CPU_RV_ZVBC},
+    {"v", CC_CPU_V}, {"zkn", CC_CPU_ZKN}, {"zknh", CC_CPU_ZKNH}, {"zvbc", CC_CPU_ZVBC},
 #endif
     {NULL, 0},
 };
@@ -274,15 +274,15 @@ static uint32_t probe_riscv64(void)
     probed = __riscv_hwprobe(&pair, 1, 0, NULL, 0) == 0 && pair.key == RISCV_HWPROBE_KEY_IMA_EXT_0;
     if (probed) {
         if ((pair.value & RISCV_HWPROBE_IMA_V) != 0) {
-            have |= CC_CPU_RV_V;
+            have |= CC_CPU_V;
         }
         if ((pair.value & RISCV_HWPROBE_EXT_ZKNH) != 0) {
-            have |= CC_CPU_RV_ZKNH;
+            have |= CC_CPU_ZKNH;
         }
         if ((pair.value &
              (RISCV_HWPROBE_EXT_ZKND | RISCV_HWPROBE_EXT_ZKNE | RISCV_HWPROBE_EXT_ZKNH)) ==
             (RISCV_HWPROBE_EXT_ZKND | RISCV_HWPROBE_EXT_ZKNE | RISCV_HWPROBE_EXT_ZKNH)) {
-            have |= CC_CPU_RV_ZKN;
+            have |= CC_CPU_ZKN;
         }
     }
 #endif
@@ -293,16 +293,16 @@ static uint32_t probe_riscv64(void)
          * compiler was told to target, the best answer available at runtime.
          */
 #if defined(__riscv_vector) || defined(__riscv_v)
-        have |= CC_CPU_RV_V;
+        have |= CC_CPU_V;
 #endif
 #if defined(__riscv_zknh)
-        have |= CC_CPU_RV_ZKNH;
+        have |= CC_CPU_ZKNH;
 #endif
 #if defined(__riscv_zknd) && defined(__riscv_zkne) && defined(__riscv_zknh)
-        have |= CC_CPU_RV_ZKN;
+        have |= CC_CPU_ZKN;
 #endif
 #if defined(__riscv_zvbc)
-        have |= CC_CPU_RV_ZVBC;
+        have |= CC_CPU_ZVBC;
 #endif
     }
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Host test of getsectiondata() (Manifests/libdyld/getsectiondata.c): real
  * images with a non-zero __TEXT vmaddr and dylib-style images (vmaddr 0), and

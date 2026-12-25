@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 import argparse
 from pathlib import Path
@@ -103,7 +103,7 @@ def main():
     out = args.out_dir
     out.mkdir(parents=True, exist_ok=True)
     header = f"""/* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #ifndef APFS_UNICODE_TABLES_H
 #define APFS_UNICODE_TABLES_H

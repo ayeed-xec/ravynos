@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620">
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
@@ -52,7 +52,7 @@
 
   <!-- Right column: Tools, Tests, Docs -->
   <rect x="660" y="258" width="200" height="60" rx="8" fill="#f5f5f4" stroke="#444"/>
-  <text x="760" y="283" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a1a1a" text-anchor="middle">tools (rv)</text>
+  <text x="760" y="283" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a1a1a" text-anchor="middle">tools (forge)</text>
   <text x="760" y="302" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1a1a1a" text-anchor="middle">builds all, linked by none</text>
   <rect x="660" y="332" width="200" height="60" rx="8" fill="#f5f5f4" stroke="#444"/>
   <text x="760" y="357" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a1a1a" text-anchor="middle">tests</text>
@@ -61,5 +61,5 @@
   <text x="760" y="433" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#1a1a1a" text-anchor="middle">docs</text>
 
   <text x="28" y="580" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#444">Figure: dependencies point down the center column only; bootloader and compat stand outside it behind contracts,</text>
-  <text x="28" y="598" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#444">and the build harness (rv) owns and enforces the graph.</text>
+  <text x="28" y="598" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#444">and the build harness (forge) owns and enforces the graph.</text>
 </svg>

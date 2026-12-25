@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Fetch a pinned upstream tree without ever downloading the paths its VENDORS
 # `prune` list names, and check that a checkout is still that tree. Sourced by

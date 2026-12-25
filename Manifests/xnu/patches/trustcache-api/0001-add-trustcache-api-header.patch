@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: bsd/sys/trust_caches.h, osfmk/vm/pmap_cs.h and libkern/libkern/amfi/amfi.h
 #      include <TrustCache/API.h> (S12, WP1.11) and the pinned XNU ships none.
 #      The patch adds the surface those three and bsd/kern/kern_trustcache.c read,
@@ -10,7 +10,7 @@
 +++ b/EXTERNAL_HEADERS/TrustCache/API.h
 @@ -0,0 +1,155 @@
 +/* SPDX-License-Identifier: BSD-2-Clause */
-+/* Copyright (c) 2026 The ravynOS Authors */
++/* Copyright (c) 2026 The GRAPHYX Authors */
 +
 +/*
 + * TrustCache/API.h - what the trust cache implementation must provide to XNU

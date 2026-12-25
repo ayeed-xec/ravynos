@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The xnu setup tools (Tools/xnu-setup): setsegname, kextsymboltool,
 # installfile, newvers and plutil, built by their build.sh and run on real
@@ -15,7 +15,7 @@ set -uo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 here=$root/Tests/tools/xnu-setup
 golden=$here/golden
-base=${RV_BUILD_DIR:-$root/.scratch}/xnu-setup
+base=${BUILD_DIR:-$root/.scratch}/xnu-setup
 mkdir -p "$base"
 work=$(mktemp -d "$base/run.XXXXXX") || exit 1
 bin=$work/bin
@@ -178,9 +178,9 @@ const int constant = 4;
 int zeroed;
 int function(void) { return data + constant + zeroed; }
 UNIT
-clang --target=x86_64-ravynos-macosx -g -c "$work/unit.c" -o "$work/x86.o" || exit 1
-clang --target=arm64-ravynos-macosx -c "$work/unit.c" -o "$work/arm.o" || exit 1
-clang --target=i386-ravynos-macosx -c "$work/unit.c" -o "$work/i386.o" || exit 1
+clang --target=x86_64-graphyx-macosx -g -c "$work/unit.c" -o "$work/x86.o" || exit 1
+clang --target=arm64-graphyx-macosx -c "$work/unit.c" -o "$work/arm.o" || exit 1
+clang --target=i386-graphyx-macosx -c "$work/unit.c" -o "$work/i386.o" || exit 1
 
 accept "setsegname -n" "$bin/setsegname" -n __HIB -o "$work/hib.o" "$work/x86.o"
 segments "$work/hib.o" >"$work/hib.segs"

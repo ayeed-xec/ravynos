@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-1.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: mig.sh asks /usr/bin/xcrun -sdk "$sdkRoot" -find cc whenever xcrun
 #      exists, and takes whatever comes back. On a host that builds its own
 #      sysroot (every host this project builds xnu on) xcrun is present, the

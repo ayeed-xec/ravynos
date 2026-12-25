@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # X-Wing (draft-connolly-cfrg-xwing-kem-11) in Kernel/libcc_kext: the three
 # test vectors of the draft's Appendix C (key, ciphertext and shared-secret
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_xwing.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_xwing.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The corecrypto host matrix (LIBCC_KEXT-PROGRESS.md phase 0): every
 # Tests/host/libcc_kext*/ suite on linux-x86_64 with clang and gcc, on
@@ -17,7 +17,7 @@ on:
   # A branch with a pull request is checked by that event alone: a second run per
   # push only competes for the few macOS runners.
   push:
-    branches: [main, darwin-clean, 'wp/**']
+    branches: [main, 'wp/**']
     paths:
       - "Kernel/libcc_kext/**"
       - "Manifests/libcorecrypto/**"
@@ -190,7 +190,7 @@ jobs:
             seed="$dir/seed/seed.raw"
             break
           done
-          RV_BUILD_DIR="$dir" FUZZ_SECONDS=60 APFS_IMAGE="$seed" \
+          BUILD_DIR="$dir" FUZZ_SECONDS=60 APFS_IMAGE="$seed" \
             bash Tests/host/apfs_core/fuzz.sh
           # The smoke run counts only when libFuzzer guided it; fuzz.sh falls
           # back to a single replay of the seeds without the fuzzer runtime.
@@ -205,7 +205,7 @@ jobs:
           CC: ${{ matrix.compiler }}
         run: |
           set -euo pipefail
-          RV_BUILD_DIR="$PWD/.scratch/freestanding-${{ matrix.name }}" \
+          BUILD_DIR="$PWD/.scratch/freestanding-${{ matrix.name }}" \
             bash Tools/ci/check-freestanding-link.sh
 
       - name: corecrypto contract against the shipped headers
@@ -254,11 +254,11 @@ jobs:
           # One benchmark run: <source tree> <json name> <build dir name>.
           run_bench() {
             BENCH_JSON="$PWD/.scratch/bench/$2.json" \
-              RV_BUILD_DIR="$PWD/.scratch/bench/$3" \
+              BUILD_DIR="$PWD/.scratch/bench/$3" \
               bash "$1/Tests/host/libcc_kext_bench/run.sh"
           }
           # The two sides use names of equal length: the benchmark binary
-          # inherits BENCH_JSON and RV_BUILD_DIR, and a length difference moves
+          # inherits BENCH_JSON and BUILD_DIR, and a length difference moves
           # the initial stack by a 16-byte boundary, changing the timing of a
           # latency-bound primitive by a noticeable fraction for reasons
           # unrelated to the code under test.
@@ -293,7 +293,7 @@ jobs:
             exit "$rc"
           fi
           BENCH_JSON="$PWD/.scratch/bench/floor.json" \
-            RV_BUILD_DIR="$PWD/.scratch/bench/floor-build" \
+            BUILD_DIR="$PWD/.scratch/bench/floor-build" \
             bash Tests/host/libcc_kext_bench/run.sh
           bash Tools/ci/bench-floor.sh "$floors" "$arch" .scratch/bench/new1.json \
             .scratch/bench/floor.json
@@ -322,7 +322,7 @@ jobs:
           CC: gcc-14
         run: |
           set -euo pipefail
-          RV_BUILD_DIR="$PWD/.scratch/freestanding-gcc-${GITHUB_SHA}" \
+          BUILD_DIR="$PWD/.scratch/freestanding-gcc-${GITHUB_SHA}" \
             bash Tools/ci/check-freestanding-link.sh
       - name: Contract gate with gcc 14
         env:

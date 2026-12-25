@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The GraphyxOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Code of conduct
 
-GraphyxOS should be a place where anyone can take part, whatever their background,
+GRAPHYX should be a place where anyone can take part, whatever their background,
 identity, experience or opinions about operating systems.
 
 ## What we expect

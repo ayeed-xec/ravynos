@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # WP1.4a, ADR-04: the stage-1 Apple ld64 (Tools/toolchain/ld64.sh) links a
 # freestanding object with the flag families of xnu's kernel link, through

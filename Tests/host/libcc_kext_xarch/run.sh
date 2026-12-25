@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The cross-architecture differential corpus: one source, one set of committed
 # digests, and every backend that can run on this host must print exactly those
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-dir=${RV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_xarch.XXXXXX")}
+dir=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/libcc_kext_xarch.XXXXXX")}
 mkdir -p "$dir"
 
 library="$root/Kernel/libcc_kext"
@@ -109,12 +109,12 @@ done
 if [ "${1:-}" = "--record" ]; then
 	{
 		echo '# SPDX-License-Identifier: BSD-2-Clause'
-		echo '# Copyright (c) 2026 The ravynOS Authors'
+		echo '# Copyright (c) 2026 The GRAPHYX Authors'
 		cat "$dir/plain-${legs[0]}.txt"
 	} >"$root/Tests/host/libcc_kext_xarch/expected-plain.txt"
 	{
 		echo '# SPDX-License-Identifier: BSD-2-Clause'
-		echo '# Copyright (c) 2026 The ravynOS Authors'
+		echo '# Copyright (c) 2026 The GRAPHYX Authors'
 		cat "$dir/noaccel-${legs[0]}.txt"
 	} >"$root/Tests/host/libcc_kext_xarch/expected-noaccel.txt"
 	echo "libcc_kext_xarch: recorded digests for ${legs[0]}"

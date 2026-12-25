@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the Libc component for x86_64 and arm64 and, for each, checks that
 # libsystem_c.dylib:
@@ -9,25 +9,25 @@
 #      umbrella System;
 #   2. links the declared siblings (libsystem_kernel, libsystem_platform,
 #      libsystem_pthread, libsystem_malloc, libsystem_blocks) and libcorecrypto;
-#   3. passes rv check-links: every undefined symbol is exported by a declared
+#   3. passes forge check-links: every undefined symbol is exported by a declared
 #      dependency or named in the known-gap list;
 #   4. exports exactly the symbols in Docs/spec/libsystem_c-exports.md for both
 #      targets and the target's own paragraph;
 #   5. exports the named core C library entry points;
 #   6. compiles, without linking, Libc's self-contained test programs.
 #
-# Builds into a new directory under tests/ in RV_BUILD_DIR and deletes nothing
+# Builds into a new directory under tests/ in BUILD_DIR and deletes nothing
 # (AGENTS.md).
 
 set -euo pipefail
 
-if [ -z "${RV:-}" ]; then
-    echo "libsystem_c: RV is not set (run through rv test)" >&2
+if [ -z "${FORGE:-}" ]; then
+    echo "libsystem_c: FORGE is not set (run through forge test)" >&2
     exit 1
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libsystem_c.XXXXXX")
 
@@ -132,7 +132,7 @@ export_list() {
 # AppleInternal's darwintest/atf frameworks or xpc headers are not in the tree.
 compile_only() {
     local arch=$1 sysroot=$2/sysroot dir
-    local -a flags=(--target="$arch-ravynos-macosx27.2" -nostdlibinc -fblocks
+    local -a flags=(--target="$arch-graphyx-macosx26.5" -nostdlibinc -fblocks
         -DDARWINTEST -std=gnu11)
     for dir in "$sysroot"/*; do
         [ -d "$dir/usr/include" ] && flags+=(-isystem "$dir/usr/include")
@@ -154,24 +154,24 @@ compile_only() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" Libc >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" Libc >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libsystem_c: rv build -t $arch-ravynos failed" >&2
+        echo "libsystem_c: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 6))
         continue
     fi
-    dylib=$out/$arch-ravynos/Libc/libsystem_c.dylib
+    dylib=$out/$arch-graphyx/Libc/libsystem_c.dylib
     check "$arch: identity" identity "$dylib"
     check "$arch: links libsystem_kernel, libsystem_platform, libsystem_pthread, libsystem_malloc, libsystem_blocks and libcorecrypto" \
         links_lower "$dylib"
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" Libc
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" Libc
     check "$arch: export list matches Docs/spec/libsystem_c-exports.md" \
         export_list "$root/Docs/spec/libsystem_c-exports.md" "$arch" "$dylib"
     check "$arch: core exports" exports "$dylib" \
         _printf _strcat _strdup _qsort _arc4random _fopen _fork _regexec \
         _wcscoll _opendir
-    check "$arch: compile-only Libc tests" compile_only "$arch" "$out/$arch-ravynos"
+    check "$arch: compile-only Libc tests" compile_only "$arch" "$out/$arch-graphyx"
 done
 
 echo "libsystem_c: $passed passed, $failed failed"

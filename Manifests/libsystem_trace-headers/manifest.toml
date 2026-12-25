@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers libsystem_trace installs: <os/log.h> and <os/log_private.h>,
 # ours, written from Docs/spec/os-log.md (ADR-95). libsyscall, libpthread,
@@ -18,7 +18,7 @@ sources = ["include/**.h"]
 
 deps.internal = ["xnu-headers", "AvailabilityVersions", "Libc-headers"]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 headers = ["include/**.h"]

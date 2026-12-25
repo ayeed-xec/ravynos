@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_dnssd sources
 
@@ -32,6 +32,6 @@ headers, CoreFoundation and CarbonHeaders headers (`mdns_strict.h` includes
 
 Links Libc, libsyscall, libpthread, libmalloc, libdispatch, libsystem_trace,
 libsystem_asl (for `_syslog$DARWIN_EXTSN`), libplatform, libclosure and
-libcompiler_rt. `rv check-links` reports no gaps. Expected exports are in
+libcompiler_rt. `forge check-links` reports no gaps. Expected exports are in
 `Docs/spec/libsystem_dnssd-exports.md` (76 names, both targets); the
 component test is `Tests/userland/libsystem_dnssd/`.

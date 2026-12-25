@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # SHA-3 and SHAKE in Kernel/libcc_kext pinned to FIPS 202: SHA3-224/256/384/512
 # on the empty message, "abc" and the million-'a' case, streaming calls, and

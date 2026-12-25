@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The headers libsyscall installs on macOS, as `rv` stages them
-# (Tools/rv/src/install.rs has the format). Written by hand from
+# The headers libsyscall installs on macOS, as `forge` stages them
+# (Tools/forge/src/install.rs has the format). Written by hand from
 # Kernel/xnu/libsyscall: xcodescripts/mach_install_mig.sh, and in
 # Libsyscall.xcodeproj/project.pbxproj the build phases of the target
 # Libsyscall_static, the one a macOS build installs headers from. The folders

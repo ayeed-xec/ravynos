@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # System calls: reboot
 
@@ -40,7 +40,7 @@ None.
 
 ## Tests
 
-`Tests/probes/syscall/reboot` becomes a ravynOS test asserting the line the macOS run
+`Tests/probes/syscall/reboot` becomes a GRAPHYX test asserting the line the macOS run
 shows: `halt-as-user carry=1 value=1 second=0` (O1).
 
 ## Open points

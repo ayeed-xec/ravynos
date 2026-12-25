@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: ipc_space.h defines struct ipc_space with `lck_ticket_t is_lock` and
 #      declares `extern lck_attr_t ipc_lck_attr` under MACH_KERNEL_PRIVATE, but
 #      includes nothing that declares those types. Its siblings that use the

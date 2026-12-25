@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Check the tag every vendored Apple tree is pinned at against the tag the
 # macOS 26 distribution names for that project. VENDORS is the pin; the

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libapfs vs macOS APFS read benchmark
 
@@ -8,7 +8,7 @@ Machine: Apple M3 Pro, macOS 26.3. Corpus: `Tests/fixtures/apfs/*.raw.gz`.
 ## How it was run
 
 ```
-APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r4 bash Tests/host/apfs_bench/run.sh 5
+APFS_BENCH_MACOS=1 BUILD_DIR=.scratch/apfs_bench/r4 bash Tests/host/apfs_bench/run.sh 5
 exit=0
 ```
 
@@ -118,7 +118,7 @@ Both caches are allocated in `apfs_volume_open` through the host callbacks and f
 the new `apfs_volume_close`.
 
 ```
-APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r5 bash Tests/host/apfs_bench/run.sh 5
+APFS_BENCH_MACOS=1 BUILD_DIR=.scratch/apfs_bench/r5 bash Tests/host/apfs_bench/run.sh 5
 exit=0
 ```
 
@@ -176,7 +176,7 @@ All caches are allocated in `apfs_volume_open` and freed by `apfs_volume_close`.
 volume that is about 2 MiB of chunks, 1 MiB of data blocks and 256 KiB of nodes.
 
 ```
-APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r7 bash Tests/host/apfs_bench/run.sh 5
+APFS_BENCH_MACOS=1 BUILD_DIR=.scratch/apfs_bench/r7 bash Tests/host/apfs_bench/run.sh 5
 exit=0
 ```
 
@@ -225,7 +225,7 @@ Two more changes:
   clock was still ramping up.
 
 ```
-APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r9 bash Tests/host/apfs_bench/run.sh 5
+APFS_BENCH_MACOS=1 BUILD_DIR=.scratch/apfs_bench/r9 bash Tests/host/apfs_bench/run.sh 5
 exit=0
 ```
 
@@ -260,7 +260,7 @@ Same-run libapfs and macOS, `r9`:
 64-entry per-volume cache instead of looking up the inode on every call.
 
 ```
-APFS_BENCH_MACOS=1 RV_BUILD_DIR=.scratch/apfs_bench/r10 bash Tests/host/apfs_bench/run.sh 5
+APFS_BENCH_MACOS=1 BUILD_DIR=.scratch/apfs_bench/r10 bash Tests/host/apfs_bench/run.sh 5
 exit=0
 ```
 

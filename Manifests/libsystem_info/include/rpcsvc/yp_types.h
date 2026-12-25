@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <rpcsvc/yp_types.h> for libsystem_info: the protocol value types the NIS
  * XDR routines in the pinned tree take by pointer. domainname/mapname/

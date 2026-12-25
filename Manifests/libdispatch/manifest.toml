@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libdispatch.dylib: the Grand Central Dispatch runtime from the pinned
 # Libraries/libdispatch tree (Apple libdispatch-1542.100.32), built for both
@@ -77,22 +77,22 @@ mig_server = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
-# rv refuses ".." in include_dirs, so the SDK's top-level
+# forge refuses ".." in include_dirs, so the SDK's top-level
 # firehose_types_private.h is staged into gen/ (which is on the search path)
 # from Manifests/libdispatch/include.
 [[generate]]
 outputs = ["firehose_types_private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libdispatch/include/firehose_types_private.h", "$out"]
 
 [[generate]]
 outputs = ["dispatch_compat.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libdispatch/include/dispatch_compat.h", "$out"]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fno-exceptions", "-fno-rtti",
     "-DUSE_OBJC=0", "-DDISPATCH_SEND_ACTIVITY_IN_MSGV=1",
@@ -108,7 +108,7 @@ cflags = [
     "-DDISPATCH_USE_DTRACE=0",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fblocks", "-fno-exceptions", "-fno-rtti",
     "-DUSE_OBJC=0", "-DDISPATCH_SEND_ACTIVITY_IN_MSGV=1",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 /* SHA-256 as FIPS 180-4 section 6.2 writes it: the constants of 4.2.2, the
  * functions of 4.1.2, the padding of 5.1.1. */

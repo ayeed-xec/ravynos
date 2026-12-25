@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# rv_exit_boot_services() on the host against a scripted firmware: OVMF never
+# leave_boot_services() on the host against a scripted firmware: OVMF never
 # refuses ExitBootServices in a smoke, so the retry path is proven here (BUG-04).
 set -euo pipefail
 

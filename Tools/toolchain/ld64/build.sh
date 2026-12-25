@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Build Apple's ld64 and two cctools programs from a fetched cctools-port tree,
 # without GNU make: the tree ships only autotools, so this script writes a
@@ -43,8 +43,8 @@
 # passes, and llvm-lipo the "-create" of a two-architecture install.
 # Tests/toolchain/ld64-kernel-link holds each of these statements.
 #
-# The entry sits under usr/ and not directly under <install-dir>: rv takes the
-# newest build/toolchain/*/bin for the build tools (Tools/rv/src/bootstrap.rs,
+# The entry sits under usr/ and not directly under <install-dir>: forge takes the
+# newest build/toolchain/*/bin for the build tools (Tools/forge/src/bootstrap.rs,
 # buildtools_bin), and this entry must never be mistaken for them.
 #
 # No LTO: -DLTO_SUPPORT is not set, because stage 1 builds no libLTO (the

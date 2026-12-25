@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <cache.h> for libcache: the in-memory cache API of Apple's libcache(3),
  * cache_create(3) and cache_set_and_retain(3) manual pages

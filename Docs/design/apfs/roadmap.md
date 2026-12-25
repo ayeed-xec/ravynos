@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # APFS roadmap
 
@@ -12,13 +12,13 @@ phase's oracle step must be repeated on 26.5 before the phase is called done.
 | # | Phase | Delivers | Measurable check | Size |
 |---|---|---|---|---|
 | 0 | Core skeleton | `Kernel/libapfs` with obj, nx, omap, btree (read); fuzz harness | Parses every corpus image (test-plan.md); 24 h libFuzzer run with ASan and UBSan and no findings; Fletcher-64 matches every object in the corpus | 0.6 |
-| 1 | Read-only mount | fs layer (read), `apfs.kext` read-only, `fsck_apfs -n` (ours), IOKit media | Every corpus image mounts read-only on ravynOS; tree walk, `stat`, xattr list and SHA-256 of every file equal the Mac-made manifest; our fsck agrees with Apple's verdict on every corpus image, including the corrupted ones | 1.0 |
+| 1 | Read-only mount | fs layer (read), `apfs.kext` read-only, `fsck_apfs -n` (ours), IOKit media | Every corpus image mounts read-only on GRAPHYX; tree walk, `stat`, xattr list and SHA-256 of every file equal the Mac-made manifest; our fsck agrees with Apple's verdict on every corpus image, including the corrupted ones | 1.0 |
 | 2 | Read-write with checkpoints | spaceman, txn, write vnops, `newfs_apfs` | Apple's `fsck_apfs -n` reports OK on images we create and modify (Mac oracle); crash injection at every barrier leaves a mountable volume that Apple's fsck accepts; macOS mounts our image and reads back every file | 2.5 |
-| 3 | Clones and snapshots | extent refcounts, `clonefile`, `fs_snapshot_*`, snapshot mount | Clone and snapshot workloads give identical manifests on ravynOS and macOS; Apple's fsck accepts our clones and snapshots; macOS `diskutil apfs listSnapshots` lists ours | 1.2 |
+| 3 | Clones and snapshots | extent refcounts, `clonefile`, `fs_snapshot_*`, snapshot mount | Clone and snapshot workloads give identical manifests on GRAPHYX and macOS; Apple's fsck accepts our clones and snapshots; macOS `diskutil apfs listSnapshots` lists ours | 1.2 |
 | 4 | Compression and xattrs | decmpfs read for the types Apple writes, write for at least one type, resource forks, large xattrs | Files compressed by `ditto --hfsCompression` read back byte-identical; ours read back on macOS; Apple's fsck clean | 0.8 |
 | 5 | Encryption | software-encrypted volumes (keybags, XTS) with our own and user-supplied keys | Mac-made encrypted image unlocks with its test password and its manifest matches; macOS unlocks a volume we encrypt; Apple's fsck clean | 1.5 |
 | 6 | Signed system volume | seal verify (read), our own sealing in `mkapfs` | We verify Mac-made sealed volumes' internal hashes; macOS `fsck_apfs` accepts our sealed volume; tampering with one byte fails our verify | 1.2 |
-| 7 | Booting from APFS | loader reader, root mount by UUID, volume group (system and data roles), firmlinks | ravynOS boots in the CI VM from an APFS image `mkapfs` built; the boot smoke passes; root is read-only with the data volume read-write | 1.0 |
+| 7 | Booting from APFS | loader reader, root mount by UUID, volume group (system and data roles), firmlinks | GRAPHYX boots in the CI VM from an APFS image `mkapfs` built; the boot smoke passes; root is read-only with the data volume read-write | 1.0 |
 
 Total: about 9.8 times phase 1.
 

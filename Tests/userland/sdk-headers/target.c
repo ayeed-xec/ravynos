@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // Docs/spec/TargetConditionals.md, statements 2 to 7. The test compiles this
 // with -Wundef -Werror, so a macro the header fails to define is an error

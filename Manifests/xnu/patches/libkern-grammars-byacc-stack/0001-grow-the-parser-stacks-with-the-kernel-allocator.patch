@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: the grammars' kernel prologue maps the allocator names a Bison skeleton
 #      uses (malloc, free) onto kalloc, and gives realloc three arguments
 #      because krealloc_data() must be told the size of the block it grows.

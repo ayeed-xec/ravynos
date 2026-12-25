@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # <architecture/arm/asm_help.h>, ours, from Docs/spec/architecture-arm-asm_help.md:
 # the SDK has it from Apple's unpublished architecture project, and
@@ -13,7 +13,7 @@ kind    = "data"
 source_root = "Libraries/architecture"
 sources = ["include/**.h"]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 headers = ["include/**.h"]

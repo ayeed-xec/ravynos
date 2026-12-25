@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # libcopyfile -> libcopyfile.dylib, Apple's copyfile(3) library from the
 # pinned copyfile-240 tree (Libraries/libcopyfile, APSL-2.0; ADR-144). One
 # local patch selects the source's own no-quarantine fallback because
-# libquarantine is not part of ravynOS; the clean-room Kernel/sys/decmpfs.h
+# libquarantine is not part of GRAPHYX; the clean-room Kernel/sys/decmpfs.h
 # is the userspace subset of the pinned xnu header copyfile.c reads.
 
 name    = "libcopyfile"
@@ -31,31 +31,31 @@ include_dirs = [
 
 private_headers = true
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [[generate]]
 outputs = ["System/sys/fsctl.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/bsd/sys/fsctl.h", "$out"]
 
 [[generate]]
 outputs = ["System/sys/content_protection.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Kernel/xnu/bsd/sys/content_protection.h", "$out"]
 
 [[generate]]
 outputs = ["Kernel/sys/decmpfs.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libcopyfile/include/Kernel/sys/decmpfs.h", "$out"]
 
 [[generate]]
 outputs = ["xpc/private.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/libsystem_info/include/xpc/private.h", "$out"]
 
 [[generate]]
 outputs = ["membership.h"]
-tool    = "rv"
+tool    = "forge"
 argv    = ["stage", "$tree/Manifests/Libc/include/membership.h", "$out"]
 
 [deps]
@@ -85,7 +85,7 @@ internal = [
     "compiler-rt",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin", "-fblocks",
     "-DCOPYFILE_NO_QUARANTINE", "-include", "stdbool.h", "-DPRIVATE",
@@ -93,7 +93,7 @@ cflags = [
     "-Wno-unused-function", "-Wno-format",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-Os", "-fexceptions", "-fno-builtin", "-fblocks",
     "-DCOPYFILE_NO_QUARANTINE", "-include", "stdbool.h", "-DPRIVATE",

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # S04's boot_args layout check: boot_args_layout.c holds only _Static_asserts,
 # so compiling it is the test, and it writes no output file. The arm64 pass is

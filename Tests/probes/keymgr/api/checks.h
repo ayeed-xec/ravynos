@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
-#ifndef RAVYNOS_PROBE_KEYMGR_CHECKS_H
-#define RAVYNOS_PROBE_KEYMGR_CHECKS_H
+#ifndef PROBE_KEYMGR_CHECKS_H
+#define PROBE_KEYMGR_CHECKS_H
 
 #include <dlfcn.h>
 #include <errno.h>

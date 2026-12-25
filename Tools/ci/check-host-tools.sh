@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # No GPL program is run by the build (ADR-17, SYSTEM-DESIGN.md 2.2, 5.6). The
 # gate scans every script, workflow, image recipe, build file and Rust command
@@ -136,7 +136,7 @@ while IFS= read -r f; do
         # that the same units build and pass under more than one toolchain, so
         # it runs the host GCC, binutils and QEMU on public runners. The link
         # gate next to it does the same to prove the archive links with no libc.
-        # Neither is part of the ravynOS build, which stays in the gate image.
+        # Neither is part of the GRAPHYX build, which stays in the gate image.
         .github/workflows/corecrypto.yml|Tools/ci/check-freestanding-link.sh) continue ;;
         Tools/ci/check-libcorecrypto-link.sh) continue ;;
     esac
@@ -167,8 +167,8 @@ while IFS= read -r f; do
     esac
 done <<< "$scripts"
 
-# rv test runs a spec's `run` through sh -c, so each is a command line. The
-# value is judged as rv reads it, on the line that sets it.
+# forge test runs a spec's `run` through sh -c, so each is a command line. The
+# value is judged as forge reads it, on the line that sets it.
 . Tools/ci/testspec.sh
 while IFS= read -r f; do
     [ -n "$f" ] || continue

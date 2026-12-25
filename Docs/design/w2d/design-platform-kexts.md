@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
-# W2d design: the platform kexts (x86_64 `ACPIPlatform`, arm64 `RVVirtPlatform`)
+# W2d design: the platform kexts (x86_64 `ACPIPlatform`, arm64 `VirtualBoardPlatform`)
 
-Design date 2026-12-17. Repository `/home/user/ravynos`, branch `wave-2d-boot`, xnu
+Design date 2026-12-17. Repository `the repository root`, branch `wave-2d-boot`, xnu
 `Kernel/xnu` (xnu-12377.121.6, pristine). Design only: nothing in the repository was
 edited or built. One compile experiment ran in the session scratchpad
 (`/tmp/claude-0/s/158806692692/scratchpad/pk/pk.cpp`, section 2.10).
@@ -31,15 +31,15 @@ design supplies them as two kexts of ours, BSD-2-Clause, subclassing the open xn
 (`IODTPlatformExpert`, `IOCPU`, `IOCPUInterruptController`, `IORTC`, `IOInterruptController`,
 `IOPMGR`), delivered in the prelinked boot collection that the kernel-collection lane builds.
 
-- **x86_64, `Kernel/Extensions/ACPIPlatform/`** (bundle `org.ravynos.driver.ACPIPlatform`):
+- **x86_64, `Kernel/Extensions/ACPIPlatform/`** (bundle `org.graphyx.driver.ACPIPlatform`):
   `ACPIPlatformExpert` reads RSDP, XSDT, MADT and FADT (no AML); creates one CPU nub per
   enabled MADT processor and an RTC nub; creates `ACPICPUInterruptController`, which
   sets the CPU count with `ml_set_max_cpus`; `ACPICPU` registers each CPU in xnu's
   two-phase `ml_processor_register` protocol; `ACPIRTC` reads the CMOS clock and publishes
   `IORTC`. No CPU power-management kext: xnu's own `hlt` idle path is used.
-- **arm64, `Kernel/Extensions/RVVirtPlatform/`** (bundle `org.ravynos.driver.RVVirtPlatform`):
-  `RVVirtPlatformExpert`, `RVGICv3` (the child of xnu's passthrough interrupt controller,
-  sends IPIs), `RVVirtPMGR` (`IOPMGR` over PSCI), `RVPL031RTC`. All four are on the boot
+- **arm64, `Kernel/Extensions/VirtualBoardPlatform/`** (bundle `org.graphyx.driver.VirtualBoardPlatform`):
+  `VirtualBoardPlatformExpert`, `GICv3` (the child of xnu's passthrough interrupt controller,
+  sends IPIs), `VirtualBoardPMGR` (`IOPMGR` over PSCI), `PL031RTC`. All four are on the boot
   path: `AppleARMSMP`'s `cpu_boot_thread` waits without timeout for the platform expert,
   a child interrupt controller and an `IOPMGR`, and the boot CPU's first IPI panics unless
   it goes through the interrupt controller's `sendIPI`.
@@ -55,14 +55,14 @@ to "`Still waiting for root device`" (or `BSD root: md0` when the ramdisk lane i
 
 In scope:
 
-1. The contract xnu imposes on platform kexts on x86_64 and on arm64 (RVVIRT), up to
+1. The contract xnu imposes on platform kexts on x86_64 and on arm64 (VIRTBOARD), up to
    `bsd_init` reaching the root-device search, established from source.
 2. The kexts that satisfy it, their classes, matching, data structures and behaviour.
 3. Where they live (DESIGN 3.2 layout), how they are compiled, against which headers, by
    which script, and how they reach the boot collection.
 4. Tests with one serial milestone per step, and negative tests.
 5. The interface this design needs from the loader lane, the kernel-collection lane and the
-   RVVIRT board lane, stated as requirements on them.
+   VIRTBOARD board lane, stated as requirements on them.
 
 Non-goals (each named so nothing here pretends to cover it):
 
@@ -74,7 +74,7 @@ Non-goals (each named so nothing here pretends to cover it):
 - SMP bring-up of application processors on x86_64 (the design registers every MADT CPU
   correctly; starting APs is step P11 and is tested with `-smp 4`).
 - The kernel collection builder and the loader's collection mapping (kernel-collection
-  design), RVVIRT configuration and board library (arm64-board design), mockfs, ramdisk,
+  design), VIRTBOARD configuration and board library (arm64-board design), mockfs, ramdisk,
   static T0 (boot-path X9-X11).
 
 ---
@@ -88,7 +88,7 @@ Non-goals (each named so nothing here pretends to cover it):
 | D1 | The built-in personality table holds only `IOPanicPlatform` (provider `IOPlatformExpertDevice`, `IOProbeScore 0`) and `IOExclaveProxy`. | `iokit/KernelConfigTables.cpp:35-47` | VERIFIED |
 | D2 | `IOPanicPlatform::start` panics `Unable to find driver for this platform: "%s".` A platform expert must match `IOPlatformExpertDevice` with a probe score above 0 and start successfully; if our `start` fails, `IOPanicPlatform` is the remaining candidate and the same panic follows. | `iokit/Kernel/IOPlatformExpert.cpp:2356-2368` (panic 2364) | VERIFIED (code); fallback order INFERENCE |
 | D3 | No kext linker in this kernel: `CONFIG_KXLD` is in no `MASTER.<arch>`; kexts arrive only prelinked in the `MH_FILESET` boot collection. | `config/MASTER:541`, `libkern/c++/OSKext.cpp:1492` (boot-path section 4, design-kernel-collection 2.1-2.3) | VERIFIED by those surveys (not re-read in this task) |
-| D4 | A kext may declare `com.apple.kpi.private`; the "only Apple kexts" check (bundle prefix `com.apple.` plus copyright string) is compiled only under `CONFIG_KXLD`, so an `org.ravynos.*` bundle is accepted. | `libkern/c++/OSKext.cpp:208,211,9728-9730,9815-9851` | VERIFIED |
+| D4 | A kext may declare `com.apple.kpi.private`; the "only Apple kexts" check (bundle prefix `com.apple.` plus copyright string) is compiled only under `CONFIG_KXLD`, so an `org.graphyx.*` bundle is accepted. | `libkern/c++/OSKext.cpp:208,211,9728-9730,9815-9851` | VERIFIED |
 | D5 | Kexts link against `com.apple.kpi.*` only; a dependency on `com.apple.kernel` is refused. Compatible versions: `com.apple.kpi.iokit` 7.0, `libkern` 8.0.0d0, `mach` 8.0.0d0, `private` 8.0.0b1, `unsupported` 8.0.0b1. | `OSKext.cpp:9720-9741`; `config/System.kext/PlugIns/{IOKit,Libkern,Mach,Private,Unsupported}.kext/Info.plist` | VERIFIED |
 
 ### 2.2 x86_64: the sequence from IOKit start to the root search
@@ -122,11 +122,11 @@ Non-goals (each named so nothing here pretends to cover it):
 | `setCPUInterruptProperties` → `waitForService(IOInterruptController with IOPlatformInterruptController=true)` (`IOPlatformExpert.cpp:468-480`, 475) | none | x86: not called on our path (no device interrupt controller before I/O APIC work). arm64: `PassthruInterruptController::init` registers that service (`PassthruInterruptController.cpp:42-56`) | VERIFIED |
 | `callPlatformFunction(name, waitForFunction=true)` → `waitForService(resourceMatching(name))` (`IOPlatformExpert.cpp:1567`) | none | we never call it with `true`; `IOSecureBSDRoot` calls it with `false` | VERIFIED |
 | `IOCPUInterruptController::registerInterrupt` (S14) | none | every CPU's `initCPU` → `enableCPUInterrupt` | VERIFIED |
-| `IOKitInitializeTime` `IORTC` (S15) | 30 s | `ACPIRTC` / `RVPL031RTC` `publishResource("IORTC", this)` | VERIFIED |
+| `IOKitInitializeTime` `IORTC` (S15) | 30 s | `ACPIRTC` / `PL031RTC` `publishResource("IORTC", this)` | VERIFIED |
 | `IOKitInitializeTime` `IONVRAM` (x86 only) | 30 s | `registerNVRAMController` → `publishResource("IONVRAM")` (`IOPlatformExpert.cpp:1491-1541`, 1540); not provided before T0 (6.6) | VERIFIED |
 | `IOFindBSDRoot` `IOBSD` (S16) | 30 s | kernel itself (`IOKitBSDInit.cpp:119`, boot-path 2.2) | VERIFIED by survey |
 | `IOSecureBSDRoot` (S17) | 30 s, arm64 only | any `IOPlatformExpert` subclass | VERIFIED |
-| arm64 `cpu_boot_thread`: platform expert, child controller, `IOPMGR`, each CPU nub (2.9) | none | `RVVirtPlatformExpert`, `RVGICv3`, `RVVirtPMGR`, loader CPU nodes | VERIFIED |
+| arm64 `cpu_boot_thread`: platform expert, child controller, `IOPMGR`, each CPU nub (2.9) | none | `VirtualBoardPlatformExpert`, `GICv3`, `VirtualBoardPMGR`, loader CPU nodes | VERIFIED |
 
 ### 2.4 x86_64 interrupt delivery
 
@@ -208,7 +208,7 @@ and skips them (INFERENCE that QEMU q35 emits type 0 for APIC IDs < 255; experim
   (`IOKitBSDInit.cpp:1104-1121`, `bsd/kern/sys_generic.c:2232`), so no UUID before NVRAM is
   not a hang. VERIFIED.
 
-### 2.9 arm64 (RVVIRT, `USE_APPLEARMSMP`)
+### 2.9 arm64 (VIRTBOARD, `USE_APPLEARMSMP`)
 
 | # | What happens | Where | Kind |
 |---|---|---|---|
@@ -230,7 +230,7 @@ interrupt specifiers whose controller is the GIC driver. VERIFIED chain M2-M4.
 
 `pk.cpp` (an `IODTPlatformExpert`, an `IOCPUInterruptController` and an `IORTC` subclass
 using `inb`/`outb`) compiled with stage-1 clang `--target=x86_64-apple-macos26.5 -mkernel
--fapple-kext -nostdinc -DKERNEL` against `.scratch/xnu-make/w2d-cx-04-probe/x86_64-ravynos/xnu/obj/EXPORT_HDRS/*`
+-fapple-kext -nostdinc -DKERNEL` against `.scratch/xnu-make/w2d-cx-04-probe/x86_64-graphyx/xnu/obj/EXPORT_HDRS/*`
 plus `Kernel/xnu/EXTERNAL_HEADERS`:
 
 - without `-DKERNEL_PRIVATE`: `IOKit/IOCPU.h:68: unknown type name 'ipi_handler_t'`
@@ -251,13 +251,13 @@ VERIFIED (exit status 1 both times). And `IOCPU.h`, `IOPMGR.h` are installed onl
 | Item | State | Kind |
 |---|---|---|
 | `Kernel/Extensions/` | `dir` in `Tools/ci/layout.txt:44`; only `README.md` ("Nothing here yet"; links a non-existent `../patches/`). | VERIFIED |
-| `Boot/loader/main.c:340-353` | x86 tree: root `compatible = "ravynos,vm"`; `/cpus/cpu@0` with `reg 0`, `device_type "cpu"`. | VERIFIED (in flux) |
+| `Boot/loader/main.c:340-353` | x86 tree: root `compatible = "graphyx,vm"`; `/cpus/cpu@0` with `reg 0`, `device_type "cpu"`. | VERIFIED (in flux) |
 | `Boot/loader/main.c:451-475` | `/efi/configuration-table/<GUID>` nodes with `guid`, `table` (u64, firmware physical address) and `alias` (`ACPI_20`, `ACPI`, `SMBIOS`, `SMBIOS3`); `/efi/platform`; no `/options`. | VERIFIED (in flux) |
 | `Boot/loader/acpi.c` | finds RSDP (v2 then v1 GUID), checks signature and checksums, parses MCFG. | VERIFIED (read 1-130) |
 | Kernel-collection design | Builder, loader mapping, test-kext ladder L1-L5; L6 = "platform kexts (boot-path X8)". Kext build helper planned at `Tests/boot/kc/build-kext.sh`. | VERIFIED (document) |
-| RVVIRT board design | ADT layout (`design-arm64-board.md:396-405`): root `ravynos,rvvirt`, `/cpus/cpu0` with `interrupts`/`interrupt-parent`, `/arm-io/gic` (`arm,gic-v3`), `/arm-io/psci`; no RTC node, no `/options`. D-9 names `RVVirtPlatform`, `RVGICv3`, `RVVirtPMGR`. | VERIFIED (document) |
-| rv `kind = "kext"` | `Tools/rv/src/ninja.rs:8-20,510-526` lays out a bundle and links with `ld64 -kext`; it has no kernel header root and ADR-50 freezes new schema. | VERIFIED |
-| Precedent for a kernel-side component rv does not build | `Manifests/libfirehose_kernel/manifest.toml`: `state = "incomplete"`, `sources = []`, a `build.sh` that `Kernel/make.sh` runs against the kernel build's headers. | VERIFIED |
+| VIRTBOARD board design | ADT layout (`design-arm64-board.md:396-405`): root `graphyx,virtboard`, `/cpus/cpu0` with `interrupts`/`interrupt-parent`, `/arm-io/gic` (`arm,gic-v3`), `/arm-io/psci`; no RTC node, no `/options`. D-9 names `VirtualBoardPlatform`, `GICv3`, `VirtualBoardPMGR`. | VERIFIED (document) |
+| forge `kind = "kext"` | `Tools/forge/src/ninja.rs:8-20,510-526` lays out a bundle and links with `ld64 -kext`; it has no kernel header root and ADR-50 freezes new schema. | VERIFIED |
+| Precedent for a kernel-side component forge does not build | `Manifests/libfirehose_kernel/manifest.toml`: `state = "incomplete"`, `sources = []`, a `build.sh` that `Kernel/make.sh` runs against the kernel build's headers. | VERIFIED |
 
 ---
 
@@ -283,11 +283,11 @@ VERIFIED (exit status 1 both times). And `IOCPU.h`, `IOPMGR.h` are installed onl
     getUTCTimeOfDay -> IORTC
 ```
 
-| Component | Directory | Classes (all `org.ravynos.driver.*` bundles) |
+| Component | Directory | Classes (all `org.graphyx.driver.*` bundles) |
 |---|---|---|
 | x86_64 platform kext | `Kernel/Extensions/ACPIPlatform/` (comp) | `ACPIPlatformExpert`, `ACPICPUInterruptController`, `ACPICPU`, `ACPIRTC`; C table reader `acpi_tables.c`; C calendar code `cmos_time.c` |
-| arm64 platform kext | `Kernel/Extensions/RVVirtPlatform/` (comp) | `RVVirtPlatformExpert`, `RVGICv3`, `RVVirtPMGR`, `RVPL031RTC` |
-| Manifests | `Manifests/ACPIPlatform/manifest.toml`, `Manifests/RVVirtPlatform/manifest.toml` | `kind = "kext"`, `layer = "kernel"`, `license = "BSD-2-Clause"`, `state = "incomplete"` with the libfirehose comment ("rv carries it but does not build it; `Kernel/make.sh` builds it") |
+| arm64 platform kext | `Kernel/Extensions/VirtualBoardPlatform/` (comp) | `VirtualBoardPlatformExpert`, `GICv3`, `VirtualBoardPMGR`, `PL031RTC` |
+| Manifests | `Manifests/ACPIPlatform/manifest.toml`, `Manifests/VirtualBoardPlatform/manifest.toml` | `kind = "kext"`, `layer = "kernel"`, `license = "BSD-2-Clause"`, `state = "incomplete"` with the libfirehose comment ("forge carries it but does not build it; `Kernel/make.sh` builds it") |
 | Kext build script | `Kernel/kext.sh` (file in the `dir` `Kernel`, beside `make.sh`; no make) | compile, link, bundle, used by `Kernel/make.sh` and by `Tests/boot/kc` |
 | Host unit tests | `Tests/host/acpi-tables/` (`part` subtree) | synthesized tables, no binary fixtures |
 | Boot tests | `Tests/boot/platform/` (`part`) | `run.sh`, `test.toml` kind `qemu` |
@@ -296,10 +296,10 @@ VERIFIED (exit status 1 both times). And `IOCPU.h`, `IOPMGR.h` are installed onl
 Layout changes (one commit, both files, `layout.txt:23-26` rule):
 
 - `Tools/ci/layout.txt`: add `comp  Kernel/Extensions/ACPIPlatform` and
-  `comp  Kernel/Extensions/RVVirtPlatform` under `dir Kernel/Extensions`.
+  `comp  Kernel/Extensions/VirtualBoardPlatform` under `dir Kernel/Extensions`.
 - `Docs/DESIGN.md` 3.2, the `Extensions/` line becomes
   `└── Extensions/               our IOKit drivers (platform, storage, net, GPU, input)` with a
-  child line `│       ACPIPlatform/  RVVirtPlatform/   platform expert, CPU, interrupt, RTC`
+  child line `│       ACPIPlatform/  VirtualBoardPlatform/   platform expert, CPU, interrupt, RTC`
   (the gate matches basenames as substrings, `check-layout.sh:241-264`).
 - `Tools/ci/gates.sh`: add `Kernel/kext.sh` to the shellcheck glob (repo-rules 2.4).
 - `Kernel/Extensions/README.md`: replace "Nothing here yet", fix the stale `../patches/` link.
@@ -312,9 +312,9 @@ Kernel/Extensions/ACPIPlatform/
   src/acpi_tables.c  src/cmos_time.c  src/kmod_info.c
   src/ACPIPlatformExpert.{h,cpp}  src/ACPICPUInterruptController.{h,cpp}
   src/ACPICPU.{h,cpp}  src/ACPIRTC.{h,cpp}
-Kernel/Extensions/RVVirtPlatform/
-  README.md  Info.plist  src/kmod_info.c  src/RVVirtPlatformExpert.{h,cpp}
-  src/RVGICv3.{h,cpp}  src/RVVirtPMGR.{h,cpp}  src/RVPL031RTC.{h,cpp}
+Kernel/Extensions/VirtualBoardPlatform/
+  README.md  Info.plist  src/kmod_info.c  src/VirtualBoardPlatformExpert.{h,cpp}
+  src/GICv3.{h,cpp}  src/VirtualBoardPMGR.{h,cpp}  src/PL031RTC.{h,cpp}
 ```
 
 ---
@@ -324,7 +324,7 @@ Kernel/Extensions/RVVirtPlatform/
 ### 5.1 Personalities (`ACPIPlatform/Info.plist`, XML)
 
 ```
-CFBundleIdentifier        org.ravynos.driver.ACPIPlatform
+CFBundleIdentifier        org.graphyx.driver.ACPIPlatform
 CFBundleExecutable        ACPIPlatform
 OSBundleRequired          Root
 OSBundleLibraries         com.apple.kpi.iokit 8.0.0, com.apple.kpi.libkern 8.0.0,
@@ -346,10 +346,10 @@ devices, used as `compatible` strings on nubs we create (INFERENCE that IONameMa
 non-device-tree nub goes through `IODTPlatformExpert::compareNubName` and its
 `compatible` OSData; experiment E4).
 
-`RVVirtPlatform/Info.plist` is the same shape with `RVVirtPlatformExpert` (`IONameMatch
-"ravynos,rvvirt"`, score 10000), `RVGICv3` (`IOProviderClass IOPlatformDevice`, `IONameMatch
-"arm,gic-v3"`), `RVVirtPMGR` (matches the `/arm-io/psci` nub, `IONameMatch "arm,psci-1.0"`),
-`RVPL031RTC` (`IONameMatch "arm,pl031"`).
+`VirtualBoardPlatform/Info.plist` is the same shape with `VirtualBoardPlatformExpert` (`IONameMatch
+"graphyx,virtboard"`, score 10000), `GICv3` (`IOProviderClass IOPlatformDevice`, `IONameMatch
+"arm,gic-v3"`), `VirtualBoardPMGR` (matches the `/arm-io/psci` nub, `IONameMatch "arm,psci-1.0"`),
+`PL031RTC` (`IONameMatch "arm,pl031"`).
 
 ### 5.2 Table reader (pure C, no kernel headers, host-testable)
 
@@ -444,9 +444,9 @@ ranges) and `cmos_encode(int64_t secs, uint8_t status_b, uint8_t *regs, uint8_t 
 ### 5.5 arm64 classes
 
 ```c++
-class RVVirtPlatformExpert : public IODTPlatformExpert { /* deleteList "()",
+class VirtualBoardPlatformExpert : public IODTPlatformExpert { /* deleteList "()",
     excludeList "('chosen', 'options', 'memory-map', 'defaults')", UTC forwarding */ };
-class RVGICv3 : public IOInterruptController {
+class GICv3 : public IOInterruptController {
     // GICD/GICR from the nub's "reg" (IODTResolveAddressing through getNubResources)
     IOReturn registerInterrupt(IOService *, int, void *, IOInterruptHandler, void *) override;
     IOReturn getInterruptType(IOService *, int, int *) override;
@@ -456,13 +456,13 @@ class RVGICv3 : public IOInterruptController {
     void sendIPI(unsigned int cpu_id, bool deferred) override;   // ICC_SGI1R_EL1
     void cancelDeferredIPI(unsigned int cpu_id) override;
 };
-class RVVirtPMGR : public IOPMGR { /* enableCPUCore(cpu, pa) = PSCI CPU_ON;
+class VirtualBoardPMGR : public IOPMGR { /* enableCPUCore(cpu, pa) = PSCI CPU_ON;
     disableCPUCore = PSCI CPU_OFF; clusters: one always-on cluster;
     initCPUIdle/enter/exit/update: no deeper idle state than WFI, timeouts unchanged */ };
-class RVPL031RTC : public IORTC { /* RTCDR read, RTCLR write, RTCIMSC alarm mask */ };
+class PL031RTC : public IORTC { /* RTCDR read, RTCLR write, RTCIMSC alarm mask */ };
 ```
 
-The interrupt specifier convention of `RVGICv3` (the cells of a nub's `interrupts`):
+The interrupt specifier convention of `GICv3` (the cells of a nub's `interrupts`):
 one u32 per interrupt, INTID (SGI 0-15, PPI 16-31, SPI 32+). CPU nodes carry exactly three:
 `<SGI 0, PPI 23 (PMU), SGI 1>` for IPI, PMI, deferred IPI (M3). INFERENCE for the PMU PPI
 number on QEMU `virt` (experiment A-E2).
@@ -471,12 +471,12 @@ number on QEMU `virt` (experiment A-E2).
 
 | To | Requirement | Why |
 |---|---|---|
-| Loader, x86_64 | Root `compatible` = `"ACPI"` followed by `"ravynos,vm"` when the ACPI 2.0 (or 1.0) RSDP is in the configuration table. | personality match (5.1, ADR-P9) |
+| Loader, x86_64 | Root `compatible` = `"ACPI"` followed by `"graphyx,vm"` when the ACPI 2.0 (or 1.0) RSDP is in the configuration table. | personality match (5.1, ADR-P9) |
 | Loader, x86_64 | Stop writing `/cpus/cpu@0` (`main.c:348-353`); the MADT is the CPU list (ADR-P2). Until then `deleteList` removes it. | one source of truth |
 | Loader, both | An empty `/options` node. | `processTopLevel` asserts `gIOOptionsEntry` on DEVELOPMENT (S6); arm64 T0 kernel is DEVELOPMENT (board D-6) |
 | Loader, x86_64 | The EFI system table and configuration table must be readable where `efi_get_cfgtbl_by_guid` looks (physmap of the low bits of `efiSystemTable` and of `ConfigurationTable`, `model_dep.c:1809-1880`). | S2: otherwise panic before IOKit (risk R1) |
 | Loader, arm64 (board 4.3 table) | `/cpus/cpuN`: `interrupts` = 3 cells as in 5.5, `interrupt-parent` = GIC `AAPL,phandle`; `/arm-io/gic`: `interrupt-controller`, `AAPL,phandle`; new `/arm-io/rtc` (`compatible "arm,pl031"`, `reg`, `interrupts`); `/arm-io/psci` `compatible "arm,psci-1.0"`, `method`. | M3, M6, 6.8 |
-| Kernel-collection builder | Accept `com.apple.kpi.private` from `org.ravynos.*` bundles (D4); include both kexts when asked; `OSBundleRequired Root`. | D3, D4 |
+| Kernel-collection builder | Accept `com.apple.kpi.private` from `org.graphyx.*` bundles (D4); include both kexts when asked; `OSBundleRequired Root`. | D3, D4 |
 | Kernel-collection lane | Use `Kernel/kext.sh` instead of a second helper under `Tests/boot/kc/` (7.1). | one compile path |
 
 ---
@@ -581,14 +581,14 @@ store is the EFI variable service, called through `gPEEFIRuntimeServices` with
 `pal_efi_call_in_64bit_mode` (2.7), using Apple's NVRAM GUIDs so `nvram(8)` behaves
 (archived S06). It registers with `registerNVRAMController`, which publishes `IONVRAM` and
 the platform UUID (2.8). The loader's runtime window is already shown to answer
-`GetVariable` (`loader.md` 2.3, `RVCHK get-variable status=0`). QEMU needs a writable
+`GetVariable` (`loader.md` 2.3, `CHECK get-variable status=0`). QEMU needs a writable
 `OVMF_VARS` pflash for persistence (R10). Not designed further here; it gets its own
 design note before P10.
 
 ### 6.7 arm64 behaviour
 
-- `RVVirtPlatformExpert`: as 6.1 steps 1, 6 (no ACPI); nubs from the ADT; UTC forwarding.
-- `RVGICv3::start`: map GICD and GICR; disable the distributor, set every SPI to group 1,
+- `VirtualBoardPlatformExpert`: as 6.1 steps 1, 6 (no ACPI); nubs from the ADT; UTC forwarding.
+- `GICv3::start`: map GICD and GICR; disable the distributor, set every SPI to group 1,
   priority 0xa0, target the boot CPU's affinity; wake this CPU's redistributor
   (`GICR_WAKER`); enable group 1 (`ICC_IGRPEN1_EL1`, `ICC_PMR_EL1 = 0xf0`); then M6:
   `getPlatform()->setCPUInterruptProperties(provider)` (waits for the passthrough, 2.3),
@@ -600,11 +600,11 @@ design note before P10.
   QEMU has no deferral hardware; the semantics are "at the latest after the deferral",
   so immediate delivery is correct), `cancelDeferredIPI`: nothing pending to cancel because
   delivery was immediate. INFERENCE about xnu's tolerance of early delivery (experiment A-E3).
-- `RVVirtPMGR`: `enableCPUCore(cpu, pa)` = PSCI `CPU_ON(mpidr, pa, 0)` over `hvc` or `smc`
+- `VirtualBoardPMGR`: `enableCPUCore(cpu, pa)` = PSCI `CPU_ON(mpidr, pa, 0)` over `hvc` or `smc`
   per `/arm-io/psci method`; error codes logged and turned into a panic naming the CPU
   (a CPU that fails to start is a boot failure). `disableCPUCore` = PSCI `CPU_OFF` (runs on
   the target CPU). One cluster, never powered down.
-- `RVPL031RTC`: `getGMTTimeOfDay` = `RTCDR`; `setGMTTimeOfDay` = `RTCLR`; `setAlarmEnable`
+- `PL031RTC`: `getGMTTimeOfDay` = `RTCDR`; `setGMTTimeOfDay` = `RTCLR`; `setAlarmEnable`
   = `RTCMR` + `RTCIMSC` (the GIC routes its SPI).
 
 ---
@@ -623,7 +623,7 @@ tools: it calls stage-1 `clang`/`clang++` and the Apple ld64 path from
   -fno-builtin -fno-common -DKERNEL -DKERNEL_PRIVATE -DAPPLE -DNeXT
   -I<KF>/Headers -I<KF>/PrivateHeaders -isystem <clang resource dir>/include`;
   `-Wall -Wextra -Werror` as `Boot/build.sh` does for loader code.
-- `kmod_info.c` with `KMOD_EXPLICIT_DECL(org.ravynos.driver.<Name>, "1.0.0", _start, _stop)`
+- `kmod_info.c` with `KMOD_EXPLICIT_DECL(org.graphyx.driver.<Name>, "1.0.0", _start, _stop)`
   (`osfmk/mach/kmod.h:155`) plus xnu's `libkern/kmod/cplus_start.c`/`cplus_stop.c`
   compiled from the pristine tree (design-kernel-collection 9).
 - Link: `ld64 -arch <arch> -kext -platform_version macos 26.5 26.5` (ADR-04); output
@@ -641,7 +641,7 @@ components of the target architecture after the kernel link, in the same run dir
 
 ### 7.3 To the boot image
 
-`rv kernelcache <kernel> <run>/kexts/ACPIPlatform.kext ... -o <run>/kernelcache`
+`forge kernelcache <kernel> <run>/kexts/ACPIPlatform.kext ... -o <run>/kernelcache`
 (design-kernel-collection 9), then `Boot/image.sh --kernel <run>/kernelcache`. Nothing new
 in the loader for kexts beyond what that design specifies.
 
@@ -686,13 +686,13 @@ Prerequisites: boot-path X1-X5 (banner), kernel-collection L1-L5.
 
 Every boot step is run three times; a step passes only if all three runs show the milestone.
 
-### 8.3 arm64 ladder (`Tests/boot/platform/` with `--arch arm64`; prerequisites RVVIRT A1-A7)
+### 8.3 arm64 ladder (`Tests/boot/platform/` with `--arch arm64`; prerequisites VIRTBOARD A1-A7)
 
 | Step | Milestone (PL011) | Negative check |
 |---|---|---|
-| A-B1 | `RVVirtPlatformExpert` start line; no `Unable to find driver` | ADT root without `ravynos,rvvirt`: `Unable to find driver` |
-| A-B2 | `RVGICv3: GICD v3 ... redistributor awake`; `cpu_boot_thread` passes `ml_set_max_cpus` (the `RVVirtPMGR: start` line appears, M2) | test ADT with one specifier per CPU node: panic `Platform does not support ACC Fast IPI` (M3, M4); with none: panic `Error finding interrupts for CPU 0` |
-| A-B3 | boot CPU's self-IPI seen (`RVGICv3: SGI 0 on cpu 0` once), boot proceeds into `bsd_init`; `RVPL031RTC: <date>` | — |
+| A-B1 | `VirtualBoardPlatformExpert` start line; no `Unable to find driver` | ADT root without `graphyx,virtboard`: `Unable to find driver` |
+| A-B2 | `GICv3: GICD v3 ... redistributor awake`; `cpu_boot_thread` passes `ml_set_max_cpus` (the `VirtualBoardPMGR: start` line appears, M2) | test ADT with one specifier per CPU node: panic `Platform does not support ACC Fast IPI` (M3, M4); with none: panic `Error finding interrupts for CPU 0` |
+| A-B3 | boot CPU's self-IPI seen (`GICv3: SGI 0 on cpu 0` once), boot proceeds into `bsd_init`; `PL031RTC: <date>` | — |
 | A-B4 | T0 gate lines as B5 | — |
 
 ---
@@ -702,8 +702,8 @@ Every boot step is run three times; a step passes only if all three runs show th
 ### ADR-P1 — Platform support is one kext per platform, written by us on xnu's open classes
 
 **Proposed.** x86_64 PCs and QEMU q35 get `Kernel/Extensions/ACPIPlatform`
-(`org.ravynos.driver.ACPIPlatform`); QEMU `virt` arm64 gets
-`Kernel/Extensions/RVVirtPlatform`. Each kext holds the platform expert, CPU and interrupt
+(`org.graphyx.driver.ACPIPlatform`); QEMU `virt` arm64 gets
+`Kernel/Extensions/VirtualBoardPlatform`. Each kext holds the platform expert, CPU and interrupt
 glue and the RTC driver as separate classes and personalities. BSD-2-Clause, our code,
 subclassing `IODTPlatformExpert`, `IOCPU`, `IOCPUInterruptController`,
 `IOInterruptController`, `IOPMGR` and `IORTC`.
@@ -740,7 +740,7 @@ power policy is archived S21's).
 
 ### ADR-P5 — Time of day comes from the platform's RTC through `IORTC`
 
-**Proposed.** `ACPIRTC` (CMOS, FADT century index) and `RVPL031RTC` publish `IORTC`; the
+**Proposed.** `ACPIRTC` (CMOS, FADT century index) and `PL031RTC` publish `IORTC`; the
 platform experts forward `get/setUTCTimeOfDay` to it.
 *Rejected:* EFI `GetTime` (a firmware call on every read, and only on x86); a platform
 expert that returns 0 (the calendar would start at 1970: wrong behaviour presented as a
@@ -758,13 +758,13 @@ definition); a file-backed store (no filesystem at that point).
 
 **Proposed.** `Kernel/make.sh` runs `installhdrs`; `Kernel/kext.sh` compiles and links
 kexts with Apple ld64 `-kext`; the components' manifests say `state = "incomplete"` with the
-same comment as `Manifests/libfirehose_kernel` (rv carries, `Kernel/make.sh` builds).
-*Rejected:* xnu's `EXPORT_HDRS` tree (fails, 2.10); rv's `kind = "kext"` build (no kernel
-header root, and new rv schema is frozen by ADR-50); per-kext Makefiles (ADR-60, make only
+same comment as `Manifests/libfirehose_kernel` (forge carries, `Kernel/make.sh` builds).
+*Rejected:* xnu's `EXPORT_HDRS` tree (fails, 2.10); forge's `kind = "kext"` build (no kernel
+header root, and new forge schema is frozen by ADR-50); per-kext Makefiles (ADR-60, make only
 in `Kernel/make.sh`); a second helper under `Tests/boot/kc/` (two compile paths for one kind
 of binary).
 
-### ADR-P8 — arm64 CPU nodes carry three interrupt specifiers and IPIs go through `RVGICv3::sendIPI`
+### ADR-P8 — arm64 CPU nodes carry three interrupt specifiers and IPIs go through `GICv3::sendIPI`
 
 **Proposed.** Loader CPU nodes have `<SGI 0, PPI 23, SGI 1>` with the GIC as parent, which
 puts `AppleARMSMP` on its interrupt-controller IPI path (`aic_ipis`).
@@ -773,12 +773,12 @@ it, `osfmk/arm64/machine_routines.c:257-264`); patching `AppleARMSMP`.
 
 ### ADR-P9 — Matching and identity
 
-**Proposed.** Bundle ids `org.ravynos.driver.<Name>`; platform experts match
+**Proposed.** Bundle ids `org.graphyx.driver.<Name>`; platform experts match
 `IOPlatformExpertDevice` by `IONameMatch` on the root `compatible` (`"ACPI"`,
-`"ravynos,rvvirt"`) with `IOProbeScore 10000`; the x86 loader adds `"ACPI"` in front of
-`"ravynos,vm"` when ACPI tables exist.
+`"graphyx,virtboard"`) with `IOProbeScore 10000`; the x86 loader adds `"ACPI"` in front of
+`"graphyx,vm"` when ACPI tables exist.
 *Rejected:* matching with no name (would claim any platform, including one a later
-platform kext should own); `"ravynos,vm"` alone (names the hypervisor, not the firmware
+platform kext should own); `"graphyx,vm"` alone (names the hypervisor, not the firmware
 interface the driver needs; real PCs boot the same loader).
 
 ---
@@ -787,14 +787,14 @@ interface the driver needs; real PCs boot the same loader).
 
 | # | Risk / unknown | Experiment that settles it |
 |---|---|---|
-| R1 | The kernel's own MADT count (S2) reads the EFI system table at `PHYSMAP_PTOV(efiSystemTable)` and the configuration table at `PHYSMAP_PTOV(ConfigurationTable & 0x3fffffff)` (`model_dep.c:1809-1880`). The loader's runtime window maps the system table at `0xffffff80003fc018` while the firmware's copy is elsewhere (`loader.md` 2.3, 4), so the physmap read may see the wrong page, the CRC check fails, the count is 0 and the kernel panics in `cpu_data_startup_init` before IOKit. | In the test kernel, repeat `efi_get_cfgtbl_by_guid` and `acpi_count_enabled_logical_processors` exactly (physmap = identity map of low memory in the test kernel) and print `RVCHK madt-cpus=<n>`; must be 1 for `-smp 1` and 4 for `-smp 4`. If 0, the loader lane decides between copying the system table and configuration table array to the physical address the window offset names, or another layout; this design does not change. |
+| R1 | The kernel's own MADT count (S2) reads the EFI system table at `PHYSMAP_PTOV(efiSystemTable)` and the configuration table at `PHYSMAP_PTOV(ConfigurationTable & 0x3fffffff)` (`model_dep.c:1809-1880`). The loader's runtime window maps the system table at `0xffffff80003fc018` while the firmware's copy is elsewhere (`loader.md` 2.3, 4), so the physmap read may see the wrong page, the CRC check fails, the count is 0 and the kernel panics in `cpu_data_startup_init` before IOKit. | In the test kernel, repeat `efi_get_cfgtbl_by_guid` and `acpi_count_enabled_logical_processors` exactly (physmap = identity map of low memory in the test kernel) and print `CHECK madt-cpus=<n>`; must be 1 for `-smp 1` and 4 for `-smp 4`. If 0, the loader lane decides between copying the system table and configuration table array to the physical address the window offset names, or another layout; this design does not change. |
 | R2 | Kernel.framework from `installhdrs` builds our classes with `KERNEL_PRIVATE` (2.10 showed `EXPORT_HDRS` cannot). | E2: run `installhdrs` in `Kernel/make.sh` scratch run; compile `pk.cpp` against it; `llvm-nm -u` lists only symbols in 2.7. |
 | R3 | Matching of `IONameMatch` against `compatible` on nubs created with properties, not from the DT. | E4: B3 run with `kextlog=0xfff` and `iokit=0x...` matching logs; if it fails, switch the personalities to `IOPropertyMatch` on `device_type`/a `acpi-hid` string, recorded in the ADR. |
 | R4 | `IOMemoryDescriptor::withPhysicalAddress` + `map()` on ACPI reclaim/NVS memory that the VM never manages (boot-path E13). | B2: the parse line appears; a fault there shows as a kernel trap with the PE in the backtrace. |
 | R5 | `IOPMrootDomain::start` on a platform with no ACPI sleep support. | B2/B3 with `kextlog`; any `IOPMrootDomain` panic or wait is visible before the root search. |
 | R6 | `/options` with no `nvram-proxy-data`: `IONVRAMCHRPHandler::init(this, NULL, 0)` path (`IONVRAM.cpp:1562-1602`, `IONVRAMCHRPHandler.cpp:295-320`). | B2 on RELEASE and DEVELOPMENT, with and without `/options`; record which is required (the assert makes it required on DEVELOPMENT). |
 | R7 | Stray external vectors after `ExitBootServices` (8259 or I/O APIC state left by OVMF). | B3 counts `IOInterruptStrays`; ten runs. |
-| R8 | arm64: `PassthruInterruptController::init` registers the controller (50) before creating the semaphore (53); a child registering in between would signal an invalid semaphore. INFERENCE from reading; the child normally waits in `setCPUInterruptProperties` (475) which needs `registerService` (49) first. | A-B2 twenty runs; if seen, `RVGICv3` delays its `registerInterrupt` until `waitForService` of the passthrough returns, which it already does. |
+| R8 | arm64: `PassthruInterruptController::init` registers the controller (50) before creating the semaphore (53); a child registering in between would signal an invalid semaphore. INFERENCE from reading; the child normally waits in `setCPUInterruptProperties` (475) which needs `registerService` (49) first. | A-B2 twenty runs; if seen, `GICv3` delays its `registerInterrupt` until `waitForService` of the passthrough returns, which it already does. |
 | R9 | arm64 PMU PPI number and GICv3 SGI group setup under QEMU 8.2.2 `virt,gic-version=3`, TCG. | A-E2: dump the FDT (`-machine dumpdtb`) for `arm,armv8-pmuv3` `interrupts`; A-B3 self-IPI line. |
 | R10 | Boot time: TCG plus 30 s `IONVRAM` against the run script's 90 s timeout (`Boot/run.sh`, boot-path 2.2). | B5 measures; the xnu boot mode's timeout is set from three measured runs plus margin, and lowered when P10 lands. |
 | R11 | `ACPIPlatform: waiting for CPU drivers` timer uses an `IOWorkLoop`; on x86 `IOPlatformExpertDevice::getWorkLoop` exists from `startIOServiceMatching` (`IOPlatformExpert.cpp:2103-2119`). | B2 negative shows the line. |
@@ -809,7 +809,7 @@ Each step is one commit series, verifiable alone. "Milestone" is what proves it.
 | # | Step | Where | Milestone | Depends on |
 |---|---|---|---|---|
 | P0 | ADR-P1..P9; layout lines; DESIGN 3.2; `Kernel/Extensions/README.md`; STATUS GAPs (sleep unsupported in `ACPICPU`, RTC alarm needs I/O APIC, NVRAM before T0, no ACPI S5) | `Docs/`, `Tools/ci/layout.txt` | `check-layout.sh`, commit gate, SPDX gate pass | — |
-| P1 | R1 experiment in the test kernel | `Boot/testkernel/` (loader lane owns any fix) | `RVCHK madt-cpus=1` under `-smp 1`, `=4` under `-smp 4` | loader X1-X3 |
+| P1 | R1 experiment in the test kernel | `Boot/testkernel/` (loader lane owns any fix) | `CHECK madt-cpus=1` under `-smp 1`, `=4` under `-smp 4` | loader X1-X3 |
 | P2 | `acpi_tables.c` + `cmos_time.c` and their host tests | `Kernel/Extensions/ACPIPlatform/{include,src}`, `Tests/host/acpi-tables/` | `acpi-tables: N passed, 0 failed`, ASan clean | — |
 | P3 | `installhdrs` pass in `Kernel/make.sh`; `Kernel/kext.sh`; empty-start probe kext (logs one line in `start`) built for x86_64 | `Kernel/make.sh`, `Kernel/kext.sh` | E2: kext links; `llvm-nm -u` only 2.7 symbols; relocation kinds as design-kernel-collection 2.6 | link lane (Apple ld64), xnu link |
 | P4 | Loader interface items 5.6 (x86 `compatible`, `/options`, no `/cpus`) | `Boot/loader/main.c` (loader lane) | test kernel prints the root `compatible` list and `/options` present | loader lane |
@@ -820,11 +820,11 @@ Each step is one commit series, verifiable alone. "Milestone" is what proves it.
 | P9 | `haltRestart` via FADT reset register | `ACPIPlatform/src` | T0 variant calling `reboot(RB_AUTOBOOT)` (if mockfs T0 has the syscall) shows the loader banner twice | P8 |
 | P10 | EFI-variable NVRAM (own design note first) | `ACPIPlatform/src` | no 30 s gap before root search; `IOPlatformUUID` in a kprintf of the registry | P8 |
 | P11 | x86_64 SMP | `ACPIPlatform/src` | B6 | P6 |
-| A1 | Loader ADT items 5.6 (arm64) | board/loader lane | arm64 test kernel prints CPU `interrupts` (3 cells), `/arm-io/rtc`, `/options` | RVVIRT A3-A4 |
-| A2 | `RVVirtPlatformExpert` + `RVPL031RTC` | `RVVirtPlatform/src` | A-B1; RTC line | RVVIRT A6, kernel-collection A1-A3 |
-| A3 | `RVGICv3` (passthrough child, SGI send, SPI dispatch) | `RVVirtPlatform/src` | A-B2 first half | A2 |
-| A4 | `RVVirtPMGR` | `RVVirtPlatform/src` | A-B2, A-B3 | A3 |
-| A5 | arm64 T0 gate | tests | A-B4 | RVVIRT A7-A10 |
+| A1 | Loader ADT items 5.6 (arm64) | board/loader lane | arm64 test kernel prints CPU `interrupts` (3 cells), `/arm-io/rtc`, `/options` | VIRTBOARD A3-A4 |
+| A2 | `VirtualBoardPlatformExpert` + `PL031RTC` | `VirtualBoardPlatform/src` | A-B1; RTC line | VIRTBOARD A6, kernel-collection A1-A3 |
+| A3 | `GICv3` (passthrough child, SGI send, SPI dispatch) | `VirtualBoardPlatform/src` | A-B2 first half | A2 |
+| A4 | `VirtualBoardPMGR` | `VirtualBoardPlatform/src` | A-B2, A-B3 | A3 |
+| A5 | arm64 T0 gate | tests | A-B4 | VIRTBOARD A7-A10 |
 
 The first three steps an implementer should start with, all doable before a linked kernel
 exists: **P0** (documents and layout, so later commits pass the gates), **P2** (the table

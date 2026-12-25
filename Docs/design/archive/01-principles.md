@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # 01 — Design principles
 
 > Background document. [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) is the design of record; where this document disagrees with it, SYSTEM-DESIGN.md is right. Status lives only in [STATUS.md](STATUS.md).
 
-This document states what ravynOS is, the three engineering pillars every
+This document states what GRAPHYX is, the three engineering pillars every
 subsystem is held against, and the rules that follow from them: the no-stubs
 doctrine and the licensing rules that gate every import. It also draws the
 factual line between this project and PureDarwin, and records our portability
@@ -15,7 +15,7 @@ the terms defined here.
 
 ## The mission
 
-ravynOS is an operating system that runs real macOS software natively. The
+GRAPHYX is an operating system that runs real macOS software natively. The
 compatibility target is the macOS 27.2.1 generation, build 26B131 ("Golden
 Gate", released 2026-11-09 —
 https://developer.apple.com/news/releases/?id=11092026d), which corresponds to
@@ -92,7 +92,7 @@ kernel exposes; it does not ripple through the frameworks.
 ### Native design
 
 Native design means the system is not an emulation stack, and no translation
-layer is allowed to become permanent architecture. Where ravynOS presents a
+layer is allowed to become permanent architecture. Where GRAPHYX presents a
 macOS API, the implementation behind it is a real subsystem of this OS —
 written for this kernel, scheduled by this scheduler, drawn by this window
 server. The alternative — load a Mach-O, trap every system call, shuffle
@@ -162,7 +162,7 @@ Acceptable licenses for code in the tree:
 | --- | --- |
 | APSL 2.0 | Apple's own open-source releases |
 | BSD (2/3/4-clause) | XNU-derived and BSD userland code |
-| BSD-2-Clause | Our own original code: kernel additions, drivers, shims, tools, `rv`, tests (every file carries `SPDX-License-Identifier: BSD-2-Clause`) |
+| BSD-2-Clause | Our own original code: kernel additions, drivers, shims, tools, `forge`, tests (every file carries `SPDX-License-Identifier: BSD-2-Clause`) |
 | MIT | MLX (https://opensource.apple.com/projects/mlx), other permissive imports |
 | Apache-2.0 | metal-cpp, other Apple-adjacent projects |
 | Zlib, ISC | Small vendored utilities |
@@ -189,7 +189,7 @@ Practices that make the rule enforceable:
 PureDarwin (https://github.com/PureDarwin/PureDarwin, https://puredarwin.org/)
 is the other serious project building on Apple's open-source releases, and
 this section exists because contributors deserve a plain account of why
-ravynOS is a separate codebase. Nothing here is a criticism of their work;
+GRAPHYX is a separate codebase. Nothing here is a criticism of their work;
 several of their components are excellent and we say below which ones we
 study. The differences are about architecture and targets:
 
@@ -208,7 +208,7 @@ study. The differences are about architecture and targets:
   frameworks, including the private SPI real applications call. This is the
   longer road (see [07-graphics.md](07-graphics.md)).
 - **Build hosts.** PureDarwin builds on Linux and macOS hosts. Our build
-  matrix targets Linux, FreeBSD, ravynOS itself, Windows and macOS (see the
+  matrix targets Linux, FreeBSD, GRAPHYX itself, Windows and macOS (see the
   portability matrix below), because a self-hosting OS needs a toolchain that
   is not anchored to one host. No host may be required: in particular,
   nothing in the build or CI needs a Mac or Apple's proprietary SDK
@@ -265,7 +265,7 @@ OS it is building for. The commitment level for each cell:
 | --- | --- | --- | --- |
 | Linux | Primary | Committed | Committed |
 | FreeBSD | Committed | Best effort | Best effort |
-| ravynOS (self-host) | Committed | Best effort | Best effort |
+| GRAPHYX (self-host) | Committed | Best effort | Best effort |
 | Windows | Best effort | Not planned | Not planned |
 | macOS | Committed | Committed | Best effort |
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Symbols XNU defines itself in the kernel link, so Kernel/libcc_kext must not
 # export them: a strong definition in the archive collides with XNU's strong

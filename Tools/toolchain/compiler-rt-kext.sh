@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Stage-1 kernel builtins: libclang_rt.cc_kext.a, compiler-rt's builtins
 # compiled for kernel code (x86_64, arm64, arm64e), built from the

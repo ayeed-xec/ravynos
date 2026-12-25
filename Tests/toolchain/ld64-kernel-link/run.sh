@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The stage-1 Apple ld64 (Tools/toolchain/ld64.sh, ADR-04) against the flag
 # families of xnu's kernel link. kernel.c is linked for x86_64 and for arm64e
@@ -25,7 +25,7 @@ set -uo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 here=$root/Tests/toolchain/ld64-kernel-link
-base=${RV_BUILD_DIR:-$root/.scratch}/ld64-kernel-link
+base=${BUILD_DIR:-$root/.scratch}/ld64-kernel-link
 mkdir -p "$base"
 work=$(mktemp -d "$base/run.XXXXXX")
 
@@ -160,7 +160,7 @@ plist_size=$(wc -c <"$work/symbolsets.plist")
 compile() {
     local arch=$1 src=$2 obj=$3
     shift 3
-    clang --target="$arch-ravynos-macosx" -mmacosx-version-min=26.0 -mkernel -ffreestanding \
+    clang --target="$arch-graphyx-macosx" -mmacosx-version-min=26.0 -mkernel -ffreestanding \
         -nostdlibinc -O1 -Wall -Wextra -Werror "$@" -c "$src" -o "$obj"
 }
 
@@ -185,7 +185,7 @@ only_flags=(-Wl,-add_split_seg_info -Wl,-kernel
 driver() {
     local arch=$1
     shift
-    clang++ --target="$arch-ravynos-macosx" -nostdlib "--ld-path=$LD64" -Wl,-Z "$@"
+    clang++ --target="$arch-graphyx-macosx" -nostdlib "--ld-path=$LD64" -Wl,-Z "$@"
 }
 
 # ---- the driver runs this linker and no other -------------------------------
@@ -205,7 +205,7 @@ esac
 # A --ld-path that names no program stops the driver: it does not go on to
 # look a linker up by name, which on a Linux host would find the GNU one.
 code=0
-clang++ --target=x86_64-ravynos-macosx -nostdlib "--ld-path=$work/no-such-linker" -Wl,-Z \
+clang++ --target=x86_64-graphyx-macosx -nostdlib "--ld-path=$work/no-such-linker" -Wl,-Z \
     -r "$work/none.o" -o "$work/no-such-linker.out" >"$work/no-such-linker.log" 2>&1 || code=$?
 check "a missing --ld-path program is an error (exit $code)" [ "$code" -ne 0 ]
 if grep -q -F "invalid linker name in argument '--ld-path=$work/no-such-linker'" "$work/no-such-linker.log" &&

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: both libkern grammars allocate their parser objects with
 #      `kalloc_type(type, Z_SET_NOTSHARED)`, and this tree defines no such
 #      flag: zalloc.h names it Z_SET_NOT_EARLY (0x0040, "skip the early

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # Pinned upstream trees (SYSTEM-DESIGN.md S01, ADR-10).
 #
-# `rv vendors check` compares `git rev-parse HEAD:<path>` with `tree` and fails
+# `forge vendors check` compares `git rev-parse HEAD:<path>` with `tree` and fails
 # on any difference. A vendored tree is never edited: deltas live in
-# Manifests/<component>/patches and are applied by rvpatch to a build copy.
+# Manifests/<component>/patches and are applied by patchseries to a build copy.
 # `prune` lists paths, relative to `path`, that are deliberately absent because
 # the upstream tree ships generator output or other copyleft files no license
 # rule accepts (ADR-17). The pin covers the pruned tree; a listed path that
@@ -14,7 +14,7 @@
 # `commit`; they are never committed, so they carry no `tree`.
 # `provenance` names the tree's provenance file (SYSTEM-DESIGN.md 2.1). Its
 # upstream URL, tag, commit, licence and patch directory must be the ones
-# here; `rv vendors check` compares them (ADR-37).
+# here; `forge vendors check` compares them (ADR-37).
 
 [[vendor]]
 name       = "xnu"
@@ -166,7 +166,7 @@ fetch      = false
 
 # The macOS 26.5 components (distribution-macOS tag macos-265, Docs/STATUS.md).
 # Each is imported at the tag the release names for it, whole, as the
-# component's folder; `rv vendors import` wrote the tag, commit and tree.
+# component's folder; `forge vendors import` wrote the tag, commit and tree.
 
 [[vendor]]
 name       = "libclosure"

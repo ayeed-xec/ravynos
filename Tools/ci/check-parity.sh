@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The parity ratchet (cut G-1): our framework headers may gain
 # `@interface` and `@protocol` declarations but never lose one. For every
-# snapshot in Docs/spec/parity this runs `rv parity --check`, which counts the
+# snapshot in Docs/spec/parity this runs `forge parity --check`, which counts the
 # supply now and compares it with the stored names and counts. A category that
 # shrank or a supplied name that disappeared is a failure; a demand count that
 # grew in Apple's index is a warning, because the index is not ours to pin.
@@ -22,23 +22,23 @@ if [ ! -d "$snapshots" ]; then
     exit 1
 fi
 
-rv=${RV:-}
-if [ -z "$rv" ]; then
-    rv=$(command -v rv 2>/dev/null) || true
+forge=${FORGE:-}
+if [ -z "$forge" ]; then
+    forge=$(command -v forge 2>/dev/null) || true
 fi
-if [ -z "$rv" ]; then
+if [ -z "$forge" ]; then
     run_dir=$root/build/parity
     mkdir -p "$run_dir" || exit 1
     run_dir=$(mktemp -d "$run_dir/run.XXXXXX") || exit 1
-    echo "== building Tools/rv into $run_dir"
-    if ! cargo build --offline --locked --manifest-path Tools/rv/Cargo.toml --target-dir "$run_dir" >&2; then
-        echo "error: Tools/rv did not build; the parity gate cannot run." >&2
+    echo "== building Tools/forge into $run_dir"
+    if ! cargo build --offline --locked --manifest-path Tools/forge/Cargo.toml --target-dir "$run_dir" >&2; then
+        echo "error: Tools/forge did not build; the parity gate cannot run." >&2
         exit 1
     fi
-    rv=$run_dir/debug/rv
+    forge=$run_dir/debug/forge
 fi
-if [ ! -x "$rv" ]; then
-    echo "error: rv is not executable at '$rv'; set RV or install it." >&2
+if [ ! -x "$forge" ]; then
+    echo "error: forge is not executable at '$forge'; set FORGE or install it." >&2
     exit 1
 fi
 
@@ -65,7 +65,7 @@ for framework in "${frameworks[@]}"; do
             exit 1
             ;;
     esac
-    if ! output=$("$rv" parity --framework "$framework" --check 2>&1); then
+    if ! output=$("$forge" parity --framework "$framework" --check 2>&1); then
         printf '%s\n' "$output"
         echo "error: parity regressed for $framework; supply may not shrink (Docs/spec/parity/$framework.md)." >&2
         status=1
@@ -75,7 +75,7 @@ for framework in "${frameworks[@]}"; do
         *"parity: $framework: supply"*) ;;
         *)
             printf '%s\n' "$output"
-            echo "error: rv parity said nothing about $framework; the check did not run." >&2
+            echo "error: forge parity said nothing about $framework; the check did not run." >&2
             status=1
             continue
             ;;
@@ -94,20 +94,20 @@ echo "parity gate: OK (${frameworks[*]})"
 # Docs/design/08-frameworks.md); an installed SDK gives the names of one
 # release. Nothing is written: the SDK is the developer's own copy, and only
 # counts leave this script.
-sdk=${RV_SDK:-}
+sdk=${MACOS_SDK:-}
 if [ -n "$sdk" ]; then
     if [ ! -d "$sdk/System/Library/Frameworks" ]; then
-        echo "error: RV_SDK=$sdk has no System/Library/Frameworks; it is not an SDK." >&2
+        echo "error: MACOS_SDK=$sdk has no System/Library/Frameworks; it is not an SDK." >&2
         exit 1
     fi
 elif command -v xcrun >/dev/null 2>&1; then
     sdk=$(xcrun --sdk macosx --show-sdk-path 2>/dev/null) || sdk=
 fi
 if [ -z "$sdk" ] || [ ! -d "$sdk/System/Library/Frameworks" ]; then
-    echo "parity-sdk: no macOS SDK found (set RV_SDK); the exact-name diff did not run"
+    echo "parity-sdk: no macOS SDK found (set MACOS_SDK); the exact-name diff did not run"
     exit 0
 fi
-if ! "$rv" parity --framework all --sdk "$sdk"; then
+if ! "$forge" parity --framework all --sdk "$sdk"; then
     echo "error: the exact-name diff against $sdk failed." >&2
     exit 1
 fi

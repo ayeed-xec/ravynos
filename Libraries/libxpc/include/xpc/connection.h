@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 #ifndef __XPC_CONNECTION_H__
 #define __XPC_CONNECTION_H__
@@ -15,7 +15,7 @@ typedef void (*xpc_finalizer_t)(void *value);
 typedef void (^xpc_connection_handler_t)(xpc_connection_t connection);
 
 /* Named Mach service creation is a known gap in libxpc
- * (Docs/spec/libxpc-exports.md); the flag value is ravynOS's own. */
+ * (Docs/spec/libxpc-exports.md); the flag value is GRAPHYX's own. */
 #define XPC_CONNECTION_MACH_SERVICE_PRIVILEGED (1ull << 0)
 
 XPC_EXPORT xpc_connection_t xpc_connection_create(const char *name, dispatch_queue_t targetq);

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_coreservices: per-user directory helper
 
@@ -20,7 +20,7 @@ does not publish it; our copy is clean-room BSD-2-Clause code in
 
 ## Behavior
 
-1. The per-user base is `$HOME/.ravynos-folders` (`$HOME` unset or empty:
+1. The per-user base is `$HOME/.dirhelper` (`$HOME` unset or empty:
    `ENOENT`). There is no dirhelper daemon; the directories are created on
    demand with mode 0700.
 2. `_dirhelper(which, path, pathlen)`:
@@ -47,7 +47,7 @@ does not publish it; our copy is clean-room BSD-2-Clause code in
 ## Tests
 
 `Tests/userland/libsystem_coreservices/` builds the dylib for both targets,
-checks identity, the Libc link, `rv check-links`, the export list, and a host
+checks identity, the Libc link, `forge check-links`, the export list, and a host
 compile of `src/dirhelper.c` checking Behavior 2-3 in a temporary home.
 Not verified: running the dylib on target.
 

@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Proves that every framework source we own (Frameworks/*/src/*.c) compiles
-# through the S13 seam for the targets rv builds frameworks for:
-# arm64-ravynos-darwin and x86_64-ravynos-darwin, plus riscv64-ravynos-elf. arm64 and
+# through the S13 seam for the targets forge builds frameworks for:
+# arm64-graphyx-darwin and x86_64-graphyx-darwin, plus riscv64-graphyx-elf. arm64 and
 # x86_64 objects are read back to check that their Mach-O header names the
 # architecture they were asked for, so a compiler that ignores -target, or one
 # that writes ELF for a Darwin triple, cannot pass.
@@ -14,7 +14,7 @@
 # a stub that stands in for S13 and for the symbols the compiler itself emits,
 # and the undefined symbols left over must be framework cross-references
 # (CF/CG/CT/NS) only. A source that reaches for anything else -- printf, a
-# bare file call, a libm function rv_system.h does not name -- fails here with
+# bare file call, a libm function surface.h does not name -- fails here with
 # the symbol in the message. No sysroot is used; this gate covers the sources,
 # the seam and the link, not a working program.
 #
@@ -26,8 +26,8 @@
 #
 # riscv64, and why LLVM is never asked for its Mach-O container (ADR-44): the
 # RISC-V ISA and the seam are proved by compiling every source for
-# riscv64-ravynos-elf -- the tree's own name for its riscv64 ELF targets, the
-# same triple rv's riscv64-uefi and riscv64-testkernel targets use, and one
+# riscv64-graphyx-elf -- the tree's own name for its riscv64 ELF targets, the
+# same triple forge's riscv64-uefi and riscv64-testkernel targets use, and one
 # clang accepts: the vendor field is free, so no compiler treats it as an
 # unknown triple -- and reading each object's ELF header back (ELFCLASS64,
 # little-endian, e_machine 243) instead of trusting the exit status. The Mach-O
@@ -41,8 +41,8 @@
 # is therefore written by this tree's own ELF-to-Mach-O converter, fed the
 # objects this gate proves; LLVM is never invoked for that container.
 #
-# The RISC-V-capable compiler is looked for, in this order: $RAVYNOS_LLVM/
-# bin/clang, ~/.cache/ravynos/*/bin/clang, build/toolchain/*/bin/clang,
+# The RISC-V-capable compiler is looked for, in this order: $HOST_LLVM/
+# bin/clang, ~/.cache/graphyx/*/bin/clang, build/toolchain/*/bin/clang,
 # /opt/homebrew/opt/llvm/bin/clang, /usr/local/opt/llvm/bin/clang.
 
 set -uo pipefail
@@ -114,7 +114,7 @@ probes() {
     local out=$objdir/probe.o got
 
     rm -f "$out"
-    printf 'int rv_arch_probe;\n' |
+    printf 'int arch_probe;\n' |
         "$1" -target "$2" -x c -c - -o "$out" >/dev/null 2>&1 || return 1
     got=$(macho_cputype "$out") || return 1
     [ "$got" = "$3" ]
@@ -127,8 +127,8 @@ probes_riscv() {
     local out=$objdir/probe-riscv64.o got
 
     rm -f "$out"
-    printf 'int rv_arch_probe;\n' |
-        "$1" -target riscv64-ravynos-elf -x c -c - -o "$out" >/dev/null 2>&1 || return 1
+    printf 'int arch_probe;\n' |
+        "$1" -target riscv64-graphyx-elf -x c -c - -o "$out" >/dev/null 2>&1 || return 1
     got=$(elf_machine "$out") || return 1
     [ "$got" = 0xf3 ]
 }
@@ -187,7 +187,7 @@ seam=(-I"$root/Manifests/libSystem/include"
     -I"$root/Manifests/CoreFoundation/include"
     -I"$root/Frameworks/CoreGraphics/include"
     -I"$root/Frameworks/CoreText/include")
-# -fno-stack-protector: the stack protector is a build option (rv turns it on
+# -fno-stack-protector: the stack protector is a build option (forge turns it on
 # for a shipped image), not something a source asks for, and the host's clang
 # enables it by default on Darwin. Left on, the objects demand __stack_chk_fail
 # and __stack_chk_guard purely because of the host's default flags, which would
@@ -203,7 +203,7 @@ if [ "${#sources[@]}" -eq 0 ]; then
 fi
 
 # arm64 and x86_64: real Mach-O objects from CC, read back by magic and cputype.
-macho_triples=(arm64-ravynos-darwin x86_64-ravynos-darwin)
+macho_triples=(arm64-graphyx-darwin x86_64-graphyx-darwin)
 macho_cputypes=(0x0100000c 0x01000007)
 
 if ! ccinc=$(resource_include "$cc"); then
@@ -221,7 +221,7 @@ for i in "${!macho_triples[@]}"; do
     # once per source file.
     if ! probes "$cc" "$triple" "$want"; then
         echo "error: $triple: '$cc' cannot produce $arch Mach-O:" >&2
-        printf 'int rv_arch_probe;\n' |
+        printf 'int arch_probe;\n' |
             "$cc" -target "$triple" -x c -c - -o "$objdir/probe-$triple.o" 2>&1 >&2
         exit 1
     fi
@@ -249,8 +249,8 @@ rcc=$cc
 rcc_note=
 if ! probes_riscv "$rcc"; then
     for candidate in \
-        ${RAVYNOS_LLVM:+"$RAVYNOS_LLVM/bin/clang"} \
-        "$HOME"/.cache/ravynos/*/bin/clang \
+        ${HOST_LLVM:+"$HOST_LLVM/bin/clang"} \
+        "$HOME"/.cache/graphyx/*/bin/clang \
         "$root"/build/toolchain/*/bin/clang \
         /opt/homebrew/opt/llvm/bin/clang \
         /usr/local/opt/llvm/bin/clang; do
@@ -289,7 +289,7 @@ else
         # gate and was found by the link stage below.
         if ! out=$("$rcc" "${cflags[@]}" -march=rv64gc -nostdinc \
             -isystem "$rccinc" "${seam[@]}" \
-            -target riscv64-ravynos-elf -c -o "$obj" "$src" 2>&1); then
+            -target riscv64-graphyx-elf -c -o "$obj" "$src" 2>&1); then
             printf '%s\n' "$out" >&2
             echo "error: $label: compilation failed for riscv64" >&2
             exit 1
@@ -319,7 +319,7 @@ fi
 llvm_nm=
 for candidate in "$(command -v llvm-nm 2>/dev/null)" \
     "$(dirname -- "$rcc")/llvm-nm" "$(dirname -- "$cc")/llvm-nm" \
-    "$HOME"/.cache/ravynos/*/bin/llvm-nm \
+    "$HOME"/.cache/graphyx/*/bin/llvm-nm \
     /opt/homebrew/opt/llvm/bin/llvm-nm /usr/local/opt/llvm/bin/llvm-nm; do
     if [ -n "$candidate" ] && [ -x "$candidate" ]; then
         llvm_nm=$candidate
@@ -328,7 +328,7 @@ for candidate in "$(command -v llvm-nm 2>/dev/null)" \
 done
 if [ -z "$llvm_nm" ]; then
     echo "error: the symbol proof needs llvm-nm and found none on PATH, beside \$CC or" \
-        "\$RCC, under ~/.cache/ravynos or in a Homebrew LLVM. A gate that cannot run" \
+        "\$RCC, under ~/.cache/graphyx or in a Homebrew LLVM. A gate that cannot run" \
         "must fail, not pass." >&2
     exit 1
 fi
@@ -339,7 +339,7 @@ asm_probe="$objdir/asm-probe.c"
     echo 'void *objc_msgSend_uncached(void) { return 0; }'
     echo 'void *objc_msgSend_stret_uncached(void) { return 0; }'
     echo 'extern void *objc_msgSend(void);'
-    echo 'void *rv_asm_probe(void) { return (void *)objc_msgSend; }'
+    echo 'void *asm_probe_function(void) { return (void *)objc_msgSend; }'
 } >"$asm_probe"
 
 asm_sources=("$root"/Manifests/objc4/asm/*.s)
@@ -350,7 +350,7 @@ for src in "${asm_sources[@]}"; do
     case $base in
     objc-msg-arm64)   triple=${macho_triples[0]}; arch=arm64;   want=${macho_cputypes[0]}; sym=objc_msgSend; container=macho ;;
     objc-msg-x86_64)  triple=${macho_triples[1]}; arch=x86_64;  want=${macho_cputypes[1]}; sym=objc_msgSend; container=macho ;;
-    objc-msg-riscv64) triple=riscv64-ravynos-elf; arch=riscv64; want=;           sym=objc_msgSend; container=elf ;;
+    objc-msg-riscv64) triple=riscv64-graphyx-elf; arch=riscv64; want=;           sym=objc_msgSend; container=elf ;;
     esac
     asm_cc=$cc
     [ "$container" = elf ] && asm_cc=$rcc
@@ -423,15 +423,15 @@ fi
 # ld64.lld has no -r and prompts for a main instead. llvm-nm reads the result.
 echo "link stage: llvm-nm is $llvm_nm"
 # Every definition here answers a demand the compiled objects actually make:
-# the S13 functions are the ones rv_system.h names, and the objc4 slow paths are
+# the S13 functions are the ones surface.h names, and the objc4 slow paths are
 # what the message-send substrate jumps into on a cache miss (the fast path is
 # the substrate's own). __sincos_stret is emitted by the compiler, not written
 # by a source: clang fuses sin(x) and cos(x) over one argument into it on every
-# Darwin target, and rv_system.h records that S13 has to provide it.
+# Darwin target, and surface.h records that S13 has to provide it.
 seam_stub="$objdir/seam-stub.c"
 cat >"$seam_stub" <<'EOF'
 /* Generated by Tools/ci/check-arch.sh for the link stage; not a source file. */
-#include <System/rv_system.h>
+#include <System/surface.h>
 
 void *malloc(size_t size) { (void)size; return 0; }
 void *calloc(size_t count, size_t size) { (void)count; (void)size; return 0; }
@@ -449,10 +449,10 @@ double sqrt(double x) { return x; }
 double cos(double x) { return x; }
 double sin(double x) { return x; }
 
-struct rv_sincos_stret { double sine; double cosine; };
-struct rv_sincos_stret __sincos_stret(double x)
+struct sincos_stret { double sine; double cosine; };
+struct sincos_stret __sincos_stret(double x)
 {
-    struct rv_sincos_stret r;
+    struct sincos_stret r;
     r.sine = x;
     r.cosine = x;
     return r;
@@ -480,9 +480,9 @@ for arch in arm64 x86_64 riscv64; do
         continue
     fi
     case $arch in
-    arm64) triple=arm64-ravynos-darwin; objprefix=$triple; lcc=$cc ;;
-    x86_64) triple=x86_64-ravynos-darwin; objprefix=$triple; lcc=$cc ;;
-    riscv64) triple=riscv64-ravynos-elf; objprefix=riscv64; lcc=$rcc ;;
+    arm64) triple=arm64-graphyx-darwin; objprefix=$triple; lcc=$cc ;;
+    x86_64) triple=x86_64-graphyx-darwin; objprefix=$triple; lcc=$cc ;;
+    riscv64) triple=riscv64-graphyx-elf; objprefix=riscv64; lcc=$rcc ;;
     esac
     lcompile=()
     llink=()
@@ -556,7 +556,7 @@ for arch in arm64 x86_64 riscv64; do
     done <<<"$undef"
     if [ -n "$leaks" ]; then
         echo "error: $arch: seamed objects demand symbols the seam does not name:$leaks" >&2
-        echo "       add them to Manifests/libSystem/include/System/rv_system.h in the" \
+        echo "       add them to Manifests/libSystem/include/System/surface.h in the" \
             "same change, or stop calling them." >&2
         exit 1
     fi

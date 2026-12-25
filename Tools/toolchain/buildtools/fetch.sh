@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Fetch one `fetch = true` tree from VENDORS into build/vendor/<name> at its
 # pinned commit, without the paths its `prune` list names: copyleft files the

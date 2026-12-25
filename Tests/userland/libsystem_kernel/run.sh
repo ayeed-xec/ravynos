@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # Builds the libsyscall component for x86_64 and arm64 and, for each, checks
 # that libsystem_kernel.dylib:
@@ -17,15 +17,15 @@
 #      the USB and FireWire error codes of IOUSBFamily's and
 #      IOFireWireFamily's headers (ADR-96).
 #
-# rv test sets RV to the rv that runs this script. Each run builds into a new
-# directory under tests/ in RV_BUILD_DIR (default: the generated build/) and
+# forge test sets FORGE to the forge that runs this script. Each run builds into a new
+# directory under tests/ in BUILD_DIR (default: the generated build/) and
 # deletes nothing (AGENTS.md).
 
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(cd "$here/../../.." && pwd -P)
-tests="${RV_BUILD_DIR:-$root/build}/tests"
+tests="${BUILD_DIR:-$root/build}/tests"
 mkdir -p "$tests"
 out=$(mktemp -d "$tests/libsystem_kernel.XXXXXX")
 
@@ -124,15 +124,15 @@ export_list() {
 }
 
 for arch in x86_64 arm64; do
-    if ! RV_BUILD_DIR=$out "$RV" --root "$root" build -t "$arch-ravynos" libsyscall >"$out/$arch.log" 2>&1; then
+    if ! BUILD_DIR=$out "$FORGE" --root "$root" build -t "$arch-graphyx" libsyscall >"$out/$arch.log" 2>&1; then
         tail -n 20 "$out/$arch.log" >&2
-        echo "libsystem_kernel: rv build -t $arch-ravynos failed" >&2
+        echo "libsystem_kernel: forge build -t $arch-graphyx failed" >&2
         failed=$((failed + 7))
         continue
     fi
-    dylib=$out/$arch-ravynos/libsyscall/libsystem_kernel.dylib
-    check "$arch: link subset" env RV_BUILD_DIR="$out" "$RV" --root "$root" \
-        check-links -t "$arch-ravynos" libsyscall
+    dylib=$out/$arch-graphyx/libsyscall/libsystem_kernel.dylib
+    check "$arch: link subset" env BUILD_DIR="$out" "$FORGE" --root "$root" \
+        check-links -t "$arch-graphyx" libsyscall
     check "$arch: identity" identity "$dylib"
     check "$arch: loads no library" loads_nothing "$dylib"
     check "$arch: no undefined symbol" nothing_undefined "$dylib"

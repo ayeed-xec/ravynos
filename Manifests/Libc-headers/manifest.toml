@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The headers Apple's Libc installs on macOS: the C library's public headers
 # under usr/include, its private ones under usr/local/include, and the few it
@@ -22,4 +22,4 @@ kind    = "data"
 sources = []
 source_root  = "Libraries/Libc"
 install_list = "Manifests/Libc-headers/installhdrs.txt"
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]

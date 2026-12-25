@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libdyld exports
 
@@ -7,7 +7,7 @@ Expected symbol list for `/usr/lib/system/libdyld.dylib` from the pinned tree
 `Libraries/dyld` (dyld-1378). The list was recorded from the built dylib with
 `llvm-nm -gUj` and is the contract the component test enforces; Mach-O names
 carry a leading underscore. The built dylib has **359** exports on
-`x86_64-ravynos` and **358** on `arm64-ravynos` (measured with
+`x86_64-graphyx` and **358** on `arm64-graphyx` (measured with
 `llvm-nm -gUj`). Both export every symbol below except the documented
 per-target differences.
 
@@ -245,4 +245,4 @@ arm64 only: `_ccsha1_compress_ce`, `_ccsha256_compress_ce`,
 None: every export above is implemented from the pinned tree, the per-target
 differences are the platform-specific digest backends (x86_64 only 4, arm64
 only 3), and the built dylib is checked by `Tests/userland/dyld` for the
-documented entry points and by `rv check-links` for its link subset.
+documented entry points and by `forge check-links` for its link subset.

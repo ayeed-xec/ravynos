@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
-# The headers IOKitUser installs for user space on macOS, as `rv` stages them
-# (Tools/rv/src/install.rs has the format). Written from the IOKit target of
+# The headers IOKitUser installs for user space on macOS, as `forge` stages them
+# (Tools/forge/src/install.rs has the format). Written from the IOKit target of
 # Frameworks/IOKitUser/IOKitUser.xcodeproj, the macOS framework; the
 # Embedded, iOSSimulator and ShadowExternalHeaders targets are other
 # platforms or internal and are left out.

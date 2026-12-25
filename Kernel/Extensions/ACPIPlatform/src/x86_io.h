@@ -1,24 +1,24 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #ifndef ACPIPLATFORM_X86_IO_H
 #define ACPIPLATFORM_X86_IO_H
 
 #include <stdint.h>
 
-static inline uint8_t rv_inb(uint16_t port)
+static inline uint8_t port_read8(uint16_t port)
 {
     uint8_t value;
     __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
 
-static inline void rv_outb(uint16_t port, uint8_t value)
+static inline void port_write8(uint16_t port, uint8_t value)
 {
     __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
 }
 
-static inline uint32_t rv_bsp_apic_id(void)
+static inline uint32_t bsp_apic_id(void)
 {
     uint32_t eax = 1, ebx, ecx = 0, edx = 0;
     __asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "+c"(ecx), "+d"(edx));

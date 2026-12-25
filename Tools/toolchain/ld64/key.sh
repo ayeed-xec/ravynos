@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # Print the cache key of the ld64 entry (Tools/toolchain/ld64.sh): a hash over
 # every input that decides what gets built. That is the cctools-port and

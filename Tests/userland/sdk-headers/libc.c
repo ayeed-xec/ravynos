@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 
 // The headers of ten of the components in one translation unit: each of these
 // reaches into at least two of them (stdio.h is Libc's, its types are the

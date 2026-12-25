@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * <sandbox.h> for libsystem_sandbox: the process-sandbox entry points
  * declared by Apple's sandbox_init(3) manual page and called from the

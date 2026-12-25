@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 /*
  * What the code is being compiled for, as macros that are 0 or 1.
@@ -51,7 +51,7 @@
 #define TARGET_CPU_X86_64 0
 #define TARGET_CPU_ARM64 1
 #else
-#error "TargetConditionals.h: ravynOS is built for x86_64 and arm64"
+#error "TargetConditionals.h: GRAPHYX is built for x86_64 and arm64"
 #endif
 #define TARGET_CPU_X86 0
 #define TARGET_CPU_ARM 0
@@ -64,7 +64,7 @@
 
 /* The runtime (7). */
 #if !defined(__LITTLE_ENDIAN__) || !defined(__LP64__)
-#error "TargetConditionals.h: a ravynOS target is little-endian and LP64"
+#error "TargetConditionals.h: a GRAPHYX target is little-endian and LP64"
 #endif
 #define TARGET_RT_LITTLE_ENDIAN 1
 #define TARGET_RT_BIG_ENDIAN 0

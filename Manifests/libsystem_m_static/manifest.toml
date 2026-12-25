@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # libsystem_m_static.a: the math pieces the dyld executable's static link needs.
 # libc_dyld's strtofp.c calls fma, and msun's software fma uses the rounding and
@@ -14,7 +14,7 @@ kind    = "static-lib"
 
 source_root = "Libraries"
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 include_dirs = [
     "gen",
@@ -54,7 +54,7 @@ internal = [
     "libsyscall-headers",
 ]
 
-[flags.x86_64-ravynos]
+[flags.x86_64-graphyx]
 cflags = [
     "-include", "msun_compat.h",
     "-fno-math-errno",
@@ -62,7 +62,7 @@ cflags = [
     "-U_FORTIFY_SOURCE",
 ]
 
-[flags.arm64-ravynos]
+[flags.arm64-graphyx]
 cflags = [
     "-include", "msun_compat.h",
     "-fno-math-errno",

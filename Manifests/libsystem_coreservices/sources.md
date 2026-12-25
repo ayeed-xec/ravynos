@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The ravynOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # libsystem_coreservices sources
 
@@ -14,13 +14,13 @@ page.
 Translation units:
 
 - `src/dirhelper.c` — `_dirhelper` (per-user directories under
-  `$HOME/.ravynos-folders/{0,T,C}`, created with mode 0700 on demand),
+  `$HOME/.dirhelper/{0,T,C}`, created with mode 0700 on demand),
   `_set_user_dir_suffix` and `_libcoreservices_fork_child`.
 
 Headers: `include/dirhelper_priv.h` (ours), exported by
 `Manifests/libsystem_coreservices-headers`; Libc's `confstr.c` includes it
 and declares that component as a dependency. Links Libc, libsyscall,
 libmalloc and libplatform (`memcpy`, `strlen`, `strcmp`, `strchr`);
-`rv check-links` reports no gaps. Expected exports are in
+`forge check-links` reports no gaps. Expected exports are in
 `Docs/spec/libsystem_coreservices-exports.md` (3 names, both targets); the
 component test is `Tests/userland/libsystem_coreservices/`.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The libc++ headers from Libraries/libcxx/include (llvmorg-21.1.6), staged
 # under usr/include/c++/v1 as upstream installs them. The upstream build
@@ -1684,7 +1684,7 @@
 * - usr/include/c++/v1/wchar.h include/wchar.h
 * - usr/include/c++/v1/wctype.h include/wctype.h
 
-# Generated: ravynOS __config_site, the default assertion handler and the
+# Generated: GRAPHYX __config_site, the default assertion handler and the
 # libc++abi headers.
 * - usr/include/c++/v1/__config_site gen:__config_site
 * - usr/include/c++/v1/__assertion_handler gen:__assertion_handler

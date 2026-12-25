@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 // -*- C++ -*-
 //===----------------------------------------------------------------------===//
 //
@@ -10,7 +10,7 @@
 //===----------------------------------------------------------------------===//
 //
 // libc++ generates this file from vendor/llvm/default_assertion_handler.in;
-// ravynOS stages the default handler as is.
+// GRAPHYX stages the default handler as is.
 
 #ifndef _LIBCPP___ASSERTION_HANDLER
 #define _LIBCPP___ASSERTION_HANDLER

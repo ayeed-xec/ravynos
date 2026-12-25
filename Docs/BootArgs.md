@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause -->
-<!-- Copyright (c) 2026 The GraphyxOS Authors -->
+<!-- Copyright (c) 2026 The GRAPHYX Authors -->
 
 # Boot arguments and the loader hand-off
 
@@ -38,20 +38,20 @@ address and sets `kslide` to zero.
    2 more per GiB of physical memory.
 2. The loader prints the firmware's memory map on serial, one line for each run of
    adjacent descriptors of one type, at most 192 lines:
-   `RVLOADER mmap type=<hex> start=<hex> pages=<hex> attr=<hex>`, closed by
-   `RVLOADER mmap-end descriptors=<n> runs=<n> printed=<n> descriptor-size=<n>`.
+   `LOADER mmap type=<hex> start=<hex> pages=<hex> attr=<hex>`, closed by
+   `LOADER mmap-end descriptors=<n> runs=<n> printed=<n> descriptor-size=<n>`.
 3. Each page of the range is classified from that map. Conventional memory is free.
    Boot-services code and data and loader code and data are reclaimable: the firmware
    gives them up at `ExitBootServices`. Anything else (reserved, ACPI NVS and reclaim,
    runtime code and data, MMIO, unusable, persistent, or a hole) blocks the placement.
 4. A blocked placement is refused, before and again after `ExitBootServices`, with
-   `RVLOADER ERR placement blocked start=<range> end=<range> at=<page> type=<type>`.
+   `LOADER ERR placement blocked start=<range> end=<range> at=<page> type=<type>`.
    The loader never moves the kernel and never overwrites a page the firmware keeps.
 5. Otherwise the loader builds the kernel and its arena in a staging area elsewhere
    below 4 GiB, allocates the free pages of the destination so the firmware cannot
    hand them out, calls `ExitBootServices`, and only then copies the staging area to
    the destination from the 32-bit hand-off code, with paging off. The serial line is
-   `RVLOADER placement reclaim|free start= end= free-pages= reclaim-pages=`.
+   `LOADER placement reclaim|free start= end= free-pages= reclaim-pages=`.
 
 Under QEMU `q35` with OVMF the range always holds boot-services data (OVMF's own
 pool at 9 MiB and above), so the staged copy is the normal case. While the machine
@@ -79,7 +79,7 @@ its first free page (`kaddr + ksize`) is the one after it:
 
 Later stages put a RAM disk, driver images and kernel-collection parts between the
 memory map and the runtime window and name each in `/chosen/memory-map`
-(`RAMDisk`, `Driver-<address>`, and so on); `rv_arena_layout` in
+(`RAMDisk`, `Driver-<address>`, and so on); `arena_layout` in
 `Boot/loader/placement.c` is the one place that orders the arena.
 
 ### boot_args fields
@@ -89,7 +89,7 @@ memory map and the runtime window and name each in `/chosen/memory-map`
 | `Revision`, `Version` | 1, 2 | Revision 1 is `kBootArgsRevision1` ("added KC_hdrs_addr", `pexpert/pexpert/i386/boot.h`): `i386_init.c` reads `KC_hdrs_vaddr` only when `Revision` is at least 1, so a later kernel-collection boot is honoured. Version 2 (`kBootArgsVersion`) is the layout XNU 12377 reads |
 | `efiMode` | 64 | `kBootArgsEfiMode64`: 64-bit firmware, so XNU uses the 64-bit runtime tables |
 | `debugMode`, `flags` | 0 | no boot debugger; none of the `kBootArgsFlag*` bits applies: no reboot-on-panic request, no HiDPI or black-background display hint, no login, install or recovery boot, and no CSR bit (see `csrActiveConfig`) |
-| `CommandLine` | the first of: the firmware's LoadOptions for the loader image; the `boot-args` line of `\rvynos.cfg` on the boot volume; the built-in `rvynos w1-harness debug=0x14e` | `rv_set_command_line` in `Boot/loader/main.c` tries them in that order |
+| `CommandLine` | the first of: the firmware's LoadOptions for the loader image; the `boot-args` line of `\boot.cfg` on the boot volume; the built-in `bootline w1-harness debug=0x14e` | `set_command_line` in `Boot/loader/main.c` tries them in that order |
 | `MemoryMap`, `MemoryMapSize`, `MemoryMapDescriptorSize`, `MemoryMapDescriptorVersion` | the map `ExitBootServices` accepted, in the arena | the loader never calls `GetMemoryMap` after `ExitBootServices`; runtime descriptors carry the `VirtualStart` given to `SetVirtualAddressMap` |
 | `VideoV1`, `Video` | the firmware's GOP mode, both layouts | XNU reads `Video` and falls back to `VideoV1` (`pexpert/i386/pe_init.c`); both are zero when there is no GOP or the framebuffer is above 4 GiB |
 | `deviceTreeP`, `deviceTreeLength` | physical address and byte length of the flattened tree | length is the tree's, not the pages reserved |
@@ -119,7 +119,7 @@ The tree is Apple's flattened format (`pexpert/pexpert/device_tree.h`), built by
 
 | Node | Property | Value |
 |---|---|---|
-| `/` | `compatible` | `ravynos,vm`; no `model` is set |
+| `/` | `compatible` | `graphyx,vm`; no `model` is set |
 | `/chosen` | `boot-args` | the command line |
 | `/chosen` | `random-seed` | 64 bytes; see "Random seed" |
 | `/chosen/memory-map` | `DeviceTree` | `{ uint32 physical address, uint32 length }` of the tree, the form `IODTGetLoaderInfo` (`iokit/Kernel/IODeviceTreeSupport.cpp`) reads for every entry of this node |
@@ -152,8 +152,8 @@ the static map of `[0, kaddr + ksize)` at `0xffffff8000000000`. So the loader:
 4. calls `SetVirtualAddressMap(MapSize, DescriptorSize, DescriptorVersion, Map)` once,
    after `ExitBootServices`, with the map `ExitBootServices` accepted.
 
-The serial lines are one `RVLOADER rt type= phys= pages= virt=` for each region and
-`RVLOADER svam-ok regions= pages= window= window-pages= system-table=
+The serial lines are one `LOADER rt type= phys= pages= virt=` for each region and
+`LOADER svam-ok regions= pages= window= window-pages= system-table=
 runtime-services=`. The test kernel maps the window with its own page tables, unmaps
 the regions' physical addresses, checks both tables' signatures and CRC-32, and calls
 `GetTime`, `GetNextVariableName` and `GetVariable` through the virtual addresses.
@@ -169,7 +169,7 @@ timer, and uses CPUID 15H/16H only when the processor reports a crystal frequenc
 - `TSCFrequency`: TSC ticks per second.
 - `FSBFrequency` (device tree and `boot_args`): the local APIC timer's input clock in
   Hz, measured with the divide configuration at 1.
-- The serial line `RVLOADER tsc source= hz= error-ppm= bus-hz= bus-error-ppm=
+- The serial line `LOADER tsc source= hz= error-ppm= bus-hz= bus-error-ppm=
   initial=` states the bound of the measurement itself: each reference read is
   bracketed by two TSC reads and may lie anywhere between them, and the reference
   counts in whole ticks, so the bound is half of both brackets over the TSC interval
@@ -206,8 +206,8 @@ S06's `x86-cpu-vendor` patch is what makes the kernel prefer the two measured va
 
 `/chosen/random-seed` is 64 bytes, the XOR of every source that answers: the
 firmware's `EFI_RNG_PROTOCOL`, `RDSEED` and `RDRAND`. The serial line
-`RVLOADER random-seed sources=<mask>` names them (1, 2, 4). With no source the loader
-refuses to boot (`RVLOADER ERR random-seed`): a constant or a clock is never a seed.
+`LOADER random-seed sources=<mask>` names them (1, 2, 4). With no source the loader
+refuses to boot (`LOADER ERR random-seed`): a constant or a clock is never a seed.
 OVMF offers the protocol when the machine has a `virtio-rng-pci` device.
 
 ## Boot arguments XNU reads

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Clean-room IEEE-754 bit-layout unions for msun (Docs/spec/libsystem_m-fpmath.md).
  * x86_64: 80-bit extended long double. arm64: long double is binary64, as

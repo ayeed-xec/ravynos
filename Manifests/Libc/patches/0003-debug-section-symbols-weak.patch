@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: APSL-2.0
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 # why: ld64.lld does not synthesise the section$start$__TEXT$__text and
 # section$end$__TEXT$__text symbols Apple ld64 creates for the weak override
 # check of _os_debug_log_redirect_func. Declaring the two externs weak makes

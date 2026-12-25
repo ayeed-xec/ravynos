@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The loader's x86_64 hand-off arithmetic on the host: kernel placement
 # against a memory map, the arena layout, virtual addresses for the firmware's

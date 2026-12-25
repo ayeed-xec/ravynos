@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 /*
  * Host stand-in for <mach-o/loader.h>: the structures and constants
  * getsectiondata reads, laid out as in Kernel/xnu/EXTERNAL_HEADERS/mach-o/loader.h.

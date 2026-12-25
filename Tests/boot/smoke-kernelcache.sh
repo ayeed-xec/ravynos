@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # WP1.10: a boot collection boots. The `kernelcache` builder (Tools/kernelcache,
 # ADR-84) wraps the Mach-O test kernel and a kext bundle in the x86_64
@@ -57,7 +57,7 @@ cat >"$bundle/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>org.ravynos.testkext</string>
+	<string>org.graphyx.testkext</string>
 	<key>CFBundleName</key>
 	<string>testkext</string>
 	<key>CFBundleExecutable</key>
@@ -88,7 +88,7 @@ bash "$BOOT/run.sh" \
 	--ovmf-dir "$OVMF_DIR" \
 	--mem 6G
 
-placement=$(grep -a -o 'RVLOADER image=0x[0-9a-f]* handoff32=0x[0-9a-f]*' "$BUILD/serial-kernelcache.log") || {
+placement=$(grep -a -o 'LOADER image=0x[0-9a-f]* handoff32=0x[0-9a-f]*' "$BUILD/serial-kernelcache.log") || {
 	echo "smoke-kernelcache: the loader did not report where it ran" >&2
 	exit 1
 }
@@ -99,23 +99,23 @@ if ((16#$image < 0x100000000)); then
 	exit 1
 fi
 
-grep -aq 'RVLOADER kernel \\ravynos\\kernelcache' "$BUILD/serial-kernelcache.log" || {
-	printf '%s\n' 'smoke-kernelcache: the loader did not open \ravynos\kernelcache' >&2
+grep -aq 'LOADER kernel \\system\\kernelcache' "$BUILD/serial-kernelcache.log" || {
+	printf '%s\n' 'smoke-kernelcache: the loader did not open \system\kernelcache' >&2
 	exit 1
 }
-grep -aq 'RVLOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || {
+grep -aq 'LOADER fileset com.apple.kernel' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not report walking the collection's fileset" >&2
 	exit 1
 }
-grep -aq 'RVTEST kc kext-start-ok' "$BUILD/serial-kernelcache.log" || {
+grep -aq 'TESTKERNEL kc kext-start-ok' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the test kernel did not start the kext" >&2
 	exit 1
 }
-grep -aq 'RVLOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || {
+grep -aq 'LOADER fileset kexts=0x00000001' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not find the kext beside the kernel" >&2
 	exit 1
 }
-grep -aqE 'RVLOADER kc hdr=0x[0-9a-f]+ members=0x00000002' "$BUILD/serial-kernelcache.log" || {
+grep -aqE 'LOADER kc hdr=0x[0-9a-f]+ members=0x00000002' "$BUILD/serial-kernelcache.log" || {
 	echo "smoke-kernelcache: the loader did not map the collection header at K_end" >&2
 	exit 1
 }

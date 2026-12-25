@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-/* Copyright (c) 2026 The ravynOS Authors */
+/* Copyright (c) 2026 The GRAPHYX Authors */
 
 #include <corecrypto/cc.h>
 #include <corecrypto/ccctrdrbg.h>
@@ -38,7 +38,7 @@ struct cckprng_ctx {
 
 static struct cckprng_ctx kprng_storage;
 
-static const unsigned char kprng_personalization[] = "ravynOS cckprng";
+static const unsigned char kprng_personalization[] = "GRAPHYX cckprng";
 
 __attribute__((noreturn)) static void kprng_fail(void)
 {

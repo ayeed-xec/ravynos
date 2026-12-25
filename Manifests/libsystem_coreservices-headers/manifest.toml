@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 
 # The header libsystem_coreservices installs: <dirhelper_priv.h>, ours,
 # written from the callers and dirhelper(8) (Docs/spec/libsystem_coreservices.md,
@@ -17,7 +17,7 @@ sources = ["include/**.h"]
 
 deps.internal = ["xnu-headers", "AvailabilityVersions", "Libc-headers"]
 
-targets = ["x86_64-ravynos", "arm64-ravynos"]
+targets = ["x86_64-graphyx", "arm64-graphyx"]
 
 [exports]
 headers = ["include/**.h"]

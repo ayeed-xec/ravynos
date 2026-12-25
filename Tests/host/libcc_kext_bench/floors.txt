@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026 The ravynOS Authors
+# Copyright (c) 2026 The GRAPHYX Authors
 #
 # The lowest ours/OpenSSL ratio each libcc_kext_bench row may have, read by
 # Tools/ci/bench-floor.sh. One row a line: architecture (as `uname -m` prints

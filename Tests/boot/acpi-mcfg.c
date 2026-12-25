@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026 The ravynOS Authors
+// Copyright (c) 2026 The GRAPHYX Authors
 //
-// rv_acpi_pci_window() on the host: the firmware's tables are the only source
+// acpi_pci_window() on the host: the firmware's tables are the only source
 // of the PCI configuration window boot_args carries, and a malformed table must
 // be refused rather than read, so the cases are built here byte for byte.
 
@@ -127,8 +127,8 @@ static void system_table(uint64_t entries)
 // base/start/end exactly.
 static void expect(const char *name, int want_found, uint64_t base, uint32_t start, uint32_t end)
 {
-    struct rv_pci_window w = {0, 0, 0};
-    int got = rv_acpi_pci_window(&t.st, &w);
+    struct pci_window w = {0, 0, 0};
+    int got = acpi_pci_window(&t.st, &w);
     int ok = got == want_found;
     if (ok && got)
         ok = w.base == base && w.start_bus == start && w.end_bus == end;
@@ -169,11 +169,11 @@ static void hpet(uint8_t space, uint64_t address)
     fix_checksum(t.hpet, sizeof(t.hpet), 9);
 }
 
-static void expect_timer(const char *name, int pm, int want, enum rv_acpi_timer_kind kind,
+static void expect_timer(const char *name, int pm, int want, enum acpi_timer_kind kind,
                          uint64_t address, uint32_t bits)
 {
-    struct rv_acpi_timer timer = {RV_ACPI_TIMER_NONE, 0, 0};
-    int got = pm ? rv_acpi_pm_timer(&t.st, &timer) : rv_acpi_hpet(&t.st, &timer);
+    struct acpi_timer timer = {ACPI_TIMER_NONE, 0, 0};
+    int got = pm ? acpi_pm_timer(&t.st, &timer) : acpi_hpet(&t.st, &timer);
     int ok = got == want;
     if (ok && got)
         ok = timer.kind == kind && timer.address == address && timer.bits == bits;
@@ -194,44 +194,44 @@ static void timers(void)
     rsdp_v2(t.xsdt);
 
     fadt(276, 0x608, 4, FADT_TMR_VAL_EXT, 0, 0);
-    expect_timer("pm timer: 32-bit i/o port", 1, 1, RV_ACPI_TIMER_PM_IO, 0x608, 32);
+    expect_timer("pm timer: 32-bit i/o port", 1, 1, ACPI_TIMER_PM_IO, 0x608, 32);
     fadt(276, 0x608, 4, 0, 0, 0);
-    expect_timer("pm timer: 24 bits without TMR_VAL_EXT", 1, 1, RV_ACPI_TIMER_PM_IO, 0x608, 24);
+    expect_timer("pm timer: 24 bits without TMR_VAL_EXT", 1, 1, ACPI_TIMER_PM_IO, 0x608, 24);
     fadt(276, 0x608, 4, 0, 0, 0xfed00800u);
-    expect_timer("pm timer: extended block in memory wins", 1, 1, RV_ACPI_TIMER_PM_MEMORY,
-                 0xfed00800u, 24);
+    expect_timer("pm timer: extended block in memory wins", 1, 1, ACPI_TIMER_PM_MEMORY, 0xfed00800u,
+                 24);
     fadt(276, 0x608, 4, 0, 1, 0x1808);
-    expect_timer("pm timer: extended block in i/o space", 1, 1, RV_ACPI_TIMER_PM_IO, 0x1808, 24);
+    expect_timer("pm timer: extended block in i/o space", 1, 1, ACPI_TIMER_PM_IO, 0x1808, 24);
     fadt(276, 0x608, 4, 0, 3, 0x1808);
-    expect_timer("pm timer: unknown address space falls back to the port", 1, 1,
-                 RV_ACPI_TIMER_PM_IO, 0x608, 24);
+    expect_timer("pm timer: unknown address space falls back to the port", 1, 1, ACPI_TIMER_PM_IO,
+                 0x608, 24);
     fadt(116, 0x408, 4, 0, 0, 0);
-    expect_timer("pm timer: ACPI 1.0 table", 1, 1, RV_ACPI_TIMER_PM_IO, 0x408, 24);
+    expect_timer("pm timer: ACPI 1.0 table", 1, 1, ACPI_TIMER_PM_IO, 0x408, 24);
     fadt(276, 0x608, 4, FADT_HW_REDUCED, 0, 0);
-    expect_timer("pm timer: hardware-reduced has none", 1, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("pm timer: hardware-reduced has none", 1, 0, ACPI_TIMER_NONE, 0, 0);
     fadt(276, 0x608, 0, 0, 0, 0);
-    expect_timer("pm timer: zero block length has none", 1, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("pm timer: zero block length has none", 1, 0, ACPI_TIMER_NONE, 0, 0);
     fadt(276, 0, 4, 0, 0, 0);
-    expect_timer("pm timer: zero port has none", 1, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("pm timer: zero port has none", 1, 0, ACPI_TIMER_NONE, 0, 0);
     fadt(112, 0x608, 4, 0, 0, 0);
-    expect_timer("pm timer: table too short for its flags", 1, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("pm timer: table too short for its flags", 1, 0, ACPI_TIMER_NONE, 0, 0);
     fadt(276, 0x608, 4, 0, 0, 0);
     t.fadt[9] = (uint8_t)(t.fadt[9] + 1);
-    expect_timer("pm timer: bad checksum refused", 1, 0, RV_ACPI_TIMER_NONE, 0, 0);
-    expect_timer("hpet: absent", 0, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("pm timer: bad checksum refused", 1, 0, ACPI_TIMER_NONE, 0, 0);
+    expect_timer("hpet: absent", 0, 0, ACPI_TIMER_NONE, 0, 0);
 
     xsdt_one(t.hpet);
     rsdp_v2(t.xsdt);
     hpet(0, 0xfed00000u);
-    expect_timer("hpet: memory block", 0, 1, RV_ACPI_TIMER_HPET, 0xfed00000u, 32);
+    expect_timer("hpet: memory block", 0, 1, ACPI_TIMER_HPET, 0xfed00000u, 32);
     hpet(1, 0xfed00000u);
-    expect_timer("hpet: i/o space refused", 0, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("hpet: i/o space refused", 0, 0, ACPI_TIMER_NONE, 0, 0);
     hpet(0, 0);
-    expect_timer("hpet: zero address refused", 0, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("hpet: zero address refused", 0, 0, ACPI_TIMER_NONE, 0, 0);
     hpet(0, 0xfed00000u);
     t.hpet[9] = (uint8_t)(t.hpet[9] + 1);
-    expect_timer("hpet: bad checksum refused", 0, 0, RV_ACPI_TIMER_NONE, 0, 0);
-    expect_timer("pm timer: absent", 1, 0, RV_ACPI_TIMER_NONE, 0, 0);
+    expect_timer("hpet: bad checksum refused", 0, 0, ACPI_TIMER_NONE, 0, 0);
+    expect_timer("pm timer: absent", 1, 0, ACPI_TIMER_NONE, 0, 0);
 }
 
 int main(void)
