@@ -4225,3 +4225,36 @@ macOS 26.5.
 - **Trade-off.** Kernel `__LINKEDIT` lies in the top-level one, which
   `jettisonFileSetLinkeditSegment` frees unless `keepsyms=1`; the stale
   function starts and split info are dropped from the moved members.
+
+### ADR-169 — the arm64 static trust cache rides above the kernel on development
+
+**Proposed (2026-12-25, lane A; for the owner to accept).**
+
+- **Context.** ADR-161 made RavynImage4 refuse an exec with no accepted
+  signature or whose cdhash is in no trust cache; the arm64 boot gave xnu
+  neither ("RavynImage4: exec of launchd refused: no accepted code
+  signature", then "unexpected SIGKILL of launchd"). On arm64,
+  `arm_vm_prot_init` (`osfmk/arm64/arm_vm_init.c:1313-1347`) reads
+  `/chosen/memory-map TrustCache` and wants the region below `segLOWEST`,
+  right after the device tree when the tree is locked down; above it, a
+  RELEASE kernel panics "TrustCache region is in an unexpected place" and a
+  DEVELOPMENT one accepts it. xnu accepts code-signature pages of 4 KiB or
+  `PAGE_SHIFT` (16 KiB on arm64, `bsd/kern/ubc_subr.c:369`).
+- **Decision.** The loader reads `\ravynos\trustcache.img` on arm64 too and
+  places it, after its `trust_cache_offsets_t {1, {8}}`, in the arena after
+  the 16 KiB-page RAM disk, above the kernel, and publishes `TrustCache` =
+  `{u64 paddr, u64 length}` with the exact length on the RVVIRT board only.
+  The kernel stays DEVELOPMENT (ADR-164), so the region's place is accepted.
+  `rv codesign` signs arm64 with 16 KiB pages, the kernel's page size. The
+  gates build T0, sign it, build the RVTC image with a per-build key and
+  compile the arm64 RavynImage4 with its public half, as on x86_64;
+  `Tests/boot/smoke-xnu-arm64.sh` boots it to T0's exit 42 and checks that a
+  cache with a flipped entry byte stops the boot.
+- **Alternatives.** Placing the cache below the kernel after the device tree
+  (what RELEASE needs; the arena is above the kernel today and the tree is
+  not locked down, so `segEXTRADATA` stays 0 and the check is against the
+  kernel's lowest segment): a loader layout change for when an arm64 RELEASE
+  kernel exists. An rvpatch dropping the placement panic: not needed on
+  DEVELOPMENT.
+- **Fate.** Revisit with an arm64 RELEASE kernel (ADR-164) or CTRR-locked
+  device trees: then the loader puts the cache below `segLOWEST`.

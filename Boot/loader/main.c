@@ -1166,7 +1166,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     // refused one stops the boot there.
     uint64_t trust_cache_size = 0;
     int have_trust_cache = 0;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
     void *trust_cache_file = 0;
     static const char trust_cache_path[] = "\\ravynos\\trustcache.img";
     if (rv_open_file(sfs, trust_cache_path, &trust_cache_file) == 0) {
@@ -1270,6 +1270,12 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     if (tree_ok && rvvirt && ramdisk_size != 0 &&
         rv_dt_prop(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_zero64, sizeof(ramdisk_zero64)) !=
             0)
+        tree_ok = 0;
+    // The trust cache rides on the RVVIRT board only (ADR-169): the same
+    // {u64 paddr, u64 length} DTTrustCacheRange as on x86_64.
+    if (tree_ok && trust_cache_size != 0 &&
+        (!rvvirt || rv_dt_prop(&tree.dt, tree.memory_map, "TrustCache", ramdisk_zero64,
+                               sizeof(ramdisk_zero64)) != 0))
         tree_ok = 0;
     if (!rvvirt)
 #endif
@@ -1428,6 +1434,20 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
                 rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);
                 return EFI_LOAD_ERROR;
             }
+        }
+        if (trust_cache_size != 0) {
+            // The exact length, as on x86_64 (ADR-161). It lies above the
+            // kernel, past segLOWEST: a DEVELOPMENT kernel accepts that
+            // (arm_vm_init.c), a RELEASE one would panic (ADR-169).
+            const uint64_t trust_cache_range[2] = {plan.arena.trust_cache, trust_cache_bytes};
+            if (rv_dt_set(&tree.dt, tree.memory_map, "TrustCache", trust_cache_range,
+                          sizeof(trust_cache_range)) != 0) {
+                rv_fail("trust-cache-range", EFI_BAD_BUFFER_SIZE);
+                return EFI_LOAD_ERROR;
+            }
+            rv_put("RVLOADER trust cache range paddr=", plan.arena.trust_cache);
+            rv_put(" length=", trust_cache_bytes);
+            rv_serial_puts(" modules=1\n");
         }
     }
 #endif

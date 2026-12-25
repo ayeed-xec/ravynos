@@ -22,6 +22,7 @@ set -C
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 KERNEL=""
 RAMDISK=""
+TRUSTCACHE=""
 OUT=""
 LOADER=""
 # -noprogress: the machine has no framebuffer, and with a 0x0 display
@@ -35,7 +36,8 @@ UNTIL=""
 AAVMF_DIR=/usr/share/AAVMF
 
 usage() {
-	echo "usage: run-xnu-arm64.sh --kernel PATH --out NEWDIR [--ramdisk PATH] [--loader BOOTAA64.EFI]" >&2
+	echo "usage: run-xnu-arm64.sh --kernel PATH --out NEWDIR [--ramdisk PATH] [--trustcache PATH]" >&2
+	echo "                  [--loader BOOTAA64.EFI]" >&2
 	echo "                  [--boot-args LINE] [--cpu MODEL] [--mem SIZE] [--smp N]" >&2
 	echo "                  [--timeout SECONDS] [--until TEXT] [--aavmf-dir DIR]" >&2
 	exit 2
@@ -46,6 +48,7 @@ while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--kernel) KERNEL="$2" ;;
 	--ramdisk) RAMDISK="$2" ;;
+	--trustcache) TRUSTCACHE="$2" ;;
 	--out) OUT="$2" ;;
 	--loader) LOADER="$2" ;;
 	--boot-args) BOOT_ARGS="$2" ;;
@@ -76,6 +79,10 @@ if [[ -n "$RAMDISK" ]]; then
 	*" rd="*) ;;
 	*) BOOT_ARGS="$BOOT_ARGS rd=md0" ;;
 	esac
+fi
+if [[ -n "$TRUSTCACHE" && ! -f "$TRUSTCACHE" ]]; then
+	echo "run-xnu-arm64.sh: no trust cache at $TRUSTCACHE" >&2
+	exit 2
 fi
 [[ ! -e "$OUT" ]] || {
 	echo "run-xnu-arm64.sh: $OUT exists; every run gets a new directory" >&2
@@ -122,6 +129,9 @@ ramdisk_opt=()
 if [[ -n "$RAMDISK" ]]; then
 	ramdisk_bytes=$(wc -c <"$RAMDISK")
 	ramdisk_opt=(--ramdisk "$RAMDISK")
+fi
+if [[ -n "$TRUSTCACHE" ]]; then
+	ramdisk_opt+=(--trustcache "$TRUSTCACHE")
 fi
 image_mib=$(((kernel_bytes + ramdisk_bytes) / 1048576 + 34))
 bash "$ROOT/image.sh" \

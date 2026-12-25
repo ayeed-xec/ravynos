@@ -386,6 +386,38 @@ FACTS
         RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
         kframework="$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework"
         xnu_src="$xnu_run/$arch-ravynos/xnu/src"
+        # The static trust cache on arm64 (ADR-169), as on x86_64 (ADR-161):
+        # T0 built here (Tests/boot/t0/run.sh builds both arches, so this
+        # block does not lean on the x86_64 pass), a copy ad-hoc signed with
+        # 16 KiB pages, its cdhash in an RVTC image signed with a key made for
+        # this build, RavynImage4 compiled with that key's public half, and a
+        # copy of the cache with one entry byte flipped that rvtc must refuse.
+        # The boot job boots both with Tests/boot/smoke-xnu-arm64.sh.
+        BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
+        [ -f "$boot_out/t0/t0-arm64" ] || {
+            echo "error: Tests/boot/t0/run.sh wrote no $boot_out/t0/t0-arm64" >&2
+            exit 1
+        }
+        tc_run=$(mktemp -d "$out_base/trustcache-arm64.XXXXXX")
+        Tools/rvtc/build.sh --out "$tc_run/rvtc"
+        cp "$boot_out/t0/t0-arm64" "$tc_run/launchd"
+        "$RV" codesign --identifier org.ravynos.t0 "$tc_run/launchd"
+        cdhash=$("$RV" codesign --cdhash "$tc_run/launchd")
+        mkdir "$tc_run/key"
+        "$tc_run/rvtc" build --out "$tc_run/trustcache.img" \
+            --key-header "$tc_run/key/rv_tc_build_key.h" --cdhash "$cdhash"
+        "$tc_run/rvtc" verify "$tc_run/trustcache.img" --key-header "$tc_run/key/rv_tc_build_key.h"
+        cp "$tc_run/trustcache.img" "$tc_run/trustcache-tampered.img"
+        printf '\001' | dd of="$tc_run/trustcache-tampered.img" bs=1 seek=84 conv=notrunc status=none
+        if "$tc_run/rvtc" verify "$tc_run/trustcache-tampered.img" \
+            --key-header "$tc_run/key/rv_tc_build_key.h"; then
+            echo "error: rvtc accepted an arm64 trust cache with a flipped entry byte" >&2
+            exit 1
+        fi
+        printf '%s\n' "$cdhash" >"$tc_run/launchd.cdhash"
+        for f in launchd launchd.cdhash trustcache.img trustcache-tampered.img; do
+            cp "$tc_run/$f" "$boot_out/$f"
+        done
         platform_out=$boot_out/RVVirtPlatform.kext
         image4_out=$boot_out/RavynImage4.kext
         pthread_out=$boot_out/RavynPthread.kext
@@ -400,6 +432,7 @@ FACTS
             --xnu-src "$xnu_src" \
             --src Kernel/Extensions/RavynImage4/src \
             --plist Kernel/Extensions/RavynImage4/Info.plist \
+            --include "$tc_run/key" --define RV_TC_HAVE_BUILD_KEY=1 \
             --out "$image4_out"
         RV="$RV" bash Kernel/kext.sh --arch "$arch" \
             --kernel-framework "$kframework" \
@@ -422,10 +455,6 @@ FACTS
         }
         "$KC" -o "$boot_out/boot.kc" --arch arm64 --kernel "$boot_out/kernel" \
             --pseudo "$pseudo" "$platform_out" "$image4_out" "$pthread_out"
-        # T0 for arm64 was built with the x86_64 one (Tests/boot/t0/run.sh
-        # builds both); the arm64 kernel is DEVELOPMENT, so exec accepts it.
-        mkdir -p "$boot_out/t0"
-        cp "$out_base/xnu-boot/t0/t0-arm64" "$boot_out/t0/t0-arm64"
     fi
     if [ "$arch" = x86_64 ]; then
         # Wave 2 lane A: the linked x86_64 image must be what the loader and
