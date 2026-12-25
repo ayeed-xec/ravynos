@@ -1140,12 +1140,17 @@ four-member collection boots: "RavynImage4: Image4 and AMFI trust cache
 interfaces registered", "RVVirtPlatform: RVVIRT board, 1 CPU node(s), 4
 /arm-io device(s), PSCI hvc", "RVVirtPMGR: PSCI over hvc", "RVGICv3: child of
 the platform interrupt controller" (the self-IPI arrives, `cpu_boot_thread`
-completes), then panics "IOFindBSDRoot: specified root memory device, md0, has
-not been configured @IOKitBSDInit.cpp:837": the loader read the ramdisk file
-on x86_64 only. Next: the arm64 ramdisk read (in the worktree, not yet booted
-for want of disk), then "BSD root: md0" and T0's exit 42,
-`Tests/boot/smoke-xnu-arm64.sh` and its CI wiring; secondary CPUs (the GIC CPU
-interface is set up on the boot CPU only).
+completes). With the ramdisk read on arm64 too, two kernel stops fixed
+(rvpatches `storage-class-asserts`: "IOService.cpp:5457 Assertion failed:
+ioblockstoragedriverClass"; `mockfs-memdev-4k-pages`: mockfs shifted memdev's
+4 KiB page number by PAGE_SHIFT 14, "failed to create fictitious pages ...
+rvalue = 5") and the RAM disk in whole 16 KiB pages (`rv_arena_layout_aligned`),
+it boots to T0: "BSD root: md0, major 1, minor 0", "argv[0]=/sbin/launchd",
+"t0: exit 42", "initproc failed to start -- no exit reason available --
+(signal 0, exit status 42 )". `Tests/boot/smoke-xnu-arm64.sh` checks that in
+the CI boot job; the gates job builds the arm64 kexts and `boot.kc`. Open: a
+"Nested panic detected" follows the init panic (the panic path faults
+once, not yet looked into); secondary CPUs (the GIC CPU interface is set up on the boot CPU only).
 `Kernel/port/arm64/` to be deleted (BUG-07, BUG-16).
 
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
