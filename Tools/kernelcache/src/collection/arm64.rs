@@ -202,8 +202,16 @@ impl Moved {
                 continue;
             }
             let src = self.mach.file_slice(segment.fileoff, segment.filesize)?;
-            let dest = (self.new_va[index] - link) as usize;
-            let end = dest + src.len();
+            let dest = self.new_va[index]
+                .checked_sub(link)
+                .and_then(|off| usize::try_from(off).ok());
+            let end = dest.and_then(|dest| dest.checked_add(src.len()));
+            let (Some(dest), Some(end)) = (dest, end) else {
+                return Err(fail(&format!(
+                    "{}: segment {} lies outside the collection",
+                    self.id, segment.name
+                )));
+            };
             if end > file.len() {
                 return Err(fail(&format!(
                     "{}: segment {} runs past the collection",
@@ -248,13 +256,23 @@ impl Moved {
                 split::KIND_POINTER_64 | split::KIND_DELTA_64 => 8,
                 _ => 4,
             };
-            if from_old < segment.vmaddr || from_old - segment.vmaddr + width > segment.filesize {
+            let inside = from_old
+                .checked_sub(segment.vmaddr)
+                .and_then(|off| off.checked_add(width))
+                .is_some_and(|end| end <= segment.filesize);
+            let at = from_new
+                .checked_sub(link)
+                .and_then(|off| usize::try_from(off).ok())
+                .filter(|at| {
+                    at.checked_add(width as usize)
+                        .is_some_and(|end| end <= file.len())
+                });
+            let (true, Some(at)) = (inside, at) else {
                 return Err(fail(&format!(
                     "{}: split info site 0x{from_old:x} is outside the file bytes of {}",
                     self.id, segment.name
                 )));
-            }
-            let at = (from_new - link) as usize;
+            };
             let adjust = to_new
                 .wrapping_sub(to_old)
                 .wrapping_sub(from_new.wrapping_sub(from_old)) as i64;
@@ -1622,6 +1640,16 @@ mod tests {
         put_u32(&mut relaxed.segments[index].body, 0, NOP);
         let error = build_one(relaxed.build(), None).unwrap_err();
         assert!(error.contains("not an ADRP"), "{error}");
+
+        // Split info sites far outside the image are refused, not overflowed.
+        for from_off in [u64::MAX - 2, u64::MAX / 2] {
+            let mut crafted = kernel_spec();
+            crafted.linkedit_blobs.clear();
+            let blob = encode(&[r(split::KIND_POINTER_64, 2, 3, from_off, 0)]);
+            let crafted = crafted.linkedit_blob(LC_SEGMENT_SPLIT_INFO, blob);
+            let error = build_one(crafted.build(), None).unwrap_err();
+            assert!(error.contains("outside the file bytes"), "{error}");
+        }
     }
 
     #[test]
