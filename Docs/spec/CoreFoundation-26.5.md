@@ -8,7 +8,8 @@ arm64: the same public API, binary interface and behaviour, from the
 swift-corelibs-foundation 6.4.4 base (ADR-164) built in Darwin mode (ADR-165)
 against ravynOS's own headers and libraries.
 
-Status: **compiles, does not link yet.**
+Status: **links on x86_64 and arm64 with the gaps below unresolved** (`-U` per
+`Manifests/known-gaps.toml`); no exports list or runtime test yet.
 
 ## Source and build
 
@@ -35,9 +36,10 @@ Status: **compiles, does not link yet.**
 
 - `rv build -t x86_64-ravynos --ninja-only CoreFoundation` followed by ninja
   on `CoreFoundation/CoreFoundation.framework/Versions/A/CoreFoundation`
-  (`.scratch/cf26/run10`, `build11.log`): every one of the 84 sources
-  compiles; the link step reports undefined symbols only.
-- arm64: not built yet.
+  (`.scratch/cf26/run12`, `build12.log`): every source compiles and the
+  framework links (`-U` for each declared gap). Same result for
+  `arm64-ravynos` in `.scratch/cf26/arm1` (Mach-O 64-bit arm64).
+- Not verified: running under a ravynOS image (`Tests/userland/CoreFoundation/run.sh`).
 
 ## Open link gaps (Manifests/known-gaps.toml, component CoreFoundation)
 
