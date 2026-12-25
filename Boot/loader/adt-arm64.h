@@ -26,6 +26,11 @@ enum rv_arm64_fdt_error {
     RV_ARM64_FDT_NO_PSCI = 6,
     RV_ARM64_FDT_NO_RTC = 7,
     RV_ARM64_FDT_SOC_RANGE = 8,
+    // More than one cpu@ node: the RVVIRT board brings up the boot CPU only
+    // (no secondary start, GIC CPU interface on one CPU, no CPU_OFF).
+    RV_ARM64_FDT_SMP = 9,
+    // A device the tree describes without an interrupt.
+    RV_ARM64_FDT_NO_INTERRUPT = 10,
 };
 
 #define RV_ARM64_SOC_ALIGN 0x1000000ull // the I/O window starts on 16 MiB

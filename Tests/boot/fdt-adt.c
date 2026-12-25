@@ -188,12 +188,36 @@ static int refused_with(const uint8_t *dtb, long size, const char *from, const c
     return got == want;
 }
 
+// The pl031 node's "interrupts" renamed to its "clock-names" (a duplicate
+// the reader never looks up): the RTC then has no interrupt.
+static int rtc_without_interrupt_refused(const uint8_t *dtb, long size)
+{
+    uint8_t *copy = malloc((size_t)size);
+    memcpy(copy, dtb, (size_t)size);
+    struct rv_fdt fdt;
+    struct rv_arm64_platform p;
+    int got = -100;
+    uint32_t len = 0;
+    if (rv_fdt_open(&fdt, copy, (uint64_t)size) == 0) {
+        int rtc = rv_fdt_compatible(&fdt, -1, "arm,pl031");
+        const uint8_t *irq = rtc < 0 ? NULL : rv_fdt_prop(&fdt, rtc, "interrupts", &len);
+        const uint8_t *names = rtc < 0 ? NULL : rv_fdt_prop(&fdt, rtc, "clock-names", &len);
+        if (irq != NULL && names != NULL) {
+            // A property is {FDT_PROP, len, nameoff} then its value.
+            memcpy((uint8_t *)irq - 4, names - 4, 4);
+            got = rv_arm64_platform_from_fdt(&fdt, &p);
+        }
+    }
+    free(copy);
+    return got == RV_ARM64_FDT_NO_INTERRUPT;
+}
+
 static uint64_t storage[8192];
 
 int main(int argc, char **argv)
 {
-    if (argc != 2) {
-        fprintf(stderr, "usage: fdt-adt <virt.dtb>\n");
+    if (argc != 3) {
+        fprintf(stderr, "usage: fdt-adt <virt.dtb> <virt-smp2.dtb>\n");
         return 2;
     }
     long size = 0;
@@ -338,6 +362,18 @@ int main(int argc, char **argv)
           "no PMU node: refused as NO_PMU");
     check(refused_with(dtb, size, "memory@", "memorx@", RV_ARM64_FDT_NO_MEMORY),
           "no /memory node: refused as NO_MEMORY");
+    check(rtc_without_interrupt_refused(dtb, size),
+          "a pl031 node without interrupts: refused as NO_INTERRUPT, not read as SGI 0");
+
+    long smp_size = 0;
+    uint8_t *smp = read_file(argv[2], &smp_size);
+    struct rv_fdt smp_fdt;
+    struct rv_arm64_platform smp_p;
+    check(smp != NULL && rv_fdt_open(&smp_fdt, smp, (uint64_t)smp_size) == 0 &&
+              rv_fdt_child_count(&smp_fdt, rv_fdt_path(&smp_fdt, "/cpus"), "cpu@") == 2 &&
+              rv_arm64_platform_from_fdt(&smp_fdt, &smp_p) == RV_ARM64_FDT_SMP,
+          "a two-CPU virt DTB: refused as SMP (the board boots one CPU)");
+    free(smp);
 
     printf("fdt-adt tests: %d passed, %d failed\n", passed, failed);
     free(dtb);

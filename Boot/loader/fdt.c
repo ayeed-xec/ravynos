@@ -318,6 +318,26 @@ int rv_fdt_child(const struct rv_fdt *fdt, int node, const char *prefix)
     return walk(fdt, visit_child, &ctx);
 }
 
+struct count_ctx {
+    struct child_ctx child;
+    uint32_t count;
+};
+
+static int visit_count(const struct rv_fdt *fdt, int node, int parent, int depth, void *vctx)
+{
+    struct count_ctx *ctx = vctx;
+    if (visit_child(fdt, node, parent, depth, &ctx->child))
+        ctx->count++;
+    return 0; // keep walking: every child is counted
+}
+
+uint32_t rv_fdt_child_count(const struct rv_fdt *fdt, int node, const char *prefix)
+{
+    struct count_ctx ctx = {.child = {.parent = node, .prefix = prefix}, .count = 0};
+    (void)walk(fdt, visit_count, &ctx);
+    return ctx.count;
+}
+
 struct parent_ctx {
     int node;
     int parent;

@@ -38,6 +38,9 @@ int rv_fdt_compatible(const struct rv_fdt *fdt, int after, const char *compatibl
 // The first child of `node` whose name starts with `prefix`.
 int rv_fdt_child(const struct rv_fdt *fdt, int node, const char *prefix);
 
+// How many children of `node` have a name that starts with `prefix`.
+uint32_t rv_fdt_child_count(const struct rv_fdt *fdt, int node, const char *prefix);
+
 // A property of `node`: its value and length, or 0.
 const uint8_t *rv_fdt_prop(const struct rv_fdt *fdt, int node, const char *name, uint32_t *length);
 

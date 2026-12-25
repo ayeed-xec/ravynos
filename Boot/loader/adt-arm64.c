@@ -21,14 +21,16 @@ static void copy_string(char *dst, uint32_t cap, const uint8_t *src, uint32_t le
     dst[n] = '\0';
 }
 
-// The first interrupt of `node` as a GIC INTID; 0 when it has none.
-static uint32_t first_intid(const struct rv_fdt *fdt, int node)
+// The first interrupt of `node` as a GIC INTID in *intid; -1 when it has
+// none (0 would read as SGI 0, the IPI).
+static int first_intid(const struct rv_fdt *fdt, int node, uint32_t *intid)
 {
     uint32_t len = 0;
     const uint8_t *p = rv_fdt_prop(fdt, node, "interrupts", &len);
     if (p == NULL || len < 8)
-        return 0;
-    return rv_arm64_intid(rv_fdt_be32(p), rv_fdt_be32(p + 4));
+        return -1;
+    *intid = rv_arm64_intid(rv_fdt_be32(p), rv_fdt_be32(p + 4));
+    return 0;
 }
 
 static int device(const struct rv_fdt *fdt, const char *compatible, uint64_t *base, uint64_t *size)
@@ -58,12 +60,14 @@ int rv_arm64_platform_from_fdt(const struct rv_fdt *fdt, struct rv_arm64_platfor
     int uart = device(fdt, "arm,pl011", &out->uart, &out->uart_size);
     if (uart < 0)
         return RV_ARM64_FDT_NO_UART;
-    out->uart_intid = first_intid(fdt, uart);
+    if (first_intid(fdt, uart, &out->uart_intid) != 0)
+        return RV_ARM64_FDT_NO_INTERRUPT;
 
     int rtc = device(fdt, "arm,pl031", &out->rtc, &out->rtc_size);
     if (rtc < 0)
         return RV_ARM64_FDT_NO_RTC;
-    out->rtc_intid = first_intid(fdt, rtc);
+    if (first_intid(fdt, rtc, &out->rtc_intid) != 0)
+        return RV_ARM64_FDT_NO_INTERRUPT;
 
     int cpus = rv_fdt_path(fdt, "/cpus");
     int cpu = cpus < 0 ? RV_FDT_ERR : rv_fdt_child(fdt, cpus, "cpu@");
@@ -71,10 +75,12 @@ int rv_arm64_platform_from_fdt(const struct rv_fdt *fdt, struct rv_arm64_platfor
     if (cpu < 0 || rv_fdt_reg(fdt, cpu, 0, &mpidr, &unused) != 0)
         return RV_ARM64_FDT_NO_CPU;
     out->mpidr = (uint32_t)mpidr;
+    if (rv_fdt_child_count(fdt, cpus, "cpu@") != 1)
+        return RV_ARM64_FDT_SMP;
 
     int pmu = rv_fdt_compatible(fdt, -1, "arm,armv8-pmuv3");
-    out->pmu_intid = pmu < 0 ? 0 : first_intid(fdt, pmu);
-    if (out->pmu_intid < 16 || out->pmu_intid >= 32)
+    if (pmu < 0 || first_intid(fdt, pmu, &out->pmu_intid) != 0 || out->pmu_intid < 16 ||
+        out->pmu_intid >= 32)
         return RV_ARM64_FDT_NO_PMU;
 
     int psci = rv_fdt_path(fdt, "/psci");

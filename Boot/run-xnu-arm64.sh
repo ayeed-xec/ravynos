@@ -66,6 +66,13 @@ while [[ $# -gt 0 ]]; do
 	shift 2
 done
 [[ -n "$KERNEL" && -n "$OUT" ]] || usage
+# The RVVIRT board brings up the boot CPU only: the device tree carries one
+# cpu node, the GIC CPU interface is set up on that CPU alone and CPU_OFF is
+# not wired, so a second CPU would be left half started.
+[[ "$SMP" = 1 ]] || {
+	echo "run-xnu-arm64.sh: --smp $SMP: the RVVIRT board boots one CPU only (--smp 1)" >&2
+	exit 2
+}
 [[ -f "$KERNEL" ]] || {
 	echo "run-xnu-arm64.sh: no kernel at $KERNEL" >&2
 	exit 2

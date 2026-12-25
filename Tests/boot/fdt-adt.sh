@@ -24,6 +24,13 @@ qemu-system-aarch64 -machine "virt,gic-version=3,virtualization=off,secure=off,a
 	echo "fdt-adt: QEMU dumped no DTB: $(cat "$WORK/qemu.log")" >&2
 	exit 1
 }
+# The same machine with two CPUs, which the loader must refuse.
+qemu-system-aarch64 -machine "virt,gic-version=3,virtualization=off,secure=off,acpi=off,dumpdtb=$WORK/virt-smp2.dtb" \
+	-cpu max -smp 2 -m 2048 -display none >"$WORK/qemu-smp2.log" 2>&1 || true
+[[ -s "$WORK/virt-smp2.dtb" ]] || {
+	echo "fdt-adt: QEMU dumped no two-CPU DTB: $(cat "$WORK/qemu-smp2.log")" >&2
+	exit 1
+}
 
 clang -O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld \
 	-I"$ROOT/Boot/loader" -I"$ROOT/Boot/include" \
@@ -31,4 +38,4 @@ clang -O2 -std=gnu11 -Wall -Wextra -Wshadow -Wconversion -Werror -fuse-ld=lld \
 	"$ROOT/Tests/boot/fdt-adt.c" "$ROOT/Boot/loader/fdt.c" "$ROOT/Boot/loader/adt-arm64.c" \
 	"$ROOT/Boot/loader/dtree.c"
 
-"$WORK/fdt-adt" "$WORK/virt.dtb"
+"$WORK/fdt-adt" "$WORK/virt.dtb" "$WORK/virt-smp2.dtb"

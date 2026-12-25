@@ -544,6 +544,8 @@ static int rv_tree_arm64(struct rv_tree *tree, int *rvvirt)
     }
     static struct rv_arm64_platform platform;
     int err = rv_arm64_platform_from_fdt(&fdt, &platform);
+    if (err == RV_ARM64_FDT_SMP)
+        rv_serial_puts("RVLOADER ERR the RVVIRT board boots one CPU only (QEMU -smp 1)\n");
     if (err != RV_ARM64_FDT_OK) {
         rv_serial_puts("RVLOADER ERR fdt platform=");
         rv_serial_hex16((uint32_t)err);
