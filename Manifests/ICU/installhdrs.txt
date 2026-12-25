@@ -5,3 +5,5 @@
 # usr/include. Copied unchanged from the vendored tree (Manifests/ICU/PROVENANCE).
 * - usr/include/unicode icu4c/source/common/unicode/*.h
 * - usr/include/_foundation_unicode icu4c/source/common/unicode/*.h
+* - usr/include/unicode icu4c/source/i18n/unicode/*.h
+* - usr/include/_foundation_unicode icu4c/source/i18n/unicode/*.h

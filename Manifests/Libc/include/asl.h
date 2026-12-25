@@ -74,6 +74,7 @@ int asl_set_query(asl_object_t, const char *, const char *, uint32_t);
 int asl_append(asl_object_t, asl_object_t);
 int asl_send(asl_object_t, asl_object_t);
 int asl_close(asl_object_t);
+void asl_free(asl_object_t);
 void asl_release(asl_object_t);
 const char *asl_get(asl_object_t, const char *);
 asl_object_t asl_next(asl_object_t);
