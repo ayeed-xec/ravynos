@@ -4107,3 +4107,14 @@ aliases). The dylib now exports 683 symbols per target (684 on arm64 with its
 two extra mach time helpers), the count in
 `Docs/spec/libdispatch-exports.md` and the link stub are updated, and the
 CoreFoundation gap for `__dispatch_queue_attr_concurrent` closes.
+
+### ADR-169 — CoreFoundation loads only libSystem.B and libcorecrypto
+
+**Accepted.** The swift-corelibs `CFUtilities.c` includes `<vproc.h>` without
+calling any `vproc_` function, and the header is staged by
+`libsystem_configuration`, whose dylib then appeared as a third
+`LC_LOAD_DYLIB` beside `libSystem.B.dylib` and `libcorecrypto.dylib`.
+`Manifests/CoreFoundation/manifest.toml` drops the dependency and
+`Manifests/CoreFoundation/patches/0002-cfutilities-drop-vproc-header.patch`
+removes the unused include; CoreFoundation is back to the two libraries the
+`Tests/userland/CoreFoundation` check requires.

@@ -4,3 +4,4 @@
 # Patch series applied to the swift-corelibs-foundation 6.4.4 CoreFoundation
 # tree (ADR-164).
 0001-cfdateintervalformatter-apple-icu-attribute.patch
+0002-cfutilities-drop-vproc-header.patch
