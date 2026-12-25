@@ -38,6 +38,10 @@ bool RVVirtPlatformExpert::start(IOService *provider)
         IOLog("RVVirtPlatform: platform expert start failed\n");
         return false;
     }
+    // cpu_boot_thread waits for a registered IOPlatformExpert before it
+    // creates the PassthruInterruptController RVGICv3 attaches to
+    // (AppleARMSMP.cpp).
+    registerService();
     return true;
 }
 

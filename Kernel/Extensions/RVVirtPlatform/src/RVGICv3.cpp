@@ -195,6 +195,7 @@ bool RVGICv3::start(IOService *provider)
         IOLog("RVGICv3: cannot attach to the platform interrupt controller\n");
         return false;
     }
+    IOLog("RVGICv3: child of the platform interrupt controller\n");
     registerService();
     return true;
 }
@@ -251,7 +252,7 @@ IOReturn RVGICv3::handleInterrupt(void *refCon, IOService *nub, int source)
             IOInterruptVector *vector = &vectors[intid];
 
             vector->interruptActive = 1;
-            OSMemoryBarrier();
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
             if (!vector->interruptDisabledSoft && vector->interruptRegistered) {
                 vector->handler(vector->target, vector->refCon, vector->nub, vector->source);
             }
@@ -313,8 +314,10 @@ void RVGICv3::enableVector(IOInterruptVectorNumber vectorNumber, IOInterruptVect
     if (n < GIC_SPI_BASE) {
         volatile uint8_t *rd = redistributorOf(vector);
 
-        if (!rd)
+        if (!rd) {
+            IOLog("RVGICv3: no redistributor for INTID %u\n", n);
             return;
+        }
         // Group 1, as pe_fiq.c leaves every private interrupt but the timers.
         wr32(rd, GICR_IGROUPR0, rd32(rd, GICR_IGROUPR0) | (1u << n));
         wr8(rd, GICR_IPRIORITYR + n, GIC_PRIORITY);

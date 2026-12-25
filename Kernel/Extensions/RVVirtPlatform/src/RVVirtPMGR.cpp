@@ -17,6 +17,7 @@ bool RVVirtPMGR::start(IOService *provider)
         IOLog("RVVirtPMGR: /arm-io/psci names no hvc or smc method\n");
         return false;
     }
+    IOLog("RVVirtPMGR: PSCI over %s\n", _conduit == RVVIRT_CONDUIT_HVC ? "hvc" : "smc");
     registerService();
     return true;
 }
@@ -55,7 +56,7 @@ void RVVirtPMGR::disableCPUCluster(unsigned int cluster_id)
 
 void RVVirtPMGR::initCPUIdle(ml_processor_info_t *info)
 {
-    (void)info;
+    IOLog("RVVirtPMGR: CPU phys 0x%x registering\n", (unsigned)info->phys_id);
 }
 
 void RVVirtPMGR::enterCPUIdle(UInt64 *newIdleTimeoutTicks)

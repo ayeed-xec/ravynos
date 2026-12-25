@@ -1132,14 +1132,20 @@ Version 12377.121.6" banner, through VM, zone, kalloc_type (rvpatch
 "image4 interface not available @kern_trustcache.c:584": RavynImage4 has to
 ride in an arm64 kernel collection. `kernelcache --arch arm64` now builds the
 arm64 collection layout (ADR-168, E5: header at the link address, members
-regrouped through their split-seg v2 info, the `arm_vm_init` rules checked);
-a kernel-only collection of the RVVIRT kernel boots to the same panic, so the
-moved kernel runs. `Kernel/Extensions/RVVirtPlatform` holds the platform
-expert, `RVGICv3`, `RVVirtPMGR` (PSCI) and `RVPL031RTC` (design-arm64-board.md
-2.9), not yet compiled: the arm64 `installhdrs`, the three arm64 kext builds,
-the collection with them and the boot to T0 wait for disk space on the shared
-runner. Open: those builds, `Tests/boot/smoke-xnu-arm64.sh` and its CI wiring,
-secondary CPUs (the GIC CPU interface is set up on the boot CPU only).
+regrouped through their split-seg v2 info, the `arm_vm_init` rules checked).
+`Kernel/Extensions/RVVirtPlatform` (platform expert, `RVGICv3`, `RVVirtPMGR`
+over PSCI, `RVPL031RTC`; design-arm64-board.md 2.9) builds for arm64 with
+`Kernel/kext.sh`, as do RavynImage4 and RavynPthread, all BTI-clean, and the
+four-member collection boots: "RavynImage4: Image4 and AMFI trust cache
+interfaces registered", "RVVirtPlatform: RVVIRT board, 1 CPU node(s), 4
+/arm-io device(s), PSCI hvc", "RVVirtPMGR: PSCI over hvc", "RVGICv3: child of
+the platform interrupt controller" (the self-IPI arrives, `cpu_boot_thread`
+completes), then panics "IOFindBSDRoot: specified root memory device, md0, has
+not been configured @IOKitBSDInit.cpp:837": the loader read the ramdisk file
+on x86_64 only. Next: the arm64 ramdisk read (in the worktree, not yet booted
+for want of disk), then "BSD root: md0" and T0's exit 42,
+`Tests/boot/smoke-xnu-arm64.sh` and its CI wiring; secondary CPUs (the GIC CPU
+interface is set up on the boot CPU only).
 `Kernel/port/arm64/` to be deleted (BUG-07, BUG-16).
 
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
