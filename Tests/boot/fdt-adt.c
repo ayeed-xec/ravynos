@@ -255,6 +255,8 @@ int main(int argc, char **argv)
     check(n != NULL && adt_prop(n, "random-seed", &len) != NULL && len == 256,
           "/chosen random-seed is the 256 bytes arm64 prng_random.c asks for");
     check(n != NULL && prop_is_u32(n, "debug-enabled", 1), "/chosen debug-enabled is 1");
+    check(n != NULL && prop_is_u32(n, "kernel-ctrr-to-be-enabled", 1),
+          "/chosen kernel-ctrr-to-be-enabled is 1 (ml_unsafe_kernel_text)");
 
     n = adt_path(tree, end, "cpus/cpu0");
     check(n != NULL && prop_is_string(n, "device_type", "cpu") &&

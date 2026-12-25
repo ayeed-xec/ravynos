@@ -151,6 +151,11 @@ int rv_adt_arm64_build(struct rv_dt *dt, int root, int chosen, const struct rv_a
     bad |= rv_dt_prop(dt, chosen, "random-seed", seed, RV_ADT_SEED_LENGTH);
     if (debug_enabled)
         bad |= rv_dt_u32(dt, chosen, "debug-enabled", 1);
+    // DEVELOPMENT kernels assert that iBoot said whether CTRR locks kernel
+    // text (machine_routines.c ml_unsafe_kernel_text). RVVIRT has no CTRR,
+    // but its text is mapped read-only and executable, so it is reported
+    // locked: DTrace SDT then stays restricted instead of patching text.
+    bad |= rv_dt_u32(dt, chosen, "kernel-ctrr-to-be-enabled", 1);
 
     // /cpus/cpu0 (machine_routines.c ml_parse_cpu_topology, pe_identify_machine.c).
     int cpus = rv_dt_node(dt, root, "cpus");
