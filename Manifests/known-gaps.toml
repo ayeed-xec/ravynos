@@ -976,23 +976,3 @@ symbols = [
     "_bootstrap_check_in", "_bootstrap_look_up2", "_bootstrap_register2",
     "_bootstrap_strerror",
 ]
-
-[[gap]]
-component = "CoreFoundation"
-target = "x86_64-ravynos"
-provider = "swiftFoundation"
-symbols = [
-    "_kCFDateFormatterCalendar", "_kCFDateFormatterTimeZone",
-    "_kCFGregorianCalendar", "_kCFLocaleCalendar", "_kCFLocaleLanguageCode",
-    "_kCFLocaleScriptCode",
-]
-
-[[gap]]
-component = "CoreFoundation"
-target = "arm64-ravynos"
-provider = "swiftFoundation"
-symbols = [
-    "_kCFDateFormatterCalendar", "_kCFDateFormatterTimeZone",
-    "_kCFGregorianCalendar", "_kCFLocaleCalendar", "_kCFLocaleLanguageCode",
-    "_kCFLocaleScriptCode",
-]
