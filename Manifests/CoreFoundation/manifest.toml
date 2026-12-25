@@ -157,7 +157,6 @@ internal = [
     "libpthread-headers",
     "libmalloc-headers",
     "libSystem-headers",
-    "libsystem_configuration",
     "libplatform-headers",
     "libsystem_trace-headers",
     "libsystem_coreservices-headers",
