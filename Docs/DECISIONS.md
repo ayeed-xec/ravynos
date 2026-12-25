@@ -3963,3 +3963,90 @@ macOS 26.5.
   members and Libc need plus the core object/behaviour surface; the Gap
   section names the rest.
 - **Rollback.** Revert the library's spec, source, manifest and test.
+
+### ADR-164 — CoreFoundation 26 is based on swift-corelibs-foundation, not CF-Lite
+
+**Accepted.** The parity target is macOS 26.5's CoreFoundation on x86_64 and
+arm64, with iOS and watchOS built from the same tree (ADR-165). ADR-161 and
+its tree (PR #49, CF-Lite 1153.18 from 2015) are superseded by this ADR and
+that PR is closed in favour of the PR that carries this one.
+
+**Options compared.**
+
+- **Apple CF-Lite, CF-1153.18 (APSL-2.0)**, the last CoreFoundation release
+  Apple published as source. It is Darwin-native (Mach ports in CFRunLoop and
+  CFMachPort, the cfprefsd client, the XPC bridge), but it stopped in 2015:
+  it lacks the API added since (CFRegularExpression, CFURLComponents,
+  CFDateInterval, CFListFormatter, CFRelativeDateTimeFormatter,
+  CFDateComponents, the modern CFBundle plist keys and binary plist
+  versions), and its 67 built sources export 1304 symbols against a macOS
+  26.5 surface that is larger. Rebuilding parity on it means writing the
+  missing ten years clean-room.
+- **swift-corelibs-foundation at swift-6.4.4-RELEASE** (commit
+  `1d24f752ca119132ccc983faaf7006da2af9cde3`, tree
+  `2bc29bac7023abbcc895d64d1e943f39f08d426b` of `Sources/CoreFoundation`,
+  Apache-2.0 WITH Swift-exception). Apple's current C implementation of the
+  same framework, 86 C sources, kept in step with the Swift Foundation that
+  ships with current releases. It carries the newer API families above, the
+  `TARGET_OS_MAC` branches for Darwin behaviour, CFBundle's modern layout and
+  fat-binary architecture code, and CFRunLoop's libdispatch 4CF hooks. What
+  it does not implement is recorded as gaps below.
+
+**Decision.** Base the framework on swift-corelibs-foundation's
+`Sources/CoreFoundation` at the pin above, imported pristine under
+`Frameworks/CoreFoundation/Sources/CoreFoundation` (VENDORS entry
+`corefoundation-adopt`). Apple's CF-Lite tree stays readable in history at
+darwin-clean's `Frameworks/CoreFoundation` (tree
+`0de21562a0cd84e29d29c48e06eb31649cd3a2d8`) and may be consulted for Darwin
+behaviour; nothing is copied from it. Every change to the base source is a
+patch in `Manifests/CoreFoundation/patches/`; new clean-room files live in
+`Frameworks/CoreFoundation/ravynos/` with the ravynOS SPDX header and a
+citation per function in `Docs/spec/CoreFoundation-26.5.md`.
+
+**Licence.** The Swift Runtime Library Exception is accepted alongside the
+already accepted LLVM exception: `Tools/ci/licence-policy.txt` gains
+`exception Swift-exception`, and the VENDORS entry and manifest use
+`Apache-2.0 WITH Swift-exception`. It adds permission to Apache-2.0 and
+imposes nothing beyond it (ADR-48).
+
+**Gaps in the base.** The base ships no implementation of CFMachPort,
+CFMessagePort, CFNotificationCenter, CFFileDescriptor, CFURLEnumerator,
+CFFileSecurity, CFUserNotification, CFStringTokenizer or the XPC bridge, and
+its CFPreferences reads plist files directly rather than through cfprefsd.
+Each is a spec row with status `gap`, `needs-daemon` or `needs-objc4`, and a
+closing lane (clean-room file or patch) can land without changing the pin.
+
+**Consequences.** PR #49's CF-Lite wiring, gap list and smoke test are reused
+where they still apply; its patches and manifest source list are not.
+
+### ADR-165 — CoreFoundation 26 builds in Darwin mode with daemons and bridging behind one switch
+
+**Accepted.**
+
+- **Darwin mode.** The framework is compiled with ravynOS's
+  `TargetConditionals.h` (`TARGET_OS_MAC` 1, `TARGET_OS_IPHONE` 0),
+  `DEPLOYMENT_TARGET_MACOSX`, `TARGET_OS_MAC` and `CF_BUILDING_CF` as on
+  Darwin. A patch series makes the base's `CFTargetConditionals.h` defer to
+  the system header and maps its `TARGET_OS_DARWIN`/`TARGET_OS_LINUX` names so
+  no Linux-only path is selected on any target. Platform differences in new
+  code stay behind `TARGET_OS_*` conditionals; `arm64_32` (watchOS) struct
+  layout differences are listed in the spec.
+- **Run loop and IPC.** CFRunLoop runs on Mach ports and integrates with
+  libdispatch's main queue through `_dispatch_main_queue_callback_4CF` and
+  the 4CF port hooks. CFMachPort and CFMessagePort are Mach ports; CFSocket is
+  BSD sockets. CFNotificationCenter uses Darwin notify through libnotify for
+  the local and Darwin-notify centres.
+- **Daemons.** CFPreferences is a client of cfprefsd over XPC with the
+  macOS domain layout (`~/Library/Preferences`, `/Library/Preferences`,
+  `ByName`/`ByHost`, per-user and per-host). Until cfprefsd exists it has a
+  direct-file fallback behind one manifest flag (`CF_PREFS_DAEMON=0`), and
+  the spec marks the daemon rows `needs-daemon`. The distributed notification
+  centre needs distnoted; it is `needs-daemon` until the daemon lands.
+- **Bridging.** objc4 is not built. The CF side is compiled as macOS does it:
+  the class table, `CF_IS_OBJC` dispatch and the `__CFRuntimeObjCClassTable`
+  hooks are present, and constant CFStrings reference
+  `___CFConstantStringClassReference` with the layout clang emits. The objc
+  side is recorded as `needs-objc4`.
+- **Platforms.** Every change is shared by macOS, iOS and watchOS through
+  `TARGET_OS_*` conditionals; no macOS-only assumption goes into a shared
+  file. A watchOS build uses the same tree with `TARGET_OS_WATCH` 1.

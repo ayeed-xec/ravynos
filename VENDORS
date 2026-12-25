@@ -147,15 +147,19 @@ fetch      = true
 # `none`, and the pin of record is the git tree id (ADR-51). `rv vendors check`
 # accepts that pair only for an entry with a `tree` id.
 
+# CoreFoundation 26 (ADR-164): swift-corelibs-foundation's Sources/CoreFoundation
+# at release tag swift-6.4.4-RELEASE, as the component's Sources/ subtree.
 [[vendor]]
 name       = "corefoundation-adopt"
 path       = "Frameworks/CoreFoundation"
-upstream   = "https://github.com/apple-oss-distributions/CF"
-tag        = "none"
-commit     = "none"
-tree       = "0de21562a0cd84e29d29c48e06eb31649cd3a2d8"
-license    = "APSL-2.0"
+subdirs    = ["Sources/CoreFoundation"]
+upstream   = "https://github.com/swiftlang/swift-corelibs-foundation"
+tag        = "swift-6.4.4-RELEASE"
+commit     = "1d24f752ca119132ccc983faaf7006da2af9cde3"
+tree       = "2bc29bac7023abbcc895d64d1e943f39f08d426b"
+license    = "Apache-2.0 WITH Swift-exception"
 provenance = "Manifests/CoreFoundation/PROVENANCE"
+patches    = "Manifests/CoreFoundation/patches"
 fetch      = false
 
 [[vendor]]
