@@ -10,14 +10,16 @@
 static long raw_write(long fd, const void *buf, unsigned long len)
 {
     long r;
-    __asm__ volatile("syscall" : "=a"(r) : "a"(4L), "D"(fd), "S"(buf), "d"(len)
+    __asm__ volatile("syscall"
+                     : "=a"(r)
+                     : "a"(4L), "D"(fd), "S"(buf), "d"(len)
                      : "rcx", "r11", "memory");
     return r;
 }
 
 __attribute__((noreturn)) static void raw_exit(int code)
 {
-    __asm__ volatile("syscall" :: "a"(1L), "D"((long)code) : "rcx", "r11", "memory");
+    __asm__ volatile("syscall" ::"a"(1L), "D"((long)code) : "rcx", "r11", "memory");
     __builtin_unreachable();
 }
 #elif defined(__aarch64__)
@@ -35,7 +37,7 @@ __attribute__((noreturn)) static void raw_exit(int code)
 {
     register long x0 __asm__("x0") = (long)code;
     register long x16 __asm__("x16") = 1;
-    __asm__ volatile("svc 0" :: "r"(x0), "r"(x16) : "memory");
+    __asm__ volatile("svc 0" ::"r"(x0), "r"(x16) : "memory");
     __builtin_unreachable();
 }
 #else
@@ -48,7 +50,8 @@ static int failed;
 static void say(const char *s)
 {
     unsigned long n = 0;
-    while (s[n]) n++;
+    while (s[n])
+        n++;
     raw_write(1, s, n);
 }
 
@@ -77,7 +80,8 @@ static void check(int ok, const char *what)
     if (ok) {
         passed++;
         say("ok   - ");
-    } else {
+    }
+    else {
         failed++;
         say("FAIL - ");
     }
@@ -93,7 +97,8 @@ __attribute__((noreturn)) void _start(void)
     check(str != NULL && CFStringGetLength(str) == 14, "CFStringGetLength is 14");
 
     char buf[32];
-    Boolean got = str != NULL && CFStringGetCString(str, buf, (CFIndex)sizeof(buf), kCFStringEncodingUTF8);
+    Boolean got =
+        str != NULL && CFStringGetCString(str, buf, (CFIndex)sizeof(buf), kCFStringEncodingUTF8);
     check(got && buf[0] == 'C' && buf[13] == 'n' && buf[14] == '\0',
           "CFStringGetCString round-trips");
 
@@ -101,56 +106,61 @@ __attribute__((noreturn)) void _start(void)
     check(copy != NULL && CFEqual(copy, str), "CFStringCreateCopy compares equal");
     check(str != NULL && CFStringCompare(str, str, 0) == kCFCompareEqualTo,
           "CFStringCompare reports equal");
-    if (copy != NULL) CFRelease(copy);
+    if (copy != NULL)
+        CFRelease(copy);
 
     CFStringRef values[1];
     values[0] = str;
-    CFArrayRef array = str != NULL
-        ? CFArrayCreate(kCFAllocatorDefault, (const void **)values, 1, &kCFTypeArrayCallBacks)
-        : NULL;
-    check(array != NULL && CFArrayGetCount(array) == 1 &&
-              CFArrayGetValueAtIndex(array, 0) == str,
+    CFArrayRef array = str != NULL ? CFArrayCreate(kCFAllocatorDefault, (const void **)values, 1,
+                                                   &kCFTypeArrayCallBacks)
+                                   : NULL;
+    check(array != NULL && CFArrayGetCount(array) == 1 && CFArrayGetValueAtIndex(array, 0) == str,
           "CFArrayCreate stores the string");
-    if (array != NULL) CFRelease(array);
+    if (array != NULL)
+        CFRelease(array);
 
     int number = 42;
     CFNumberRef num = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &number);
     int out = 0;
     check(num != NULL && CFNumberGetValue(num, kCFNumberIntType, &out) && out == 42,
           "CFNumberCreate and CFNumberGetValue round-trip 42");
-    if (num != NULL) CFRelease(num);
+    if (num != NULL)
+        CFRelease(num);
 
-    const unsigned char bytes[4] = { 1, 2, 3, 4 };
+    const unsigned char bytes[4] = {1, 2, 3, 4};
     CFDataRef data = CFDataCreate(kCFAllocatorDefault, bytes, 4);
     const unsigned char *p = data != NULL ? CFDataGetBytePtr(data) : NULL;
-    check(data != NULL && CFDataGetLength(data) == 4 && p != NULL &&
-              p[0] == 1 && p[3] == 4,
+    check(data != NULL && CFDataGetLength(data) == 4 && p != NULL && p[0] == 1 && p[3] == 4,
           "CFDataCreate keeps the bytes");
-    if (data != NULL) CFRelease(data);
+    if (data != NULL)
+        CFRelease(data);
 
     const void *keys[1];
     const void *vals[1];
     keys[0] = (const void *)str;
     vals[0] = (const void *)str;
-    CFDictionaryRef dict = str != NULL
-        ? CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 1,
-                             &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks)
-        : NULL;
-    check(dict != NULL && CFDictionaryGetCount(dict) == 1 &&
-              CFDictionaryGetValue(dict, str) == str,
+    CFDictionaryRef dict = str != NULL ? CFDictionaryCreate(kCFAllocatorDefault, keys, vals, 1,
+                                                            &kCFTypeDictionaryKeyCallBacks,
+                                                            &kCFTypeDictionaryValueCallBacks)
+                                       : NULL;
+    check(dict != NULL && CFDictionaryGetCount(dict) == 1 && CFDictionaryGetValue(dict, str) == str,
           "CFDictionaryCreate looks up its key");
-    if (dict != NULL) CFRelease(dict);
+    if (dict != NULL)
+        CFRelease(dict);
 
     CFUUIDRef uuid = CFUUIDCreate(kCFAllocatorDefault);
     CFStringRef uuidStr = uuid != NULL ? CFUUIDCreateString(kCFAllocatorDefault, uuid) : NULL;
     check(uuid != NULL && uuidStr != NULL && CFStringGetLength(uuidStr) == 36,
           "CFUUIDCreateString gives a 36-character UUID");
-    if (uuidStr != NULL) CFRelease(uuidStr);
-    if (uuid != NULL) CFRelease(uuid);
+    if (uuidStr != NULL)
+        CFRelease(uuidStr);
+    if (uuid != NULL)
+        CFRelease(uuid);
 
     check(CFBooleanGetValue(kCFBooleanTrue) == true, "kCFBooleanTrue is true");
 
-    if (str != NULL) CFRelease(str);
+    if (str != NULL)
+        CFRelease(str);
 
     say("cf-smoke: ");
     say_num(passed);
