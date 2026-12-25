@@ -455,21 +455,21 @@ static bool ent_get_transmuted_blob(void *os_entitlements, const CS_GenericBlob 
     return false;
 }
 
-static bool amfi_get_legacy_profile_exemptions(const uint8_t **profile, size_t *profileLength)
+static bool no_legacy_profile_exemptions(const uint8_t **profile, size_t *profileLength)
 {
     (void)profile;
     (void)profileLength;
     return false;
 }
 
-static bool amfi_get_udid(const uint8_t **udid, size_t *udidLength)
+static bool no_udid(const uint8_t **udid, size_t *udidLength)
 {
     (void)udid;
     (void)udidLength;
     return false;
 }
 
-static void *amfi_query_context_to_object(CEQueryContext_t ctx)
+static void *no_context_object(CEQueryContext_t ctx)
 {
     (void)ctx;
     return NULL;
@@ -480,9 +480,9 @@ static const amfi_t amfi_interface = {
     .OSEntitlements_asdict = ent_as_dict,
     .OSEntitlements_get_transmuted = ent_get_transmuted_blob,
     .OSEntitlements_get_xml = ent_get_xml_blob,
-    .get_legacy_profile_exemptions = amfi_get_legacy_profile_exemptions,
-    .get_udid = amfi_get_udid,
-    .query_context_to_object = amfi_query_context_to_object,
+    .get_legacy_profile_exemptions = no_legacy_profile_exemptions,
+    .get_udid = no_udid,
+    .query_context_to_object = no_context_object,
     .TrustCache =
         {
             .version = TRUST_CACHE_INTERFACE_VERSION,
