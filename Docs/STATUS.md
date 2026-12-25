@@ -2599,3 +2599,4 @@ next.
 - The libc++ headers and static `libc++`/`libc++abi` archives that dyld and objc4 compile
   against are now in the tree (`Libraries/libcxx`, `Libraries/libcxxabi`, ADR-132); stage 1
   still builds clang and lld only.
+- CoreFoundation.framework (macOS 26.5 parity, ADR-164 to ADR-166) builds for x86_64 and arm64 from the pinned swift-corelibs-foundation 6.4.4 base with 85 sources; `Docs/spec/CoreFoundation-26.5.md` records it. Parity counts from `Docs/spec/CoreFoundation-exports.md`, checked by `Tools/ci/exports.sh` (wired into `Tools/ci/gates.sh`): total 2502; built 2219; gap-icu 12; gap-objc4 3; gap-daemon 45; gap-other 223. Link gaps stay in `Manifests/known-gaps.toml` (ICU 79.1, Swift/objc4 bridging, libdispatch alias, flsl, CFMachPort and sysdir). Not yet run under ravynOS; PR #49 is superseded.

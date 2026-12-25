@@ -9,7 +9,9 @@ swift-corelibs-foundation 6.4.4 base (ADR-164) built in Darwin mode (ADR-165)
 against ravynOS's own headers and libraries.
 
 Status: **links on x86_64 and arm64 with the gaps below unresolved** (`-U` per
-`Manifests/known-gaps.toml`); no exports list or runtime test yet.
+`Manifests/known-gaps.toml`). Parity counts from
+`Docs/spec/CoreFoundation-exports.md`: total 2502; built 2219; gap-icu 12;
+gap-objc4 3; gap-daemon 45; gap-other 223. Not yet run under ravynOS.
 
 ## Source and build
 
@@ -19,10 +21,10 @@ Status: **links on x86_64 and arm64 with the gaps below unresolved** (`-U` per
   - `0001-cfdateintervalformatter-apple-icu-attribute.patch` — keeps Apple's
     ICU extension (`udtitvfmt_setAttribute`, `UDateIntervalFormatAttributeValue`,
     `uDateIntervalMinimizationStyle`) behind `defined(UDTITVFMT_MINIMIZE_TYPE)`.
-- `Manifests/CoreFoundation/manifest.toml` — 84 C sources (all of the pin's 86
+- `Manifests/CoreFoundation/manifest.toml` — 85 C sources (all of the pin's 86
   except `CFSystemDirectories.c`, which needs `<sysdir.h>` and the
-  `sysdir_*` functions, a gap in `libsystem_coreservices`, and
-  `CFDateIntervalFormatter.c`'s Apple-only branch above). Flags: Darwin mode
+  `sysdir_*` functions, a gap in `libsystem_coreservices`; `CFDateIntervalFormatter.c`'s
+  Apple-only branch is patched off above). Flags: Darwin mode
   (`-DCF_BUILDING_CF=1 -DDEPLOYMENT_TARGET_MACOSX=1 -DTARGET_OS_OSX=1
   -DTARGET_OS_MAC=1 -DTARGET_OS_WASI=0 -DTARGET_OS_DARWIN=1`), libc limits
   value `-DPTHREAD_DESTRUCTOR_ITERATIONS=4` (clang's `-ffreestanding`
@@ -63,10 +65,17 @@ Status: **links on x86_64 and arm64 with the gaps below unresolved** (`-U` per
 
 ## Export list
 
-Not written yet: this document must carry the export table derived from the
-allowed macOS 26.5 SDK symbol list and `Docs/spec/exports.sh` its comparison.
-`Docs/spec/CoreFoundation-exports.md` (CF-Lite's 1304-symbol list from PR #49)
-is superseded and must be regenerated for this base once the framework links.
+`Docs/spec/CoreFoundation-exports.md` lists every parity export with its status
+(built, gap-icu, gap-objc4, gap-daemon, gap-other with reasons) and the counts
+at the top. Target names come from allowed sources only: the APSL-2.0 CF-Lite
+1153.18 export list and the public and exported names of the pinned
+swift-corelibs-foundation 6.4.4 headers and sources. The macOS 26.5 SDK
+comparison of ADR-13 has not been run on this Linux host, so the SDK-verified
+total is open for the owner's Mac.
+
+`Tools/ci/exports.sh` compares each architecture's framework exports with that
+list and fails on a lost built export, an unlisted export, or a count mismatch;
+`Tools/ci/gates.sh` runs it after the whole-tree build.
 
 ## Rows with behaviour the base does not provide
 

@@ -69,50 +69,30 @@ loads() {
         grep -q 'name /usr/lib/libcorecrypto.dylib ' <<<"$load"
 }
 
-# expected_gaps: the symbols CoreFoundation imports that no staged sysroot
-# dylib exports, as declared in Manifests/known-gaps.toml (ICU-derived APIs,
-# libbootstrap, flsl and the libdispatch runloop timer alias).
+# expected_gaps <arch>: the symbols CoreFoundation imports that no staged
+# sysroot dylib exports, as declared for that target in
+# Manifests/known-gaps.toml.
 expected_gaps() {
-    cat <<'EOF' | LC_ALL=C sort
-_CFBundleAllowMixedLocalizations
-_CFCalendarGetTypeID
-_CFLocaleCopyCurrent
-_CFLocaleGetIdentifier
-_CFLocaleGetTypeID
-_CFLocaleGetValue
-_CFNumberFormatterCopyProperty
-_CFNumberFormatterCreate
-_CFNumberFormatterCreateStringWithValue
-_CFNumberFormatterGetFormat
-_CFNumberFormatterGetLocale
-_CFNumberFormatterSetFormat
-_CFNumberFormatterSetProperty
-_CFStringConvertIANACharSetNameToEncoding
-_CFTimeZoneGetSecondsFromGMT
-_CFTimeZoneGetTypeID
-__CFBundleCopyLanguageSearchListInBundle
-__CFBundleCopyLanguageSearchListInDirectory
-__CFCompareStringsWithLocale
-___CFLocaleGetNullLocale
-___CFLocaleSetNullLocale
-___CFStringEncodingCreateICUEncodings
-___CFStringEncodingGetICUName
-___CFStringEncodingICUByteLength
-___CFStringEncodingICUCharLength
-___CFStringEncodingICUToBytes
-___CFStringEncodingICUToUnicode
-___kCFLocaleCollatorID
-__dispatch_source_set_runloop_timer_4CF
-_bootstrap_check_in
-_bootstrap_look_up2
-_bootstrap_register2
-_bootstrap_strerror
-_flsl
-EOF
+    local arch=$1
+    awk -v arch="$arch" '
+    /^\[\[gap\]\]/ { comp = ""; tgt = ""; insym = 0; next }
+    /^component = / { comp = $0; next }
+    /^target = / { tgt = $0; next }
+    /^symbols = \[/ { insym = 1 }
+    insym {
+        line = $0
+        while (match(line, /"[^"]+"/)) {
+            s = substr(line, RSTART + 1, RLENGTH - 2)
+            if (comp ~ /"CoreFoundation"/ && tgt ~ ("\"" arch "\"")) print s
+            line = substr(line, RSTART + RLENGTH)
+        }
+        if ($0 ~ /\]/) insym = 0
+    }
+    ' "$root/Manifests/known-gaps.toml" | LC_ALL=C sort -u
 }
 
 link_gaps() {
-    local dylib=$1 build=$2 sysroot=$2/sysroot
+    local dylib=$1 build=$2 sysroot=$2/sysroot arch=${2##*/}
     local imports exports gaps
     imports=$(llvm-nm -u "$dylib" | awk '{print $NF}' | LC_ALL=C sort -u) || return 1
     exports=$(
@@ -122,7 +102,7 @@ link_gaps() {
         done
     ) || return 1
     gaps=$(comm -23 <(printf '%s\n' "$imports") <(printf '%s\n' "$exports" | LC_ALL=C sort -u))
-    diff -u <(expected_gaps) <(printf '%s\n' "$gaps" | LC_ALL=C sort -u)
+    diff -u <(expected_gaps "$arch") <(printf '%s\n' "$gaps" | LC_ALL=C sort -u)
 }
 
 exports() {
@@ -160,51 +140,8 @@ core_exports() {
         _kCFTypeDictionaryValueCallBacks _kCFBooleanTrue _kCFBooleanFalse
 }
 
-# expected_exports <spec> <arch>: the symbols the spec lists for both targets
-# plus the arch's own paragraph.
-expected_exports() {
-    local spec=$1 arch=$2 line pre mk rest tok i inbody=0 grp='' oldifs=''
-    local -A both=() only=()
-    local -a parts=()
-    while IFS= read -r line || [ -n "$line" ]; do
-        case $line in
-            '## Gap'*) break ;;
-            '## '*)
-                inbody=1
-                continue
-                ;;
-        esac
-        if [ "$inbody" = 0 ] || [ -z "$line" ]; then continue; fi
-        rest=$line
-        while [ -n "$rest" ]; do
-            if [[ $rest =~ ^(.*)x86_64\ only:(.*)$ ]]; then
-                pre=${BASH_REMATCH[1]} mk=x86_64 rest=${BASH_REMATCH[2]}
-            elif [[ $rest =~ ^(.*)arm64\ only:(.*)$ ]]; then
-                pre=${BASH_REMATCH[1]} mk=arm64 rest=${BASH_REMATCH[2]}
-            elif [[ $rest =~ ^(.*)Both\ targets:(.*)$ ]]; then
-                pre=${BASH_REMATCH[1]} mk=both rest=${BASH_REMATCH[2]}
-            else
-                pre=$rest; mk=''; rest=''
-            fi
-            oldifs=$IFS
-            IFS='`' read -r -a parts <<< "$pre"
-            IFS=$oldifs
-            for ((i = 1; i < ${#parts[@]}; i += 2)); do
-                tok=${parts[i]}
-                [[ $tok == _* || $tok == \$* ]] || continue
-                if [ "$grp" = both ]; then both[$tok]=1
-                elif [ "$grp" = "$arch" ]; then only[$tok]=1
-                fi
-            done
-            if [ -n "$mk" ]; then grp=$mk; fi
-        done
-    done < "$spec"
-    printf '%s\n' "${!both[@]}" "${!only[@]}" | sort -u
-}
-
 export_list() {
-    diff -u <(expected_exports "$root/Docs/spec/CoreFoundation-exports.md" "$1") \
-        <(llvm-nm -gUj "$2" | LC_ALL=C sort -u)
+    "$root/Tools/ci/exports.sh" --build-dir "$out" --archs "$1-ravynos"
 }
 
 # headers_probe <arch> <build-dir>: syntax-checks the staged public
