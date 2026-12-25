@@ -1043,7 +1043,8 @@ firmware IDT left loaded across the hand-off (BUG-03). The arm64 smoke uses
   symbols it stopped on next are closed under the GAP-15 owner request above.
 - GAP-cc-kext-profile Closed: the 6 compiler-rt profile sources are built into
   libclang_rt.cc_kext.a; `Tests/toolchain/compiler-rt-kext/run.sh` passes 69 checks.
-- GAP-libcc-arm64e Closed by ADR-163 (Wave 2 lane A), pending the owner's agreement:
+- GAP-libcc-arm64e Closed by ADR-163 (Wave 2 lane A); the owner agreed to the libcc_kext
+  manifest change (2026-12-25):
   the arm64 kernel is plain arm64, and `Manifests/libcc_kext/manifest.toml` builds the
   arm64 archive `-mbranch-protection=bti` instead of `-arch arm64e` (`Kernel/libcc_kext`
   is unchanged). Before, the RVVIRT link printed
@@ -1124,6 +1125,7 @@ as the `arm64-rvvirt` rvpatch series plus `Manifests/xnu/KernelSupport/RVVIRT`
 (ADR-162..165); `Kernel/make.sh arm64` links a DEVELOPMENT `MH_EXECUTE ARM64 ALL`
 kernel with nothing undefined, required by `Tools/ci/gates.sh`; every global
 function starts with a BTI landing pad (`Tools/ci/check-bti.sh`, in the gates).
+The owner accepted lane A's ADR-162 to ADR-168 (2026-12-25); ADR-169 is proposed.
 The loader builds the RVVIRT Apple device tree from AAVMF's FDT (ADR-166,
 ADR-167; `Tests/boot/fdt-adt.sh`), and `Boot/run-xnu-arm64.sh` boots the plain
 kernel on `qemu-system-aarch64 -M virt` with AAVMF to the "Darwin Kernel

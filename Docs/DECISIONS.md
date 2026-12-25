@@ -4059,7 +4059,7 @@ macOS 26.5.
   with a range xnu reads correctly.
 ### ADR-162 — arm64 builds xnu's RVVIRT machine config from rvpatches
 
-**Proposed (2026-12-22, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
 
 - **Decision.** `Kernel/make.sh arm64` builds `MACHINE_CONFIGS=RVVIRT`, a board
   added to xnu only by the `arm64-rvvirt` rvpatch series
@@ -4079,14 +4079,15 @@ macOS 26.5.
 
 ### ADR-163 — the arm64 kernel is plain arm64 with BTI, not arm64e
 
-**Proposed (2026-12-22, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
 
 - **Decision.** RVVIRT builds with `-arch arm64` (ADR-11); every object the
   kernel links (xnu, `libfirehose_kernel`, the KernelSupport archive,
   `libcc_kext`) is compiled `-mbranch-protection=bti`. The kernel is
   `MH_EXECUTE`, `CPU_TYPE_ARM64`, subtype `ALL`. `Manifests/libcc_kext/manifest.toml`
   drops `-arch arm64e` for arm64 and adds BTI (the owner's `Kernel/libcc_kext`
-  sources are untouched).
+  sources are untouched). The owner accepted this `libcc_kext` part
+  (2026-12-25) along with the ADR.
 - **Why.** arm64e needs PAC keys programmed by a monitor or by the board, the
   kernel collection would need authenticated chained fixups (ADR-85 defers
   chains) and ld64 refuses to mix arm64e archives into an arm64 link. The
@@ -4107,7 +4108,7 @@ macOS 26.5.
 
 ### ADR-164 — arm64 builds the DEVELOPMENT kernel only
 
-**Proposed (2026-12-22, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
 
 - **Decision.** `Kernel/make.sh arm64` passes `KERNEL_CONFIGS=DEVELOPMENT`;
   x86_64 keeps RELEASE. The DEVELOPMENT-only IOKit test services compile through
@@ -4128,7 +4129,7 @@ macOS 26.5.
 
 ### ADR-165 — the RVVIRT board library is staged as a KDK by Kernel/make.sh
 
-**Proposed (2026-12-22, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
 
 - **Decision.** `Manifests/xnu/KernelSupport/RVVIRT` (BSD-2-Clause) holds the
   headers and the `libRVVIRT.os.<CONFIG>.a` archive xnu's makefiles take from
@@ -4151,7 +4152,7 @@ macOS 26.5.
 
 ### ADR-166 — the loader places the arm64 kernel at VA - 0xfffffe0000000000 + 0x60000000
 
-**Proposed (2026-12-22, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
 
 - **Decision.** `Boot/loader` maps each arm64 kernel segment to physical
   address `vmaddr - 0xfffffe0000000000 + 0x60000000` (`rv_arm64_phys`,
@@ -4173,7 +4174,7 @@ macOS 26.5.
 
 ### ADR-167 — the arm64 device tree is built from the firmware's FDT
 
-**Proposed (2026-12-22, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
 
 - **Decision.** On arm64 the loader reads the flattened device tree AAVMF
   publishes (EFI configuration table `b1b621d5-f19c-41a5-830b-d9152c69aae0`;
@@ -4196,7 +4197,7 @@ macOS 26.5.
 
 ### ADR-168 — the arm64 boot collection regroups members by split-seg info
 
-**Proposed (2026-12-24, Wave 2 lane A).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-24, Wave 2 lane A.
 
 - **Decision.** `kernelcache --arch arm64` builds the layout of
   design-kernel-collection.md 2.7 (E5): the `MH_FILESET` header at the
