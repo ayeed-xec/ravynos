@@ -32,5 +32,6 @@ kec-ravyn-prefix
 iomedia-class-guard
 storage-class-asserts
 mockfs-memdev-base-64
+mockfs-memdev-4k-pages
 development-iokit-tests
 arm64-rvvirt
