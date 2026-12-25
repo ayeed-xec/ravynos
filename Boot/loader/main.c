@@ -550,20 +550,28 @@ static int rv_tree_arm64(struct rv_tree *tree, int *rvvirt)
         rv_serial_puts("\n");
         return -1;
     }
-    // Four independent draws fill the 256 bytes arm64 xnu asks for; a draw
-    // that finds no source leaves the whole seed refused.
+    // Four independent draws fill the 256 bytes arm64 xnu asks for. Each
+    // must find a firmware or CPU source, as the one x86_64 draw must: a
+    // failed draw leaves its 64 bytes zero, and QEMU's /chosen rng-seed only
+    // covers the first 32 bytes, so it is mixed in but never stands in for
+    // a draw.
     static uint8_t seed[RV_ADT_SEED_LENGTH];
-    uint32_t sources = ~0u;
-    for (uint32_t at = 0; at < RV_ADT_SEED_LENGTH; at += RV_RANDOM_SEED_LENGTH)
-        sources &= rv_random_seed(gBS, seed + at);
+    uint32_t sources = 0;
+    int draw_failed = 0;
+    for (uint32_t at = 0; at < RV_ADT_SEED_LENGTH; at += RV_RANDOM_SEED_LENGTH) {
+        uint32_t draw = rv_random_seed(gBS, seed + at);
+        if (draw == 0)
+            draw_failed = 1;
+        sources |= draw;
+    }
     for (uint32_t i = 0; i < platform.fdt_seed_len; i++)
         seed[i] ^= platform.fdt_seed[i];
     if (platform.fdt_seed_len != 0)
-        sources |= 0x100u; // QEMU's /chosen rng-seed
+        sources |= 0x100u; // QEMU's /chosen rng-seed, mixed in
     rv_serial_puts("RVLOADER random-seed sources=");
     rv_serial_hex16(sources);
     rv_serial_puts("\n");
-    if (sources == 0) {
+    if (draw_failed) {
         rv_serial_puts("RVLOADER ERR random-seed\n");
         return -1;
     }
