@@ -4050,3 +4050,31 @@ where they still apply; its patches and manifest source list are not.
 - **Platforms.** Every change is shared by macOS, iOS and watchOS through
   `TARGET_OS_*` conditionals; no macOS-only assumption goes into a shared
   file. A watchOS build uses the same tree with `TARGET_OS_WATCH` 1.
+
+### ADR-166 — ICU 79.1 headers for CoreFoundation 26, library in lane D1
+
+**Accepted.** CoreFoundation 26 compiles against ICU's public `unicode/`
+headers, staged by the `ICU` component (kind `data`) into `usr/include/unicode`
+and `usr/include/_foundation_unicode` (the spelling swift-corelibs-foundation
+6.4.4 includes). VENDORS pins two pruned imports from unicode-org/icu at tag
+`release-79.1`, commit `ddc6b66926bfac6036144ca9902992a0d6d50af9`:
+`icu-headers` (`icu4c/source/common/unicode`, tree
+`ec75b57eed83e8136b3bca3e26bd6f47f96295b7`) and `icu-i18n-headers`
+(`icu4c/source/i18n/unicode`, tree
+`dc4b1b4910bb5c0691653d95822b6520ef581f73`). Licence Unicode-3.0, already in
+`Tools/ci/licence-policy.txt`.
+
+**Why 79.1 and not 76.1.** 76.1 was imported first, matching the series
+macOS 26.5 reports in apple-open-source/macos release.txt (76142.5.1.200).
+`CFDateIntervalFormatter.c` in the pin uses Apple's ICU extension
+`udtitvfmt_setAttribute` with `UDateIntervalFormatAttributeValue` and
+`uDateIntervalMinimizationStyle`, which neither upstream 76.1 nor 79.1 has;
+79.1 is the newest upstream release, so the header pins follow it and patch
+`0001-cfdateintervalformatter-apple-icu-attribute.patch` keeps that code
+behind `defined(UDTITVFMT_MINIMIZE_TYPE)` until an allowed ICU implementation
+exists (the boundary style is a spec gap).
+
+**Consequences.** The headers are not the library: `libicucore.A.dylib` from
+ICU 79.1 sources and data is the rest of lane D1. Until it links, the 176
+`*_79` symbols CoreFoundation imports are listed under provider `libicucore`
+in `Manifests/known-gaps.toml`.
