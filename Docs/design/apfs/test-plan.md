@@ -53,6 +53,10 @@ not confirmed there is marked UNVERIFIED in the script. `encrypted` and
 image is still unconfirmed (test-plan `probes.md`), and the reader has no
 keybag or snapshot path before phase 5.
 
+`xattrs` and `roles` were edited after macOS wrote them: two extended-attribute names and
+one volume name that held the project's old name now hold the new one, the same length, with
+the checksums of the three blocks recomputed. Everything else is as macOS wrote it.
+
 | Image | How made | Exercises |
 |---|---|---|
 | `plain` | `hdiutil create -fs APFS -size 64m` | baseline, small files, dirs |

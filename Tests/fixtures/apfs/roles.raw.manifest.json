@@ -3,7 +3,7 @@
   "case": "roles",
   "image": "roles.raw",
   "image_size": 603979776,
-  "image_sha256": "3b8c8df730c6e6754915d2f0082c7d6d010ab7167586ae8602bb3fb6f8d1d156",
+  "image_sha256": "bbc7189a43c4624a58e00e1920951d7e1e632b26be17d01694b8d1698382ddd6",
   "volume_index": 0,
   "volume": {"name": "apfs-roles", "case_insensitive": 1},
   "made_on": {"product_version": "26.3", "build_version": "25D125", "arch": "arm64"},

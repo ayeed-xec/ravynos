@@ -3,7 +3,7 @@
   "case": "xattrs",
   "image": "xattrs.raw",
   "image_size": 33554432,
-  "image_sha256": "0924e63df433350d9159f3423dfd33a147121fa4c8e38d70ea51ddfa8f7fed6d",
+  "image_sha256": "6f5c2e90e9d6c8f73060d4f61333a31f187024fc42e4722fc3b4d77df83afcb8",
   "volume_index": 0,
   "volume": {"name": "apfs-xattrs", "case_insensitive": 1},
   "made_on": {"product_version": "26.3", "build_version": "25D125", "arch": "arm64"},
