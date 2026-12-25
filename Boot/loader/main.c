@@ -110,7 +110,7 @@ static int rv_read_all(void *file, uint8_t **data_out, uint64_t *size_out)
     return 0;
 }
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 // Size of a file open for reading, leaving it at offset 0.
 static int rv_file_size(void *file, uint64_t *size_out)
 {
@@ -1138,7 +1138,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     // its place in the arena once that exists, so no pool block can sit there.
     void *ramdisk_file = 0;
     uint64_t ramdisk_size = 0;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
     static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg";
     const char *ramdisk_opened = 0;
     for (const char *p = ramdisk_paths; *p != 0; p += rv_strlen(p) + 1) {
