@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+* Imported from GitHub: unicode-org/icu, release tag release-76-1, directory
+  icu4c/source/common/unicode only (the public ICU headers, ADR-166)
+* Tag: release-76-1
+* Commit: 8eca245c7484ac6cc179e3e5f7c1ea7680810f39
+* Upstream URL: https://github.com/unicode-org/icu
+* License: Unicode-3.0 (icu/LICENSE; accepted by Tools/ci/licence-policy.txt)
+* Files vendored: icu4c/source/common/unicode at the pin, into
+  Libraries/ICU/icu4c/source/common/unicode. Its git tree id is
+  d2e33d140b8fd8b1aacdb6bfbc2d080b273513a1, the id VENDORS pins.
+* Local patches: none yet (Manifests/ICU/patches when the library build
+  starts)
+* MacOS 26.5 ships ICU 76142.5.1.200 (apple-open-source/macos release.txt,
+  macOS 26.5), the 76.1 series; release-76-1 is the matching upstream tag.
+
+The library sources and data (libicucore.A.dylib) are the rest of lane D1
+and are not imported yet; CoreFoundation's ICU-dependent translation units are
+listed `needs-ICU` in Docs/spec/CoreFoundation-26.5.md until they are.

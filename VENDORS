@@ -570,3 +570,18 @@ tree       = "1cc5b6e92d924b2a4ec6cf90778524f1ba2868c0"
 license    = "Apache-2.0 WITH LLVM-exception"
 provenance = "Manifests/libcxxabi/PROVENANCE"
 prune      = ["CMakeLists.txt", "cmake", "fuzz", "lib", "test", "www"]
+
+# ICU for CoreFoundation (ADR-166, lane D1): macOS 26.5 ships ICU 76142.5.1.200,
+# the 76.1 series, so the upstream release-76-1 is the pin. This first stage
+# imports the public unicode/ headers only; the library sources and data follow.
+[[vendor]]
+name       = "icu-headers"
+path       = "Libraries/ICU"
+subdirs    = ["icu4c/source/common/unicode"]
+upstream   = "https://github.com/unicode-org/icu"
+tag        = "release-76-1"
+commit     = "8eca245c7484ac6cc179e3e5f7c1ea7680810f39"
+tree       = "d2e33d140b8fd8b1aacdb6bfbc2d080b273513a1"
+license    = "Unicode-3.0"
+provenance = "Manifests/ICU/PROVENANCE"
+fetch      = false

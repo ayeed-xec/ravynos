@@ -16,6 +16,9 @@
 __BEGIN_DECLS
 
 typedef struct asl_object_s *asl_object_t;
+typedef asl_object_t aslmsg;
+typedef asl_object_t aslclient;
+typedef asl_object_t aslresponse;
 
 #define ASL_TYPE_MSG 0
 #define ASL_TYPE_QUERY 1
