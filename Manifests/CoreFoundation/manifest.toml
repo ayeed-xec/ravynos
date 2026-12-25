@@ -1,27 +1,179 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
+# CoreFoundation.framework: swift-corelibs-foundation 6.4.4's CoreFoundation
+# (ADR-164), built from the pin under Frameworks/CoreFoundation/Sources.
+# The export contract is Docs/spec/CoreFoundation-26.5.md.
+
 name    = "CoreFoundation"
 layer   = "frameworks"
-license = "BSD-2-Clause"
-state   = "incomplete"
-kind    = "dylib"
+license = "Apache-2.0 WITH Swift-exception"
+state   = "experimental"
+kind    = "framework"
+framework_version = "A"
+source_root = "Frameworks/CoreFoundation/Sources/CoreFoundation"
 
-sources = ["src/**.c", "include/**.h"]
+sources = [
+    "CFApplicationPreferences.c",
+    "CFArray.c",
+    "CFAttributedString.c",
+    "CFBag.c",
+    "CFBase.c",
+    "CFBasicHash.c",
+    "CFBigNumber.c",
+    "CFBinaryHeap.c",
+    "CFBinaryPList.c",
+    "CFBitVector.c",
+    "CFBuiltinConverters.c",
+    "CFBundle.c",
+    "CFBundle_Binary.c",
+    "CFBundle_DebugStrings.c",
+    "CFBundle_Executable.c",
+    "CFBundle_Grok.c",
+    "CFBundle_InfoPlist.c",
+    "CFBundle_Locale.c",
+    "CFBundle_Main.c",
+    "CFBundle_ResourceFork.c",
+    "CFBundle_Resources.c",
+    "CFBundle_SplitFileName.c",
+    "CFBundle_Strings.c",
+    "CFBundle_Tables.c",
+    "CFBurstTrie.c",
+    "CFCalendar.c",
+    "CFCalendar_Enumerate.c",
+    "CFCharacterSet.c",
+    "CFConcreteStreams.c",
+    "CFData.c",
+    "CFDate.c",
+    "CFDateComponents.c",
+    "CFDateFormatter.c",
+    "CFDateInterval.c",
+    "CFDateIntervalFormatter.c",
+    "CFDictionary.c",
+    "CFError.c",
+    "CFFileUtilities.c",
+    "CFICUConverters.c",
+    "CFKnownLocations.c",
+    "CFListFormatter.c",
+    "CFLocale.c",
+    "CFLocaleIdentifier.c",
+    "CFLocaleKeys.c",
+    "CFNumber.c",
+    "CFNumberFormatter.c",
+    "CFOldStylePList.c",
+    "CFPlatform.c",
+    "CFPlatformConverters.c",
+    "CFPlugIn.c",
+    "CFPreferences.c",
+    "CFPropertyList.c",
+    "CFRegularExpression.c",
+    "CFRelativeDateTimeFormatter.c",
+    "CFRunArray.c",
+    "CFRunLoop.c",
+    "CFRuntime.c",
+    "CFSet.c",
+    "CFSocket.c",
+    "CFSocketStream.c",
+    "CFSortFunctions.c",
+    "CFStorage.c",
+    "CFStream.c",
+    "CFString.c",
+    "CFStringEncodingConverter.c",
+    "CFStringEncodingDatabase.c",
+    "CFStringEncodings.c",
+    "CFStringScanner.c",
+    "CFStringTransform.c",
+    "CFStringUtilities.c",
+    "CFSystemDirectories.c",
+    "CFTimeZone.c",
+    "CFTimeZone_WindowsMapping.c",
+    "CFTree.c",
+    "CFURL.c",
+    "CFURLAccess.c",
+    "CFURLComponents.c",
+    "CFURLComponents_URIParser.c",
+    "CFUUID.c",
+    "CFUniChar.c",
+    "CFUnicodeDecomposition.c",
+    "CFUnicodePrecomposition.c",
+    "CFUtilities.c",
+    "CFWindowsUtilities.c",
+    "CFXMLPreferencesDomain.c",
+    "uuid.c",
+]
 
-deps.internal = ["libSystem"]
+include_dirs = ["include", "internalInclude"]
+private_headers = true
 
-# The Darwin rows land with W2: rv only admits <stddef.h>, <stdbool.h> and the rest
-# of the C headers for a Darwin target once the sysroot ships them, and that is
-# the Libsystem header set (S02). Until then this builds for the host.
-targets = ["host"]
+current_version       = "150.0.0"
+compatibility_version = "150.0.0"
+install_name          = "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
 
-[exports]
-headers = ["include/**.h"]
-libs    = ["CoreFoundation.dylib"]
+targets = ["x86_64-ravynos", "arm64-ravynos"]
 
-# The seed this framework adopts its API from. It is pristine third-party code,
-# never built as part of the framework, and pinned in VENDORS under this path.
-[vendored]
-path    = "Frameworks/CoreFoundation"
-license = "APSL-2.0"
+[flags.x86_64-ravynos]
+cflags = [
+    "-Os",
+    "-fblocks",
+    "-fexceptions",
+    "-std=gnu99",
+    "-Wno-trigraphs",
+    "-Wno-deprecated-declarations",
+    "-DCF_BUILDING_CF=1",
+    "-DDEPLOYMENT_TARGET_MACOSX=1",
+    "-DTARGET_OS_OSX=1",
+    "-DTARGET_OS_MAC=1",
+    "-DTARGET_OS_WASI=0",
+    "-DTARGET_OS_DARWIN=1",
+    "-DPTHREAD_DESTRUCTOR_ITERATIONS=4",
+    "-include", "CoreFoundation_Prefix.h",
+]
+ldflags = []
+
+[flags.arm64-ravynos]
+cflags = [
+    "-Os",
+    "-fblocks",
+    "-fexceptions",
+    "-std=gnu99",
+    "-Wno-trigraphs",
+    "-Wno-deprecated-declarations",
+    "-DCF_BUILDING_CF=1",
+    "-DDEPLOYMENT_TARGET_MACOSX=1",
+    "-DTARGET_OS_OSX=1",
+    "-DTARGET_OS_MAC=1",
+    "-DTARGET_OS_WASI=0",
+    "-DTARGET_OS_DARWIN=1",
+    "-DPTHREAD_DESTRUCTOR_ITERATIONS=4",
+    "-include", "CoreFoundation_Prefix.h",
+]
+ldflags = []
+
+[deps]
+internal = [
+    "CoreFoundation-headers",
+    "ICU",
+    "Libc-headers",
+    "libsystem_m-headers",
+    "libpthread-headers",
+    "libmalloc-headers",
+    "libSystem-headers",
+    "libsystem_configuration",
+    "libplatform-headers",
+    "libsystem_trace-headers",
+    "libsystem_coreservices-headers",
+    "libsyscall-headers",
+    "AvailabilityVersions",
+    "TargetConditionals",
+    "libclosure-headers",
+    "libdispatch-headers",
+    "dyld-headers",
+    "CarbonHeaders-headers",
+    "xnu-headers",
+    "libxpc-headers",
+    "libmacho-headers",
+    "liblaunch-headers",
+    "objc4-headers",
+    "libcxx-headers",
+    "libSystem",
+]

@@ -126,7 +126,6 @@ comp  Libraries/libunwind
 comp  Libraries/libxpc
 comp  Libraries/libxpc-headers
 comp  Libraries/ICU
-comp  Libraries/ICU-headers
 comp  Libraries/Libc-headers
 comp  Libraries/libcxx-headers
 comp  Libraries/libsystem_m-headers

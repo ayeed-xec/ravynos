@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+* Imported from GitHub: unicode-org/icu, release tag release-76-1, directory
+  icu4c/source/i18n/unicode only (the public i18n ICU headers, ADR-166)
+* Tag: none
+* Commit: none
+* Upstream URL: https://github.com/unicode-org/icu
+* License: Unicode-3.0 (icu/LICENSE; accepted by Tools/ci/licence-policy.txt)
+* Files vendored: icu4c/source/i18n/unicode at the pin, into
+  Libraries/ICU/icu4c/source/i18n/unicode. Its git tree id is pinned in VENDORS.
+* Local patches: none yet

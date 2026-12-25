@@ -585,3 +585,18 @@ tree       = "d2e33d140b8fd8b1aacdb6bfbc2d080b273513a1"
 license    = "Unicode-3.0"
 provenance = "Manifests/ICU/PROVENANCE"
 fetch      = false
+
+# ICU's i18n public headers (ucal.h, udat.h, unum.h, ucol.h, uregex.h and the
+# rest) live in icu4c/source/i18n/unicode, not in common/unicode; CoreFoundation
+# includes them as <_foundation_unicode/...>. Same tag and commit as icu-headers.
+[[vendor]]
+name       = "icu-i18n-headers"
+path       = "Libraries/ICU"
+subdirs    = ["icu4c/source/i18n/unicode"]
+upstream   = "https://github.com/unicode-org/icu"
+tag        = "release-76-1"
+commit     = "none"
+tree       = "none"
+license    = "Unicode-3.0"
+provenance = "Manifests/ICU/PROVENANCE-i18n"
+fetch      = false
