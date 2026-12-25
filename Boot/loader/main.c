@@ -1298,8 +1298,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     uint64_t map_bytes = snap.size + RV_MAP_SLACK_DESCRIPTORS * snap.descriptor_size;
     uint64_t trust_cache_bytes =
         trust_cache_size != 0 ? RV_TRUST_CACHE_OFFSETS_BYTES + trust_cache_size : 0;
-    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, ramdisk_size, trust_cache_bytes,
-                        runtime_pages, &plan.arena) != 0) {
+#if defined(__aarch64__)
+    // XNU maps a RAMDisk root in kernel pages, 16 KiB on arm64 (mockfs).
+    const uint64_t ramdisk_align = 0x4000;
+#else
+    const uint64_t ramdisk_align = EFI_PAGE_SIZE;
+#endif
+    if (rv_arena_layout_aligned(plan.image_end, tree_size, map_bytes, ramdisk_size, ramdisk_align,
+                                trust_cache_bytes, runtime_pages, &plan.arena) != 0) {
         gBS->free_pool(snap.buf);
         rv_fail("arena", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;

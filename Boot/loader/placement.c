@@ -60,18 +60,31 @@ int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t mem
                     uint64_t ramdisk_bytes, uint64_t trust_cache_bytes, uint64_t runtime_pages,
                     struct rv_arena *out)
 {
+    return rv_arena_layout_aligned(image_end, device_tree_bytes, memory_map_bytes, ramdisk_bytes,
+                                   EFI_PAGE_SIZE, trust_cache_bytes, runtime_pages, out);
+}
+
+int rv_arena_layout_aligned(uint64_t image_end, uint64_t device_tree_bytes,
+                            uint64_t memory_map_bytes, uint64_t ramdisk_bytes,
+                            uint64_t ramdisk_align, uint64_t trust_cache_bytes,
+                            uint64_t runtime_pages, struct rv_arena *out)
+{
     if (image_end > RV_PLACEMENT_4G || device_tree_bytes > RV_PLACEMENT_4G ||
         memory_map_bytes > RV_PLACEMENT_4G || ramdisk_bytes > RV_PLACEMENT_4G ||
         trust_cache_bytes > RV_PLACEMENT_4G || runtime_pages > RV_PLACEMENT_4G / EFI_PAGE_SIZE)
         return -1;
+    if (ramdisk_align < EFI_PAGE_SIZE || ramdisk_align > RV_PLACEMENT_4G ||
+        (ramdisk_align & (ramdisk_align - 1)) != 0)
+        return -1;
+    uint64_t rd_mask = ramdisk_align - 1;
     out->base = (image_end + EFI_PAGE_SIZE - 1) & ~(uint64_t)(EFI_PAGE_SIZE - 1);
     out->boot_args = out->base;
     out->device_tree = out->boot_args + EFI_PAGE_SIZE;
     out->device_tree_pages = EFI_SIZE_TO_PAGES(device_tree_bytes);
     out->memory_map = out->device_tree + out->device_tree_pages * EFI_PAGE_SIZE;
     out->memory_map_pages = EFI_SIZE_TO_PAGES(memory_map_bytes);
-    out->ramdisk = out->memory_map + out->memory_map_pages * EFI_PAGE_SIZE;
-    out->ramdisk_pages = EFI_SIZE_TO_PAGES(ramdisk_bytes);
+    out->ramdisk = (out->memory_map + out->memory_map_pages * EFI_PAGE_SIZE + rd_mask) & ~rd_mask;
+    out->ramdisk_pages = ((ramdisk_bytes + rd_mask) & ~rd_mask) / EFI_PAGE_SIZE;
     out->trust_cache = out->ramdisk + out->ramdisk_pages * EFI_PAGE_SIZE;
     out->trust_cache_pages = EFI_SIZE_TO_PAGES(trust_cache_bytes);
     out->runtime = out->trust_cache + out->trust_cache_pages * EFI_PAGE_SIZE;

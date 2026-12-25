@@ -80,4 +80,14 @@ int rv_arena_layout(uint64_t image_end, uint64_t device_tree_bytes, uint64_t mem
                     uint64_t ramdisk_bytes, uint64_t trust_cache_bytes, uint64_t runtime_pages,
                     struct rv_arena *out);
 
+// The same, with the RAM disk in whole pages of ramdisk_align bytes, a power
+// of two of at least EFI_PAGE_SIZE: the kernel's page size, since XNU maps a
+// RAMDisk root page by page (16 KiB on arm64). ramdisk_pages still counts
+// EFI pages, and the trust cache follows the RAM disk. Returns -1 also for an
+// alignment it cannot use.
+int rv_arena_layout_aligned(uint64_t image_end, uint64_t device_tree_bytes,
+                            uint64_t memory_map_bytes, uint64_t ramdisk_bytes,
+                            uint64_t ramdisk_align, uint64_t trust_cache_bytes,
+                            uint64_t runtime_pages, struct rv_arena *out);
+
 #endif
