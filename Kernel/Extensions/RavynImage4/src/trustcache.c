@@ -7,9 +7,7 @@
 #include "../include/rv_ed25519.h"
 #include "../include/rv_trustcache.h"
 
-const uint8_t rv_tc_production_public_key[32] = {
-    0x45, 0x74, 0x99, 0x25, 0x0a, 0x0b, 0xff, 0xac, 0x8c, 0x97, 0x4d, 0x83, 0x22, 0x4a, 0xbf, 0x1f,
-    0x97, 0x3b, 0x28, 0x9d, 0x9c, 0x00, 0x5f, 0x50, 0x4b, 0xbf, 0xad, 0x98, 0x31, 0x02, 0xb4, 0x43};
+const uint8_t rv_tc_production_public_key[32] = RV_TC_PRODUCTION_PUBLIC_KEY;
 
 static uint32_t rv_load32_le(const uint8_t *p)
 {
@@ -142,6 +140,23 @@ rv_tc_result_t rv_tc_validate(const uint8_t *data, size_t length, const uint8_t 
         out->uuid[i] = data[28 + i];
     }
     return RVTC_OK;
+}
+
+rv_tc_result_t rv_tc_validate_keys(const uint8_t *data, size_t length, const rv_tc_key_t *keys,
+                                   size_t key_count, rv_tc_validated_t *out)
+{
+    rv_tc_result_t result = RVTC_ERR_KEY_ID;
+
+    if (keys == NULL) {
+        return RVTC_ERR_KEY_ID;
+    }
+    for (size_t i = 0; i < key_count; i++) {
+        result = rv_tc_validate(data, length, keys[i].public_key, keys[i].key_id, out);
+        if (result != RVTC_ERR_KEY_ID) {
+            return result;
+        }
+    }
+    return result;
 }
 
 bool rv_tc_entry_contains(const rv_tc_validated_t *tc, const uint8_t cdhash[RVTC_HASH_SIZE],
