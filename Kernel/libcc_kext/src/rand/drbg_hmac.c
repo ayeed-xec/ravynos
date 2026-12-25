@@ -247,7 +247,8 @@ int ccdrbg_generate(const struct ccdrbg_info *info, struct ccdrbg_state *state, 
     cc_clear(ccdigest_di_size(state->di), istore);
     cc_clear(ccdigest_di_size(state->di), ostore);
 
-    drbg_update(state, NULL);
+    /* Step 6 mixes the additional input in a second time, after the output. */
+    drbg_update(state, additional_len != 0 ? parts : NULL);
     state->reseed_counter++;
     cc_clear(sizeof(block), block);
     return CCDRBG_STATUS_OK;

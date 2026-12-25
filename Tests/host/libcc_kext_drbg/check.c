@@ -153,7 +153,7 @@ static void test_additional_input(void)
     expect_status(
         "generate with second additional input", CCDRBG_STATUS_OK,
         ccdrbg_generate(&info, &state, sizeof(next), next, sizeof("second") - 1, "second"));
-    expect("second additional input output", "a3daa71d736f508f74904bd3a79a3c5a", next,
+    expect("second additional input output", "4fda2f8bc3c9e38a4dca871295715bdf", next,
            sizeof(next));
     expect_true("additional: reseed counter", state.reseed_counter == 3);
     ccdrbg_uninstantiate(&state);
