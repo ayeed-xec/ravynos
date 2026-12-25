@@ -106,15 +106,29 @@ void RVVirtPlatformExpert::setUTCTimeOfDay(clock_sec_t secs, clock_nsec_t nsecs)
 
 int RVVirtPlatformExpert::haltRestart(unsigned int type)
 {
-    if (type == kPERestartCPU || type == kPEHaltCPU) {
-        uint64_t fn = type == kPERestartCPU ? PSCI_SYSTEM_RESET : PSCI_SYSTEM_OFF;
-        int64_t ret = rvvirt_psci(_psci, fn, 0, 0, 0);
-
+    uint64_t fn;
+    switch (type) {
+    case kPERestartCPU:
+    case kPEPanicRestartCPU:
+    case kPEPanicRestartCPUNoCallouts:
+        // A panic restart too: IOPlatformExpert answers -1 to it, and the
+        // machine would spin instead of resetting.
+        fn = PSCI_SYSTEM_RESET;
+        break;
+    case kPEHaltCPU:
+    case kPEUPSDelayHaltCPU:
+        fn = PSCI_SYSTEM_OFF;
+        break;
+    default:
+        // Panic and paging notifications: nothing for the board to do.
+        return super::haltRestart(type);
+    }
+    int64_t ret = rvvirt_psci(_psci, fn, 0, 0, 0);
+    // Only reached when PSCI refused; IOLog is not safe once panicking.
+    if (type == kPERestartCPU || type == kPEHaltCPU)
         IOLog("RVVirtPlatform: PSCI 0x%llx returned %lld\n", (unsigned long long)fn,
               (long long)ret);
-        return -1;
-    }
-    return super::haltRestart(type);
+    return -1;
 }
 
 extern "C" kern_return_t RVVirtPlatform_start(struct kmod_info *, void *);
