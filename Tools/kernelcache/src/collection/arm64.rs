@@ -227,6 +227,7 @@ impl Moved {
         let sections = self.sections();
         let mut pointer_sites = BTreeSet::new();
         let mut counts: BTreeMap<u8, usize> = BTreeMap::new();
+        let mut relaxed = 0usize;
         for entry in &self.splits {
             let (Some(from), Some(to)) = (
                 sections.get(entry.from_sect as usize),
@@ -294,9 +295,22 @@ impl Moved {
                     put_u32(file, at, value);
                 }
                 split::KIND_ARM64_ADRP => {
-                    let insn = split::adrp(rd32(file, at), from_new, to_new)
-                        .map_err(|error| fail(&format!("{}: {error}", self.id)))?;
-                    put_u32(file, at, insn);
+                    let insn = rd32(file, at);
+                    if !split::is_adrp(insn) {
+                        // Relaxed by ld64 (ADR or NOP): nothing to rewrite,
+                        // which is right only if the distance is unchanged.
+                        if adjust != 0 {
+                            return Err(fail(&format!(
+                                "{}: split info ADRP site 0x{from_old:x} holds 0x{insn:08x}, not an ADRP, and the move changes its distance by {adjust}",
+                                self.id
+                            )));
+                        }
+                        relaxed += 1;
+                    } else {
+                        let insn = split::adrp(insn, from_new, to_new)
+                            .map_err(|error| fail(&format!("{}: {error}", self.id)))?;
+                        put_u32(file, at, insn);
+                    }
                 }
                 split::KIND_ARM64_OFF12 => {
                     if (to_new ^ to_old) & 0xfff != 0 || (from_new ^ from_old) & 0xfff != 0 {
@@ -327,7 +341,7 @@ impl Moved {
             .map(|(kind, count)| format!("kind{kind}={count}"))
             .collect::<Vec<_>>()
             .join(" ");
-        log.push(format!("  split {summary}"));
+        log.push(format!("  split {summary} relaxed-adrp={relaxed}"));
         Ok(pointer_sites)
     }
 
@@ -1182,6 +1196,7 @@ mod tests {
     const LDR_OFF12: u32 = 0xf940_0000;
     const BL: u32 = 0x9400_0000;
     const RET: u32 = 0xd65f_03c0;
+    const NOP: u32 = 0xd503_201f;
 
     fn r(kind: u8, from_sect: u32, to_sect: u32, from_off: u64, to_off: u64) -> SplitRef {
         SplitRef {
@@ -1595,6 +1610,18 @@ mod tests {
             .push(SegmentSpec::new("__ODD", L + 0x40000, 3, 3, &[0u8; 8]));
         let error = build_one(odd.build(), None).unwrap_err();
         assert!(error.contains("__ODD"), "{error}");
+
+        // An ADRP site ld64 relaxed to a NOP, whose distance the move
+        // changes, cannot be rewritten and is refused.
+        let mut relaxed = kernel_spec();
+        let index = relaxed
+            .segments
+            .iter()
+            .position(|s| s.name == "__TEXT_EXEC")
+            .unwrap();
+        put_u32(&mut relaxed.segments[index].body, 0, NOP);
+        let error = build_one(relaxed.build(), None).unwrap_err();
+        assert!(error.contains("not an ADRP"), "{error}");
     }
 
     #[test]

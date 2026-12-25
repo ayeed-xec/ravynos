@@ -117,13 +117,19 @@ pub fn parse_v2(data: &[u8]) -> Result<Vec<SplitRef>, String> {
     Ok(out)
 }
 
+/// Whether `insn` is an ADRP. ld64 may have relaxed a split info ADRP site to
+/// an ADR or a NOP after it wrote the split info; such a site holds no page
+/// number to rewrite, so the caller refuses it when the move changes the
+/// distance it spans.
+pub fn is_adrp(insn: u32) -> bool {
+    insn & 0x9f00_0000 == 0x9000_0000
+}
+
 /// Rewrites the ADRP instruction at `insn` (at `from` after the move) so that
-/// it names the page of `to`.
+/// it names the page of `to`. A relaxed site (not an ADRP) is returned as it
+/// is; see `is_adrp`.
 pub fn adrp(insn: u32, from: u64, to: u64) -> Result<u32, String> {
-    if insn & 0x9f00_0000 != 0x9000_0000 {
-        // ld64 may have relaxed the ADRP to an ADR or a NOP after it wrote the
-        // split info (dyld's adjuster skips them too); a relaxed one cannot
-        // cross segments, which the caller checks through the delta.
+    if !is_adrp(insn) {
         return Ok(insn);
     }
     let pages = ((to & !0xfff) as i64).wrapping_sub((from & !0xfff) as i64) >> 12;
@@ -259,6 +265,8 @@ mod tests {
         assert_eq!(back, 0x9000_0000 | (0x7ffff << 5));
         // a relaxed ADR is left alone
         assert_eq!(adrp(0x1000_0000, 0, 0x10_0000).unwrap(), 0x1000_0000);
+        assert!(is_adrp(0x9000_0000) && is_adrp(0xf000_0010));
+        assert!(!is_adrp(0x1000_0000) && !is_adrp(0xd503_201f));
         assert!(adrp(0x9000_0000, 0, 1u64 << 33).is_err());
         // bl +0x10
         assert_eq!(br26(0x9400_0000, 0x100, 0x110).unwrap(), 0x9400_0004);
