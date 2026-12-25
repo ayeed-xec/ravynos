@@ -10,6 +10,9 @@
 * Local patches: none
 * Pruned (ADR-161): SecurityTool/sharedTool/macOS/security2.1, a manual page
   marked APPLE INTERNAL USE ONLY - DO NOT DISTRIBUTE
+* Pruned: keychain/TrustedPeersHelperUnitTests/TestData/prepopulatedTests/testLoadManyPeersFromDB/tph.db,
+  a Git LFS pointer to a test database Apple did not publish; GitHub refuses a
+  push that holds it
 * Pruned (ADR-17, the MPL/GPL dual grant): the licence gate reads every vendored file, and
   these are the ones it refuses, with the reason each is excluded:
   - OSX/include/security_smime/cmsreclist.c: licence text names GPL, MPL
