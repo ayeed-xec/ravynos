@@ -753,3 +753,103 @@ provider = "libxpc"
 symbols = [
     "_xpc_connection_create_mach_service",
 ]
+
+# CoreFoundation (ADR-161). The allowed CF-Lite sources that need ICU
+# (CFLocale.c, CFTimeZone.c, CFCalendar.c, CFDateFormatter.c,
+# CFNumberFormatter.c, CFBundle_Locale.c, CFStringUtilities.c, CFICUConverters.c)
+# are not built until an ICU component exists, so the symbols they define are
+# listed under CoreFoundation itself. The bootstrap calls are the liblaunch
+# client (provider Libc, as for the other libSystem libraries), _flsl comes
+# from libplatform (ADR-120), and libdispatch exports
+# __dispatch_source_set_runloop_timer_4CF only through its alias list
+# (libdispatch.aliases), which ld64.lld does not apply (ADR-106).
+
+[[gap]]
+component = "CoreFoundation"
+target = "x86_64-ravynos"
+provider = "CoreFoundation"
+symbols = [
+    "_CFBundleAllowMixedLocalizations", "_CFCalendarGetTypeID",
+    "_CFLocaleCopyCurrent", "_CFLocaleGetIdentifier", "_CFLocaleGetTypeID",
+    "_CFLocaleGetValue", "_CFNumberFormatterCopyProperty", "_CFNumberFormatterCreate",
+    "_CFNumberFormatterCreateStringWithValue", "_CFNumberFormatterGetFormat",
+    "_CFNumberFormatterGetLocale", "_CFNumberFormatterSetFormat",
+    "_CFNumberFormatterSetProperty", "_CFStringConvertIANACharSetNameToEncoding",
+    "_CFTimeZoneGetSecondsFromGMT", "_CFTimeZoneGetTypeID",
+    "__CFBundleCopyLanguageSearchListInBundle", "__CFBundleCopyLanguageSearchListInDirectory",
+    "__CFCompareStringsWithLocale", "___CFLocaleGetNullLocale", "___CFLocaleSetNullLocale",
+    "___CFStringEncodingCreateICUEncodings", "___CFStringEncodingGetICUName",
+    "___CFStringEncodingICUByteLength", "___CFStringEncodingICUCharLength",
+    "___CFStringEncodingICUToBytes", "___CFStringEncodingICUToUnicode",
+    "___kCFLocaleCollatorID",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "x86_64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_check_in", "_bootstrap_look_up2", "_bootstrap_register2",
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "x86_64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_flsl",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "x86_64-ravynos"
+provider = "libdispatch"
+symbols = [
+    "__dispatch_source_set_runloop_timer_4CF",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "arm64-ravynos"
+provider = "CoreFoundation"
+symbols = [
+    "_CFBundleAllowMixedLocalizations", "_CFCalendarGetTypeID",
+    "_CFLocaleCopyCurrent", "_CFLocaleGetIdentifier", "_CFLocaleGetTypeID",
+    "_CFLocaleGetValue", "_CFNumberFormatterCopyProperty", "_CFNumberFormatterCreate",
+    "_CFNumberFormatterCreateStringWithValue", "_CFNumberFormatterGetFormat",
+    "_CFNumberFormatterGetLocale", "_CFNumberFormatterSetFormat",
+    "_CFNumberFormatterSetProperty", "_CFStringConvertIANACharSetNameToEncoding",
+    "_CFTimeZoneGetSecondsFromGMT", "_CFTimeZoneGetTypeID",
+    "__CFBundleCopyLanguageSearchListInBundle", "__CFBundleCopyLanguageSearchListInDirectory",
+    "__CFCompareStringsWithLocale", "___CFLocaleGetNullLocale", "___CFLocaleSetNullLocale",
+    "___CFStringEncodingCreateICUEncodings", "___CFStringEncodingGetICUName",
+    "___CFStringEncodingICUByteLength", "___CFStringEncodingICUCharLength",
+    "___CFStringEncodingICUToBytes", "___CFStringEncodingICUToUnicode",
+    "___kCFLocaleCollatorID",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "arm64-ravynos"
+provider = "Libc"
+symbols = [
+    "_bootstrap_check_in", "_bootstrap_look_up2", "_bootstrap_register2",
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "arm64-ravynos"
+provider = "libplatform"
+symbols = [
+    "_flsl",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "arm64-ravynos"
+provider = "libdispatch"
+symbols = [
+    "__dispatch_source_set_runloop_timer_4CF",
+]

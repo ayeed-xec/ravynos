@@ -3963,3 +3963,139 @@ macOS 26.5.
   members and Libc need plus the core object/behaviour surface; the Gap
   section names the rest.
 - **Rollback.** Revert the library's spec, source, manifest and test.
+
+### ADR-161 — CoreFoundation comes from Apple's CF-Lite tree, not swift-corelibs-foundation
+
+CoreFoundation is the C base of Foundation, and a macOS 26.5 program links it
+by symbol name. The public headers and the header-stage manifest already come
+from the adopted Apple tree in `Frameworks/CoreFoundation` (ADR-51); the only
+built object today is the hand-written seed `Manifests/CoreFoundation/src/CFString.c`.
+
+- **Option A — Apple's CF-Lite tree.** The adopted tree is `MakefileVersion`
+  1153.18, 79 `.c` files and 79 `.h` files, APSL-2.0 (ADR-48), pinned by tree
+  id `0de21562a0cd84e29d29c48e06eb31649cd3a2d8` under ADR-51 because the drop
+  is newer than every published tag. `GNUMakefile` builds the Darwin mode
+  (`DEPLOYMENT_TARGET_MACOSX=1 CF_BUILDING_CF=1 -fconstant-cfstrings
+  -DINCLUDE_OBJC`); `MakefileLinux` builds a portable subset
+  (`DEPLOYMENT_TARGET_LINUX=1 -fblocks`) against libc, pthread, libm, ICU and
+  BlocksRuntime. The headers, constant-string ABI and installed names are
+  already those the tree stages.
+- **Option B — `swift-corelibs-foundation` CoreFoundation.** The newest release
+  tag checked is `swift-6.4.4-RELEASE` (commit
+  `1d24f752ca119132ccc983faaf7006da2af9cde3`): 86 `.c` files, CMake, actively
+  ported to Linux, links ICU and libdispatch. Its licence is Apache-2.0 with
+  the Swift Runtime Library Exception. `Tools/ci/licence-policy.txt` accepts
+  only the `LLVM-exception` WITH exception, so importing it would need a new
+  licence ADR; it would also duplicate the adopted headers and introduce a
+  second CoreFoundation into the tree.
+- **Decision.** Use Option A, the existing tree-id-pinned Apple CF-Lite tree,
+  as the sole CoreFoundation base. Build `CoreFoundation.framework` for
+  `x86_64-ravynos` and `arm64-ravynos` from it, with any build fixes in
+  `Manifests/CoreFoundation/patches/`; add ICU as a pinned component if the
+  build needs symbols we do not already have. The exports spec
+  `Docs/spec/CoreFoundation-exports.md` records the built names and a Gap
+  section for macOS 26.5 names no allowed source here provides (ADR-158).
+  `Manifests/CoreFoundation/src/CFString.c` stops being the framework source.
+- **Why.** It keeps one CoreFoundation, already has its headers staged and
+  its ABI in the tree, satisfies the licence policy without an exception, and
+  lets us reuse the real Apple objects rather than grow a second hand-written
+  copy.
+- **Trade-off.** The Apple tree predates macOS 26.5, so newer exports remain
+  recorded gaps until an allowed source arrives; building it on ravynOS needs
+  ICU and the blocks runtime. The alternative would trade that gap list for a
+  licence exception and a second header set.
+- **Riskiest assumption.** The Apple CF sources compile and link for ravynOS
+  with the in-tree libSystem, libclosure and ICU. Prove it on one target with
+  the core object files before adding the rest of the tree.
+- **Result (2026-12-25).** `CoreFoundation.framework` builds for both
+  `x86_64-ravynos` and `arm64-ravynos` from 67 CF-Lite sources with the seven
+  patches in `Manifests/CoreFoundation/patches/` (limits and arm64 `HALT`
+  fallback, no sysdir, `notify.h` in place of `vproc.h` for sudden
+  termination, portability fixes). ICU was not added: the ICU-dependent
+  sources (CFBundle_Locale, CFCalendar, CFICUConverters, CFLocale,
+  CFLocaleIdentifier, CFStringUtilities, CFTimeZone), the cli `plconvert.c`,
+  `CFBridging.c` and `CFSystemDirectories.c` stay out until ICU and their
+  dependencies are components. Both targets export the same 1304 symbols,
+  listed in `Docs/spec/CoreFoundation-exports.md`; the framework loads only
+  `libSystem.B.dylib` and `libcorecrypto.dylib`, and its 34 remaining
+  undefined symbols are declared in `Manifests/known-gaps.toml` (28
+  ICU-derived, 4 libbootstrap, `_flsl`, and libdispatch's
+  `__dispatch_source_set_runloop_timer_4CF`). `Tests/userland/CoreFoundation`
+  checks identity, loads, gaps, exports and the public headers on both
+  targets and compiles and links `Tests/userland/CoreFoundation/smoke.c`.
+- **Rollback.** Revert the `Manifests/CoreFoundation` manifest and patch
+  series, the exports spec, the tests, and this ADR; the pinned
+  `Frameworks/CoreFoundation` tree is untouched.
+
+### ADR-162 — A framework may compile against the kernel's header-only components
+
+**Accepted (2026-12-25, in the CoreFoundation session).** A component in the
+`frameworks` layer may declare a `kernel`-layer dependency only when the
+dependency is a header-only component: `kind = "data"`, no sources, no
+exported libraries, and an `install_list` staging headers. `Tools/rv/src/graph.rs`
+enforces this, and `rv graph --forbid` reports other framework-to-kernel edges
+as before.
+
+- **Context.** CoreFoundation is a framework-layer component built from C
+  sources that include the user-space SDK headers (`stdint.h`, Mach and BSD
+  headers) staged by `xnu-headers`. That component is kernel-layer because the
+  kernel also compiles against it (ADR-96), and the layer table forbids
+  frameworks from depending on the kernel layer. rv searches only a
+  component's declared dependencies' staged headers, so CoreFoundation could
+  not see `sys/_types/_int8_t.h` without either duplicating the SDK headers or
+  weakening the fence for kernel code.
+- **Decision.** Permit the edge for header-only `data` components only, and
+  keep code, libraries and every other kernel-layer dependency fenced. The
+  exception is checked on both `rv graph` resolution and `--forbid` reporting.
+- **Why.** The fence exists to stop frameworks linking or calling into kernel
+  code. A header-only component stages the SDK's declarations and no object
+  code; depending on it is how Xcode frameworks see the same SDK headers.
+- **Trade-off.** The layer table gains one narrow, kind-checked exception;
+  a new kernel-layer component with sources or libraries still needs a
+  layer-table or architecture decision. ADR-96's rule that a component
+  searches only declared deps' staged headers is unchanged.
+- **Rollback.** Revert the `edge_allowed` helper and its test in
+  `Tools/rv/src/graph.rs` and this ADR; then CoreFoundation's manifest can no
+  longer list `xnu-headers`.
+
+
+### ADR-163 — rv gives the linker the dependency closure's library directories and re-export aliases
+
+**Accepted (2026-12-25, in the CoreFoundation session).** rv gives the linker
+the library directories of a component's transitive internal dependency
+closure (`dep_dirs` in `Tools/rv/src/ninja.rs`), adds `-L sysroot/reexports` to
+every link, and stages a symlink `sysroot/reexports/<install-name basename>`
+to each buildable component's stub or staged dylib whose manifest declares an
+`install_name`, so a re-exported member name resolves. The alias edges and
+the closure's aliases as implicit link inputs are emitted by `ninja.rs`
+(`stub_alias`, `alias_source`, `stub_closure`).
+
+- **Context.** Apple's umbrella and member libraries (`libSystem.B.dylib`,
+  libdyld, libxpc) name the libraries they re-export by install name. ld64 (and
+  ld64.lld) looks those names up only in `-L` directories, while rv staged a
+  stub under its component name (`libmalloc.stub.dylib`) and passed `-L` only
+  for direct dependencies' `usr/lib`. CoreFoundation's link against
+  `libSystem.B.dylib` failed with `unknown library` for member names such as
+  `/usr/lib/system/libsystem_kernel.dylib` (ADR-159 lays out the re-exports).
+- **Options.** (a) Keep the flat stub name only and teach every re-exporting
+  manifest the stub filenames: needs a second copy of each stub per alias and
+  edit to manifests that should record only Apple's layout. (b) Let rv resolve
+  by install name: link `sysroot/reexports/<basename>` to the stub (or staged
+  dylib) and add the closure's `usr/lib` directories to `-L`. (c) Make rv read
+  TBD re-exports and rewrite link arguments: larger change to the linker
+  contract and redundant with what ld64 already does.
+- **Decision.** Option (b). The re-exports directory is a single shared
+  `sysroot/reexports`; each alias is a relative symlink, so no library bytes
+  are duplicated and the install name in the stub stays the one Apple uses.
+  Linking still names only the direct dependencies (`libSystem.B.dylib`), so
+  `rv check-links` stays unchanged.
+- **Why.** It follows the linker's own resolution rule, leaves manifests
+  honest to Apple's layout, and fixes every re-exporting library at once
+  rather than per component.
+- **Trade-off.** The shared `reexports` directory is global to a build tree;
+  two components with the same install-name basename would collide (none do,
+  and the first alias wins). `-L` lists more directories than before, which
+  slows a link only in proportion to the closure size.
+- **Rollback.** Revert the `stub_alias`, `stub_closure`, `-L reexports` lines
+  and the closure walk in `dep_dirs` in `Tools/rv/src/ninja.rs` and this ADR;
+  no manifest or staged library changes shape.

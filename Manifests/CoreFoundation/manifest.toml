@@ -1,27 +1,159 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 The ravynOS Authors
 
+# CoreFoundation.framework: the Apple CF-Lite tree (ADR-161), built from the
+# adopted pin under Frameworks/CoreFoundation. The export contract is
+# Docs/spec/CoreFoundation-exports.md.
+
 name    = "CoreFoundation"
 layer   = "frameworks"
-license = "BSD-2-Clause"
-state   = "incomplete"
-kind    = "dylib"
-
-sources = ["src/**.c", "include/**.h"]
-
-deps.internal = ["libSystem"]
-
-# The Darwin rows land with W2: rv only admits <stddef.h>, <stdbool.h> and the rest
-# of the C headers for a Darwin target once the sysroot ships them, and that is
-# the Libsystem header set (S02). Until then this builds for the host.
-targets = ["host"]
-
-[exports]
-headers = ["include/**.h"]
-libs    = ["CoreFoundation.dylib"]
-
-# The seed this framework adopts its API from. It is pristine third-party code,
-# never built as part of the framework, and pinned in VENDORS under this path.
-[vendored]
-path    = "Frameworks/CoreFoundation"
 license = "APSL-2.0"
+state   = "experimental"
+kind    = "framework"
+framework_version = "A"
+source_root = "Frameworks/CoreFoundation"
+
+# The CF-Lite C sources. The ICU-dependent sources (CFBundle_Locale,
+# CFCalendar, CFICUConverters, CFLocale, CFLocaleIdentifier,
+# CFStringUtilities, CFTimeZone) are left out until ICU is a component.
+sources = [
+    "CFApplicationPreferences.c",
+    "CFArray.c",
+    "CFBag.c",
+    "CFBase.c",
+    "CFBasicHash.c",
+    "CFBigNumber.c",
+    "CFBinaryHeap.c",
+    "CFBinaryPList.c",
+    "CFBitVector.c",
+    "CFBuiltinConverters.c",
+    "CFBundle.c",
+    "CFBundle_Binary.c",
+    "CFBundle_Grok.c",
+    "CFBundle_InfoPlist.c",
+    "CFBundle_Resources.c",
+    "CFBundle_Strings.c",
+    "CFBurstTrie.c",
+    "CFCharacterSet.c",
+    "CFConcreteStreams.c",
+    "CFData.c",
+    "CFDate.c",
+    "CFDictionary.c",
+    "CFError.c",
+    "CFFileUtilities.c",
+    "CFLocaleKeys.c",
+    "CFMachPort.c",
+    "CFMessagePort.c",
+    "CFNumber.c",
+    "CFOldStylePList.c",
+    "CFPlatform.c",
+    "CFPlatformConverters.c",
+    "CFPlugIn.c",
+    "CFPlugIn_Factory.c",
+    "CFPlugIn_Instance.c",
+    "CFPlugIn_PlugIn.c",
+    "CFPreferences.c",
+    "CFPropertyList.c",
+    "CFRunLoop.c",
+    "CFRuntime.c",
+    "CFSet.c",
+    "CFSocket.c",
+    "CFSocketStream.c",
+    "CFSortFunctions.c",
+    "CFStorage.c",
+    "CFStream.c",
+    "CFString.c",
+    "CFStringEncodingConverter.c",
+    "CFStringEncodingDatabase.c",
+    "CFStringEncodings.c",
+    "CFStringScanner.c",
+    "CFTree.c",
+    "CFURL.c",
+    "CFURLAccess.c",
+    "CFURLEnumerator.c",
+    "CFUUID.c",
+    "CFUniChar.c",
+    "CFUnicodeDecomposition.c",
+    "CFUnicodePrecomposition.c",
+    "CFUserNotification.c",
+    "CFUtilities.c",
+    "CFVersion.c",
+    "CFWindowsUtilities.c",
+    "CFXMLInputStream.c",
+    "CFXMLNode.c",
+    "CFXMLParser.c",
+    "CFXMLPreferencesDomain.c",
+    "CFXMLTree.c",
+]
+
+include_dirs = ["."]
+private_headers = true
+
+current_version       = "150.0.0"
+compatibility_version = "150.0.0"
+install_name          = "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
+
+targets = ["x86_64-ravynos", "arm64-ravynos"]
+
+[flags.x86_64-ravynos]
+cflags = [
+    "-Os",
+    "-fblocks",
+    "-fconstant-cfstrings",
+    "-fexceptions",
+    "-std=gnu99",
+    "-Wno-trigraphs",
+    "-Wno-deprecated-declarations",
+    "-DCF_BUILDING_CF=1",
+    "-DDEPLOYMENT_TARGET_MACOSX=1",
+    "-DUSE_STRING_ROM=0",
+    "-DTARGET_OS_IOSMAC=0",
+    "-DVERSION=1153.18",
+    "-include", "CoreFoundation_Prefix.h",
+]
+ldflags = []
+
+[flags.arm64-ravynos]
+cflags = [
+    "-Os",
+    "-fblocks",
+    "-fconstant-cfstrings",
+    "-fexceptions",
+    "-std=gnu99",
+    "-Wno-trigraphs",
+    "-Wno-deprecated-declarations",
+    "-DCF_BUILDING_CF=1",
+    "-DDEPLOYMENT_TARGET_MACOSX=1",
+    "-DUSE_STRING_ROM=0",
+    "-DTARGET_OS_IOSMAC=0",
+    "-DVERSION=1153.18",
+    "-include", "CoreFoundation_Prefix.h",
+]
+ldflags = []
+
+[deps]
+internal = [
+    "CoreFoundation-headers",
+    "Libc-headers",
+    "libsystem_m-headers",
+    "libpthread-headers",
+    "libmalloc-headers",
+    "libSystem-headers",
+    "libplatform-headers",
+    "libsystem_trace-headers",
+    "libsystem_coreservices-headers",
+    "libsyscall-headers",
+    "AvailabilityVersions",
+    "TargetConditionals",
+    "libclosure-headers",
+    "libdispatch-headers",
+    "dyld-headers",
+    "CarbonHeaders-headers",
+    "xnu-headers",
+    "libxpc-headers",
+    "libmacho-headers",
+    "liblaunch-headers",
+    "objc4-headers",
+    "libcxx-headers",
+    "libSystem",
+]

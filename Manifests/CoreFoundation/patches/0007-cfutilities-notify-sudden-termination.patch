@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
+# why: ravynOS has neither vproc transaction SPIs nor <vproc.h>; use the
+# file's own notify(3) sudden-termination implementation instead. Fix the
+# upstream type typo (OSSpinLockUnlock -> OSSpinLock) in that branch. The
+# notify(3) calls remain known link gaps until Libnotify builds.
+--- a/CFUtilities.c
++++ b/CFUtilities.c
+@@ -59,8 +59,7 @@
+ #include <mach-o/dyld.h>
+ #include <crt_externs.h>
+ #include <dlfcn.h>
+-#include <vproc.h>
+-#include <vproc_priv.h>
++#include <notify.h>
+ #include <sys/sysctl.h>
+ #include <sys/stat.h>
+ #include <mach/mach.h>
+@@ -770,7 +769,7 @@
+ 
+ #if DEPLOYMENT_TARGET_MACOSX
+ 
+-#define SUDDEN_TERMINATION_ENABLE_VPROC 1
++#define SUDDEN_TERMINATION_ENABLE_VPROC 0
+ 
+ #if SUDDEN_TERMINATION_ENABLE_VPROC
+ 
+@@ -830,7 +829,7 @@
+ 
+ #warning Building with vproc sudden termination API disabled.
+ 
+-static OSSpinLockUnlock __CFProcessKillingLock = OS_SPINLOCK_INIT;
++static OSSpinLock __CFProcessKillingLock = OS_SPINLOCK_INIT;
+ static size_t __CFProcessKillingDisablingCount = 1;
+ static Boolean __CFProcessExitNextTimeKillingIsEnabled = false;
+ static int32_t __CFProcessExitStatus = 0;

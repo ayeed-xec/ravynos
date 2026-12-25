@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
+# why: kCFBundleNameKey is declared twice in the CF-Lite tree.
+--- a/CFBundle.c
++++ b/CFBundle.c
+@@ -84,7 +84,6 @@
+ CONST_STRING_DECL(kCFBundleVersionKey, "CFBundleVersion")
+ CONST_STRING_DECL(kCFBundleDevelopmentRegionKey, "CFBundleDevelopmentRegion")
+ CONST_STRING_DECL(kCFBundleLocalizationsKey, "CFBundleLocalizations")
+-CONST_STRING_DECL(kCFBundleNameKey, "CFBundleName")
+ 
+ // Private CFBundle Info plist keys, possible candidates for public constants
+ CONST_STRING_DECL(_kCFBundleAllowMixedLocalizationsKey, "CFBundleAllowMixedLocalizations")

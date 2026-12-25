@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+
+# CoreFoundation.framework, built by rv from the adopted CF-Lite tree
+# (ADR-161), for x86_64 and arm64.
+name    = "CoreFoundation"
+kind    = "script"
+run     = "bash run.sh"
+timeout = 900
+expect  = "CoreFoundation: 14 passed, 0 failed"

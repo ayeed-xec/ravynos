@@ -156,6 +156,7 @@ commit     = "none"
 tree       = "0de21562a0cd84e29d29c48e06eb31649cd3a2d8"
 license    = "APSL-2.0"
 provenance = "Manifests/CoreFoundation/PROVENANCE"
+patches    = "Manifests/CoreFoundation/patches"
 fetch      = false
 
 [[vendor]]

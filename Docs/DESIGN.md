@@ -145,6 +145,7 @@ ravynos/
 │   │                             libsystem_m-headers, liblaunch-headers, dyld-headers,
 │   │                             libclosure-headers, libmalloc-headers,
 │   │                             libplatform-headers, libpthread-headers, objc4-headers,
+│   │                             libxpc-headers,
 │   │                             libSystem-headers, libsystem_trace-headers,
 │   │                             libsystem_coreservices-headers, libmacho-headers)
 │   ├── libsystem_trace/          os/log.h and the clean-room logger, ours (Docs/spec/libsystem_trace.md)

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
+# why: CFRuntime.c builds as C with INCLUDE_OBJC=0, where @selector(sel) is how
+# Apple's compiler spells the bridge dispatch. Clang for ravynOS rejects
+# @selector in C, so the dispatch macros into Objective-C are no-ops in that
+# configuration: CoreFoundation objects are never ObjC objects there.
+--- a/CFRuntime.c
++++ b/CFRuntime.c
+@@ -79,6 +79,8 @@
+ #if !INCLUDE_OBJC
+ typedef char * SEL;
+ #endif
++
++#if INCLUDE_OBJC
+ extern id objc_msgSend(id, SEL, ...);
+ 
+ #define CFTYPE_IS_OBJC(obj) (obj && *(uintptr_t *)obj == \
+@@ -90,6 +92,11 @@
+ #define CFTYPE_OBJC_FUNCDISPATCH1(rettype, obj, sel, a1) \
+     if (CFTYPE_IS_OBJC(obj)) \
+         return (rettype)objc_msgSend(obj, @selector(sel), a1)
++#else
++#define CFTYPE_IS_OBJC(obj) 0
++#define CFTYPE_OBJC_FUNCDISPATCH0(rettype, obj, sel) do { } while (0)
++#define CFTYPE_OBJC_FUNCDISPATCH1(rettype, obj, sel, a1) do { } while (0)
++#endif
+ 
+ 
+ bool __CFOASafe = false;

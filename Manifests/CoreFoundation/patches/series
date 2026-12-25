@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The ravynOS Authors
+#
+# The patch series the pinned CoreFoundation tree takes, applied in order
+# (ADR-161).
+
+0001-targetconditionals-defer-to-system.patch
+0002-cfruntime-objc-dispatch-without-objc.patch
+0003-cfbignumber-local-header.patch
+0004-cfbundle-duplicate-key.patch
+0005-cfplatform-limits-header.patch
+0006-cferror-no-sysdir.patch
+0007-cfutilities-notify-sudden-termination.patch

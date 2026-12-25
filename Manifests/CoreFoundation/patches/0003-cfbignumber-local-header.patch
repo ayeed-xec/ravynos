@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
+# why: CF-Lite keeps CFBigNumber.h in the source directory and not in the
+# framework Headers; include it as a local header.
+--- a/CFBigNumber.c
++++ b/CFBigNumber.c
+@@ -27,7 +27,7 @@
+ 	Original author: Zhi Feng Huang
+ */
+ 
+-#include <CoreFoundation/CFBigNumber.h>
++#include "CFBigNumber.h"
+ #include <limits.h>
+ #include <stdlib.h>
+ #include <string.h>
+--- a/CFNumberFormatter.c
++++ b/CFNumberFormatter.c
+@@ -28,7 +28,7 @@
+ 
+ #include <CoreFoundation/CFNumberFormatter.h>
+ #include <CoreFoundation/ForFoundationOnly.h>
+-#include <CoreFoundation/CFBigNumber.h>
++#include "CFBigNumber.h"
+ #include "CFInternal.h"
+ #include "CFLocaleInternal.h"
+ #include "CFICULogging.h"

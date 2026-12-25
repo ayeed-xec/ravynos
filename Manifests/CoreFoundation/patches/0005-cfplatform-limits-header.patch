@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
+# why: clang's freestanding builtin limits.h shadows Libc's <limits.h> on
+# this toolchain, so PATH_MAX (sys/syslimits.h) and
+# PTHREAD_DESTRUCTOR_ITERATIONS (ravynOS Libc defines 4) are not visible;
+# and the CF-Lite tree defines HALT only for x86, so add arm64.
+--- a/CFInternal.h
++++ b/CFInternal.h
+@@ -98,6 +98,11 @@
+ #include <stdio.h>
+ #endif
+ #include <pthread.h>
++#include <sys/syslimits.h>
++
++#ifndef PTHREAD_DESTRUCTOR_ITERATIONS
++#define PTHREAD_DESTRUCTOR_ITERATIONS 4
++#endif
+ 
+ 
+ #if defined(__BIG_ENDIAN__)
+@@ -150,6 +155,8 @@
+     #else
+         #error Compiler not supported
+     #endif
++#elif defined(__aarch64__) || defined(__arm64__)
++    #define HALT do { __builtin_trap(); } while (0)
+ #endif
+ 
+ 

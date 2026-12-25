@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: APSL-2.0
+# Copyright (c) 2026 The ravynOS Authors
+# why: CFSystemDirectories.c needs <sysdir.h> and the sysdir search-path
+# functions, which no component in this tree provides (gap in
+# Docs/spec/libsystem_coreservices.md). CFError.c is the only caller; without
+# the search path there is no CoreTypes.bundle localization, so paths is NULL.
+--- a/CFError.c
++++ b/CFError.c
+@@ -428,7 +428,7 @@
+ #if DEPLOYMENT_TARGET_MACOSX || DEPLOYMENT_TARGET_EMBEDDED || DEPLOYMENT_TARGET_WINDOWS
+     // We need a kCFErrorLocalizedFailureReasonKey, so look up a possible localization for the error message
+     // Look for the bundle in /System/Library/CoreServices/CoreTypes.bundle
+-    CFArrayRef paths = CFCopySearchPathForDirectoriesInDomains(kCFLibraryDirectory, kCFSystemDomainMask, false);
++    CFArrayRef paths = NULL;
+     if (paths) {
+ 	if (CFArrayGetCount(paths) > 0) {
+             CFStringRef fileSystemPath = CFURLCopyFileSystemPath((CFURLRef)CFArrayGetValueAtIndex(paths, 0), kCFURLPOSIXPathStyle);
