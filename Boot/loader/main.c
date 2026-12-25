@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 The ravynOS Authors
 #include "acpi.h"
+#if defined(__aarch64__)
+#include "adt-arm64.h"
+#endif
 #include "boot_args.h"
 #include "cmdline.h"
 #include "dtree.h"
@@ -107,7 +110,7 @@ static int rv_read_all(void *file, uint8_t **data_out, uint64_t *size_out)
     return 0;
 }
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 // Size of a file open for reading, leaving it at offset 0.
 static int rv_file_size(void *file, uint64_t *size_out)
 {
@@ -461,10 +464,13 @@ static int rv_tree_begin(struct rv_tree *tree)
     int acpi = rv_acpi_present(gST);
     if (rv_dt_prop(&tree->dt, tree->root, "compatible", acpi ? compatible_acpi : compatible_plain,
                    acpi ? sizeof(compatible_acpi) : sizeof(compatible_plain)) != 0)
-#else
-    if (rv_dt_string(&tree->dt, tree->root, "compatible", "ravynos,vm") != 0)
-#endif
         return -1;
+#elif !defined(__aarch64__)
+    // (arm64 names the root once it knows whether the firmware described an
+    // RVVIRT machine: rv_tree_arm64.)
+    if (rv_dt_string(&tree->dt, tree->root, "compatible", "ravynos,vm") != 0)
+        return -1;
+#endif
     if (rv_dt_string(&tree->dt, tree->chosen, "boot-args", rv_command_line) != 0)
         return -1;
     // NVRAM geometry and contents for IONVRAM's CHRP handler (IONVRAM.cpp:1304
@@ -479,6 +485,120 @@ static int rv_tree_begin(struct rv_tree *tree)
         return -1;
     return 0;
 }
+
+#if defined(__aarch64__)
+// EFI_DTB_TABLE_GUID b1b621d5-f19c-41a5-830b-d9152c69aae0, as stored.
+static const uint8_t rv_dtb_guid[16] = {0xd5, 0x21, 0xb6, 0xb1, 0x9c, 0xf1, 0xa5, 0x41,
+                                        0x83, 0x0b, 0xd9, 0x15, 0x2c, 0x69, 0xaa, 0xe0};
+
+static const void *rv_firmware_dtb(void)
+{
+    const struct efi_configuration_table *tables = gST->configuration_table;
+    efi_uintn count = tables != 0 ? gST->number_of_table_entries : 0;
+    for (efi_uintn i = 0; i < count; i++) {
+        uint32_t same = 1;
+        for (uint32_t b = 0; b < 16; b++)
+            same &= tables[i].guid[b] == rv_dtb_guid[b];
+        if (same)
+            return tables[i].table;
+    }
+    return 0;
+}
+
+static int rv_boot_args_have(const char *word)
+{
+    uint64_t n = rv_strlen(word);
+    for (uint64_t i = 0; rv_command_line[i] != 0; i++) {
+        if (i != 0 && rv_command_line[i - 1] != ' ')
+            continue;
+        uint64_t k = 0;
+        while (k < n && rv_command_line[i + k] == word[k])
+            k++;
+        if (k == n)
+            return 1;
+    }
+    return 0;
+}
+
+/*
+ * The RVVIRT Apple device tree (design-arm64-board.md 4.3) when the firmware
+ * publishes QEMU virt's FDT (it does with -machine virt,acpi=off). Without
+ * one the tree keeps the minimal shape the arm64 test kernels check.
+ * *rvvirt says which was built.
+ */
+static int rv_tree_arm64(struct rv_tree *tree, int *rvvirt)
+{
+    struct rv_dt *dt = &tree->dt;
+    const void *blob = rv_firmware_dtb();
+    *rvvirt = 0;
+    if (blob == 0) {
+        rv_serial_puts("RVLOADER fdt none\n");
+        return rv_dt_string(dt, tree->root, "compatible", "ravynos,vm");
+    }
+    struct rv_fdt fdt;
+    // The table holds the blob and nothing says how big it may be; the
+    // header's totalsize bounds every read, so 16 MiB is only a ceiling.
+    if (rv_fdt_open(&fdt, blob, 16ull << 20) != 0) {
+        rv_serial_puts("RVLOADER ERR fdt header\n");
+        return -1;
+    }
+    static struct rv_arm64_platform platform;
+    int err = rv_arm64_platform_from_fdt(&fdt, &platform);
+    if (err == RV_ARM64_FDT_SMP)
+        rv_serial_puts("RVLOADER ERR the RVVIRT board boots one CPU only (QEMU -smp 1)\n");
+    if (err != RV_ARM64_FDT_OK) {
+        rv_serial_puts("RVLOADER ERR fdt platform=");
+        rv_serial_hex16((uint32_t)err);
+        rv_serial_puts("\n");
+        return -1;
+    }
+    // Four independent draws fill the 256 bytes arm64 xnu asks for. Each
+    // must find a firmware or CPU source, as the one x86_64 draw must: a
+    // failed draw leaves its 64 bytes zero, and QEMU's /chosen rng-seed only
+    // covers the first 32 bytes, so it is mixed in but never stands in for
+    // a draw.
+    static uint8_t seed[RV_ADT_SEED_LENGTH];
+    uint32_t sources = 0;
+    int draw_failed = 0;
+    for (uint32_t at = 0; at < RV_ADT_SEED_LENGTH; at += RV_RANDOM_SEED_LENGTH) {
+        uint32_t draw = rv_random_seed(gBS, seed + at);
+        if (draw == 0)
+            draw_failed = 1;
+        sources |= draw;
+    }
+    for (uint32_t i = 0; i < platform.fdt_seed_len; i++)
+        seed[i] ^= platform.fdt_seed[i];
+    if (platform.fdt_seed_len != 0)
+        sources |= 0x100u; // QEMU's /chosen rng-seed, mixed in
+    rv_serial_puts("RVLOADER random-seed sources=");
+    rv_serial_hex16(sources);
+    rv_serial_puts("\n");
+    if (draw_failed) {
+        rv_serial_puts("RVLOADER ERR random-seed\n");
+        return -1;
+    }
+    uint64_t cntfrq = 0;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(cntfrq));
+    int debug_enabled = rv_boot_args_have("debug=");
+    if (rv_adt_arm64_build(dt, tree->root, tree->chosen, &platform, (uint32_t)cntfrq, seed,
+                           debug_enabled) != 0)
+        return -1;
+    // /chosen/memory-map: {physical address, length} as two 64-bit words
+    // (DTMemoryMapRange); filled in once the arena is laid out.
+    static const uint64_t no_range[2] = {0, 0};
+    tree->memory_map = rv_dt_node(dt, tree->chosen, "memory-map");
+    if (tree->memory_map < 0 ||
+        rv_dt_prop(dt, tree->memory_map, "DeviceTree", no_range, sizeof(no_range)) != 0)
+        return -1;
+    rv_put("RVLOADER adt rvvirt soc-base=", platform.soc_base);
+    rv_put(" gicd=", platform.gicd);
+    rv_put(" uart=", platform.uart);
+    rv_put(" cntfrq=", cntfrq);
+    rv_serial_puts(debug_enabled ? " debug-enabled=1\n" : " debug-enabled=0\n");
+    *rvvirt = 1;
+    return 0;
+}
+#endif
 
 static int rv_tree_cpus(struct rv_tree *tree)
 {
@@ -924,6 +1044,7 @@ static void rv_boot_args_begin(const struct rv_plan *plan, struct rv_boot_args *
 #if defined(__aarch64__)
     ba->physBase = plan->image.base_paddr;
     ba->virtBase = plan->image.base_vaddr;
+    // A whole 16 KiB kernel page past the arena (efi_main sizes it so).
     ba->topOfKernelData = plan->arena.end;
 #else
     ba->efiMode = RV_BOOT_ARGS_EFIMODE64;
@@ -996,8 +1117,9 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_read_config(sfs);
     rv_set_command_line(loaded);
 
+    // Each list ends with an empty string, the loop's stop.
     static const char paths[] = "\\ravynos\\kernelcache\0\\ravynos\\kernel\0"
-                                "\\ravynos\\kernel.elf\0\\kernel.elf\0\\kernel";
+                                "\\ravynos\\kernel.elf\0\\kernel.elf\0\\kernel\0";
     void *file = 0;
     const char *opened = 0;
     for (const char *p = paths; *p != 0; p += rv_strlen(p) + 1) {
@@ -1027,8 +1149,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     // its place in the arena once that exists, so no pool block can sit there.
     void *ramdisk_file = 0;
     uint64_t ramdisk_size = 0;
-#if defined(__x86_64__)
-    static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg";
+#if defined(__x86_64__) || defined(__aarch64__)
+    static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg\0";
     const char *ramdisk_opened = 0;
     for (const char *p = ramdisk_paths; *p != 0; p += rv_strlen(p) + 1) {
         if (rv_open_file(sfs, p, &ramdisk_file) == 0) {
@@ -1037,13 +1159,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         }
     }
     if (ramdisk_file) {
+        rv_serial_puts("RVLOADER ramdisk ");
+        rv_serial_puts(ramdisk_opened);
         if (rv_file_size(ramdisk_file, &ramdisk_size) != 0 || ramdisk_size > 0xffffffffull) {
+            rv_serial_puts("\n");
             ((struct efi_file_protocol *)ramdisk_file)->close(ramdisk_file);
             rv_fail("ramdisk-size", EFI_BAD_BUFFER_SIZE);
             return EFI_LOAD_ERROR;
         }
-        rv_serial_puts("RVLOADER ramdisk ");
-        rv_serial_puts(ramdisk_opened);
         rv_put(" size=", ramdisk_size);
         rv_serial_puts("\n");
     }
@@ -1055,7 +1178,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     // refused one stops the boot there.
     uint64_t trust_cache_size = 0;
     int have_trust_cache = 0;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
     void *trust_cache_file = 0;
     static const char trust_cache_path[] = "\\ravynos\\trustcache.img";
     if (rv_open_file(sfs, trust_cache_path, &trust_cache_file) == 0) {
@@ -1152,7 +1275,23 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
 #else
     tree_ok = tree_ok && rv_dt_string(&tree.dt, tree.chosen, "firmware-vendor", "ravynOS") == 0;
 #endif
-    tree_ok = tree_ok && rv_tree_cpus(&tree) == 0;
+#if defined(__aarch64__)
+    int rvvirt = 0;
+    tree_ok = tree_ok && rv_tree_arm64(&tree, &rvvirt) == 0;
+    static const uint64_t ramdisk_zero64[2] = {0, 0};
+    if (tree_ok && rvvirt && ramdisk_size != 0 &&
+        rv_dt_prop(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_zero64, sizeof(ramdisk_zero64)) !=
+            0)
+        tree_ok = 0;
+    // The trust cache rides on the RVVIRT board only (ADR-169): the same
+    // {u64 paddr, u64 length} DTTrustCacheRange as on x86_64.
+    if (tree_ok && trust_cache_size != 0 &&
+        (!rvvirt || rv_dt_prop(&tree.dt, tree.memory_map, "TrustCache", ramdisk_zero64,
+                               sizeof(ramdisk_zero64)) != 0))
+        tree_ok = 0;
+    if (!rvvirt)
+#endif
+        tree_ok = tree_ok && rv_tree_cpus(&tree) == 0;
     uint32_t tree_size = tree_ok ? rv_dt_size(&tree.dt) : 0;
     if (tree_size == 0) {
         rv_fail("device-tree", EFI_BAD_BUFFER_SIZE);
@@ -1177,12 +1316,32 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     uint64_t map_bytes = snap.size + RV_MAP_SLACK_DESCRIPTORS * snap.descriptor_size;
     uint64_t trust_cache_bytes =
         trust_cache_size != 0 ? RV_TRUST_CACHE_OFFSETS_BYTES + trust_cache_size : 0;
-    if (rv_arena_layout(plan.image_end, tree_size, map_bytes, ramdisk_size, trust_cache_bytes,
-                        runtime_pages, &plan.arena) != 0) {
+#if defined(__aarch64__)
+    // XNU maps a RAMDisk root in kernel pages, 16 KiB on arm64 (mockfs).
+    const uint64_t ramdisk_align = 0x4000;
+#else
+    const uint64_t ramdisk_align = EFI_PAGE_SIZE;
+#endif
+    if (rv_arena_layout_aligned(plan.image_end, tree_size, map_bytes, ramdisk_size, ramdisk_align,
+                                trust_cache_bytes, runtime_pages, &plan.arena) != 0) {
         gBS->free_pool(snap.buf);
         rv_fail("arena", EFI_BAD_BUFFER_SIZE);
         return EFI_LOAD_ERROR;
     }
+#if defined(__aarch64__)
+    // arm_vm_physmap_init (arm_vm_init.c, ARM_LARGE_MEMORY) maps the physical
+    // aperture in two runs, each moved up to agree with its physical address
+    // modulo 32 MiB, and asserts they end within physBase + memSize from a
+    // randomly slid start. That holds when topOfKernelData lies at least
+    // 32 MiB above the kernel's lowest page, so the arena reaches that far
+    // (the extra pages are reserved with it and stay unused) and ends on a
+    // 16 KiB kernel page.
+    {
+        uint64_t floor = plan.image.base_paddr + 0x2000000ull;
+        uint64_t end = (plan.arena.end + 0x3fffull) & ~0x3fffull;
+        plan.arena.end = end > floor ? end : floor;
+    }
+#endif
     rv_put("RVLOADER arena base=", plan.arena.base);
     rv_put(" device-tree=", plan.arena.device_tree);
     rv_put(" memory-map=", plan.arena.memory_map);
@@ -1270,6 +1429,40 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     ba->deviceTreeP = (uint32_t)plan.arena.device_tree;
 #endif
     ba->deviceTreeLength = tree_size;
+#if defined(__aarch64__)
+    if (rvvirt) {
+        const uint64_t tree_range[2] = {plan.arena.device_tree, tree_size};
+        if (rv_dt_set(&tree.dt, tree.memory_map, "DeviceTree", tree_range, sizeof(tree_range)) !=
+            0) {
+            rv_fail("device-tree-range", EFI_BAD_BUFFER_SIZE);
+            return EFI_LOAD_ERROR;
+        }
+        if (ramdisk_size != 0) {
+            // ADR-130's rule on arm64 too: mdevadd registers whole pages.
+            const uint64_t ramdisk_range[2] = {plan.arena.ramdisk,
+                                               plan.arena.ramdisk_pages * EFI_PAGE_SIZE};
+            if (rv_dt_set(&tree.dt, tree.memory_map, "RAMDisk", ramdisk_range,
+                          sizeof(ramdisk_range)) != 0) {
+                rv_fail("ramdisk-range", EFI_BAD_BUFFER_SIZE);
+                return EFI_LOAD_ERROR;
+            }
+        }
+        if (trust_cache_size != 0) {
+            // The exact length, as on x86_64 (ADR-161). It lies above the
+            // kernel, past segLOWEST: a DEVELOPMENT kernel accepts that
+            // (arm_vm_init.c), a RELEASE one would panic (ADR-169).
+            const uint64_t trust_cache_range[2] = {plan.arena.trust_cache, trust_cache_bytes};
+            if (rv_dt_set(&tree.dt, tree.memory_map, "TrustCache", trust_cache_range,
+                          sizeof(trust_cache_range)) != 0) {
+                rv_fail("trust-cache-range", EFI_BAD_BUFFER_SIZE);
+                return EFI_LOAD_ERROR;
+            }
+            rv_put("RVLOADER trust cache range paddr=", plan.arena.trust_cache);
+            rv_put(" length=", trust_cache_bytes);
+            rv_serial_puts(" modules=1\n");
+        }
+    }
+#endif
 #if defined(__x86_64__)
     if (ramdisk_size != 0) {
         // xnu's mdevadd registers whole pages and mockfs reports that size, so

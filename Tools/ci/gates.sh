@@ -116,6 +116,10 @@ bash Tests/gates/bench-compare-test.sh
 step "bench-floor: a ratio under its stored floor twice must fail"
 bash Tests/gates/bench-floor-test.sh
 
+step "check-bti: a global arm64 function without a landing pad must fail"
+bash Tests/gates/check-bti-test.sh
+
+
 step "boot loader: malformed ELF is refused"
 Tests/boot/elf-parse.sh
 
@@ -143,6 +147,9 @@ Tests/boot/handoff-units.sh
 # so the rv builds below update build/<arch>-ravynos as ninja does, and the
 # checks read build.ninja there.
 out_base=${RV_BUILD_DIR:-$ROOT/build}/gates
+
+step "boot loader: the qemu virt fdt becomes the rvvirt apple device tree"
+BOOT_BUILD_DIR="$out_base" bash Tests/boot/fdt-adt.sh
 mkdir -p "$out_base"
 cargo_out=$(mktemp -d "$out_base/run.XXXXXX")
 
@@ -324,19 +331,131 @@ while read -r arch floor; do
         exit 1
         ;;
     esac
-    # Only x86_64 links today. arm64 compiles with no failures but cannot link
-    # until our board library replaces the closed one (lane E); its link is
-    # required here once that lands.
+    # Both kernels must link: x86_64, and arm64 as the RVVIRT board with our
+    # board library (Manifests/xnu/KernelSupport/RVVIRT) in place of Apple's
+    # closed one.
     case $exit_part in
     *" exit 0") ;;
     *)
-        if [ "$arch" = x86_64 ]; then
-            echo "error: xnu $arch build exited non-zero: $result" >&2
-            exit 1
-        fi
-        echo "notice: xnu $arch does not link yet (board library, lane E): $result"
+        echo "error: xnu $arch build exited non-zero: $result" >&2
+        exit 1
         ;;
     esac
+    if [ "$arch" = arm64 ]; then
+        # Wave 2 lane A: the arm64 image is a plain arm64 (ADR-11) static
+        # kernel with nothing undefined and the version banner in it; the boot
+        # job packs the same file into the arm64 kernel collection.
+        facts="$xnu_run/$arch-ravynos/link-facts.txt"
+        [ -f "$facts" ] || {
+            echo "error: xnu $arch wrote no link facts at $facts" >&2
+            exit 1
+        }
+        while IFS= read -r pattern; do
+            grep -Eq -- "$pattern" "$facts" || {
+                echo "error: xnu $arch link facts ($facts) lack /$pattern/" >&2
+                exit 1
+            }
+        done <<'FACTS'
+^headers-pass ok$
+^kernel .+$
+^size [0-9]+$
+^filetype MH_MAGIC_64[[:space:]]+ARM64[[:space:]]+ALL[[:space:]]+0x00[[:space:]]+EXECUTE([[:space:]]|$)
+^segment __TEXT 0xfffffe0007004000$
+^undefined 0$
+^version Darwin Kernel Version 12377\.121\.6$
+FACTS
+        unstripped=""
+        while read -r key value; do
+            if [ "$key" = kernel ]; then unstripped=$value; fi
+        done <"$facts"
+        image=$(dirname "$unstripped")/$(basename "$unstripped" .unstripped)
+        [ -f "$image" ] || image=$unstripped
+        # design-arm64-board.md D-7: RVVIRT enforces BTI, so every global
+        # function must start with a landing pad. Every arm64 kext the boot
+        # collection carries goes through the same check when it is built.
+        Tools/ci/check-bti.sh --exempt Tools/ci/bti-exempt.txt "$unstripped"
+        boot_out=$out_base/xnu-boot-arm64
+        mkdir -p "$boot_out"
+        cp "$image" "$boot_out/kernel"
+        cp "$facts" "$boot_out/link-facts.txt"
+        # The arm64 boot collection (ADR-168): the kernel regrouped with
+        # RVVirtPlatform.kext (platform expert, GICv3, PSCI, PL031),
+        # RavynImage4.kext and RavynPthread.kext, as on x86_64; the boot job
+        # boots it to T0 with Tests/boot/smoke-xnu-arm64.sh.
+        hdrs_run=$(mktemp -d "$out_base/xnu-hdrs.XXXXXX")
+        RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
+        kframework="$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework"
+        xnu_src="$xnu_run/$arch-ravynos/xnu/src"
+        # The static trust cache on arm64 (ADR-169), as on x86_64 (ADR-161):
+        # T0 built here (Tests/boot/t0/run.sh builds both arches, so this
+        # block does not lean on the x86_64 pass), a copy ad-hoc signed with
+        # 16 KiB pages, its cdhash in an RVTC image signed with a key made for
+        # this build, RavynImage4 compiled with that key's public half, and a
+        # copy of the cache with one entry byte flipped that rvtc must refuse.
+        # The boot job boots both with Tests/boot/smoke-xnu-arm64.sh.
+        BUILD_DIR=$boot_out/t0 bash Tests/boot/t0/run.sh
+        [ -f "$boot_out/t0/t0-arm64" ] || {
+            echo "error: Tests/boot/t0/run.sh wrote no $boot_out/t0/t0-arm64" >&2
+            exit 1
+        }
+        tc_run=$(mktemp -d "$out_base/trustcache-arm64.XXXXXX")
+        Tools/rvtc/build.sh --out "$tc_run/rvtc"
+        cp "$boot_out/t0/t0-arm64" "$tc_run/launchd"
+        "$RV" codesign --identifier org.ravynos.t0 "$tc_run/launchd"
+        cdhash=$("$RV" codesign --cdhash "$tc_run/launchd")
+        mkdir "$tc_run/key"
+        "$tc_run/rvtc" build --out "$tc_run/trustcache.img" \
+            --key-header "$tc_run/key/rv_tc_build_key.h" --cdhash "$cdhash"
+        "$tc_run/rvtc" verify "$tc_run/trustcache.img" --key-header "$tc_run/key/rv_tc_build_key.h"
+        cp "$tc_run/trustcache.img" "$tc_run/trustcache-tampered.img"
+        printf '\001' | dd of="$tc_run/trustcache-tampered.img" bs=1 seek=84 conv=notrunc status=none
+        if "$tc_run/rvtc" verify "$tc_run/trustcache-tampered.img" \
+            --key-header "$tc_run/key/rv_tc_build_key.h"; then
+            echo "error: rvtc accepted an arm64 trust cache with a flipped entry byte" >&2
+            exit 1
+        fi
+        printf '%s\n' "$cdhash" >"$tc_run/launchd.cdhash"
+        for f in launchd launchd.cdhash trustcache.img trustcache-tampered.img; do
+            cp "$tc_run/$f" "$boot_out/$f"
+        done
+        platform_out=$boot_out/RVVirtPlatform.kext
+        image4_out=$boot_out/RavynImage4.kext
+        pthread_out=$boot_out/RavynPthread.kext
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Kernel/Extensions/RVVirtPlatform/src \
+            --plist Kernel/Extensions/RVVirtPlatform/Info.plist \
+            --out "$platform_out"
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Kernel/Extensions/RavynImage4/src \
+            --plist Kernel/Extensions/RavynImage4/Info.plist \
+            --include "$tc_run/key" --define RV_TC_HAVE_BUILD_KEY=1 \
+            --out "$image4_out"
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Libraries/libpthread/kern \
+            --plist Kernel/Extensions/RavynPthread/Info.plist \
+            --module pthread \
+            --include Libraries/libpthread --include Libraries/libpthread/include \
+            --include Libraries/libpthread/private --private-first \
+            --define __PTHREAD_EXPOSE_INTERNALS__=1 --cflag -Wno-int-conversion \
+            --out "$pthread_out"
+        for kext in "$platform_out" "$image4_out" "$pthread_out"; do
+            Tools/ci/check-bti.sh --exempt Tools/ci/bti-exempt.txt \
+                "$kext/Contents/MacOS/$(basename "$kext" .kext)"
+        done
+        pseudo=$(find "$xnu_run/$arch-ravynos/xnu/obj" -type d -path '*/config/System.kext/PlugIns' | head -n 1)
+        [ -d "$pseudo" ] || {
+            echo "error: xnu $arch wrote no pseudo kexts under $xnu_run/$arch-ravynos/xnu/obj" >&2
+            exit 1
+        }
+        "$KC" -o "$boot_out/boot.kc" --arch arm64 --kernel "$boot_out/kernel" \
+            --pseudo "$pseudo" "$platform_out" "$image4_out" "$pthread_out"
+    fi
     if [ "$arch" = x86_64 ]; then
         # Wave 2 lane A: the linked x86_64 image must be what the loader and
         # Boot/run-xnu.sh place on the machine, with nothing undefined and the

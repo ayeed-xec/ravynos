@@ -176,6 +176,23 @@ static void test_arena(void)
               rv_arena_layout(0x200000, 0x1000, 0x1000, 0, UINT64_MAX, 0, &a) != 0 &&
               rv_arena_layout(0x200000, 0x1000, 0x1000, 0, 0, UINT64_MAX, &a) != 0 &&
               rv_arena_layout(UINT64_MAX, 0x1000, 0x1000, 0, 0, 0, &a) != 0);
+    ok = rv_arena_layout_aligned(0x211234, 0xd10, 0x1800, 0x5000, 0x4000, 0, 0, &a) == 0;
+    check("arena: ramdisk in whole 16 KiB pages",
+          ok && a.memory_map == 0x214000 && a.memory_map_pages == 2 && a.ramdisk == 0x218000 &&
+              a.ramdisk_pages == 8 && a.runtime == 0x220000 && a.end == 0x220000 &&
+              a.content_pages == 14);
+    ok = rv_arena_layout_aligned(0x212000, 0x1001, 0x1000, 0x2345, 0x1000, 0, 0, &a) == 0;
+    check("arena: 4 KiB alignment is the plain layout",
+          ok && a.ramdisk == 0x216000 && a.ramdisk_pages == 3 && a.end == 0x219000);
+    check("arena: unusable ramdisk alignments refused",
+          rv_arena_layout_aligned(0x200000, 0x1000, 0x1000, 0, 0x800, 0, 0, &a) != 0 &&
+              rv_arena_layout_aligned(0x200000, 0x1000, 0x1000, 0, 0x3000, 0, 0, &a) != 0 &&
+              rv_arena_layout_aligned(0x200000, 0x1000, 0x1000, 0, UINT64_MAX, 0, 0, &a) != 0);
+    ok = rv_arena_layout_aligned(0x211234, 0xd10, 0x1800, 0x5000, 0x4000, 0xc8, 0, &a) == 0;
+    check("arena: the trust cache follows a 16 KiB-page RAM disk",
+          ok && a.ramdisk == 0x218000 && a.ramdisk_pages == 8 && a.trust_cache == 0x220000 &&
+              a.trust_cache_pages == 1 && a.runtime == 0x221000 && a.end == 0x221000 &&
+              a.content_pages == 15);
 }
 
 // SetVirtualAddressMap as a firmware sees it: the arguments, in the order the

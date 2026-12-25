@@ -105,7 +105,8 @@ tree with its upstream tag.
 PL011, generic timer, PSCI, 16K pages. Changes from VMAPPLE: built for the `arm64` ABI,
 not `arm64e`, with Apple pointer authentication off; the paravirtual PAC hypercalls
 removed; the read-only-region (`rorgn_*`) functions, whose Apple sources are not
-published, provided by our code; the classic (non-SPTM) pmap selected through XNU's
+published, provided by our code (superseded by design-arm64-board.md D-4 and ADR-162:
+RVVIRT compiles no `amcc_rorgn`, `nos_arm_rorgn`, so nothing references them); the classic (non-SPTM) pmap selected through XNU's
 configuration; our code in place of Apple's closed board library. QEMU runs it with
 `-cpu max`, which provides the 16K translation granule.
 
@@ -3966,7 +3967,7 @@ macOS 26.5.
 
 ### ADR-161 — The x86_64 static trust cache: loader handoff, no DeviceTree free and a per-build signing key
 
-**Proposed (2026-12-22, lane B; for the owner to accept).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane B.
 
 - **Context.** ADR-127 left `load_static_trust_cache()`
   (`Kernel/xnu/bsd/kern/kern_trustcache.c:1166-1302`) unreached on x86_64: it
@@ -4056,3 +4057,205 @@ macOS 26.5.
 - **Fate.** The MAC policy grows into the userland code signing of S12; the
   tree's pages can be returned once an rvpatch or a later loader frees them
   with a range xnu reads correctly.
+### ADR-162 — arm64 builds xnu's RVVIRT machine config from rvpatches
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
+
+- **Decision.** `Kernel/make.sh arm64` builds `MACHINE_CONFIGS=RVVIRT`, a board
+  added to xnu only by the `arm64-rvvirt` rvpatch series
+  (`Manifests/xnu/patches/arm64-rvvirt`): the machine in `MakeInc.def`
+  (`-march=armv8.5a -mbranch-protection=bti`), `pexpert/arm64/RVVIRT.h` and its
+  `board_config.h` block (no monitor, GICv3, PL011, 16K pages), a
+  `SOC_IS_RVVIRT` doconf symbol that selects the published classic pmap and
+  arm64 assembly (`config_pmap_ppl nos_arm_asm nos_arm_pmap`) and no
+  `amcc_rorgn` (`nos_arm_rorgn`), and the minimal source fixes those published
+  paths need to compile without `XNU_MONITOR` (patches 0004-0008). `Kernel/xnu`
+  stays byte-identical to the pin. VMAPPLE is no longer built.
+- **Why.** design-arm64-board.md D-1..D-5: VMAPPLE's link force-loads Apple's
+  closed `libVMAPPLE` archive and its SPTM pmap needs Apple's closed monitor;
+  the classic pmap is in the published tree and runs on QEMU `virt`.
+- **Trade-off.** The classic pmap is a less-travelled path in xnu-12377; every
+  fix it needs is one more rvpatch to carry on a re-pin.
+
+### ADR-163 — the arm64 kernel is plain arm64 with BTI, not arm64e
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
+
+- **Decision.** RVVIRT builds with `-arch arm64` (ADR-11); every object the
+  kernel links (xnu, `libfirehose_kernel`, the KernelSupport archive,
+  `libcc_kext`) is compiled `-mbranch-protection=bti`. The kernel is
+  `MH_EXECUTE`, `CPU_TYPE_ARM64`, subtype `ALL`. `Manifests/libcc_kext/manifest.toml`
+  drops `-arch arm64e` for arm64 and adds BTI (the owner's `Kernel/libcc_kext`
+  sources are untouched). The owner accepted this `libcc_kext` part
+  (2026-12-25) along with the ADR.
+- **Why.** arm64e needs PAC keys programmed by a monitor or by the board, the
+  kernel collection would need authenticated chained fixups (ADR-85 defers
+  chains) and ld64 refuses to mix arm64e archives into an arm64 link. The
+  RVVIRT board maps kernel text guarded, and `-mkernel` emits no landing pads.
+- **Trade-off.** No pointer authentication on arm64 until a PAC-capable board
+  exists; the Wave 2 brief's "MH_EXECUTE arm64e" is not met as worded.
+- **Amended (2026-12-24, Wave 2 lane A).** Plain arm64 is the bring-up
+  target only; arm64e is the parity target (Apple ships its arm64 kernels and
+  kexts arm64e). Planned step, after T0 boots on plain arm64: (1) the RVVIRT
+  board programs the PAC keys in early boot (`arm_init.c` key setup, no
+  monitor), with `-cpu max`'s FEAT_PAuth under QEMU; (2) `Kernel/make.sh
+  arm64` builds `-arch arm64e` and `Manifests/libcc_kext` returns to arm64e;
+  (3) `Tools/kernelcache` signs the collection's pointers as authenticated
+  chained fixups (ADR-85's deferred chains, `DYLD_CHAINED_PTR_64_KERNEL_CACHE`)
+  instead of rewriting raw pointers (ADR-168), and kexts are built arm64e;
+  (4) the boot smoke runs the same T0 milestones on the arm64e collection.
+  Until then the builder refuses arm64e members.
+
+### ADR-164 — arm64 builds the DEVELOPMENT kernel only
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
+
+- **Decision.** `Kernel/make.sh arm64` passes `KERNEL_CONFIGS=DEVELOPMENT`;
+  x86_64 keeps RELEASE. The DEVELOPMENT-only IOKit test services compile through
+  the `development-iokit-tests` rvpatch series (the generated header is copied
+  where the unit includes it; three `IMPL()` definitions are written out, as
+  `DriverKit/OSObject.iig` recommends).
+- **Why.** The arm64 RELEASE kernel refuses to exec a static `MH_EXECUTE`
+  (`bsd/kern/mach_loader.c`), which is how T0 runs as init (design D-6).
+- **Overrides.** design-arm64-board.md S1, S5 and §4.4 ask for RELEASE and
+  DEVELOPMENT both to compile and link, D-6 only choosing DEVELOPMENT to boot.
+  This ADR overrides that: RELEASE arm64 is not built, so nothing shows it still
+  compiles or links. The reason is cost, not a known failure: every arm64 kernel
+  build is a full 1081-unit build, and only DEVELOPMENT can boot T0. Building
+  RELEASE again is one `KERNEL_CONFIGS` entry in `Kernel/make.sh` plus a second
+  link-facts check in the gates.
+- **Trade-off.** arm64 carries DEVELOPMENT's assertions and test code; a RELEASE
+  arm64 kernel waits for a dyld-linked init.
+
+### ADR-165 — the RVVIRT board library is staged as a KDK by Kernel/make.sh
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
+
+- **Decision.** `Manifests/xnu/KernelSupport/RVVIRT` (BSD-2-Clause) holds the
+  headers and the `libRVVIRT.os.<CONFIG>.a` archive xnu's makefiles take from
+  `$(KDKROOT)/System/Library/KernelSupport`; `Kernel/make.sh` stages the
+  headers into `<run>/arm64-ravynos/kdk` before the xnu build and builds the
+  archive after `exporthdrs`. Each symbol is written from its public call
+  site (README.md there lists contract and behaviour); no Kernel Debug Kit
+  content is used. The Apple-SoC-only KPIs of `Private.arm64.exports`
+  (DART/SART/UAT/NVMe descriptors, `IOUnifiedAddressTranslator`) move by
+  rvpatch to `Private.arm64.AppleSoC.exports`, exported by every board but
+  RVVIRT.
+- **Why.** The kernel link names its board archive by `KDKROOT`; supplying the
+  same contract from our tree keeps xnu's makefiles unpatched there. Exporting
+  KPIs of hardware RVVIRT lacks would only be satisfiable by fake definitions.
+- **Trade-off.** Kexts written for Apple SoCs that import those KPIs do not
+  load on RVVIRT (none are in the boot set). xnu's `check_all_exports`
+  (`config/Makefile`) reads only `<set>.exports` and `<set>.<arch>.exports`, so
+  on the Apple boards it no longer checks the 65 moved KPIs (16 IOMMU, 49 SoC)
+  against the kernel's symbols; they are still exported there.
+
+### ADR-166 — the loader places the arm64 kernel at VA - 0xfffffe0000000000 + 0x60000000
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
+
+- **Decision.** `Boot/loader` maps each arm64 kernel segment to physical
+  address `vmaddr - 0xfffffe0000000000 + 0x60000000` (`rv_arm64_phys`,
+  `kernelimg.h`), so the RVVIRT kernel's `__TEXT` (0xfffffe0007004000) lands at
+  0x67004000; addresses below 0xfffffe0000000000 or reaching 4 GiB are refused.
+  The arena after the image reaches at least 32 MiB above the kernel's lowest
+  page and ends on a 16 KiB page, and `topOfKernelData` is its end.
+- **Why.** design-arm64-board.md D-8 needs VA ≡ PA mod 32 MiB for xnu's
+  bootstrap mapping; AAVMF on QEMU `virt` keeps its own code and data around
+  0x44000000-0x48000000, which the earlier base (0x40000000) overlapped
+  (`RVLOADER ERR alloc-copy 0x800000000000000e`). `arm_vm_physmap_init`
+  (ARM_LARGE_MEMORY) asserts that the slid physical aperture ends within
+  `physBase + memSize`; each of its two runs is moved up to 32 MiB to keep
+  block alignment, which fits only when the gap from the kernel to
+  `topOfKernelData` is at least 32 MiB, and `arm_vm_physmap_slide` asserts
+  16 KiB alignment.
+- **Trade-off.** Up to 32 MiB above the arena is reserved and unused, and
+  the kernel needs RAM from 0x60000000 (QEMU `-m 2G` or more).
+
+### ADR-167 — the arm64 device tree is built from the firmware's FDT
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane A.
+
+- **Decision.** On arm64 the loader reads the flattened device tree AAVMF
+  publishes (EFI configuration table `b1b621d5-f19c-41a5-830b-d9152c69aae0`;
+  QEMU runs with `acpi=off`) with a bounded reader (`fdt.c`) and builds the
+  RVVIRT Apple device tree from it (`adt-arm64.c`, design-arm64-board.md S3):
+  root `ravynos,rvvirt`, `/chosen` RAM range, a 256-byte `random-seed`
+  (4 x SHA512_DIGEST_LENGTH, what arm64 `prng_random.c` asks for) and
+  `debug-enabled` (set when the boot arguments carry `debug=`), `/cpus/cpu0`,
+  `/arm-io` with `gic` (GICv3, not `"master"`), `uart0` (PL011), `rtc`
+  (PL031) and `psci`, `/defaults` and `/product`, and the
+  `/chosen/memory-map` `DeviceTree` and `RAMDisk` entries in whole pages.
+  Without an FDT the loader keeps the `ravynos,vm` tree the boot test kernels
+  use. `Tests/boot/fdt-adt.sh` checks it against QEMU's own DTB.
+- **Why.** Addresses and interrupt numbers come from the machine, not from
+  constants; `interrupt-controller = "master"` would select the AIC path in
+  `pe_identify_machine.c`; fewer than 256 seed bytes is a panic
+  (`bootseed_init_bootloader`).
+- **Trade-off.** Boots need `acpi=off`; an ACPI-only firmware gets no RVVIRT
+  tree.
+
+### ADR-168 — the arm64 boot collection regroups members by split-seg info
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-24, Wave 2 lane A.
+
+- **Decision.** `kernelcache --arch arm64` builds the layout of
+  design-kernel-collection.md 2.7 (E5): the `MH_FILESET` header at the
+  kernel's link address (file offset 0, file offset = VA − link address,
+  16 KiB pages), then top-level `__TEXT` (header, kernel `__TEXT`),
+  `__PRELINK_TEXT` (kext `__TEXT`), `__PRELINK_INFO`, `__DATA_CONST` (kernel
+  `__DATA_CONST`, `__LASTDATA_CONST`, then kext `__DATA_CONST`),
+  `__TEXT_EXEC` (kernel `__TEXT_EXEC`, `__KLD`, `__LAST`, then kext
+  `__TEXT_EXEC`), `__DATA` (kernel data, the empty `__PRELINK_DATA`, then kext
+  `__DATA`) and `__LINKEDIT` (kernel `__LINKINFO` and `__LINKEDIT`, kext
+  symbols). Every member is moved segment by segment with its
+  `LC_SEGMENT_SPLIT_INFO` v2 (`split.rs`: pointer, delta 32/64, image offset,
+  ADRP, page offset, branch 26); local relocations the split info does not
+  cover move with the segment they point into; kext imports bind as on
+  x86_64. Members without split info, arm64e, a non-empty kernel prelink
+  segment and an unknown segment are refused; the checker enforces the
+  `arm_vm_init.c:2025-2081` rules. The kext regions are at least one page
+  each so both kext ranges exist with any set of kexts.
+- **Why.** `arm_slide_rebase_and_sign_image` takes the collection header
+  from the link address, and `arm_vm_init` takes kext text, const data and
+  data from right after the kernel's `__LAST`, `__LASTDATA_CONST` and
+  `__PRELINK_DATA`; the linked kernel has them in another order, so it must
+  be regrouped. The RVVIRT kernel's split info has only kinds 2-7
+  (117705 pointers, 17200 delta32, 53 delta64, 147313 ADRP, 156771 page
+  offsets, 2116 branches; E13), so the engine is one function per kind.
+- **Trade-off.** Kernel `__LINKEDIT` lies in the top-level one, which
+  `jettisonFileSetLinkeditSegment` frees unless `keepsyms=1`; the stale
+  function starts and split info are dropped from the moved members.
+
+### ADR-169 — the arm64 static trust cache rides above the kernel on development
+
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-25, Wave 2 lane A.
+
+- **Context.** ADR-161 made RavynImage4 refuse an exec with no accepted
+  signature or whose cdhash is in no trust cache; the arm64 boot gave xnu
+  neither ("RavynImage4: exec of launchd refused: no accepted code
+  signature", then "unexpected SIGKILL of launchd"). On arm64,
+  `arm_vm_prot_init` (`osfmk/arm64/arm_vm_init.c:1313-1347`) reads
+  `/chosen/memory-map TrustCache` and wants the region below `segLOWEST`,
+  right after the device tree when the tree is locked down; above it, a
+  RELEASE kernel panics "TrustCache region is in an unexpected place" and a
+  DEVELOPMENT one accepts it. xnu accepts code-signature pages of 4 KiB or
+  `PAGE_SHIFT` (16 KiB on arm64, `bsd/kern/ubc_subr.c:369`).
+- **Decision.** The loader reads `\ravynos\trustcache.img` on arm64 too and
+  places it, after its `trust_cache_offsets_t {1, {8}}`, in the arena after
+  the 16 KiB-page RAM disk, above the kernel, and publishes `TrustCache` =
+  `{u64 paddr, u64 length}` with the exact length on the RVVIRT board only.
+  The kernel stays DEVELOPMENT (ADR-164), so the region's place is accepted.
+  `rv codesign` signs arm64 with 16 KiB pages, the kernel's page size. The
+  gates build T0, sign it, build the RVTC image with a per-build key and
+  compile the arm64 RavynImage4 with its public half, as on x86_64;
+  `Tests/boot/smoke-xnu-arm64.sh` boots it to T0's exit 42 and checks that a
+  cache with a flipped entry byte stops the boot.
+- **Alternatives.** Placing the cache below the kernel after the device tree
+  (what RELEASE needs; the arena is above the kernel today and the tree is
+  not locked down, so `segEXTRADATA` stays 0 and the check is against the
+  kernel's lowest segment): a loader layout change for when an arm64 RELEASE
+  kernel exists. An rvpatch dropping the placement panic: not needed on
+  DEVELOPMENT.
+- **Fate.** Revisit with an arm64 RELEASE kernel (ADR-164) or CTRR-locked
+  device trees: then the loader puts the cache below `segLOWEST`.
