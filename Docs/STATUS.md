@@ -1150,9 +1150,29 @@ rvalue = 5") and the RAM disk in whole 16 KiB pages (`rv_arena_layout_aligned`),
 it boots to T0: "BSD root: md0, major 1, minor 0", "argv[0]=/sbin/launchd",
 "t0: exit 42", "initproc failed to start -- no exit reason available --
 (signal 0, exit status 42 )". `Tests/boot/smoke-xnu-arm64.sh` checks that in
-the CI boot job; the gates job builds the arm64 kexts and `boot.kc`. Open: a
-"Nested panic detected" follows the init panic (the panic path faults
-once, not yet looked into); secondary CPUs (the GIC CPU interface is set up on the boot CPU only).
+the CI boot job; the gates job builds the arm64 kexts and `boot.kc`. Since
+ADR-161's exec policy the boot needs a trust cache ("RavynImage4: exec of
+launchd refused: no accepted code signature" without one): the loader
+publishes `/chosen/memory-map TrustCache` on RVVIRT, the gates sign T0 with
+16 KiB pages and build its RVTC cache with a per-build key (ADR-169), and the
+smoke shows "RavynImage4: cdhash ... is in the static trust cache: platform
+binary" before exit 42 and boots a tampered cache to "panic ... failed to
+load static trust cache module: 0". The cache lies above the kernel, which
+only a DEVELOPMENT kernel accepts (`arm_vm_init.c`; ADR-169).
+One CPU only, enforced: `run-xnu-arm64.sh` refuses `--smp` other than 1 and
+the loader refuses an FDT with more than one `cpu@` node (the device tree
+names cpu0 alone, `RVGICv3` sets `ICC_BPR1_EL1`/`ICC_IGRPEN1_EL1` on the boot
+CPU only, `RVVirtPMGR` has no PSCI CPU_OFF). Open: after the init panic xnu
+panics again in `SavePanicInfo` ("Kernel data abort") and then
+"pe_init.c:722 Assertion failed: panic_info", up to "Nested panic count
+exceeds limit 5": the loader gives no panic region, so gPanicBase stays unset
+("debug_log_init: Error!! gPanicBase is still not initialized"); routing
+panic restarts to PSCI does not change it, since the nested panics come
+first. Known limitations, unchanged: `RVGICv3` assumes the GICv3
+redistributor stride of 128 KiB per CPU and the board pins
+`gic-version=3`; `Tools/ci/check-bti.sh` checks global functions only
+(local functions and code reached by indirect branch outside them are not
+covered).
 `Kernel/port/arm64/` to be deleted (BUG-07, BUG-16).
 
 **S08 riscv64** — GAP-20: no build of `Kernel/port/riscv64/`; no LLVM triple patch
