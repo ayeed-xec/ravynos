@@ -378,6 +378,54 @@ FACTS
         mkdir -p "$boot_out"
         cp "$image" "$boot_out/kernel"
         cp "$facts" "$boot_out/link-facts.txt"
+        # The arm64 boot collection (ADR-168): the kernel regrouped with
+        # RVVirtPlatform.kext (platform expert, GICv3, PSCI, PL031),
+        # RavynImage4.kext and RavynPthread.kext, as on x86_64; the boot job
+        # boots it to T0 with Tests/boot/smoke-xnu-arm64.sh.
+        hdrs_run=$(mktemp -d "$out_base/xnu-hdrs.XXXXXX")
+        RV="$RV" Kernel/make.sh "$arch" "$hdrs_run" installhdrs
+        kframework="$hdrs_run/$arch-ravynos/xnu/dst/System/Library/Frameworks/Kernel.framework"
+        xnu_src="$xnu_run/$arch-ravynos/xnu/src"
+        platform_out=$boot_out/RVVirtPlatform.kext
+        image4_out=$boot_out/RavynImage4.kext
+        pthread_out=$boot_out/RavynPthread.kext
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Kernel/Extensions/RVVirtPlatform/src \
+            --plist Kernel/Extensions/RVVirtPlatform/Info.plist \
+            --out "$platform_out"
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Kernel/Extensions/RavynImage4/src \
+            --plist Kernel/Extensions/RavynImage4/Info.plist \
+            --out "$image4_out"
+        RV="$RV" bash Kernel/kext.sh --arch "$arch" \
+            --kernel-framework "$kframework" \
+            --xnu-src "$xnu_src" \
+            --src Libraries/libpthread/kern \
+            --plist Kernel/Extensions/RavynPthread/Info.plist \
+            --module pthread \
+            --include Libraries/libpthread --include Libraries/libpthread/include \
+            --include Libraries/libpthread/private --private-first \
+            --define __PTHREAD_EXPOSE_INTERNALS__=1 --cflag -Wno-int-conversion \
+            --out "$pthread_out"
+        for kext in "$platform_out" "$image4_out" "$pthread_out"; do
+            Tools/ci/check-bti.sh --exempt Tools/ci/bti-exempt.txt \
+                "$kext/Contents/MacOS/$(basename "$kext" .kext)"
+        done
+        pseudo=$(find "$xnu_run/$arch-ravynos/xnu/obj" -type d -path '*/config/System.kext/PlugIns' | head -n 1)
+        [ -d "$pseudo" ] || {
+            echo "error: xnu $arch wrote no pseudo kexts under $xnu_run/$arch-ravynos/xnu/obj" >&2
+            exit 1
+        }
+        "$KC" -o "$boot_out/boot.kc" --arch arm64 --kernel "$boot_out/kernel" \
+            --pseudo "$pseudo" "$platform_out" "$image4_out" "$pthread_out"
+        # T0 for arm64 was built with the x86_64 one (Tests/boot/t0/run.sh
+        # builds both); the arm64 kernel is DEVELOPMENT, so exec accepts it.
+        mkdir -p "$boot_out/t0"
+        cp "$out_base/xnu-boot/t0/t0-arm64" "$boot_out/t0/t0-arm64"
     fi
     if [ "$arch" = x86_64 ]; then
         # Wave 2 lane A: the linked x86_64 image must be what the loader and

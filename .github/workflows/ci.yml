@@ -209,15 +209,23 @@ jobs:
           name: xnu-x86_64-kernel
           path: build/xnu-boot
 
-      - name: x86_64, Mach-O, arm64 (EL1 and EL2) and riscv64 smokes
+      - name: The arm64 (RVVIRT) kernel collection the gates job built and checked
+        uses: actions/download-artifact@v4
+        with:
+          name: xnu-arm64-kernel
+          path: build/xnu-boot-arm64
+
+      - name: x86_64, Mach-O, arm64 (EL1, EL2 and xnu to T0) and riscv64 smokes
         env:
           LLVM: build/toolchain/${{ needs.llvm.outputs.key }}
           XNU_KERNEL: build/xnu-boot/kernel
           XNU_KERNELCACHE: build/xnu-boot/boot.kc
           XNU_RAMDISK: build/xnu-boot/launchd
           XNU_TRUSTCACHE: build/xnu-boot/trustcache.img
+          XNU_ARM64_KERNELCACHE: build/xnu-boot-arm64/boot.kc
+          XNU_ARM64_RAMDISK: build/xnu-boot-arm64/t0/t0-arm64
         run: |
-          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE -e XNU_RAMDISK -e XNU_TRUSTCACHE ravynos-gates bash -eu -c '
+          docker run --rm -v "$PWD:/src" -w /src -e LLVM -e XNU_KERNEL -e XNU_KERNELCACHE -e XNU_RAMDISK -e XNU_TRUSTCACHE -e XNU_ARM64_KERNELCACHE -e XNU_ARM64_RAMDISK ravynos-gates bash -eu -c '
             PATH="$(Tools/ci/stage1-llvm-bin.sh "$LLVM"):$PATH"
             Tests/boot/smoke.sh
             Tests/boot/smoke-macho.sh
@@ -227,5 +235,6 @@ jobs:
             Tests/boot/smoke-xnu-trustcache.sh
             Tests/boot/smoke-acpiplatform.sh
             Tests/boot/smoke-arm64.sh
+            Tests/boot/smoke-xnu-arm64.sh
             Tests/boot/smoke-riscv64.sh
           '
