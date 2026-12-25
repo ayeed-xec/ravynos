@@ -4229,3 +4229,21 @@ flags. `0005-cfxml-headers-from-cf-lite.patch` stages the CF-Lite
 stays a declared gap in `Docs/spec/CoreFoundation-exports.md`. CFMessagePort's
 four `bootstrap_*` calls are declared link gaps under `libxpc`, which does
 not export launchd's bootstrap API yet.
+
+### ADR-171 — CFLocaleKeys public aliases through ld64.lld `-alias`
+
+**Accepted.** Swift-corelibs-foundation leaves the public CFLocaleKeys alias
+names (`kCFLocaleIdentifier`, `kCFDateFormatterAMSymbol`,
+`kCFNumberFormatterZeroSymbol`, ...) out of the Darwin compile through an
+`alias` attribute guarded to non-Darwin platforms; Apple exports them with
+ld64 `-alias_list` (`DarwinSymbolAliases` in the vendored tree). Clang rejects
+C `alias` on Mach-O ("aliases are not supported on darwin") and ld64.lld has
+no `-alias_list`, so `Manifests/CoreFoundation/manifest.toml` passes one
+`-alias <new> <existing>` flag per name in both target `ldflags`, the same
+mechanism as ADR-168 for libdispatch. The 98 aliased names of
+`DarwinSymbolAliases` whose target the framework defines, plus the
+CFLocaleKeys.c-only `_kCFLocaleTemperatureUnit`, become exports: 99 new
+symbols per target, including `_kCFDateFormatterCalendarIdentifier`, which
+`DarwinSymbolAliases` lists but the CF-Lite 1153.18 target list did not name.
+Parity counts in `Docs/spec/CoreFoundation-exports.md`: total 2503; built
+2348; gap-icu 12; gap-objc4 3; gap-daemon 45; gap-other 95.

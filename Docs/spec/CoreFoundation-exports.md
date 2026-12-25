@@ -15,7 +15,7 @@ Tools/ci/exports.sh compares each architecture framework exports with this
 list. A built name missing from the framework, or an export not written
 here, fails the gate.
 
-Total: 2502; built 2249; gap-icu 12; gap-objc4 3; gap-daemon 45; gap-other 193
+Total: 2503; built 2348; gap-icu 12; gap-objc4 3; gap-daemon 45; gap-other 95
 
 ## built
 
@@ -907,6 +907,55 @@ Both targets:
 `_uuid_generate_random`, `_uuid_generate_time`, `_uuid_is_null`, `_uuid_parse`, `_uuid_unparse`,
 `_uuid_unparse_lower`, `_uuid_unparse_upper`
 
+The public CFLocaleKeys aliases, exported through linker aliases from
+DarwinSymbolAliases and the CFLocaleKeys.c alias list (ADR-171):
+
+`_kCFBuddhistCalendar`, `_kCFChineseCalendar`, `_kCFDateFormatterAMSymbol`,
+`_kCFDateFormatterCalendar`, `_kCFDateFormatterCalendarIdentifier`,
+`_kCFDateFormatterCalendarName`, `_kCFDateFormatterDefaultDate`,
+`_kCFDateFormatterDefaultFormat`, `_kCFDateFormatterEraSymbols`,
+`_kCFDateFormatterGregorianStartDate`, `_kCFDateFormatterIsLenient`,
+`_kCFDateFormatterLongEraSymbols`, `_kCFDateFormatterMonthSymbols`, `_kCFDateFormatterPMSymbol`,
+`_kCFDateFormatterQuarterSymbols`, `_kCFDateFormatterShortMonthSymbols`,
+`_kCFDateFormatterShortQuarterSymbols`, `_kCFDateFormatterShortStandaloneMonthSymbols`,
+`_kCFDateFormatterShortStandaloneQuarterSymbols`,
+`_kCFDateFormatterShortStandaloneWeekdaySymbols`, `_kCFDateFormatterShortWeekdaySymbols`,
+`_kCFDateFormatterStandaloneMonthSymbols`, `_kCFDateFormatterStandaloneQuarterSymbols`,
+`_kCFDateFormatterStandaloneWeekdaySymbols`, `_kCFDateFormatterTimeZone`,
+`_kCFDateFormatterTwoDigitStartDate`, `_kCFDateFormatterUsesCharacterDirection`,
+`_kCFDateFormatterVeryShortMonthSymbols`, `_kCFDateFormatterVeryShortStandaloneMonthSymbols`,
+`_kCFDateFormatterVeryShortStandaloneWeekdaySymbols`,
+`_kCFDateFormatterVeryShortWeekdaySymbols`, `_kCFDateFormatterWeekdaySymbols`,
+`_kCFGregorianCalendar`, `_kCFHebrewCalendar`, `_kCFISO8601Calendar`, `_kCFIndianCalendar`,
+`_kCFIslamicCalendar`, `_kCFIslamicCivilCalendar`, `_kCFIslamicTabularCalendar`,
+`_kCFIslamicUmmAlQuraCalendar`, `_kCFJapaneseCalendar`, `_kCFLocaleCalendar`,
+`_kCFLocaleCalendarIdentifier`, `_kCFLocaleCollationIdentifier`, `_kCFLocaleCollatorIdentifier`,
+`_kCFLocaleCountryCode`, `_kCFLocaleCurrencyCode`, `_kCFLocaleCurrencySymbol`,
+`_kCFLocaleDecimalSeparator`, `_kCFLocaleExemplarCharacterSet`, `_kCFLocaleGroupingSeparator`,
+`_kCFLocaleIdentifier`, `_kCFLocaleLanguageCode`, `_kCFLocaleMeasurementSystem`,
+`_kCFLocaleScriptCode`, `_kCFLocaleTemperatureUnit`, `_kCFLocaleUsesMetricSystem`,
+`_kCFLocaleVariantCode`, `_kCFNumberFormatterAlwaysShowDecimalSeparator`,
+`_kCFNumberFormatterCurrencyCode`, `_kCFNumberFormatterCurrencyDecimalSeparator`,
+`_kCFNumberFormatterCurrencyGroupingSeparator`, `_kCFNumberFormatterCurrencySymbol`,
+`_kCFNumberFormatterDecimalSeparator`, `_kCFNumberFormatterDefaultFormat`,
+`_kCFNumberFormatterExponentSymbol`, `_kCFNumberFormatterFormatWidth`,
+`_kCFNumberFormatterGroupingSeparator`, `_kCFNumberFormatterGroupingSize`,
+`_kCFNumberFormatterInfinitySymbol`, `_kCFNumberFormatterInternationalCurrencySymbol`,
+`_kCFNumberFormatterIsLenient`, `_kCFNumberFormatterMaxFractionDigits`,
+`_kCFNumberFormatterMaxIntegerDigits`, `_kCFNumberFormatterMaxSignificantDigits`,
+`_kCFNumberFormatterMinFractionDigits`, `_kCFNumberFormatterMinIntegerDigits`,
+`_kCFNumberFormatterMinSignificantDigits`, `_kCFNumberFormatterMinusSign`,
+`_kCFNumberFormatterMultiplier`, `_kCFNumberFormatterNaNSymbol`,
+`_kCFNumberFormatterNegativePrefix`, `_kCFNumberFormatterNegativeSuffix`,
+`_kCFNumberFormatterPaddingCharacter`, `_kCFNumberFormatterPaddingPosition`,
+`_kCFNumberFormatterPerMillSymbol`, `_kCFNumberFormatterPercentSymbol`,
+`_kCFNumberFormatterPlusSign`, `_kCFNumberFormatterPositivePrefix`,
+`_kCFNumberFormatterPositiveSuffix`, `_kCFNumberFormatterRoundingIncrement`,
+`_kCFNumberFormatterRoundingMode`, `_kCFNumberFormatterSecondaryGroupingSize`,
+`_kCFNumberFormatterUseGroupingSeparator`, `_kCFNumberFormatterUseSignificantDigits`,
+`_kCFNumberFormatterUsesCharacterDirection`, `_kCFNumberFormatterZeroSymbol`,
+`_kCFPersianCalendar`, `_kCFRepublicOfChinaCalendar`
+
 ## gap-icu
 
 `__CFBundleCopyLanguageSearchListInBundle`, `__CFBundleCopyLanguageSearchListInDirectory`,
@@ -965,53 +1014,6 @@ notification service).
 - `__CFStreamSourceScheduleWithRunLoop`, `__CFStreamSourceUncheduleFromAllRunLoops`,
 - `__CFStreamSourceUnscheduleFromRunLoop`, `__CFWriteStreamCopyRunLoopsAndModes`,
 - `__CFWriteStreamGetRunLoopsAndModes`: CF-Lite private stream entry not present in swift-corelibs base
-- `_kCFBuddhistCalendar`, `_kCFChineseCalendar`, `_kCFDateFormatterAMSymbol`,
-- `_kCFDateFormatterCalendar`, `_kCFDateFormatterCalendarName`,
-- `_kCFDateFormatterDefaultDate`, `_kCFDateFormatterDefaultFormat`,
-- `_kCFDateFormatterEraSymbols`, `_kCFDateFormatterGregorianStartDate`,
-- `_kCFDateFormatterIsLenient`, `_kCFDateFormatterLongEraSymbols`,
-- `_kCFDateFormatterMonthSymbols`, `_kCFDateFormatterPMSymbol`,
-- `_kCFDateFormatterQuarterSymbols`, `_kCFDateFormatterShortMonthSymbols`,
-- `_kCFDateFormatterShortQuarterSymbols`, `_kCFDateFormatterShortStandaloneMonthSymbols`,
-- `_kCFDateFormatterShortStandaloneQuarterSymbols`,
-- `_kCFDateFormatterShortStandaloneWeekdaySymbols`, `_kCFDateFormatterShortWeekdaySymbols`,
-- `_kCFDateFormatterStandaloneMonthSymbols`, `_kCFDateFormatterStandaloneQuarterSymbols`,
-- `_kCFDateFormatterStandaloneWeekdaySymbols`, `_kCFDateFormatterTimeZone`,
-- `_kCFDateFormatterTwoDigitStartDate`, `_kCFDateFormatterUsesCharacterDirection`,
-- `_kCFDateFormatterVeryShortMonthSymbols`,
-- `_kCFDateFormatterVeryShortStandaloneMonthSymbols`,
-- `_kCFDateFormatterVeryShortStandaloneWeekdaySymbols`,
-- `_kCFDateFormatterVeryShortWeekdaySymbols`, `_kCFDateFormatterWeekdaySymbols`,
-- `_kCFGregorianCalendar`, `_kCFHebrewCalendar`, `_kCFISO8601Calendar`, `_kCFIndianCalendar`,
-- `_kCFIslamicCalendar`, `_kCFIslamicCivilCalendar`, `_kCFIslamicTabularCalendar`,
-- `_kCFIslamicUmmAlQuraCalendar`, `_kCFJapaneseCalendar`, `_kCFLocaleCalendar`,
-- `_kCFLocaleCalendarIdentifier`, `_kCFLocaleCollationIdentifier`,
-- `_kCFLocaleCollatorIdentifier`, `_kCFLocaleCountryCode`, `_kCFLocaleCurrencyCode`,
-- `_kCFLocaleCurrencySymbol`, `_kCFLocaleDecimalSeparator`, `_kCFLocaleExemplarCharacterSet`,
-- `_kCFLocaleGroupingSeparator`, `_kCFLocaleIdentifier`, `_kCFLocaleLanguageCode`,
-- `_kCFLocaleMeasurementSystem`, `_kCFLocaleScriptCode`, `_kCFLocaleTemperatureUnit`,
-- `_kCFLocaleUsesMetricSystem`, `_kCFLocaleVariantCode`,
-- `_kCFNumberFormatterAlwaysShowDecimalSeparator`, `_kCFNumberFormatterCurrencyCode`,
-- `_kCFNumberFormatterCurrencyDecimalSeparator`,
-- `_kCFNumberFormatterCurrencyGroupingSeparator`, `_kCFNumberFormatterCurrencySymbol`,
-- `_kCFNumberFormatterDecimalSeparator`, `_kCFNumberFormatterDefaultFormat`,
-- `_kCFNumberFormatterExponentSymbol`, `_kCFNumberFormatterFormatWidth`,
-- `_kCFNumberFormatterGroupingSeparator`, `_kCFNumberFormatterGroupingSize`,
-- `_kCFNumberFormatterInfinitySymbol`, `_kCFNumberFormatterInternationalCurrencySymbol`,
-- `_kCFNumberFormatterIsLenient`, `_kCFNumberFormatterMaxFractionDigits`,
-- `_kCFNumberFormatterMaxIntegerDigits`, `_kCFNumberFormatterMaxSignificantDigits`,
-- `_kCFNumberFormatterMinFractionDigits`, `_kCFNumberFormatterMinIntegerDigits`,
-- `_kCFNumberFormatterMinSignificantDigits`, `_kCFNumberFormatterMinusSign`,
-- `_kCFNumberFormatterMultiplier`, `_kCFNumberFormatterNaNSymbol`,
-- `_kCFNumberFormatterNegativePrefix`, `_kCFNumberFormatterNegativeSuffix`,
-- `_kCFNumberFormatterPaddingCharacter`, `_kCFNumberFormatterPaddingPosition`,
-- `_kCFNumberFormatterPerMillSymbol`, `_kCFNumberFormatterPercentSymbol`,
-- `_kCFNumberFormatterPlusSign`, `_kCFNumberFormatterPositivePrefix`,
-- `_kCFNumberFormatterPositiveSuffix`, `_kCFNumberFormatterRoundingIncrement`,
-- `_kCFNumberFormatterRoundingMode`, `_kCFNumberFormatterSecondaryGroupingSize`,
-- `_kCFNumberFormatterUseGroupingSeparator`, `_kCFNumberFormatterUseSignificantDigits`,
-- `_kCFNumberFormatterUsesCharacterDirection`, `_kCFNumberFormatterZeroSymbol`,
-- `_kCFPersianCalendar`, `_kCFRepublicOfChinaCalendar`: Mach-O alias in CFLocaleKeys.c not emitted by the compiler; needs an asm alias patch
 - `__CFStringCreateByParsingMarkdownAndInflectingIfNeeded`,
 - `__CFStringGetFormatSpecifierConfiguration`: Swift Foundation bridging hook not implemented in base
 - `__CFAssignThreadSanitizerTag`, `__CFRegisterThreadSanitizerTag`: ThreadSanitizer-only hook not implemented in base

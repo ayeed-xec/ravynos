@@ -10,8 +10,8 @@ against ravynOS's own headers and libraries.
 
 Status: **links on x86_64 and arm64 with the gaps below unresolved** (`-U` per
 `Manifests/known-gaps.toml`). Parity counts from
-`Docs/spec/CoreFoundation-exports.md`: total 2502; built 2249; gap-icu 12;
-gap-objc4 3; gap-daemon 45; gap-other 193. Not yet run under ravynOS.
+`Docs/spec/CoreFoundation-exports.md`: total 2503; built 2348; gap-icu 12;
+gap-objc4 3; gap-daemon 45; gap-other 95. Not yet run under ravynOS.
 
 ## Source and build
 
