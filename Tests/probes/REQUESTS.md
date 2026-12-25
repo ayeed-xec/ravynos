@@ -42,7 +42,7 @@ On a Mac running macOS on Apple hardware, as your normal user (not root, not `su
 1. If `xcrun clang --version` fails, install the Command Line Tools:
    `xcode-select --install`
 2. Get the tree (the probes need nothing else built):
-   `git clone --depth 1 --branch main https://github.com/ayeed-xec/GRAPHYX.git`
+   `git clone --depth 1 --branch main https://github.com/ayeed-xec/GraphyxOS.git`
    then `cd graphyx`.
 3. Run every probe on the Mac's own disk: `Tests/probes/run.sh`
    It prints `results: <path>`. That file is the result of the run.

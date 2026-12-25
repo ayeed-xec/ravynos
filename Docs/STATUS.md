@@ -8,6 +8,9 @@ subsystem. This is the only document that records status; update it in the same 
 as the code it describes. Gaps are numbered GAP-01 onward and bugs BUG-01 onward; the
 numbers are permanent, and a closed item is marked closed, not deleted.
 
+This repository starts from one commit. Commit hashes, branch names, pull requests and CI
+run numbers below that predate it belong to an earlier repository and do not resolve here.
+
 ## Summary
 
 Every area score below was given on 2026-11-28 by a reviewer agent that did not write
@@ -854,11 +857,11 @@ has since changed, the entry says so and points at the evidence.
   built LLVM from a cold cache once (about 70 minutes, plus 70 for the verify), and the
   `ci` workflow failed on a branch without the entry until `stage1-llvm.yml` had saved
   it there. The owner has made `darwin-clean` the default branch: `gh api
-  repos/ayeed-xec/GRAPHYX --jq .default_branch` prints `darwin-clean`. The weekly
+  repos/<the earlier repository> --jq .default_branch` prints `darwin-clean`. The weekly
   schedules of `stage1-llvm.yml` (`cron: '17 3 * * 1'`) and `stage1-buildtools.yml`
   (`cron: '41 3 * * 1'`) therefore run on `darwin-clean`, and by the same rule a `wp/*`
   branch now reads `darwin-clean`'s cache entries. Neither schedule has fired yet (`gh api
-  'repos/ayeed-xec/GRAPHYX/actions/workflows/stage1-llvm.yml/runs?event=schedule'
+  'repos/<the earlier repository>/actions/workflows/stage1-llvm.yml/runs?event=schedule'
   --jq .total_count` printed `0` for both when the verify was started by hand). The
   header comment of `stage1-llvm.yml` names `darwin-clean` as the default branch since
   the image-cache merge (`4abc2bd7dd`).
