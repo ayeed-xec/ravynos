@@ -3967,7 +3967,7 @@ macOS 26.5.
 
 ### ADR-161 — The x86_64 static trust cache: loader handoff, no DeviceTree free and a per-build signing key
 
-**Proposed (2026-12-22, lane B; for the owner to accept).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-22, Wave 2 lane B.
 
 - **Context.** ADR-127 left `load_static_trust_cache()`
   (`Kernel/xnu/bsd/kern/kern_trustcache.c:1166-1302`) unreached on x86_64: it
@@ -4229,7 +4229,7 @@ macOS 26.5.
 
 ### ADR-169 — the arm64 static trust cache rides above the kernel on development
 
-**Proposed (2026-12-25, lane A; for the owner to accept).**
+**Accepted (2026-12-25, by the owner).** Proposed 2026-12-25, Wave 2 lane A.
 
 - **Context.** ADR-161 made RavynImage4 refuse an exec with no accepted
   signature or whose cdhash is in no trust cache; the arm64 boot gave xnu

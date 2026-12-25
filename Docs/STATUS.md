@@ -1125,7 +1125,7 @@ as the `arm64-rvvirt` rvpatch series plus `Manifests/xnu/KernelSupport/RVVIRT`
 (ADR-162..165); `Kernel/make.sh arm64` links a DEVELOPMENT `MH_EXECUTE ARM64 ALL`
 kernel with nothing undefined, required by `Tools/ci/gates.sh`; every global
 function starts with a BTI landing pad (`Tools/ci/check-bti.sh`, in the gates).
-The owner accepted lane A's ADR-162 to ADR-168 (2026-12-25); ADR-169 is proposed.
+The owner accepted lane A's ADR-162 to ADR-169 (2026-12-25).
 The loader builds the RVVIRT Apple device tree from AAVMF's FDT (ADR-166,
 ADR-167; `Tests/boot/fdt-adt.sh`), and `Boot/run-xnu-arm64.sh` boots the plain
 kernel on `qemu-system-aarch64 -M virt` with AAVMF to the "Darwin Kernel
