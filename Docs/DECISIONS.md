@@ -4078,3 +4078,16 @@ exists (the boundary style is a spec gap).
 ICU 79.1 sources and data is the rest of lane D1. Until it links, the 176
 `*_79` symbols CoreFoundation imports are listed under provider `libicucore`
 in `Manifests/known-gaps.toml`.
+
+### ADR-167 — libsystem_platform exports `_flsl` for CoreFoundation 26
+
+**Accepted.** CoreFoundation 26's `CFSortFunctions.c` and the built `libsystem_c`
+import `_flsl`, which Apple's `libsystem_platform.dylib` exports but the pinned
+libplatform-375.120.2 builds only for `VARIANT_DYLD && TARGET_OS_SIMULATOR`.
+Patch `Manifests/libplatform/patches/0001-export-flsl.patch` builds `flsl()`
+for the device variant too, leaving `fls()` simulator-only; the dylib now
+exports 222 (x86_64) and 216 (arm64) symbols and `_flsl` leaves the libplatform
+gap of `libsystem_c`. `Manifests/libsyscall`, `libsyscall_static` and
+`libsystem_dnssd` also depend on `libsystem_m-headers`: the swift-corelibs
+`CoreFoundation.h`/`CFPriv.h` now staged under `CoreFoundation-headers` include
+`<math.h>`, which libsyscall builds reach through the IOKit headers.

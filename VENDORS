@@ -230,6 +230,7 @@ commit     = "b7ed7cf5cf7dd12b98672435db2225a860f199d8"
 tree       = "6ba670d5e9e29d3f2c638796a0502980b7384470"
 license    = "APSL-2.0"
 provenance = "Manifests/libplatform/PROVENANCE"
+patches    = "Manifests/libplatform/patches"
 
 [[vendor]]
 name       = "libpthread"
