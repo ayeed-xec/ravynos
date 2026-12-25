@@ -251,21 +251,34 @@ static int val_decode(uint32_t *state, const struct val_entry *t, uint32_t nstat
     return APFS_ERR_OK;
 }
 
+/*
+ * One frequency from a v2 block header. The low bits select the length of the
+ * code and the value it starts at:
+ *
+ *   x0     2 bits   0 + x          x01    3 bits   2 + x
+ *   xx011  5 bits   4 + xx         x*4 0111   8 bits   8 + the 4 bits
+ *   x*10 1111  14 bits  24 + the 10 bits
+ */
 static int freq_value(uint32_t bits, int *nbits)
 {
-    static const int8_t nbits_table[32] = {2, 3, 2, 5, 2, 3, 2, 8, 2, 3, 2, 5, 2, 3, 2, 14,
-                                           2, 3, 2, 5, 2, 3, 2, 8, 2, 3, 2, 5, 2, 3, 2, 14};
-    static const int8_t value_table[32] = {0, 2, 1, 4, 0, 3, 1, -1, 0, 2, 1, 5, 0, 3, 1, -1,
-                                           0, 2, 1, 6, 0, 3, 1, -1, 0, 2, 1, 7, 0, 3, 1, -1};
-    uint32_t b = bits & 31;
-    int n = nbits_table[b];
-
-    *nbits = n;
-    if (n == 8)
+    if ((bits & 1) == 0) {
+        *nbits = 2;
+        return (int)((bits >> 1) & 1);
+    }
+    if ((bits & 2) == 0) {
+        *nbits = 3;
+        return 2 + (int)((bits >> 2) & 1);
+    }
+    if ((bits & 4) == 0) {
+        *nbits = 5;
+        return 4 + (int)((bits >> 3) & 3);
+    }
+    if ((bits & 8) == 0) {
+        *nbits = 8;
         return 8 + (int)((bits >> 4) & 0xf);
-    if (n == 14)
-        return 24 + (int)((bits >> 4) & 0x3ff);
-    return value_table[b];
+    }
+    *nbits = 14;
+    return 24 + (int)((bits >> 4) & 0x3ff);
 }
 
 static int decode_v2(const uint8_t *blk, size_t avail, uint8_t *dst, size_t dst_len, size_t *d,
