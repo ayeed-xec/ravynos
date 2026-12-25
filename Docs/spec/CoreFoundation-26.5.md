@@ -10,8 +10,8 @@ against ravynOS's own headers and libraries.
 
 Status: **links on x86_64 and arm64 with the gaps below unresolved** (`-U` per
 `Manifests/known-gaps.toml`). Parity counts from
-`Docs/spec/CoreFoundation-exports.md`: total 2502; built 2219; gap-icu 12;
-gap-objc4 3; gap-daemon 45; gap-other 223. Not yet run under ravynOS.
+`Docs/spec/CoreFoundation-exports.md`: total 2502; built 2249; gap-icu 12;
+gap-objc4 3; gap-daemon 45; gap-other 193. Not yet run under ravynOS.
 
 ## Source and build
 
@@ -21,9 +21,18 @@ gap-objc4 3; gap-daemon 45; gap-other 223. Not yet run under ravynOS.
   - `0001-cfdateintervalformatter-apple-icu-attribute.patch` — keeps Apple's
     ICU extension (`udtitvfmt_setAttribute`, `UDateIntervalFormatAttributeValue`,
     `uDateIntervalMinimizationStyle`) behind `defined(UDTITVFMT_MINIMIZE_TYPE)`.
-- `Manifests/CoreFoundation/manifest.toml` — 85 C sources (all of the pin's 86
+  - `0002-cfutilities-drop-vproc-header.patch` — drops the unused `<vproc.h>`
+    include (ADR-169).
+  - `0003-cfmachport-from-cf-lite.patch`, `0004-cfmessageport-from-cf-lite.patch`
+    — add CF-Lite CF-1153.18 (APSL-2.0) `CFMachPort.c` and `CFMessagePort.c`
+    adapted to the CF 26 runtime (ADR-170).
+  - `0005-cfxml-headers-from-cf-lite.patch` — adds the CF-Lite `CFXMLNode.h`
+    and `CFXMLParser.h` public headers (ADR-170); the CFXML implementation
+    is still a gap.
+- `Manifests/CoreFoundation/manifest.toml` — 87 C sources (all of the pin's 86
   except `CFSystemDirectories.c`, which needs `<sysdir.h>` and the
-  `sysdir_*` functions, a gap in `libsystem_coreservices`; `CFDateIntervalFormatter.c`'s
+  `sysdir_*` functions, a gap in `libsystem_coreservices`, plus the two CF-Lite
+  Mach port sources; `CFDateIntervalFormatter.c`'s
   Apple-only branch is patched off above). Flags: Darwin mode
   (`-DCF_BUILDING_CF=1 -DDEPLOYMENT_TARGET_MACOSX=1 -DTARGET_OS_OSX=1
   -DTARGET_OS_MAC=1 -DTARGET_OS_WASI=0 -DTARGET_OS_DARWIN=1`), libc limits
@@ -55,13 +64,13 @@ gap-objc4 3; gap-daemon 45; gap-other 223. Not yet run under ravynOS.
   constants; and objc4-side symbols `___CFConstantStringClassReference`.
   ADR-165 records bridging as `needs-objc4`; no Swift runtime exists on
   ravynOS yet.
-- provider `libdispatch` — `__dispatch_queue_attr_concurrent`.
-- provider `libSystem` — `_flsl`.
+- provider `libxpc` — CFMessagePort's `_bootstrap_check_in`,
+  `_bootstrap_look_up2`, `_bootstrap_register2` and `_bootstrap_strerror`;
+  ravynOS libxpc does not export launchd's bootstrap API yet (ADR-170).
 - provider `CoreFoundation` — `_CFCopySearchPathForDirectoriesInDomains` and
-  `__CFGetCurrentDirectory` (excluded `CFSystemDirectories.c`), and the
-  Mach-port pieces `___CFMachPortClass`,
-  `___CFMachMessageCheckForAndDestroyUnsentMessage` (CFMachPort is a gap in
-  the base, ADR-164).
+  `__CFGetCurrentDirectory` (excluded `CFSystemDirectories.c`), and
+  `___CFMachMessageCheckForAndDestroyUnsentMessage` (CFRunLoop.c's Mach
+  message helper; CFMachPort is now built from CF-Lite, ADR-170).
 
 ## Export list
 
@@ -83,7 +92,9 @@ list and fails on a lost built export, an unlisted export, or a count mismatch;
 | --- | --- |
 | CFSearchPathForDirectoriesInDomains directory enumeration | gap (`sysdir.h` / `sysdir_*` in `libsystem_coreservices`) |
 | CFDateIntervalFormatter boundary style | gap (Apple-only ICU attribute; patched off) |
-| CFMachPort, CFMessagePort, CFNotificationCenter, CFFileDescriptor, CFURLEnumerator, CFFileSecurity, CFUserNotification, CFStringTokenizer, XPC bridge | gap (ADR-164) |
+| CFMachPort, CFMessagePort name registration | built from CF-Lite (ADR-170); `CFMessagePortCreateLocal`/`CreateRemote` need launchd's `bootstrap_*` (libxpc gap) |
+| CFXMLParser, CFXMLTree, CFXMLNode | headers staged from CF-Lite; implementation is a gap (ADR-170) |
+| CFNotificationCenter, CFFileDescriptor, CFURLEnumerator, CFFileSecurity, CFUserNotification, CFStringTokenizer, XPC bridge | gap (ADR-164) |
 | CFPreferences via cfprefsd | needs-daemon (ADR-165) |
 | Distributed notification centre | needs-daemon (ADR-165) |
 | ObjC / Swift bridging | needs-objc4 (ADR-165) |

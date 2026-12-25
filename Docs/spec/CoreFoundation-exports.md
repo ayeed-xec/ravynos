@@ -15,7 +15,7 @@ Tools/ci/exports.sh compares each architecture framework exports with this
 list. A built name missing from the framework, or an export not written
 here, fails the gate.
 
-Total: 2502; built 2219; gap-icu 12; gap-objc4 3; gap-daemon 45; gap-other 223
+Total: 2502; built 2249; gap-icu 12; gap-objc4 3; gap-daemon 45; gap-other 193
 
 ## built
 
@@ -170,7 +170,20 @@ Both targets:
 `_CFLocaleGetLanguageCharacterDirection`, `_CFLocaleGetLanguageLineDirection`,
 `_CFLocaleGetLanguageRegionEncodingForLocaleIdentifier`, `_CFLocaleGetSystem`, `_CFLocaleGetTypeID`,
 `_CFLocaleGetValue`, `_CFLocaleGetWindowsLocaleCodeFromLocaleIdentifier`, `_CFLog`, `_CFLog1`,
-`_CFMakeCollectable`, `_CFMakeUncollectable`, `_CFMergeSortArray`, `_CFNullGetTypeID`,
+`_CFMachPortCreate`, `_CFMachPortCreateRunLoopSource`, `_CFMachPortCreateWithPort`,
+`_CFMachPortGetContext`, `_CFMachPortGetInvalidationCallBack`, `_CFMachPortGetPort`,
+`_CFMachPortGetQueuedMessageCount`, `_CFMachPortGetTypeID`, `_CFMachPortInvalidate`,
+`_CFMachPortIsValid`, `_CFMachPortSetInvalidationCallBack`, `__CFMachPortCreateWithPort2`,
+`__CFMachPortInstallNotifyPort`,
+`_CFMakeCollectable`, `_CFMakeUncollectable`, `_CFMergeSortArray`,
+`_CFMessagePortCreateLocal`, `_CFMessagePortCreatePerProcessLocal`,
+`_CFMessagePortCreatePerProcessRemote`, `_CFMessagePortCreateRemote`,
+`_CFMessagePortCreateRunLoopSource`, `_CFMessagePortGetContext`,
+`_CFMessagePortGetInvalidationCallBack`, `_CFMessagePortGetName`,
+`_CFMessagePortGetTypeID`, `_CFMessagePortInvalidate`, `_CFMessagePortIsRemote`,
+`_CFMessagePortIsValid`, `_CFMessagePortSendRequest`, `_CFMessagePortSetDispatchQueue`,
+`_CFMessagePortSetInvalidationCallBack`, `_CFMessagePortSetName`,
+`__CFMessagePortCreateLocalEx`, `_CFNullGetTypeID`,
 `_CFNumberCompare`, `_CFNumberCreate`, `_CFNumberFormatterCopyProperty`, `_CFNumberFormatterCreate`,
 `_CFNumberFormatterCreateNumberFromString`, `_CFNumberFormatterCreateStringWithNumber`,
 `_CFNumberFormatterCreateStringWithValue`, `_CFNumberFormatterGetDecimalInfoForCurrencyCode`,
@@ -1017,19 +1030,6 @@ notification service).
 - `_CFXMLTreeCreateWithDataFromURL`, `_CFXMLTreeCreateWithNode`, `_CFXMLTreeCreateXMLData`,
 - `_CFXMLTreeGetNode`, `_kCFXMLTreeErrorDescription`, `_kCFXMLTreeErrorLineNumber`,
 - `_kCFXMLTreeErrorLocation`, `_kCFXMLTreeErrorStatusCode`: base tree has no CFXML implementation
-- `_CFMachPortCreate`, `_CFMachPortCreateRunLoopSource`, `_CFMachPortCreateWithPort`,
-- `_CFMachPortGetContext`, `_CFMachPortGetInvalidationCallBack`, `_CFMachPortGetPort`,
-- `_CFMachPortGetQueuedMessageCount`, `_CFMachPortGetTypeID`, `_CFMachPortInvalidate`,
-- `_CFMachPortIsValid`, `_CFMachPortSetInvalidationCallBack`, `__CFMachPortCreateWithPort2`,
-- `__CFMachPortInstallNotifyPort`: base tree omits CFMachPort; clean-room Mach port implementation pending
-- `_CFMessagePortCreateLocal`, `_CFMessagePortCreatePerProcessLocal`,
-- `_CFMessagePortCreatePerProcessRemote`, `_CFMessagePortCreateRemote`,
-- `_CFMessagePortCreateRunLoopSource`, `_CFMessagePortGetContext`,
-- `_CFMessagePortGetInvalidationCallBack`, `_CFMessagePortGetName`,
-- `_CFMessagePortGetTypeID`, `_CFMessagePortInvalidate`, `_CFMessagePortIsRemote`,
-- `_CFMessagePortIsValid`, `_CFMessagePortSendRequest`, `_CFMessagePortSetDispatchQueue`,
-- `_CFMessagePortSetInvalidationCallBack`, `_CFMessagePortSetName`,
-- `__CFMessagePortCreateLocalEx`: base tree omits CFMessagePort; clean-room Mach port implementation pending
 - `_kCFThumbnail1024x1024SizeKey`, `_kCFURLThumbnailDictionaryKey`, `_kCFURLThumbnailKey`,
 - `_kCFURLUbiquitousItemContainerDisplayNameKey`,
 - `_kCFURLUbiquitousItemDownloadRequestedKey`, `_kCFURLUbiquitousItemIsSharedKey`,

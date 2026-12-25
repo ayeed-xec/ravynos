@@ -58,6 +58,8 @@ sources = [
     "CFLocale.c",
     "CFLocaleIdentifier.c",
     "CFLocaleKeys.c",
+    "CFMachPort.c",
+    "CFMessagePort.c",
     "CFNumber.c",
     "CFNumberFormatter.c",
     "CFOldStylePList.c",

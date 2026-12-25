@@ -947,7 +947,7 @@ target = "x86_64-ravynos"
 provider = "CoreFoundation"
 symbols = [
     "_CFCopySearchPathForDirectoriesInDomains", "__CFGetCurrentDirectory",
-    "___CFMachMessageCheckForAndDestroyUnsentMessage", "___CFMachPortClass",
+    "___CFMachMessageCheckForAndDestroyUnsentMessage",
 ]
 
 [[gap]]
@@ -956,7 +956,25 @@ target = "arm64-ravynos"
 provider = "CoreFoundation"
 symbols = [
     "_CFCopySearchPathForDirectoriesInDomains", "__CFGetCurrentDirectory",
-    "___CFMachMessageCheckForAndDestroyUnsentMessage", "___CFMachPortClass",
+    "___CFMachMessageCheckForAndDestroyUnsentMessage",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "x86_64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_check_in", "_bootstrap_look_up2", "_bootstrap_register2",
+    "_bootstrap_strerror",
+]
+
+[[gap]]
+component = "CoreFoundation"
+target = "arm64-ravynos"
+provider = "libxpc"
+symbols = [
+    "_bootstrap_check_in", "_bootstrap_look_up2", "_bootstrap_register2",
+    "_bootstrap_strerror",
 ]
 
 [[gap]]

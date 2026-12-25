@@ -4118,3 +4118,21 @@ calling any `vproc_` function, and the header is staged by
 `Manifests/CoreFoundation/patches/0002-cfutilities-drop-vproc-header.patch`
 removes the unused include; CoreFoundation is back to the two libraries the
 `Tests/userland/CoreFoundation` check requires.
+
+### ADR-170 — CFMachPort, CFMessagePort and CFXML headers come from CF-Lite
+
+**Accepted.** The swift-corelibs-foundation 6.4.4 tree registers
+`__CFMachPortClass` for type ID 36 and declares neither the Mach port
+implementation nor the CFXML headers, while both are part of the parity
+target. No newer allowed source exists (upstream swift-corelibs-foundation
+has no `CFMachPort.c` or `CFMessagePort.c`), so
+`Manifests/CoreFoundation/patches/0003-cfmachport-from-cf-lite.patch` and
+`0004-cfmessageport-from-cf-lite.patch` add Apple CF-Lite CF-1153.18
+(APSL-2.0) `CFMachPort.c` and `CFMessagePort.c`, adapted to the CF 26
+runtime only: `__CFRuntimeGetFlag`/`SetFlag` for the base flags, the
+constant type ID for CFMachPort, and no-GC memory copies and allocator
+flags. `0005-cfxml-headers-from-cf-lite.patch` stages the CF-Lite
+`CFXMLNode.h` and `CFXMLParser.h` public headers; the CFXML implementation
+stays a declared gap in `Docs/spec/CoreFoundation-exports.md`. CFMessagePort's
+four `bootstrap_*` calls are declared link gaps under `libxpc`, which does
+not export launchd's bootstrap API yet.
