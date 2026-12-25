@@ -1117,8 +1117,9 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     rv_read_config(sfs);
     rv_set_command_line(loaded);
 
+    // Each list ends with an empty string, the loop's stop.
     static const char paths[] = "\\ravynos\\kernelcache\0\\ravynos\\kernel\0"
-                                "\\ravynos\\kernel.elf\0\\kernel.elf\0\\kernel";
+                                "\\ravynos\\kernel.elf\0\\kernel.elf\0\\kernel\0";
     void *file = 0;
     const char *opened = 0;
     for (const char *p = paths; *p != 0; p += rv_strlen(p) + 1) {
@@ -1149,7 +1150,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
     void *ramdisk_file = 0;
     uint64_t ramdisk_size = 0;
 #if defined(__x86_64__) || defined(__aarch64__)
-    static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg";
+    static const char ramdisk_paths[] = "\\ravynos\\ramdisk.dmg\0\\ramdisk.dmg\0";
     const char *ramdisk_opened = 0;
     for (const char *p = ramdisk_paths; *p != 0; p += rv_strlen(p) + 1) {
         if (rv_open_file(sfs, p, &ramdisk_file) == 0) {
@@ -1158,13 +1159,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *system_tab
         }
     }
     if (ramdisk_file) {
+        rv_serial_puts("RVLOADER ramdisk ");
+        rv_serial_puts(ramdisk_opened);
         if (rv_file_size(ramdisk_file, &ramdisk_size) != 0 || ramdisk_size > 0xffffffffull) {
+            rv_serial_puts("\n");
             ((struct efi_file_protocol *)ramdisk_file)->close(ramdisk_file);
             rv_fail("ramdisk-size", EFI_BAD_BUFFER_SIZE);
             return EFI_LOAD_ERROR;
         }
-        rv_serial_puts("RVLOADER ramdisk ");
-        rv_serial_puts(ramdisk_opened);
         rv_put(" size=", ramdisk_size);
         rv_serial_puts("\n");
     }
