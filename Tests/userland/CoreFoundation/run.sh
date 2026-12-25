@@ -47,10 +47,12 @@ check() {
 }
 
 identity() {
-    local headers dylib_id
+    local headers dylib_id mh ftype
     headers=$(llvm-objdump --macho --private-headers "$1") || return 1
-    dylib_id=$(grep -A5 'cmd LC_ID_DYLIB' <<<"$headers") &&
-        [ "$(awk '$1 ~ /^MH_MAGIC/ { print $5; exit }' <<<"$headers")" = DYLIB ] &&
+    dylib_id=$(grep -A5 'cmd LC_ID_DYLIB' <<<"$headers") || return 1
+    mh=$(grep -m1 '^MH_MAGIC' <<<"$headers") || return 1
+    read -r _ _ _ _ ftype _ <<<"$mh"
+    [ "$ftype" = DYLIB ] &&
         grep -q 'name /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation ' <<<"$dylib_id" &&
         grep -q 'current version 150.0.0' <<<"$dylib_id" &&
         grep -q 'compatibility version 150.0.0' <<<"$dylib_id"
@@ -73,28 +75,33 @@ loads() {
 # sysroot dylib exports, as declared for that target in
 # Manifests/known-gaps.toml.
 expected_gaps() {
-    local arch=$1
-    awk -v arch="$arch" '
-    /^\[\[gap\]\]/ { comp = ""; tgt = ""; insym = 0; next }
-    /^component = / { comp = $0; next }
-    /^target = / { tgt = $0; next }
-    /^symbols = \[/ { insym = 1 }
-    insym {
-        line = $0
-        while (match(line, /"[^"]+"/)) {
-            s = substr(line, RSTART + 1, RLENGTH - 2)
-            if (comp ~ /"CoreFoundation"/ && tgt ~ ("\"" arch "\"")) print s
-            line = substr(line, RSTART + RLENGTH)
-        }
-        if ($0 ~ /\]/) insym = 0
-    }
-    ' "$root/Manifests/known-gaps.toml" | LC_ALL=C sort -u
+    local arch=$1 comp="" tgt="" insym=0 line rest s
+    while IFS= read -r line; do
+        case $line in
+        '[['*) comp=""; tgt=""; insym=0 ;;
+        'component = '*) comp=${line#component = } ;;
+        'target = '*) tgt=${line#target = } ;;
+        'symbols = ['*) insym=1 ;;
+        esac
+        if [ "$insym" -eq 1 ]; then
+            rest=$line
+            while [[ $rest == *'"'*'"'* ]]; do
+                rest=${rest#*\"}
+                s=${rest%%\"*}
+                if [ "$comp" = '"CoreFoundation"' ] && [ "$tgt" = "\"$arch\"" ]; then
+                    printf '%s\n' "$s"
+                fi
+                rest=${rest#*\"}
+            done
+            case $line in *']'*) insym=0 ;; esac
+        fi
+    done < "$root/Manifests/known-gaps.toml" | LC_ALL=C sort -u
 }
 
 link_gaps() {
     local dylib=$1 build=$2 sysroot=$2/sysroot arch=${2##*/}
     local imports exports gaps
-    imports=$(llvm-nm -u "$dylib" | awk '{print $NF}' | LC_ALL=C sort -u) || return 1
+    imports=$(llvm-nm -u "$dylib" | LC_ALL=C sort -u) || return 1
     exports=$(
         llvm-nm -gUj "$dylib"
         for f in "$sysroot"/*/usr/lib/*.dylib "$sysroot"/*/usr/lib/system/*.dylib; do
@@ -209,7 +216,7 @@ EOF
 smoke_probe() {
     local arch=$1 build=$2 sysroot=$2/sysroot
     local dylib=$build/CoreFoundation/CoreFoundation.framework/Versions/A/CoreFoundation
-    local obj=$out/smoke-$arch.o exe=$out/cf-smoke-$arch dir load
+    local obj=$out/smoke-$arch.o exe=$out/cf-smoke-$arch dir load mh ftype
     local -a flags=(--target="$arch-ravynos-macosx27.2" -ffreestanding -fno-builtin
         -nostdlibinc -isysroot "$sysroot" -fblocks -fconstant-cfstrings
         -fno-stack-protector -Os)
@@ -221,8 +228,9 @@ smoke_probe() {
     clang "${flags[@]}" -c "$here/smoke.c" -o "$obj" || return 1
     ld64.lld -arch "$arch" -platform_version macos 27.2 27.2 -fixup_chains \
         -e __start -o "$exe" "$obj" "$dylib" -L "$sysroot/reexports" || return 1
-    [ "$(llvm-objdump --macho --private-headers "$exe" |
-        awk '$1 ~ /^MH_MAGIC/ { print $5; exit }')" = EXECUTE ] || return 1
+    mh=$(llvm-objdump --macho --private-headers "$exe" | grep -m1 '^MH_MAGIC') || return 1
+    read -r _ _ _ _ ftype _ <<<"$mh"
+    [ "$ftype" = EXECUTE ] || return 1
     load=$(llvm-otool -L "$exe") || return 1
     [ "$(grep -c '^	' <<<"$load")" -eq 1 ] || {
         printf '%s\n' "$load"

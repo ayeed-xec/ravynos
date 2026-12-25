@@ -21,7 +21,7 @@ while [ "$#" -gt 0 ]; do
     --list) list=$2; shift 2 ;;
     --archs) read -r -a archs <<<"$2"; shift 2 ;;
     -h | --help)
-        sed -n '8,12p' "$0"
+        head -n 12 "$0" | tail -n 5
         exit 0
         ;;
     *)
@@ -53,30 +53,36 @@ fi
 
 parsed=$(mktemp)
 trap 'rm -f "$parsed"' EXIT
-awk '
-/^## +/ {
-    h = tolower($0)
-    sub(/^## +/, "", h)
-    if (h ~ /^built/) cat = "built"
-    else if (h ~ /^gap-icu/) cat = "gap-icu"
-    else if (h ~ /^gap-objc4/) cat = "gap-objc4"
-    else if (h ~ /^gap-daemon/) cat = "gap-daemon"
-    else if (h ~ /^gap-other/) cat = "gap-other"
-    else cat = ""
-    next
-}
-cat != "" {
-    line = $0
-    while (match(line, /`_[A-Za-z0-9_$]+`/)) {
-        s = substr(line, RSTART + 1, RLENGTH - 2)
-        print cat "\t" s
-        line = substr(line, RSTART + RLENGTH)
-    }
-}
-' "$list" >"$parsed"
+cat=""
+symbol_pat='`(_[A-Za-z0-9_$]+)`'
+while IFS= read -r line; do
+    h=${line,,}
+    case $h in
+    '## '*)
+        h=${h#'## '}
+        cat=${h%% *}
+        continue
+        ;;
+    esac
+    case $cat in
+    built | gap-icu | gap-objc4 | gap-daemon | gap-other) ;;
+    *) continue ;;
+    esac
+    rest=$line
+    while [[ $rest =~ $symbol_pat ]]; do
+        printf '%s\t%s\n' "$cat" "${BASH_REMATCH[1]}"
+        rest=${rest#*"${BASH_REMATCH[0]}"}
+    done
+done <"$list" >"$parsed"
 
 count() {
-    awk -F'\t' -v c="$1" '$1 == c { n++ } END { print n + 0 }' "$parsed"
+    local c=0 t _
+    while IFS=$'\t' read -r t _; do
+        if [ "$t" = "$1" ]; then
+            c=$((c + 1))
+        fi
+    done <"$parsed"
+    printf '%s\n' "$c"
 }
 
 built=$(count built)
@@ -86,7 +92,7 @@ n_daemon=$(count gap-daemon)
 n_other=$(count gap-other)
 total=$((built + n_icu + n_objc4 + n_daemon + n_other))
 
-dupes=$(awk -F'\t' '{ seen[$2]++ } END { for (s in seen) if (seen[s] > 1) print s }' "$parsed" | LC_ALL=C sort)
+dupes=$(cut -f2 "$parsed" | LC_ALL=C sort | uniq -d)
 [ -z "$dupes" ] || {
     echo "error: symbols listed more than once:" >&2
     printf '  %s\n' "$dupes" >&2
@@ -100,7 +106,11 @@ if [ "$summary" != "$want" ]; then
     exit 1
 fi
 
-awk -F'\t' '$1 == "built" { print $2 }' "$parsed" | LC_ALL=C sort -u >"$parsed.built"
+while IFS=$'\t' read -r t s; do
+    if [ "$t" = built ]; then
+        printf '%s\n' "$s"
+    fi
+done <"$parsed" | LC_ALL=C sort -u >"$parsed.built"
 
 failed=0
 for arch in "${archs[@]}"; do
