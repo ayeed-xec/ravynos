@@ -3,8 +3,8 @@
 
 * Imported from GitHub: unicode-org/icu, release tag release-76-1, directory
   icu4c/source/i18n/unicode only (the public i18n ICU headers, ADR-166)
-* Tag: release-76-1
-* Commit: 8eca245c7484ac6cc179e3e5f7c1ea7680810f39
+* Tag: release-79.1
+* Commit: ddc6b66926bfac6036144ca9902992a0d6d50af9
 * Upstream URL: https://github.com/unicode-org/icu
 * License: Unicode-3.0 (icu/LICENSE; accepted by Tools/ci/licence-policy.txt)
 * Files vendored: icu4c/source/i18n/unicode at the pin, into
